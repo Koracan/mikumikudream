@@ -205,7 +205,6 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
     const std::string sha = sha256_of_bytes(bytes);
     state.save_point.identity = edit.identity();
     state.project_path = path;
-    answer.outputs.push_back(OperatorOutput{"project", path, static_cast<long long>(bytes.size()), sha});
     const std::string reference =
         written_model < doc.models.size() ? doc.models[written_model].reference : std::string();
     std::string message =
@@ -278,7 +277,6 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
     }
     const std::string sha = sha256_of_bytes(bytes);
     report_export_commit(path, static_cast<long long>(bytes.size()), sha, 0);
-    answer.outputs.push_back(OperatorOutput{"camera-track", path, static_cast<long long>(bytes.size()), sha});
     const std::string message =
         "export camera " + io::quote(path) + ": the product " + std::to_string(bytes.size()) + " bytes sha256=" + sha +
         "; the keys in it are " + std::to_string(track.size()) + " camera key(s) (frames " +
@@ -327,7 +325,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
         return answer;
     }
     std::vector<std::string> lines;
-    std::vector<OperatorOutput> outputs;
+    std::size_t samples = 0;
     bool all_ok = true;
     for (const std::string &name : names) {
         fixtures::dsl::SpecFile spec;
@@ -346,7 +344,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
                 all_ok = false;
                 return;
             }
-            outputs.push_back(OperatorOutput{role, path, static_cast<long long>(bytes.size()), sha256_of_bytes(bytes)});
+            ++samples;
             lines.push_back(
                 log_line(sample.written ? LogLevel::Ok : LogLevel::Info,
                          spec.id + suffix +
@@ -373,11 +371,10 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
         }
     }
     const std::string tally = "generate_fixtures: " + std::to_string(names.size()) + " spec(s) read from " + spec_dir +
-                              ", " + std::to_string(outputs.size()) + " sample(s) in " + output_dir;
+                              ", " + std::to_string(samples) + " sample(s) in " + output_dir;
     answer.ok = all_ok;
     lines.push_back(all_ok ? log_line(LogLevel::Ok, tally) : log_line(LogLevel::Fail, tally));
     answer.log = std::move(lines);
-    answer.outputs = std::move(outputs);
     return answer;
 }
 

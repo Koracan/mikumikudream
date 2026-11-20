@@ -3,6 +3,7 @@
 #include "host/control_port_declaration.h"
 #include "host/python_module.h"
 #include "host/python_script.h"
+#include "io/data_sink_declaring.h"
 #include "io/json_writer.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
@@ -119,6 +120,92 @@ std::string data_cell(const operators::AnswerData &data) {
     return out;
 }
 
+//   One key of a declared shape, at any depth: the name, the kind, and the fields inside it.
+struct DeclaredNode {
+    std::string name;
+    std::string type;
+    std::vector<DeclaredNode> fields;
+};
+
+//   A declared path read as the segments this document spells: 'a.b' is a key of an object, 'a[]' is one element of a
+//   list (a step that names no key) and 'a[].b' is a key of the object each element of that list carries.
+std::vector<std::string> segments_of_the_path(const std::string &path) {
+    std::vector<std::string> out;
+    std::string segment;
+    for (const char one : path) {
+        if (one == ']') {
+            out.push_back(std::string());
+            continue;
+        }
+        if (one == '.' || one == '[') {
+            if (!segment.empty()) {
+                out.push_back(segment);
+                segment.clear();
+            }
+            continue;
+        }
+        segment.push_back(one);
+    }
+    if (!segment.empty())
+        out.push_back(segment);
+    return out;
+}
+
+void insert_the_declared_key(std::vector<DeclaredNode> &fields, const std::vector<std::string> &segments,
+                             std::size_t at, const char *type) {
+    while (at < segments.size() && segments[at].empty())
+        ++at;
+    if (at >= segments.size())
+        return;
+    DeclaredNode *node = nullptr;
+    for (DeclaredNode &one : fields) {
+        if (one.name == segments[at])
+            node = &one;
+    }
+    if (node == nullptr) {
+        fields.push_back(DeclaredNode{segments[at], std::string(), {}});
+        node = &fields.back();
+    }
+    if (at + 1 >= segments.size()) {
+        if (node->type.empty())
+            node->type = type;
+        return;
+    }
+    insert_the_declared_key(node->fields, segments, at + 1, type);
+}
+
+std::string declared_node_json(const DeclaredNode &node) {
+    std::string out = "{\"name\": " + quoted(node.name);
+    out += ", \"type\": " + quoted(node.type);
+    out += ", \"optional\": false, \"help\": \"\", \"fields\": [";
+    for (std::size_t i = 0; i < node.fields.size(); ++i) {
+        if (i != 0)
+            out += ", ";
+        out += declared_node_json(node.fields[i]);
+    }
+    out += "]}";
+    return out;
+}
+
+//   The shape an operator declares by writing it into a declaring sink: the answer's own code runs once against that
+//   sink and what it wrote is what this document publishes, so the two cannot drift apart.
+std::string declared_cell(const operators::Operator &op) {
+    io::DeclaringSink sink;
+    op.declares_the_data(sink);
+    std::vector<DeclaredNode> fields;
+    for (const io::DeclaringSink::Written &written : sink.written())
+        insert_the_declared_key(fields, segments_of_the_path(written.path), 0, written.type);
+    std::string out = "{\"purpose\": " + quoted(op.summary);
+    out += ", \"shapeless\": \"\", \"one_key_two_kinds\": \"\", \"fields\": [";
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (i != 0)
+            out += ", ";
+        out += declared_node_json(fields[i]);
+    }
+    out += "]}";
+    return out;
+}
+
 void append_the_operators(std::string &out) {
     const operators::Registry &registry = operators::Registry::instance();
     const std::vector<std::string> names = registry.names();
@@ -133,7 +220,7 @@ void append_the_operators(std::string &out) {
         out += "      \"visible\": " + boolean(op->declaration.visibility == operators::OperatorVisibility::Visible) +
                ",\n";
         out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
-        out += "      \"data\": " + data_cell(op->answer_data) + ",\n";
+        out += "      \"data\": " + (op->declares_the_data ? declared_cell(*op) : data_cell(op->answer_data)) + ",\n";
         out += "      \"params\": ";
         append_the_params(out, *op);
         out += "\n    }";

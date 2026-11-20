@@ -130,25 +130,6 @@ bool rotation_is_degenerate(const Vec4 &q) {
     return norm < kRotationDegenerateNorm;
 }
 
-std::string rotation_norm_warning(const Vec4 &q) {
-    const double norm = std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y +
-                                  static_cast<double>(q.z) * q.z + static_cast<double>(q.w) * q.w);
-    if (std::fabs(norm - 1.0) <= kRotationNormWarningDelta)
-        return {};
-    const char *const format =
-        "motion_set_key.rotation_not_unit: the rotation was written VERBATIM (this operator never "
-        "normalizes silently) but its norm is %.9g, not 1 (|norm - 1| > %.3g). Consumers that expect a "
-        "unit quaternion (MMD/Blender slerp) may show a different orientation than you expect";
-    const int needed = std::snprintf(nullptr, 0, format, norm, kRotationNormWarningDelta);
-    if (needed < 0)
-        return "motion_set_key.rotation_not_unit: the rotation was written VERBATIM (this operator never "
-               "normalizes silently) but its norm is not 1";
-    std::string warning(static_cast<std::size_t>(needed) + 1, '\0');
-    std::snprintf(warning.data(), warning.size(), format, norm, kRotationNormWarningDelta);
-    warning.resize(static_cast<std::size_t>(needed));
-    return warning;
-}
-
 namespace {
 
 bool a_bone_key_at_frame(const MotionValue &motion, const std::string &bone, FrameIndex frame) {

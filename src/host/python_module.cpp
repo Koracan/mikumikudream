@@ -1,5 +1,6 @@
 #include "host/python_module.h"
 
+#include "host/data_sink_python.h"
 #include "host/py_json.h"
 
 #include "host/python_script.h"
@@ -282,7 +283,8 @@ bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, oper
     return true;
 }
 
-PyObject *make_result_dict(const std::string &name, const operators::OperatorResult &result, bool answer_ran = false) {
+PyObject *make_result_dict(const std::string &name, const operators::OperatorResult &result, bool answer_ran = false,
+                           PyObject *written = nullptr) {
     PyObject *dict = PyDict_New();
     if (dict == nullptr)
         return nullptr;
@@ -312,6 +314,17 @@ PyObject *make_result_dict(const std::string &name, const operators::OperatorRes
     PyDict_SetItemString(dict, "log", log);
     Py_DECREF(py_name);
     Py_DECREF(log);
+    if (written != nullptr) {
+        //   The answer was written into this sink while the call ran: the object handed over is the one it built, so no
+        //   text was made and no number was spelled and read back.
+        const int placed = PyDict_SetItemString(dict, "data", written);
+        Py_DECREF(written);
+        if (placed != 0) {
+            Py_DECREF(dict);
+            return nullptr;
+        }
+        return dict;
+    }
     if (answer_ran && !result.reading.text.empty() && result.reading.text.front() == '{') {
         //  A reading whose text is one JSON object is handed over as a dict as well; prose answers carry no data cell,
         //  because the sentence is already in the log and inventing a shape for it would be a second spelling of it.
@@ -372,7 +385,9 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
         return nullptr;
 
     operators::OperatorResult answer;
-    const operators::CallStatus status = operators::OperatorDoor::instance().call_in_the_script(name, params, answer);
+    host::PythonSink written;
+    const operators::CallStatus status =
+        operators::OperatorDoor::instance().call_in_the_script(name, params, answer, &written);
     switch (status) {
     case operators::CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, answer);
@@ -397,7 +412,10 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
         raise_operator_failure(name, answer);
         return nullptr;
     }
-    return make_result_dict(name, answer, true);
+    PyObject *data = written.wrote() ? written.take() : nullptr;
+    if (written.wrote() && data == nullptr)
+        return nullptr;
+    return make_result_dict(name, answer, true, data);
 }
 
 PyMethodDef kMethods[] = {

@@ -110,20 +110,38 @@ struct OperatorDeclaration {
 //   may write beside them. Which one it has is decided by its own signature, so neither is ever written by hand.
 struct A_pure_form {};
 struct An_impure_form {};
+struct A_data_form {};
+struct A_data_state_form {};
 
 template <class Implementation>
 auto call_form(int)
-    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
+    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<OperatorData>(),
+                                                 std::declval<const EditData &>(),
                                                  std::declval<const session::View &>(),
-                                                 std::declval<const session::EditStack &>()),
-                A_pure_form{});
+                                                 std::declval<const session::EditStack &>(), std::declval<State &>()),
+                A_data_state_form{});
 
 template <class Implementation>
 auto call_form(long)
+    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<OperatorData>(),
+                                                 std::declval<const EditData &>(),
+                                                 std::declval<const session::View &>(),
+                                                 std::declval<const session::EditStack &>()),
+                A_data_form{});
+
+template <class Implementation>
+auto call_form(char)
     -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
                                                  std::declval<const session::View &>(),
                                                  std::declval<const session::EditStack &>(), std::declval<State &>()),
                 An_impure_form{});
+
+template <class Implementation>
+auto call_form(...)
+    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
+                                                 std::declval<const session::View &>(),
+                                                 std::declval<const session::EditStack &>()),
+                A_pure_form{});
 
 template <class Implementation, class Form = decltype(call_form<Implementation>(0))> struct the_answer_of;
 
@@ -132,6 +150,7 @@ template <class Implementation> struct the_answer_of<Implementation, A_pure_form
         std::declval<const Params &>(), std::declval<const EditData &>(), std::declval<const session::View &>(),
         std::declval<const session::EditStack &>()));
     static constexpr bool touches_the_state = false;
+    static constexpr bool touches_the_data = false;
 };
 
 template <class Implementation> struct the_answer_of<Implementation, An_impure_form> {
@@ -139,6 +158,23 @@ template <class Implementation> struct the_answer_of<Implementation, An_impure_f
         std::declval<const Params &>(), std::declval<const EditData &>(), std::declval<const session::View &>(),
         std::declval<const session::EditStack &>(), std::declval<State &>()));
     static constexpr bool touches_the_state = true;
+    static constexpr bool touches_the_data = false;
+};
+
+template <class Implementation> struct the_answer_of<Implementation, A_data_form> {
+    using type = decltype(std::declval<Implementation &>()(
+        std::declval<const Params &>(), std::declval<OperatorData>(), std::declval<const EditData &>(),
+        std::declval<const session::View &>(), std::declval<const session::EditStack &>()));
+    static constexpr bool touches_the_state = false;
+    static constexpr bool touches_the_data = true;
+};
+
+template <class Implementation> struct the_answer_of<Implementation, A_data_state_form> {
+    using type = decltype(std::declval<Implementation &>()(
+        std::declval<const Params &>(), std::declval<OperatorData>(), std::declval<const EditData &>(),
+        std::declval<const session::View &>(), std::declval<const session::EditStack &>(), std::declval<State &>()));
+    static constexpr bool touches_the_state = true;
+    static constexpr bool touches_the_data = true;
 };
 
 template <class Implementation>
@@ -146,6 +182,9 @@ constexpr Writes writes_of_the_implementation = writes_of<typename the_answer_of
 
 template <class Implementation>
 constexpr bool touches_the_state_of_the_implementation = the_answer_of<Implementation>::touches_the_state;
+
+template <class Implementation>
+constexpr bool touches_the_data_of_the_implementation = the_answer_of<Implementation>::touches_the_data;
 
 //   The cells of an answer are landed where they belong, on the session the call came in on, and what is left is the
 //   half of that answer which is not cells. Which cells there were is gone from here on: the type stops at this one.
@@ -185,6 +224,9 @@ struct Operator {
     //   The declaration of the data cell of this operator's answer, filled in beside the parameters it takes: an
     //   operator whose answer carries no data cell leaves both of them empty.
     AnswerData answer_data;
+    //   The shape of this answer's data, written by the answer's own code into a sink that keeps the names and the kinds
+    //   and emits nothing: what a caller is told the answer carries and what the answer carries are one code path.
+    std::function<void(io::DataSink &)> declares_the_data;
 
     OperatorDeclaration declaration;
 
@@ -201,15 +243,22 @@ struct Operator {
     template <class Implementation> void install_the_implementation(Implementation the_implementation) {
         declaration.writes = writes_of_the_implementation<Implementation>;
         implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &onto,
-                                                                State &state) {
-            if constexpr (touches_the_state_of_the_implementation<Implementation>)
-                return landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), onto);
-            else
-                return landed_answer(run(params, onto.edit(), onto.view(), onto.history()), onto);
+                                                                State &state, OperatorData data) {
+            if constexpr (touches_the_data_of_the_implementation<Implementation>) {
+                if constexpr (touches_the_state_of_the_implementation<Implementation>)
+                    return landed_answer(run(params, data, onto.edit(), onto.view(), onto.history(), state), onto);
+                else
+                    return landed_answer(run(params, data, onto.edit(), onto.view(), onto.history()), onto);
+            } else {
+                if constexpr (touches_the_state_of_the_implementation<Implementation>)
+                    return landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), onto);
+                else
+                    return landed_answer(run(params, onto.edit(), onto.view(), onto.history()), onto);
+            }
         };
     }
 
-    std::function<AnswerCommon(const Params &, session::Session &, State &)> implementation_;
+    std::function<AnswerCommon(const Params &, session::Session &, State &, OperatorData)> implementation_;
 };
 
 std::string validate_params(const Operator &op, const Params &params);

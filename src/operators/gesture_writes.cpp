@@ -186,10 +186,7 @@ AnswerWith<EditData, View> pose_component_written(const Params &params, const Ed
                              std::to_string(static_cast<int>(frame)) + " written into the motion (" + written.note +
                              "); one key is one step, the candidate the gesture held is gone, and the undo history is"
                              " the one this session already had";
-    AnswerWith<EditData, View> answer = a_component_answer(std::move(*written.value), dropped, text);
-    if (!written.warning.empty())
-        answer.log.push_back(log_line(LogLevel::Warn, written.warning));
-    return answer;
+    return a_component_answer(std::move(*written.value), dropped, text);
 }
 
 std::string framing_text(const CameraParameters &framing) {

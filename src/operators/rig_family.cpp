@@ -591,8 +591,6 @@ Answer bones_of_one_frame(const Params &params, const EditData &edit, const sess
         answer.refuse("dump_bones: " + reading.problem);
         return answer;
     }
-    answer.outputs.push_back(
-        OperatorOutput{"bones", reading.path, static_cast<long long>(reading.bytes), reading.sha256});
     answer.log.assign(1, log_line(LogLevel::Ok, "the bone exit " + json::quote(reading.path) + ": frame " +
                                                     std::to_string(reading.frame) + ", " +
                                                     std::to_string(reading.bones) + " world matrices of the bones, " +

@@ -137,6 +137,43 @@ AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit, const st
     return answer;
 }
 
+AnswerWith<EditData> an_answer_with_no_text(EditData landing) {
+    AnswerWith<EditData> answer;
+    answer.edit() = std::move(landing);
+    return answer;
+}
+
+void write_the_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome) {
+    const OperatorData data(sink);
+    data.key("bone").text(bone);
+    data.key("frame").integer(static_cast<long long>(frame));
+    if (!outcome.changed) {
+        data.key("no_op").truth(true);
+        return;
+    }
+    data.key("action").text(outcome.inserted ? "inserted" : "replaced");
+    if (outcome.wrote_translation) {
+        data.key("translation").begin_array();
+        data.number(outcome.translation.x);
+        data.number(outcome.translation.y);
+        data.number(outcome.translation.z);
+        data.end_array();
+    }
+    if (outcome.wrote_rotation) {
+        data.key("rotation").begin_array();
+        data.number(outcome.rotation.x);
+        data.number(outcome.rotation.y);
+        data.number(outcome.rotation.z);
+        data.number(outcome.rotation.w);
+        data.end_array();
+        data.key("rotation_norm").number(outcome.rotation_norm);
+    }
+    if (outcome.ik_link_translation_only) {
+        data.key("ik_link_translation_only").truth(true);
+        data.key("ik_driver").text(outcome.ik_driver);
+    }
+}
+
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
     AnswerWith<EditData> answer(edit);
     answer.reading.shape = AnswerShape::Text;
@@ -263,11 +300,8 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     if (driver >= 0) {
         const Bone &ik_bone = skeleton.bones[static_cast<std::size_t>(driver)];
         if (kind == BoneKeyEditKind::Set && !has_rotation) {
-            out.warning = op + ".ik_link_translation_only: '" + bone + "' at frame " + std::to_string(frame) +
-                          " belongs to the model's own IK '" + ik_bone.name +
-                          "', which is switched on at this frame, so a rotation key here could not carry the pose you"
-                          " see -- but a translation alone is carried: MMD's IK only produces a local rotation on the"
-                          " link. The record's rotation stays the motion's own sampled rotation";
+            out.ik_link_translation_only = true;
+            out.ik_driver = ik_bone.name;
         } else {
             out.refusal = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") +
                           " a key on '" + bone + "' at frame " + std::to_string(frame) +
@@ -341,8 +375,11 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         out.refusal = buffer;
         return out;
     }
-    if (has_rotation)
-        out.warning = rotation_norm_warning(rotation);
+    if (has_rotation) {
+        out.rotation_norm =
+            std::sqrt(static_cast<double>(rotation.x) * rotation.x + static_cast<double>(rotation.y) * rotation.y +
+                      static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w);
+    }
 
     if (at != 0) {
         BoneKeyWrite write;
@@ -360,6 +397,10 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         out.value = std::move(written.value);
         out.ok = true;
         out.changed = true;
+        out.translation = key.translation;
+        out.rotation = key.rotation;
+        out.wrote_translation = has_translation;
+        out.wrote_rotation = has_rotation;
         io::TextBuilder note;
         note.literal("frame ");
         note.integer(static_cast<long long>(frame));
@@ -401,6 +442,10 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     out.ok = true;
     out.changed = true;
     out.inserted = true;
+    out.translation = key.translation;
+    out.rotation = key.rotation;
+    out.wrote_translation = has_translation;
+    out.wrote_rotation = has_rotation;
     out.note = "frame " + std::to_string(frame) + " now carries one new bone key of bone '" + bone +
                "' (translation (" + io::vec3_text(key.translation) + "), rotation (" + io::number_text(key.rotation.x) +
                "," + io::number_text(key.rotation.y) + "," + io::number_text(key.rotation.z) + "," +
@@ -424,10 +469,7 @@ AnswerWith<EditData> bone_key_answer(const EditData &edit, BoneKeyOutcome outcom
     text.literal(model_cell(edit, cells.asset, cells.index));
     text.literal(", and one key is one step");
     text.literal(kTheCellsThisCallLeftAlone);
-    AnswerWith<EditData> answer = an_answer(std::move(*outcome.value), text.take());
-    if (!outcome.warning.empty())
-        answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));
-    return answer;
+    return an_answer(std::move(*outcome.value), text.take());
 }
 
 //   A morph track that loses its last key leaves the motion: the action goes back to what it was before that key was
@@ -578,7 +620,13 @@ void register_the_edit_writes_family() {
     Operator set_key = a_write("motion_set_key", bone_key_set);
     set_key.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: a"
                       " component the call leaves out keeps the motion's own sampled value, and a key an existing"
-                      " frame already carries is replaced whole";
+                      " frame already carries is replaced whole. Its data says what happened: no_op means the key"
+                      " already carried exactly these values, so nothing was written and no step was pushed;"
+                      " rotation_norm is the length of the quaternion the call wrote, and a value away from 1 means it"
+                      " was written verbatim and a consumer that expects a unit quaternion may show another"
+                      " orientation; ik_link_translation_only means this bone's rotation is produced by the model's"
+                      " own IK at this frame (ik_driver names that bone), so a rotation alone could not be carried and"
+                      " the translation was";
     set_key.params = {
         a_param("bone", true, "the bone name, matched the way MMD matches it", ParamType::Text),
         a_param("frame", true,
@@ -588,6 +636,15 @@ void register_the_edit_writes_family() {
         a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers),
         a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers)};
     set_key.rules_of_the_call = motion_set_key_rules;
+    set_key.declares_the_data = [](io::DataSink &sink) {
+        BoneKeyOutcome moved;
+        moved.changed = true;
+        moved.inserted = true;
+        moved.wrote_translation = true;
+        moved.wrote_rotation = true;
+        write_the_key_data(sink, std::string(), 0, moved);
+        write_the_key_data(sink, std::string(), 0, BoneKeyOutcome{});
+    };
     add_operator(set_key);
 
     Operator delete_key_row = a_write("motion_delete_key", bone_key_deleted);

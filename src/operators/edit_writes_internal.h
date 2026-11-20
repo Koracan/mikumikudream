@@ -47,6 +47,8 @@ Vec4 vec4(const Quat &rotation);
 AnswerWith<EditData> an_answer(EditData landing, std::string text);
 AnswerWith<EditData> an_answer(WrittenEdit written, std::string text);
 AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit, const std::string &text);
+//   A call that wrote the edit data and says nothing: what it did is in the data of the answer.
+AnswerWith<EditData> an_answer_with_no_text(EditData landing);
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why);
 
 struct ModelCells {
@@ -71,13 +73,27 @@ struct BoneKeyOutcome {
     bool replaced = false;
     bool had_key = false;
     std::string note;
-    std::string warning;
+    //   What the call wrote, as the names and numbers the answer hands on: no sentence is made of them here.
+    Vec3 translation;
+    Vec4 rotation;
+    bool wrote_translation = false;
+    bool wrote_rotation = false;
+    //   The model's own IK produces this bone's rotation at this frame, so a rotation key here could not carry the pose
+    //   and the write is translation-only: the bone whose IK drives it is the reason.
+    bool ik_link_translation_only = false;
+    std::string ik_driver;
+    //   The norm of the rotation the call wrote, and 0 when it wrote none.
+    double rotation_norm = 0.0;
 };
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                 BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
                                 const Vec3 &translation, bool has_rotation, const Vec4 &rotation);
 AnswerWith<EditData> bone_key_answer(const EditData &edit, BoneKeyOutcome outcome, const ModelCells &cells,
                                      const std::string &op);
+//   The typed answer of one bone key: the bone and the frame it stands on, whether the call moved anything, and the
+//   numbers it wrote. The declaring sink runs this same function, so what a caller is told the answer carries is what
+//   the answer writes.
+void write_the_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome);
 
 //   A track that loses its last key leaves the action: these two make that write when there is one.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
@@ -109,7 +125,8 @@ struct RecordedKey {
 std::string recorded_value_refused(const std::string &op, std::size_t model, const EditData &recorded);
 
 //   The thirteen doors, one per name they are registered under.
-AnswerWith<EditData> bone_key_set(const Params &, const EditData &, const session::View &, const session::EditStack &);
+AnswerWith<EditData> bone_key_set(const Params &, OperatorData, const EditData &, const session::View &,
+                                  const session::EditStack &);
 AnswerWith<EditData> bone_key_deleted(const Params &, const EditData &, const session::View &,
                                       const session::EditStack &);
 AnswerWith<EditData, session::View> pose_pinned(const Params &, const EditData &, const session::View &,

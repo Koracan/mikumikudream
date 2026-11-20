@@ -404,7 +404,6 @@ Answer frame_drawn_to_a_file(const Params &params, const EditData &edit, const s
         answer.reading.text = answer.refusal;
         return answer;
     }
-    answer.outputs.push_back(OperatorOutput{"png", path, static_cast<long long>(bytes), sha256});
     const std::string line = frame_line(scene, request, image, *renderer, path, bytes, sha256);
     answer.reading.text = line;
     answer.log.assign(1, log_line(LogLevel::Ok, line));

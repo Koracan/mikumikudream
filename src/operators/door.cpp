@@ -105,14 +105,15 @@ OperatorDoor::ScriptScope::~ScriptScope() {
     }
 }
 
-CallStatus OperatorDoor::call_in_the_script(const std::string &name, const Params &params, OperatorResult &out) {
+CallStatus OperatorDoor::call_in_the_script(const std::string &name, const Params &params, OperatorResult &out,
+                                            io::DataSink *sink) {
     if (the_scripts_session_ == nullptr) {
         out.refuse("'" + name +
                    "': no script is running, so nothing names the session this call would land on;"
                    " nothing was done");
         return CallStatus::ContextRefused;
     }
-    return call(name, params, *the_scripts_session_, out);
+    return call(name, params, *the_scripts_session_, out, sink);
 }
 
 bool OperatorDoor::listen(OperatorCallListener &listener) {
@@ -180,7 +181,7 @@ void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
 }
 
 CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, session::Session &the_session,
-                                      OperatorResult &out, const Operator *&the_operator) {
+                                      OperatorResult &out, const Operator *&the_operator, io::DataSink *sink) {
     std::string reason;
     CallStatus status = gate(name, params, &the_operator, &reason);
     if (status == CallStatus::Ran && !the_operator->has_an_implementation()) {
@@ -199,7 +200,9 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out.refuse(reason);
         return status;
     }
-    out = the_operator->implementation_(params, the_session, state());
+    const OperatorData data(*sink);
+    out = the_operator->implementation_(params, the_session, state(), data);
+    out.data = data;
     //   What the answer wrote against the cell it declared: the door is the one place every answer passes, so a key
     //   written without a declaration and a declaration with no key behind it are both said here and nowhere else.
     if (data_cell_is_reconciled()) {
@@ -210,13 +213,13 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
 }
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &the_session,
-                              OperatorResult &out) {
+                              OperatorResult &out, io::DataSink *sink) {
     open_the_scope(true);
     const int depth = depth_;
     const Operator *the_operator = nullptr;
     CallStatus status = CallStatus::Ran;
     try {
-        status = run_the_call(name, params, the_session, out, the_operator);
+        status = run_the_call(name, params, the_session, out, the_operator, sink);
         ++the_scope_.calls;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;

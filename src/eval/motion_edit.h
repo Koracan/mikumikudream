@@ -126,6 +126,5 @@ MotionValue motion_with_the_ik_switch_restore(const MotionValue &motion, const I
 constexpr double kRotationDegenerateNorm = 1.0e-6;
 constexpr double kRotationNormWarningDelta = 1.0e-3;
 bool rotation_is_degenerate(const Vec4 &q);
-std::string rotation_norm_warning(const Vec4 &q);
 
 }

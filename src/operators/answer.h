@@ -1,5 +1,6 @@
 #pragma once
 
+#include "io/data_sink.h"
 #include "session/edit_data.h"
 #include "core/log_line.h"
 #include "session/undo.h"
@@ -7,6 +8,7 @@
 #include "session/landing.h"
 
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -30,11 +32,67 @@ struct Writes {
     constexpr bool operator!=(const Writes &other) const { return !(*this == other); }
 };
 
-struct OperatorOutput {
-    std::string role;
-    std::string path;
-    long long bytes = 0;
-    std::string sha256;
+//   The handle an answer's typed values are written through: the front end that will consume the answer supplies the
+//   sink before the call, the operator writes into it while it runs, and the door appends its own keys afterwards. Nobody
+//   on this path builds text, and a number stays a number all the way to the other side.
+struct OperatorData {
+    io::DataSink *sink = nullptr;
+
+    OperatorData() = default;
+    explicit OperatorData(io::DataSink &into) : sink(&into) {}
+
+    bool writing() const { return sink != nullptr; }
+
+    OperatorData key(std::string_view name) const {
+        if (sink != nullptr)
+            sink->key(name);
+        return *this;
+    }
+    OperatorData text(std::string_view value) const {
+        if (sink != nullptr)
+            sink->text(value);
+        return *this;
+    }
+    OperatorData integer(long long value) const {
+        if (sink != nullptr)
+            sink->integer(value);
+        return *this;
+    }
+    OperatorData number(double value) const {
+        if (sink != nullptr)
+            sink->number(value);
+        return *this;
+    }
+    OperatorData truth(bool value) const {
+        if (sink != nullptr)
+            sink->truth(value);
+        return *this;
+    }
+    OperatorData null() const {
+        if (sink != nullptr)
+            sink->null();
+        return *this;
+    }
+    OperatorData begin_object() const {
+        if (sink != nullptr)
+            sink->begin_object();
+        return *this;
+    }
+    OperatorData end_object() const {
+        if (sink != nullptr)
+            sink->end_object();
+        return *this;
+    }
+    OperatorData begin_array() const {
+        if (sink != nullptr)
+            sink->begin_array();
+        return *this;
+    }
+    OperatorData end_array() const {
+        if (sink != nullptr)
+            sink->end_array();
+        return *this;
+    }
 };
 
 enum class AnswerShape {
@@ -64,8 +122,9 @@ struct OperatorAnswerReading {
 //   answer that ran and a landed answer are the same type.
 struct AnswerCommon {
     OperatorAnswerReading reading;
+    //   Where this answer's typed values were written, as the door handed it to the implementation.
+    OperatorData data;
     std::vector<std::string> log;
-    std::vector<OperatorOutput> outputs;
     bool ok = true;
     bool refused = false;
     std::string refusal;

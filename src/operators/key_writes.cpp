@@ -45,8 +45,8 @@ bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right)
 }
 
 //   ---- one bone key: set, delete and the pose the motion's own sampling says -----------------------------------
-AnswerWith<EditData> bone_key_set(const Params &params, const EditData &edit, const session::View &view,
-                                  const session::EditStack &) {
+AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const EditData &edit,
+                                  const session::View &view, const session::EditStack &) {
     const std::string op = "motion_set_key";
     ModelCells cells;
     std::string why;
@@ -80,7 +80,11 @@ AnswerWith<EditData> bone_key_set(const Params &params, const EditData &edit, co
     BoneKeyOutcome outcome =
         bone_key_written(edit, cells, op, BoneKeyEditKind::Set, param_text(params, "bone"),
                          static_cast<FrameIndex>(frame), has_translation, translation, has_rotation, rotation);
-    return bone_key_answer(edit, std::move(outcome), cells, op);
+    if (!outcome.ok)
+        return a_refusal(edit, outcome.refusal);
+    if (data.writing())
+        write_the_key_data(*data.sink, param_text(params, "bone"), static_cast<FrameIndex>(frame), outcome);
+    return an_answer_with_no_text(std::move(*outcome.value));
 }
 
 AnswerWith<EditData> bone_key_deleted(const Params &params, const EditData &edit, const session::View &view,
@@ -218,8 +222,6 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
                                                       sample.translate, true, vec4(sample.rotate));
             if (!outcome.ok)
                 return refused(outcome.refusal);
-            if (!outcome.warning.empty())
-                warnings.push_back(outcome.warning);
             changed = changed || outcome.changed;
             notes.push_back(outcome.note +
                             (held ? " [the pose the gesture holds]" : " [the pose this motion's own sampling says]"));

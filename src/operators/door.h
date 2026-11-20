@@ -86,11 +86,15 @@ class OperatorDoor {
 
     //   One call: it runs the named implementation on the three values, lands what the answer wrote, and hands the
     //   answer back. The session it ran on is the one it lands on.
-    CallStatus call(const std::string &name, const Params &params, session::Session &the_session, OperatorResult &out);
+    //   The sink is the consumer's: it exists before the call, the implementation writes its typed values into it, and the
+    //   door appends its own keys after the answer lands. A call whose answer nobody reads passes none.
+    CallStatus call(const std::string &name, const Params &params, session::Session &the_session, OperatorResult &out,
+                    io::DataSink *sink = &io::null_sink());
 
     //   One call made from inside a script: what it runs on was named by the scope the script opened. Outside one there
     //   is nothing to run on, and that is answered rather than guessed.
-    CallStatus call_in_the_script(const std::string &name, const Params &params, OperatorResult &out);
+    CallStatus call_in_the_script(const std::string &name, const Params &params, OperatorResult &out,
+                                  io::DataSink *sink = &io::null_sink());
 
   private:
     OperatorDoor() = default;
@@ -98,7 +102,7 @@ class OperatorDoor {
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
     CallStatus run_the_call(const std::string &name, const Params &params, session::Session &the_session,
-                            OperatorResult &out, const Operator *&the_operator);
+                            OperatorResult &out, const Operator *&the_operator, io::DataSink *sink);
     void open_the_scope(bool it_is_a_call);
     void shut_the_scope(bool tell_the_listeners);
     void say_the_call(const OperatorCallEvent &the_call);
