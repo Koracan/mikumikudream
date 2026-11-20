@@ -236,11 +236,11 @@ def compare_entries(docs, options):
     entries = []
     for key in keys:
         base = base_arms.get(key)
-        base_value = None if base is None else base.stat("min")
+        base_value = None if base is None else base.stat(options.stat)
         readings = []
         for arms in candidate_arms:
             candidate = arms.get(key)
-            value = None if candidate is None else candidate.stat("min")
+            value = None if candidate is None else candidate.stat(options.stat)
             readings.append({"value": value, "ratio": ratio_of(value, base_value)})
         entries.append({"item": key[0], "arm": key[1], "base": base_value,
                         "candidates": readings})
@@ -250,10 +250,10 @@ def compare_entries(docs, options):
 def compare_output(docs, options):
     names = column_names(docs)
     entries = compare_entries(docs, options)
-    headers = ["item", "arm", "base min"]
+    headers = ["item", "arm", "base " + options.stat]
     numeric = {2}
     for index, name in enumerate(names[1:]):
-        headers += ["%s min" % name, "%s x base" % name]
+        headers += ["%s %s" % (name, options.stat), "%s x base" % name]
         numeric |= {3 + 2 * index, 4 + 2 * index}
     rows = []
     for entry in entries:
@@ -266,7 +266,8 @@ def compare_output(docs, options):
     preamble += ["candidate: %s (%s)" % (name, doc.path)
                  for name, doc in zip(names[1:], docs[1:])]
     preamble.append("ratio: candidate / base; below x1.00 the candidate is faster")
-    payload = {"kind": "compare", "stat": "min", "files": [file_payload(doc) for doc in docs],
+    payload = {"kind": "compare", "stat": options.stat,
+               "files": [file_payload(doc) for doc in docs],
                "rows": [{"item": entry["item"], "arm": entry["arm"],
                          "base": rounded(entry["base"]),
                          "candidates": [{"file": names[index + 1],
@@ -382,8 +383,8 @@ def check_shared(docs, options):
 def build_parser():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--stat", choices=STAT_NAMES, default=DEFAULT_STAT,
-                        help="statistic recomputed from the raw samples; matrix cells show it and"
-                             " target_upper is compared with it (default %(default)s)")
+                        help="statistic recomputed from the raw samples; compare and matrix use"
+                             " it, and target_upper is compared with it (default %(default)s)")
     common.add_argument("--format", dest="output_format", choices=OUTPUT_FORMATS,
                         default="text", help="output format (default %(default)s)")
     common.add_argument("--item", default=None, help="only the rows of this item")
