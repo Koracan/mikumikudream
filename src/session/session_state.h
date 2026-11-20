@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model_asset.h"
+#include "io/text_builder.h"
 
 #include <string>
 #include <vector>
@@ -112,6 +113,9 @@ enum class SessionCell {
     CandidateMorphs,
     ModelUsageRows,
     ModelUsageColumns,
+    //   Not a cell: a reader that writes a cell of its own into the state's text says here that no cell of the session's
+    //   table is left out.
+    NotACell,
 };
 
 struct SessionCellDecl {
@@ -256,6 +260,12 @@ struct SessionState {
     const SessionControllerValue *controller = nullptr;
     const SessionModelUsage *model_usage = nullptr;
 };
+
+//   The cells of the state, without the braces: a reader that appends a cell of its own writes it into the same builder
+//   instead of cutting the finished text open, and the left_out cell is the one that reader means to write itself.
+void session_state_cells_into(const SessionState &state, io::TextBuilder &out, SessionCell left_out);
+
+std::string session_state_text(const SessionState &state, SessionCell left_out);
 
 std::string session_state_text(const SessionState &state);
 

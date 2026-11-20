@@ -43,200 +43,286 @@ bool cell_is_there(const SessionCellDecl &decl, const SessionState &state) {
     return false;
 }
 
-std::string cell_value(const SessionCellDecl &decl, const SessionState &state) {
+void cell_value(const SessionCellDecl &decl, const SessionState &state, io::TextBuilder &out) {
     const SessionStateCells &cells = state.cells;
     switch (decl.cell) {
     case SessionCell::Surface:
-        return json::quote(state.surface);
+        out.text(state.surface);
+        return;
     case SessionCell::HasModel:
-        return flag(cells.has_model);
+        out.truth(cells.has_model);
+        return;
     case SessionCell::HasMotion:
-        return flag(cells.has_motion);
+        out.truth(cells.has_motion);
+        return;
     case SessionCell::ModelPath:
-        return json::quote(cells.model_path);
+        out.text(cells.model_path);
+        return;
     case SessionCell::MotionPath:
-        return json::quote(cells.motion_path);
+        out.text(cells.motion_path);
+        return;
     case SessionCell::ModelName:
-        return json::quote(cells.model_name);
+        out.text(cells.model_name);
+        return;
     case SessionCell::Frame:
-        return json::integer(cells.frame);
+        out.integer(cells.frame);
+        return;
     case SessionCell::Cursor:
-        return json::integer(cells.cursor);
+        out.integer(cells.cursor);
+        return;
     case SessionCell::StartFrame:
-        return json::integer(cells.start_frame);
+        out.integer(cells.start_frame);
+        return;
     case SessionCell::EndFrame:
-        return json::integer(cells.end_frame);
+        out.integer(cells.end_frame);
+        return;
     case SessionCell::LoadEnd:
-        return json::integer(cells.load_end);
+        out.integer(cells.load_end);
+        return;
     case SessionCell::UndoDepth:
-        return json::integer(cells.undo_depth);
+        out.integer(cells.undo_depth);
+        return;
     case SessionCell::UndoCursor:
-        return json::integer(cells.undo_cursor);
+        out.integer(cells.undo_cursor);
+        return;
     case SessionCell::EditIdentity:
-        return json::quote(cells.edit_identity);
+        out.text(cells.edit_identity);
+        return;
     case SessionCell::HistoryCellIdentity:
-        return json::quote(cells.history_cell_identity);
+        out.text(cells.history_cell_identity);
+        return;
     case SessionCell::SelectedBone:
-        return json::integer(cells.selected_bone);
+        out.integer(cells.selected_bone);
+        return;
     case SessionCell::SelectedBoneName:
-        return json::quote(cells.selected_bone_name);
+        out.text(cells.selected_bone_name);
+        return;
     case SessionCell::ModelIndex:
-        return json::integer(static_cast<long long>(cells.current_model.index));
+        out.integer(static_cast<long long>(cells.current_model.index));
+        return;
     case SessionCell::ModelIdentity:
-        return json::quote(cells.model_identity);
+        out.text(cells.model_identity);
+        return;
     case SessionCell::ModelReference:
-        return json::quote(cells.model_reference);
+        out.text(cells.model_reference);
+        return;
     case SessionCell::Instances:
-        return json::integer(cells.instances);
+        out.integer(cells.instances);
+        return;
     case SessionCell::ModelOrder: {
-        std::string out = "[";
+        out.literal("[");
+        bool first = true;
         for (const std::string &identity : cells.model_order) {
-            if (out.size() > 1)
-                out += ",";
-            out += json::quote(identity);
+            if (!first)
+                out.literal(",");
+            first = false;
+            out.text(identity);
         }
-        return out + "]";
+        out.literal("]");
+        return;
     }
     case SessionCell::SelectedBones: {
-        std::string out = "[";
+        out.literal("[");
+        bool first = true;
         for (const std::string &bone : cells.selected_bones) {
-            if (out.size() > 1)
-                out += ",";
-            out += json::quote(bone);
+            if (!first)
+                out.literal(",");
+            first = false;
+            out.text(bone);
         }
-        return out + "]";
+        out.literal("]");
+        return;
     }
     case SessionCell::SelectedMorphs: {
-        std::string out = "[";
+        out.literal("[");
+        bool first = true;
         for (const std::string &morph : cells.selected_morphs) {
-            if (out.size() > 1)
-                out += ",";
-            out += json::quote(morph);
+            if (!first)
+                out.literal(",");
+            first = false;
+            out.text(morph);
         }
-        return out + "]";
+        out.literal("]");
+        return;
     }
     case SessionCell::SelectedMorph:
-        return json::quote(cells.selected_morph);
+        out.text(cells.selected_morph);
+        return;
     case SessionCell::SelectedCamera:
-        return flag(cells.selected_camera);
+        out.truth(cells.selected_camera);
+        return;
     case SessionCell::ViewAttached:
-        return flag(cells.view_attached);
+        out.truth(cells.view_attached);
+        return;
     case SessionCell::Bones:
-        return json::integer(cells.bones);
+        out.integer(cells.bones);
+        return;
     case SessionCell::ProjectPath:
-        return json::quote(cells.project_path);
+        out.text(cells.project_path);
+        return;
     case SessionCell::Profile:
-        return json::quote(cells.profile);
+        out.text(cells.profile);
+        return;
     case SessionCell::ProfileOrigin:
-        return json::quote(cells.profile_origin);
+        out.text(cells.profile_origin);
+        return;
     case SessionCell::Substeps:
-        return json::integer(cells.substeps);
+        out.integer(cells.substeps);
+        return;
     case SessionCell::StepSeconds:
-        return json::number(cells.step_seconds);
+        out.number(cells.step_seconds);
+        return;
     case SessionCell::Gravity:
-        return vec3_json(cells.gravity);
+        out.literal(vec3_json(cells.gravity));
+        return;
     case SessionCell::Physics:
-        return flag(cells.physics);
+        out.truth(cells.physics);
+        return;
     case SessionCell::Preview:
-        return json::quote(cells.preview);
+        out.text(cells.preview);
+        return;
     case SessionCell::Dirty:
-        return flag(cells.dirty);
+        out.truth(cells.dirty);
+        return;
     case SessionCell::RenderDevice:
-        return json::quote(cells.render_device);
+        out.text(cells.render_device);
+        return;
     case SessionCell::GestureBones: {
-        std::string out = "[";
+        out.literal("[");
+        bool first = true;
         for (const std::string &bone : cells.gesture_bones) {
-            if (out.size() > 1)
-                out += ",";
-            out += json::quote(bone);
+            if (!first)
+                out.literal(",");
+            first = false;
+            out.text(bone);
         }
-        return out + "]";
+        out.literal("]");
+        return;
     }
     case SessionCell::CandidatePoses:
-        return json::integer(cells.candidate_poses);
+        out.integer(cells.candidate_poses);
+        return;
     case SessionCell::GestureMorphs: {
-        std::string out = "[";
+        out.literal("[");
+        bool first = true;
         for (const std::string &morph : cells.gesture_morphs) {
-            if (out.size() > 1)
-                out += ",";
-            out += json::quote(morph);
+            if (!first)
+                out.literal(",");
+            first = false;
+            out.text(morph);
         }
-        return out + "]";
+        out.literal("]");
+        return;
     }
     case SessionCell::CandidateMorphs:
-        return json::integer(cells.candidate_morphs);
+        out.integer(cells.candidate_morphs);
+        return;
     case SessionCell::ProductBytes:
-        return json::integer(state.evidence->product_bytes);
+        out.integer(state.evidence->product_bytes);
+        return;
     case SessionCell::ProductSha256:
-        return json::quote(state.evidence->product_sha256);
+        out.text(state.evidence->product_sha256);
+        return;
     case SessionCell::EvidenceModel:
-        return json::integer(state.evidence->model);
+        out.integer(state.evidence->model);
+        return;
     case SessionCell::EvidenceModelIdentity:
-        return json::quote(state.evidence->model_identity);
+        out.text(state.evidence->model_identity);
+        return;
     case SessionCell::EvidenceBones:
-        return json::integer(state.evidence->bones);
+        out.integer(state.evidence->bones);
+        return;
     case SessionCell::EvidenceBoneKeys:
-        return json::integer(state.evidence->bone_keys);
+        out.integer(state.evidence->bone_keys);
+        return;
     case SessionCell::EvidenceMorphKeys:
-        return json::integer(state.evidence->morph_keys);
+        out.integer(state.evidence->morph_keys);
+        return;
     case SessionCell::EvidenceCameraKeys:
-        return json::integer(state.evidence->camera_keys);
+        out.integer(state.evidence->camera_keys);
+        return;
     case SessionCell::UploadIdentity:
-        return json::quote(state.appearance->identity);
+        out.text(state.appearance->identity);
+        return;
     case SessionCell::UploadBatchSha256:
-        return json::quote(state.appearance->batch_sha256);
+        out.text(state.appearance->batch_sha256);
+        return;
     case SessionCell::UploadCameraMatrixSha256:
-        return json::quote(state.appearance->camera_matrix_sha256);
+        out.text(state.appearance->camera_matrix_sha256);
+        return;
     case SessionCell::UploadFrame:
-        return json::integer(state.appearance->frame);
+        out.integer(state.appearance->frame);
+        return;
     case SessionCell::UploadVertices:
-        return json::integer(state.appearance->vertices);
+        out.integer(state.appearance->vertices);
+        return;
     case SessionCell::UploadIndices:
-        return json::integer(state.appearance->indices);
+        out.integer(state.appearance->indices);
+        return;
     case SessionCell::DigestScope:
-        return json::quote(state.digest->scope);
+        out.text(state.digest->scope);
+        return;
     case SessionCell::DigestValue:
-        return json::quote(state.digest->value);
+        out.text(state.digest->value);
+        return;
     case SessionCell::DigestFrame:
-        return json::integer(state.digest->frame);
+        out.integer(state.digest->frame);
+        return;
     case SessionCell::DigestsComputed:
-        return json::integer(state.digest->content_digests);
+        out.integer(state.digest->content_digests);
+        return;
     case SessionCell::IkGraphConstraints:
-        return json::integer(state.ik_graph->constraints);
+        out.integer(state.ik_graph->constraints);
+        return;
     case SessionCell::IkGraphDerived:
-        return json::integer(state.ik_graph->derived);
+        out.integer(state.ik_graph->derived);
+        return;
     case SessionCell::IkGraphGenerated:
-        return json::integer(state.ik_graph->generated);
+        out.integer(state.ik_graph->generated);
+        return;
     case SessionCell::IkGraphDrivenFrames:
-        return json::integer(state.ik_graph->driven_frames);
+        out.integer(state.ik_graph->driven_frames);
+        return;
     case SessionCell::IkGraphSource:
-        return json::quote(state.ik_graph->source);
+        out.text(state.ik_graph->source);
+        return;
     case SessionCell::ControllerKind:
-        return json::quote(state.controller->kind);
+        out.text(state.controller->kind);
+        return;
     case SessionCell::ControllerName:
-        return json::quote(state.controller->name);
+        out.text(state.controller->name);
+        return;
     case SessionCell::ControllerFrame:
-        return json::integer(state.controller->frame);
+        out.integer(state.controller->frame);
+        return;
     case SessionCell::ControllerKey:
-        return flag(state.controller->key);
+        out.truth(state.controller->key);
+        return;
     case SessionCell::ControllerValue:
-        return vec3_json(state.controller->value);
+        out.literal(vec3_json(state.controller->value));
+        return;
     case SessionCell::ControllerRotation:
-        return vec4_json(state.controller->rotation);
+        out.literal(vec4_json(state.controller->rotation));
+        return;
     case SessionCell::ControllerParent:
-        return json::quote(state.controller->parent);
+        out.text(state.controller->parent);
+        return;
     case SessionCell::ControllerRest:
-        return vec3_json(state.controller->rest);
+        out.literal(vec3_json(state.controller->rest));
+        return;
     case SessionCell::ControllerShadowed:
-        return flag(state.controller->shadowed);
+        out.truth(state.controller->shadowed);
+        return;
     case SessionCell::ControllerMotionEmpty:
-        return flag(state.controller->motion_empty);
+        out.truth(state.controller->motion_empty);
+        return;
     case SessionCell::ModelUsageRows:
-        return json::quote(state.model_usage->rows);
+        out.text(state.model_usage->rows);
+        return;
     case SessionCell::ModelUsageColumns:
-        return json::quote(state.model_usage->columns);
+        out.text(state.model_usage->columns);
+        return;
     }
-    return {};
 }
 
 }
@@ -329,20 +415,29 @@ std::string render_device_names_text(const std::string &separator) {
     return std::string(cpu_render::kCpuRendererName) + separator + cpu_render::kGpuRendererName;
 }
 
-std::string session_state_text(const SessionState &state) {
-    std::string out = "{";
+void session_state_cells_into(const SessionState &state, io::TextBuilder &out, SessionCell left_out) {
+    bool first = true;
     for (const SessionCellDecl &decl : session_state_cells()) {
-        if (!cell_is_there(decl, state))
+        if (decl.cell == left_out || !cell_is_there(decl, state))
             continue;
-        if (out.size() > 1)
-            out += ",";
-        out += json::quote(decl.name);
-        out += ":";
-        out += cell_value(decl, state);
+        if (!first)
+            out.literal(",");
+        first = false;
+        out.text(decl.name);
+        out.literal(":");
+        cell_value(decl, state, out);
     }
-    out += "}";
-    return out;
 }
+
+std::string session_state_text(const SessionState &state, SessionCell left_out) {
+    io::TextBuilder out;
+    out.literal("{");
+    session_state_cells_into(state, out, left_out);
+    out.literal("}");
+    return out.take();
+}
+
+std::string session_state_text(const SessionState &state) { return session_state_text(state, SessionCell::NotACell); }
 
 } // namespace session
 }
