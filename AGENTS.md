@@ -38,6 +38,7 @@ mise run pack               # 便携构建 + 归档（Windows: .zip / Linux: .ta
 - 如何使用临时文件夹 `.dsh/`：`docs/agents/dsh-layout.md`
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 调算子、取某个可执行文件的算子表、`--api-json` 的格式：`docs/agents/operator-usage.md`
+- 写性能敏感的实现、拼文本、改不可变值：`docs/agents/performance.md`
 
 ## Agent skills
 
