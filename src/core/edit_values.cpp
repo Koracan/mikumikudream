@@ -1,6 +1,8 @@
 #include "core/edit_values.h"
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 #include <utility>
 
 namespace mmdm {
@@ -273,6 +275,116 @@ MotionValue motion_without_the_ik_track_named(const MotionValue &motion, const s
 MotionValue motion_without_the_controller_track_named(const MotionValue &motion, const std::string &name) {
     return MotionValue(motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
                        tracks_without_that_one(motion.controller_tracks(), name));
+}
+
+namespace {
+
+bool the_sum_is_a_frame(FrameIndex frame, FrameIndex shift) {
+    const long long moved = static_cast<long long>(frame) + static_cast<long long>(shift);
+    return moved >= static_cast<long long>(std::numeric_limits<FrameIndex>::min()) &&
+           moved <= static_cast<long long>(std::numeric_limits<FrameIndex>::max());
+}
+
+FrameIndex the_frame_shifted(FrameIndex frame, FrameIndex shift) {
+    return static_cast<FrameIndex>(static_cast<long long>(frame) + static_cast<long long>(shift));
+}
+
+template <class Track, class Key> Track track_shifted(const Track &from, FrameIndex shift) {
+    std::vector<Key> keys = from.keyframes.to_a_sequence();
+    for (Key &key : keys)
+        key.frame = the_frame_shifted(key.frame, shift);
+    Track moved = from;
+    moved.keyframes = PersistentKeyMap<Key>::from_a_sequence(std::move(keys), frame_key_order<Key>);
+    return moved;
+}
+
+//   The records of a frame the incoming action also lands on are dropped whole, and every other record the old track
+//   carries keeps the place it already had: the sort is by frame alone, so a frame's records stay in the order the
+//   track already held them in.
+template <class Track, class Key>
+PersistentVector<Track> tracks_merged(const PersistentVector<Track> &onto, const PersistentVector<Track> &from,
+                                      FrameIndex shift) {
+    std::vector<Track> tracks = onto.to_a_sequence();
+    from.for_each([&](const Track &incoming) {
+        const Track moved = track_shifted<Track, Key>(incoming, shift);
+        const std::string name = name_of(moved);
+        auto held =
+            std::find_if(tracks.begin(), tracks.end(), [&name](const Track &track) { return name_of(track) == name; });
+        if (held == tracks.end()) {
+            tracks.push_back(moved);
+            return;
+        }
+        const PersistentKeyMap<Key> &landing = moved.keyframes;
+        std::vector<Key> keys;
+        keys.reserve(held->keyframes.size() + landing.size());
+        held->keyframes.for_each([&](const Key &key) {
+            if (landing.find(key.frame) == nullptr)
+                keys.push_back(key);
+        });
+        landing.for_each([&](const Key &key) { keys.push_back(key); });
+        held->keyframes = PersistentKeyMap<Key>::from_a_sequence(std::move(keys), frame_key_order<Key>);
+    });
+    return PersistentVector<Track>::from_a_sequence(tracks);
+}
+
+template <class Key, class Track>
+std::optional<FrameIndex> a_key_out_of_range(const PersistentVector<Track> &tracks, FrameIndex shift) {
+    std::optional<FrameIndex> out;
+    for (std::size_t at = 0; at < tracks.size() && !out.has_value(); at++) {
+        tracks.at(at).keyframes.for_each([&](const Key &key) {
+            if (!out.has_value() && !the_sum_is_a_frame(key.frame, shift))
+                out = key.frame;
+        });
+    }
+    return out;
+}
+
+}
+
+MotionValue motion_merged_at_the_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift) {
+    return MotionValue(tracks_merged<BoneTrackValue, BoneKeyframe>(onto.bone_tracks(), from.bone_tracks(), shift),
+                       tracks_merged<MorphTrackValue, MorphKeyframe>(onto.morph_tracks(), from.morph_tracks(), shift),
+                       tracks_merged<IkTrackValue, IkKeyframe>(onto.ik_tracks(), from.ik_tracks(), shift),
+                       tracks_merged<ControllerTrackValue, ControllerKeyframe>(onto.controller_tracks(),
+                                                                               from.controller_tracks(), shift));
+}
+
+PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_the_shift(const PersistentKeyMap<CameraKeyframe> &onto,
+                                                                 const std::vector<CameraKeyframe> &from,
+                                                                 FrameIndex shift) {
+    std::vector<CameraKeyframe> moved = from;
+    for (CameraKeyframe &key : moved)
+        key.frame = the_frame_shifted(key.frame, shift);
+    const PersistentKeyMap<CameraKeyframe> landing = camera_key_map_of(moved);
+    std::vector<CameraKeyframe> keys;
+    keys.reserve(onto.size() + landing.size());
+    onto.for_each([&](const CameraKeyframe &key) {
+        if (landing.find(key.frame) == nullptr)
+            keys.push_back(key);
+    });
+    landing.for_each([&](const CameraKeyframe &key) { keys.push_back(key); });
+    return camera_key_map_of(std::move(keys));
+}
+
+std::optional<FrameIndex> the_shift_pushing_a_key_out_of_range(const MotionValue &from, FrameIndex shift) {
+    if (const std::optional<FrameIndex> bone = a_key_out_of_range<BoneKeyframe>(from.bone_tracks(), shift);
+        bone.has_value())
+        return bone;
+    if (const std::optional<FrameIndex> morph = a_key_out_of_range<MorphKeyframe>(from.morph_tracks(), shift);
+        morph.has_value())
+        return morph;
+    if (const std::optional<FrameIndex> ik = a_key_out_of_range<IkKeyframe>(from.ik_tracks(), shift); ik.has_value())
+        return ik;
+    return a_key_out_of_range<ControllerKeyframe>(from.controller_tracks(), shift);
+}
+
+std::optional<FrameIndex> the_shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
+                                                                      FrameIndex shift) {
+    for (const CameraKeyframe &key : from) {
+        if (!the_sum_is_a_frame(key.frame, shift))
+            return key.frame;
+    }
+    return std::nullopt;
 }
 
 MotionValue motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,

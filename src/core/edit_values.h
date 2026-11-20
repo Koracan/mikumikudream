@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -132,6 +133,22 @@ MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bon
                                   const IkKeyframe &key, bool has_key, std::size_t *removed);
 MotionValue motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
                                          const ControllerKeyframe &key, bool has_key, std::size_t *removed);
+
+//   One file's action folded into the one a model already carries: every track is matched by its name, every key moves
+//   by the same amount, and a key that lands at a frame an old key stands on replaces that record whole. A track the
+//   motion does not carry is appended as it comes, and a key that lands before the start frame stays: where a key is
+//   visible is the start frame's business. The caller asks the range question below first.
+MotionValue motion_merged_at_the_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift);
+PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_the_shift(const PersistentKeyMap<CameraKeyframe> &onto,
+                                                                 const std::vector<CameraKeyframe> &from,
+                                                                 FrameIndex shift);
+
+//   The first frame of that file the shift would carry past the highest frame a frame number holds; nothing when every
+//   key of it lands inside the range. A frame is a signed thirty-two bit number and a shift is never negative, so a
+//   shift can only carry a key up and out.
+std::optional<FrameIndex> the_shift_pushing_a_key_out_of_range(const MotionValue &from, FrameIndex shift);
+std::optional<FrameIndex> the_shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
+                                                                      FrameIndex shift);
 
 //   The scene's own camera track: its keys by frame and the file they came from. One scene has one track.
 class CameraTrackValue {

@@ -282,17 +282,21 @@ AnswerWith<EditData> project_this_call_names(const Params &params, OperatorData 
 constexpr const char *kTheFileWasNotRead =
     " (nothing was changed: the file is read before anything is written, and not one byte of the value was written)";
 
+constexpr const char *kNoKeyWasWritten =
+    "; nothing was changed (not one key was written and the undo stack did not move)";
+
 //   A VMD's bone and morph keys, into the motion of the model the selection stands on. The asset is the one the store
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
 void write_the_loaded_motion_data(OperatorData data, const std::string &path, std::size_t model,
                                   const std::string &identity, std::size_t bone_keys, std::size_t morph_keys,
-                                  std::size_t skipped_camera_keys, const EditData &landing,
+                                  FrameIndex shift, std::size_t skipped_camera_keys, const EditData &landing,
                                   const std::vector<LoadWarning> &warnings) {
     data.key("path").text(path);
     data.key("model").integer(static_cast<long long>(model));
     data.key("identity").text(identity);
     data.key("bone_keys").integer(static_cast<long long>(bone_keys));
     data.key("morph_keys").integer(static_cast<long long>(morph_keys));
+    data.key("shift_frames").integer(static_cast<long long>(shift));
     data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
     data.key("warnings").begin_array();
     for (const LoadWarning &warning : warnings) {
@@ -307,10 +311,12 @@ void write_the_loaded_motion_data(OperatorData data, const std::string &path, st
     data.key("instances").integer(static_cast<long long>(landing.models()));
 }
 
-void write_the_loaded_camera_data(OperatorData data, const std::string &path, const EditData &landing,
-                                  std::size_t skipped_bone_keys, std::size_t skipped_morph_keys) {
+void write_the_loaded_camera_data(OperatorData data, const std::string &path, std::size_t camera_keys, FrameIndex shift,
+                                  const EditData &landing, std::size_t skipped_bone_keys,
+                                  std::size_t skipped_morph_keys) {
     data.key("path").text(path);
-    data.key("camera_keys").integer(static_cast<long long>(landing.camera_keys().size()));
+    data.key("camera_keys").integer(static_cast<long long>(camera_keys));
+    data.key("shift_frames").integer(static_cast<long long>(shift));
     data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
     data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
     data.key("skipped_bone_keys").integer(static_cast<long long>(skipped_bone_keys));
@@ -350,28 +356,28 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     if (!read.problem.empty())
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + io::quote(path) + " failed:" + read.problem + kTheFileWasNotRead);
-    MotionWrite write;
+    const FrameIndex shift = frame_this_session_stands_on(edit, view);
+    MotionMergeWrite write;
     write.model = standing.index;
     write.motion = value_of_a_loaded_motion(read.motion);
-    WrittenEdit written = a_motion_written(edit, write);
+    write.shift = shift;
+    WrittenEdit written = a_motion_merged(edit, write);
     if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "opening motion " + io::quote(path) + " failed:" + written.problem +
-                                     kTheFileWasNotRead);
+                                 "opening motion " + io::quote(path) + " failed: " + written.problem +
+                                     kNoKeyWasWritten);
     EditData landing = std::move(written.value);
     answer.edit() = landing;
-    const ModelValue *landed = landing.model_at(standing.index);
-    const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
-    const std::size_t morph_keys = landed == nullptr ? 0 : landed->motion().morph_keyframe_count();
-    write_the_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index), bone_keys,
-                                 morph_keys, read.camera.camera_keyframes.size(), landing, read.warnings);
+    write_the_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index),
+                                 read.motion.bone_keyframe_count(), read.motion.morph_keyframe_count(), shift,
+                                 read.camera.camera_keyframes.size(), landing, read.warnings);
     return answer;
 }
 
 //   A VMD's camera track, onto the scene: the file is read with no model behind it, because a camera key belongs to the
 //   scene and this call has to work in one that holds no model at all.
 AnswerWith<EditData> camera_track_this_call_names(const Params &params, OperatorData data, const EditData &edit,
-                                                  const session::View &, const session::EditStack &) {
+                                                  const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
     const std::string path{param_text(params, "path")};
     if (path.empty())
@@ -384,13 +390,19 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
         return keep_the_document(std::move(answer), edit,
                                  "opening the camera track of " + io::quote(path) + " failed:" + read.problem +
                                      kTheFileWasNotRead);
+    const FrameIndex shift = frame_this_session_stands_on(edit, view);
     CameraTrackWrite write;
     write.keys = read.camera.camera_keyframes;
-    write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
-    WrittenEdit written = a_camera_track_written(edit, write);
+    write.source = "camera(" + path + ")";
+    write.shift = shift;
+    WrittenEdit written = a_camera_track_merged(edit, write);
+    if (!written.landed())
+        return keep_the_document(std::move(answer), edit,
+                                 "opening the camera track of " + io::quote(path) + " failed: " + written.problem +
+                                     kNoKeyWasWritten);
     EditData landing = std::move(written.value);
     answer.edit() = landing;
-    write_the_loaded_camera_data(data, path, landing, read.motion.bone_keyframe_count(),
+    write_the_loaded_camera_data(data, path, write.keys.size(), shift, landing, read.motion.bone_keyframe_count(),
                                  read.motion.morph_keyframe_count());
     return answer;
 }
@@ -466,21 +478,25 @@ void register_the_loaders_family() {
     add_operator(project);
 
     Operator motion = a_loader("open_motion", OperatorVisibility::Visible, motion_this_call_names);
-    motion.summary = "load a VMD's bone and morph keys into the current model: the models around it keep their own"
-                     " motions, and the camera keys the file carries are left out and counted (a camera track belongs"
-                     " to the scene and has its own door, open_camera). One call is one step: undo takes the load back"
-                     " and lands on the value the model carried before it: open_motion(path). Its data says what"
-                     " landed: path, model, identity, bone_keys, morph_keys, start_frame, max_key_frame, instances,"
-                     " skipped_camera_keys for the keys of the file this door does not load, and warnings - the lines"
-                     " the reader said about the file (an empty list when it said none), such as a header name that"
-                     " does not match this model or tracks this model has no bone or morph for";
+    motion.summary = "load a VMD's bone and morph keys into the current model, folded into the action it already"
+                     " carries: tracks are matched by name, every key moves by as many frames as the cursor stands on,"
+                     " and a key that lands where an old key stands replaces that record. The models around it keep"
+                     " their own actions, and the camera keys the file carries are left out and counted (a camera"
+                     " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
+                     " past the highest frame a frame number holds is refused whole. One call is one step: undo takes"
+                     " the whole import back and lands on the value the model carried before it: open_motion(path)."
+                     " Its data says what landed: path, model, identity, bone_keys and morph_keys for the keys this"
+                     " import brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
+                     " instances, skipped_camera_keys for the keys of the file this door does not load, and warnings -"
+                     " the lines the reader said about the file (an empty list when it said none), such as a header"
+                     " name that does not match this model or tracks this model has no bone or morph for";
     motion.params = {OperatorParam{"path", true,
                                    "the VMD whose bone and morph keys land on the model this scene is on; the camera"
                                    " keys it carries are left out, and the answer names how many",
                                    "", ParamType::Text, false}};
     motion.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, EditData{},
+        write_the_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, EditData{},
                                      std::vector<LoadWarning>(1));
     };
     add_operator(motion);
@@ -488,19 +504,23 @@ void register_the_loaders_family() {
     Operator camera = a_loader("open_camera", OperatorVisibility::Visible, camera_track_this_call_names);
     camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
                      " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
-                     " not one key of any model is touched. A scene has one camera track, so this one replaces the"
-                     " track that was there. A file that also carries bone and morph keys drops them and the answer"
-                     " counts them - the door for those is open_motion. One call is one step: undo puts back the camera"
-                     " track the value carried before it: open_camera(path). Its data says what landed: path,"
-                     " camera_keys, start_frame, max_key_frame, instances, and skipped_bone_keys /"
-                     " skipped_morph_keys for the keys of the file this door does not load";
+                     " not one key of any model is touched. A scene has one camera track, and this one is folded onto"
+                     " the track that was there: every key moves by as many frames as the cursor stands on, and a key"
+                     " that lands at a frame the track already has replaces that record. An import that would carry a"
+                     " key past the highest frame a frame number holds is refused whole. A file that also carries bone"
+                     " and morph keys drops them and the answer counts them - the door for those is open_motion. One"
+                     " call is one step: undo puts back the camera track the value carried before it:"
+                     " open_camera(path). Its data says what landed: path, camera_keys for the keys this import"
+                     " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
+                     " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
+                     " not load";
     camera.params = {OperatorParam{"path", true,
                                    "the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                    " left out, and the answer names how many of each",
                                    "", ParamType::Text, false}};
     camera.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_loaded_camera_data(data, std::string(), EditData{}, 0, 0);
+        write_the_loaded_camera_data(data, std::string(), 0, 0, EditData{}, 0, 0);
     };
     add_operator(camera);
 }

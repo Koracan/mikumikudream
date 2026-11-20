@@ -39,6 +39,12 @@ WrittenEdit a_motion_written(const EditData &old, const MotionWrite &write) {
     return written;
 }
 
+WrittenEdit a_motion_merged(const EditData &old, const MotionMergeWrite &write) {
+    WrittenEdit written;
+    written.value = merge_the_motion(old, write, &written.problem);
+    return written;
+}
+
 WrittenEdit a_graph_written(const EditData &old, const GraphWrite &write) {
     WrittenEdit written;
     written.value = write_the_graph(old, write, &written.problem);
@@ -51,9 +57,9 @@ WrittenEdit a_camera_key_written(const EditData &old, const CameraKeyWrite &writ
     return written;
 }
 
-WrittenEdit a_camera_track_written(const EditData &old, const CameraTrackWrite &write) {
+WrittenEdit a_camera_track_merged(const EditData &old, const CameraTrackWrite &write) {
     WrittenEdit written;
-    written.value = write_the_camera_track(old, write);
+    written.value = merge_the_camera_track(old, write, &written.problem);
     return written;
 }
 
