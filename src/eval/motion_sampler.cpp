@@ -95,15 +95,6 @@ SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, Fra
     return out;
 }
 
-//   That IK track's switch at that frame; a track with no key at all says on, which is what a motion that never
-//   wrote that switch means.
-bool ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
-    const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
-    if (near.first == nullptr)
-        return true;
-    return near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
-}
-
 }
 
 MotionSampler::MotionSampler(const ModelAsset &asset, const MotionValue &motion) : asset_(asset), motion_(motion) {
@@ -233,6 +224,13 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
         static_cast<float>(k0->fov) + (static_cast<float>(k1->fov) - static_cast<float>(k0->fov)) * yf;
     out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
     return out;
+}
+
+bool ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
+    const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
+    if (near.first == nullptr)
+        return true;
+    return near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
 }
 
 bool ik_switch_on(const SampledIk &switches, BoneIndex ik_bone) {

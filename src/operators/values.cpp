@@ -171,7 +171,8 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool wr
     if (index == nullptr || refusal == nullptr)
         return false;
     refusal->clear();
-    const std::vector<std::string> order = model_order(edit);
+    //   The identities of the whole scene are the words of a refusal and the list a name is matched against; a call that
+    //   names no model and stands on a current one never reads them.
     const bool names_a_model = written && text != "None";
     if (!names_a_model) {
         const session::CurrentModel standing = current_model(edit, view);
@@ -179,16 +180,18 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool wr
             *index = standing.index;
             return true;
         }
+        const std::vector<std::string> order = model_order(edit);
         *refusal = "nobody named a model and this scene has no current model (it holds " +
                    std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
         return false;
     }
-    for (std::size_t at = 0; at < order.size(); at++) {
-        if (order[at] == text) {
+    for (std::size_t at = 0; at < edit.models(); at++) {
+        if (model_identity_cell(edit, at) == text) {
             *index = at;
             return true;
         }
     }
+    const std::vector<std::string> order = model_order(edit);
     if (!identity_shaped(text)) {
         *refusal = "'" + text +
                    "' is not a model identity: a model is named the way the readings write it down (#3), and a"

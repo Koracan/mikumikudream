@@ -23,24 +23,66 @@ struct IkLocalOwner {
     std::vector<BoneIndex> append_path;
 };
 
-template <class IkOn> IkLocalOwner joint_of_enabled_ik(const DeformSkeleton &skeleton, IkOn &ik_on, BoneIndex bone) {
-    IkLocalOwner out;
-    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
-        return out;
-    for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
-        const BoneIk &ik = skeleton.bones[i].ik;
-        if (!ik.enabled)
-            continue;
-        if (!ik_on(static_cast<BoneIndex>(i)))
-            continue;
-        for (const IkJointLimit &limit : ik.joint_limits) {
-            if (limit.bone != bone)
+bool names_it_as_a_joint(const BoneIk &ik, BoneIndex bone) {
+    for (const IkJointLimit &limit : ik.joint_limits) {
+        if (limit.bone == bone)
+            return true;
+    }
+    return false;
+}
+
+//   The IK bones a question about one bone consults, and whether each of them is switched on at the frame that question
+//   is about. The walk below is the same walk either way; only where the candidates come from and how a switch is read
+//   differ, and that difference is these two policies.
+struct EveryIkOfTheModel {
+    const DeformSkeleton &skeleton;
+    const SampledIk &switches;
+
+    template <class Asked> void for_each_candidate(BoneIndex bone, Asked &&asked) const {
+        for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
+            const BoneIk &ik = skeleton.bones[i].ik;
+            if (!ik.enabled)
                 continue;
-            out.ik_bone = static_cast<BoneIndex>(i);
-            out.joint = bone;
-            return out;
+            if (!ik_switch_on(switches, static_cast<BoneIndex>(i)))
+                continue;
+            if (!names_it_as_a_joint(ik, bone))
+                continue;
+            if (asked(static_cast<BoneIndex>(i)))
+                return;
         }
     }
+};
+
+struct TheIkLinksOfTheModel {
+    const DeformSkeleton &skeleton;
+    const MotionValue &motion;
+    FrameIndex frame;
+
+    template <class Asked> void for_each_candidate(BoneIndex bone, Asked &&asked) const {
+        const std::span<const BoneIndex> links = skeleton.ik_links.of(bone);
+        if (links.empty())
+            return;
+        for (const BoneIndex ik : links) {
+            if (!on(ik))
+                continue;
+            if (asked(ik))
+                return;
+        }
+    }
+    //   The switch this frame holds for that IK bone: a motion that never wrote the switch means on.
+    bool on(BoneIndex ik) const {
+        const IkTrackValue *track = ik_track_named(motion, skeleton.bones[static_cast<std::size_t>(ik)].name);
+        return track == nullptr || ik_switch_at(*track, frame);
+    }
+};
+
+template <class Links> IkLocalOwner joint_of_enabled_ik(Links &links, BoneIndex bone) {
+    IkLocalOwner out;
+    links.for_each_candidate(bone, [&out, bone](BoneIndex ik) {
+        out.ik_bone = ik;
+        out.joint = bone;
+        return true;
+    });
     return out;
 }
 
@@ -52,9 +94,9 @@ bool has_append_transform(const DeformSkeleton &skeleton, BoneIndex bone) {
            static_cast<std::size_t>(ap.parent) < skeleton.bones.size();
 }
 
-template <class IkOn>
-IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, IkOn &ik_on, BoneIndex bone, std::size_t depth) {
-    IkLocalOwner own = joint_of_enabled_ik(skeleton, ik_on, bone);
+template <class Links>
+IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, Links &links, BoneIndex bone, std::size_t depth) {
+    IkLocalOwner own = joint_of_enabled_ik(links, bone);
     if (own.ik_bone >= 0)
         return own;
     if (depth >= skeleton.bones.size())
@@ -69,9 +111,9 @@ IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, IkOn &ik_on, BoneInd
     if (!has_append_transform(skeleton, bone))
         return own;
     const BoneIndex parent = ap.parent;
-    IkLocalOwner source = joint_of_enabled_ik(skeleton, ik_on, parent);
+    IkLocalOwner source = joint_of_enabled_ik(links, parent);
     if (source.ik_bone < 0 && !ap.local && has_append_transform(skeleton, parent)) {
-        source = ik_local_owner(skeleton, ik_on, parent, depth + 1);
+        source = ik_local_owner(skeleton, links, parent, depth + 1);
     }
     if (source.ik_bone < 0)
         return own;
@@ -230,8 +272,18 @@ IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motio
 }
 
 BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone) {
-    const auto ik_on = [&switches](BoneIndex index) { return ik_switch_on(switches, index); };
-    return ik_local_owner(skeleton, ik_on, bone, 0).ik_bone;
+    EveryIkOfTheModel links{skeleton, switches};
+    return ik_local_owner(skeleton, links, bone, 0).ik_bone;
+}
+
+BoneIndex ik_bone_driving_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, BoneIndex bone) {
+    if (!asset.skeleton.ik_links.built()) {
+        SampledIk switches;
+        ik_switches_at(asset, motion, frame, switches);
+        return ik_bone_driving(asset.skeleton, switches, bone);
+    }
+    TheIkLinksOfTheModel links{asset.skeleton, motion, frame};
+    return ik_local_owner(asset.skeleton, links, bone, 0).ik_bone;
 }
 
 IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore) {

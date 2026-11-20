@@ -106,6 +106,10 @@ IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool
 // 这一帧这条骨上的旋转键会被哪一条模型自带 IK 盖掉（写入者守门用的是同一处判定）；-1 = 没有。
 BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone);
 
+//   The same answer for one bone of one motion at one frame, read off the skeleton's own link index and that motion's
+//   switches: a call about a single bone asks about that bone's links instead of filling a switch table for every bone.
+BoneIndex ik_bone_driving_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, BoneIndex bone);
+
 // 一笔 IK 开关的撤销项：这一帧那条骨原来有没有记录、值是什么。
 struct IkSwitchRestore {
     std::size_t model = 0;

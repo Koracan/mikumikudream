@@ -75,14 +75,15 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, std::s
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
-    const BoneTrackValue *held_track = bone_track_named(motion, write.bone);
-    const bool had_key = held_track != nullptr && held_track->keyframes.find(write.frame) != nullptr;
-    if (!write.has_key && !had_key) {
+    const std::size_t position = write.track != kNoSuchTrack ? write.track : bone_track_position(motion, write.bone);
+    if (!write.has_key && (position >= motion.bone_tracks().size() ||
+                           motion.bone_tracks().at(position).keyframes.find(write.frame) == nullptr)) {
         refuse(problem, "bone '" + write.bone + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
         return old;
     }
-    const MotionValue next = motion_with_a_bone_key(motion, write.bone, write.frame, write.key, write.has_key, removed);
+    const MotionValue next =
+        motion_with_a_bone_key_at(motion, position, write.bone, write.frame, write.key, write.has_key, removed);
     return old.with_the_model_at(slot, model_with(*model, next));
 }
 

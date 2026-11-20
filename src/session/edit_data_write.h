@@ -17,6 +17,9 @@ struct BoneKeyWrite {
     std::string bone;
     FrameIndex frame = 0;
     bool has_key = true;
+    //   Where this bone's own track already stands in the motion's list, when the caller has read it: the write then
+    //   keys that track in place instead of walking the list to find it again.
+    std::size_t track = kNoSuchTrack;
     BoneKeyframe key;
 };
 EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, std::size_t *removed = nullptr,

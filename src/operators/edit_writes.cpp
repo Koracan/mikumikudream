@@ -210,7 +210,11 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         out.refusal = outside;
         return out;
     }
-    const BoneTrackValue *track = bone_track_named(*cells.motion, bone);
+    //   One walk of the motion's tracks answers both which track this bone is keyed on and where it stands, and the
+    //   write below is handed that position: the same lookup is not done four times for one key.
+    const PersistentVector<BoneTrackValue> &bone_tracks = cells.motion->bone_tracks();
+    const std::size_t track_position = bone_track_position(*cells.motion, bone);
+    const BoneTrackValue *track = track_position < bone_tracks.size() ? &bone_tracks.at(track_position) : nullptr;
     const std::size_t at = track != nullptr ? track->keyframes.count_at(frame) : 0;
     if (at >= 2) {
         std::string records;
@@ -255,23 +259,20 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
 
     //   The model's own IK decides this frame's local rotation on the links it drives: a key written there could not
     //   carry the pose a reader sees, so the write is refused and the IK bone's own handle is named instead.
-    SampledIk ik;
-    ik_switches_at(*cells.asset, *cells.motion, frame, ik);
-    const BoneIndex driver = ik_bone_driving(skeleton, ik, bone_index);
+    const BoneIndex driver = ik_bone_driving_at(*cells.asset, *cells.motion, frame, bone_index);
     if (driver >= 0) {
-        const BoneIk &ik = skeleton.bones[static_cast<std::size_t>(driver)].ik;
-        const std::string driver_name = skeleton.bones[static_cast<std::size_t>(driver)].name;
+        const Bone &ik_bone = skeleton.bones[static_cast<std::size_t>(driver)];
         if (kind == BoneKeyEditKind::Set && !has_rotation) {
             out.warning = op + ".ik_link_translation_only: '" + bone + "' at frame " + std::to_string(frame) +
-                          " belongs to the model's own IK '" + driver_name +
+                          " belongs to the model's own IK '" + ik_bone.name +
                           "', which is switched on at this frame, so a rotation key here could not carry the pose you"
                           " see -- but a translation alone is carried: MMD's IK only produces a local rotation on the"
                           " link. The record's rotation stays the motion's own sampled rotation";
         } else {
             out.refusal = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") +
                           " a key on '" + bone + "' at frame " + std::to_string(frame) +
-                          ": its local rotation at this frame is produced by the model's own IK '" + driver_name +
-                          "' (target '" + skeleton.bones[static_cast<std::size_t>(ik.target)].name +
+                          ": its local rotation at this frame is produced by the model's own IK '" + ik_bone.name +
+                          "' (target '" + skeleton.bones[static_cast<std::size_t>(ik_bone.ik.target)].name +
                           "'), which this"
                           " motion has switched on at this frame. Key the IK bone's own translate handle instead, or"
                           " fold this segment into pure FK (build_ik_graph + ik_takeover + collapse_controllers);"
@@ -309,6 +310,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         write.bone = bone;
         write.frame = frame;
         write.has_key = false;
+        write.track = track_position;
         WrittenEdit written = a_bone_key_written(edit, write);
         if (!written.landed()) {
             out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
@@ -348,6 +350,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         write.bone = bone;
         write.frame = frame;
         write.has_key = true;
+        write.track = track_position;
         write.key = key;
         WrittenEdit written = a_bone_key_written(edit, write);
         if (!written.landed()) {
@@ -387,6 +390,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     write.bone = bone;
     write.frame = frame;
     write.has_key = true;
+    write.track = track_position;
     write.key = key;
     WrittenEdit written = a_bone_key_written(edit, write);
     if (!written.landed()) {

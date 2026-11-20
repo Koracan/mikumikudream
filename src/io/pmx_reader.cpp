@@ -978,6 +978,7 @@ bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, 
     }
     collect_warnings(out);
     out.skeleton.names.build(out.skeleton.bones);
+    out.skeleton.ik_links.build(out.skeleton.bones);
 
     out.source_bytes = std::move(bytes);
 

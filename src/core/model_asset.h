@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -90,9 +91,55 @@ class BoneNames {
     std::unordered_map<std::string, BoneIndex> by_name_;
 };
 
+//   The bones each of the model's own IK names as one of its joints, so a question about one bone reads that bone's own
+//   links instead of every IK's joint list. A model file builds it once and nothing changes the bones afterwards; a
+//   skeleton nobody built it for is still answered, by the walk this replaces.
+class IkLinks {
+  public:
+    void build(const std::vector<Bone> &bones) {
+        const std::size_t count = bones.size();
+        start_.assign(count + 1, 0);
+        for (const Bone &bone : bones) {
+            if (!bone.ik.enabled)
+                continue;
+            for (const IkJointLimit &limit : bone.ik.joint_limits) {
+                if (limit.bone >= 0 && static_cast<std::size_t>(limit.bone) < count)
+                    start_[static_cast<std::size_t>(limit.bone) + 1] += 1;
+            }
+        }
+        for (std::size_t at = 0; at < count; at++)
+            start_[at + 1] += start_[at];
+        links_.assign(static_cast<std::size_t>(start_[count]), -1);
+        std::vector<int> cursor(start_.begin(), start_.end() - 1);
+        for (std::size_t ik = 0; ik < count; ik++) {
+            if (!bones[ik].ik.enabled)
+                continue;
+            for (const IkJointLimit &limit : bones[ik].ik.joint_limits) {
+                if (limit.bone < 0 || static_cast<std::size_t>(limit.bone) >= count)
+                    continue;
+                const std::size_t slot = static_cast<std::size_t>(cursor[static_cast<std::size_t>(limit.bone)]++);
+                links_[slot] = static_cast<BoneIndex>(ik);
+            }
+        }
+    }
+    bool built() const { return !start_.empty(); }
+    std::span<const BoneIndex> of(BoneIndex bone) const {
+        if (!built() || bone < 0 || static_cast<std::size_t>(bone) + 1 >= start_.size())
+            return {};
+        const std::size_t from = static_cast<std::size_t>(start_[static_cast<std::size_t>(bone)]);
+        const std::size_t to = static_cast<std::size_t>(start_[static_cast<std::size_t>(bone) + 1]);
+        return std::span<const BoneIndex>(links_.data() + from, to - from);
+    }
+
+  private:
+    std::vector<BoneIndex> links_;
+    std::vector<int> start_;
+};
+
 struct DeformSkeleton {
     std::vector<Bone> bones;
     BoneNames names;
+    IkLinks ik_links;
 
     BoneIndex find(const std::string &name) const {
         if (names.built())

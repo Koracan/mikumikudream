@@ -214,6 +214,15 @@ const BoneTrackValue *bone_track_named(const MotionValue &motion, const std::str
     return track_named(motion.bone_tracks(), bone);
 }
 
+std::size_t bone_track_position(const MotionValue &motion, const std::string &bone) {
+    const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
+    for (std::size_t at = 0; at < tracks.size(); at++) {
+        if (tracks.at(at).bone_name == bone)
+            return at;
+    }
+    return kNoSuchTrack;
+}
+
 const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph) {
     return track_named(motion.morph_tracks(), morph);
 }
@@ -230,6 +239,13 @@ MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValu
     return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
                        tracks_with_that_one(motion.bone_tracks(), track), motion.morph_tracks(), motion.ik_tracks(),
                        motion.controller_tracks());
+}
+
+MotionValue motion_with_the_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track) {
+    const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
+    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
+                       at < tracks.size() ? tracks.set(at, track) : tracks.push_back(track), motion.morph_tracks(),
+                       motion.ik_tracks(), motion.controller_tracks());
 }
 
 MotionValue motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track) {
@@ -276,23 +292,29 @@ MotionValue motion_without_the_controller_track_named(const MotionValue &motion,
 
 MotionValue motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
                                    const BoneKeyframe &key, bool has_key, std::size_t *removed) {
+    return motion_with_a_bone_key_at(old, bone_track_position(old, bone), bone, frame, key, has_key, removed);
+}
+
+MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, const std::string &bone, FrameIndex frame,
+                                      const BoneKeyframe &key, bool has_key, std::size_t *removed) {
     if (removed != nullptr)
         *removed = 0;
-    const BoneTrackValue *held = bone_track_named(old, bone);
+    const PersistentVector<BoneTrackValue> &tracks = old.bone_tracks();
+    const bool held = at < tracks.size();
     if (!has_key) {
-        if (held == nullptr)
+        if (!held)
             return old;
-        BoneTrackValue track = *held;
+        BoneTrackValue track = tracks.at(at);
         std::size_t gone = 0;
         track.keyframes = track.keyframes.erase(frame, &gone);
         if (removed != nullptr)
             *removed = gone;
-        return gone == 0 ? old : motion_with_that_bone_track(old, std::move(track));
+        return gone == 0 ? old : motion_with_the_bone_track_at(old, at, std::move(track));
     }
-    BoneTrackValue track = held != nullptr ? *held : BoneTrackValue{};
+    BoneTrackValue track = held ? tracks.at(at) : BoneTrackValue{};
     track.bone_name = bone;
     track.keyframes = track.keyframes.set(frame, key);
-    return motion_with_that_bone_track(old, std::move(track));
+    return motion_with_the_bone_track_at(old, at, std::move(track));
 }
 
 MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,

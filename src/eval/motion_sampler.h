@@ -46,6 +46,10 @@ bool ik_switch_on(const SampledIk &switches, BoneIndex ik_bone);
 //   the IK tracks without sampling a bone or a morph.
 void ik_switches_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, SampledIk &out);
 
+//   One IK track's switch at one frame; a track with no key at all says on, which is what a motion that never wrote that
+//   switch means.
+bool ik_switch_at(const IkTrackValue &track, FrameIndex frame);
+
 // 非骨控制器的值：与骨键同义（相对捕获位置 rest 的偏移，活在父骨的空间里）。
 struct SampledController {
     bool has_keys = false;

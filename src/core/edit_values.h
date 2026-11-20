@@ -99,14 +99,22 @@ class MotionValue {
     PersistentVector<ControllerTrackValue> controller_tracks_;
 };
 
+//   The position a track a caller has already looked up stands at, and what a caller that has not looked passes: a
+//   write that is handed the position keys the track in place instead of walking the list to find it again.
+constexpr std::size_t kNoSuchTrack = static_cast<std::size_t>(-1);
+
 //   The track that names this bone, morph or controller; null when the motion carries none.
 const BoneTrackValue *bone_track_named(const MotionValue &motion, const std::string &bone);
+//   Where the track that names this bone stands in the motion's bone list, or kNoSuchTrack.
+std::size_t bone_track_position(const MotionValue &motion, const std::string &bone);
 const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph);
 const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone);
 const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name);
 
 //   That track replaced, or appended when the motion carries none: a write never reorders another track.
 MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track);
+//   That track written at the position it already stands at (a position past the end appends it).
+MotionValue motion_with_the_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track);
 MotionValue motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track);
 MotionValue motion_with_that_ik_track(const MotionValue &motion, IkTrackValue track);
 MotionValue motion_with_that_controller_track(const MotionValue &motion, ControllerTrackValue track);
@@ -122,6 +130,9 @@ MotionValue motion_without_the_controller_track_named(const MotionValue &motion,
 //   not carry is not a write (the value comes back, and removed says nothing went).
 MotionValue motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
                                    const BoneKeyframe &key, bool has_key, std::size_t *removed);
+//   The same write into the track at a position the caller has already read.
+MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, const std::string &bone, FrameIndex frame,
+                                      const BoneKeyframe &key, bool has_key, std::size_t *removed);
 MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,
                                     const MorphKeyframe &key, bool has_key, std::size_t *removed);
 MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
