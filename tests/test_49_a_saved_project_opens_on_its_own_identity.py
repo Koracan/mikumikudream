@@ -60,7 +60,7 @@ def look(tag):
     state = call("state")["data"]
     doc = {"identity": identity(),
            "model_path": state.get("model_path"),
-           "motion_path": state.get("motion_path"),
+           "has_motion": state.get("has_motion"),
            "save": {"point": state.get("save_point"), "dirty": state.get("dirty"),
                     "path": state.get("project_path")},
            "rows": call("row_model")["data"],

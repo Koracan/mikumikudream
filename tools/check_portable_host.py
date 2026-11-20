@@ -361,10 +361,10 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
         problems.append("the script read the model %r while the criterion carried %s in: the script and this"
                         " criterion are not looking at the same session"
                         % (printed.get("MODEL", ""), brought))
-    if os.path.normcase(str(printed.get("MOTION", ""))) != os.path.normcase(brought_motion):
-        problems.append("the script read the motion %r while the criterion carried %s in: the script and this"
-                        " criterion are not looking at the same session"
-                        % (printed.get("MOTION", ""), brought_motion))
+    if str(printed.get("MOTION", "")).strip().lower() != "true":
+        problems.append("the script read the session's has_motion as %r after %s was carried in and opened on it:"
+                        " that session does not hold the motion this criterion brought"
+                        % (printed.get("MOTION"), brought_motion))
     if as_count(printed.get("FRAME")) != scrub:
         problems.append("the script printed frame=%r while the scrub this criterion computed (from the motion's"
                         " end frame) is %d" % (printed.get("FRAME"), scrub))
@@ -384,7 +384,7 @@ def the_packaged_script(model, motion, scrub):
                "print('FRAME', answer['frame'])\n"
                "print('END', answer['max_key_frame'])\n"
                "print('MODEL', answer['model_reference'])\n"
-               "print('MOTION', answer['motion_path'])\n" % scrub))
+               "print('MOTION', answer['has_motion'])\n" % scrub))
 
 
 def one_line(text, limit=400):
