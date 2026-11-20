@@ -226,6 +226,33 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         return out;
     }
 
+    //   A replace that would land the values the key already carries is answered before the IK links are judged: there
+    //   is no write for that judgement to refuse, so the links are never sampled for it.
+    BoneKeyframe key;
+    if (kind == BoneKeyEditKind::Set && at != 0) {
+        key = *track->keyframes.find(frame);
+        const BoneKeyframe before = key;
+        if (has_translation)
+            key.translation = translation;
+        if (has_rotation)
+            key.rotation = rotation;
+        out.had_key = true;
+        out.replaced = true;
+        const bool moved =
+            (has_translation &&
+             (before.translation.x != key.translation.x || before.translation.y != key.translation.y ||
+              before.translation.z != key.translation.z)) ||
+            (has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
+                              before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w));
+        if (!moved) {
+            out.ok = true;
+            out.changed = false;
+            out.note = op + ".unchanged: bone '" + bone + "' frame " + std::to_string(frame) +
+                       " already had exactly these values; nothing was written and no edit was recorded";
+            return out;
+        }
+    }
+
     //   The model's own IK decides this frame's local rotation on the links it drives: a key written there could not
     //   carry the pose a reader sees, so the write is refused and the IK bone's own handle is named instead.
     SampledIk ik;
@@ -316,27 +343,6 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         out.warning = rotation_norm_warning(rotation);
 
     if (at != 0) {
-        BoneKeyframe key = *track->keyframes.find(frame);
-        const BoneKeyframe before = key;
-        if (has_translation)
-            key.translation = translation;
-        if (has_rotation)
-            key.rotation = rotation;
-        const bool moved =
-            (has_translation &&
-             (before.translation.x != key.translation.x || before.translation.y != key.translation.y ||
-              before.translation.z != key.translation.z)) ||
-            (has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
-                              before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w));
-        out.had_key = true;
-        out.replaced = true;
-        if (!moved) {
-            out.ok = true;
-            out.changed = false;
-            out.note = op + ".unchanged: bone '" + bone + "' frame " + std::to_string(frame) +
-                       " already had exactly these values; nothing was written and no edit was recorded";
-            return out;
-        }
         BoneKeyWrite write;
         write.model = cells.index;
         write.bone = bone;
@@ -358,7 +364,7 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         return out;
     }
 
-    BoneKeyframe key = the_key_from_the_neighbours(track, frame);
+    key = the_key_from_the_neighbours(track, frame);
     //   A half the call left out keeps the motion's own value at that frame, which is the pose the insert is pinning.
     const SampledBoneMotion sample = MotionSampler(*cells.asset, *cells.motion).bone_at(frame, bone_index);
     key.translation = has_translation ? translation : sample.translate;
