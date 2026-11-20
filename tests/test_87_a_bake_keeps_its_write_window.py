@@ -111,6 +111,7 @@ def poses_at(product, frame, output):
     session = call("open_session", start=0, profile="none")
     call("add_model", path=__MODEL__)
     call("select_row", row="model:0")
+    call("set_frame", frame=0)
     opened = call("open_motion", path=product)
     placed = call("set_frame", frame=frame)
     written = call("dump_bones", output=output)
