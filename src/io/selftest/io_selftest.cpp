@@ -1,5 +1,8 @@
 #include "core/model_asset.h"
 #include "core/value_doors.h"
+#include "io/data_sink_declaring.h"
+#include "io/data_sink_text.h"
+#include "io/json_reader.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
@@ -274,6 +277,65 @@ void round_trip_file(const std::filesystem::path &out_dir, const std::string &pa
 }
 
 int pmx_selftest(const char *out_dir, int *ok, int *fail);
+
+void check_the_data_sinks() {
+    const auto write_one_answer = [](mmdm::io::DataSink &sink) {
+        sink.key("bone");
+        sink.text("center");
+        sink.key("frame");
+        sink.integer(-7);
+        sink.key("rotation_norm");
+        sink.number(1.5);
+        sink.key("no_op");
+        sink.truth(true);
+        sink.key("nothing");
+        sink.null();
+        sink.key("items");
+        sink.begin_array();
+        sink.begin_object();
+        sink.key("name");
+        sink.text("one");
+        sink.end_object();
+        sink.end_array();
+        sink.key("nested");
+        sink.begin_object();
+        sink.key("deep");
+        sink.integer(3);
+        sink.end_object();
+    };
+
+    mmdm::io::TextSink text;
+    write_one_answer(text);
+    const std::string spelled = text.take();
+    mmdm::json::Value root;
+    std::string parse_error;
+    const bool parsed = mmdm::json::parse(spelled, &root, &parse_error) && root.is_object();
+    check(parsed, "the text sink spells one JSON object (" + (parsed ? spelled : parse_error) + ")");
+
+    mmdm::io::DeclaringSink declaring;
+    write_one_answer(declaring);
+    const std::vector<mmdm::io::DeclaringSink::Written> &paths = declaring.written();
+    check(paths.size() == 10,
+          "the declaring sink keeps one path per value written (" + std::to_string(paths.size()) + ")");
+    if (paths.size() == 10) {
+        check(paths[0].path == "bone" && std::string(paths[0].type) == "string",
+              "first path is a string under its key");
+        check(paths[1].path == "frame" && std::string(paths[1].type) == "int", "a whole number is int");
+        check(paths[3].path == "no_op" && std::string(paths[3].type) == "bool", "a truth is bool");
+        check(paths[4].path == "nothing" && std::string(paths[4].type) == "null", "a null is null");
+        check(paths[5].path == "items" && std::string(paths[5].type) == "list", "an array is list");
+        check(paths[6].path == "items[]" && std::string(paths[6].type) == "object", "the object each element carries");
+        check(paths[7].path == "items[].name", "an object inside an array carries its element step");
+        check(paths[9].path == "nested.deep", "an object's key is a dotted path");
+    }
+    const mmdm::json::Value *items = nullptr;
+    for (const auto &entry : root.object) {
+        if (entry.first == "items")
+            items = &entry.second;
+    }
+    check(items != nullptr && items->is_array() && items->array.size() == 1 && items->array[0].is_object(),
+          "the spelled array holds the object written into it");
+}
 
 int main(int argc, char **argv) {
     if (argc < 2) {
@@ -624,6 +686,8 @@ int main(int argc, char **argv) {
             }
         }
     }
+
+    check_the_data_sinks();
 
     (void)pmx_selftest(out_dir.string().c_str(), &g_ok, &g_fail);
 
