@@ -21,6 +21,7 @@ traceback 走 [TRANSCRIPT] 块。一条待测项一行是这份文件的形状�
     --mmdm EXE      被量的那份二进制（它的 sha256 是文件头的一格前提）
     --results DIR   两份结果落在哪儿（默认 <repo>/build/bench-results）
     --label TEXT    结果文件名里那个标签（默认 bench）
+    --cpu N         这一跑钉在第几个核上（默认 0；runner 钉自己，子进程继承亲和性；-1 = 不钉）
     --list          只列收集到的待测项就退出（不跑、不写文件）
     -h | --help     这段用法
 
@@ -159,6 +160,7 @@ def parse_arguments(argv):
     ap.add_argument("--results", default=None)
     ap.add_argument("--label", default=None)
     ap.add_argument("--pattern", default=None)
+    ap.add_argument("--cpu", type=int, default=0)
     ap.add_argument("--list", action="store_true", dest="list_only")
     ap.add_argument("--_item", default=None, dest="one_item")
     try:
@@ -167,7 +169,8 @@ def parse_arguments(argv):
         return "refuse", ["an argument could not be parsed: %s" % " ".join(argv)]
     if extras:
         return "refuse", ["%r is not an argument of the bench runner (its whole surface is:"
-                          " --mmdm EXE --results DIR --label TEXT --pattern GLOB --list)" % extras[0]]
+                          " --mmdm EXE --results DIR --label TEXT --pattern GLOB --cpu N --list)"
+                          % extras[0]]
     if known.list_only and (known.mmdm is not None or known.results is not None
                             or known.label is not None):
         return "refuse", ["--list only collects and reports the items: it takes no --mmdm /"
@@ -516,6 +519,7 @@ def _header(rows, collected, args):
               ("collected", "%d item(s): %s" % (len(collected),
                                                 ", ".join(entry["name"] for entry in collected))),
               ("pattern", args.pattern or "none: every collected item ran"),
+              ("cpu", THE_PINNED_CORE),
               ("results", os.path.abspath(args.results or DEFAULT_RESULTS))]
     header += premises.header(rows)
     header += [("premises", "complete: every machine premise was measured for this run (a run that is"
@@ -544,6 +548,53 @@ def _transcript(record):
     return lines
 
 
+#: 这一跑钉在哪个核上（runner 钉自己，一条待测项一个子进程，子进程继承亲和性）。读数里带着它，
+#: 因为「同一跑里的读数之间可以比」这句话的前提正是它们都在同一个核上。
+THE_PINNED_CORE = "none"
+
+
+def pin_the_runner(cpu):
+    """把自己钉在第 cpu 个核上；成功返回那个核的说明，钉不住返回 None。
+
+    不钉的时候这台机器的读数会在两个档之间跳（no_op 自己就能差三倍），钉住之后同一跑里的每一条
+    都落在同一个核上，比值才有意义。Windows 走 SetProcessAffinityMask，Linux 走 sched_setaffinity，
+    两者都是**本进程**，所以子进程天然继承。
+    """
+    if cpu < 0:
+        return "not pinned (--cpu -1)"
+    if hasattr(os, "sched_setaffinity"):
+        try:
+            os.sched_setaffinity(0, {cpu})
+        except OSError:
+            return None
+        return "%d" % cpu
+    try:
+        import ctypes
+        kernel = ctypes.windll.kernel32
+    except (AttributeError, OSError):
+        return None
+    #   伪句柄与掩码都要显式声明：不声明的话 ctypes 按 32 位 int 传，(HANDLE)-1 会被截断。
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    kernel.SetProcessAffinityMask.restype = ctypes.c_int
+    kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
+                                              ctypes.POINTER(ctypes.c_size_t)]
+    kernel.GetProcessAffinityMask.restype = ctypes.c_int
+    try:
+        if not kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), ctypes.c_size_t(1 << cpu)):
+            return None
+        whole = ctypes.c_size_t(0)
+        now = ctypes.c_size_t(0)
+        if not kernel.GetProcessAffinityMask(kernel.GetCurrentProcess(), ctypes.byref(now),
+                                             ctypes.byref(whole)):
+            return None
+        if now.value != (1 << cpu):
+            return None
+    except (AttributeError, OSError):
+        return None
+    return "%d" % cpu
+
+
 def main(argv):
     kind, payload = parse_arguments(argv)
     if kind == "help":
@@ -556,7 +607,15 @@ def main(argv):
     if payload.one_item:
         module_name, _separator, item_name = payload.one_item.partition(":")
         return item_main(module_name, item_name)
-    if payload.list_only:
+    pinned = pin_the_runner(payload.cpu)
+    if pinned is None:
+        fail("--cpu %d: this run cannot be pinned to that core (%s), and a reading whose core moves"
+             " between items is not a reading this bench hands back" % (payload.cpu, "it does not"
+                                                                       " exist on this machine"))
+        return EXIT_BAD_ARGUMENTS
+    global THE_PINNED_CORE
+    THE_PINNED_CORE = pinned
+    if payload.one_item:
         collected, rc = collect_items()
         if rc != EXIT_OK:
             return rc

@@ -28,7 +28,7 @@ EXE_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 
 
 TASK_FLAGS = ("--no-build",)
-RUNNER_FLAGS_WITH_VALUE = ("--mmdm", "--results", "--label", "--pattern")
+RUNNER_FLAGS_WITH_VALUE = ("--mmdm", "--results", "--label", "--pattern", "--cpu")
 RUNNER_FLAGS = ("--list",)
 HELP_FLAGS = ("-h", "--help", "/?")
 
@@ -36,7 +36,7 @@ HELP_FLAGS = ("-h", "--help", "/?")
 PASSTHROUGH_EXIT_CODES = tuple(range(10, 15))
 
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
-RUNNER_FLAG_LIST = ("--mmdm EXE  --results DIR  --label TEXT  --pattern GLOB  --list")
+RUNNER_FLAG_LIST = ("--mmdm EXE  --results DIR  --label TEXT  --pattern GLOB  --cpu N  --list")
 
 EXIT_OK = 0
 EXIT_NO_PYTHON = 1
@@ -56,6 +56,9 @@ USAGE = """usage: mise run bench [task argument]... [runner argument]...
      --pattern GLOB        run only the matching items, named by item, module, module file or
                            module:name (the same narrowing the test entry has); a glob that matches
                            nothing is refused by name instead of running as an empty pass
+     --cpu N               the one core this run is pinned to (default 0): the runner pins itself
+                           and every item child inherits it, so one run's readings do not wander
+                           between a fast core and a slow one
      --list                list the collected benchmark items and exit (nothing runs)
    build arguments are refused by name -- this task decides *whether* to build, it never takes
    configure arguments (mise strips the `--` separator, so `mise run bench -- -DNAME=VALUE`
