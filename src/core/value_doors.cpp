@@ -28,8 +28,7 @@ MotionValue value_of_a_loaded_motion(const Motion &loaded) {
         controller_tracks.push_back(ControllerTrackValue{track.name, track.parent_bone, track.rest,
                                                          PersistentKeyMap<ControllerKeyframe>::from_a_sequence(
                                                              track.keyframes, frame_key_order<ControllerKeyframe>)});
-    return MotionValue(loaded.target_model_name, loaded.preferred_fps, loaded.raw_model_name_field,
-                       PersistentVector<BoneTrackValue>::from_a_sequence(bone_tracks),
+    return MotionValue(PersistentVector<BoneTrackValue>::from_a_sequence(bone_tracks),
                        PersistentVector<MorphTrackValue>::from_a_sequence(morph_tracks),
                        PersistentVector<IkTrackValue>::from_a_sequence(ik_tracks),
                        PersistentVector<ControllerTrackValue>::from_a_sequence(controller_tracks));
@@ -37,9 +36,6 @@ MotionValue value_of_a_loaded_motion(const Motion &loaded) {
 
 Motion motion_a_draft_writes(const MotionValue &value) {
     Motion out;
-    out.target_model_name = value.target_model_name();
-    out.preferred_fps = value.preferred_fps();
-    out.raw_model_name_field = value.raw_model_name_field();
     out.max_frame = value.max_frame();
     value.bone_tracks().for_each([&out](const BoneTrackValue &track) {
         out.bone_tracks.push_back(BoneTrack{track.bone_name, track.keyframes.to_a_sequence()});

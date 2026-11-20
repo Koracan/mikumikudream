@@ -387,15 +387,12 @@ struct ControllerTrack {
 
 struct Motion {
     std::string target_model_name;
-    float preferred_fps = 0.0f;
     FrameIndex max_frame = 0;
     std::vector<BoneTrack> bone_tracks;
     std::vector<MorphTrack> morph_tracks;
     std::vector<IkTrack> ik_tracks;
     std::vector<ControllerTrack> controller_tracks;
     std::vector<CameraKeyframe> camera_keyframes;
-
-    std::vector<std::uint8_t> raw_model_name_field;
 
     bool empty() const {
         return bone_tracks.empty() && morph_tracks.empty() && ik_tracks.empty() && controller_tracks.empty() &&

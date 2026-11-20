@@ -168,9 +168,6 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         ModelFileCells cells;
         cells.path = values::project_resolve_reference(path, record.reference);
         cells.reference = record.reference;
-        cells.motion_source = record.motion_source.empty()
-                                  ? std::string()
-                                  : values::project_resolve_reference(path, record.motion_source);
         cells.unknown = record.unknown;
         cells.transform = record.transform;
         cells.motion = value_of_a_loaded_motion(record.motion);
@@ -347,7 +344,6 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     MotionWrite write;
     write.model = standing.index;
     write.motion = value_of_a_loaded_motion(read.motion);
-    write.motion_source = path;
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return keep_the_document(std::move(answer), edit,

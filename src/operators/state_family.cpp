@@ -71,9 +71,8 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.has_model = standing.present;
             if (standing.present) {
                 const ModelValue *held_model = edit.model_at(standing.index);
-                state.has_motion = !held_model->record().motion_source().empty() || !held_model->motion().empty();
+                state.has_motion = !held_model->motion().empty();
                 state.model_path = held_model->record().source_path();
-                state.motion_path = held_model->record().motion_source();
                 state.model_name = asset != nullptr ? asset->name : std::string();
                 state.model_identity = model_identity_cell(edit, standing.index);
                 state.model_reference = model_reference(edit, standing.index);
@@ -131,7 +130,6 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.has_model = value.has_model;
     cells.has_motion = value.has_motion;
     cells.model_path = value.model_path;
-    cells.motion_path = value.motion_path;
     cells.model_name = value.model_name;
     cells.frame = value.frame;
     cells.start_frame = value.start_frame;

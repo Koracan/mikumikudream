@@ -109,13 +109,10 @@ void VectorElementBytes<ControllerTrackValue>::write(CanonicalBytes &out, const 
 
 MotionValue::MotionValue() { identity_ = compute(); }
 
-MotionValue::MotionValue(std::string target_model_name, float preferred_fps,
-                         std::vector<std::uint8_t> raw_model_name_field, PersistentVector<BoneTrackValue> bone_tracks,
-                         PersistentVector<MorphTrackValue> morph_tracks, PersistentVector<IkTrackValue> ik_tracks,
+MotionValue::MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
+                         PersistentVector<IkTrackValue> ik_tracks,
                          PersistentVector<ControllerTrackValue> controller_tracks)
-    : target_model_name_(std::move(target_model_name)), preferred_fps_(preferred_fps),
-      raw_model_name_field_(std::move(raw_model_name_field)), bone_tracks_(std::move(bone_tracks)),
-      morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
+    : bone_tracks_(std::move(bone_tracks)), morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
       controller_tracks_(std::move(controller_tracks)) {
     identity_ = compute();
 }
@@ -124,9 +121,6 @@ Identity MotionValue::compute() const {
     const Identity children[4] = {bone_tracks_.identity(), morph_tracks_.identity(), ik_tracks_.identity(),
                                   controller_tracks_.identity()};
     CanonicalBytes payload;
-    payload.text(target_model_name_);
-    payload.f32(preferred_fps_);
-    payload.bytes(raw_model_name_field_);
     payload.size(bone_tracks_.size());
     payload.size(morph_tracks_.size());
     payload.size(ik_tracks_.size());
@@ -236,57 +230,48 @@ const ControllerTrackValue *controller_track_named(const MotionValue &motion, co
 }
 
 MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       tracks_with_that_one(motion.bone_tracks(), track), motion.morph_tracks(), motion.ik_tracks(),
+    return MotionValue(tracks_with_that_one(motion.bone_tracks(), track), motion.morph_tracks(), motion.ik_tracks(),
                        motion.controller_tracks());
 }
 
 MotionValue motion_with_the_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track) {
     const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       at < tracks.size() ? tracks.set(at, track) : tracks.push_back(track), motion.morph_tracks(),
+    return MotionValue(at < tracks.size() ? tracks.set(at, track) : tracks.push_back(track), motion.morph_tracks(),
                        motion.ik_tracks(), motion.controller_tracks());
 }
 
 MotionValue motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       motion.bone_tracks(), tracks_with_that_one(motion.morph_tracks(), track), motion.ik_tracks(),
+    return MotionValue(motion.bone_tracks(), tracks_with_that_one(motion.morph_tracks(), track), motion.ik_tracks(),
                        motion.controller_tracks());
 }
 
 MotionValue motion_with_that_ik_track(const MotionValue &motion, IkTrackValue track) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       motion.bone_tracks(), motion.morph_tracks(), tracks_with_that_one(motion.ik_tracks(), track),
+    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), tracks_with_that_one(motion.ik_tracks(), track),
                        motion.controller_tracks());
 }
 
 MotionValue motion_with_that_controller_track(const MotionValue &motion, ControllerTrackValue track) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
+    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
                        tracks_with_that_one(motion.controller_tracks(), track));
 }
 
 MotionValue motion_without_the_bone_track_named(const MotionValue &motion, const std::string &bone) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       tracks_without_that_one(motion.bone_tracks(), bone), motion.morph_tracks(), motion.ik_tracks(),
+    return MotionValue(tracks_without_that_one(motion.bone_tracks(), bone), motion.morph_tracks(), motion.ik_tracks(),
                        motion.controller_tracks());
 }
 
 MotionValue motion_without_the_morph_track_named(const MotionValue &motion, const std::string &morph) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       motion.bone_tracks(), tracks_without_that_one(motion.morph_tracks(), morph), motion.ik_tracks(),
+    return MotionValue(motion.bone_tracks(), tracks_without_that_one(motion.morph_tracks(), morph), motion.ik_tracks(),
                        motion.controller_tracks());
 }
 
 MotionValue motion_without_the_ik_track_named(const MotionValue &motion, const std::string &bone) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       motion.bone_tracks(), motion.morph_tracks(), tracks_without_that_one(motion.ik_tracks(), bone),
+    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), tracks_without_that_one(motion.ik_tracks(), bone),
                        motion.controller_tracks());
 }
 
 MotionValue motion_without_the_controller_track_named(const MotionValue &motion, const std::string &name) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
+    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
                        tracks_without_that_one(motion.controller_tracks(), name));
 }
 

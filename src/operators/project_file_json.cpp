@@ -283,8 +283,6 @@ bool finite_or_fail(const std::string &path, float value, std::string *message) 
     return false;
 }
 bool motion_is_finite(const Motion &motion, const std::string &path, std::string *message) {
-    if (!finite_or_fail(path + ".preferred_fps", motion.preferred_fps, message))
-        return false;
     for (std::size_t t = 0; t < motion.bone_tracks.size(); t++) {
         const BoneTrack &track = motion.bone_tracks[t];
         for (std::size_t k = 0; k < track.keyframes.size(); k++) {
@@ -452,12 +450,6 @@ JsonNode camera_keys_to_json(const std::vector<CameraKeyframe> &keys) {
 
 JsonNode motion_to_json(const Motion &motion) {
     JsonNode node = j_object();
-    add_text_or_hex(&node, "target_model_name", motion.target_model_name);
-    add_member(&node, "preferred_fps", j_float(motion.preferred_fps));
-    if (!motion.raw_model_name_field.empty()) {
-        add_bytes_hex(&node, "model_name_field_hex",
-                      std::string(motion.raw_model_name_field.begin(), motion.raw_model_name_field.end()));
-    }
     JsonNode bone_tracks = j_array();
     for (const BoneTrack &track : motion.bone_tracks) {
         JsonNode item = j_object();
@@ -608,6 +600,8 @@ bool camera_keys_from_json(const ObjReader &reader, const std::string &key, std:
 }
 
 bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *out, std::string *message) {
+    //   The four source members an older file carries are read as known and thrown away: an unknown one would be
+    //   written back, growing the motion's provenance into a file this version writes without one.
     static const std::vector<std::string> motion_keys = {
         "target_model_name", "target_model_name_hex", "preferred_fps", "model_name_field_hex",
         "bone_tracks",       "morph_tracks",          "ik_tracks",     "controller_tracks",
@@ -616,16 +610,6 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
     if (!refuse_unknown(value, motion_keys, object.path, message))
         return false;
     *out = Motion{};
-    if (!object.get_text_or_hex("target_model_name", &out->target_model_name, message))
-        return false;
-    if (!object.get_float("preferred_fps", &out->preferred_fps, message))
-        return false;
-    bool has_model_field = false;
-    std::string bytes;
-    if (!object.get_bytes_hex("model_name_field_hex", &bytes, &has_model_field, message))
-        return false;
-    if (has_model_field)
-        out->raw_model_name_field.assign(bytes.begin(), bytes.end());
 
     const JsonNode *bone_tracks = nullptr;
     if (!object.get_array("bone_tracks", &bone_tracks, message))
@@ -684,6 +668,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             if (!key.get_int("file_record", &number, message))
                 return false;
             record.file_record = static_cast<int>(number);
+            std::string bytes;
             bool found = false;
             if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message))
                 return false;
@@ -743,6 +728,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             if (!key.get_int("file_record", &number, message))
                 return false;
             record.file_record = static_cast<int>(number);
+            std::string bytes;
             bool found = false;
             if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message))
                 return false;

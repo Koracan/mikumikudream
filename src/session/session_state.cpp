@@ -32,9 +32,6 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
     case SessionCell::ModelPath:
         out.text(cells.model_path);
         return;
-    case SessionCell::MotionPath:
-        out.text(cells.motion_path);
-        return;
     case SessionCell::ModelName:
         out.text(cells.model_name);
         return;
@@ -170,7 +167,6 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::HasModel, "has_model", SessionCellWhen::Always},
         {SessionCell::HasMotion, "has_motion", SessionCellWhen::Always},
         {SessionCell::ModelPath, "model_path", SessionCellWhen::WhenTheCurrentModelIsNamed},
-        {SessionCell::MotionPath, "motion_path", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelName, "model_name", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::Frame, "frame", SessionCellWhen::Always},
         {SessionCell::StartFrame, "start_frame", SessionCellWhen::Always},

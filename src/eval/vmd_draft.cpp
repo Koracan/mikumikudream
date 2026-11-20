@@ -17,7 +17,6 @@ io::VmdFile VmdDraft::to_vmd_file() const {
     io::VmdFile file;
     file.version = 2;
     file.model_name = model_name;
-    file.raw_model_name_field = raw_model_name_field;
     file.bone_keys = bone_keys;
     file.morph_keys = morph_keys;
     file.camera_keys = camera_keys;
@@ -129,8 +128,7 @@ io::VmdBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyfr
 VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_name,
                            const std::vector<CameraKeyframe> &camera_keys) {
     VmdDraft draft;
-    draft.model_name = motion.target_model_name().empty() ? model_name : motion.target_model_name();
-    draft.raw_model_name_field = motion.raw_model_name_field();
+    draft.model_name = model_name;
     motion.bone_tracks().for_each([&draft](const BoneTrackValue &track) {
         track.keyframes.for_each([&draft, &track](const BoneKeyframe &keyframe) {
             draft.bone_keys.push_back(make_draft_bone_key(track.bone_name, keyframe));

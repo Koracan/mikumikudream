@@ -374,7 +374,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                       "; nothing was written");
         return answer;
     }
-    if (held->motion().empty() && held->record().motion_source().empty()) {
+    if (held->motion().empty()) {
         answer.refuse("export baked VMD: refusing: model " + std::to_string(model) +
                       " carries no motion yet - what is baked is that model's OWN motion, and with no motion there is"
                       " nothing to collapse into pure FK. Open a .vmd on it first, or open a project whose file"

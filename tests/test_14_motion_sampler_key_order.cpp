@@ -75,8 +75,7 @@ mmdm::MotionValue a_motion_of(const std::vector<mmdm::BoneTrack> &bones, const s
     for (const mmdm::IkTrack &track : iks)
         ik_values.push_back({track.bone_name, mmdm::PersistentKeyMap<mmdm::IkKeyframe>::from_a_sequence(
                                                    track.keyframes, mmdm::frame_key_order<mmdm::IkKeyframe>)});
-    return mmdm::MotionValue(std::string(), 0.0f, std::vector<std::uint8_t>(),
-                             mmdm::PersistentVector<mmdm::BoneTrackValue>::from_a_sequence(bone_values),
+    return mmdm::MotionValue(mmdm::PersistentVector<mmdm::BoneTrackValue>::from_a_sequence(bone_values),
                              mmdm::PersistentVector<mmdm::MorphTrackValue>::from_a_sequence(morph_values),
                              mmdm::PersistentVector<mmdm::IkTrackValue>::from_a_sequence(ik_values),
                              mmdm::PersistentVector<mmdm::ControllerTrackValue>());

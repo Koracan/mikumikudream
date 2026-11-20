@@ -18,7 +18,6 @@ namespace mmdm {
 //   its own and an edit history cannot reach the bytes.
 struct VmdDraft {
     std::string model_name;
-    std::vector<std::uint8_t> raw_model_name_field;
     std::vector<io::VmdBoneKey> bone_keys;
     std::vector<io::VmdMorphKey> morph_keys;
     std::vector<io::VmdCameraKey> camera_keys;
@@ -45,8 +44,7 @@ KeyCurves curves_of_key(const BoneKeyframe &key);
 void set_curves(BoneKeyframe &key, const KeyCurves &curves);
 
 //   One motion value, the name the file carries for the model it moves, and the camera track that rides along in
-//   the same file: everything the record stream is a function of. The name falls back to the model's own when the
-//   motion names none.
+//   the same file: everything the record stream is a function of.
 VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_name,
                            const std::vector<CameraKeyframe> &camera_keys);
 

@@ -70,12 +70,10 @@ struct IkSwitchWrite {
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std::size_t *removed = nullptr,
                             std::string *problem = nullptr);
 
-//   A whole action loaded from a file. The file it came from goes into the model's record in the same write: it
-//   is the same fact.
+//   A whole action loaded from a file: the keys alone, because the action does not remember the file.
 struct MotionWrite {
     std::size_t model = 0;
     MotionValue motion;
-    std::string motion_source;
 };
 EditData write_the_motion(const EditData &old, const MotionWrite &write, std::string *problem = nullptr);
 

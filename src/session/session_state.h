@@ -22,7 +22,6 @@ enum class SessionCell {
     HasModel,
     HasMotion,
     ModelPath,
-    MotionPath,
     ModelName,
     //   会话站着的那一帧。
     Frame,
@@ -94,7 +93,6 @@ struct SessionStateCells {
     bool has_model = false;
     bool has_motion = false;
     std::string model_path;
-    std::string motion_path;
     std::string model_name;
     long long frame = -1;
     long long start_frame = 0;

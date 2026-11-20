@@ -40,8 +40,7 @@ template <class Track, class Matches> std::size_t track(const PersistentVector<T
 MotionValue motion_with(const MotionValue &motion, PersistentVector<BoneTrackValue> bone_tracks,
                         PersistentVector<MorphTrackValue> morph_tracks, PersistentVector<IkTrackValue> ik_tracks,
                         PersistentVector<ControllerTrackValue> controller_tracks) {
-    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
-                       std::move(bone_tracks), std::move(morph_tracks), std::move(ik_tracks),
+    return MotionValue(std::move(bone_tracks), std::move(morph_tracks), std::move(ik_tracks),
                        std::move(controller_tracks));
 }
 
@@ -204,9 +203,8 @@ EditData write_the_motion(const EditData &old, const MotionWrite &write, std::st
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
-    const ModelRecord record(model->record().source_path(), model->record().reference(), write.motion_source,
-                             model->record().unknown());
-    const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->graph(), record);
+    const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->graph(),
+                            model->record());
     return old.with_the_model_at(slot, std::move(landed));
 }
 
