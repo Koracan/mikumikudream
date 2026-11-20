@@ -180,7 +180,7 @@ def refused(the_name, **params):
 call("new_project")
 call("add_model", path=__CHAIN__)
 call("select_row", row="model:0")
-refused("motion_set_key", bone="no-such-bone", frame=10, translation="0,0,0")
+refused("motion_set_key", bone="no-such-bone", frame=10, translation=[0, 0, 0])
 bone = ""
 morph = ""
 for refusal in [item["refusal"] for item in report if item["name"] == "motion_set_key"]:
@@ -194,14 +194,14 @@ for refusal in [item["refusal"] for item in report if item["name"] == "motion_se
         morph = head[1].split("'")[0]
 refused("set_profile", profile="no-such-profile")
 refused("motion_delete_camera_key", frame=99)
-refused("set_key_curve", bone=bone, frame=99, channel="rotation", curve="10,20,30,40")
+refused("set_key_curve", bone=bone, frame=99, channel="rotation", curve=[10, 20, 30, 40])
 refused("motion_restore_record", bone=bone, frame=10)
 refused("motion_restore_morph_record", morph=morph, frame=20)
-written("motion_set_key", bone=bone, frame=10, translation="1,2,3", rotation="0,0,0,1")
-written("set_key_curve", bone=bone, frame=10, channel="rotation", curve="10,20,30,40")
-written("set_controller_value", name=bone, frame=12, position="4,5,6")
+written("motion_set_key", bone=bone, frame=10, translation=[1, 2, 3], rotation=[0, 0, 0, 1])
+written("set_key_curve", bone=bone, frame=10, channel="rotation", curve=[10, 20, 30, 40])
+written("set_controller_value", name=bone, frame=12, position=[4, 5, 6])
 written("keypose", bone=bone, frame=11)
-written("motion_set_camera_key", frame=30, look_at="0,10,0", angle="0,0,0", distance="-30", fov=30)
+written("motion_set_camera_key", frame=30, look_at=[0, 10, 0], angle=[0, 0, 0], distance=-30, fov=30)
 written("motion_delete_camera_key", frame=30)
 before_the_switch = call("state")["data"]
 written("switch_physics", on=False)

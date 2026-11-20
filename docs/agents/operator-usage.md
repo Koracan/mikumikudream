@@ -41,7 +41,7 @@ Python 侧怎么调住在 `tools/api_doc_prose.md`：模块名 `mmdm`、`invoke_
       "one_key_two_kinds": string,   // 非空 = 键照旧声明与对账，只不判类型（同名键这里是数、那里是文本）
       "fields": [field]   // 空 = 这条答复没有 data 那一格；对象把它的键写在 field.fields 里
     },
-    // name 不带 --，Python 侧直接做关键字；values 空 = 自由取值，可能含 "None"（"留空"的拼写）
+    // name 不带 --，Python 侧直接做关键字；values 空 = 自由取值，switch 的 values 是 "true,false"
     "params": [{"name":string, "required":bool, "help":string, "values":[string], "type":string}]
   }],
   "control_port": {

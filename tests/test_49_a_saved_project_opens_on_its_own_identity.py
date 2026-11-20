@@ -76,7 +76,7 @@ def build(model, motion, camera, graph):
     call("add_model", path=model)
     call("select_row", row="model:0")
     if graph:
-        call("build_ik_graph", force="on", model="#1")
+        call("build_ik_graph", force=True, model="#1")
     if motion is not None:
         call("open_motion", path=motion)
     if camera is not None:
