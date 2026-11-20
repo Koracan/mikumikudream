@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-# SELF-TEST-MODULE: mise run bench -- the bench entry point and its runner CLI (the bench machine face)
+# SELF-TEST-MODULE: mise run bench -- the bench entry point's usage face (the readings machine)
+"""The usage face of the bench entry: the name is required, one run is one item, --list is the catalogue,
+a parameter an item does not declare is refused by name, a core this machine does not have is refused, a
+finished run records the command line it was given, and an item that crashed is still a finished run.
+
+Every criterion drives the real entry point (mise run bench ...) in this checkout; none of them calls the
+argument parser or the runner's internals.
+"""
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -11,57 +16,28 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-TOOLS = os.path.join(ROOT, "tools")
-MISE_TASKS = os.path.join(ROOT, "mise-tasks")
-BENCH = os.path.join(ROOT, "benchmarks")
-for _path in (TOOLS, HERE):
+for _path in (os.path.join(ROOT, "tools"), HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import hashing  # noqa: E402
+import ground_truth  # noqa: E402
 import tmp_root  # noqa: E402
-from run_all import block  # noqa: E402
-from gui_shell_support import EXE_ENV as GUI_EXE_ENV  # noqa: E402
-from gui_shell_support import QT_ARCH, QT_ENV, QT_VERSION  # noqa: E402
 
-PYTHON = sys.executable
-PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
+MISE = shutil.which("mise")
+TMP = tmp_root.tmp_dir("bench-entry")
+ITEM = "one_call_cost"
+CLI = os.environ.get("MMDM_EXE") or os.path.join(
+    ROOT, "build", "mmdm.exe" if os.name == "nt" else "mmdm")
+TIMEOUT_SECONDS = 300
 
-BENCH_RUNNER_PARTS = ("registry.py", "report.py", "premises.py", "run_bench.py")
-WINDOW_PARTS = ("gui_shell_support.py",)
-TOOL_PARTS = ("dsh_root.py",)
-ENTRY_PARTS = (os.path.join("tools", "pinned_python.py"),
-              os.path.join("tools", "verify_python_pin.py"),
-              os.path.join("tools", "hashing.py"))
-WINDOW_SUPPORT_PARTS = ("tmp_root.py",)
 
-TMP = tmp_root.tmp_dir("bench-machine-face")
-
-PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake",
-                "calibration", "exe", "exe-sha256", "window-exe", "window-exe-sha256")
-ITEM_ROW = re.compile(r"^\[ITEM\] item=(?P<item>\S+) module=(?P<module>\S+) "
-                      r"command=(?P<command>.*?) pid=(?P<pid>\S+) rc=(?P<rc>\S+) "
-                      r"start_ms=(?P<start>\d+) end_ms=(?P<end>\d+) "
-                      r"elapsed=(?P<elapsed>[0-9.]+)s readings=(?P<readings>\d+) "
-                      r"status=(?P<status>\S+) guest-exe=(?P<guest>\S+) invalid=(?P<invalid>.*)$",
-                      re.M)
-# 身份那几格是待测项自己的话、可能带空格，所以每一格读到下一个格名之前
-IDENTITY_ROW = re.compile(r"^\[IDENTITY\] item=(?P<item>\S+) command=(?P<command>.*?) "
-                          r"preview=(?P<preview>.*?) world_frame=(?P<world_frame>.*?) "
-                          r"start_frame=(?P<start_frame>.*)$", re.M)
-READING_ROW = re.compile(r"^\[READING\] item=(?P<item>\S+) key=(?P<key>\S+) "
-                        r"value=(?P<value>.*)$", re.M)
-RUN_ROW = re.compile(r"^\[RUN\] items=(?P<items>\d+) measured=(?P<measured>\d+) "
-                      r"void=(?P<void>\d+) invalid=(?P<invalid>\d+) "
-                      r"elapsed=(?P<elapsed>[0-9.]+)s$", re.M)
-SHA256_ROW = re.compile(r"^[0-9a-f]{64}$")
-
-PROBE_MODULE = "import time\n\nfrom registry import bench_item\n\n\ndef read_only_first():\n    \"\"\"A read-only probe: the first item (this module is a fixture, not a product command).\"\"\"\n    start = time.time()\n    time.sleep(0.4)\n    return {\"command\": \"bench-probe --read-only --tag first\",\n            \"preview\": \"export\",\n            \"world_frame\": 0,\n            \"start_frame\": 0,\n            \"guest_exe\": \"bench-probe-guest.exe\",\n            \"readings\": {\"duration_ms\": 1}}\n\n\ndef read_only_second():\n    \"\"\"A read-only probe: the second item (this module is a fixture, not a product command).\"\"\"\n    start = time.time()\n    time.sleep(0.4)\n    return {\"command\": \"bench-probe --read-only --tag second\",\n            \"preview\": \"realtime\",\n            \"world_frame\": 12,\n            \"start_frame\": 3,\n            \"guest_exe\": \"bench-probe-guest.exe\",\n            \"readings\": {\"duration_ms\": 1}}\n\n\n# BENCH-ITEM: probe_first -- one read-only probe on the fake bench tree\n# BENCH-ITEM: probe_second -- one read-only probe on the fake bench tree\nBENCH_ITEMS = (\n    bench_item(\"probe_first\", \"a read-only probe: the first item\",\n               \"bench-probe --read-only --tag first\", read_only_first),\n    bench_item(\"probe_second\", \"a read-only probe: the second item\",\n               \"bench-probe --read-only --tag second\", read_only_second),\n)\n"
-
-ONE_ITEM_MODULE = ("\n".join(["BENCH_ITEMS = (",
-                                '    bench_item("probe_first", "a read-only probe: the first item",',
-                                '               "bench-probe --read-only --tag first", read_only_first),',
-                                ")"]) + "\n")
+def bench(*args):
+    if MISE is None:
+        raise unittest.SkipTest("mise is not on PATH; this repository is driven through it")
+    proc = subprocess.run([MISE, "run", "bench"] + [str(arg) for arg in args], cwd=ROOT,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=TIMEOUT_SECONDS)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
 def write(path, text):
@@ -70,527 +46,113 @@ def write(path, text):
         handle.write(text)
 
 
-def read(path):
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
-        return handle.read()
+def fresh_dir(name):
+    path = os.path.join(TMP, name)
+    shutil.rmtree(path, ignore_errors=True)
+    return path
 
 
-def make_fake_bench(name):
-    repo = os.path.join(TMP, name)
-    shutil.rmtree(repo, ignore_errors=True)
-    for part in ("", "benchmarks", "tests", "tools", "mise-tasks"):
-        os.makedirs(os.path.join(repo, part), exist_ok=True)
-    for part in BENCH_RUNNER_PARTS:
-        shutil.copyfile(os.path.join(BENCH, part), os.path.join(repo, "benchmarks", part))
-    shutil.copyfile(os.path.join(MISE_TASKS, "bench.py"),
-                    os.path.join(repo, "mise-tasks", "bench.py"))
-    for part in ENTRY_PARTS:
-        shutil.copyfile(os.path.join(ROOT, part), os.path.join(repo, part))
-    for part in WINDOW_SUPPORT_PARTS:
-        shutil.copyfile(os.path.join(HERE, part), os.path.join(repo, "tests", part))
-    for part in WINDOW_PARTS:
-        shutil.copyfile(os.path.join(HERE, part), os.path.join(repo, "tests", part))
-    for part in TOOL_PARTS:
-        shutil.copyfile(os.path.join(ROOT, "tools", part), os.path.join(repo, "tools", part))
-    write(os.path.join(repo, "benchmarks", "probe_items.py"), PROBE_MODULE)
-    write(os.path.join(repo, "build", "mmdm.exe"), "not a real exe; only its sha is read\n")
-    write(os.path.join(repo, "build", "mmdm_gui.exe"),
-          "not a real window either; only its sha is read\n")
-    # 假树里摆一个空的 Qt bin 目录，这一格就不依赖跑它的那台机器装没装 Qt
-    os.makedirs(os.path.join(repo, ".dsh", "qt", QT_VERSION, QT_ARCH, "bin"), exist_ok=True)
-    return repo
+def records_in(results):
+    names = sorted(name for name in os.listdir(results) if name.endswith(".jsonl"))
+    if len(names) != 1:
+        raise AssertionError("one run leaves one readings file, this directory holds %d: %s"
+                             % (len(names), names))
+    with open(os.path.join(results, names[0]), "r", encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle.read().splitlines() if line.strip()]
 
 
-def bench_env(repo, extra=None):
-    env = dict(os.environ)
-    env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
-    env[GUI_EXE_ENV] = os.path.join(repo, "build", "mmdm_gui.exe")
-    env[QT_ENV] = os.path.join(repo, ".dsh", "qt", QT_VERSION, QT_ARCH)
-    for key, value in (extra or {}).items():
-        if value is None:
-            env.pop(key, None)
-        else:
-            env[key] = value
-    return env
+def of_kind(rows, kind):
+    return [row for row in rows if row.get("kind") == kind]
 
 
-def without_the_window_binary(repo):
-    path = os.path.join(repo, "build", "mmdm_gui.exe")
-    if not os.path.isfile(path):
-        raise AssertionError("the fixture no longer writes the window binary this criterion removes"
-                             " (%s)" % path)
-    os.remove(path)
-    return {GUI_EXE_ENV: None}
+def the_run_row(results):
+    rows = of_kind(records_in(results), "run")
+    if len(rows) != 1:
+        raise AssertionError("one run writes one run record, this file holds %d" % len(rows))
+    return rows[0]
 
 
-PREMISE_CELLS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake",
-                 "calibration", "exe", "exe-sha256", "window-exe", "window-exe-sha256")
+class TheNameIsRequiredTest(unittest.TestCase):
 
-IDENTITY_DROPS = (("command", '    return {"command": "bench-probe --read-only --tag second",',
-                   '    return {"command": "",'),
-                  ("preview", '            "preview": "realtime",\n', ""),
-                  ("world_frame", '            "world_frame": 12,\n', ""),
-                  ("start_frame", '            "start_frame": 3,\n', ""))
+    def test_a_run_without_a_name_is_refused(self):
+        code, out = bench()
+        self.assertEqual(code, 2, "a run with no item is a usage error (exit 2): %s" % out)
+        self.assertIn("a name is required", out)
 
-
-IDENTITY_BLANKS = (("command", '    return {"command": "bench-probe --read-only --tag second",',
-                    '    return {"command": "   ",'),
-                   ("preview", '            "preview": "realtime",\n',
-                    '            "preview": "   ",\n'),
-                   ("world_frame", '            "world_frame": 12,\n',
-                    '            "world_frame": "   ",\n'),
-                   ("start_frame", '            "start_frame": 3,\n',
-                    '            "start_frame": "   ",\n'))
+    def test_a_second_name_is_refused(self):
+        code, out = bench(ITEM, ITEM, "--no-build")
+        self.assertEqual(code, 2, "one run measures one item, so a second name is a usage error: %s" % out)
+        self.assertIn("is a second name", out)
 
 
-BOOM = '''    raise RuntimeError("the fixture blew up on purpose: first line\\n"
-                       "second line of the message")
-'''
+class TheListIsTheCatalogueTest(unittest.TestCase):
+
+    def test_the_list_names_the_item_its_surface_and_its_parameters(self):
+        code, out = bench("--list")
+        self.assertEqual(code, 0, out)
+        listed = [line for line in out.splitlines() if line.startswith(ITEM + "  surface=")]
+        self.assertEqual(len(listed), 1, "the listing has one line per item: %s" % out)
+        line = listed[0]
+        self.assertIn("surface=cli", line)
+        self.assertIn("module=items/%s.py" % ITEM, line)
+        self.assertIn("--rounds int=7", line, line)
+        self.assertIn("--calls int=51", line, line)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "benchmarks", "items", ITEM + ".py")),
+                        "the listed module is a file of this tree: %s" % line)
 
 
-def raise_in_item(repo):
-    path = os.path.join(repo, "benchmarks", "probe_items.py")
-    text = read(path)
-    needle = '    return {"command": "bench-probe --read-only --tag second",'
-    if needle not in text:
-        raise AssertionError("the fixture no longer hands back a second reading where this criterion"
-                             " looks in %s" % path)
-    write(path, text.replace(needle, BOOM + needle, 1))
+class TheRefusalsNameWhatTheyRefuseTest(unittest.TestCase):
+
+    def test_an_undeclared_parameter_is_refused_and_the_declared_ones_are_named(self):
+        code, out = bench(ITEM, "--no-build", "--frame", "3")
+        self.assertEqual(code, 2, out)
+        self.assertIn("--frame is not a parameter of " + ITEM, out)
+        self.assertIn("--rounds", out, "the refusal names the parameters this item declares: %s" % out)
+        self.assertIn("--calls", out, "the refusal names the parameters this item declares: %s" % out)
+
+    def test_a_core_this_machine_does_not_have_is_refused(self):
+        for core in ("-2", "9999"):
+            with self.subTest(core=core):
+                code, out = bench(ITEM, "--no-build", "--cpu", core)
+                self.assertEqual(code, 2, "--cpu %s is not a core of this machine: %s" % (core, out))
+                self.assertIn("--cpu " + core, out)
 
 
-def replace_identity(repo, old, new):
-    path = os.path.join(repo, "benchmarks", "probe_items.py")
-    text = read(path)
-    if old not in text:
-        raise AssertionError("the fixture no longer declares the identity line %r where this"
-                             " criterion looks in %s" % (old, path))
-    write(path, text.replace(old, new, 1))
+class TheRunRecordIsTheCommandLineTest(unittest.TestCase):
 
-
-def sha256_of(path):
-    return hashing.sha256_file(path)
-
-
-def result_files(results_dir):
-    if not os.path.isdir(results_dir):
-        return []
-    return sorted(os.listdir(results_dir))
-
-
-def run_runner(repo, *args, **kwargs):
-    proc = subprocess.run([PYTHON, os.path.join("benchmarks", "run_bench.py"), *args],
-                          cwd=repo, env=bench_env(repo, kwargs.pop("env", None)),
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=kwargs.pop("timeout", 300))
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-
-
-def run_entry(repo, *args, **kwargs):
-    proc = subprocess.run([PYTHON, os.path.join("mise-tasks", "bench.py"), *args], cwd=repo,
-                          env=bench_env(repo, kwargs.pop("env", None)), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace",
-                          timeout=kwargs.pop("timeout", 600))
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-
-
-def result_paths(out):
-    return [line[len("[FILE] "):].split(" (")[0].strip() for line in out.splitlines()
-            if line.startswith("[FILE] ")]
-
-
-def result_body(body):
-    if "[RESULT-BEGIN]" not in (body or ""):
-        return ""
-    return body.split("[RESULT-BEGIN]", 1)[1].split("[RESULT-END]", 1)[0]
-
-
-def item_rows(body):
-    rows = []
-    for line in result_body(body).splitlines():
-        if not line.startswith("[ITEM] "):
-            continue
-        match = ITEM_ROW.match(line)
-        rows.append(match.groupdict() if match else {"raw": line})
-    return rows
-
-
-def header_fields(body):
-    fields, in_header = {}, False
-    for line in (body or "").splitlines():
-        if line == "[HEADER]":
-            in_header = True
-            continue
-        if not in_header:
-            continue
-        if line == "[RESULT-BEGIN]":
-            break
-        key, _, value = line.partition(" = ")
-        fields[key] = value
-    return fields
-
-
-# 退出码表只读 runner 的实现，不在这里抄一份。
-EXIT_CODES = {}
-
-
-def bench_exit(name):
-    if not EXIT_CODES:
-        sys.path.insert(0, BENCH)
+    def test_a_real_run_records_the_command_line_it_was_given(self):
+        if not os.path.isfile(CLI):
+            self.skipTest("no %s on disk (mise run build makes it)" % CLI)
         try:
-            import run_bench
-            EXIT_CODES.update({key: value for key, value in vars(run_bench).items()
-                              if key.startswith("EXIT_")})
-        finally:
-            sys.path.remove(BENCH)
-    return EXIT_CODES[name]
+            ground_truth.require_miku()
+            ground_truth.require_lamb()
+        except ground_truth.RequiredAssetMissing as exc:
+            self.skipTest(str(exc))
+        results = fresh_dir("real")
+        code, out = bench(ITEM, "--mmdm", CLI, "--rounds", "1", "--calls", "1", "--cpu", "0",
+                          "--results", results)
+        self.assertEqual(code, 0, out)
+        run = the_run_row(results)
+        self.assertEqual(run["item"], ITEM, run)
+        self.assertEqual(run["params"], {"rounds": 1, "calls": 1}, run)
+        self.assertEqual(run["cpu"], 0, run)
+        items = of_kind(records_in(results), "item")
+        self.assertEqual([row["status"] for row in items], ["measured"],
+                         "the item this run names really ran: %s" % items)
 
-
-def bench_segment():
-    if not hasattr(bench_segment, "_table"):
-        sys.path.insert(0, BENCH)
-        try:
-            import run_bench
-            bench_segment._table = list(run_bench.BENCH_EXIT_SEGMENT)
-        finally:
-            sys.path.remove(BENCH)
-    return bench_segment._table
-
-
-class TheEntryPointArgumentRoutingTest(unittest.TestCase):
-
-    def test_a_build_argument_is_refused_by_name_and_names_the_build_command(self):
-        repo = make_fake_bench("entry-build-arg")
-        rc, out = run_entry(repo, "-DMMDM_PORTABLE_BUILD=ON")
-        self.assertEqual(rc, 6, out)
-
-    def test_own_exe_implies_no_build_and_says_so(self):
-        repo = make_fake_bench("entry-own-exe")
-        own = os.path.join(repo, "elsewhere", "my-mmdm.exe")
-        write(own, "not a real exe; the runner never measures it here\n")
-        rc, out = run_entry(repo, "--mmdm", own)
-        self.assertEqual(rc, 0, out)
-        rc2, out2 = run_entry(repo, "--mmdm", own, "--list")
-        self.assertEqual(rc2, bench_exit("EXIT_BAD_ARGUMENTS"), out2)
-
-    def test_an_unknown_argument_is_refused_by_name(self):
-        repo = make_fake_bench("entry-unknown")
-        rc, out = run_entry(repo, "--fast")
-        self.assertEqual(rc, 6, out)
-
-class TheRunnerResultFileTest(unittest.TestCase):
-
-    def test_one_run_leaves_both_files_with_the_premises_and_the_readings(self):
-        repo = make_fake_bench("runner-result-file")
-        rc, out = run_runner(repo)
-        self.assertEqual(rc, 0, out)
-        paths = result_paths(out)
-        self.assertEqual(len(paths), 2,
-                         "one run leaves two files (text + machine readable twin): %s" % out)
-        text_path, jsonl_path = paths
-        self.assertTrue(text_path.endswith(".txt"), text_path)
-        self.assertTrue(jsonl_path.endswith(".jsonl"), jsonl_path)
-        self.assertEqual(os.path.splitext(text_path)[0], os.path.splitext(jsonl_path)[0],
-                         "the two files have to share a stem, so they name the same run")
-        body = read(text_path)
-        header = header_fields(body)
-        for key in PREMISE_KEYS:
-            self.assertIn(key, header, "the file header carries no premise for %s: %s" % (key, body))
-        self.assertIn("exe-sha256", header,
-                      "the header has to name exactly which binary was measured: %s" % body)
-        self.assertRegex(header.get("exe-sha256", ""), SHA256_ROW, header.get("exe-sha256"))
-        rows = item_rows(body)
-        self.assertEqual([row["item"] for row in rows], ["probe_first", "probe_second"],
-                         "one [ITEM] line per collected item: %s" % body)
-        for row in rows:
-            self.assertNotIn("raw", row,
-                             "this [ITEM] line is not shaped the way the result file says: %s"
-                             % row.get("raw"))
-            self.assertIn("bench-probe --read-only --tag", row["command"],
-                          "every item carries the verbatim command line it ran: %s" % row)
-            self.assertEqual(row["status"], "measured", row)
-        readings = READING_ROW.findall(result_body(body))
-        read_items = {row[0] for row in readings}
-        self.assertEqual(read_items, {"probe_first", "probe_second"},
-                         "every collected item has to own at least one reading: %s" % body)
-        keys = {row[1] for row in readings}
-        self.assertIn("duration_ms", keys,
-                      "at least one real reading: the wall clock of the read-only command: %s" % body)
-        run = RUN_ROW.search(body)
-        self.assertIsNotNone(run, "the file has no [RUN] line: %s" % body)
-        self.assertEqual(run.group("measured"), "2", run.group(0))
-        self.assertEqual(run.group("items"), "2", run.group(0))
-        records = [json.loads(line) for line in read(jsonl_path).splitlines() if line.strip()]
-        header_record = [item for item in records if item.get("kind") == "header"]
-        self.assertEqual(len(header_record), 1, records)
-        self.assertEqual(header_record[0]["fields"], header,
-                         "the machine readable twin and the text file disagree on the premises")
-        item_records = [item for item in records if item.get("kind") == "item"]
-        self.assertEqual([item["item"] for item in item_records],
-                         ["probe_first", "probe_second"], records)
-        reading_records = [item for item in records if item.get("kind") == "reading"]
-        self.assertTrue(any(item["key"] == "duration_ms" for item in reading_records),
-                        reading_records)
-
-    def test_a_run_whose_item_blew_up_is_still_read_one_row_per_item(self):
-        repo = make_fake_bench("item-raises")
-        raise_in_item(repo)
-        rc, out = run_runner(repo)
-        self.assertEqual(rc, bench_exit("EXIT_ITEM_VOID"), out)
-        text_path, _twin = result_paths(out)
-        body = read(text_path)
-        rows = item_rows(body)
-        self.assertEqual([row["item"] for row in rows], ["probe_first", "probe_second"],
-                         "a red run still has to read as one row per item: %s" % body)
-        for row in rows:
-            self.assertNotIn("raw", row,
-                             "this [ITEM] line is not shaped the way the file says: %r"
-                             % row.get("raw"))
-        broken = rows[1]
-        self.assertEqual(broken["status"], "void", broken)
-        self.assertIn("RuntimeError", broken["invalid"], broken)
-        self.assertIn("first line", broken["invalid"], broken)
-        self.assertNotIn("\n", broken["invalid"],
-                         "invalid= has to be folded into one line: %r" % broken["invalid"])
-        self.assertIn("Traceback (most recent call last)", body, body)
-        self.assertIn("RuntimeError: the fixture blew up on purpose", body, body)
-        self.assertEqual((rows[0]["status"], rows[0]["invalid"]), ("measured", "-"), rows[0])
-
-class TheCollectionIsSerialTest(unittest.TestCase):
-
-    def test_collection_collects_two_items_and_they_did_not_run_in_parallel(self):
-        repo = make_fake_bench("serial-two-items")
-        rc, out = run_runner(repo)
-        self.assertEqual(rc, 0, out)
-        rows = item_rows(read(result_paths(out)[0]))
-        self.assertEqual(len(rows), 2,
-                         "the result file holds something other than two items: %s" % out)
-        pids = {row["pid"] for row in rows}
-        self.assertEqual(len(pids), 2,
-                         "one item is one subprocess: these two items ran in %d process(es): %s"
-                         % (len(pids), rows))
-        ordered = sorted(rows, key=lambda row: int(row["start"]))
-        for earlier, later in zip(ordered, ordered[1:]):
-            self.assertGreaterEqual(int(later["start"]), int(earlier["end"]),
-                                    "%s started before %s ended: the two benchmark items ran in"
-                                    " parallel (bench is the quiet bracket)"
-                                    % (later["item"], earlier["item"]))
-
-    def test_a_module_that_declares_one_item_collects_one(self):
-        repo = make_fake_bench("serial-one-item")
-        probe = os.path.join(repo, "benchmarks", "probe_items.py")
-        text = read(probe)
-        marker = "# BENCH-ITEM: probe_second -- one read-only probe on the fake bench tree"
-        self.assertIn(marker, text, "the fixture no longer declares the second item")
-        single = text.replace(marker, "", 1)
-        single = single[:single.index("BENCH_ITEMS = (")] + ONE_ITEM_MODULE
-        write(probe, single)
-        rc, out = run_runner(repo, "--list")
-        self.assertEqual(rc, 0, out)
-        listed = [line for line in out.splitlines()
-                  if line.startswith("[ITEM] ") and not line.startswith("[ITEM]   ")]
-        self.assertEqual(len(listed), 1, "the listing has to collect exactly the one declared item: %s" % out)
-
-
-class TheRunnerCliRefusalTest(unittest.TestCase):
-
-    def test_an_unknown_argument_is_refused_by_name(self):
-        repo = make_fake_bench("runner-unknown")
-        rc, out = run_runner(repo, "--jobs", "2")
-        self.assertEqual(rc, bench_exit("EXIT_BAD_ARGUMENTS"), out)
-
-    def test_list_takes_no_measured_binary(self):
-        repo = make_fake_bench("runner-list-mmdm")
-        rc, out = run_runner(repo, "--list", "--mmdm", "no-such.exe")
-        self.assertEqual(rc, bench_exit("EXIT_BAD_ARGUMENTS"), out)
-
-class TheMachinePremiseIsHardTest(unittest.TestCase):
-
-    def test_every_cell_measuring_is_green_and_one_cell_that_cannot_is_refused_by_name(self):
-        repo = make_fake_bench("premise-window-missing")
-        green, refused = os.path.join(repo, "out-green"), os.path.join(repo, "out-refused")
-        rc, out = run_runner(repo, "--results", green)
-        self.assertEqual(rc, 0, "with every cell measurable this run is green: %s" % out)
-        self.assertEqual(len(result_files(green)), 2,
-                         "a green run leaves its two files: %s" % result_files(green))
-
-        rc, out = run_runner(repo, "--results", refused, env=without_the_window_binary(repo))
-        self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertEqual(result_files(refused), [],
-                         "a refused run wrote a result file anyway: %s" % result_files(refused))
-
-    def test_a_binary_that_is_not_on_disk_is_a_missing_premise(self):
-        repo = make_fake_bench("premise-no-binary")
-        results = os.path.join(repo, "out")
-        rc, out = run_runner(repo, "--mmdm", os.path.join(repo, "build", "no-such.exe"),
-                             "--results", results)
-        self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertEqual(result_files(results), [], result_files(results))
-
-    def test_the_entry_point_passes_the_missing_premise_refusal_through(self):
-        repo = make_fake_bench("entry-premise-window")
-        rc, out = run_entry(repo, "--no-build", env=without_the_window_binary(repo))
-        self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-
-
-class TheItemIdentityIsSoftTest(unittest.TestCase):
-
-    def test_a_complete_run_and_a_run_with_one_invalid_reading_read_differently(self):
-        clean = make_fake_bench("identity-clean")
-        rc, out = run_runner(clean)
-        self.assertEqual(rc, 0, out)
-        clean_text, _clean_twin = result_paths(out)
-        clean_body = read(clean_text)
-        self.assertEqual(RUN_ROW.search(clean_body).group("invalid"), "0", clean_body)
-        self.assertNotIn("missing-premise", clean_body, clean_body)
-        self.assertEqual([row["invalid"] for row in item_rows(clean_body)], ["-", "-"], clean_body)
-
-        broken = make_fake_bench("identity-one-missing")
-        replace_identity(broken, *[drop[1:] for drop in IDENTITY_DROPS if drop[0] == "preview"][0])
-        rc2, out2 = run_runner(broken)
-        self.assertEqual(rc2, bench_exit("EXIT_ITEM_INVALID"), out2)
-        broken_text, broken_twin = result_paths(out2)
-        broken_body = read(broken_text)
-        rows = item_rows(broken_body)
-        self.assertEqual([row["item"] for row in rows], ["probe_first", "probe_second"], broken_body)
-        self.assertEqual(rows[0]["status"], "measured", rows[0])
-        self.assertEqual(rows[0]["invalid"], "-", rows[0])
-        self.assertTrue(rows[1]["invalid"].startswith("missing-premise"),
-                        "the reading without an identity has to be marked invalid: %s" % rows[1])
-        self.assertIn("preview", rows[1]["invalid"],
-                      "the invalid line has to name the cell that is missing: %s" % rows[1])
-        run = RUN_ROW.search(broken_body)
-        self.assertEqual((run.group("items"), run.group("measured"), run.group("invalid")),
-                         ("2", "1", "1"),
-                         "one complete run and one invalid reading are two different things: %s"
-                         % run.group(0))
-        self.assertEqual(sorted({row[0] for row in READING_ROW.findall(result_body(broken_body))}),
-                         ["probe_first", "probe_second"], broken_body)
-        self.assertTrue(os.path.isfile(broken_twin), broken_twin)
-
-    def test_each_identity_cell_that_is_dropped_is_named_in_that_reading(self):
-        for key, old, new in IDENTITY_DROPS:
-            with self.subTest(cell=key):
-                repo = make_fake_bench("identity-drop-" + key)
-                replace_identity(repo, old, new)
-                rc, out = run_runner(repo)
-                self.assertEqual(rc, bench_exit("EXIT_ITEM_INVALID"), out)
-                rows = item_rows(read(result_paths(out)[0]))
-                broken = [row for row in rows if row["item"] == "probe_second"][0]
-                self.assertTrue(broken["invalid"].startswith("missing-premise"), broken)
-                self.assertIn(key, broken["invalid"], broken)
-                untouched = [row for row in rows if row["item"] == "probe_first"][0]
-                self.assertEqual((untouched["status"], untouched["invalid"]), ("measured", "-"),
-                                 untouched)
-
-    def test_a_two_arm_identity_is_a_legal_shape_and_stays_valid(self):
-        repo = make_fake_bench("identity-two-arms")
-        replace_identity(repo, '            "preview": "export",\n',
-                         '            "preview": "real-time + export (one offscreen window each, in'
-                         ' this one run)",\n')
-        replace_identity(repo, '            "world_frame": 0,\n',
-                         '            "world_frame": "real-time 600 / export 600",\n')
-        replace_identity(repo, '            "start_frame": 0,\n',
-                         '            "start_frame": "real-time 0 / export 0",\n')
-        rc, out = run_runner(repo)
-        self.assertEqual(rc, 0, "a two-arm identity is a legal shape (ticket 04), so this run is"
-                                " green: %s" % out)
-        text_path, twin_path = result_paths(out)
-        rows = item_rows(read(text_path))
-        self.assertEqual([(row["status"], row["invalid"]) for row in rows],
-                         [("measured", "-"), ("measured", "-")], rows)
-        body = read(text_path)
-        self.assertIn("real-time + export (one offscreen window each, in this one run)", body, body)
-        self.assertIn("real-time 600 / export 600", body, body)
-        records = [json.loads(line) for line in read(twin_path).splitlines() if line.strip()]
-        items = [item for item in records if item.get("kind") == "item"]
-        self.assertEqual(items[0]["world_frame"], "real-time 600 / export 600", items[0])
-
-    def test_each_item_line_says_which_binary_its_reading_came_from_and_what_its_identity_is(self):
-        repo = make_fake_bench("identity-declared")
-        rc, out = run_runner(repo)
-        self.assertEqual(rc, 0, out)
-        text_path, twin_path = result_paths(out)
-        body = read(text_path)
-        rows = item_rows(body)
-        self.assertEqual([row["guest"] for row in rows],
-                         ["bench-probe-guest.exe", "bench-probe-guest.exe"],
-                         "every item line has to say which binary its reading came from: %s" % body)
-        identities = IDENTITY_ROW.findall(result_body(body))
-        self.assertEqual([row[:4] for row in identities],
-                         [("probe_first", "bench-probe --read-only --tag first", "export", "0"),
-                          ("probe_second", "bench-probe --read-only --tag second", "realtime", "12")],
-                         "the identity rows have to carry the command line it ran, the preview and"
-                         " the world's frames: %s" % identities)
-        records = [json.loads(line) for line in read(twin_path).splitlines() if line.strip()]
-        items = [item for item in records if item.get("kind") == "item"]
-        self.assertEqual([(item["preview"], item["world_frame"], item["start_frame"])
-                          for item in items],
-                         [("export", 0, 0), ("realtime", 12, 3)],
-                         "the machine readable twin carries the same identity: %s" % items)
-
-    def test_the_header_names_both_binaries_with_their_own_sha256(self):
-        repo = make_fake_bench("premise-both-binaries")
-        rc, out = run_runner(repo)
-        self.assertEqual(rc, 0, out)
-        header = header_fields(read(result_paths(out)[0]))
-        for key in PREMISE_KEYS:
-            self.assertIn(key, header, "the header carries no premise for %s: %s" % (key, header))
-        cli = os.path.join(repo, "build", "mmdm.exe")
-        window = os.path.join(repo, "build", "mmdm_gui.exe")
-        self.assertEqual(header["exe"], cli, header)
-        self.assertEqual(header["exe-sha256"], sha256_of(cli), header)
-        self.assertEqual(header["window-exe"], window, header)
-        self.assertEqual(header["window-exe-sha256"], sha256_of(window), header)
-        self.assertNotEqual(header["exe-sha256"], header["window-exe-sha256"],
-                            "two binaries are two files: one sha cannot stand for both: %s" % header)
-
-# BLOCK-MODULE: block_partition
-
-
-def block_partition():
-    return (
-        block("the-entry-point-arguments",
-              "入口的参数与退出码那 3 条：每条各造一棵自己的假树（entry-build-arg / own-exe / unknown），"
-              "跑完就完，与另外五块不相交。",
-              TheEntryPointArgumentRoutingTest.test_a_build_argument_is_refused_by_name_and_names_the_build_command,
-              TheEntryPointArgumentRoutingTest.test_own_exe_implies_no_build_and_says_so,
-              TheEntryPointArgumentRoutingTest.test_an_unknown_argument_is_refused_by_name),
-
-        block("the-two-products-of-one-run",
-              "一次跑留下的那两份读数那 2 条：runner-result-file / item-raises 各是自己那棵树，读的是"
-              "那棵树自己写下的两份文件，与另外五块不相交。",
-              TheRunnerResultFileTest.test_one_run_leaves_both_files_with_the_premises_and_the_readings,
-              TheRunnerResultFileTest.test_a_run_whose_item_blew_up_is_still_read_one_row_per_item),
-
-        block("the-collection-is-serial",
-              "收集那 2 条：serial-two-items / serial-one-item 两棵自己的树，判的是那一次跑里两条待测项"
-              "的时间窗有没有重叠 —— 那只在**它自己那次跑**里成立，与另外五块不相交。",
-              TheCollectionIsSerialTest.test_collection_collects_two_items_and_they_did_not_run_in_parallel,
-              TheCollectionIsSerialTest.test_a_module_that_declares_one_item_collects_one),
-
-        block("the-runner-refusals",
-              "runner 自己那几个具名拒绝（不认识的那个参数 / --list 不收被量二进制）：各一棵自己的树，"
-              "与另外五块不相交。",
-              TheRunnerCliRefusalTest.test_an_unknown_argument_is_refused_by_name,
-              TheRunnerCliRefusalTest.test_list_takes_no_measured_binary),
-
-        block("the-machine-premise-is-hard",
-              "机器前提是硬的那 3 条：缺窗口那一份二进制、被量二进制不在盘上、以及入口把那条拒绝原样"
-              "转交 —— 互相不相交，也不碰另外五块的树。",
-              TheMachinePremiseIsHardTest.test_every_cell_measuring_is_green_and_one_cell_that_cannot_is_refused_by_name,
-              TheMachinePremiseIsHardTest.test_a_binary_that_is_not_on_disk_is_a_missing_premise,
-              TheMachinePremiseIsHardTest.test_the_entry_point_passes_the_missing_premise_refusal_through),
-
-        block("the-item-identity-is-soft",
-              "待测项身份是软的那 5 条：identity-clean / -one-missing / -drop-<格> / -two-arms / "
-              "-declared，加上两份二进制各自的 sha256 那一棵 —— 每一条都在自己那棵树上缺或改一格，"
-              "与另外五块不相交。",
-              TheItemIdentityIsSoftTest.test_a_complete_run_and_a_run_with_one_invalid_reading_read_differently,
-              TheItemIdentityIsSoftTest.test_each_identity_cell_that_is_dropped_is_named_in_that_reading,
-              TheItemIdentityIsSoftTest.test_a_two_arm_identity_is_a_legal_shape_and_stays_valid,
-              TheItemIdentityIsSoftTest.test_each_item_line_says_which_binary_its_reading_came_from_and_what_its_identity_is,
-              TheItemIdentityIsSoftTest.test_the_header_names_both_binaries_with_their_own_sha256),
-    )
+    def test_an_item_that_crashes_still_exits_0(self):
+        fake = os.path.join(TMP, "crashed", "not-a-product.exe")
+        write(fake, "not a product: the item child fails to start this file\n")
+        results = fresh_dir("crashed-results")
+        code, out = bench(ITEM, "--mmdm", fake, "--results", results)
+        self.assertEqual(code, 0, "a finished run is exit 0 even when its item crashed: %s" % out)
+        run = the_run_row(results)
+        self.assertEqual(run["item"], ITEM, run)
+        items = of_kind(records_in(results), "item")
+        self.assertEqual(len(items), 1, items)
+        self.assertEqual(items[0]["status"], "crashed", items[0])
+        self.assertNotEqual(items[0]["exit_code"], 0, items[0])
+        self.assertTrue(items[0]["stderr_tail"].strip(), "a crash says what happened: %s" % items[0])
 
 
 if __name__ == "__main__":
