@@ -442,10 +442,10 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
         return 0;
     long long bytes = 0;
     for (const std::string *text :
-         {&value.model_path, &value.motion_path, &value.model_name, &value.model_identity, &value.model_reference,
-          &value.edit_identity, &value.history_cell_identity, &value.selected_bone_name, &value.selected_morph,
-          &value.selected_controller, &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256,
-          &value.preview, &value.render_device})
+         {&value.model_path, &value.model_name, &value.model_identity, &value.model_reference, &value.edit_identity,
+          &value.history_cell_identity, &value.selected_bone_name, &value.selected_morph, &value.selected_controller,
+          &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256, &value.preview,
+          &value.render_device})
         bytes += static_cast<long long>(text->size());
     bytes += bytes_of_the_texts(value.model_order) + bytes_of_the_texts(value.selected_bones) +
              bytes_of_the_texts(value.selected_morphs) + bytes_of_the_texts(value.gesture_bones) +

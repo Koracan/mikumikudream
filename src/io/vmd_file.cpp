@@ -113,11 +113,7 @@ bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std:
     {
         const std::string model_code = utf8_to_ansi(motion.model_name);
         note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
-        if (motion.raw_model_name_field.size() == kModelNameSize) {
-            sink.bytes(motion.raw_model_name_field.data(), kModelNameSize);
-        } else {
-            put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
-        }
+        put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
     }
 
     sink.i32(static_cast<std::int32_t>(motion.bone_keys.size()));
@@ -358,11 +354,9 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     c.offset = kSignatureSize;
     if (!c.need(kModelNameSize, "the model name field"))
         return fail(c.error);
-    const std::uint8_t *model_name_field = c.data + c.offset;
     out.model_name = c.fixed(kModelNameSize);
     if (!c.error.empty())
         return fail(c.error);
-    keep_raw_fixed_name(model_name_field, kModelNameSize, kModelNameSize, out.model_name, out.raw_model_name_field);
 
     std::int32_t count = 0;
     const auto section_failed = [&]() { return !c.error.empty(); };

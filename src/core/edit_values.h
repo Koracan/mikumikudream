@@ -66,14 +66,10 @@ template <> struct VectorElementBytes<ControllerTrackValue> {
 class MotionValue {
   public:
     MotionValue();
-    MotionValue(std::string target_model_name, float preferred_fps, std::vector<std::uint8_t> raw_model_name_field,
-                PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
+    MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
                 PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks);
 
     const Identity &identity() const { return identity_; }
-    const std::string &target_model_name() const { return target_model_name_; }
-    float preferred_fps() const { return preferred_fps_; }
-    const std::vector<std::uint8_t> &raw_model_name_field() const { return raw_model_name_field_; }
     const PersistentVector<BoneTrackValue> &bone_tracks() const { return bone_tracks_; }
     const PersistentVector<MorphTrackValue> &morph_tracks() const { return morph_tracks_; }
     const PersistentVector<IkTrackValue> &ik_tracks() const { return ik_tracks_; }
@@ -90,9 +86,6 @@ class MotionValue {
     Identity compute() const;
 
     Identity identity_;
-    std::string target_model_name_;
-    float preferred_fps_ = 0.0f;
-    std::vector<std::uint8_t> raw_model_name_field_;
     PersistentVector<BoneTrackValue> bone_tracks_;
     PersistentVector<MorphTrackValue> morph_tracks_;
     PersistentVector<IkTrackValue> ik_tracks_;

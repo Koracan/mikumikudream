@@ -168,9 +168,6 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         ModelFileCells cells;
         cells.path = values::project_resolve_reference(path, record.reference);
         cells.reference = record.reference;
-        cells.motion_source = record.motion_source.empty()
-                                  ? std::string()
-                                  : values::project_resolve_reference(path, record.motion_source);
         cells.unknown = record.unknown;
         cells.transform = record.transform;
         cells.motion = value_of_a_loaded_motion(record.motion);
@@ -289,13 +286,22 @@ constexpr const char *kTheFileWasNotRead =
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
 void write_the_loaded_motion_data(OperatorData data, const std::string &path, std::size_t model,
                                   const std::string &identity, std::size_t bone_keys, std::size_t morph_keys,
-                                  std::size_t skipped_camera_keys, const EditData &landing) {
+                                  std::size_t skipped_camera_keys, const EditData &landing,
+                                  const std::vector<LoadWarning> &warnings) {
     data.key("path").text(path);
     data.key("model").integer(static_cast<long long>(model));
     data.key("identity").text(identity);
     data.key("bone_keys").integer(static_cast<long long>(bone_keys));
     data.key("morph_keys").integer(static_cast<long long>(morph_keys));
     data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
+    data.key("warnings").begin_array();
+    for (const LoadWarning &warning : warnings) {
+        data.begin_object();
+        data.key("code").text(warning.code);
+        data.key("message").text(warning.message);
+        data.end_object();
+    }
+    data.end_array();
     data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
     data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
     data.key("instances").integer(static_cast<long long>(landing.models()));
@@ -347,7 +353,6 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     MotionWrite write;
     write.model = standing.index;
     write.motion = value_of_a_loaded_motion(read.motion);
-    write.motion_source = path;
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return keep_the_document(std::move(answer), edit,
@@ -359,7 +364,7 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
     const std::size_t morph_keys = landed == nullptr ? 0 : landed->motion().morph_keyframe_count();
     write_the_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index), bone_keys,
-                                 morph_keys, read.camera.camera_keyframes.size(), landing);
+                                 morph_keys, read.camera.camera_keyframes.size(), landing, read.warnings);
     return answer;
 }
 
@@ -466,14 +471,17 @@ void register_the_loaders_family() {
                      " to the scene and has its own door, open_camera). One call is one step: undo takes the load back"
                      " and lands on the value the model carried before it: open_motion(path). Its data says what"
                      " landed: path, model, identity, bone_keys, morph_keys, start_frame, max_key_frame, instances,"
-                     " and skipped_camera_keys for the keys of the file this door does not load";
+                     " skipped_camera_keys for the keys of the file this door does not load, and warnings - the lines"
+                     " the reader said about the file (an empty list when it said none), such as a header name that"
+                     " does not match this model or tracks this model has no bone or morph for";
     motion.params = {OperatorParam{"path", true,
                                    "the VMD whose bone and morph keys land on the model this scene is on; the camera"
                                    " keys it carries are left out, and the answer names how many",
                                    "", ParamType::Text, false}};
     motion.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, EditData{});
+        write_the_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, EditData{},
+                                     std::vector<LoadWarning>(1));
     };
     add_operator(motion);
 

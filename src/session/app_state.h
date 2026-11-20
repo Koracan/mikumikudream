@@ -15,7 +15,6 @@ struct AppState {
     bool has_model = false;
     bool has_motion = false;
     std::string model_path;
-    std::string motion_path;
     std::string model_name;
     //   当前模型就是选择里那一格：present=false 就是"没有"，这一格自己说，不留一个并行的 bool。
     session::CurrentModel current_model;

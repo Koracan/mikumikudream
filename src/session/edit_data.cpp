@@ -34,16 +34,14 @@ void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue
 
 ModelRecord::ModelRecord() { identity_ = compute(); }
 
-ModelRecord::ModelRecord(std::string source_path, std::string reference, std::string motion_source,
-                         std::vector<ProjectUnknownMember> unknown)
-    : source_path_(std::move(source_path)), reference_(std::move(reference)), motion_source_(std::move(motion_source)),
-      unknown_(std::move(unknown)) {
+ModelRecord::ModelRecord(std::string source_path, std::string reference, std::vector<ProjectUnknownMember> unknown)
+    : source_path_(std::move(source_path)), reference_(std::move(reference)), unknown_(std::move(unknown)) {
     identity_ = compute();
 }
 
-//   Where the model file stands is the fact; the reference the project file spells and the motion's source are the
-//   same path written down twice (a save rewrites both from the source), so they stay out of the identity: hashing a
-//   spelling would make the same project answer differently from another directory or after a save and an open.
+//   Where the model file stands is the fact; the reference the project file spells is the same path written down
+//   twice (a save rewrites it from the source), so it stays out of the identity: hashing a spelling would make the
+//   same project answer differently from another directory or after a save and an open.
 Identity ModelRecord::compute() const {
     CanonicalBytes payload;
     payload.text(source_path_);

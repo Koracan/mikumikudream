@@ -16,7 +16,6 @@ namespace operators {
 struct ModelFileCells {
     std::string path;
     std::string reference;
-    std::string motion_source;
     std::vector<ProjectUnknownMember> unknown;
     InstanceTransform transform;
     MotionValue motion;

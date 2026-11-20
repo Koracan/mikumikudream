@@ -231,10 +231,7 @@ values::ProjectDocument project_document(const EditData &edit, const session::Vi
         written.graph.source = held->graph().source();
         written.graph.bytes = held->graph().text();
         const std::string &source = held->record().source_path();
-        const std::string &motion_source = held->record().motion_source();
         written.reference = source.empty() ? std::string() : values::project_relative_reference(path, source);
-        written.motion_source =
-            motion_source.empty() ? std::string() : values::project_relative_reference(path, motion_source);
     }
     return doc;
 }

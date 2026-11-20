@@ -414,7 +414,6 @@ EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, c
     MotionWrite write;
     write.model = model;
     write.motion = motion_without_the_morph_track_named(*after, morph);
-    write.motion_source = held->record().motion_source();
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return edit;

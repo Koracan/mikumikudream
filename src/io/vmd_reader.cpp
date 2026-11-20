@@ -279,7 +279,6 @@ template <typename Key> std::vector<std::uint32_t> file_frame_sequence(const std
 }
 
 constexpr std::size_t kRawNameFieldSize = 15;
-constexpr std::size_t kRawModelNameFieldSize = 20;
 
 std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
                                           std::size_t size) {
@@ -403,19 +402,8 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
     result = mmdm::Motion();
     camera_out = mmdm::Motion();
     result.target_model_name = to_utf8(factory.get(), nanoemMotionGetTargetModelName(nanoem_motion.get()));
-    if (snapshot_ok) {
-        const std::vector<std::uint8_t> field =
-            file_name_field(file_snapshot.raw_model_name_field, file_snapshot.model_name, kRawModelNameFieldSize);
-        const std::vector<std::uint8_t> rebuilt =
-            io::canonical_fixed_text_field(result.target_model_name, kRawModelNameFieldSize, kRawModelNameFieldSize);
-        if (field.size() == kRawModelNameFieldSize && field != rebuilt)
-            result.raw_model_name_field = field;
-    }
-    result.preferred_fps = nanoemMotionGetPreferredFPS(nanoem_motion.get());
     result.max_frame = nanoemMotionGetMaxFrameIndex(nanoem_motion.get());
-    camera_out.preferred_fps = result.preferred_fps;
     camera_out.max_frame = result.max_frame;
-    camera_out.target_model_name = result.target_model_name;
 
     std::size_t empty_bone_names = 0;
     std::size_t empty_morph_names = 0;

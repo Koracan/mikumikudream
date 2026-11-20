@@ -3,6 +3,7 @@
 #include "core/model_asset.h"
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -12,6 +13,7 @@ namespace operators {
 struct MotionFileRead {
     Motion motion;
     Motion camera;
+    std::vector<LoadWarning> warnings;
     std::string problem;
 };
 

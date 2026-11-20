@@ -88,7 +88,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
         JsonNode item = j_object();
         add_member(&item, "identity", j_int(model.identity));
         add_text_or_hex(&item, "reference", model.reference);
-        add_text_or_hex(&item, "motion_source", model.motion_source);
         JsonNode transform = j_object();
         add_vec3(&transform, "translation", model.transform.translation);
         add_vec4(&transform, "rotation", model.transform.rotation);
@@ -223,9 +222,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
             return fail(message);
         if (model.reference.empty())
             return fail(path + ".reference is an empty string: a model reference cannot be empty");
-        if (!reader.get_text_or_hex("motion_source", &model.motion_source, &message)) {
-            return fail(message);
-        }
         const JsonNode *transform_value = reader.get_object("transform", &message);
         if (transform_value == nullptr)
             return fail(message);

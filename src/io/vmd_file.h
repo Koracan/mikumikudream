@@ -87,7 +87,6 @@ struct VmdIkKey {
 struct VmdFile {
     int version = 2;
     std::string model_name;
-    std::vector<std::uint8_t> raw_model_name_field;
     std::vector<VmdBoneKey> bone_keys;
     std::vector<VmdMorphKey> morph_keys;
     std::vector<VmdCameraKey> camera_keys;
