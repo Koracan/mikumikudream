@@ -7,6 +7,9 @@ python3XX.dll 旁边那份 ._pth —— 那两个 DLL 在包根，所以这一�
 写对了没有，而不是 python/ 里有没有文件。三件事（encodings / PySide6+shiboken6 /
 mmdm_i18n）各自只在一处成立：前两件由包内的 zip 与 site-packages 给，第三件由包根的
 python_scripts/ 给。
+
+判据自己造一个用户站（临时的 APPDATA 里放一个标记模块），所以机器上有没有用户站都不影响
+读数：包说它自带一切，那这个标记就必须 import 不到，sys.path 也必须整个落在包内。
 """
 import os
 import shutil
@@ -20,9 +23,21 @@ import verify_pyside6
 STUB_EXE_NAME = "python.exe"
 STUB_LINE_PREFIX = "[STUB] "
 STUB_TIMEOUT = 300
-STUB_FACTS = ("python", "prefix", "path", "qversion", "shiboken6", "widgets", "mmdm_i18n")
+STUB_MARKER_NAME = "mmdm_user_site_marker"
+STUB_MARKER_VALUE = "from-the-user-site"
+STUB_FACTS = ("python", "prefix", "path", "usersite", "leaked", "qversion", "shiboken6", "widgets", "mmdm_i18n")
+
+#: 问解释器自己它的用户站在哪：APPDATA 已经是判据造的那一份，所以答案就是这一趟要种标记的地方。
+USER_SITE_PROBE = "import site;print(site.getusersitepackages() or '')"
 
 STUB_PROBE = ("import sys\n"
+              "import site\n"
+              "try:\n"
+              "    import " + STUB_MARKER_NAME + "\n"
+              "except ImportError:\n"
+              "    print('[STUB] leaked none')\n"
+              "else:\n"
+              "    print('[STUB] leaked ' + " + STUB_MARKER_NAME + ".VALUE)\n"
               "import encodings\n"
               "import mmdm_i18n\n"
               "import shiboken6\n"
@@ -30,6 +45,7 @@ STUB_PROBE = ("import sys\n"
               "print('[STUB] python ' + sys.version.split()[0])\n"
               "print('[STUB] prefix ' + sys.prefix)\n"
               "print('[STUB] path ' + ';'.join(sys.path))\n"
+              "print('[STUB] usersite ' + str(site.ENABLE_USER_SITE))\n"
               "print('[STUB] qversion ' + QtCore.qVersion())\n"
               "print('[STUB] shiboken6 ' + shiboken6.__version__)\n"
               "print('[STUB] widgets ' + QtWidgets.QLabel.__name__)\n"
@@ -40,11 +56,28 @@ def stub_path(package_root):
     return os.path.join(package_root, python_embed.PYTHON_DIR_NAME, STUB_EXE_NAME)
 
 
-def stub_env(package_root):
-    """PATH 上只多包根：python3XX.dll 在那里，python.exe 的导入表不会去子目录里找它。"""
+def stub_env(package_root, appdata):
+    """PATH 只多包根（python3XX.dll 在那里），APPDATA 指到判据自己造的用户站。"""
     env = common.purified_env()
     env["PATH"] = os.path.abspath(package_root) + os.pathsep + env["PATH"]
+    env["APPDATA"] = appdata
     return env
+
+
+def ask_user_site(stub, env, work, timeout):
+    """-> 解释器自己报的用户站路径；问不出来时是空串。"""
+    proc = subprocess.run([stub, "-c", USER_SITE_PROBE], cwd=work, env=env, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    return (proc.stdout or "").strip()
+
+
+def plant_marker(user_site):
+    """把标记模块种进那个用户站。-> 标记模块的路径"""
+    os.makedirs(user_site, exist_ok=True)
+    marker = os.path.join(user_site, STUB_MARKER_NAME + ".py")
+    with open(marker, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("VALUE = %r\n" % STUB_MARKER_VALUE)
+    return marker
 
 
 def stub_facts(blob):
@@ -76,7 +109,13 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
                    "(mcp/mmdm-mcp execs exactly it), so without it the front door is closed" % rel]
     work = tempfile.mkdtemp(prefix="mmdm-stub-interpreter-")
     try:
-        proc = subprocess.run([stub, "-c", STUB_PROBE], cwd=work, env=stub_env(root), capture_output=True,
+        env = stub_env(root, os.path.join(work, "appdata"))
+        user_site = ask_user_site(stub, env, work, timeout)
+        if not user_site or common.is_inside(user_site, root):
+            return 2, ["[FAIL] the packaged stub interpreter reports its user site as %r, so a marker module cannot be "
+                       "planted where site would look (the package is %s)" % (user_site, root)]
+        marker = plant_marker(user_site)
+        proc = subprocess.run([stub, "-c", STUB_PROBE], cwd=work, env=env, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         return 2, ["[FAIL] the packaged stub interpreter could not be run (%s): %s" % (rel, exc)]
@@ -84,10 +123,18 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
         shutil.rmtree(work, ignore_errors=True)
     blob = (proc.stdout or "") + (proc.stderr or "")
     facts, missing = stub_facts(blob)
+    if facts.get("leaked", "none") != "none":
+        return 2, ["[FAIL] the packaged stub interpreter imported %s (VALUE=%r) from a user site-packages it was handed "
+                   "(%s): the package ships every module it imports, so whatever this machine's Python user happens to "
+                   "have installed must not be reachable from it" % (STUB_MARKER_NAME, facts["leaked"], marker)]
     if proc.returncode != 0 or missing:
         return 2, ["[FAIL] the packaged stub interpreter (%s) cannot import what the package ships (rc=%d, missing "
                    "reading(s): %s): %s" % (rel, proc.returncode, ", ".join(missing) or "none", one_line(blob))]
     lines = []
+    if facts["usersite"] != "False":
+        lines.append("[FAIL] the packaged stub interpreter still has site's user site enabled (site.ENABLE_USER_SITE is "
+                     "%s): on a machine where that directory exists it would go on the search path (this one kept %s out "
+                     "by other means, or by luck)" % (facts["usersite"], STUB_MARKER_NAME))
     if python_embed.series_of(facts["python"]) != python_embed.SERIES:
         lines.append("[FAIL] the packaged stub interpreter is Python %s and the package ships the %s series: the "
                      "python/ folder is not the copy the rest of the package was built against"
@@ -109,7 +156,8 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     if lines:
         return 2, lines
     lines.append("[OK] the packaged stub interpreter runs in the purified environment: Python %s imports encodings, "
-                 "PySide6 %s (QtCore and the QtWidgets the dialogs draw with), shiboken6 %s and mmdm_i18n, and its "
-                 "whole search path is inside the package (%s)"
-                 % (facts["python"], facts["qversion"], facts["shiboken6"], facts["path"]))
+                 "PySide6 %s (QtCore and the QtWidgets the dialogs draw with), shiboken6 %s and mmdm_i18n, it cannot "
+                 "import %s from the user site-packages it was handed (site's user site is off), and its whole search "
+                 "path is inside the package (%s)"
+                 % (facts["python"], facts["qversion"], facts["shiboken6"], STUB_MARKER_NAME, facts["path"]))
     return 0, lines

@@ -169,12 +169,26 @@ PTH_DIRECTIVES = {"": ("import site",)}
 #: site 就从那里 import 它。
 SITECUSTOMIZE_NAME = "sitecustomize.py"
 SITECUSTOMIZE_TEXT = ("import os\n"
+                      "import site\n"
+                      "import sys\n"
                       "\n"
                       "# The package keeps its shared libraries next to the exe, one level above this interpreter.\n"
                       "PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
                       "\n"
                       "if os.path.isdir(PACKAGE_ROOT):\n"
-                      "    os.add_dll_directory(PACKAGE_ROOT)\n")
+                      "    os.add_dll_directory(PACKAGE_ROOT)\n"
+                      "\n"
+                      "\n"
+                      "def in_the_package(entry):\n"
+                      "    here = os.path.normcase(os.path.abspath(entry or '.'))\n"
+                      "    root = os.path.normcase(os.path.abspath(PACKAGE_ROOT))\n"
+                      "    return here == root or here.startswith(root.rstrip(os.sep) + os.sep)\n"
+                      "\n"
+                      "\n"
+                      "# The package ships every module it imports: whatever the user's own site-packages (and its .pth\n"
+                      "# files) put on the search path is not part of it, and usercustomize must not run either.\n"
+                      "site.ENABLE_USER_SITE = False\n"
+                      "sys.path[:] = [entry for entry in sys.path if in_the_package(entry)]\n")
 
 
 def pth_lines(package_root, base=""):
