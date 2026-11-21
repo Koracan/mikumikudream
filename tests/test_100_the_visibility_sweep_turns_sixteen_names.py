@@ -31,17 +31,18 @@ TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage
                    "pixel_of")
 #: 本分支收尾时 visible 的全集：清单说的是这十六个名字，别把它当成整张表。
 VISIBLE_NOW = (
-    "add_model", "attach_view", "beat_viewport", "build_controllers", "camera_set_key", "clear_key_selection",
-    "collapse_controllers", "controller_value", "delete_key", "delete_model", "digest", "discard_candidate_pose",
-    "edit_camera", "edit_morph", "edit_pose", "evidence", "export_baked_vmd", "export_camera",
-    "ik_chains", "ik_graph", "ik_key", "keymap", "keypose", "motion_delete_camera_key",
-    "motion_delete_key", "motion_delete_morph_key", "motion_set_key", "motion_set_morph_key", "move_model", "move_view",
-    "new_project", "open_camera", "open_motion", "open_project", "pick", "play_pause",
-    "playback", "properties", "push_checkpoint", "redo", "refresh_widgets", "render_display",
-    "render_frame", "reset_physics", "row_model", "save_project", "screenshot", "select_key",
-    "select_row", "set_controller_value", "set_frame", "set_key_curve", "set_language", "set_preview",
-    "set_profile", "set_render_device", "set_start_frame", "state", "step_frame", "switch_panel",
-    "timeline", "undo", "window", "window_key", "window_pointer",
+    "add_model", "attach_view", "beat_viewport", "build_controllers", "camera_set_key",
+    "clear_key_selection", "controller_value", "delete_key", "delete_model", "digest",
+    "discard_candidate_pose", "edit_camera", "edit_morph", "edit_pose", "evidence",
+    "export_baked_vmd", "export_camera", "ik_chains", "ik_collapse", "ik_graph", "ik_key", "keymap",
+    "keypose", "motion_delete_camera_key", "motion_delete_key", "motion_delete_morph_key",
+    "motion_set_key", "motion_set_morph_key", "move_model", "move_view", "new_project", "open_camera",
+    "open_motion", "open_project", "pick", "play_pause", "playback", "properties", "push_checkpoint",
+    "redo", "refresh_widgets", "render_display", "render_frame", "reset_physics", "row_model",
+    "save_project", "screenshot", "select_key", "select_row", "set_controller_value", "set_frame",
+    "set_key_curve", "set_language", "set_preview", "set_profile", "set_render_device",
+    "set_start_frame", "state", "step_frame", "switch_panel", "timeline", "undo", "window",
+    "window_key", "window_pointer",
 )
 #: 转 internal 的那七条各自的答复字段，按表读到的那一份钉住。
 DECLARED = {
