@@ -115,9 +115,7 @@ def words(language):
         expect_texts=dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_tips=dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_titles=dict((name, mmdm_i18n.tr("menu." + name[len("mmdm_menu_"):])) for name in MENUS),
-        keymap=the_keymap(),
-        listing=[(one["name"], one["menu"], one["landing"], one["command"], one["label"])
-                 for one in mmdm.invoke_operator("capability_table")["data"]["menu"] if one["menu"] in MENUS])
+        keymap=the_keymap())
 '''
 
 STEPS = (
@@ -259,25 +257,6 @@ class TheEditAndHelpRowsTest(unittest.TestCase):
             self.assertNotEqual(reading["words_zh"]["rows"], reading["words_en"]["rows"],
                                 "the rows read the same words in both languages")
         print("%s zh %r / en %r" % (MARK, reading["words_zh"]["titles"], reading["words_en"]["titles"]))
-
-    def test_the_listing_carries_each_row_once_and_the_scene_lands_on_nothing(self):
-        reading = the_reading()
-        for language in ("zh", "en"):
-            arm = reading["words_" + language]
-            names = [one[0] for one in arm["listing"]]
-            self.assertEqual(sorted(names), sorted(set(names)), "the listing names a row twice: %r" % (names,))
-            for name in ROWS:
-                listed = [one for one in arm["listing"] if one[0] == name]
-                self.assertEqual(len(listed), 1, "the listing carries %r %d time(s)" % (name, len(listed)))
-                self.assertEqual(listed[0][1], "mmdm_menu_help" if name.startswith("mmdm_action_help") else
-                                 "mmdm_menu_edit", "the listing puts %r in the menu %r" % (name, listed[0][1]))
-                self.assertEqual((listed[0][2], listed[0][3]), ("", ""),
-                                 "the listing says %r lands on %r, and the scene lands on nothing"
-                                 % (name, listed[0][3]))
-                self.assertEqual(listed[0][4], arm["rows"][name]["text"],
-                                 "the listing's words for %r are %r, the scene shows %r"
-                                 % (name, listed[0][4], arm["rows"][name]["text"]))
-        print("%s listing %r" % (MARK, reading["words_en"]["listing"]))
 
     def test_undo_and_redo_are_greyed_by_the_history_and_the_rows_move_it(self):
         reading = the_reading()

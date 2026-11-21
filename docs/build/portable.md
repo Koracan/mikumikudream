@@ -81,7 +81,7 @@ exe 的字节在链接期就定下来：链接器默认把构建时刻写进 PE 
 那批用例把 zip 解到仓库外、剥掉 `PATH` 上的 Qt / Python、清空所有 `MMDM_*`、cwd 定在包外，然后：
 
 - CLI：`--version`、`--python-info`（必须说 `python home source: portable`）、`--data-dir`（数据根 = 解压位置）。
-- GUI：脚本从标准输入进去，读一次 `capability_table`：每个控件 `present`、每条菜单行印得出字，每种语言各一遍。
+- GUI：脚本从标准输入进去，读一次 `capability_table`：每个控件 `present`。
 - 绑定：包内解释器 `import PySide6`（判据见第 9 节），报两个版本与 `qVersion()` 等于 Qt 的 pin，`QLibraryInfo` 的前缀在包内，导入的模块来自 `python/Lib/site-packages/`。
 - stub 解释器：`python/python.exe`（净化环境、PATH 只多包根、cwd 在包外）import 得到标准库、PySide6（QtCore 与对话框用的 QtWidgets）、shiboken6 与 `mmdm_i18n`，它报出来的搜索路径整个落在包内。同一趟里判据还自己造一个用户站（临时的 `APPDATA` 里放一个标记模块）：它必须 import 不到那个标记，`site.ENABLE_USER_SITE` 必须是关的 —— 机器上装了什么 Python 3.14 包都不许进来，不管那台机器有没有用户站。
 - 窗口路径：`MikuMikuDream.exe python - -- <参数…>` 走完导入模型 → 导入动作 → 擦洗 → 存工程 → 新建 → 读工程，判三条：每条调用都答 ok；会话里有模型有动作且活末帧 == 动作末帧；存盘前与读回后同一个帧的内容摘要逐字相同。

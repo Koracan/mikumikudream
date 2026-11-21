@@ -124,7 +124,7 @@ void register_panel_calls() {
             }
             choose_language(chosen);
             window->retranslate();
-            write_language_data(data, language_code(language()), window->menu_title_lines());
+            write_language_data(data, language_code(language()), menu_titles_text());
             return answer;
         }));
 

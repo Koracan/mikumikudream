@@ -70,8 +70,6 @@ const std::vector<MainWindow::ThePublish> &MainWindow::publish_table() {
         {"history", history_moved, &MainWindow::tell_history},
         {"rows", rows_moved, &MainWindow::tell_rows},
         {"timeline", playhead_moved, &MainWindow::tell_timeline},
-        {"menus", [](const TheProjection &was, const TheProjection &now) { return was.menus != now.menus; },
-         &MainWindow::tell_menus},
         {"readings",
          [](const TheProjection &was, const TheProjection &now) {
              return was.state_reading != now.state_reading || was.properties_reading != now.properties_reading;
@@ -123,15 +121,6 @@ TheProjection MainWindow::projection_now() {
     now.can_undo = undo_is_available(the.history());
     now.can_redo = redo_is_available(the.history());
 
-    for (const MenuAction &row : menu_actions()) {
-        TheProjection::Menu cell;
-        cell.name = row.name;
-        bool checkable = false;
-        one_row_of_table(row, &checkable, &cell.checked);
-        cell.enabled = row_can_act(row);
-        now.menus.push_back(std::move(cell));
-    }
-
     const session::AppViewFlags &panels = the.view().panels();
     now.viewport_shown = panels.viewport;
     now.timeline_shown = panels.timeline;
@@ -181,7 +170,6 @@ void MainWindow::tell_help(const TheProjection &, const TheProjection &now) {
 
 void MainWindow::tell_language(const TheProjection &, const TheProjection &now) {
     published_.language = now.language;
-    menu_model_->retranslate();
     translate_scene();
     rows_model_->retranslate();
     structure_->retranslate();
@@ -258,12 +246,6 @@ void MainWindow::tell_timeline(const TheProjection &was, const TheProjection &no
         emit playing_changed();
 }
 
-void MainWindow::tell_menus(const TheProjection &, const TheProjection &now) {
-    for (const TheProjection::Menu &cell : now.menus)
-        menu_model_->set_cells(cell.name, cell.checked, cell.enabled);
-    published_.menus = now.menus;
-}
-
 void MainWindow::tell_readings(const TheProjection &, const TheProjection &now) {
     published_.state_reading = now.state_reading;
     published_.properties_reading = now.properties_reading;
@@ -310,46 +292,6 @@ std::vector<long long> MainWindow::publish_samples_us() const {
         samples.push_back(publish_us_[(oldest + static_cast<int>(at)) % kTheRingSize]);
     }
     return samples;
-}
-
-void MainWindow::one_row_of_table(const MenuAction &row, bool *checkable, bool *checked) const {
-    const session::Session &the = host_.session();
-    const session::View &view = the.view();
-    *checkable = row_holds_a_cell(row);
-    *checked = false;
-    if (!*checkable)
-        return;
-    if (row.command == "set_preview") {
-        for (const ActionArg &arg : row.args) {
-            if (arg.name == "name")
-                *checked = !arg.value.empty() && view.preview() == arg.value;
-        }
-    } else if (row.command == "switch_physics") {
-        *checked = the.edit().project().session().physics;
-    } else if (row.command == "attach_view") {
-        *checked = view.attached();
-    } else if (row.command == "play_pause") {
-        *checked = view.playing();
-    } else if (row.command == "switch_panel") {
-        for (const ActionArg &arg : row.args) {
-            session::AppPanel which = session::AppPanel::Viewport;
-            if (arg.name == "panel" && session::app_panel_from_name(arg.value, &which)) {
-                const bool *cell = session::panel_cell(&view.panels(), which);
-                *checked = cell != nullptr && *cell;
-            }
-        }
-    } else if (row.command == "render_display") {
-        for (const ActionArg &arg : row.args) {
-            if (arg.name == "gizmo")
-                *checked = view.display().gizmo;
-            else if (arg.name == "grid")
-                *checked = view.display().grid;
-            else if (arg.name == "axes")
-                *checked = view.display().axes;
-            else if (arg.name == "overlay")
-                *checked = view.overlay();
-        }
-    }
 }
 
 }

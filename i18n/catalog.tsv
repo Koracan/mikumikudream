@@ -339,72 +339,72 @@ readme.title	en	MikuMikuDream %version portable (%platform)
 readme.title	zh	MikuMikuDream %version 便携版（%platform）
 readme.walkthrough.heading	en	Installing a model and a motion (follow along)
 readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
-readme.walkthrough.lead	en	  the name on each line below is the menu item itself: this section is generated at packaging time out of the menu listing this program reports itself.
-readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项：这一节是打包时从包里这个程序自己的菜单清单里生成的
-readme.walkthrough.note.edit_start_frame	en	ask for the frame this timeline begins at and write it (one undo step; a cursor that stood before it is brought along, and keys before it stay in the motion, hidden)
-readme.walkthrough.note.edit_start_frame	zh	问一个帧号，把时间轴的起点改成它（一次撤销；站在它之前的游标会被一起带过来，它之前的键仍留在动作里，只是藏起来）
-readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line %cli bake writes)
-readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 %cli bake 的产物逐字节相同）
-readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources
-readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
-readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
-readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
+readme.walkthrough.lead	en	  the name on each line below is the menu item itself; this list is written out of the text catalog the window reads its own words from, one entry per key of it.
+readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项；这一份名单与窗口读字用的是同一份文案目录，目录里每一键一行。
+readme.walkthrough.note.new_project	en	clear the session
+readme.walkthrough.note.new_project	zh	清空会话
 readme.walkthrough.note.import_pmx	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the structure view)
 readme.walkthrough.note.import_pmx	zh	选一个 .pmx 装上模型（视口里画出来、结构视图里列出骨头）
 readme.walkthrough.note.import_vmd	en	pick a .vmd to load its motion into the current model (there are frames to scrub on the timeline at the bottom)
 readme.walkthrough.note.import_vmd	zh	选一个 .vmd 把动作装进当前模型（底部时间轴上有帧可擦了）
-readme.walkthrough.note.keypose	en	click a bone in the structure view on the left first, then write the pose you see at this frame as a key
-readme.walkthrough.note.keypose	zh	先在左边结构视图里点一根骨，再把这一帧看见的姿态写成键
-readme.walkthrough.note.new_project	en	clear the session
-readme.walkthrough.note.new_project	zh	清空会话
 readme.walkthrough.note.open_project	en	open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
 readme.walkthrough.note.open_project	zh	打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
-readme.walkthrough.note.play_pause	en	start or stop the resident playback beat (the same thing the play button on the timeline does)
-readme.walkthrough.note.play_pause	zh	开始或停下常驻的那一拍播放（与时间轴上那个播放按钮做的是同一件事）
-readme.walkthrough.note.quit	en	close the window
-readme.walkthrough.note.quit	zh	关掉窗口
-readme.walkthrough.note.redo	en	put back the step that was undone
-readme.walkthrough.note.redo	zh	把撤销掉的那一步再做回来
 readme.walkthrough.note.save_project	en	write the current session out as a project file (the model is referenced by a relative path, the motion is embedded) - pick it up again next time
 readme.walkthrough.note.save_project	zh	把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
-readme.walkthrough.note.step_back_one	en	move the cursor back one frame (it stops at the first frame); the world is not run
-readme.walkthrough.note.step_back_one	zh	游标后退一帧（到头就停在首帧）；不推进物理世界
-readme.walkthrough.note.step_back_ten	en	move the cursor back ten frames (it stops at the first frame); the world is not run
-readme.walkthrough.note.step_back_ten	zh	游标后退十帧（到头就停在首帧）；不推进物理世界
-readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (only the first frame clamps a step); the world is not run
-readme.walkthrough.note.step_forward_one	zh	游标前进一帧（只有首帧会钳住单步）；不推进物理世界
-readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (only the first frame clamps a step); the world is not run
-readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（只有首帧会钳住单步）；不推进物理世界
+readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line %cli bake writes)
+readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 %cli bake 的产物逐字节相同）
+readme.walkthrough.note.quit	en	close the window
+readme.walkthrough.note.quit	zh	关掉窗口
 readme.walkthrough.note.undo	en	undo the last edit (one outermost scope = one step: a call, or a script; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一层最外层作用域 = 一步：一次调用，或一段脚本；擦洗不进撤销栈）
+readme.walkthrough.note.redo	en	put back the step that was undone
+readme.walkthrough.note.redo	zh	把撤销掉的那一步再做回来
+readme.walkthrough.note.keypose	en	click a bone in the structure view on the left first, then write the pose you see at this frame as a key
+readme.walkthrough.note.keypose	zh	先在左边结构视图里点一根骨，再把这一帧看见的姿态写成键
+readme.walkthrough.note.edit_start_frame	en	ask for the frame this timeline begins at and write it (one undo step; a cursor that stood before it is brought along, and keys before it stay in the motion, hidden)
+readme.walkthrough.note.edit_start_frame	zh	问一个帧号，把时间轴的起点改成它（一次撤销；站在它之前的游标会被一起带过来，它之前的键仍留在动作里，只是藏起来）
+readme.walkthrough.note.view_viewport	en	show / hide the viewport
+readme.walkthrough.note.view_viewport	zh	显示 / 隐藏视口
+readme.walkthrough.note.view_timeline	en	show / hide the time view (its columns are whole frames and its diamonds are the keys)
+readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间视图（列是整数帧，菱形是有键的格子）
+readme.walkthrough.note.view_structure	en	show / hide the structure dock on the left (the rows of this session: the scene camera, the model, its bones and its morph groups; clicking a row selects it)
+readme.walkthrough.note.view_structure	zh	显示 / 隐藏左边结构 dock（这一场会话的行：场景相机、模型、它的骨与变形组；点一行就是选中它）
+readme.walkthrough.note.view_properties	en	show / hide the properties dock on the right (the numbers of the selected bone, or the weight of the selected morph; a field commits on Enter and is previewed while typing)
+readme.walkthrough.note.view_properties	zh	显示 / 隐藏右边的属性 dock（选中骨的那些数字，或选中变形的权重；回车落值，打字时预览）
 readme.walkthrough.note.view_attach	en	attach the viewport to the scene camera: the picture then follows the camera track's own framing, the three mouse gestures write that camera instead of the editor camera, and Return lands this frame's framing as one camera key
 readme.walkthrough.note.view_attach	zh	把视口附着到场景相机上：画面改用镜头轨在这一帧自己的取景，三格鼠标手势写的就是那台相机（不是编辑器相机），回车把这一帧的取景落成一个镜头键
-readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
-readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
-readme.walkthrough.note.view_bones	en	draw the overlay layer with the gpu renderer - the selected model's bone markers (one marker per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled, and the scene camera's gizmo (its frustum and its gaze dot) - or leave it out: it is off by default
-readme.walkthrough.note.view_bones	zh	用 gpu 渲染器画那层叠加层（选中模型的骨标记：每根骨一个，不能平移的骨是圆、能平移的是方；朝子骨连线，IK 骨的空隙填上；加上场景相机的图形：视锥与注视点上的圆点），或者不画 —— 这一层默认关
-readme.walkthrough.note.view_console	en	show / hide the Python console at the bottom of the window (it starts hidden): one line at a time, on this window's session, its namespace kept between lines
-readme.walkthrough.note.view_console	zh	显示 / 隐藏窗口底部的 Python 控制台（一开始是收起的）：一次一行，跑在这个窗口的会话上，命名空间在多行之间保持
-readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected bone, or leave them out
-readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
-readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
-readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
 readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it switches the profile in place (the models, their motions, the undo stack and the selection stay exactly as they were)
 readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 就地换 profile（模型、它们的动作、撤销栈与选择都原样不动）
 readme.walkthrough.note.view_preview_export	en	switch this session to the export preview: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_preview_export	zh	把这个会话切到导出预览：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_preview_real_time	en	switch this session to the real-time preview: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到实时预览：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.view_properties	en	show / hide the properties dock on the right (the numbers of the selected bone, or the weight of the selected morph; a field commits on Enter and is previewed while typing)
-readme.walkthrough.note.view_properties	zh	显示 / 隐藏右边的属性 dock（选中骨的那些数字，或选中变形的权重；回车落值，打字时预览）
+readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected bone, or leave them out
+readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
+readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
+readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
+readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
+readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
 readme.walkthrough.note.view_reset_physics	en	discard the physics world's history and reseed it on the frame you are standing on, then carry on (the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_reset_physics	zh	丢弃物理世界的历史，在你此刻站的那一帧上重新播种，然后接着往下走（帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.view_structure	en	show / hide the structure dock on the left (the rows of this session: the scene camera, the model, its bones and its morph groups; clicking a row selects it)
-readme.walkthrough.note.view_structure	zh	显示 / 隐藏左边结构 dock（这一场会话的行：场景相机、模型、它的骨与变形组；点一行就是选中它）
-readme.walkthrough.note.view_timeline	en	show / hide the time view (its columns are whole frames and its diamonds are the keys)
-readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间视图（列是整数帧，菱形是有键的格子）
-readme.walkthrough.note.view_viewport	en	show / hide the viewport
-readme.walkthrough.note.view_viewport	zh	显示 / 隐藏视口
+readme.walkthrough.note.play_pause	en	start or stop the resident playback beat (the same thing the play button on the timeline does)
+readme.walkthrough.note.play_pause	zh	开始或停下常驻的那一拍播放（与时间轴上那个播放按钮做的是同一件事）
+readme.walkthrough.note.view_bones	en	draw the overlay layer with the gpu renderer - the selected model's bone markers (one marker per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled, and the scene camera's gizmo (its frustum and its gaze dot) - or leave it out: it is off by default
+readme.walkthrough.note.view_bones	zh	用 gpu 渲染器画那层叠加层（选中模型的骨标记：每根骨一个，不能平移的骨是圆、能平移的是方；朝子骨连线，IK 骨的空隙填上；加上场景相机的图形：视锥与注视点上的圆点），或者不画 —— 这一层默认关
+readme.walkthrough.note.step_back_one	en	move the cursor back one frame (it stops at the first frame); the world is not run
+readme.walkthrough.note.step_back_one	zh	游标后退一帧（到头就停在首帧）；不推进物理世界
+readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (only the first frame clamps a step); the world is not run
+readme.walkthrough.note.step_forward_one	zh	游标前进一帧（只有首帧会钳住单步）；不推进物理世界
+readme.walkthrough.note.step_back_ten	en	move the cursor back ten frames (it stops at the first frame); the world is not run
+readme.walkthrough.note.step_back_ten	zh	游标后退十帧（到头就停在首帧）；不推进物理世界
+readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (only the first frame clamps a step); the world is not run
+readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（只有首帧会钳住单步）；不推进物理世界
+readme.walkthrough.note.view_console	en	show / hide the Python console at the bottom of the window (it starts hidden): one line at a time, on this window's session, its namespace kept between lines
+readme.walkthrough.note.view_console	zh	显示 / 隐藏窗口底部的 Python 控制台（一开始是收起的）：一次一行，跑在这个窗口的会话上，命名空间在多行之间保持
+readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
+readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
+readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources
+readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
 readme.walkthrough.order	en	  the order is the menu order: install the model first, then the motion, then scrub / key / save.
 readme.walkthrough.order	zh	  顺序就是菜单里的顺序：先装上模型，再装上动作，然后擦洗 / 打键 / 存盘。
 selftest.label	en	mmdm_gui self-test

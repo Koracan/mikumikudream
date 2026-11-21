@@ -14,6 +14,7 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
+#include <algorithm>
 #include <cctype>
 
 namespace mmdm {
@@ -68,8 +69,9 @@ Qt::KeyboardModifiers modifiers_of(const KeyRow &row) {
 }
 
 //   The rows one reading spells, in the order the table holds them: the window, the reading and a refusal of a
-//   combination all name the same landing and the same sentence.
-void write_keymap_data(OperatorData data) {
+//   combination all name the same landing and the same sentence. Beside them stand the menu rows those keys land on,
+//   each asked of the scene by name, so a key whose row never arrived is readable and not only audible.
+void write_keymap_data(OperatorData data, const QQuickWindow *scene) {
     data.key("rows").begin_array();
     for (const KeyRow &row : keymap()) {
         const char *landing = row.landing == KeyLanding::MenuRow
@@ -84,6 +86,15 @@ void write_keymap_data(OperatorData data) {
         data.key("landing").text(landing);
         data.key("lands_on").text(landing_name(row));
         data.key("what").text(row.what);
+        data.end_object();
+    }
+    data.end_array();
+    data.key("menu_targets").begin_array();
+    for (const KeyTarget &target : key_targets(scene)) {
+        data.begin_object();
+        data.key("combination").text(target.combination);
+        data.key("target").text(target.target);
+        data.key("found").truth(target.found);
         data.end_object();
     }
     data.end_array();
@@ -124,8 +135,8 @@ bool table_keeps_out(MainWindow &window, const QQuickWindow *quick_window) {
 const std::vector<KeyRow> &keymap() {
     static const std::vector<KeyRow> rows = {
         {"z", true, false, false, KeyLanding::MenuRow, "mmdm_action_undo",
-         "undo one step (one outermost scope = one step: a call, or a script); on an empty stack the key answers by"
-         " name instead of doing nothing"},
+         "undo one step (one outermost scope = one step: a call, or a script); with nothing to undo the row is greyed"
+         " and the key does nothing"},
         {"z", true, true, false, KeyLanding::MenuRow, "mmdm_action_redo", "put the step that was undone back"},
         {"y", true, false, false, KeyLanding::MenuRow, "mmdm_action_redo",
          "the same step as ctrl+shift+z: two combinations, one row of the menu"},
@@ -185,6 +196,27 @@ const KeyRow *find_a_key_row_of_a_menu_row(const std::string &menu_row) {
     return nullptr;
 }
 
+QObject *menu_row_of_the_scene(const QQuickWindow *scene, const std::string &name) {
+    QObject *row = scene != nullptr ? scene->findChild<QObject *>(QString::fromStdString(name)) : nullptr;
+    return row != nullptr && row->inherits("QQuickAction") ? row : nullptr;
+}
+
+std::vector<KeyTarget> key_targets(const QQuickWindow *scene) {
+    std::vector<KeyTarget> targets;
+    for (const KeyRow &row : keymap()) {
+        if (row.landing != KeyLanding::MenuRow)
+            continue;
+        targets.push_back(
+            KeyTarget{key_combination_text(row), row.target, menu_row_of_the_scene(scene, row.target) != nullptr});
+    }
+    return targets;
+}
+
+std::string a_key_with_no_row_text(const std::string &combination, const std::string &target) {
+    return "the keymap sends " + combination + " to '" + target +
+           "', which this scene writes no row named: that key does nothing";
+}
+
 std::string key_combination_text(const KeyRow &row) {
     const QKeySequence sequence(QKeyCombination(modifiers_of(row), static_cast<Qt::Key>(key_of_name(row.key))));
     return sequence.toString(QKeySequence::PortableText).toStdString();
@@ -233,8 +265,8 @@ bool keyboard_is_in_a_text_input(const QQuickWindow *window) {
     return false;
 }
 
-//   A key that lands on a menu row runs that row itself, by the stable name a click on it gives: the scene's Action while
-//   the scene writes that row, and the table row it has not been moved out of yet.
+//   A key that lands on a menu row runs that row itself, by the stable name a click on it gives: the scene's own Action,
+//   which is the one object both roads trigger.
 void run_key_row(MainWindow &window, const KeyRow &row) {
     if (row.landing == KeyLanding::MenuRow) {
         window.run_menu_row(row.target);
@@ -283,17 +315,18 @@ void register_keymap_calls() {
         a_visible_call("keymap", {},
                        "which key this window sends where: the shortcut table it answers to. Its data is the table"
                        " itself, one row per combination: the keys it is made of, the landing it names and the call"
-                       " or menu row it lands on",
+                       " or menu row it lands on, and beside it every menu row a key lands on with whether this"
+                       " scene really writes that row",
                        [](const operators::Params &, OperatorData data, const EditData &, const session::View &,
                           const session::EditStack &) {
                            Answer answer;
                            MainWindow *window = window_or_nothing("keymap", answer);
                            if (window == nullptr)
                                return answer;
-                           write_keymap_data(data);
+                           write_keymap_data(data, window->window());
                            return answer;
                        });
-    keymap.declares_data = [](io::DataSink &sink) { write_keymap_data(OperatorData(sink)); };
+    keymap.declares_data = [](io::DataSink &sink) { write_keymap_data(OperatorData(sink), nullptr); };
     add_operator(keymap);
 }
 

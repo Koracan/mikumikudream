@@ -248,7 +248,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     QQuickStyle::setStyle("Fusion");
 
     rows_model_ = std::make_unique<RowsModel>();
-    menu_model_ = std::make_unique<MenuModel>();
     structure_ = std::make_unique<StructureView>();
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
@@ -298,8 +297,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
-
-    build_menu_rows();
 
     offscreen_ = make_offscreen_frame();
     set_offscreen_frame_provider([this] { return offscreen_.get(); });
@@ -410,6 +407,7 @@ void MainWindow::load_scene() {
         window_ = qobject_cast<QQuickWindow *>(engine_->rootObjects().front());
     load_commands();
     translate_scene();
+    check_keymap_targets();
 }
 
 //   One import, once per run: the module runs inside the embedded interpreter, so a broken one is a failed execution
@@ -464,20 +462,17 @@ void MainWindow::translate_scene() {
         [](QObject &menu, const std::string &name) { menu.setProperty("title", a_menu_title(name)); });
 }
 
-std::vector<SceneMenuRow> MainWindow::scene_menu_rows() const {
-    std::vector<SceneMenuRow> rows;
-    for_each_scene_item(
-        window_,
-        [&rows](QObject &row, const std::string &name, const std::string &menu) {
-            SceneMenuRow one;
-            one.name = name;
-            one.menu = menu;
-            one.label = row.property("text").toString().toStdString();
-            one.shortcut = row.property("shortcutText").toString().toStdString();
-            rows.push_back(std::move(one));
-        },
-        [](QObject &, const std::string &) {});
-    return rows;
+//   The one walk once the scene is up: a key whose landing this scene never wrote does nothing, and this is the moment
+//   to say which keys those are. The window starts either way; the scene may legitimately be missing a row.
+void MainWindow::check_keymap_targets() {
+    for (const KeyTarget &target : key_targets(window_)) {
+        if (target.found)
+            continue;
+        const std::string said = a_key_with_no_row_text(target.combination, target.target);
+        std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
+        std::fflush(stderr);
+        say("failed: " + said);
+    }
 }
 
 void MainWindow::attach_window(QQuickWindow *window) {
@@ -507,13 +502,6 @@ bool MainWindow::modal_is_up() { return QApplication::activeModalWidget() != nul
 ViewportSite MainWindow::viewport_site() const {
     std::string refusal;
     return canvas_of_window(&refusal);
-}
-
-void MainWindow::build_menu_rows() {
-    menu_model_->build_from_table();
-    rows_.clear();
-    for (const MenuAction &row : menu_actions())
-        rows_.push_back(row.name);
 }
 
 //   One call of this window: the answer's typed values are written into a sink this scope owns, and what is left of
@@ -674,18 +662,24 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
 }
 
 //   A row the scene writes is an Action of the menu bar, and its name is the one a click and a key both give it: a
-//   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler.
-bool MainWindow::trigger_scene_row(const std::string &name) {
-    QObject *row = window_ != nullptr ? window_->findChild<QObject *>(QString::fromStdString(name)) : nullptr;
-    if (row == nullptr || !row->inherits("QQuickAction"))
-        return false;
-    return QMetaObject::invokeMethod(row, "trigger", Q_ARG(QObject *, nullptr));
-}
-
+//   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler. A greyed row is
+//   one neither road can act on.
 std::string MainWindow::run_menu_row(const std::string &name, std::string *problem) {
-    if (trigger_scene_row(name))
-        return last_answer_text();
-    return trigger(name, problem);
+    QObject *row = menu_row_of_the_scene(window_, name);
+    if (row == nullptr) {
+        const KeyRow *key = find_a_key_row_of_a_menu_row(name);
+        const std::string said = key != nullptr ? a_key_with_no_row_text(key_combination_text(*key), name)
+                                                : "this scene writes no row named '" + name + "'; nothing was done";
+        std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
+        std::fflush(stderr);
+        if (problem != nullptr)
+            *problem = said;
+        say("failed: " + said);
+        return std::string();
+    }
+    if (row->property("enabled").toBool())
+        QMetaObject::invokeMethod(row, "trigger", Q_ARG(QObject *, nullptr));
+    return last_answer_text();
 }
 
 //   What this window says: the one sentence the session's own status line cannot say, which is a refusal's. A click that
@@ -709,13 +703,6 @@ std::string MainWindow::status_text() const {
 }
 
 QString MainWindow::language_text_q() const { return language_line(); }
-
-QVariantMap MainWindow::menu_titles() const {
-    QVariantMap titles;
-    for (const MenuTitle &one : menus())
-        titles.insert(QString::fromUtf8(one.object_name), a_menu_title(one.object_name));
-    return titles;
-}
 
 QVariantMap MainWindow::dock_titles() const {
     QVariantMap titles;
@@ -774,45 +761,6 @@ std::string MainWindow::dock_names_text(const std::string &separator) {
         text += one;
     }
     return text;
-}
-
-bool MainWindow::row_can_act(const MenuAction &row) const {
-    const session::Session &the = host_.session();
-    if (row.command == "undo")
-        return undo_is_available(the.history());
-    if (row.command == "redo")
-        return redo_is_available(the.history());
-    return operators::Registry::instance().find(row.command) != nullptr || row.landing == Landing::Script;
-}
-
-const MenuRow *MainWindow::row(const std::string &name) const { return menu_model_->find(name); }
-
-void MainWindow::set_row_tick(const std::string &name, bool on) {
-    const MenuRow *row = menu_model_->find(name);
-    if (row != nullptr && row->checkable)
-        menu_model_->set_cells(name, on, row->enabled);
-}
-
-bool MainWindow::row_tick(const std::string &name) const {
-    const MenuRow *row = menu_model_->find(name);
-    return row != nullptr && row->checked;
-}
-
-std::string MainWindow::menu_title_lines() const {
-    QStringList titles;
-    for (const MenuTitle &one : menus()) {
-        QString title = a_menu_title(one.object_name);
-        title.remove(QLatin1Char('&'));
-        titles << title;
-    }
-    return titles.join(QLatin1Char(',')).toStdString();
-}
-
-//   How many entries a menu shows, separators included: the menu item answers that itself, so the rows the scene builds
-//   and the rows the table hands it are counted by the one thing that holds them.
-int MainWindow::rows_in_menu(const std::string &menu) const {
-    const QObject *found = widget_named(menu);
-    return found != nullptr ? found->property("count").toInt() : 0;
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, const std::string &phase,
@@ -1235,8 +1183,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 //   The scene asks this for a press the item that holds the keyboard let go: the keymap says what the combination
 //   does, and true says the table answered it.
 bool MainWindow::key_pressed(int key, int modifiers) { return key_is_taken_after_focus(*this, key, modifiers); }
-
-void MainWindow::menu_row_triggered(const QString &name) { run_menu_row(name.toStdString()); }
 
 void MainWindow::close_panel(const QString &name) { panel_was_closed(cell_of_a_dock(name.toStdString())); }
 

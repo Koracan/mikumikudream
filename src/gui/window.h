@@ -2,7 +2,6 @@
 
 #include "gui/action_table.h"
 #include "gui/console_panel.h"
-#include "gui/menu_model.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"
 #include "gui/structure_view.h"
@@ -58,16 +57,6 @@ struct TheProjection {
                    indent == other.indent && kind == other.kind && aggregate == other.aggregate && keys == other.keys;
         }
     };
-    //   One row of this window's menus: the two cells the session answers.
-    struct Menu {
-        std::string name;
-        bool checked = false;
-        bool enabled = true;
-        bool operator==(const Menu &other) const {
-            return name == other.name && checked == other.checked && enabled == other.enabled;
-        }
-    };
-
     std::string title;
     std::string status;
     std::string help;
@@ -96,20 +85,10 @@ struct TheProjection {
     std::string preview;
     bool can_undo = false;
     bool can_redo = false;
-    std::vector<Menu> menus;
     std::string state_reading;
     std::string properties_reading;
 
     bool operator==(const TheProjection &) const = default;
-};
-
-//   A menu row the scene writes itself: the name it carries, the menu it stands in, and the words the one translation
-//   pass put on it. It says what it is; what a table row lands on is the table's own fact, not the scene's.
-struct SceneMenuRow {
-    std::string name;
-    std::string menu;
-    std::string label;
-    std::string shortcut;
 };
 
 //   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers
@@ -120,7 +99,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(QString title READ title_text NOTIFY title_text_changed)
     Q_PROPERTY(QString statusText READ status_text_q NOTIFY status_text_changed)
     Q_PROPERTY(QString languageText READ language_text_q NOTIFY language_changed)
-    Q_PROPERTY(QVariantMap menuTitles READ menu_titles NOTIFY language_changed)
     Q_PROPERTY(QVariantMap dockTitles READ dock_titles NOTIFY language_changed)
     Q_PROPERTY(bool viewportVisible READ viewport_is_shown NOTIFY panels_changed)
     Q_PROPERTY(bool timelineVisible READ timeline_is_shown NOTIFY panels_changed)
@@ -143,7 +121,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
     Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
-    Q_PROPERTY(QObject *menuModel READ menu_model_object CONSTANT)
     Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
@@ -209,8 +186,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   door as one call. The answer's own line comes back; a row that cannot run says why in *problem.
     std::string trigger(const std::string &row_name, std::string *problem = nullptr);
 
-    //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own row while the scene
-    //   writes that row, and the table row a row the scene does not write yet still stands in.
+    //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own Action, which is
+    //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.
     std::string run_menu_row(const std::string &name, std::string *problem = nullptr);
 
     std::string run_console_line(const std::string &code);
@@ -285,17 +262,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string focus_name() const;
     session::View show_help(const std::string &payload);
 
-    //   The rows the scene writes itself, in the order the menu bar holds them.
-    std::vector<SceneMenuRow> scene_menu_rows() const;
-    //   The menu rows this window built, in the order the menus hold them.
-    const std::vector<std::string> &rows() const { return rows_; }
-    const MenuRow *row(const std::string &name) const;
-    std::string menu_title_lines() const;
-    int rows_in_menu(const std::string &menu) const;
-    void set_row_tick(const std::string &name, bool on);
-    bool row_tick(const std::string &name) const;
-    bool row_can_act(const MenuAction &row) const;
-
     void note_call(const operators::OperatorCallEvent &call) override;
     void note_scope_closed(const operators::OperatorScopeReport &scope) override;
 
@@ -304,7 +270,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void attach_window(QQuickWindow *window);
     QQuickWindow *window() const { return window_.data(); }
     Q_INVOKABLE void register_named(const QString &name, QObject *item);
-    Q_INVOKABLE void menu_row_triggered(const QString &name);
     //   The scene's half of the key entry: a press the item that holds the keyboard let go, answered by the keymap
     //   (true = the table took it). The other half is the filter every key of this window passes first.
     Q_INVOKABLE bool key_pressed(int key, int modifiers);
@@ -337,11 +302,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
     QString language_text_q() const;
-    QVariantMap menu_titles() const;
     QVariantMap dock_titles() const;
     QString help_text_q() const { return QString::fromStdString(published_.help); }
     QObject *rows_model_object() { return rows_model_.get(); }
-    QObject *menu_model_object() { return menu_model_.get(); }
 
     bool viewport_is_shown() const { return published_.viewport_shown; }
     bool timeline_is_shown() const { return published_.timeline_shown; }
@@ -402,10 +365,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void load_commands();
     //   The one pass that puts this run's words on the scene's own menu rows and titles, read from their object names.
     void translate_scene();
-    void build_menu_rows();
-    //   The scene's own row by its stable name: the Action the menu bar holds, if this scene has one.
-    bool trigger_scene_row(const std::string &name);
-    void one_row_of_table(const MenuAction &row, bool *checkable, bool *checked) const;
+    //   The one pass that runs once the scene is up: every menu row a key lands on is asked for by name, and the ones
+    //   this scene never wrote are said on stderr and the status line instead of being found out by pressing that key.
+    void check_keymap_targets();
     void shut_panel(session::AppPanel panel);
     std::vector<RowMenuItem> menu_of_row(const std::string &identity) const;
     std::string run_row_menu_item(const std::string &name, const std::string &identity);
@@ -443,7 +405,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void tell_panels(const TheProjection &was, const TheProjection &now);
     void tell_rows(const TheProjection &was, const TheProjection &now);
     void tell_timeline(const TheProjection &was, const TheProjection &now);
-    void tell_menus(const TheProjection &was, const TheProjection &now);
     void tell_readings(const TheProjection &was, const TheProjection &now);
     void tell_display(const TheProjection &was, const TheProjection &now);
     void tell_physics(const TheProjection &was, const TheProjection &now);
@@ -456,7 +417,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<OffscreenFrame> offscreen_;
 
     std::unique_ptr<RowsModel> rows_model_;
-    std::unique_ptr<MenuModel> menu_model_;
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
@@ -472,7 +432,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     int beat_lag_ms_ = 0;
     long long beat_drops_ = 0;
 
-    std::vector<std::string> rows_;
     std::string last_answer_text_;
     std::string last_answer_command_;
     //   The two cells this window owns rather than reads: the help text a call handed it, and the sentence it said that

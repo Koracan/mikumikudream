@@ -824,6 +824,18 @@ def walkthrough_note_key(action_name):
     return WALKTHROUGH_NOTE_PREFIX + action_key_suffix(action_name)
 
 
+def walkthrough_ids(path=None):
+    """那一节列的行：目录里每条 readme.walkthrough.note.* 的名字，按目录里的先后。-> (名字, ...)"""
+    ids = []
+    for key, _language in catalog_rows(path):
+        if not key.startswith(WALKTHROUGH_NOTE_PREFIX):
+            continue
+        name = key[len(WALKTHROUGH_NOTE_PREFIX):]
+        if name not in ids:
+            ids.append(name)
+    return tuple(ids)
+
+
 def readme_language_problems(languages=None, path=None):
     """返回每条缺 (key, 语言) 那一列的点名消息；空列表表示一致。"""
     languages = tuple(languages or package_languages())
@@ -838,22 +850,19 @@ def readme_language_problems(languages=None, path=None):
     return lines
 
 
-def walkthrough_notes_problems(action_names, languages=None, path=None):
+def walkthrough_problems(languages=None, path=None):
+    """那几行自己没有名字或没有一句人话：目录里只有 note，没有 action.<名字> 时那一行只能印出一个 key。"""
     languages = tuple(languages or package_languages())
     lines = []
-    asked = {walkthrough_note_key(name) for name in action_names}
-    present = {key for key in readme_keys(path) if key.startswith(WALKTHROUGH_NOTE_PREFIX)}
-    for key in sorted(asked - present):
-        lines.append("[FAIL] that README section has no plain sentence for %s (the menu just gained an entry => "
-                     "%s has to follow)" % (key, I18N_CATALOG_REL))
-    for key in sorted(present - asked):
-        lines.append("[FAIL] %s has %s but the action listing does not (was that entry removed?)"
-                     % (I18N_CATALOG_REL, key))
-    for key in sorted(asked):
+    ids = walkthrough_ids(path)
+    if not ids:
+        return ["[FAIL] %s declares no %s key at all: the README's walkthrough section would be an empty list"
+                % (I18N_CATALOG_REL, WALKTHROUGH_NOTE_PREFIX)]
+    for name in ids:
         for language in languages:
-            if catalog_text(key, language, path) is None:
-                lines.append("[FAIL] %s has no %s row for %s: that README copy would print the key itself"
-                             % (I18N_CATALOG_REL, language, key))
+            if catalog_text("action." + name, language, path) is None:
+                lines.append("[FAIL] %s has no action.%s row for %s: that README copy would print the key itself"
+                             % (I18N_CATALOG_REL, name, language))
     return lines
 
 
@@ -861,13 +870,14 @@ def walkthrough_bullet(label, note):
     return README_WALKTHROUGH_PREFIX + label + README_WALKTHROUGH_SEPARATOR + note
 
 
-def walkthrough_lines(actions, language, path=None):
-    return [walkthrough_bullet(label, catalog_text(walkthrough_note_key(name), language, path))
-            for name, label in actions]
+def walkthrough_lines(language, path=None):
+    return [walkthrough_bullet(catalog_text("action." + name, language, path),
+                               catalog_text(walkthrough_note_key("mmdm_action_" + name), language, path))
+            for name in walkthrough_ids(path)]
 
 
-def walkthrough_section(actions, language, path=None):
-    body = "\n".join(walkthrough_lines(actions, language, path))
+def walkthrough_section(language, path=None):
+    body = "\n".join(walkthrough_lines(language, path))
     return "\n".join([catalog_text(WALKTHROUGH_HEADING_KEY, language, path),
                       catalog_text(WALKTHROUGH_LEAD_KEY, language, path),
                       catalog_text(WALKTHROUGH_ORDER_KEY, language, path),
@@ -928,25 +938,3 @@ def readme_control_port_ids(text, heading):
             raise AssertionError("a line of the control-port section of the README is not \"  - <id> -- <plain sentence>\": %r" % line)
         found.append(name)
     return found
-
-
-def readme_walkthrough(text, heading):
-    """把那一节解析成 [(显示文本, 人话)]；没有那一节就是 None。"""
-    lines = text.splitlines()
-    start = None
-    for index, line in enumerate(lines):
-        if heading and line.strip() == heading:
-            start = index
-            break
-    if start is None:
-        return None
-    bullets = []
-    for line in lines[start + 1:]:
-        if line.startswith(README_WALKTHROUGH_PREFIX):
-            item = line[len(README_WALKTHROUGH_PREFIX):]
-            label, separator, note = item.partition(README_WALKTHROUGH_SEPARATOR)
-            bullets.append((label.strip(), note.strip()) if separator else (item.strip(), ""))
-            continue
-        if line.strip() and not line.startswith("  "):
-            break
-    return bullets

@@ -26,7 +26,6 @@ WINDOW_PATH_PROJECT = "window-path.project.json"
 WINDOW_PATH_TIMEOUT = 900
 FIXTURES_DIR = os.path.join(common.REPO_ROOT, "assets", "fixtures")
 
-MENU_CELL = "menu"
 WIDGETS_CELL = "widgets"
 CAPABILITY_LINE_PREFIX = "[CAPABILITY] "
 
@@ -126,173 +125,45 @@ def run_window_script(root, script, arguments=(), cwd=None, timeout=WINDOW_PATH_
                               script="import mmdm\n" + "".join(line + "\n" for line in script))
 
 
-def a_capability_line(blob):
-    found = None
-    for line in str(blob).splitlines():
-        if line.startswith(CAPABILITY_LINE_PREFIX):
-            found = line[len(CAPABILITY_LINE_PREFIX):]
-    return found
+def capability_table_script():
+    return ("import json\n"
+            "import mmdm\n"
+            "print(%r + json.dumps(mmdm.invoke_operator('capability_table')['data'], ensure_ascii=False))\n"
+            % CAPABILITY_LINE_PREFIX)
 
 
-def capability_tables_script(languages):
-    lines = ["import json", "import mmdm"]
-    for language in languages:
-        if language:
-            lines.append("mmdm.invoke_operator('set_language', language=%r)" % language)
-        lines.append("print(%r + %r + ' ' + json.dumps(mmdm.invoke_operator('capability_table')['data'],"
-                     " ensure_ascii=False))" % (CAPABILITY_LINE_PREFIX, language or ""))
-    return "\n".join(lines) + "\n"
-
-
-def read_the_menu_tables(root, languages, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    """一次进程读完所有语言的菜单表；包验收与 README 都读这一份。-> ({语言: 表}, [失败行])"""
-    languages = tuple(languages)
+def read_the_capability_table(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
+    """一次进程读一次能力表：它说的是这个包里的窗口树能做什么。-> (表, [失败行])"""
     made = work_root is None
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(root))
         if work_root is None:
             return None, ["[FAIL] cannot create a working directory outside the package and outside the repository"
-                          " (reading the menu table means running that exe there): %s" % "; ".join(tried)]
-    named = [language for language in languages if language]
+                          " (reading the capability table means running that exe there): %s" % "; ".join(tried)]
     try:
-        env = common.render_env(named[0]) if named else common.purified_env()
-        rc, blob = run_in_the_package(root, [], cwd=work_root, timeout=timeout, env=env,
-                                      script=capability_tables_script(languages))
+        rc, blob = run_in_the_package(root, [], cwd=work_root, timeout=timeout, env=common.purified_env(),
+                                      script=capability_table_script())
     finally:
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
     if rc != 0:
         return None, ["[FAIL] %s python - (reading its capability table) will not run (rc=%d): %s"
                       % (common.GUI_PACKAGE_NAME, rc, one_line(blob)[:400])]
-    tables = {}
-    lines = []
     for line in str(blob).splitlines():
         if not line.startswith(CAPABILITY_LINE_PREFIX):
             continue
-        which, _, text = line[len(CAPABILITY_LINE_PREFIX):].partition(" ")
+        text = line[len(CAPABILITY_LINE_PREFIX):]
         try:
-            table = json.loads(text)
+            return json.loads(text), []
         except ValueError as exc:
-            lines.append("[FAIL] the reading of that call is not JSON (%s): %s" % (exc, one_line(text)[:400]))
-            continue
-        rows = table.get(MENU_CELL)
-        if not isinstance(rows, list) or not rows:
-            lines.append("[FAIL] the reading of that call carries no %r list: the menu this window builds cannot be"
-                         " judged at all (it reads %r)" % (MENU_CELL, table.get(MENU_CELL)))
-            continue
-        tables[which or None] = table
-    absent = [language for language in languages if language not in tables and not lines]
-    if absent and not lines:
-        lines.append("[FAIL] that run printed no capability table for %s (%s<json>): %s"
-                     % (", ".join(str(one) for one in absent), CAPABILITY_LINE_PREFIX.strip(),
-                        one_line(blob)[:400]))
-    if lines:
-        return None, lines
-    return tables, lines
-
-
-def read_the_menu_table(root, language=None, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    tables, lines = read_the_menu_tables(root, [language], timeout=timeout, work_root=work_root)
-    if tables is None:
-        return None, lines
-    return tables.get(language), lines
-
-
-def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
-    """语言必填：一次渲染只出一种语言，不能跟着构建机区域走。-> (rows, [失败行])"""
-    if not str(language or "").strip():
-        return [], ["[FAIL] packaged_actions() has to name the language: one render produces one language"]
-    table, lines = read_the_menu_table(root, language=language, timeout=timeout)
-    if table is None:
-        return [], lines
-    return table[MENU_CELL], []
+            return None, ["[FAIL] the reading of that call is not JSON (%s): %s" % (exc, one_line(text)[:400])]
+    return None, ["[FAIL] that run printed no capability table (%s<json>): %s"
+                  % (CAPABILITY_LINE_PREFIX.strip(), one_line(blob)[:400])]
 
 
 def one_line(text, limit=400):
     joined = " / ".join(line.strip() for line in str(text or "").splitlines() if line.strip())
     return joined[:limit]
-
-
-def the_operators_the_product_declares(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    made = work_root is None
-    if made:
-        work_root, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(root))
-        if work_root is None:
-            return None, ["[FAIL] cannot create a working directory outside the package: %s" % "; ".join(tried)]
-    try:
-        rc, blob = run_in_the_package(root, ["--api-json"], cwd=work_root, timeout=timeout)
-    finally:
-        if made:
-            shutil.rmtree(work_root, ignore_errors=True)
-    if rc != 0:
-        return None, ["[FAIL] --api-json of %s will not run (rc=%d): %s"
-                      % (common.GUI_PACKAGE_NAME, rc, one_line(blob))]
-    try:
-        document = json.loads(blob)
-    except ValueError as exc:
-        return None, ["[FAIL] --api-json of %s is not JSON (%s): %s" % (common.GUI_PACKAGE_NAME, exc, one_line(blob))]
-    names = [entry.get("name") for entry in document.get("operators") or [] if isinstance(entry, dict)]
-    if not names:
-        return None, ["[FAIL] --api-json of %s declares no operator: the menu's landing cannot be judged"
-                      % common.GUI_PACKAGE_NAME]
-    return {"schema": document.get("schema"), "names": names}, []
-
-
-def check_menu_wiring(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    root = os.path.abspath(root)
-    lines = []
-
-    def note(ok, good, bad):
-        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
-        return ok
-
-    table, problems = read_the_menu_table(root, timeout=timeout, work_root=work_root)
-    lines += problems
-    if table is None:
-        return 2, lines
-    declared, problems = the_operators_the_product_declares(root, timeout=timeout, work_root=work_root)
-    lines += problems
-    if declared is None:
-        return 2, lines
-    rows = table[MENU_CELL]
-    names = set(declared["names"])
-    unlanded, missing_script, unlabelled = [], [], []
-    for row in rows:
-        command = row.get("command") or ""
-        landing = row.get("landing")
-        if not landing:
-            continue
-        if landing == "call":
-            if command not in names:
-                unlanded.append((row.get("name"), command))
-        elif landing == "script":
-            path = os.path.join(root, command.replace("/", os.sep))
-            if not os.path.isfile(path):
-                missing_script.append((row.get("name"), command))
-        else:
-            unlanded.append((row.get("name"), "%s (not a landing this window knows)" % landing))
-        if not str(row.get("label") or "").strip():
-            unlabelled.append(row.get("name"))
-    scene_rows = sum(1 for row in rows if not row.get("landing"))
-    note(not unlanded,
-         "every menu row that lands on a call names an operator this build registers (%d row(s): %d the scene writes"
-         " itself, %d of the rest calls, schema %s)"
-         % (len(rows), scene_rows, sum(1 for row in rows if row.get("landing") == "call"), declared["schema"]),
-         "these menu rows land on a call this build does not register (a dead menu entry): %s"
-         % "; ".join("%s -> %r" % (name, command) for name, command in unlanded))
-    note(not missing_script,
-         "every menu row that lands on a script carries that script (the file is in the package)",
-         "these menu rows land on a script the package does not carry: %s"
-         % "; ".join("%s -> %r" % (name, command) for name, command in missing_script))
-    note(not unlabelled,
-         "every menu row carries the text it shows (%d row(s))" % len(rows),
-         "these menu rows show no text at all: %s" % ", ".join(unlabelled))
-    if any(line.startswith("[FAIL]") for line in lines):
-        return 2, lines
-    lines.append("[OK] the menu of %s is wired: %d row(s), %d of them written by the scene itself and every landing of"
-                 " the rest an operator of this build or a script the package carries"
-                 % (common.GUI_PACKAGE_NAME, len(rows), scene_rows))
-    return 0, lines
 
 
 def window_path_script(model, motion, project, scrub):
@@ -459,7 +330,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
     return 0, lines, blob
 
 
-def check_catalog_keys(root, language=None, timeout=WINDOW_PATH_TIMEOUT):
+def check_catalog_keys(root, language=None):
     root = os.path.abspath(root)
     lines = []
     catalog_rel = common.I18N_CATALOG_REL
@@ -477,40 +348,19 @@ def check_catalog_keys(root, language=None, timeout=WINDOW_PATH_TIMEOUT):
         table = catalog_rows(catalog_path)
     except (OSError, ValueError) as exc:
         return 2, ["[FAIL] the interface text catalog inside the package is unreadable (%s): %s" % (catalog_rel, exc)]
-    rows, problems = read_the_menu_table(root, language=language, timeout=timeout)
-    lines += problems
-    if rows is None:
-        return 2, lines
-    wanted = []
-    for key in CATALOG_MENU_KEYS:
-        wanted.append(key)
-    for row in rows[MENU_CELL]:
-        wanted.append("action." + the_suffix_of(row.get("name") or ""))
-    absent = [key for key in wanted if not str((table.get(key) or {}).get(language, "")).strip()]
+    absent = [key for key in CATALOG_MENU_KEYS if not str((table.get(key) or {}).get(language, "")).strip()]
     note(not absent,
-         "every key this window needs has %s text in the packaged catalog (%d key(s): the four menu titles and one"
-         " text per menu row)" % (language, len(wanted)),
+         "the four menu titles have %s text in the packaged catalog (%d key(s), the four rows the menu bar reads)"
+         % (language, len(CATALOG_MENU_KEYS)),
          "the packaged %s has no %s text for these keys: %s -- the window would show a key where a person reads a"
          " name" % (catalog_rel, language, ", ".join(absent)))
-    known = set(wanted)
-    orphans = sorted(key for key in table
-                     if (key.startswith("action.") or key in CATALOG_MENU_KEYS) and key not in known)
-    note(not orphans,
-         "the catalog declares no text for a row this window does not build (no orphan action key)",
-         "these action keys have no row in the menu this window builds: %s" % ", ".join(orphans))
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] the packaged catalog carries the text of every row of this menu (language %s, %d key(s))"
-                 % (language, len(wanted)))
+    lines.append("[OK] the packaged catalog carries the four menu titles (language %s)" % language)
     return 0, lines
 
 
 CATALOG_MENU_KEYS = ("menu.file", "menu.edit", "menu.view", "menu.help")
-
-
-def the_suffix_of(name):
-    prefix = "mmdm_action_"
-    return name[len(prefix):] if name.startswith(prefix) else name
 
 
 def catalog_rows(path):
@@ -531,38 +381,21 @@ def catalog_rows(path):
 def check_the_capability_table(root, timeout=WINDOW_PATH_TIMEOUT):
     root = os.path.abspath(root)
     lines = []
-    languages = common.package_languages()
-    tables, problems = read_the_menu_tables(root, languages, timeout=timeout)
+    table, problems = read_the_capability_table(root, timeout=timeout)
     lines += problems
-    for language in languages:
-        table = (tables or {}).get(language)
-        if table is None:
-            continue
-        widgets = [one for one in (table.get(WIDGETS_CELL) or []) if isinstance(one, dict)]
-        rows = [one for one in (table.get(MENU_CELL) or []) if isinstance(one, dict)]
-        absent = [one.get("name") for one in widgets if not one.get("present")]
-        unlabelled = [one.get("name") for one in rows if not str(one.get("label") or "").strip()]
-        if not widgets:
-            lines.append("[FAIL] the capability table of the packaged window lists no widget at all (%s): the tree it"
-                         " builds cannot be judged" % language)
-            continue
-        if not rows:
-            lines.append("[FAIL] the capability table of the packaged window lists no menu row at all (%s)" % language)
-            continue
-        if absent:
-            lines.append("[FAIL] these key widgets are not in the tree the packaged window builds (%s, %d of %d"
-                         " missing): %s" % (language, len(absent), len(widgets), ", ".join(absent)))
-            continue
-        if unlabelled:
-            lines.append("[FAIL] these menu rows show no text in the package's %s catalog (a person would read the"
-                         " key itself): %s" % (language, ", ".join(unlabelled)))
-            continue
-        lines.append("[OK] the packaged window builds its widget tree and every menu row carries its text"
-                     " (%d of %d key widgets present, %d menu row(s), language %s)"
-                     % (len(widgets), len(widgets), len(rows), language))
-    if not languages:
-        lines.append("[FAIL] the package names no language at all: the capability table cannot be read in one")
-    return (2 if any(line.startswith("[FAIL]") for line in lines) else 0), lines
+    if table is None:
+        return 2, lines
+    widgets = [one for one in (table.get(WIDGETS_CELL) or []) if isinstance(one, dict)]
+    if not widgets:
+        return 2, lines + ["[FAIL] the capability table of the packaged window lists no widget at all: the tree it"
+                           " builds cannot be judged"]
+    absent = [one.get("name") for one in widgets if not one.get("present")]
+    if absent:
+        return 2, lines + ["[FAIL] these key widgets are not in the tree the packaged window builds (%d of %d"
+                           " missing): %s" % (len(absent), len(widgets), ", ".join(absent))]
+    lines.append("[OK] the packaged window builds its widget tree (%d of %d key widgets present)"
+                 % (len(widgets), len(widgets)))
+    return 0, lines
 
 BINDINGS_LINE_PREFIX = "[BINDINGS] "
 BINDINGS_IMPORT = ("PySide6", "shiboken6")

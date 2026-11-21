@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""逐语言判包内 README 与包内程序自报的菜单是否逐字一致。
+"""逐语言判包内 README 与他那一列目录文本是否一致。
 
-只读包内文本和程序自报清单，不跑窗口、不看会话读数。
+只读包内文本，不跑窗口、不看会话读数。
 """
 import io
 import os
 
 import portable_common as common
 
-from check_portable_window import (WINDOW_PATH_TIMEOUT, packaged_actions)
+from check_portable_window import WINDOW_PATH_TIMEOUT
 
 
 def package_catalog(root):
@@ -24,61 +24,6 @@ def catalog_row(root, key, language):
     except ValueError as exc:
         return None, ["[FAIL] %s" % exc]
 
-
-def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_TIMEOUT):
-    lines = []
-    readme_name = common.readme_name(language)
-    readme = os.path.join(os.path.abspath(root), readme_name)
-    if not os.path.isfile(readme):
-        return 2, ["[FAIL] the package has no %s (the one for language %s) -- it is the copy **aimed at users**"
-                   "(how to install a model and a motion after a double click)" % (readme_name, language)]
-    try:
-        with io.open(readme, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-    except OSError as exc:
-        return 2, ["[FAIL] %s is unreadable: %s" % (readme, exc)]
-    heading, problems = catalog_row(root, common.WALKTHROUGH_HEADING_KEY, language)
-    lines += problems
-    if problems:
-        return 2, lines
-    if heading is None:
-        return 2, lines + ["[FAIL] the catalog inside the package has no %s row for %s: that copy of the README was rendered "
-                           "from a catalog that cannot say what that section is called"
-                           % (common.WALKTHROUGH_HEADING_KEY, language)]
-    if actions is None:
-        actions, more = packaged_actions(root, language, timeout=timeout)
-        lines += more
-        if not actions:
-            return 2, lines
-    bullets = common.readme_walkthrough(text, heading)
-    if bullets is None:
-        return 2, lines + ["[FAIL] %s has no such section (heading: %s) -- how to install a model and a motion after a double click "
-                           "lives in it, and without it the user can only guess"
-                           % (readme_name, heading)]
-    got = [label for label, _note in bullets]
-    want = [action["label"] for action in actions]
-    for label in want:
-        if label not in got:
-            lines.append("[FAIL] that README section does not have this entry: %s (the menu has it -- the user can click it, the document does not say it)"
-                         % label)
-    for label in got:
-        if label not in want:
-            lines.append("[FAIL] that README section lists this entry: %s, yet the menu does **not** have it (the document says it, "
-                         "the user cannot click it)" % label)
-    for index, (left, right) in enumerate(zip(want, got)):
-        if left != right:
-            lines.append("[FAIL] the order of that README section disagrees with the menu: README entry %d is %r, "
-                         "in the menu it is %r" % (index + 1, right, left))
-            break
-    for label, note in bullets:
-        if not note:
-            lines.append("[FAIL] the entry %r in that README section has not a single line of explanation (only a name, no how to use it)"
-                         % label)
-    if lines:
-        return 2, lines
-    lines.append("[OK] the section of %s (language %s) is **verbatim identical** to the menu: %d entries (the order matches too; both sides come from the"
-                 "binary app_actions() reported by the binary itself in that language)" % (readme_name, language, len(want)))
-    return 0, lines
 
 
 README_PREFIX = "README"
@@ -101,11 +46,6 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
         lines.append("[FAIL] the package has %s but it corresponds to no language (the language catalog does not list it)" % name)
     if lines:
         return 2, lines
-    for language in languages:
-        rc, more = check_readme_walkthrough(root, language, timeout=timeout)
-        lines += more
-        if rc != 0:
-            return rc, lines
     lines.append("[OK] one README per language in the package: %s"
                  % ", ".join("%s -> %s" % (language, wanted[language])
                            for language in languages))

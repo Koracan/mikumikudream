@@ -270,68 +270,6 @@ void write_console_cells(OperatorData &data, const ConsoleCells &cells) {
     data.key("lines").integer(cells.lines);
 }
 
-//   How many entries each menu holds, separators included, which is the count a reader of the window's own menus sees.
-std::vector<std::pair<std::string, long long>> menu_counts(const MainWindow *window) {
-    std::vector<std::pair<std::string, long long>> out;
-    for (const MenuTitle &one : menus())
-        out.emplace_back(one.object_name, window != nullptr ? window->rows_in_menu(one.object_name) : 0);
-    return out;
-}
-
-//   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it lands
-//   on, the words it shows in the language this run speaks, and the combination the one key table gives it. The rows the
-//   scene writes itself come first, in the order the menu bar holds them, and they name no landing: what a row of the
-//   table lands on is the table's fact, not theirs.
-struct MenuRowFacts {
-    std::string name;
-    std::string menu;
-    std::string landing;
-    std::string command;
-    std::string label;
-    std::string shortcut;
-};
-
-std::vector<MenuRowFacts> menu_row_facts(const MainWindow *window) {
-    std::vector<MenuRowFacts> out;
-    if (window != nullptr) {
-        for (const SceneMenuRow &row : window->scene_menu_rows()) {
-            MenuRowFacts facts;
-            facts.name = row.name;
-            facts.menu = row.menu;
-            facts.label = row.label;
-            facts.shortcut = row.shortcut;
-            out.push_back(std::move(facts));
-        }
-    }
-    for (const MenuAction &row : menu_actions()) {
-        MenuRowFacts facts;
-        facts.name = row.name;
-        facts.menu = row.menu;
-        facts.landing = row.landing == Landing::Call ? "call" : "script";
-        facts.command = row.command;
-        facts.label = an_action_label(row.name).toStdString();
-        const MenuRow *shown = window != nullptr ? window->row(row.name) : nullptr;
-        facts.shortcut = shown != nullptr ? shown->shortcut_text : std::string();
-        out.push_back(std::move(facts));
-    }
-    return out;
-}
-
-void write_menu_rows(OperatorData &data, const std::vector<MenuRowFacts> &rows) {
-    data.begin_array();
-    for (const MenuRowFacts &row : rows) {
-        data.begin_object();
-        data.key("name").text(row.name);
-        data.key("menu").text(row.menu);
-        data.key("landing").text(row.landing);
-        data.key("command").text(row.command);
-        data.key("label").text(row.label);
-        data.key("shortcut").text(row.shortcut);
-        data.end_object();
-    }
-    data.end_array();
-}
-
 //   One key item this window carries, and whether this window has it at all.
 struct KeyWidgetFacts {
     std::string name;
@@ -351,12 +289,10 @@ void write_key_widgets(OperatorData &data, const std::vector<KeyWidgetFacts> &wi
     data.end_array();
 }
 
-//   What this window can do: the key items it carries, the languages it speaks, the calls this build registers and the
-//   menu it builds. It is the window's own tree read once, so a reader can judge that every row the table still answers
-//   names a call this build really answers, and every row the scene writes carries the words it shows.
+//   What this window can do: the key items it carries, the languages it speaks and the calls this build registers. It
+//   is the window's own tree read once.
 void write_capability_data(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets,
-                           const std::vector<std::string> &languages, const std::vector<std::string> &calls,
-                           const std::vector<MenuRowFacts> &menu_rows) {
+                           const std::vector<std::string> &languages, const std::vector<std::string> &calls) {
     data.key("widgets");
     write_key_widgets(data, widgets);
     data.key("languages").begin_array();
@@ -368,12 +304,10 @@ void write_capability_data(OperatorData &data, const std::vector<KeyWidgetFacts>
     for (const std::string &one : calls)
         data.text(one);
     data.end_array();
-    data.key("menu");
-    write_menu_rows(data, menu_rows);
 }
 
-//   This window, read now: what it is called, whether it is shown, how big it is, what holds the focus, the menu it
-//   carries and how many rows the session stands on.
+//   This window, read now: what it is called, whether it is shown, how big it is, what holds the focus and what it
+//   draws with.
 struct WindowFacts {
     std::string name;
     std::string title;
@@ -387,8 +321,6 @@ struct WindowFacts {
     long long viewport_width = 0;
     long long viewport_height = 0;
     long long time_view_height = 0;
-    std::vector<std::pair<std::string, long long>> menus;
-    long long rows = 0;
 };
 
 void write_window_data(OperatorData &data, const WindowFacts &facts) {
@@ -404,11 +336,6 @@ void write_window_data(OperatorData &data, const WindowFacts &facts) {
     data.key("viewport_width").integer(facts.viewport_width);
     data.key("viewport_height").integer(facts.viewport_height);
     data.key("time_view_height").integer(facts.time_view_height);
-    data.key("menus").begin_object();
-    for (const std::pair<std::string, long long> &one : facts.menus)
-        data.key(one.first).integer(one.second);
-    data.end_object();
-    data.key("rows").integer(facts.rows);
 }
 
 //   One dock's close: which dock, which panel it is, how it was closed, the panel cells on both sides of it and the
@@ -613,13 +540,11 @@ void register_window_calls() {
     //   wrote, because a title this window worked out twice would be two sources of one fact.
     add_operator(a_visible_call_with_data(
         "window", {},
-        "this window, read now: its title, whether it is shown, its size, what holds the focus, the menu it carries"
-        " and how many rows the session stands on",
+        "this window, read now: its title, whether it is shown, its size, what holds the focus and what it draws with",
         [](io::DataSink &sink) {
             OperatorData data(sink);
             WindowFacts facts;
             facts.name = MainWindow::kTheWindowName;
-            facts.menus = menu_counts(nullptr);
             write_window_data(data, facts);
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
@@ -645,8 +570,6 @@ void register_window_calls() {
             facts.viewport_width = canvas.width;
             facts.viewport_height = canvas.height;
             facts.time_view_height = window->pane_pixels(session::AppPanel::Timeline);
-            facts.menus = menu_counts(window);
-            facts.rows = static_cast<long long>(window->rows().size());
             write_window_data(data, facts);
             return answer;
         }));
@@ -772,14 +695,11 @@ void register_window_calls() {
 
     add_operator(a_call_with_data(
         "capability_table",
-        "what this window can do: the widgets it carries, the languages it speaks, the operators it registers and the"
-        " menu it builds",
-        {},
+        "what this window can do: the widgets it carries, the languages it speaks and the operators it registers", {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
             std::vector<KeyWidgetFacts> widgets(1);
-            write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
-                                  menu_row_facts(nullptr));
+            write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names());
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
@@ -794,8 +714,7 @@ void register_window_calls() {
                 one.present = window->widget_named(key.name) != nullptr;
                 widgets.push_back(std::move(one));
             }
-            write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
-                                  menu_row_facts(window));
+            write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names());
             return answer;
         }));
 
