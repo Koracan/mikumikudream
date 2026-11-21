@@ -11,6 +11,7 @@ typedef struct _object PyObject;
 #include <utility>
 #include <vector>
 
+#include "operators/door.h"
 #include "runtime/runtime_home.h"
 
 namespace mmdm {
@@ -81,6 +82,18 @@ struct ScriptReport {
     bool interrupted = false;
 };
 
+//  One report's own text in the order a reader wants it: what it refused with, or what it printed and the traceback an
+//  uncaught exception left behind. An empty answer says so instead of looking like a silent success.
+std::string text_of_a_report(const ScriptReport &report);
+
+//  One failed command, in the two places its reader looks: the line the front end shows and the traceback stderr gets.
+//  A refusal keeps its own bare text and leaves no traceback; any other failure is the word 'failed' and its headline.
+struct CommandFailure {
+    std::string line;
+    std::string traceback;
+};
+CommandFailure failure_of_a_command(PyObject *failure);
+
 struct ScriptRecordLine {
     std::string code;
     std::string verdict;
@@ -112,6 +125,28 @@ class ScriptInterpreter {
     PyObject *globals_ = nullptr;
     long long executions_ = 0;
 };
+
+//  The front end a command stands on. A command can arrive when no script is running - a timer's callback, after the
+//  script that made it returned - so the door it opens needs a session from somewhere other than a scope that is still
+//  open. The window and a run with no window each answer that themselves, and a front end registers by existing: this is
+//  the run's one front end from its construction to its destruction.
+class CommandFront {
+  public:
+    CommandFront();
+    virtual ~CommandFront();
+    CommandFront(const CommandFront &) = delete;
+    CommandFront &operator=(const CommandFront &) = delete;
+
+    //  The scope one command opens: the same door a script opens, so a command called from inside a script lands on the
+    //  session that script named and does not open a second.
+    virtual std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() = 0;
+
+    //  Where a command's failure is said: the line this front end shows, already in the words it shows it in.
+    virtual void command_failed(const std::string &line) = 0;
+};
+
+//  The front end this run has; none before one is made.
+CommandFront *the_command_front();
 
 //  Whether the bytes this execution printed have already gone out to the real standard output: capture writes every
 //  piece straight through, so "it is already there" is a fact, and a front end that replays report.text would print the

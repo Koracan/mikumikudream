@@ -392,23 +392,11 @@ operators::CallStatus MainWindow::call(const std::string &name, const operators:
     return status;
 }
 
-namespace {
-
-//   One report's own text in the order a reader wants it: what it refused with, or what it printed and the traceback
-//   an uncaught exception left behind. An empty answer says so instead of looking like a silent success.
-std::string text_of_a_report(const ScriptReport &report) {
-    if (report.refused)
-        return report.refusal.empty() ? std::string("the request was refused") : report.refusal;
-    std::string out = report.text;
-    if (!report.traceback.empty()) {
-        if (!out.empty() && out[out.size() - 1] != '\n')
-            out += "\n";
-        out += report.traceback;
-    }
-    return out.empty() ? std::string("(no output)") : out;
+std::unique_ptr<operators::OperatorDoor::ScriptScope> MainWindow::open_a_command_scope() {
+    return host_.open_a_command_scope();
 }
 
-}
+void MainWindow::command_failed(const std::string &line) { say(line); }
 
 ScriptInterpreter &MainWindow::interpreter() {
     if (interpreter_ == nullptr)

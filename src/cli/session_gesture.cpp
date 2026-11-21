@@ -471,6 +471,9 @@ int run_host(int wanted_port) {
     }
 
     host::SessionHost host{false};
+    //   A command a request calls stands on this host's session and says its failure on stderr, the one line a run with
+    //   no window has.
+    const host::NoWindowFront front{host};
     ThePortsErrands errands{host};
     ControlPort port;
     port.use_errands(errands);

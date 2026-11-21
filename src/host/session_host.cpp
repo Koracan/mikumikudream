@@ -6,6 +6,7 @@
 #include "operators/state.h"
 #include "session/view_write.h"
 
+#include <cstdio>
 #include <utility>
 
 namespace mmdm {
@@ -67,6 +68,21 @@ operators::CallStatus SessionHost::call(const std::string &name, const operators
 
 operators::OperatorDoor::ScriptScope SessionHost::open_a_script_scope() {
     return operators::OperatorDoor::ScriptScope(session_);
+}
+
+std::unique_ptr<operators::OperatorDoor::ScriptScope> SessionHost::open_a_command_scope() {
+    return std::make_unique<operators::OperatorDoor::ScriptScope>(session_);
+}
+
+NoWindowFront::NoWindowFront(SessionHost &host) : host_(host) {}
+
+std::unique_ptr<operators::OperatorDoor::ScriptScope> NoWindowFront::open_a_command_scope() {
+    return host_.open_a_command_scope();
+}
+
+void NoWindowFront::command_failed(const std::string &line) {
+    std::fprintf(stderr, "%s\n", line.c_str());
+    std::fflush(stderr);
 }
 
 }
