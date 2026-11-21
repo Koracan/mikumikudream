@@ -50,6 +50,28 @@ QRhiShaderResourceBinding::StageFlags camera_stages() {
     return QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
 }
 
+//   一拍的更新批只有一个出口：无论函数从哪一行返回，批都在那一行之前交回设备 —— 没交回去的那一份一直算
+//   "在用"，池里 64 份都用完之后 nextResourceUpdateBatch() 就交白卷，接着就是解一份空指针。拒绝也要交：
+//   拒绝的是画面，不是已经排进批里的那些更新。
+class HandOver {
+  public:
+    HandOver(QRhiCommandBuffer *cb, QRhiResourceUpdateBatch *batch) : cb_(cb), batch_(batch) {}
+    ~HandOver() { now(); }
+    HandOver(const HandOver &) = delete;
+    HandOver &operator=(const HandOver &) = delete;
+
+    void now() {
+        if (batch_ == nullptr)
+            return;
+        cb_->resourceUpdate(batch_);
+        batch_ = nullptr;
+    }
+
+  private:
+    QRhiCommandBuffer *cb_ = nullptr;
+    QRhiResourceUpdateBatch *batch_ = nullptr;
+};
+
 //   一段的价钱：构造到析构之间那一条，结束时加进调用方要的那一格。没人要时一个钟也不读，于是量不算在
 //   自己头上。
 class CostClock {
@@ -95,10 +117,10 @@ cbuffer Camera : register(b0)
 };
 
 //   骨矩阵流：每骨一行，第 boneStreamFacts.x 行是单位矩阵（它替"没有骨"那一档，与 CPU 那一侧同一行）。
-//   长度就是 RenderCore 里那个 kSkinBoneLimit：改一处要改两处。
+//   长度就是 RenderCore 里那个 kSkinBoneLimit：改一处要改两处。1024 行是恒定缓冲的上限，满 64 KiB。
 cbuffer BoneStream : register(b5)
 {
-    row_major float4x4 bones[256];
+    row_major float4x4 bones[1024];
 };
 
 //   形态权重：第 m 个形态在第 m/4 行的第 m%4 格。
@@ -727,6 +749,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     asset_geometry_ids_.resize(frame.instances.size(), 0);
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
+    if (batch == nullptr) {
+        *failure = "[FAIL] viewport: the device handed out no resource update batch for this round's upload (every"
+                   " batch in the pool is still in use)";
+        return false;
+    }
+    HandOver hand_over(cb, batch);
     Upload tally;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
     std::vector<std::string> skipped;
@@ -1186,18 +1214,18 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     {
         //   把这一批排队的更新交给设备：提交是交接那一段的另一半，字节在这里才真的往设备走。
         const CostClock committing(&RenderCoreCost::hand_over_us, cost);
-        cb->resourceUpdate(batch);
+        hand_over.now();
     }
     if (uploaded != nullptr)
         *uploaded = tally;
     return true;
 }
 
-void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost) {
+bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure, RenderCoreCost *cost) {
     if (!ready_ || cb == nullptr || model_pipelines_.cells[0][0] == nullptr ||
         model_pipelines_.cells[0][1] == nullptr || model_pipelines_.cells[1][0] == nullptr ||
         model_pipelines_.cells[1][1] == nullptr)
-        return;
+        return true;
 
     std::vector<float> handles;
     {
@@ -1228,6 +1256,11 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Rende
             handles.clear();
         }
         QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
+        if (batch == nullptr) {
+            *failure = "[FAIL] viewport: the device handed out no resource update batch for this round's drawing"
+                       " (every batch in the pool is still in use)";
+            return false;
+        }
         batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
         if (pixel_uniform_buffer_ != nullptr)
             batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixels), pixels);
@@ -1293,6 +1326,7 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Rende
         cb->draw(static_cast<quint32>(handles.size() / kWireFloats));
     }
     cb->endPass();
+    return true;
 }
 
 } // namespace gui

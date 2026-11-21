@@ -485,8 +485,8 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
     QElapsedTimer round_clock;
     round_clock.start();
     RenderCoreCost cost;
+    std::string failure;
     if (batch_ != uploaded_batch_) {
-        std::string failure;
         const bool uploaded =
             resources_ready_ ? upload_batch(cb, frame_, &cost, &failure) : build_resources(cb, frame_, &cost, &failure);
         if (!uploaded) {
@@ -494,7 +494,10 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
             return;
         }
     }
-    core_.draw(cb, frame_, &cost);
+    if (!core_.draw(cb, frame_, &failure, &cost)) {
+        viewport_->note_drawing_failure(failure);
+        return;
+    }
     const double round_us = building_us_ + static_cast<double>(round_clock.nsecsElapsed()) / 1000.0;
     viewport_->note_drawing_round(cost, building_us_, round_us, pixels);
 }

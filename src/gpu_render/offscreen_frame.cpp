@@ -231,11 +231,21 @@ cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backen
         image.problem = failure;
         return image;
     }
-    core_.draw(cb, frame);
+    if (!core_.draw(cb, frame, &failure)) {
+        graphics_->endOffscreenFrame();
+        image.problem = failure;
+        return image;
+    }
 
     QRhiReadbackResult readback;
     readback.completed = [] {};
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
+    if (batch == nullptr) {
+        graphics_->endOffscreenFrame();
+        image.problem = "[FAIL] gpu renderer: the device handed out no resource update batch for the read-back"
+                        " (every batch in the pool is still in use)";
+        return image;
+    }
     batch->readBackTexture(QRhiReadbackDescription(target_->colour), &readback);
     cb->resourceUpdate(batch);
     graphics_->endOffscreenFrame();

@@ -42,8 +42,9 @@ constexpr float kSphereUvYSign = -1.0f;
 constexpr float kAmbientShare = 0.0f;
 
 //   骨矩阵流能放几根骨（顶点着色器里那条 cbuffer 的长度就是它）：每骨一行 mat4，外加最后一行单位矩阵。
-//   一具骨架超过这个数就是具名拒绝，不是画一半。
-constexpr std::size_t kSkinBoneLimit = 256;
+//   一具骨架超过这个数就是具名拒绝，不是画一半。1024 行正好是一条恒定缓冲能有的全部（64 KiB），再多
+//   硬件就不收这一份了：要更长的流得换一种存法（贴图或结构化缓冲），不是把这个数改大。
+constexpr std::size_t kSkinBoneLimit = 1024;
 //   形态权重每四个一行；模型管线按这个行数声明那条 cbuffer。
 constexpr std::size_t kSkinMorphRows = 256;
 constexpr std::size_t kSkinMorphLimit = kSkinMorphRows * 4;
@@ -160,7 +161,9 @@ class RenderCore {
     //   log 收这一帧里画不出来的那几张贴图（每材质一行，同一帧里只报一次）；nullptr = 调用方不要这些行。
     bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
                 std::vector<std::string> *log = nullptr, RenderCoreCost *cost = nullptr);
-    void draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost = nullptr);
+    //   failure 收这一帧没能画出去的那一句（设备的更新批全在用的时候就是它）；能画、或者没有可画的，都是 true。
+    bool draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure,
+              RenderCoreCost *cost = nullptr);
     void release();
 
     bool ready() const { return ready_; }
