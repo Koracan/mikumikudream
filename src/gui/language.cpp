@@ -70,11 +70,21 @@ struct Records {
     std::map<std::pair<std::string, std::string>, std::string> table;
     CatalogRecord catalog;
 
+    //   The Python reader in this process takes the language from the environment too, so every switch has to land
+    //   there, and both a first pick off the system locale and a later one go through here.
+    void speak(Language asked) {
+        language = asked;
+        qputenv(kLanguageEnv, QByteArray(language_code(asked)));
+    }
+
     void read_catalog() {
+        const std::string path = catalog_path();
         catalog.candidate = QString::fromUtf8(qgetenv(kCatalogEnv)).trimmed().isEmpty()
                                 ? std::string(kCatalogSubdir) + "/" + kCatalogName
-                                : catalog_path();
-        QFile file(QString::fromStdString(catalog_path()));
+                                : path;
+        //   The Python reader looks the file up by this name, so the file this window resolved is the one published.
+        qputenv(kCatalogEnv, QByteArray::fromStdString(path));
+        QFile file(QString::fromStdString(path));
         if (!file.open(QIODevice::ReadOnly)) {
             catalog.problem = "cannot open " + catalog.candidate;
             return;
@@ -125,7 +135,7 @@ Records &records() {
         std::string asked = qEnvironmentVariable(kLanguageEnv).trimmed().toStdString();
         if (asked.empty())
             asked = QLocale::system().name().toStdString();
-        built.language = base_language(asked) == "zh" ? Language::Chinese : Language::English;
+        built.speak(base_language(asked) == "zh" ? Language::Chinese : Language::English);
         built.read_catalog();
         return built;
     }();
@@ -143,7 +153,7 @@ Language language() { return records().language; }
 
 const char *language_code(Language language) { return language == Language::Chinese ? "zh" : "en"; }
 
-void choose_language(Language language) { records().language = language; }
+void choose_language(Language language) { records().speak(language); }
 
 std::vector<std::string> supported_languages() { return {"en", "zh"}; }
 
