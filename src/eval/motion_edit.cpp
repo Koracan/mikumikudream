@@ -267,42 +267,4 @@ BoneIndex ik_bone_driving_at(const ModelAsset &asset, const MotionValue &motion,
     return ik_local_owner(asset.skeleton, links, bone, 0).ik_bone;
 }
 
-IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore) {
-    IkSwitchConcession out;
-    if (!on_at_frame)
-        return out;
-    out.writes = true;
-    out.off_frame = frame;
-    out.restore_frame = frame + 1;
-    out.restore_enabled = on_at_restore;
-    return out;
-}
-
-MotionValue motion_with_ik_switch_restore(const MotionValue &old, const IkSwitchRestore &restore, bool *ok,
-                                          std::string &error) {
-    if (ok != nullptr)
-        *ok = true;
-    if (restore.record_present && restore.record.frame != restore.frame) {
-        if (ok != nullptr)
-            *ok = false;
-        error = "the IK switch restore contradicts itself: record_present=true but the record's own frame is " +
-                std::to_string(restore.record.frame) + " while this restore targets frame " +
-                std::to_string(restore.frame) + " -- refusing instead of guessing which of the two is meant";
-        return old;
-    }
-    MotionValue motion = old;
-    const IkTrackValue *track = ik_track_named(motion, restore.bone);
-    if (track == nullptr && !restore.record_present)
-        return motion;
-    std::size_t removed = 0;
-    motion =
-        motion_with_an_ik_key(motion, restore.bone, restore.frame, restore.record, restore.record_present, &removed);
-    if (restore.record_present || !restore.drop_track_if_empty)
-        return motion;
-    track = ik_track_named(motion, restore.bone);
-    if (track != nullptr && track->keyframes.empty())
-        motion = motion_without_ik_track_named(motion, restore.bone);
-    return motion;
-}
-
 }

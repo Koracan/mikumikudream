@@ -60,22 +60,22 @@ struct GestureStep {
     bool moved_camera = false;
 };
 
-//   The controller fold: the frames its controller keys drove, the pose each of those frames solved to, and the keys a
+//   The chain fold: the frames its controller keys drove, the pose each of those frames solved to, and the keys a
 //   plain-FK replay needs so the picture does not move. The same fields the old timeline reported, named here because
 //   the answer's text is written from them.
 struct ControllerFold {
     bool ok = false;
     std::string problem;
-    std::size_t constraints = 0;
+    std::size_t chains = 0;
     std::size_t driven_frames = 0;
     std::size_t folded_frames = 0;
     std::size_t solves = 0;
     std::size_t bone_keys = 0;
     std::size_t controller_keys = 0;
-    std::size_t ik_switches = 0;
+    std::size_t switch_records = 0;
     std::vector<std::string> bones;
     std::vector<std::string> controllers;
-    std::vector<std::string> ik_bones;
+    std::vector<std::string> switch_bones;
     float worst_residual = 0.0f;
     Vec3 requested_goal;
     float worst_requested_distance = 0.0f;
@@ -118,9 +118,10 @@ class GizmoMachine {
     values::GizmoHandleDrawing handles_to_draw(const GestureAt &request, const EditData &edit,
                                                const session::View &view) const;
 
-    //   Fold every controller-driven chain of one model into plain FK keys: the bone keys, the model's own IK switch
-    //   keys the fold has to concede, and the controller keys it drops, all on one value. The written keys are replayed
-    //   before they are handed out, so a fold that would not reproduce the solved pose writes nothing.
+    //   Fold every controller-driven chain of one model into plain FK keys: the bone keys, the switch records that say
+    //   OFF on those frames, and the controller keys it drops, all on one value. The chains are the plan the model's own
+    //   skeleton carries, so nothing has to be built first. The written keys are replayed before they are handed out, so
+    //   a fold that would not reproduce the solved pose writes nothing.
     ControllerFold controllers_are_collapsed(std::size_t model, const EditData &edit) const;
 };
 

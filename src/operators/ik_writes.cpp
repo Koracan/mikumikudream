@@ -329,10 +329,10 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     return an_answer(std::move(next));
 }
 
-//   What a fold wrote: the frames it read and the frames it folded, the solver's own readings, the bones it keyed, the
-//   controller keys it dropped, every IK switch it conceded, and how far the keys it wrote land from the pose it solved.
+//   What a fold wrote: the chains it read and the frames it folded, the solver's own readings, the bones it keyed, the
+//   controller keys it dropped, the switch records it wrote, and how far the keys it wrote land from the pose it solved.
 void write_fold_data(OperatorData &data, const ControllerFold &fold) {
-    data.key("constraints").integer(static_cast<long long>(fold.constraints));
+    data.key("chains").integer(static_cast<long long>(fold.chains));
     data.key("folded_frames").integer(static_cast<long long>(fold.folded_frames));
     data.key("driven_frames").integer(static_cast<long long>(fold.driven_frames));
     data.key("frames_left_alone").integer(static_cast<long long>(fold.driven_frames - fold.folded_frames));
@@ -355,8 +355,9 @@ void write_fold_data(OperatorData &data, const ControllerFold &fold) {
         data.text(controller);
     data.end_array();
     data.key("skipped").integer(static_cast<long long>(fold.skipped.size()));
-    data.key("ik_switches").begin_array();
-    for (const std::string &bone : fold.ik_bones)
+    data.key("switch_records").integer(static_cast<long long>(fold.switch_records));
+    data.key("switch_bones").begin_array();
+    for (const std::string &bone : fold.switch_bones)
         data.text(bone);
     data.end_array();
     data.key("replay_samples").integer(static_cast<long long>(fold.replay_samples));
@@ -375,13 +376,13 @@ void write_fold_data(OperatorData &data, const ControllerFold &fold) {
     }
 }
 
-//   Every controller the document's own graph drives, folded into plain FK on one value: the bone keys the solver
-//   answers, the model's own IK switches the fold has to concede, and the controller keys it drops go together, so one
-//   landing is one step. The fold itself - which frames are driven, whether the frame's own IK leaves the chain alone,
-//   whether the written keys replay - is the machine's, and the gesture asks it the same question.
-AnswerWith<EditData> controllers_folded(const Params &params, OperatorData data, const EditData &edit,
-                                        const session::View &view, const session::EditStack &) {
-    const std::string op = "collapse_controllers";
+//   Every chain a controller drives, folded into plain FK on one value: the bone keys the solver answers, the switch
+//   records that say OFF on those frames, and the controller keys it drops go together, so one landing is one step. The
+//   chains are the plan the model's own skeleton carries, so no graph has to be built first. The fold itself - which
+//   frames are driven, whether the frame's chain drives at all, whether the written keys replay - is the machine's.
+AnswerWith<EditData> chains_folded(const Params &params, OperatorData data, const EditData &edit,
+                                   const session::View &view, const session::EditStack &) {
+    const std::string op = "ik_collapse";
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
@@ -396,7 +397,7 @@ AnswerWith<EditData> controllers_folded(const Params &params, OperatorData data,
 }
 
 using IkKeyWrite = decltype(&ik_key_written);
-using FoldWrite = decltype(&controllers_folded);
+using FoldWrite = decltype(&chains_folded);
 
 //   The face and the form are read off the implementations and never written in a declaration: either of these two may
 //   write the edit data, and neither writes the view or the history nor touches a cell of this layer's state.
@@ -456,16 +457,17 @@ void register_ik_writes() {
     };
     add_operator(key);
 
-    Operator fold = a_rule_write("collapse_controllers", controllers_folded);
+    Operator fold = a_rule_write("ik_collapse", chains_folded);
     fold.summary =
-        "collapse every controller this session's constraint graph drives into plain FK, in ONE transaction: at each"
-        " frame where one of the graph's controllers carries a key, the goal is read from the controller's own value (a"
-        " controller goal: the value and the place it was captured in, resolved to the world; a bone goal: that bone's"
-        " world position; a point goal: its own point), a pole controller becomes the solver's pole, the chain links get"
-        " the rotation the solver answers for, and the controller keys of the folded frames are dropped. A frame where"
-        " the model's own IK is switched off is left alone (that IK drives nothing there). Idempotent: collapsing twice"
-        " is collapsing once, byte for byte, which is what no_op says; written says the value the fold lands is a new"
-        " one. One undo step puts the bone keys and the controller keys back together: collapse_controllers(model)";
+        "fold every controller-driven chain of one model into plain FK, in ONE transaction. The chains are the plan the"
+        " model's own skeleton carries (its PMX IK and the arm chains this tool plans for it), so no graph has to be"
+        " built first: at each frame where a chain's goal controller carries a key, the goal is read from the"
+        " controller's own value in the space it was captured in, a pole controller becomes the solver's pole, the"
+        " chain's bones get the rotation the solver answers for, that frame's switch is written off, and the controller"
+        " keys of the folded frames are dropped. A frame whose chain's switch is already off is left alone (the chain"
+        " drives nothing there). Idempotent: folding twice is folding once, byte for byte, which is what no_op says;"
+        " written says the value the fold lands is a new one. One undo step puts the bone keys, the switch records and"
+        " the controller keys back together: ik_collapse(model)";
     fold.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
     fold.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

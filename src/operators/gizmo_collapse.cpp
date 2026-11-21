@@ -1,9 +1,8 @@
 #include "operators/gizmo_machine.h"
 
-#include "session/edit_data_write.h"
 #include "core/pose_set.h"
 #include "eval/ik_apply.h"
-#include "eval/ik_constraint_graph.h"
+#include "eval/ik_chains.h"
 #include "eval/ik_pose.h"
 #include "eval/internal_ik.h"
 #include "eval/key_space.h"
@@ -11,8 +10,8 @@
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
 #include "operators/derived_store.h"
-#include "operators/model_graphs.h"
 #include "operators/write_gates.h"
+#include "session/edit_data_write.h"
 #include "session/model_assets.h"
 
 #include <algorithm>
@@ -32,10 +31,8 @@ namespace {
 constexpr float kFoldReplayTolerance = 1.0e-4f;
 constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 
-std::vector<FrameIndex> keyed_frames_of(const MotionValue &motion, const std::string &name) {
+std::vector<FrameIndex> controller_key_frames(const MotionValue &motion, const std::string &name) {
     std::vector<FrameIndex> frames;
-    if (const BoneTrackValue *track = bone_track_named(motion, name))
-        track->keyframes.for_each([&frames](const BoneKeyframe &key) { frames.push_back(key.frame); });
     if (const ControllerTrackValue *track = find_controller_track(motion, name))
         track->keyframes.for_each([&frames](const ControllerKeyframe &key) { frames.push_back(key.frame); });
     std::sort(frames.begin(), frames.end());
@@ -50,8 +47,12 @@ struct ResolvedPlace {
     std::string problem;
 };
 
+//   Where one controller stands on this frame, read off the pose the frame shows. A controller whose track the motion
+//   does not carry yet stands where the plan captured it: that is the point the chain reads, so a fold over a motion
+//   that only ever wrote a goal still knows where its pole is.
 ResolvedPlace resolve_controller_place(const ModelAsset &model, const MotionValue &motion,
-                                       const std::vector<BonePose> &source, const std::string &name, FrameIndex frame) {
+                                       const std::vector<BonePose> &source, const std::string &name, FrameIndex frame,
+                                       const GeneratedArmChain *arm, bool pole) {
     ResolvedPlace out;
     if (name.empty()) {
         out.problem = "no controller is named";
@@ -59,7 +60,17 @@ ResolvedPlace resolve_controller_place(const ModelAsset &model, const MotionValu
     }
     const ControllerReading reading = read_controller_value(model, motion, name, frame);
     if (reading.place.kind == ControllerKind::Missing) {
-        out.problem = "'" + name + "' is neither a bone of this model nor a controller track of this motion";
+        if (arm == nullptr || arm->parent_bone.empty()) {
+            out.problem = "'" + name + "' is neither a bone of this model nor a controller track of this motion";
+            return out;
+        }
+        const Vec3 rest = pole ? arm->pole_rest : arm->goal_rest;
+        Mat4 parent_world = Mat4{};
+        const BoneIndex parent = model.skeleton.find(arm->parent_bone);
+        if (parent >= 0 && static_cast<std::size_t>(parent) < source.size())
+            parent_world = source[static_cast<std::size_t>(parent)].world;
+        out.ok = true;
+        out.world = mat4_transform_point(parent_world, rest);
         return out;
     }
     if (reading.place.kind == ControllerKind::Bone) {
@@ -119,13 +130,6 @@ std::vector<std::size_t> bones_to_fold(const DeformSkeleton &skeleton, const IkC
     return bones;
 }
 
-std::string name_list(const std::set<std::string> &names) {
-    std::string text;
-    for (const std::string &name : names)
-        text += (text.empty() ? "" : ", ") + name;
-    return text;
-}
-
 struct IntendedBoneKey {
     std::size_t bone = 0;
     FrameIndex frame = 0;
@@ -146,25 +150,14 @@ struct FoldGoal {
     Quat end_rotation;
 };
 
-struct IntendedIkSwitch {
-    std::string bone;
-    FrameIndex frame = 0;
-    bool enabled = false;
-};
-
-//   One IK switch record on the value, with the writer's own checks: the bone has to carry IK, the frame has to be a
-//   frame, and a frame with two records is ambiguous and refused. A record that already says the same thing is no
-//   write.
-bool ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::size_t model, const std::string &bone,
-                          FrameIndex frame, bool enabled, bool *changed, std::string *problem) {
+//   One switch record on the value the answer will carry, written by the one switch door: the fold says OFF, any bone the
+//   plan named may carry the record, and a frame whose track already carries two records is ambiguous and refused. A
+//   record that already says OFF is no write.
+bool switch_off_is_written(EditData &probe, const ModelAsset &asset, std::size_t model, const std::string &bone,
+                           FrameIndex frame, bool *changed, std::string *problem) {
     *changed = false;
-    const BoneIndex index = asset.skeleton.find(bone);
-    if (index < 0) {
+    if (asset.skeleton.find(bone) < 0) {
         *problem = "'" + bone + "' is not a bone of model '" + asset.name + "'";
-        return false;
-    }
-    if (!asset.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled) {
-        *problem = "'" + bone + "' carries no IK in this model, so a switch record for it would say nothing";
         return false;
     }
     if (frame < 0) {
@@ -183,7 +176,7 @@ bool ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::size_t 
                    ": the state is ambiguous";
         return false;
     }
-    if (at != 0 && track->keyframes.find(frame)->enabled == enabled)
+    if (at != 0 && !track->keyframes.find(frame)->enabled)
         return true;
     IkSwitchWrite write;
     write.model = model;
@@ -191,7 +184,7 @@ bool ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::size_t 
     write.frame = frame;
     write.has_key = true;
     write.key.frame = frame;
-    write.key.enabled = enabled;
+    write.key.enabled = false;
     WrittenEdit written = an_ik_switch_written(probe, write);
     if (!written.landed()) {
         *problem = written.problem;
@@ -215,36 +208,52 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
         return result;
     };
     if (edit.models() == 0)
-        return fail("collapse_controllers: this session holds no model instance, so there is no skeleton to fold a"
-                    " controller into - nothing was written");
-    if (model >= edit.models())
-        return fail("collapse_controllers: there is no model " + std::to_string(model) + " in this session (" +
-                    std::to_string(edit.models()) +
-                    " model instance(s)) - the fold works on the graph of the model it names, and an out of range"
-                    " index is not read as model 0; nothing was written");
-    const IkConstraintGraph *document_graph = carried_graph(edit, model);
-    if (document_graph == nullptr || document_graph->constraints.empty())
-        return fail("collapse_controllers: this session holds no constraint graph for model " + std::to_string(model) +
-                    " (build_controllers or build_ik_graph first), so no controller drives any chain - nothing was"
+        return fail("ik_collapse: this session holds no model instance, so there is no chain to fold; nothing was"
                     " written");
-    const IkConstraintGraph &graph = *document_graph;
+    if (model >= edit.models())
+        return fail("ik_collapse: there is no model " + std::to_string(model) + " in this session (" +
+                    std::to_string(edit.models()) +
+                    " model instance(s)); the fold works on the chains of the model it names, and an out of range"
+                    " index is not read as model 0; nothing was written");
     const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr)
-        return fail("collapse_controllers: model " + std::to_string(model) + " names no parsed asset or no motion");
+        return fail("ik_collapse: model " + std::to_string(model) +
+                    " names no parsed asset or no motion; nothing was"
+                    " written");
+    const ChainPlanLookup planned = chains_planned_for(*asset);
+    if (planned.plan == nullptr)
+        return fail("ik_collapse: this model's own IK cannot be read as chains: " + planned.problem +
+                    "; nothing was written");
+    const IkChainPlan &plan = *planned.plan;
     const ModelAsset &model_asset = *asset;
     const MotionValue &model_motion = *motion;
     const DeformSkeleton &skeleton = model_asset.skeleton;
-    const FrameIndex max_frame = model_motion.max_frame();
-    result.constraints = graph.constraints.size();
+    //   Every chain the plan carries, the half the model derives and the half this tool plans for the arms; the ones a
+    //   controller drives are the ones a fold has anything to do with.
+    std::vector<const IkConstraint *> chains;
+    for (const IkConstraint &constraint : plan.derived)
+        chains.push_back(&constraint);
+    for (const IkConstraint &constraint : plan.generated.constraints)
+        chains.push_back(&constraint);
+    result.chains = chains.size();
+    std::map<std::string, const GeneratedArmChain *> arms_by_constraint;
+    for (const GeneratedArmChain &arm : plan.generated.chains) {
+        if (arm.usable)
+            arms_by_constraint.emplace(arm.constraint_name, &arm);
+    }
+    const auto arm_of = [&arms_by_constraint](const IkConstraint &constraint) -> const GeneratedArmChain * {
+        const auto found = arms_by_constraint.find(constraint.name);
+        return found != arms_by_constraint.end() ? found->second : nullptr;
+    };
 
-    std::map<FrameIndex, std::vector<std::size_t>> driven;
-    for (std::size_t at = 0; at < graph.constraints.size(); at++) {
-        const std::string name = ik_constraint_controller_name(graph.constraints[at]);
-        if (name.empty())
+    std::map<FrameIndex, std::set<std::size_t>> driven;
+    for (std::size_t at = 0; at < chains.size(); at++) {
+        const IkConstraint &constraint = *chains[at];
+        if (constraint.goal_kind != IkGoalKind::kController)
             continue;
-        for (FrameIndex frame : keyed_frames_of(model_motion, name))
-            driven[frame].push_back(at);
+        for (FrameIndex frame : controller_key_frames(model_motion, constraint.goal_controller))
+            driven[frame].insert(at);
     }
     result.driven_frames = driven.size();
     if (driven.empty()) {
@@ -271,10 +280,9 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
             samples.emplace(frame, std::move(sampled));
             evaluator.evaluate(source_table, poses, frame, GestureOverride{});
             if (evaluator.results().size() <= model || evaluator.results()[model].bones.size() != skeleton.bones.size())
-                return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
-                            " frame " +
+                return fail("ik_collapse: the evaluator did not produce one world transform per bone for frame " +
                             std::to_string(static_cast<int>(frame)) +
-                            ", so the pose that frame shows cannot be read - nothing was written");
+                            ", so the pose that frame shows cannot be read; nothing was written");
             source_poses.emplace(frame, evaluator.results()[model].bones);
         }
     }
@@ -297,13 +305,12 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
         return true;
     };
 
-    std::vector<IntendedIkSwitch> switches;
     std::vector<IntendedBoneKey> writes;
     std::vector<IntendedControllerDrop> drops;
     std::vector<FoldGoal> goals;
     std::set<std::string> written_bones;
     std::set<std::string> dropped_controllers;
-    std::set<std::string> switched_bones;
+    std::set<std::string> switch_bones;
     std::set<std::pair<std::string, FrameIndex>> dropped;
     std::set<FrameIndex> folded_frames;
     std::set<FrameIndex> skipped_frames;
@@ -311,19 +318,13 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
     Vec3 requested_goal;
     float worst_requested_distance = 0.0f;
     std::size_t solves = 0;
-    std::size_t ik_switches_written = 0;
+    std::size_t switch_records = 0;
 
-    //   Whether this frame's own model IK leaves the constraint alone: an IK that is off drives nothing, so the chain
-    //   on this frame is already plain FK.
-    const auto ik_off_here = [&](FrameIndex frame, const IkConstraint &constraint) -> BoneIndex {
-        BoneIndex ik_bone = -1;
-        if (constraint.goal_kind == IkGoalKind::kBone)
-            ik_bone = constraint.goal_bone;
-        else if (constraint.goal_kind == IkGoalKind::kController)
-            ik_bone = skeleton.find(constraint.goal_controller);
-        if (ik_bone >= 0 && !ik_switch_on(samples.at(frame).ik, ik_bone))
-            return ik_bone;
-        return -1;
+    //   Whether this frame's chain is driven at all: its switch is the one record that says so, and an OFF record
+    //   means the chain drives nothing here. The question is asked of the motion the fold was planned on, not of the
+    //   value the fold is writing, so one frame's OFF record does not hide the next frame's keys.
+    const auto drives_nothing_here = [&](FrameIndex frame, const IkConstraint &constraint) {
+        return !read_ik_switch(model_asset, model_motion, ik_switch_bone_name(constraint), frame).enabled;
     };
 
     for (const auto &entry : driven) {
@@ -333,94 +334,72 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
         bool any_here = false;
         bool wrote_here = false;
 
-        //   Which of this model's own IK chains cover the bones this frame writes: the same judgement the key writer
-        //   reads, so "which IK touches this chain" is not a second opinion.
-        std::set<BoneIndex> blocking;
+        //   The switches this frame's keys replace: the folded chains' own, and the ones of any IK of the model that
+        //   covers a bone the fold is about to key. Both are written OFF here, before the keys, in the same value.
+        std::set<std::string> off_here;
         for (std::size_t at : entry.second) {
-            const IkConstraint &constraint = graph.constraints[at];
-            if (ik_off_here(frame, constraint) >= 0)
+            const IkConstraint &constraint = *chains[at];
+            if (drives_nothing_here(frame, constraint))
                 continue;
+            off_here.insert(ik_switch_bone_name(constraint));
             for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
                 if (bone >= skeleton.bones.size())
                     continue;
                 const BoneIndex owner = ik_bone_driving(skeleton, samples.at(frame).ik, static_cast<BoneIndex>(bone));
                 if (owner >= 0 && ik_switch_on(samples.at(frame).ik, owner))
-                    blocking.insert(owner);
+                    off_here.insert(skeleton.bones[static_cast<std::size_t>(owner)].name);
             }
         }
-        for (BoneIndex ik_bone : blocking) {
-            const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
-            const MotionValue &now_motion = probe.motion_of(model) != nullptr ? *probe.motion_of(model) : model_motion;
-            const IkSwitchReading here = read_ik_switch(model_asset, now_motion, name, frame);
-            const IkSwitchReading after = read_ik_switch(model_asset, now_motion, name, frame + 1);
-            const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
-            if (!concession.writes)
-                continue;
+        for (const std::string &bone : off_here) {
             bool changed = false;
             std::string why;
-            if (!ik_switch_is_written(probe, model_asset, model, name, concession.off_frame, false, &changed, &why))
-                return fail("collapse_controllers: the fold would have to switch the model's own IK " +
-                            ik_bone_label(skeleton, ik_bone) + " OFF at frame " +
-                            std::to_string(static_cast<int>(concession.off_frame)) +
-                            " and the one write point refuses it: " + why + " - nothing was written");
-            switches.push_back(IntendedIkSwitch{name, concession.off_frame, false});
+            if (!switch_off_is_written(probe, model_asset, model, bone, frame, &changed, &why))
+                return fail("ik_collapse: the fold would have to switch '" + bone + "' OFF at frame " +
+                            std::to_string(static_cast<int>(frame)) + " and the one write point refuses it: " + why +
+                            "; nothing was written");
+            switch_bones.insert(bone);
             if (changed)
-                ik_switches_written += 1;
-            if (concession.restore_frame <= max_frame) {
-                bool restored = false;
-                if (!ik_switch_is_written(probe, model_asset, model, name, concession.restore_frame,
-                                          concession.restore_enabled, &restored, &why))
-                    return fail("collapse_controllers: the fold would have to put the model's own IK " +
-                                ik_bone_label(skeleton, ik_bone) + " back at frame " +
-                                std::to_string(static_cast<int>(concession.restore_frame)) +
-                                " and the one write point refuses it: " + why + " - nothing was written");
-                switches.push_back(IntendedIkSwitch{name, concession.restore_frame, concession.restore_enabled});
-                if (restored)
-                    ik_switches_written += 1;
-            }
-            switched_bones.insert(name);
+                switch_records++;
         }
 
         for (std::size_t at : entry.second) {
-            const IkConstraint &constraint = graph.constraints[at];
-            const std::string controller = ik_constraint_controller_name(constraint);
-            const BoneIndex ik_bone = ik_off_here(frame, constraint);
-            if (ik_bone >= 0) {
+            const IkConstraint &constraint = *chains[at];
+            const std::string controller = constraint.goal_controller;
+            if (drives_nothing_here(frame, constraint)) {
                 skipped_frames.insert(frame);
-                result.skipped.push_back("frame " + std::to_string(static_cast<int>(frame)) + ": " +
-                                         ik_bone_label(skeleton, ik_bone) + " is switched OFF here, so " +
-                                         constraint.name + " drives nothing on this frame");
+                result.skipped.push_back("frame " + std::to_string(static_cast<int>(frame)) + ": " + constraint.name +
+                                         " is switched OFF here, so it drives nothing on this frame");
                 continue;
             }
             if (wrote_here) {
                 std::vector<BonePose> now;
                 std::string why;
                 if (!evaluate_scratch(frame, now, why))
-                    return fail("collapse_controllers: " + why + " - nothing was written");
+                    return fail("ik_collapse: " + why + "; nothing was written");
                 pose = ik_world_pose_from_evaluation(now);
             }
 
             IkConstraint to_solve = constraint;
             IkTurn turn;
             if (constraint.goal_kind == IkGoalKind::kController) {
-                const ResolvedPlace goal =
-                    resolve_controller_place(model_asset, model_motion, source, constraint.goal_controller, frame);
+                const ResolvedPlace goal = resolve_controller_place(
+                    model_asset, model_motion, source, constraint.goal_controller, frame, arm_of(constraint), false);
                 if (!goal.ok)
-                    return fail("collapse_controllers: frame " + std::to_string(static_cast<int>(frame)) +
-                                ": the goal of the constraint '" + constraint.name +
-                                "' cannot be read: " + goal.problem + " - nothing was written");
+                    return fail("ik_collapse: frame " + std::to_string(static_cast<int>(frame)) +
+                                ": the goal of the chain '" + constraint.name + "' cannot be read: " + goal.problem +
+                                "; nothing was written");
                 to_solve.goal_bone = -1;
                 to_solve.goal_position = goal.world;
                 turn = goal.turn;
             }
             IkPole pole;
             if (!constraint.pole_controller.empty()) {
-                const ResolvedPlace where =
-                    resolve_controller_place(model_asset, model_motion, source, constraint.pole_controller, frame);
+                const ResolvedPlace where = resolve_controller_place(
+                    model_asset, model_motion, source, constraint.pole_controller, frame, arm_of(constraint), true);
                 if (!where.ok)
-                    return fail("collapse_controllers: frame " + std::to_string(static_cast<int>(frame)) +
-                                ": the pole of the constraint '" + constraint.name +
-                                "' cannot be read: " + where.problem + " - nothing was written");
+                    return fail("ik_collapse: frame " + std::to_string(static_cast<int>(frame)) +
+                                ": the pole of the chain '" + constraint.name + "' cannot be read: " + where.problem +
+                                "; nothing was written");
                 pole.has = true;
                 pole.position = where.world;
             }
@@ -430,9 +409,8 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
                 std::string detail;
                 for (const IkSolveWarning &warning : solved.warnings)
                     detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
-                return fail("collapse_controllers: the constraint '" + constraint.name +
-                            "' cannot be solved for frame " + std::to_string(static_cast<int>(frame)) + " (" + detail +
-                            ") - nothing was written");
+                return fail("ik_collapse: the chain '" + constraint.name + "' cannot be solved for frame " +
+                            std::to_string(static_cast<int>(frame)) + " (" + detail + "); nothing was written");
             }
             solves++;
             worst_residual = std::fmax(worst_residual, solved.residual);
@@ -455,7 +433,7 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
                 std::vector<BonePose> now;
                 std::string why;
                 if (!evaluate_scratch(frame, now, why))
-                    return fail("collapse_controllers: " + why + " - nothing was written");
+                    return fail("ik_collapse: " + why + "; nothing was written");
                 if (bone >= now.size())
                     continue;
                 const BoneIndex parent = skeleton.bones[bone].parent;
@@ -482,11 +460,12 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
                 key_write.key.rotation = write.rotation;
                 WrittenEdit written = a_bone_key_written(probe, key_write);
                 if (!written.landed())
-                    return fail("collapse_controllers: the fold would have to write a key on " +
+                    return fail("ik_collapse: the fold would have to write a key on " +
                                 ik_bone_label(skeleton, static_cast<BoneIndex>(bone)) + " at frame " +
                                 std::to_string(static_cast<int>(frame)) +
                                 " and the one write point refuses it: " + written.problem +
-                                " NOTHING was written (no half fold: bone keys and controller keys go together)");
+                                "; nothing was written (no half fold: bone keys, switches and controller keys go"
+                                " together)");
                 probe = std::move(written.value);
                 writes.push_back(write);
                 written_bones.insert(skeleton.bones[bone].name);
@@ -505,7 +484,7 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
             }
             //   The controller's keys in this segment go with the bone keys that replace them. A bone-type controller's
             //   value lives in that bone's own key, and that key is the author's animation too, so it is not dropped
-            //   here; and a frame the model's own IK drives is refused by the bone writer before this point.
+            //   here; and a frame the chain's own switch says is off is skipped before this point.
             if (!controller.empty() && dropped.insert(std::make_pair(controller, frame)).second) {
                 if (locate_controller(skeleton, model_motion, controller).kind == ControllerKind::Controller) {
                     drops.push_back(IntendedControllerDrop{controller, frame});
@@ -517,16 +496,17 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
             folded_frames.insert(frame);
     }
 
-    if (writes.empty() && drops.empty()) {
+    if (writes.empty() && drops.empty() && switch_records == 0) {
         result.ok = true;
         result.edit = edit;
         result.changed = false;
         result.folded_frames = 0;
         result.solves = solves;
-        result.ik_switches = 0;
-        result.ik_bones.assign(switched_bones.begin(), switched_bones.end());
+        result.switch_records = 0;
+        result.switch_bones.assign(switch_bones.begin(), switch_bones.end());
         if (result.skipped.empty())
-            result.skipped.push_back("nothing was folded: every driven frame is one the model's own IK leaves alone");
+            result.skipped.push_back("nothing was folded: every driven frame is one the chain's own switch leaves"
+                                     " alone");
         return result;
     }
 
@@ -543,7 +523,7 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
         std::vector<BonePose> now;
         std::string why;
         if (!evaluate_scratch(goal.frame, now, why))
-            return fail("collapse_controllers: " + why + " - nothing was written");
+            return fail("ik_collapse: " + why + "; nothing was written");
         if (end >= now.size())
             continue;
         const Vec3 replayed{now[end].world.m[3], now[end].world.m[7], now[end].world.m[11]};
@@ -563,14 +543,14 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
                                       ? std::string("both halves drifted")
                                       : (position_drifted ? std::string("the position half drifted")
                                                           : std::string("the orientation half drifted"));
-        return fail("collapse_controllers: the keys this fold would write do not replay to the pose it solved, so " +
-                    which + ": the chain end lands " + std::to_string(static_cast<double>(worst_replay)) +
+        return fail("ik_collapse: the keys this fold would write do not replay to the pose it solved, so " + which +
+                    ": the chain end lands " + std::to_string(static_cast<double>(worst_replay)) +
                     " MMD units away from its goal when the written keys are evaluated again (tolerance " +
                     std::to_string(static_cast<double>(kFoldReplayTolerance)) + ") and its world orientation is " +
                     std::to_string(static_cast<double>(worst_replay_angle)) +
                     " radians away from the one that was solved (tolerance " +
                     std::to_string(static_cast<double>(kFoldReplayAngleTolerance)) +
-                    "). NOTHING was written: a fold a consumer cannot replay is not handed out");
+                    "); nothing was written: a fold a consumer cannot replay is not handed out");
     }
 
     //   The controller keys go last, on the same value the bone keys and switches are on: one value, so the caller's
@@ -593,7 +573,7 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
         write.has_key = false;
         WrittenEdit written = a_controller_key_written(probe, write);
         if (!written.landed())
-            return fail("collapse_controllers: the controller key of '" + drop.name + "' at frame " +
+            return fail("ik_collapse: the controller key of '" + drop.name + "' at frame " +
                         std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + written.problem);
         probe = std::move(written.value);
         controller_keys++;
@@ -605,10 +585,10 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
     result.solves = solves;
     result.bone_keys = writes.size();
     result.controller_keys = controller_keys;
-    result.ik_switches = ik_switches_written;
+    result.switch_records = switch_records;
     result.bones.assign(written_bones.begin(), written_bones.end());
     result.controllers.assign(dropped_controllers.begin(), dropped_controllers.end());
-    result.ik_bones.assign(switched_bones.begin(), switched_bones.end());
+    result.switch_bones.assign(switch_bones.begin(), switch_bones.end());
     result.worst_residual = worst_residual;
     result.requested_goal = requested_goal;
     result.worst_requested_distance = worst_requested_distance;
