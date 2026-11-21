@@ -88,6 +88,15 @@ struct TheProjection {
     int fps = 0;
     int playhead = 0;
     bool playing = false;
+    bool gizmo = true;
+    bool grid = true;
+    bool axes = true;
+    bool bones = false;
+    bool physics = false;
+    bool attached = false;
+    std::string preview;
+    bool can_undo = false;
+    bool can_redo = false;
     std::vector<Menu> menus;
     std::string state_reading;
     std::string properties_reading;
@@ -111,6 +120,16 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(bool propertiesVisible READ properties_are_shown NOTIFY panels_changed)
     Q_PROPERTY(bool consoleVisible READ console_is_shown NOTIFY panels_changed)
     Q_PROPERTY(bool helpVisible READ help_is_shown NOTIFY panels_changed)
+    Q_PROPERTY(bool gizmoVisible READ gizmo_visible NOTIFY display_changed)
+    Q_PROPERTY(bool gridVisible READ grid_visible NOTIFY display_changed)
+    Q_PROPERTY(bool axesVisible READ axes_visible NOTIFY display_changed)
+    Q_PROPERTY(bool bonesVisible READ bones_visible NOTIFY display_changed)
+    Q_PROPERTY(bool physicsOn READ physics_on NOTIFY physics_changed)
+    Q_PROPERTY(bool attached READ attached NOTIFY attached_changed)
+    Q_PROPERTY(QString previewName READ preview_name_q NOTIFY preview_changed)
+    Q_PROPERTY(bool playing READ playing NOTIFY playing_changed)
+    Q_PROPERTY(bool canUndo READ can_undo NOTIFY history_changed)
+    Q_PROPERTY(bool canRedo READ can_redo NOTIFY history_changed)
     Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
     Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
@@ -286,6 +305,23 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_INVOKABLE void language_pressed();
     Q_INVOKABLE void progress_cancel_pressed();
 
+    //   The window's own commands as calls, each handed the target it writes: a menu row asks for something to be in
+    //   a named state instead of working that state out of the one it finds. A row that holds a cell hands its own new
+    //   state in (the checked a QML row carries), and what the call answered is what the row shows.
+    Q_INVOKABLE void newProject();
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE void keypose();
+    Q_INVOKABLE void stepFrame(int frames);
+    Q_INVOKABLE void setPanel(const QString &name, bool on);
+    Q_INVOKABLE void setDisplay(const QString &name, bool on);
+    Q_INVOKABLE void setPhysics(bool on);
+    Q_INVOKABLE void setAttached(bool on);
+    Q_INVOKABLE void setPreview(const QString &name);
+    Q_INVOKABLE void setPlaying(bool on);
+    Q_INVOKABLE void helpUsage();
+    Q_INVOKABLE void helpAbout();
+
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
     QString language_text_q() const;
@@ -301,6 +337,17 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     bool properties_are_shown() const { return published_.properties_shown; }
     bool console_is_shown() const { return published_.console_shown; }
     bool help_is_shown() const { return published_.help_shown; }
+
+    bool gizmo_visible() const { return published_.gizmo; }
+    bool grid_visible() const { return published_.grid; }
+    bool axes_visible() const { return published_.axes; }
+    bool bones_visible() const { return published_.bones; }
+    bool physics_on() const { return published_.physics; }
+    bool attached() const { return published_.attached; }
+    QString preview_name_q() const { return QString::fromStdString(published_.preview); }
+    bool playing() const { return published_.playing; }
+    bool can_undo() const { return published_.can_undo; }
+    bool can_redo() const { return published_.can_redo; }
 
     QColor color_window() const { return application_colour(QPalette::Window); }
     QColor color_window_text() const { return application_colour(QPalette::WindowText); }
@@ -327,6 +374,12 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void language_changed();
     void panels_changed();
     void help_text_changed();
+    void display_changed();
+    void physics_changed();
+    void attached_changed();
+    void preview_changed();
+    void playing_changed();
+    void history_changed();
     void pane_requested(const QString &panel, int pixels);
 
   private:
@@ -336,6 +389,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void shut_panel(session::AppPanel panel);
     std::vector<RowMenuItem> menu_of_row(const std::string &identity) const;
     std::string run_row_menu_item(const std::string &name, const std::string &identity);
+    //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
+    std::string land_a_call(const std::string &name, const operators::Params &params);
     bool land_a_field(const std::string &component, double value, const std::string &phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
@@ -370,6 +425,11 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void tell_timeline(const TheProjection &was, const TheProjection &now);
     void tell_menus(const TheProjection &was, const TheProjection &now);
     void tell_readings(const TheProjection &was, const TheProjection &now);
+    void tell_display(const TheProjection &was, const TheProjection &now);
+    void tell_physics(const TheProjection &was, const TheProjection &now);
+    void tell_attached(const TheProjection &was, const TheProjection &now);
+    void tell_preview(const TheProjection &was, const TheProjection &now);
+    void tell_history(const TheProjection &was, const TheProjection &now);
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;
@@ -419,6 +479,10 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     long long publish_samples_ = 0;
     long long publish_us_last_ = 0;
 };
+
+//   The two questions the Edit menu's rows and the two history cells both ask of the undo stack.
+inline bool undo_is_available(const session::EditStack &stack) { return stack.cursor() > 0; }
+inline bool redo_is_available(const session::EditStack &stack) { return stack.cursor() < stack.depth(); }
 
 //   The window this run has: the calls of this layer read it out of the environment, because the scene is not one of
 //   the three values and a call cannot be handed it.
