@@ -245,6 +245,8 @@ void write_rendered_frame_data(OperatorData data, const session::ViewportScene &
     data.key("targets").integer(static_cast<long long>(facts.targets));
     data.key("pipelines").integer(static_cast<long long>(facts.pipelines));
     data.key("static_geometry_uploads").integer(static_cast<long long>(facts.static_geometry_uploads));
+    data.key("created_beat_buffers").integer(static_cast<long long>(image.created_beat_buffers));
+    data.key("uploaded_bone_matrix_bytes").integer(static_cast<long long>(image.uploaded_bone_matrix_bytes));
     data.key("bone_overlay_beats").integer(static_cast<long long>(facts.bone_overlay_beats));
     data.key("bone_overlay_rebuilds").integer(static_cast<long long>(facts.bone_overlay_rebuilds));
     data.key("bone_overlay_capacity_bytes").integer(static_cast<long long>(facts.bone_overlay_capacity_bytes));
