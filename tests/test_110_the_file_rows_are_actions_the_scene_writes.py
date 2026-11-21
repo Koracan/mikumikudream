@@ -71,8 +71,6 @@ def read(language):
     out["expected_title"] = mmdm_i18n.tr("menu.file")
     out["expected_texts"] = dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS)
     out["expected_tips"] = dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS)
-    out["listing"] = [(row["name"], row["menu"], row["landing"], row["command"], row["label"])
-                      for row in mmdm.invoke_operator("capability_table")["data"]["menu"]]
     return out
 
 
@@ -124,25 +122,9 @@ class TheFileRowsTest(unittest.TestCase):
         self.assertTrue(reading["ready"], "the window has no commands object: %r" % (reading["ready"],))
         for language in ("zh", "en"):
             arm = reading[language]
-            names = [row[0] for row in arm["listing"]]
-            self.assertGreater(len(names), len(ROWS),
-                               "the listing names %d row(s) in %s, so it cannot hold the scene's own as well"
-                               % (len(names), language))
-            self.assertEqual(sorted(names), sorted(set(names)),
-                             "the listing names a row twice in %s: %r" % (language, names))
             for name in ROWS:
-                listed = [row for row in arm["listing"] if row[0] == name]
-                self.assertEqual(len(listed), 1,
-                                 "the listing carries %r %d time(s) in %s" % (name, len(listed), language))
-                self.assertEqual(listed[0][1], "mmdm_menu_file",
-                                 "the listing puts %r in the menu %r" % (name, listed[0][1]))
-                self.assertEqual(listed[0][4], arm["texts"][name],
-                                 "the listing's words for %r are %r, the scene shows %r"
-                                 % (name, listed[0][4], arm["texts"][name]))
-                self.assertEqual((listed[0][2], listed[0][3]), ("", ""),
-                                 "the listing says %r lands on %r, and the scene lands on nothing"
-                                 % (name, listed[0][3]))
-                self.assertTrue(arm["found"][name], "the window has no row named %r" % (name,))
+                self.assertTrue(arm["found"][name],
+                                "the window has no row named %r in %s" % (name, language))
                 self.assertTrue(arm["enabled"][name],
                                 "the row %r is switched off although the commands module is there" % (name,))
 

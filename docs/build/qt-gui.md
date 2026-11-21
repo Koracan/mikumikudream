@@ -47,7 +47,7 @@
     build/mmdm_gui --api-json      # 算子表等，JSON，不建窗口
     build/mmdm_gui                 # 不带参数 = 产品窗口
 
-窗口能做什么由算子回答：`build/mmdm_gui python -` 从标准输入读一段脚本（`render_frame` 把这一帧画成 PNG、`screenshot` 抓整窗、`beat_viewport` 走一拍、`capability_table` 报控件与菜单）。flag 与用法文本的唯一来源是 `--help`。
+窗口能做什么由算子回答：`build/mmdm_gui python -` 从标准输入读一段脚本（`render_frame` 把这一帧画成 PNG、`screenshot` 抓整窗、`beat_viewport` 走一拍、`capability_table` 报控件、语言与算子名）。flag 与用法文本的唯一来源是 `--help`。
 
 `python` 那一入口在 `QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`；产品窗口用机器那个会话的平台插件，那个平台没有显示时也落到 `offscreen`。`mise run test --mmdm_gui <exe>` 可以点名窗口程序（只有登记为开真窗口的模块被重定向）。
 

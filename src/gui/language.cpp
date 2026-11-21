@@ -183,6 +183,16 @@ QString an_action_tip(const std::string &name) { return tr("action_tip." + name_
 
 QString a_menu_title(const std::string &object_name) { return tr("menu." + name_behind(object_name, "mmdm_menu_")); }
 
+std::string menu_titles_text() {
+    QStringList titles;
+    for (const char *key : {"menu.file", "menu.edit", "menu.view", "menu.help"}) {
+        QString title = tr(key);
+        title.remove(QLatin1Char('&'));
+        titles << title;
+    }
+    return titles.join(QLatin1Char(',')).toStdString();
+}
+
 const CatalogRecord &catalog() { return records().catalog; }
 
 std::string catalog_notice() {

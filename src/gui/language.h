@@ -32,6 +32,10 @@ QString an_action_label(const std::string &name);
 QString an_action_tip(const std::string &name);
 QString a_menu_title(const std::string &object_name);
 
+//   The four titles the menu bar shows in this language, joined the way the language reading spells them: one name per
+//   menu, in the order the bar holds them. They are the catalog's own lines, so nothing else has to know them.
+std::string menu_titles_text();
+
 //   What the catalog read: which file it tried, whether it opened, how many lines it kept and how many it could not use.
 //   The window's own i18n line and the language cell in the status bar both read this one record.
 struct CatalogRecord {

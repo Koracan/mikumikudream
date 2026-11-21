@@ -248,7 +248,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     QQuickStyle::setStyle("Fusion");
 
     rows_model_ = std::make_unique<RowsModel>();
-    menu_model_ = std::make_unique<MenuModel>();
     structure_ = std::make_unique<StructureView>();
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
@@ -298,8 +297,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
-
-    build_menu_rows();
 
     offscreen_ = make_offscreen_frame();
     set_offscreen_frame_provider([this] { return offscreen_.get(); });
@@ -478,22 +475,6 @@ void MainWindow::check_keymap_targets() {
     }
 }
 
-std::vector<SceneMenuRow> MainWindow::scene_menu_rows() const {
-    std::vector<SceneMenuRow> rows;
-    for_each_scene_item(
-        window_,
-        [&rows](QObject &row, const std::string &name, const std::string &menu) {
-            SceneMenuRow one;
-            one.name = name;
-            one.menu = menu;
-            one.label = row.property("text").toString().toStdString();
-            one.shortcut = row.property("shortcutText").toString().toStdString();
-            rows.push_back(std::move(one));
-        },
-        [](QObject &, const std::string &) {});
-    return rows;
-}
-
 void MainWindow::attach_window(QQuickWindow *window) {
     window_ = window;
     if (window_ != nullptr && !published_.title.empty())
@@ -521,13 +502,6 @@ bool MainWindow::modal_is_up() { return QApplication::activeModalWidget() != nul
 ViewportSite MainWindow::viewport_site() const {
     std::string refusal;
     return canvas_of_window(&refusal);
-}
-
-void MainWindow::build_menu_rows() {
-    menu_model_->build_from_table();
-    rows_.clear();
-    for (const MenuAction &row : menu_actions())
-        rows_.push_back(row.name);
 }
 
 //   One call of this window: the answer's typed values are written into a sink this scope owns, and what is left of
@@ -730,13 +704,6 @@ std::string MainWindow::status_text() const {
 
 QString MainWindow::language_text_q() const { return language_line(); }
 
-QVariantMap MainWindow::menu_titles() const {
-    QVariantMap titles;
-    for (const MenuTitle &one : menus())
-        titles.insert(QString::fromUtf8(one.object_name), a_menu_title(one.object_name));
-    return titles;
-}
-
 QVariantMap MainWindow::dock_titles() const {
     QVariantMap titles;
     titles.insert(QString::fromUtf8("structure"), mmdm::gui::tr("dock.structure"));
@@ -794,45 +761,6 @@ std::string MainWindow::dock_names_text(const std::string &separator) {
         text += one;
     }
     return text;
-}
-
-bool MainWindow::row_can_act(const MenuAction &row) const {
-    const session::Session &the = host_.session();
-    if (row.command == "undo")
-        return undo_is_available(the.history());
-    if (row.command == "redo")
-        return redo_is_available(the.history());
-    return operators::Registry::instance().find(row.command) != nullptr || row.landing == Landing::Script;
-}
-
-const MenuRow *MainWindow::row(const std::string &name) const { return menu_model_->find(name); }
-
-void MainWindow::set_row_tick(const std::string &name, bool on) {
-    const MenuRow *row = menu_model_->find(name);
-    if (row != nullptr && row->checkable)
-        menu_model_->set_cells(name, on, row->enabled);
-}
-
-bool MainWindow::row_tick(const std::string &name) const {
-    const MenuRow *row = menu_model_->find(name);
-    return row != nullptr && row->checked;
-}
-
-std::string MainWindow::menu_title_lines() const {
-    QStringList titles;
-    for (const MenuTitle &one : menus()) {
-        QString title = a_menu_title(one.object_name);
-        title.remove(QLatin1Char('&'));
-        titles << title;
-    }
-    return titles.join(QLatin1Char(',')).toStdString();
-}
-
-//   How many entries a menu shows, separators included: the menu item answers that itself, so the rows the scene builds
-//   and the rows the table hands it are counted by the one thing that holds them.
-int MainWindow::rows_in_menu(const std::string &menu) const {
-    const QObject *found = widget_named(menu);
-    return found != nullptr ? found->property("count").toInt() : 0;
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, const std::string &phase,
@@ -1255,8 +1183,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 //   The scene asks this for a press the item that holds the keyboard let go: the keymap says what the combination
 //   does, and true says the table answered it.
 bool MainWindow::key_pressed(int key, int modifiers) { return key_is_taken_after_focus(*this, key, modifiers); }
-
-void MainWindow::menu_row_triggered(const QString &name) { run_menu_row(name.toStdString()); }
 
 void MainWindow::close_panel(const QString &name) { panel_was_closed(cell_of_a_dock(name.toStdString())); }
 

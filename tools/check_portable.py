@@ -38,10 +38,10 @@ from check_portable_stub import (
 )
 from check_portable_window import (
     WINDOW_PATH_ENTRY, WINDOW_PATH_STRAY_ARGUMENT, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
-    WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR, MENU_CELL,
+    WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR,
     fixture_facts, model_facts, run_in_the_package, run_window_script,
-    window_path_script, read_the_menu_table, packaged_actions, check_menu_wiring, check_window_path,
-    check_window_path_entry_name, catalog_rows, CATALOG_MENU_KEYS, the_suffix_of,
+    window_path_script, check_window_path,
+    check_window_path_entry_name, catalog_rows, CATALOG_MENU_KEYS,
     check_catalog_keys, check_the_capability_table, check_the_bindings, BINDINGS_LINE_PREFIX
 )
 from check_portable_host import (
@@ -54,7 +54,7 @@ from check_portable_host import (
     collect_the_host, check_the_windowless_host_in_a_purified_env
 )
 from check_portable_readme import (
-    package_catalog, catalog_row, check_readme_walkthrough, README_PREFIX,
+    package_catalog, catalog_row, README_PREFIX,
     README_SUFFIX, check_readmes, check_readme_language_scope
 )
 from check_portable_docs import (
@@ -64,7 +64,7 @@ from check_portable_docs import (
 
 __all__ = [
     "BAKED_HOME_RE", "BINDINGS_LINE_PREFIX", "CATALOG_MENU_KEYS", "DATA_ROOT_LINE_RE", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
-    "MENU_CELL", "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
+    "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
     "PORT_PREFERENCE_FILE", "PORT_PROBE_TIMEOUT", "PORT_PUBLISHED_FILE", "PORT_TIMEOUT",
     "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
     "WINDOW_PATH_ENTRY", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
@@ -72,17 +72,17 @@ __all__ = [
     "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_keys",
     "check_control_port_doc",
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
-    "check_manifest", "check_menu_wiring", "check_no_machine_paths", "check_readme_language_scope",
-    "check_readme_walkthrough", "check_readmes", "check_required", "check_skill_doc",
+    "check_manifest", "check_no_machine_paths", "check_readme_language_scope",
+    "check_readmes", "check_required", "check_skill_doc",
     "check_the_bindings", "check_the_capability_table", "check_text_files",
     "STUB_EXE_NAME", "STUB_LINE_PREFIX", "STUB_MARKER_NAME", "STUB_TIMEOUT", "check_the_stub_interpreter", "stub_path",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
     "fixture_facts", "is_qt_debug_binary", "local_needles", "main", "model_facts", "one_line",
-    "package_catalog", "packaged_actions", "packaged_api_exit", "port_line_fields",
-    "read_the_menu_table", "reported_data_root", "run_in_the_package", "run_the_packaged_cli",
-    "run_window_script", "self_test", "session_lines", "strip_walkthrough_bullet", "the_suffix_of",
+    "package_catalog", "packaged_api_exit", "port_line_fields",
+    "reported_data_root", "run_in_the_package", "run_the_packaged_cli",
+    "run_window_script", "self_test", "session_lines",
     "window_path_script",
 ]
 
@@ -131,10 +131,6 @@ def check_tree(root, closure=True, needles=None):
     lines += more
     if rc != 0:
         return rc, lines, manifest
-    rc, more = check_menu_wiring(root)
-    lines += more
-    if rc != 0:
-        return rc, lines, manifest
     rc, more, blob = check_window_path(root)
     lines += more
     if rc != 0:
@@ -173,18 +169,6 @@ def check_tree(root, closure=True, needles=None):
     if rc != 0:
         return rc, lines, manifest
     return 0, lines, manifest
-
-
-def strip_walkthrough_bullet(tree, label):
-    path = os.path.join(tree, common.README_NAME)
-    with io.open(path, encoding="utf-8", errors="replace") as handle:
-        lines = handle.read().splitlines()
-    kept = [line for line in lines
-            if not line.startswith(common.README_WALKTHROUGH_PREFIX + label)]
-    if len(kept) == len(lines):
-        raise AssertionError("README has no entry %r (the counter-evidence did not delete anything)" % label)
-    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(kept) + "\n")
 
 
 def self_test(root, needles=None):
@@ -321,23 +305,6 @@ def self_test(root, needles=None):
              "counter-evidence 9: break %s => the window path criterion goes red and names offscreen (rc=%d)"
              % (offscreen_plugin, rc),
              " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
-        tree = fresh("readme-walkthrough")
-        language = common.package_languages()[0]
-        actions, more = packaged_actions(tree, language)
-        if not actions:
-            note(False, "counter-evidence 10: cannot read the menu listing reported by %s" % common.GUI_PACKAGE_NAME,
-                 " | ".join(more)[:240])
-        else:
-            strip_walkthrough_bullet(tree, actions[-1]["label"])
-            rc, more = check_readme_walkthrough(tree, language, actions=actions)
-            blob = "\n".join(more)
-            note(rc == 2 and actions[-1]["label"] in blob,
-                 "counter-evidence 10: delete the entry %r from that README section => red and names it (rc=%d)"
-                 % (actions[-1]["label"], rc),
-                 " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
-            rc, more = check_readme_walkthrough(root, language, actions=actions)
-            note(rc == 0, "positive control of counter-evidence 10: the untouched section is verbatim identical to the menu (rc=%d)" % rc,
-                 " | ".join(more)[:240])
         # config 是运行期目录、不进文件清单；删掉整个目录不算反证，产品会重建它。
         tree = fresh("host-without-a-writable-data-root")
         with io.open(os.path.join(tree, "config"), "w", encoding="utf-8", newline="\n") as h:
@@ -363,7 +330,7 @@ def self_test(root, needles=None):
     if failures:
         print("[FAIL] %d self-proofs do not hold: %s" % (len(failures), "; ".join(failures)))
         return 1
-    print("[OK] self-proof: the positive control and all 11 counter-evidence cases hold (plus two controls: an edited README has to be caught / the deleted entry has to turn green once restored)")
+    print("[OK] self-proof: the positive control and all 10 counter-evidence cases hold (plus one control: an edited README has to be caught by the manifest)")
     return 0
 
 

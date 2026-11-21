@@ -137,9 +137,7 @@ def words(language):
         rows=the_rows(),
         expect_texts=dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_tips=dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
-        keymap=the_keymap(),
-        listing=[(one["name"], one["menu"], one["landing"], one["command"], one["label"])
-                 for one in mmdm.invoke_operator("capability_table")["data"]["menu"] if one["menu"] == MENU])
+        keymap=the_keymap())
 '''
 
 REQUESTS = (
@@ -309,23 +307,6 @@ class TheViewRowsTest(unittest.TestCase):
                                 "the rows read the same words in both languages")
         print("%s zh %r / en %r" % (MARK, {name: reading["words_zh"]["rows"][name]["text"] for name in ROWS},
                                     {name: reading["words_en"]["rows"][name]["text"] for name in ROWS}))
-
-    def test_the_listing_carries_every_row_once_and_the_scene_lands_on_nothing(self):
-        reading = the_reading()
-        for language in ("zh", "en"):
-            arm = reading["words_" + language]
-            names = [one[0] for one in arm["listing"]]
-            self.assertEqual(sorted(names), sorted(set(names)), "the listing names a row twice: %r" % (names,))
-            self.assertEqual(sorted(names), sorted(ROWS),
-                             "the listing names %r, the View menu holds %r" % (sorted(names), sorted(ROWS)))
-            for name, menu, landing, command, label in arm["listing"]:
-                self.assertEqual(menu, MENU, "the listing puts %r in the menu %r" % (name, menu))
-                self.assertEqual((landing, command), ("", ""),
-                                 "the listing says %r lands on %r, and the scene lands on nothing" % (name, command))
-                self.assertEqual(label, arm["rows"][name]["text"],
-                                 "the listing's words for %r are %r, the scene shows %r"
-                                 % (name, label, arm["rows"][name]["text"]))
-        print("%s listing %r" % (MARK, [(one[0], one[4]) for one in reading["words_en"]["listing"]]))
 
     def test_the_checkable_rows_hold_a_tick_and_the_others_do_not(self):
         reading = the_reading()
