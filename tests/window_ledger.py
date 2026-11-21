@@ -88,6 +88,10 @@ WINDOW_COLD_START_BUDGETS = {
         " row, whose answered arm seeds a scene the bake can walk before it triggers the row a second time. A"
         " dismissal's reading is the session before and after the same row, so six answers are six launches (measured"
         " 2026-11-21)"),
+    "test_109_the_quit_row_asks_before_it_closes": (5, "each answer is its own run of the same row and its own session:"
+        " the seam's driver runs the row once on the session with nothing unsaved, and the probe then makes that session"
+        " unsaved and runs the row again, so one launch cannot carry two answers (save, discard, cancel, dismissed,"
+        " offscreen). 5 launches in one run of this module (measured 2026-11-22); the number is the bound"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -173,6 +177,11 @@ WINDOW_HOST_REASONS = {
         " becomes is that window's own session writing (the project file it opens back and the VMD it bakes). A host"
         " with no window carries no action table and no row to trigger, so this row stays on the window host and pays"
         " for its six launches",
+    "test_109_the_quit_row_asks_before_it_closes": "[window-run] what it judges is that window's own quit row and the"
+        " window it closes: the row lives in that program's action table, its question and three answers are read from"
+        " the catalog that program resolves, and whether the window closed is that same window's last answer. A host"
+        " with no window carries no action table and has no window to close, so this row stays on the window host and"
+        " pays for its five launches",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。
