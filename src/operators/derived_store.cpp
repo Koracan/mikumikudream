@@ -274,6 +274,32 @@ void DerivedStore::note_graph_derived_from(const std::string &asset_key, std::st
     derived_graphs.push_back(std::move(fresh));
 }
 
+const DerivedStore::ChainPlanSlot *DerivedStore::chain_plan_for(const std::string &asset_key) const {
+    for (const ChainPlanSlot &slot : chain_plans) {
+        if (slot.holds && slot.asset_key == asset_key)
+            return &slot;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_chain_plan(const std::string &asset_key, std::shared_ptr<const IkChainPlan> plan) {
+    for (ChainPlanSlot &slot : chain_plans) {
+        if (!slot.holds || slot.asset_key == asset_key) {
+            slot.asset_key = asset_key;
+            slot.plan = std::move(plan);
+            slot.holds = true;
+            slot.builds++;
+            return;
+        }
+    }
+    ChainPlanSlot fresh;
+    fresh.asset_key = asset_key;
+    fresh.plan = std::move(plan);
+    fresh.holds = true;
+    fresh.builds = 1;
+    chain_plans.push_back(std::move(fresh));
+}
+
 bool DerivedStore::controller_graph_answers(const Identity &edit_version, std::size_t model) const {
     return controller_graph.holds && controller_graph.edit_version == edit_version && controller_graph.model == model;
 }
