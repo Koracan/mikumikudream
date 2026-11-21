@@ -1,5 +1,4 @@
 import QtQuick
-import QtQml
 import QtQuick.Controls
 
 MenuBar {
@@ -13,97 +12,87 @@ MenuBar {
         }
     }
 
-    //   One row of any of the four menus. The menus differ only in the rows they are handed, so the row stands here once:
-    //   its words on the left, the combination the keymap answered for it on the right, and the height the platform's own
-    //   menu gave a row (the font's own height and four above it, four below it). The key text is a hint beside the row,
-    //   never a second way in: no shortcut is registered, so the keyboard still reaches this window through one entry.
+    //   One row of the three menus the table still answers for: the words, the tick and whether it can act all come from
+    //   the model, and a click lands on the one entry every row of that table lands on.
     Component {
         id: theMenuRow
 
-        MenuItem {
-            id: theItem
+        ShellMenuRow {
+            id: theTableRow
             text: model.label
             checkable: model.checkable
             enabled: model.enabled
+            shortcutText: model.shortcut
             property bool separatorBefore: model.separatorBefore
 
-            topPadding: 4
-            bottomPadding: 4
-            leftPadding: 6
-            rightPadding: 6
-
-            //   The height of a row is the platform's own rule for one (the font's height and four above it, four
-            //   below it), read from the same metrics object the platform's style reads it from.
-            implicitHeight: theRowMetrics.height + 8
-
-            FontMetrics {
-                id: theRowMetrics
-                font: theItem.font
-            }
-
             Binding {
-                target: theItem
+                target: theTableRow
                 property: "checked"
                 value: model.checked
                 when: model.checkable
             }
             onTriggered: backend.menu_row_triggered(model.name)
-
-            contentItem: Item {
-                id: theContent
-
-                //   A row that can hold a tick leaves that column for the indicator the style draws at the same left
-                //   padding this content starts at; the words begin after it, the key text sits against the right edge.
-                readonly property real theIndicatorRoom: theItem.checkable ? theItem.indicator.width + theItem.spacing : 0
-
-                implicitWidth: theLabel.implicitWidth
-                    + (theShortcut.visible ? theShortcut.implicitWidth + theItem.spacing * 2 : 0)
-                implicitHeight: Math.max(theLabel.implicitHeight, theShortcut.implicitHeight)
-
-                Text {
-                    id: theLabel
-                    x: theContent.theIndicatorRoom
-                    y: (parent.height - height) / 2
-                    text: theItem.text
-                    font: theItem.font
-                    color: theItem.down || theItem.highlighted ? backend.colorHighlightedText : backend.colorText
-                }
-
-                Text {
-                    id: theShortcut
-                    anchors.right: parent.right
-                    y: (parent.height - height) / 2
-                    text: model.shortcut
-                    visible: text.length > 0
-                    font: theItem.font
-                    color: theLabel.color
-                }
-            }
         }
     }
 
+    //   The File menu is this file's own rows: each of them is an Action, so a criterion finds it by its object name and
+    //   triggers it, and the one translation pass fills its words. The six that run a command of the data root are off
+    //   while that module is not there; a disabled Action's trigger is not evaluated at all.
     Menu {
         id: fileMenu
         objectName: "mmdm_menu_file"
-        title: backend.menuTitles["mmdm_menu_file"]
         Component.onCompleted: backend.register_named("mmdm_menu_file", fileMenu)
+        delegate: ShellMenuRow {
+        }
 
-        Instantiator {
-            model: backend.menuModel.rows_of_menu("mmdm_menu_file")
-            delegate: theMenuRow
-            onObjectAdded: (index, object) => {
-                if (object.separatorBefore)
-                    fileMenu.insertItem(fileMenu.count, theSeparator.createObject(null));
-                fileMenu.insertItem(fileMenu.count, object);
-            }
-            onObjectRemoved: (index, object) => fileMenu.removeItem(object)
+        ShellAction {
+            objectName: "mmdm_action_new_project"
+            onTriggered: backend.newProject()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_import_pmx"
+            enabled: backend.commandsReady
+            onTriggered: commands.import_model()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_import_vmd"
+            enabled: backend.commandsReady
+            onTriggered: commands.import_motion()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_open_project"
+            enabled: backend.commandsReady
+            onTriggered: commands.open_project()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_save_project"
+            enabled: backend.commandsReady
+            onTriggered: commands.save_project()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_export_baked_vmd"
+            enabled: backend.commandsReady
+            onTriggered: commands.export_baked_vmd()
+        }
+
+        MenuSeparator {
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_quit"
+            enabled: backend.commandsReady
+            onTriggered: commands.quit()
         }
     }
 
     Menu {
         id: editMenu
         objectName: "mmdm_menu_edit"
-        title: backend.menuTitles["mmdm_menu_edit"]
         Component.onCompleted: backend.register_named("mmdm_menu_edit", editMenu)
 
         Instantiator {
@@ -121,7 +110,6 @@ MenuBar {
     Menu {
         id: viewMenu
         objectName: "mmdm_menu_view"
-        title: backend.menuTitles["mmdm_menu_view"]
         Component.onCompleted: backend.register_named("mmdm_menu_view", viewMenu)
 
         Instantiator {
@@ -139,7 +127,6 @@ MenuBar {
     Menu {
         id: helpMenu
         objectName: "mmdm_menu_help"
-        title: backend.menuTitles["mmdm_menu_help"]
         Component.onCompleted: backend.register_named("mmdm_menu_help", helpMenu)
 
         Instantiator {

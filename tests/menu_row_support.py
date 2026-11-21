@@ -6,8 +6,10 @@ sys.modules and triggers the row that asks for it; the row's script calls the fu
 so the fake answers. Every operator the row calls is recorded, which is what lets a criterion say that a
 dismissed dialog called no operator at all.
 
-The driver is a file outside the app's python_scripts directory, run by the program's own python entry, so it
-also shows that mmdm_dialogs and mmdm_i18n are importable from anywhere.
+The row itself is the scene's own: a row the scene writes as an Action is found by its object name and
+triggered, exactly as a click does; a row the C++ table still answers is triggered by its name. The driver is a
+file outside the app's python_scripts directory, run by the program's own python entry, so it also shows that
+mmdm_dialogs and mmdm_i18n are importable from anywhere.
 """
 import json
 import os
@@ -33,6 +35,9 @@ DRIVER = '''import json
 import mmdm
 import mmdm_dialogs
 import mmdm_i18n
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
 
 ACTION = __ACTION__
 FUNCTION = __FUNCTION__
@@ -69,14 +74,29 @@ if FUNCTION is not None:
         setattr(mmdm_dialogs, name, unexpected)
     setattr(mmdm_dialogs, FUNCTION, answered)
 
-out = {'asked': asked, 'called': called,
-       'modules': [mmdm_dialogs.__file__, mmdm_i18n.__file__]}
+win = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
+row = win.findChild(QObject, ACTION)
+
+
+def trigger_the_row():
+    if row is not None:
+        row.trigger(None)
+    else:
+        invoke('trigger_action', action=ACTION)
+
+
+out = {'asked': asked, 'called': called, 'modules': [mmdm_dialogs.__file__, mmdm_i18n.__file__],
+       'row_found': row is not None,
+       'row_text': None if row is None else row.property('text'),
+       'row_enabled': None if row is None else row.property('enabled'),
+       'window_visible_before': win.isVisible()}
 before = _invoke('state')['data']
 try:
-    out['row'] = invoke('trigger_action', action=ACTION)
+    trigger_the_row()
 except BaseException as exc:
     out['row_error'] = str(exc)[:400]
 after = _invoke('state')['data']
+out['window_visible_after'] = win.isVisible()
 __PROBE__
 print(MARK + json.dumps(out, sort_keys=True, ensure_ascii=False))
 '''
@@ -156,7 +176,8 @@ def run_row(action, dialog=None, answer=None, probe=""):
             own dialogs answer (the offscreen guard, in a criterion that has no display).
     answer: what the fake returns; None is the person dismissing the dialog.
     probe: Python source that runs after the row in the driver's own namespace, where 'out', 'before',
-           'after', 'asked' and 'called' are in reach; what it puts in 'out' is in the reading.
+           'after', 'asked', 'called', 'row', 'win' and 'trigger_the_row' are in reach; what it puts in 'out' is
+           in the reading.
     """
     if dialog is not None and dialog not in DIALOGS:
         raise AssertionError("no dialog function is named %r (the helper has %s)" % (dialog, ", ".join(DIALOGS)))

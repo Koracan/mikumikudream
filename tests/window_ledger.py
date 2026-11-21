@@ -92,6 +92,15 @@ WINDOW_COLD_START_BUDGETS = {
         " the seam's driver runs the row once on the session with nothing unsaved, and the probe then makes that session"
         " unsaved and runs the row again, so one launch cannot carry two answers (save, discard, cancel, dismissed,"
         " offscreen). 5 launches in one run of this module (measured 2026-11-22); the number is the bound"),
+    "test_110_the_file_rows_are_actions_the_scene_writes": (1, "one control port carries the whole question: the two"
+        " languages, the words the scene's own rows and menu carry, the combinations the keymap gave them and the"
+        " new-project row's landing are all cells of one window's tree, and a second launch would be another scene that"
+        " read another catalog and another keymap (measured 2026-11-22); the number is the bound"),
+    "test_111_a_broken_commands_module_leaves_the_window_usable": (1, "one launch carries the whole question: the data"
+        " root with the broken module is that process's own, the rows it switches off, the sentence its status line"
+        " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
+        " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
+        " the bound"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -159,29 +168,40 @@ WINDOW_HOST_REASONS = {
         " window program (it holds build/mmdm_gui.exe open). A stand-in process would prove nothing about the lock"
         " the product's own exe takes",
     "test_105_the_two_readers_read_one_catalog": "[window-run] the two readers it compares have to stand in one process"
-        " over one catalog: the window's reader is only reachable through the labels that window publishes (every"
-        " menu row's label and the menu titles), and the Python reader reads MMDM_UI_LANG from the same environment"
-        " the window writes it to. A host with no window publishes no labels and resolves no catalog, so this row"
-        " stays on the window host and pays for its one launch",
+        " over one catalog: the window's reader is only reachable through the words that window publishes (the table's"
+        " labels, the File menu's own rows' text and the four menu titles), and the Python reader reads MMDM_UI_LANG"
+        " from the same environment the window writes it to. A host with no window publishes no words and resolves no"
+        " catalog, so this row stays on the window host and pays for its one launch",
     "test_106_the_menu_row_asks_through_the_dialog_helper": "[window-run] what it judges is that window's own menu row:"
         " the row lands on a script, that script asks the shared dialog helper, and the box's parent, its catalog"
         " labels and the offscreen guard all belong to the window program. A host with no window carries no action"
         " table and no row to trigger, so this row stays on the window host and pays for its three launches",
     "test_107_the_import_and_open_rows_hand_over_the_chosen_path": "[window-run] what it judges is three of that"
-        " window's own menu rows: the row lands on a script, that script asks the shared dialog helper, and the"
-        " operator the answer is handed to is the one the window program registers. A host with no window carries no"
-        " action table and no row to trigger, so these rows stay on the window host and pay for their seven launches;"
-        " the project file one arm opens is written by a host with no window, which costs no window at all",
+        " window's own menu rows: each row is an Action the scene writes, its command asks the shared dialog helper, and"
+        " the operator the answer is handed to is the one the window program registers. A host with no window carries"
+        " no scene, no commands object and no row to trigger, so these rows stay on the window host and pay for their"
+        " seven launches; the project file one arm opens is written by a host with no window, which costs no window at"
+        " all",
     "test_109_the_save_and_export_rows_ask_the_dialog_helper": "[window-run] what it judges is that window's own menu"
-        " row: the row lands on a script, that script asks the shared dialog helper, and what the answered path"
-        " becomes is that window's own session writing (the project file it opens back and the VMD it bakes). A host"
-        " with no window carries no action table and no row to trigger, so this row stays on the window host and pays"
-        " for its six launches",
+        " row: the row is an Action the scene writes, its command asks the shared dialog helper, and what the answered"
+        " path becomes is that window's own session writing (the project file it opens back and the VMD it bakes). A"
+        " host with no window carries no scene, no commands object and no row to trigger, so this row stays on the"
+        " window host and pays for its six launches",
+    "test_110_the_file_rows_are_actions_the_scene_writes": "[window-run] what it reads is the window's own scene: the"
+        " object names of its File rows, the words the one translation pass writes into them and into the menu title,"
+        " the combinations the keymap gave them and the C++ row's landing on the session. A host with no window has no"
+        " scene, no catalog-backed words and no keymap, so this row stays on the window host and pays for its one"
+        " launch",
+    "test_111_a_broken_commands_module_leaves_the_window_usable": "[window-run] the object under test is the window"
+        " program starting on a data root whose commands module is broken: the rows it switches off, the sentence its"
+        " status line and its stderr carry, the C++ row that still lands and the close button that closes it are all"
+        " that process's own. A host with no window imports no commands module and shows no window to judge, so this"
+        " row stays on the window host and pays for its one launch",
     "test_108_the_quit_row_asks_before_it_closes": "[window-run] what it judges is that window's own quit row and the"
-        " window it closes: the row lives in that program's action table, its question and three answers are read from"
-        " the catalog that program resolves, and whether the window closed is that same window's last answer. A host"
-        " with no window carries no action table and has no window to close, so this row stays on the window host and"
-        " pays for its five launches",
+        " window it closes: the row is an Action the scene writes, its command saves through the commands object, its"
+        " question and three answers are read from the catalog that program resolves, and whether the window closed is"
+        " that same window's own visibility afterwards. A host with no window carries no scene and has no window to"
+        " close, so this row stays on the window host and pays for its five launches",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。

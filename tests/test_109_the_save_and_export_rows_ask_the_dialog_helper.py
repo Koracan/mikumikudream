@@ -47,7 +47,7 @@ out['project_path_before'] = before['project_path']
 out['project_path_after'] = after['project_path']
 asked_before = len(asked)
 called_before = len(called)
-out['second_save'] = invoke('trigger_action', action=ACTION)
+trigger_the_row()
 out['asked_by_the_second_save'] = asked[asked_before:]
 out['called_by_the_second_save'] = called[called_before:]
 out['reopened'] = _invoke('open_project', path=%s)
@@ -64,7 +64,7 @@ out['motion'] = _invoke('open_motion', path=%s)
 asked_before = len(asked)
 out['asked_by_the_first_export'] = asked[:asked_before]
 called_before = len(called)
-out['second_export'] = invoke('trigger_action', action=ACTION)
+trigger_the_row()
 out['asked_by_the_second_export'] = asked[asked_before:]
 out['called_by_the_second_export'] = called[called_before:]
 progress = {}
@@ -170,7 +170,7 @@ class TheSaveRowTest(unittest.TestCase):
         reading = run.the_reading()
         self.assertEqual(reading["asked_by_the_second_save"], [],
                          "the second save asked again: %r" % (reading["asked_by_the_second_save"],))
-        self.assertEqual(reading["called_by_the_second_save"], ["trigger_action", "state", "save_project"],
+        self.assertEqual(reading["called_by_the_second_save"], ["state", "save_project"],
                          "the second save ran %r" % (reading["called_by_the_second_save"],))
         print("%s saved again: %r" % (MARK, reading["called_by_the_second_save"]))
 
@@ -220,7 +220,7 @@ class TheExportRowTest(unittest.TestCase):
         self.assertEqual(reading["asked_by_the_second_export"], _asked("export"),
                          "the row asked %r on a scene that holds a model, not the same save dialog"
                          % (reading["asked_by_the_second_export"],))
-        self.assertEqual(reading["called_by_the_second_export"], ["trigger_action", "export_baked_vmd"],
+        self.assertEqual(reading["called_by_the_second_export"], ["export_baked_vmd"],
                          "the answered path reached %r, not export_baked_vmd alone"
                          % (reading["called_by_the_second_export"],))
         self.assertFalse(reading["product_there_before_the_scene_held_a_model"],
@@ -242,7 +242,7 @@ class TheExportRowTest(unittest.TestCase):
         reading = run.the_reading()
         self.assertEqual(reading["asked"], _asked("export"), "the row asked for %r" % (reading["asked"],))
         self.assertTrue(reading["state_unchanged"], "the session moved although the box was dismissed")
-        self.assertEqual(reading["called"], ["trigger_action"],
+        self.assertEqual(reading["called"], [],
                          "a dismissed box still ran %r" % (reading["called"],))
         self.assertFalse(reading["product_there"], "a dismissed box wrote %r" % (BAKED,))
         self.assertIn(EXPORT_SENTENCE, run.stdout,
@@ -257,7 +257,7 @@ class TheExportRowTest(unittest.TestCase):
                          "a dialog was asked for on the offscreen platform, where nobody can answer one: %r"
                          % (reading["asked"],))
         self.assertTrue(reading["state_unchanged"], "the session moved although nobody was asked")
-        self.assertEqual(reading["called"], ["trigger_action"],
+        self.assertEqual(reading["called"], [],
                          "the offscreen row still ran %r" % (reading["called"],))
         self.assertFalse(reading["product_there"], "the offscreen row wrote %r" % (BAKED,))
         self.assertIn(GUARD_SENTENCE, run.stdout,
