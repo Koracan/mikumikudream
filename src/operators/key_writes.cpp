@@ -356,7 +356,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph)
             return refused("delete_key: refusing: the selected key is on the row '" + asked +
                            "', and this layer has three key writers: motion_delete_key deletes a BONE key,"
-                           " motion_restore_morph_record removes a MORPH key and motion_delete_camera_key deletes a"
+                           " motion_delete_morph_key deletes a MORPH key and motion_delete_camera_key deletes a"
                            " CAMERA key. IK and controller keys have no writer here, so nothing was done rather than"
                            " deleting something else");
         planned.model = static_cast<std::size_t>(planned.identity.model);
@@ -411,16 +411,12 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             continue;
         }
         if (one.writer == PlannedKey::Writer::Morph) {
-            MorphKeyWrite write;
-            write.model = one.model;
-            write.morph = one.name;
-            write.frame = one.key.frame;
-            write.has_key = false;
-            WrittenEdit written = a_morph_key_written(landing, write);
-            if (!written.landed())
+            EditData taken;
+            const std::string problem = morph_key_taken_away(landing, one.model, one.name, one.key.frame, &taken);
+            if (!problem.empty())
                 return refused("delete_key: refusing: the write door did not delete the key (" + where +
-                               "): " + written.problem + "; nothing was written");
-            landing = morph_track_dropped_if_empty(std::move(written.value), one.model, one.name);
+                               "): " + problem + "; nothing was written");
+            landing = std::move(taken);
             rows.push_back(RowWritten{"morph", one.name, one.key.frame, false});
             continue;
         }

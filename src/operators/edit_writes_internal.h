@@ -87,6 +87,10 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
 //   A track that loses its last key leaves the action: these two make that write when there is one.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
 EditData bone_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &bone);
+//   The one morph-key deletion, and the only thing the door and delete_key's morph row both call: the key at that frame
+//   goes, a track that loses its last key goes with it, and the refusal is answered as a sentence.
+std::string morph_key_taken_away(const EditData &edit, std::size_t model, const std::string &morph, FrameIndex frame,
+                                 EditData *landing);
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
 //   The six numbers of one camera key, off the framing a call read or edited: a key carries the whole framing, so the
@@ -115,7 +119,7 @@ std::string recorded_value_refused(const std::string &op, std::size_t model, con
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &, OperatorData, const EditData &,
                                         const session::EditStack &);
 
-//   The twelve doors, one per name they are registered under. Each takes the sink the front end supplied and writes
+//   The thirteen doors, one per name they are registered under. Each takes the sink the front end supplied and writes
 //   the facts of its answer into it: no door builds a sentence.
 AnswerWith<EditData> bone_key_set(const Params &, OperatorData, const EditData &, const session::View &,
                                   const session::EditStack &);
@@ -129,6 +133,8 @@ AnswerWith<EditData> key_curve_rewritten(const Params &, OperatorData, const Edi
                                          const session::EditStack &);
 AnswerWith<EditData> morph_key_set(const Params &, OperatorData, const EditData &, const session::View &,
                                    const session::EditStack &);
+AnswerWith<EditData> morph_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
+                                       const session::EditStack &);
 AnswerWith<EditData> record_put_back(const Params &, OperatorData, const EditData &, const session::View &,
                                      const session::EditStack &);
 AnswerWith<EditData> morph_record_put_back(const Params &, OperatorData, const EditData &, const session::View &,
@@ -155,6 +161,8 @@ struct RowWritten {
 //   The writers of the facts of the twelve answers registered beside motion_set_key: the answers call them, and so does
 //   each operator's declaring sink, so what a caller is told the answer carries is what the answer writes.
 void write_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame, std::size_t keys_left);
+void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame,
+                                  std::size_t keys_left);
 void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed);
 void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows);
 void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
