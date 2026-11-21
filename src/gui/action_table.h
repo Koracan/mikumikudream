@@ -12,7 +12,16 @@ enum class Landing { Call, Script };
 //   One argument of a menu row, and where its value comes from: a literal in the table, a whole number in the table, the
 //   frame the cursor stands on, or the opposite of the cell this row names (a row says the target, not the state it
 //   stands in today).
-enum class ArgFrom { Literal, Whole, PanelSwitch, DisplaySwitch, PhysicsSwitch, Frame };
+enum class ArgFrom {
+    Literal,
+    Whole,
+    PanelSwitch,
+    DisplaySwitch,
+    PhysicsSwitch,
+    PlaybackSwitch,
+    AttachmentSwitch,
+    Frame
+};
 
 struct ActionArg {
     std::string name;

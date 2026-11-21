@@ -154,8 +154,14 @@ void write_view_movement_data(OperatorData data, const std::string &gesture, boo
     write_view_change(data, changed);
 }
 
-void write_playback_data(OperatorData data, bool playing, FrameIndex frame) {
+//   The playback cell as the call leaves it, and the frame the cursor stood on: asking for the state it already stands
+//   in writes nothing, and the answer says so.
+void write_playback_data(OperatorData data, bool playing, FrameIndex frame, bool changed) {
     data.key("playing").truth(playing);
+    if (!changed) {
+        data.key("no_op").truth(true);
+        return;
+    }
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("written").truth(true);
 }
@@ -223,9 +229,8 @@ void write_display_data(OperatorData data, bool gizmo, bool grid, bool axes, boo
 AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                                  const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
-    const bool named = param_named(params, "attached");
     const bool was = view.attached();
-    const bool now = named ? param_switch(params, "attached") : !was;
+    const bool now = param_switch(params, "attached");
     if (now == was) {
         write_attachment_data(data, now, display_frame(edit, view), std::string(), false);
         return view_this_call_wrote(std::move(answer), view);
@@ -354,11 +359,19 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
 
 //   The play cell: starting is refused while a gesture is still held, because the first beat walks the cursor off the
 //   frame that gesture was started on and takes the drag away under the pointer. Stopping asks nothing.
+//   The playback cell this call names: the target is the target, so asking for the state the cell already stands in
+//   changes nothing and is not an error. Starting is refused by name while a gesture is still held: a beat would walk
+//   the cursor off the frame the gesture was started on and take the drag away under the pointer.
 AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData data, const EditData &edit,
                                           const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
+    const bool wanted = param_switch(params, "playing");
     const bool was = view.playing();
-    if (!was) {
+    if (wanted == was) {
+        write_playback_data(data, was, display_frame(edit, view), false);
+        return view_this_call_wrote(std::move(answer), view);
+    }
+    if (wanted) {
         const std::string in_way = gesture_in_way(edit, view);
         if (!in_way.empty())
             return keep_view(std::move(answer), view,
@@ -368,8 +381,8 @@ AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData dat
                                  " it, Esc drops it) or let go of the pointer first; nothing was done and the"
                                  " playback is still stopped");
     }
-    write_playback_data(data, !was, display_frame(edit, view));
-    return view_this_call_wrote(std::move(answer), session::write_playback(view, !was));
+    write_playback_data(data, wanted, display_frame(edit, view), true);
+    return view_this_call_wrote(std::move(answer), session::write_playback(view, wanted));
 }
 
 //   One bone by index: the selection is one model's, so a call that names another model first puts the selection there
@@ -747,10 +760,10 @@ void register_view_writes() {
         " file; what it changes is which camera those gestures write. Its data is attached, the frame and the scene"
         " camera's source when it moved, and no_op when the view already stood where the call asks it to; written says"
         " the attachment turned";
-    attach.params = {OperatorParam{"attached", false,
+    attach.params = {OperatorParam{"attached", true,
                                    "true = the viewport looks through the scene camera's framing of this frame and the"
                                    " mouse gestures write it, false = it goes back to the editor camera seated on that"
-                                   " same framing; not naming it turns the cell around",
+                                   " same framing; it is the state the call asks for, never a turn",
                                    "true,false", ParamType::Switch}};
     attach.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -808,15 +821,21 @@ void register_view_writes() {
 
     Operator playback = a_view_write("play_pause", OperatorVisibility::Visible, playback_this_call_turns);
     playback.summary =
-        "start or stop the playback: one cell of the view, written here. The View menu row, the P key and the"
-        " timeline's play button all land on this one operator, and so does a script. It writes no edit data, so it is"
-        " not an undo entry and not one byte of a project file; a beat is the window's own fact and is not this call."
-        " Starting is refused by name while a gesture is still held: a beat would walk the cursor off the frame the"
-        " gesture was started on and take the drag away under the pointer. Its data is playing and the frame the"
-        " cursor stood on";
+        "put the playback cell where this call names it: play_pause(playing). The View menu row, the P key and the"
+        " timeline's play button all land on this one operator, and so does a script; the row hands it the opposite of"
+        " the cell the window reads, so one click still turns it. Asking for the state it already stands in changes"
+        " nothing and says no_op instead of writing. It writes no edit data, so it is not an undo entry and not one"
+        " byte of a project file; a beat is the window's own fact and is not this call. Starting is refused by name"
+        " while a gesture is still held: a beat would walk the cursor off the frame the gesture was started on and take"
+        " the drag away under the pointer. Its data is playing, and the frame the cursor stood on when the cell moved";
+    playback.params = {OperatorParam{"playing", true,
+                                     "true = the playback runs, false = it stands still; it is the state the call asks"
+                                     " for, never a turn",
+                                     "true,false", ParamType::Switch}};
     playback.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_playback_data(data, false, 0);
+        write_playback_data(data, false, 0, false);
+        write_playback_data(data, true, 0, true);
     };
     add_operator(playback);
 

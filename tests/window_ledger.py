@@ -35,6 +35,10 @@ WINDOW_COLD_START_BUDGETS = {
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
+    "test_99_the_two_switches_name_their_target": (1, "one control port carries the whole string: a session, a model,"
+        " the two doors' own answers, ctrl+P, one click on the time view's play button and three clicks on two View menu"
+        " rows. The button's geometry, the menu row and the playback cell belong to one window's publish, so a second"
+        " launch would be another publish and another click on another button"),
     "test_97_the_three_edit_doors_hold_candidates": (1, "one control port carries the window arm (a session, a typing"
         " into a property cell and two Returns) because the cell, the candidate and the publish their numbers land on"
         " belong to one window: a second launch would be another scene with another focus. The module's operator arms"
@@ -64,6 +68,11 @@ WINDOW_HOST_REASONS = {
         " interface layer registers them, so the table that can still carry one is that program's --api-json, and the"
         " refusal a removed name earns is that program's Python entry. A host with no window carries neither, so this"
         " row stays on the window host and pays for its two launches",
+    "test_99_the_two_switches_name_their_target": "[window-run] what it judges is the window's own hand on its own"
+        " rows: ctrl+P, one click on the time view's play button and the View menu's two rows all land on rows this"
+        " window builds, and the geometry they are clicked at comes from that window's publish. A host with no window"
+        " has no menu rows, no button and no keyboard, and neither play_pause nor attach_view is registered there at"
+        " all, so this row stays on the window host and pays for its one launch",
     "test_97_the_three_edit_doors_hold_candidates": "[window-run] one of its arms is the properties panel itself: the"
         " words a cell carries while the hand types into it, the candidate that typing holds and the key the viewport's"
         " Return lands afterwards are that window's own publish, and a host with no window has no cell, no keyboard and"

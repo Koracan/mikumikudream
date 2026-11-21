@@ -65,7 +65,12 @@ const std::vector<MenuAction> &table() {
          "switch_panel",
          false,
          {{"panel", ArgFrom::Literal, "properties"}, {"on", ArgFrom::PanelSwitch, ""}}},
-        {"mmdm_action_view_attach", "mmdm_menu_view", Landing::Call, "attach_view", false, {}},
+        {"mmdm_action_view_attach",
+         "mmdm_menu_view",
+         Landing::Call,
+         "attach_view",
+         false,
+         {{"attached", ArgFrom::AttachmentSwitch, ""}}},
         {"mmdm_action_view_physics",
          "mmdm_menu_view",
          Landing::Call,
@@ -103,7 +108,12 @@ const std::vector<MenuAction> &table() {
          false,
          {{"axes", ArgFrom::DisplaySwitch, ""}}},
         {"mmdm_action_view_reset_physics", "mmdm_menu_view", Landing::Call, "reset_physics", false, {}},
-        {"mmdm_action_play_pause", "mmdm_menu_view", Landing::Call, "play_pause", true, {}},
+        {"mmdm_action_play_pause",
+         "mmdm_menu_view",
+         Landing::Call,
+         "play_pause",
+         true,
+         {{"playing", ArgFrom::PlaybackSwitch, ""}}},
         {"mmdm_action_view_bones",
          "mmdm_menu_view",
          Landing::Call,
@@ -161,7 +171,7 @@ const MenuAction *find_a_menu_action(const std::string &name) {
 
 bool row_holds_a_cell(const MenuAction &row) {
     return row.command == "set_preview" || row.command == "switch_physics" || row.command == "render_display" ||
-           row.command == "attach_view" || row.command == "switch_panel";
+           row.command == "attach_view" || row.command == "play_pause" || row.command == "switch_panel";
 }
 
 const std::vector<MenuTitle> &menus() {
