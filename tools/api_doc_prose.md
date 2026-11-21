@@ -125,7 +125,7 @@ export preview reaches the product. Delivery and the bake read it, whatever the 
 
 ## Operators
 
-One section per visible entry. An internal entry (an acceptance instrument) is
-registered and callable, but this document does not list it.
+One section per visible entry. An internal entry is registered and callable, but this document does not
+list it: what a build keeps to itself is not a part of this promise.
 <!-- values/open: (any value) -->
 {{operators}}

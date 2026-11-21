@@ -739,7 +739,7 @@ const char *const kTheModelThisCallNames =
 }
 
 void register_rig_family() {
-    Operator properties = a_rig_reading("properties", OperatorVisibility::Internal, properties_of_selection);
+    Operator properties = a_rig_reading("properties", OperatorVisibility::Visible, properties_of_selection);
     properties.summary =
         "the numbers the properties panel shows for the selection at this frame, read now: the selected bone's seven"
         " cells (as they stand, and only if this frame has been computed), the selected morph's weight, and the scene"
@@ -800,7 +800,7 @@ void register_rig_family() {
     };
     add_operator(ik_graph);
 
-    Operator model_usage = a_rig_reading("model_usage", OperatorVisibility::Visible, cost_of_each_model);
+    Operator model_usage = a_rig_reading("model_usage", OperatorVisibility::Internal, cost_of_each_model);
     model_usage.summary =
         "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler"
         " bound to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are"
@@ -812,7 +812,7 @@ void register_rig_family() {
     };
     add_operator(model_usage);
 
-    Operator dump_bones = a_rig_reading("dump_bones", OperatorVisibility::Visible, bones_of_one_frame);
+    Operator dump_bones = a_rig_reading("dump_bones", OperatorVisibility::Internal, bones_of_one_frame);
     dump_bones.summary =
         "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object"
         " per bone, carrying that bone's world matrix. It writes the product and nothing else: dump_bones(model, output,"

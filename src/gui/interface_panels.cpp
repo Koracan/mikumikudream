@@ -79,8 +79,8 @@ void register_panel_calls() {
             return answer;
         }));
 
-    add_operator(a_call_with_data(
-        "playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
+    add_operator(a_visible_call_with_data(
+        "playback", {}, "how the playback stands: whether it runs, the frame it stands on and the speed it runs at",
         [](io::DataSink &sink) {
             OperatorData data(sink);
             write_playback_data(data, false, 0);

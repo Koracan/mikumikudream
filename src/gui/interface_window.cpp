@@ -707,8 +707,8 @@ void register_window_calls() {
     //   The one name the old front end's scripts call after a write: it forces a publish and the publish says only what
     //   moved. A window that already holds the session is told nothing at all, and the count is the same count the
     //   widgets reading answers with.
-    add_operator(a_call_with_data(
-        "refresh_widgets", "force one publish of this window and answer how many it has made", {},
+    add_operator(a_visible_call_with_data(
+        "refresh_widgets", {}, "force one publish of this window and answer how many it has made",
         [](io::DataSink &sink) {
             OperatorData data(sink);
             data.key("refreshes").integer(0);
@@ -785,8 +785,8 @@ void register_window_calls() {
     //   One press handed to the item that holds the keyboard, and the answer says where it went and whether that item
     //   took it. This call names no meaning of its own: which combination does what is the window's key entry, and it
     //   answers no row of that table yet, so both cells that would name one are empty.
-    add_operator(a_call_with_data(
-        "window_key", "press one key with the modifiers held and answer the widget it landed on",
+    add_operator(a_visible_call_with_data(
+        "window_key",
         {
             {"key", true,
              "which key to press, by name (a single letter, or one of the named keys the refusal"
@@ -799,6 +799,7 @@ void register_window_calls() {
             {"alt", false, "true = the alt key is held down with this press", "true,false",
              operators::ParamType::Switch},
         },
+        "press one key with the modifiers held and answer the widget it landed on",
         [](io::DataSink &sink) {
             OperatorData data(sink);
             write_key_press_data(data, KeyPressFacts{});
@@ -859,10 +860,8 @@ void register_window_calls() {
     //   The one door a script has to the item tree this window carries: the event is built at a window pixel and handed
     //   to the window, whose own delivery finds the item a hand's press would find. No system input is sent and the
     //   desktop pointer does not move, so an unattended run can press a control without touching the machine.
-    add_operator(a_call_with_data(
+    add_operator(a_visible_call_with_data(
         "window_pointer",
-        "send one real mouse event at one pixel of this window, into the item tree it carries: a press, a move, a"
-        " release or a turn of the wheel; no system input is sent and the desktop pointer does not move",
         {
             {"at", true, "the pixel the pointer is at, in window coordinates: two numbers, x then y, in logical pixels",
              "", operators::ParamType::Text},
@@ -881,6 +880,8 @@ void register_window_calls() {
              operators::ParamType::Switch},
             {"alt", false, "true = the alt key is held with this event", "true,false", operators::ParamType::Switch},
         },
+        "send one real mouse event at one pixel of this window, into the item tree it carries: a press, a move, a"
+        " release or a turn of the wheel; no system input is sent and the desktop pointer does not move",
         [](io::DataSink &sink) {
             OperatorData data(sink);
             write_window_pointer_data(data, WindowPointerFacts{});
