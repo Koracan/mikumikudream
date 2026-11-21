@@ -40,7 +40,9 @@ QT_DIR_NAME = "msvc2022_64" if os.name == "nt" else "gcc_64"
 #: 显式给的 Qt 根错了必须当场红。
 QT_PROBE_FILE = "bin/Qt6Core.dll" if os.name == "nt" else "lib/libQt6Core.so.6"
 #: Linux 这份 Qt 链 ICU 73，发行版的 soname 更高，必须随附。
-QT_ARCHIVES = ["qtbase", "qtdeclarative"] if os.name == "nt" else ["icu", "qtbase", "qtdeclarative"]
+#: qtshadertools 装的是 qsb：构建期把 GLSL 烘成 .qsb，运行期不需要它。
+QT_ARCHIVES = (["qtbase", "qtdeclarative", "qtshadertools"] if os.name == "nt"
+               else ["icu", "qtbase", "qtdeclarative", "qtshadertools"])
 
 #: 钉的是 commit 而不是 PyPI 版本：3.3.0 装不了 Qt 6.11.2。
 AQTINSTALL_COMMIT = "7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4"
@@ -70,12 +72,15 @@ _REQUIRED_FILES_WINDOWS = [
     "bin/Qt6QuickControls2BasicStyleImpl.dll",
     "bin/Qt6QuickControls2Fusion.dll",
     "bin/Qt6QuickControls2FusionStyleImpl.dll",
+    "bin/Qt6ShaderTools.dll",
+    "bin/qsb.exe",
     "lib/Qt6Core.lib",
     "lib/Qt6Gui.lib",
     "lib/Qt6Widgets.lib",
     "lib/Qt6Qml.lib",
     "lib/Qt6Quick.lib",
     "lib/Qt6QuickControls2.lib",
+    "lib/Qt6ShaderTools.lib",
     "lib/cmake/Qt6/Qt6Config.cmake",
     "lib/cmake/Qt6/Qt6ConfigVersion.cmake",
     "lib/cmake/Qt6Core/Qt6CoreConfig.cmake",
@@ -85,6 +90,8 @@ _REQUIRED_FILES_WINDOWS = [
     "lib/cmake/Qt6Qml/Qt6QmlConfig.cmake",
     "lib/cmake/Qt6Quick/Qt6QuickConfig.cmake",
     "lib/cmake/Qt6QuickControls2/Qt6QuickControls2Config.cmake",
+    "lib/cmake/Qt6ShaderTools/Qt6ShaderToolsConfig.cmake",
+    "lib/cmake/Qt6ShaderTools/Qt6ShaderToolsConfigVersion.cmake",
     "plugins/platforms/qoffscreen.dll",
     "qml/QtQml/qmldir",
     "qml/QtQml/qmlplugin.dll",
@@ -130,6 +137,7 @@ _REQUIRED_FILES_LINUX = [
     "lib/libQt6QuickControls2BasicStyleImpl.so.6",
     "lib/libQt6QuickControls2Fusion.so.6",
     "lib/libQt6QuickControls2FusionStyleImpl.so.6",
+    "lib/libQt6ShaderTools.so.6",
     "lib/libicui18n.so.73",
     "lib/libicuuc.so.73",
     "lib/libicudata.so.73",
@@ -139,6 +147,7 @@ _REQUIRED_FILES_LINUX = [
     "lib/libQt6Qml.so",
     "lib/libQt6Quick.so",
     "lib/libQt6QuickControls2.so",
+    "lib/libQt6ShaderTools.so",
     "lib/cmake/Qt6/Qt6Config.cmake",
     "lib/cmake/Qt6/Qt6ConfigVersion.cmake",
     "lib/cmake/Qt6Core/Qt6CoreConfig.cmake",
@@ -148,6 +157,8 @@ _REQUIRED_FILES_LINUX = [
     "lib/cmake/Qt6Qml/Qt6QmlConfig.cmake",
     "lib/cmake/Qt6Quick/Qt6QuickConfig.cmake",
     "lib/cmake/Qt6QuickControls2/Qt6QuickControls2Config.cmake",
+    "lib/cmake/Qt6ShaderTools/Qt6ShaderToolsConfig.cmake",
+    "lib/cmake/Qt6ShaderTools/Qt6ShaderToolsConfigVersion.cmake",
     "plugins/platforms/libqoffscreen.so",
     "plugins/platforms/libqxcb.so",
     "qml/QtQml/qmldir",
@@ -515,9 +526,9 @@ def self_test(base):
         ("one file on disk had one byte changed", byte_root, {"license_hashes": fake_licenses}, "sha256"),
         ("the pinned version was changed to 6.11.1", ok_root,
          {"license_hashes": fake_licenses, "pin_version": "6.11.1"}, "6.11.1"),
-        ("the pinned archives ask for one more, qtshadertools", ok_root,
+        ("the pinned archives ask for one more, qtimageformats", ok_root,
          {"license_hashes": fake_licenses,
-          "pin_archives": list(QT_ARCHIVES) + ["qtshadertools"]}, "archives"),
+          "pin_archives": list(QT_ARCHIVES) + ["qtimageformats"]}, "archives"),
         ("the install own version file was changed to 6.11.1 (the stamp hashes were updated in step)", inst_root,
          {"license_hashes": fake_licenses}, "PACKAGE_VERSION"),
         ("one license text had one byte changed", ok_root,

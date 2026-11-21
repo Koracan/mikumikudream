@@ -91,36 +91,12 @@ struct IkSwitchReading {
 IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motion, const std::string &bone,
                                FrameIndex frame);
 
-// 折叠折掉一条 IK 时写哪几笔，只有这一份：折叠那一帧关掉、区间之后（下一帧）那一帧按源动作恢复。
-// 源动作在折叠帧上已经关着时什么也不写（消费者本来就不在那里解这条链）。
-struct IkSwitchConcession {
-    bool writes = false;
-    FrameIndex off_frame = 0;
-    FrameIndex restore_frame = 0;
-    bool restore_enabled = true;
-};
-
-IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore);
-
 // 这一帧这条骨上的旋转键会被哪一条模型自带 IK 盖掉（写入者守门用的是同一处判定）；-1 = 没有。
 BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone);
 
 //   The same answer for one bone of one motion at one frame, read off the skeleton's own link index and that motion's
 //   switches: a call about a single bone asks about that bone's links instead of filling a switch table for every bone.
 BoneIndex ik_bone_driving_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, BoneIndex bone);
-
-// 一笔 IK 开关的撤销项：这一帧那条骨原来有没有记录、值是什么。
-struct IkSwitchRestore {
-    std::size_t model = 0;
-    std::string bone;
-    FrameIndex frame = 0;
-    bool record_present = false;
-    IkKeyframe record;
-    bool drop_track_if_empty = false;
-};
-
-MotionValue motion_with_ik_switch_restore(const MotionValue &motion, const IkSwitchRestore &restore, bool *ok,
-                                          std::string &error);
 
 constexpr double kRotationDegenerateNorm = 1.0e-6;
 constexpr double kRotationNormWarningDelta = 1.0e-3;
