@@ -144,6 +144,8 @@ BUILD_KEEP_DIRS = {
         "the portable package's product directory (the zip + the staging tree; `mise run pack`)",
     ".cache":
         "clangd LSP cache",
+    "generated":
+        "cmake generated code",
 }
 
 #: 整份保留的文件名（任何一层）-> 理由。
