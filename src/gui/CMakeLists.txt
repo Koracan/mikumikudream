@@ -34,7 +34,7 @@ qt_add_resources(mmdm_gui "mmdm_gui_qml"
   FILES ${MMDM_GUI_QML}
 )
 
-#   着色器在构建期烘成 .qsb。只出 SPIR-V 与 HLSL 50：qsb 6.11 不点名就只出 SPIR-V，GLSL 变体不在这次射程内。
+#   着色器在构建期烘成 .qsb。变体必须逐条点名：qsb 6.11 不点名就只出 SPIR-V，而两个后端各要一份（GLSL/ES 不在这次射程内）。
 file(GLOB MMDM_GUI_SHADERS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/src/gpu_render/shaders/*.vert"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/shaders/*.frag")
