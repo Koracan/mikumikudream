@@ -49,7 +49,7 @@ def call(name, **params):
 
 def a_session(model):
     call("new_project")
-    call("open_session", start=0)
+    call("new_project")
     added = call("add_model", path=model)
     call("select_row", row="model:0")
     return added
@@ -157,7 +157,7 @@ out["long_model_name"] = state().get("model_name")
 
 # 镜头那份产物的头留空。
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 out["camera_open"] = call("open_camera", path=__CAMERA_VMD__)
 out["camera"] = call("export_camera", path=__CAMERA_PRODUCT__)
 out["camera_product"] = the_header(__CAMERA_PRODUCT__)

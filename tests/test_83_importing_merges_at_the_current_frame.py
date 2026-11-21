@@ -56,7 +56,7 @@ def call(name, **params):
 
 def a_session(model):
     call("new_project")
-    call("open_session", start=0)
+    call("new_project")
     call("set_frame", frame=0)
     call("add_model", path=model)
     call("select_row", row="model:0")
@@ -119,7 +119,7 @@ out["collide_keys"] = bone_keys(saved)
 
 # 判据四：镜头轨的导入同样平移并合并。
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 call("set_frame", frame=0)
 out["camera_first"] = call("open_camera", path=__CAMERA__)
 out["camera_first_saved"], saved = save(__S4__)

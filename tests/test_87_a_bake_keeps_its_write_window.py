@@ -81,8 +81,9 @@ def temp_entries():
 
 PREPARE = CALLS + """
 out = {}
-call("new_project")
-out["session"] = call("open_session", start=__START__)
+out["session"] = call("new_project")
+if __START__:
+    out["start"] = call("set_start_frame", frame=__START__)
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 out["motion"] = call("open_motion", path=__MOTION__)
@@ -108,7 +109,8 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 POSES = CALLS + """
 def poses_at(product, frame, output):
     call("new_project")
-    session = call("open_session", start=0, profile="none")
+    session = call("new_project")
+    session["profile"] = call("set_profile", profile="none")
     call("add_model", path=__MODEL__)
     call("select_row", row="model:0")
     call("set_frame", frame=0)

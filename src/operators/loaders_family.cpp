@@ -28,9 +28,8 @@ namespace operators {
 
 namespace {
 
-//   The two spellings this layer needs and the old session header owns: it declares them beside the session class the
-//   new layers exist to replace, so they are written here as the names a value carries, until that header dies.
-constexpr const char *kTheNoPhysicsSpelling = "none";
+//   The spelling this layer needs and the old session header owns: it declares it beside the session class the new
+//   layers exist to replace, so it is written here as the name a value carries, until that header dies.
 constexpr const char *kTheGraphCameInWithTheProject = "project";
 
 std::string joined(const std::vector<std::string> &lines) {
@@ -41,83 +40,12 @@ std::string joined(const std::vector<std::string> &lines) {
 }
 
 //   An empty document that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
-//   the substep count and the stepper the run already stands on; every other cell is a new document's own.
-//   The writes below build a document out of a file or out of the shape a call names; they are not edits of the value
-//   the session holds, so they make no step of their own: a load is one step, and the cells it wrote are the value.
-EditData empty_project_of_this_run(const ProjectValue &run) {
+//   the substep count and the stepper the run already stands on; every other cell is a new document's own, except the
+//   camera aspect a call names.
+EditData empty_project_of_this_run(const ProjectValue &run, float camera_aspect) {
     const EditData fresh;
-    const ProjectValue shaped =
-        project_with_run_options(fresh.project(), fresh.project().viewport().camera_aspect, run.session().profile,
-                                 run.session().substeps, run.session().physics);
-    return write_project(fresh, shaped);
-}
-
-struct SessionShape {
-    FrameIndex start = 0;
-    std::string profile;
-    int substeps = 0;
-    bool physics = true;
-    float aspect = 1.0f;
-};
-
-//   The shape a call names, written over the cells an empty document already carries: a cell the call leaves out keeps
-//   the default that document has. The profile is read here because the substep count and the stepper are its answers.
-std::string shape_this_call_names(const Params &params, SessionShape *shape) {
-    const ProjectValue fresh;
-    shape->start = fresh.timeline().start_frame();
-    shape->profile = fresh.session().profile;
-    shape->substeps = fresh.session().substeps;
-    shape->physics = fresh.session().physics;
-    shape->aspect = fresh.viewport().camera_aspect;
-
-    const long long start = param_integer(params, "start");
-    if (start < 0)
-        return "open_session: refusing: the start frame " + std::to_string(start) +
-               " is negative, and a timeline counts whole frames from 0; nothing was opened";
-    shape->start = static_cast<FrameIndex>(start);
-    const double aspect = param_named(params, "camera_aspect") ? param_number(params, "camera_aspect") : shape->aspect;
-    if (!(aspect > 0.0))
-        return "open_session: refusing: the camera aspect " + std::to_string(aspect) +
-               " is not a width over height (it must be greater than 0); nothing was opened";
-    shape->aspect = static_cast<float>(aspect);
-    if (param_named(params, "profile")) {
-        const std::string named{param_text(params, "profile")};
-        if (named == kTheNoPhysicsSpelling)
-            shape->physics = false;
-        else if (!named.empty())
-            shape->profile = named;
-    }
-    const bool substeps_named = param_named(params, "substeps");
-    if (substeps_named) {
-        const long long substeps = param_integer(params, "substeps");
-        if (substeps <= 0)
-            return "open_session: refusing: " + std::to_string(substeps) +
-                   " substep(s) per frame is not a count, and the substep count is part of the physical"
-                   " discretisation; nothing was opened";
-        shape->substeps = static_cast<int>(substeps);
-    }
-    if (!shape->physics)
-        return {};
-    const PhysicsProfileLoad loaded = resolve_physics_profile(shape->profile);
-    if (!loaded.ok())
-        return "open_session: refusing: the physics profile " + io::quote(shape->profile) +
-               " cannot be used:" + joined(loaded.errors) + "; nothing was opened";
-    if (!substeps_named) {
-        shape->substeps = loaded.profile.substeps;
-        return {};
-    }
-    if (!loaded.profile.allows_substeps(shape->substeps))
-        return "open_session: refusing: " + std::to_string(shape->substeps) +
-               " substep(s) per frame is not allowed by the profile " + io::quote(loaded.profile.name) + " (allowed " +
-               loaded.profile.allowed_substeps_text() + "); nothing was opened";
-    return {};
-}
-
-EditData empty_session_of(const SessionShape &shape) {
-    const EditData fresh;
-    const ProjectValue timed = project_with_timeline(fresh.project(), TimelineValue(shape.start, kTimelineFPS));
-    const ProjectValue shaped =
-        project_with_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
+    const ProjectValue shaped = project_with_run_options(fresh.project(), camera_aspect, run.session().profile,
+                                                         run.session().substeps, run.session().physics);
     return write_project(fresh, shaped);
 }
 
@@ -215,17 +143,14 @@ void write_document_data(OperatorData data, const EditData &value) {
     data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(value)));
 }
 
-void write_new_project_data(OperatorData data, const EditData &fresh) {
+//   The document a new project stands on, and the camera aspect only when the call named one: a call that named none
+//   answers exactly the cells it always did.
+void write_new_project_data(OperatorData data, const EditData &fresh, bool aspect_named) {
     write_document_data(data, fresh);
     data.key("profile").text(fresh.project().session().profile);
     data.key("physics").truth(fresh.project().session().physics);
-}
-
-void write_opened_session_data(OperatorData data, const EditData &opened) {
-    write_document_data(data, opened);
-    data.key("profile").text(opened.project().session().profile);
-    data.key("substeps").integer(opened.project().session().substeps);
-    data.key("physics").truth(opened.project().session().physics);
+    if (aspect_named)
+        data.key("camera_aspect").number(fresh.project().viewport().camera_aspect);
 }
 
 void write_opened_project_data(OperatorData data, const std::string &path, const EditData &opened) {
@@ -233,27 +158,24 @@ void write_opened_project_data(OperatorData data, const std::string &path, const
     write_document_data(data, opened);
 }
 
-AnswerWith<EditData> new_project(const Params &, OperatorData data, const EditData &edit, const session::View &,
+AnswerWith<EditData> new_project(const Params &params, OperatorData data, const EditData &edit, const session::View &,
                                  const session::EditStack &, State &state) {
-    const EditData fresh = empty_project_of_this_run(edit.project());
+    AnswerWith<EditData> answer;
+    const bool aspect_named = param_named(params, "camera_aspect");
+    float aspect = edit.project().viewport().camera_aspect;
+    if (aspect_named) {
+        const double asked = param_number(params, "camera_aspect");
+        if (!(asked > 0.0))
+            return keep_document(std::move(answer), edit,
+                                 "new_project: refusing: the camera aspect " + io::number_text(asked) +
+                                     " is not a width over height (it must be greater than 0); nothing was opened");
+        aspect = static_cast<float>(asked);
+    }
+    const EditData fresh = empty_project_of_this_run(edit.project(), aspect);
     state.project_path.clear();
     state.save_point.identity = fresh.identity();
-    write_new_project_data(data, fresh);
-    return AnswerWith<EditData>(fresh);
-}
-
-AnswerWith<EditData> session_this_call_names(const Params &params, OperatorData data, const EditData &edit,
-                                             const session::View &, const session::EditStack &, State &state) {
-    AnswerWith<EditData> answer;
-    SessionShape shape;
-    const std::string problem = shape_this_call_names(params, &shape);
-    if (!problem.empty())
-        return keep_document(std::move(answer), edit, problem);
-    const EditData opened = empty_session_of(shape);
-    state.project_path.clear();
-    state.save_point.identity = opened.identity();
-    write_opened_session_data(data, opened);
-    answer.edit() = opened;
+    write_new_project_data(data, fresh, aspect_named);
+    answer.edit() = fresh;
     return answer;
 }
 
@@ -408,14 +330,12 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_implementation<decltype(&new_project)> == Writes{true, false, false});
-static_assert(writes_of_implementation<decltype(&session_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&project_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&motion_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&camera_track_this_call_names)> == Writes{true, false, false});
 //   A loader writes this layer's state (the project path and the save point), so the state is a parameter of each and
 //   a pure implementation could not stand in for it.
 static_assert(touches_state_of_implementation<decltype(&new_project)>);
-static_assert(touches_state_of_implementation<decltype(&session_this_call_names)>);
 static_assert(touches_state_of_implementation<decltype(&project_this_call_names)>);
 //   The two motion loaders write no cell of this layer's state: a file brings keys into the value and moves neither the
 //   project path nor the save point, so a state-taking implementation could not stand in for either of them.
@@ -432,36 +352,23 @@ template <class Implementation> Operator a_loader(const char *name, OperatorVisi
 
 void register_loaders_family() {
     Operator fresh = a_loader("new_project", OperatorVisibility::Visible, new_project);
-    fresh.summary = "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
-                    " shape, the project path cleared and the save point at the new value. Its data is the document it"
-                    " stands on: instances, camera_keys, start_frame, max_key_frame, profile and physics";
+    fresh.summary =
+        "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
+        " shape, the project path cleared and the save point at the new value. The camera aspect a call names"
+        " is the one the empty document is laid out by, and a number that is not a width over height is"
+        " refused by name; a call that names none answers exactly the cells it always did. Its data is the"
+        " document it stands on: instances, camera_keys, start_frame, max_key_frame, profile and physics, and"
+        " camera_aspect when the call named one";
+    fresh.params = {OperatorParam{"camera_aspect", false,
+                                  "the width over height the scene camera of the new document is laid out by; it has to"
+                                  " be greater than 0",
+                                  "", ParamType::Number, false}};
     fresh.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_new_project_data(data, EditData{});
+        write_new_project_data(data, EditData{}, false);
+        write_new_project_data(data, EditData{}, true);
     };
     add_operator(fresh);
-
-    Operator opened = a_loader("open_session", OperatorVisibility::Internal, session_this_call_names);
-    opened.summary =
-        "open the session this run's own declaration names: an empty project shaped by the profile / start /"
-        " substeps / camera aspect cells, with no model in it (a model is added by its own operator afterwards)."
-        " A cell the call leaves out keeps the default an empty document has. Its data is the document it stands on:"
-        " instances, camera_keys, start_frame, max_key_frame, profile, substeps and physics";
-    opened.params = {
-        OperatorParam{"profile", false,
-                      "the physics profile this session opens on: a profile name, a .json path, or 'none' (the"
-                      " stepper off, plain FK/IK)",
-                      "", ParamType::Text, false},
-        OperatorParam{"start", false, "the start frame of the timeline this session opens", "", ParamType::Integer,
-                      false},
-        OperatorParam{"substeps", false, "how many physics substeps one frame runs", "", ParamType::Integer, false},
-        OperatorParam{"camera_aspect", false, "the width over height the scene camera of this session is laid out by",
-                      "", ParamType::Number, false}};
-    opened.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_opened_session_data(data, EditData{});
-    };
-    add_operator(opened);
 
     Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
     project.summary = "open a project file as the session: open_project(path). Every model reference the file names is"
