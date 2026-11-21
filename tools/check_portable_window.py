@@ -260,6 +260,8 @@ def check_menu_wiring(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
     for row in rows:
         command = row.get("command") or ""
         landing = row.get("landing")
+        if not landing:
+            continue
         if landing == "call":
             if command not in names:
                 unlanded.append((row.get("name"), command))
@@ -271,9 +273,11 @@ def check_menu_wiring(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
             unlanded.append((row.get("name"), "%s (not a landing this window knows)" % landing))
         if not str(row.get("label") or "").strip():
             unlabelled.append(row.get("name"))
+    scene_rows = sum(1 for row in rows if not row.get("landing"))
     note(not unlanded,
-         "every menu row that lands on a call names an operator this build registers (%d row(s), %d of them calls,"
-         " schema %s)" % (len(rows), sum(1 for row in rows if row.get("landing") == "call"), declared["schema"]),
+         "every menu row that lands on a call names an operator this build registers (%d row(s): %d the scene writes"
+         " itself, %d of the rest calls, schema %s)"
+         % (len(rows), scene_rows, sum(1 for row in rows if row.get("landing") == "call"), declared["schema"]),
          "these menu rows land on a call this build does not register (a dead menu entry): %s"
          % "; ".join("%s -> %r" % (name, command) for name, command in unlanded))
     note(not missing_script,
@@ -285,8 +289,9 @@ def check_menu_wiring(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
          "these menu rows show no text at all: %s" % ", ".join(unlabelled))
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] the menu of %s is wired: %d row(s), every landing an operator of this build or a script the"
-                 " package carries" % (common.GUI_PACKAGE_NAME, len(rows)))
+    lines.append("[OK] the menu of %s is wired: %d row(s), %d of them written by the scene itself and every landing of"
+                 " the rest an operator of this build or a script the package carries"
+                 % (common.GUI_PACKAGE_NAME, len(rows), scene_rows))
     return 0, lines
 
 

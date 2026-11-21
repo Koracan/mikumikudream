@@ -156,6 +156,31 @@ const char *const kAttachRowName = "mmdm_action_view_attach";
 const char *const kAnActionNamePrefix = "mmdm_action_";
 const char *const kAMenuNamePrefix = "mmdm_menu_";
 
+//   The menu a row stands in is the nearest parent the scene keys as a menu.
+std::string the_menu_a_row_stands_in(const QObject &row) {
+    for (QObject *at = row.parent(); at != nullptr; at = at->parent()) {
+        const std::string name = at->objectName().toStdString();
+        if (name.rfind(kAMenuNamePrefix, 0) == 0)
+            return name;
+    }
+    return std::string();
+}
+
+//   Every item the scene names, one visit each: a row (an Action, with the menu it stands in) or a menu. One walk answers
+//   both the pass that writes the words into the scene and the listing that reads them back out of it.
+template <typename OnRow, typename OnMenu>
+void for_each_scene_item(const QQuickWindow *window, OnRow on_row, OnMenu on_menu) {
+    if (window == nullptr)
+        return;
+    for (QObject *item : window->findChildren<QObject *>()) {
+        const std::string name = item->objectName().toStdString();
+        if (name.rfind(kAnActionNamePrefix, 0) == 0 && item->inherits("QQuickAction"))
+            on_row(*item, name, the_menu_a_row_stands_in(*item));
+        else if (name.rfind(kAMenuNamePrefix, 0) == 0 && item->inherits("QQuickMenu"))
+            on_menu(*item, name);
+    }
+}
+
 //   The commands module is a person's file under this run's data root: this program imports it, hands it the window it
 //   publishes on, and reads back whether it arrived. The path is put in as one literal, so the file it names and the
 //   file this text runs cannot drift apart.
@@ -427,21 +452,32 @@ void MainWindow::publish_commands(QObject *commands) {
 //   The scene's rows and menus carry the names the catalog is keyed by, so one walk of the tree says every word: what a
 //   row shows is its label, the sentence about it and the combination the one keymap answered for it.
 void MainWindow::translate_scene() {
-    if (window_ == nullptr)
-        return;
-    for (QObject *item : window_->findChildren<QObject *>()) {
-        const std::string name = item->objectName().toStdString();
-        if (name.rfind(kAnActionNamePrefix, 0) == 0 && item->inherits("QQuickAction")) {
-            item->setProperty("text", an_action_label(name));
-            item->setProperty("toolTip", an_action_tip(name));
+    for_each_scene_item(
+        window_,
+        [](QObject &row, const std::string &name, const std::string &) {
+            row.setProperty("text", an_action_label(name));
+            row.setProperty("toolTip", an_action_tip(name));
             const KeyRow *key = find_a_key_row_of_a_menu_row(name);
-            item->setProperty("shortcutText",
-                              key != nullptr ? QString::fromStdString(key_combination_text(*key)) : QString());
-            continue;
-        }
-        if (name.rfind(kAMenuNamePrefix, 0) == 0 && item->inherits("QQuickMenu"))
-            item->setProperty("title", a_menu_title(name));
-    }
+            row.setProperty("shortcutText",
+                            key != nullptr ? QString::fromStdString(key_combination_text(*key)) : QString());
+        },
+        [](QObject &menu, const std::string &name) { menu.setProperty("title", a_menu_title(name)); });
+}
+
+std::vector<SceneMenuRow> MainWindow::scene_menu_rows() const {
+    std::vector<SceneMenuRow> rows;
+    for_each_scene_item(
+        window_,
+        [&rows](QObject &row, const std::string &name, const std::string &menu) {
+            SceneMenuRow one;
+            one.name = name;
+            one.menu = menu;
+            one.label = row.property("text").toString().toStdString();
+            one.shortcut = row.property("shortcutText").toString().toStdString();
+            rows.push_back(std::move(one));
+        },
+        [](QObject &, const std::string &) {});
+    return rows;
 }
 
 void MainWindow::attach_window(QQuickWindow *window) {

@@ -47,7 +47,6 @@ context = QQmlEngine.contextForObject(scene)
 backend = context.contextProperty("backend")
 menu = scene.findChild(QObject, "mmdm_menu_file")
 keymap = mmdm.invoke_operator("keymap")["data"]["rows"]
-table_rows = [row["name"] for row in mmdm.invoke_operator("capability_table")["data"]["menu"]]
 
 
 def words():
@@ -72,11 +71,12 @@ def read(language):
     out["expected_title"] = mmdm_i18n.tr("menu.file")
     out["expected_texts"] = dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS)
     out["expected_tips"] = dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS)
+    out["listing"] = [(row["name"], row["menu"], row["landing"], row["command"], row["label"])
+                      for row in mmdm.invoke_operator("capability_table")["data"]["menu"]]
     return out
 
 
-reading = {"ready": backend.property("commandsReady"), "zh": read("zh"), "en": read("en"), "keymap": keymap,
-           "table_rows": table_rows}
+reading = {"ready": backend.property("commandsReady"), "zh": read("zh"), "en": read("en"), "keymap": keymap}
 
 mmdm.invoke_operator("set_start_frame", frame=5)
 reading["dirty_before_the_new_row"] = mmdm.invoke_operator("state")["data"]["dirty"]
@@ -122,16 +122,28 @@ class TheFileRowsTest(unittest.TestCase):
     def test_every_row_and_its_menu_are_found_by_their_object_names(self):
         reading = the_reading()
         self.assertTrue(reading["ready"], "the window has no commands object: %r" % (reading["ready"],))
-        self.assertTrue(reading["table_rows"], "the window's table answers no row at all, so this reading proves"
-                                               " nothing about the rows that left it")
-        still_in_the_table = sorted(set(reading["table_rows"]) & set(ROWS))
-        self.assertEqual(still_in_the_table, [],
-                         "these File rows are answered by the table as well as by the scene: %r" % (still_in_the_table,))
         for language in ("zh", "en"):
+            arm = reading[language]
+            names = [row[0] for row in arm["listing"]]
+            self.assertGreater(len(names), len(ROWS),
+                               "the listing names %d row(s) in %s, so it cannot hold the scene's own as well"
+                               % (len(names), language))
+            self.assertEqual(sorted(names), sorted(set(names)),
+                             "the listing names a row twice in %s: %r" % (language, names))
             for name in ROWS:
-                self.assertTrue(reading[language]["found"][name],
-                                "the window has no row named %r" % (name,))
-                self.assertTrue(reading[language]["enabled"][name],
+                listed = [row for row in arm["listing"] if row[0] == name]
+                self.assertEqual(len(listed), 1,
+                                 "the listing carries %r %d time(s) in %s" % (name, len(listed), language))
+                self.assertEqual(listed[0][1], "mmdm_menu_file",
+                                 "the listing puts %r in the menu %r" % (name, listed[0][1]))
+                self.assertEqual(listed[0][4], arm["texts"][name],
+                                 "the listing's words for %r are %r, the scene shows %r"
+                                 % (name, listed[0][4], arm["texts"][name]))
+                self.assertEqual((listed[0][2], listed[0][3]), ("", ""),
+                                 "the listing says %r lands on %r, and the scene lands on nothing"
+                                 % (name, listed[0][3]))
+                self.assertTrue(arm["found"][name], "the window has no row named %r" % (name,))
+                self.assertTrue(arm["enabled"][name],
                                 "the row %r is switched off although the commands module is there" % (name,))
 
     def test_the_rows_and_the_menu_speak_the_catalog_in_either_language_without_a_restart(self):

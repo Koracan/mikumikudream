@@ -72,9 +72,9 @@ WINDOW_COLD_START_BUDGETS = {
         " launch would be another clock and another session. Every other arm (the readings, the saved file, the old"
         " file and the key-count comparison) runs on a host with no window, which costs no window at all"),
     "test_105_the_two_readers_read_one_catalog": (1, "one control port carries both languages: the window's own reader"
-        " is asked through the labels its capability table already publishes, and the Python reader runs in the same"
-        " process beside it, so one window answers for both readers. A second launch would resolve another catalog"
-        " and another language, and the comparison would stop being about one file"),
+        " is asked through the rows its capability table publishes and the words its own Actions carry, and the Python"
+        " reader runs in the same process beside it, so one window answers for both readers. A second launch would"
+        " resolve another catalog and another language, and the comparison would stop being about one file"),
     "test_106_the_menu_row_asks_through_the_dialog_helper": (3, "each arm is a different answer in its own run: a fake"
         " that answers a number, a fake that dismisses the box, and the product's own offscreen guard, which can only"
         " speak where no fake is installed. One process cannot hold the guard and a fake at once, and a dismissal's"
@@ -175,8 +175,8 @@ WINDOW_HOST_REASONS = {
         " window program (it holds build/mmdm_gui.exe open). A stand-in process would prove nothing about the lock"
         " the product's own exe takes",
     "test_105_the_two_readers_read_one_catalog": "[window-run] the two readers it compares have to stand in one process"
-        " over one catalog: the window's reader is only reachable through the words that window publishes (the table's"
-        " labels, the File menu's own rows' text and the four menu titles), and the Python reader reads MMDM_UI_LANG"
+        " over one catalog: the window's reader is only reachable through the words that window publishes (the rows its"
+        " capability table names, the words its own Actions carry and the four menu titles), and the Python reader reads MMDM_UI_LANG"
         " from the same environment the window writes it to. A host with no window publishes no words and resolves no"
         " catalog, so this row stays on the window host and pays for its one launch",
     "test_106_the_menu_row_asks_through_the_dialog_helper": "[window-run] what it judges is that window's own menu row:"

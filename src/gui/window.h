@@ -103,6 +103,15 @@ struct TheProjection {
     bool operator==(const TheProjection &) const = default;
 };
 
+//   A menu row the scene writes itself: the name it carries, the menu it stands in, and the words the one translation
+//   pass put on it. It says what it is; what a table row lands on is the table's own fact, not the scene's.
+struct SceneMenuRow {
+    std::string name;
+    std::string menu;
+    std::string label;
+    std::string shortcut;
+};
+
 //   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers
 //   from, the names it can hand the keyboard to, and the beat that moves the playhead. It is a QObject because the
 //   window is drawn by the QML scene; the scene is handed to it, never guessed.
@@ -272,6 +281,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string focus_name() const;
     session::View show_help(const std::string &payload);
 
+    //   The rows the scene writes itself, in the order the menu bar holds them.
+    std::vector<SceneMenuRow> scene_menu_rows() const;
     //   The menu rows this window built, in the order the menus hold them.
     const std::vector<std::string> &rows() const { return rows_; }
     const MenuRow *row(const std::string &name) const;
