@@ -584,6 +584,10 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
             }
         } else if (arg.from == ArgFrom::PhysicsSwitch) {
             operators::put_param(params, row->command, arg.name, !host_.session().edit().project().session().physics);
+        } else if (arg.from == ArgFrom::PlaybackSwitch) {
+            operators::put_param(params, row->command, arg.name, !view.playing());
+        } else if (arg.from == ArgFrom::AttachmentSwitch) {
+            operators::put_param(params, row->command, arg.name, !view.attached());
         }
         if (arg.name == "panel")
             panel = arg.value;
@@ -704,6 +708,8 @@ void MainWindow::one_row_of_table(const MenuAction &row, bool *checkable, bool *
         *checked = the.edit().project().session().physics;
     } else if (row.command == "attach_view") {
         *checked = view.attached();
+    } else if (row.command == "play_pause") {
+        *checked = view.playing();
     } else if (row.command == "switch_panel") {
         for (const ActionArg &arg : row.args) {
             session::AppPanel which = session::AppPanel::Viewport;

@@ -161,7 +161,7 @@ a_session(0)
 for frame in __SMALL_KEYS__:
     a_key(frame)
 call("set_frame", frame=0)
-out = {"play": call("play_pause"), "beats": []}
+out = {"play": call("play_pause", playing=True), "beats": []}
 for _ in range(8):
     answer = call("beat_viewport")
     out["beats"].append({"ok": answer["ok"],
