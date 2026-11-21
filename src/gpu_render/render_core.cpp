@@ -1,6 +1,7 @@
 #include "gpu_render/render_core.h"
 #include "core/env.h"
 
+#include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
 
 #include <QtCore/QElapsedTimer>
@@ -663,12 +664,24 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
 
+    std::string wire_shader_failure;
+    const QShader wire_vertex = load_shader(wire_source::kVertexResource, QShader::VertexStage, wire_shader_failure);
+    if (!wire_vertex.isValid()) {
+        *failure = wire_shader_failure;
+        return false;
+    }
+    const QShader wire_fragment =
+        load_shader(wire_source::kFragmentResource, QShader::FragmentStage, wire_shader_failure);
+    if (!wire_fragment.isValid()) {
+        *failure = wire_shader_failure;
+        return false;
+    }
+
     const auto make_wire_pipeline = [&](QRhiShaderResourceBindings *resources, bool depth_test) {
         QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
         pipeline->setTopology(QRhiGraphicsPipeline::Lines);
-        pipeline->setShaderStages(
-            {QRhiShaderStage(QRhiShaderStage::Vertex, make_wire_shader(QShader::VertexStage)),
-             QRhiShaderStage(QRhiShaderStage::Fragment, make_wire_shader(QShader::FragmentStage))});
+        pipeline->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, wire_vertex),
+                                   QRhiShaderStage(QRhiShaderStage::Fragment, wire_fragment)});
         pipeline->setVertexInputLayout(wire_layout());
         pipeline->setShaderResourceBindings(resources);
         pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
@@ -686,8 +699,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     world_wire_pipeline_ = make_wire_pipeline(shader_resources_, true);
     screen_wire_pipeline_ = make_wire_pipeline(pixel_shader_resources_, false);
     if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr) {
-        *failure = "[FAIL] viewport: cannot create the line pipelines of the overlays (D3DCompile rejected the wire "
-                   "HLSL or the wire layout)";
+        *failure = "[FAIL] viewport: cannot create the line pipelines of the overlays: the device rejected"
+                   " wire.vert or wire.frag against the wire layout";
         return false;
     }
     //   骨骼叠加层自成一族：模板 + 每骨一份实例。它的管线与缓冲归它自己，换设备或换目标才重建。

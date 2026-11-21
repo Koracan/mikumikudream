@@ -1,6 +1,7 @@
 #include "gpu_render/bone_overlay_layer.h"
 
 #include "core/env.h"
+#include "gpu_render/shader_source.h"
 #include "gpu_render/wire_lines.h"
 
 #include <cmath>
@@ -403,11 +404,24 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
         release();
         return false;
     }
+    std::string wire_shader_failure;
+    const QShader wire_vertex = load_shader(wire_source::kVertexResource, QShader::VertexStage, wire_shader_failure);
+    if (!wire_vertex.isValid()) {
+        *failure = wire_shader_failure;
+        release();
+        return false;
+    }
+    const QShader wire_fragment =
+        load_shader(wire_source::kFragmentResource, QShader::FragmentStage, wire_shader_failure);
+    if (!wire_fragment.isValid()) {
+        *failure = wire_shader_failure;
+        release();
+        return false;
+    }
     frustum_pipeline_ = graphics->newGraphicsPipeline();
     frustum_pipeline_->setTopology(QRhiGraphicsPipeline::Lines);
-    frustum_pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex, make_wire_shader(QShader::VertexStage)),
-         QRhiShaderStage(QRhiShaderStage::Fragment, make_wire_shader(QShader::FragmentStage))});
+    frustum_pipeline_->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, wire_vertex),
+                                        QRhiShaderStage(QRhiShaderStage::Fragment, wire_fragment)});
     frustum_pipeline_->setVertexInputLayout(wire_layout());
     frustum_pipeline_->setShaderResourceBindings(frustum_resources_);
     frustum_pipeline_->setRenderPassDescriptor(target->renderPassDescriptor());
@@ -417,8 +431,8 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
     frustum_pipeline_->setCullMode(QRhiGraphicsPipeline::None);
     frustum_pipeline_->setSampleCount(sample_count);
     if (!frustum_pipeline_->create()) {
-        *failure = "[FAIL] viewport: cannot create the world-line pipeline of the overlay layer (D3DCompile rejected"
-                   " the line HLSL or the wire layout)";
+        *failure = "[FAIL] viewport: cannot create the world-line pipeline of the overlay layer: the device"
+                   " rejected wire.vert or wire.frag against the wire layout";
         release();
         return false;
     }
