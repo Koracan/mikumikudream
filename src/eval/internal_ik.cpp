@@ -12,6 +12,19 @@
 #include <mutex>
 
 namespace mmdm {
+
+const char *ik_goal_kind_name(IkGoalKind kind) {
+    switch (kind) {
+    case IkGoalKind::kBone:
+        return "bone";
+    case IkGoalKind::kController:
+        return "controller";
+    case IkGoalKind::kPoint:
+        return "point";
+    }
+    return "bone";
+}
+
 namespace {
 
 std::atomic<long long> hierarchy_builds{0};

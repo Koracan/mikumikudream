@@ -129,17 +129,14 @@ out["a_key_undone"] = call("properties")["data"]["pose"]
 a_session(__ARMS__, __ARMS_MOTION__)
 call("set_frame", frame=10)
 out["b_before"] = chain_at(10, "left_arm_ik")
-out["b_before_value"] = call("controller_value", name="left_arm_ik")
 gb = out["b_before"].get("goal_world") or [0.0, 0.0, 0.0]
 out["b_target"] = [gb[0] + 1.0, gb[1] + 0.5, gb[2] - 1.0]
 out["b_goal"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["b_target"])
-out["b_value_after"] = call("controller_value", name="left_arm_ik")
 out["b_chain_after"] = chain_at(10, "left_arm_ik")
 out["b_saved_first"] = call("save_project", path=__SAVED_FIRST__)
 out["b_tracks_first"] = controller_tracks(__SAVED_FIRST__)
 out["b_target_again"] = [out["b_target"][0] + 1.0, out["b_target"][1], out["b_target"][2]]
 out["b_goal_again"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["b_target_again"])
-out["b_value_replaced"] = call("controller_value", name="left_arm_ik")
 out["b_chain_replaced"] = chain_at(10, "left_arm_ik")
 out["b_saved_replaced"] = call("save_project", path=__SAVED_REPLACED__)
 out["b_tracks_replaced"] = controller_tracks(__SAVED_REPLACED__)
@@ -156,13 +153,11 @@ gb = out["c_after_pole"].get("goal_world") or [0.0, 0.0, 0.0]
 out["c_goal_target"] = [gb[0] + 0.25, gb[1], gb[2]]
 out["c_goal"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["c_goal_target"])
 out["c_after_goal"] = chain_at(10, "left_arm_ik")
-out["c_pole_value_after_goal"] = call("controller_value", name="left_elbow_pole")
 
 # D：一次调用是一步撤销；因这次调用才长出来的轨道随撤销一起消失。
 a_session(__ARMS__, __ARMS_MOTION__)
 call("set_frame", frame=10)
 out["d_before"] = chain_at(10, "left_arm_ik")
-out["d_before_value"] = call("controller_value", name="left_arm_ik")
 call("push_checkpoint", label="setup")
 out["d_state_setup"] = state()
 gd = out["d_before"].get("goal_world") or [0.0, 0.0, 0.0]
@@ -170,9 +165,7 @@ out["d_target"] = [gd[0] + 1.0, gd[1], gd[2]]
 out["d_goal"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["d_target"])
 call("push_checkpoint", label="goal")
 out["d_state_written"] = state()
-out["d_value_after"] = call("controller_value", name="left_arm_ik")
 out["d_undo"] = call("undo")
-out["d_value_undone"] = call("controller_value", name="left_arm_ik")
 out["d_chain_undone"] = chain_at(10, "left_arm_ik")
 out["d_state_undone"] = state()
 
@@ -240,18 +233,16 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
 
     def test_a_generated_goal_grows_its_track_on_the_first_write(self):
         reading = self.read()
-        self.assertEqual((reading["b_before_value"].get("data") or {}).get("kind"), "missing",
-                         "这一笔之前这条链还没有控制器轨道")
+        self.assertEqual(reading["b_before"].get("goal_keys"), [],
+                         "这一笔之前这条链在这一帧还没有键")
         first = self.written(reading["b_goal"])
         self.assertEqual(first.get("goal_home"), "controller", "答复说值住在轨道: %s" % fold(first))
-        value = reading["b_value_after"].get("data") or {}
-        self.assertEqual(value.get("kind"), "controller", "第一次写值就该长出轨道: %s" % fold(value))
-        self.assertIs(value.get("key"), True)
-        self.near_point(value.get("value"), first.get("goal_value"), "答复声明的轨道值与 controller_value 读到的值")
-        self.assertEqual(value.get("parent"), reading["b_before"].get("capture_bone"),
+        after = reading["b_chain_after"]
+        self.assertEqual(after.get("goal_home"), "controller", "第一次写值就该长出轨道: %s" % fold(after))
+        self.assertEqual(after.get("capture_bone"), reading["b_before"].get("capture_bone"),
                          "长出来的轨道捕获在计划说的那根骨的空间里")
-        self.near_point(value.get("rest"), reading["b_before"].get("goal_rest"), "长出来的轨道捕获在计划的捕获位置")
-        self.assertEqual(reading["b_chain_after"].get("goal_keys"), [10], "这一帧从此带键")
+        self.near_point(after.get("goal_rest"), reading["b_before"].get("goal_rest"), "长出来的轨道捕获在计划的捕获位置")
+        self.assertEqual(after.get("goal_keys"), [10], "这一帧从此带键")
         self.near_point(reading["b_chain_after"].get("goal_world"), reading["b_target"],
                         "ik_chains 读回写进去的世界点")
         track = [one for one in reading["b_tracks_first"] if one.get("name") == "left_arm_ik"]
@@ -261,8 +252,6 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
 
         second = self.written(reading["b_goal_again"])
         self.assertEqual(second.get("goal_home"), "controller")
-        replaced = reading["b_value_replaced"].get("data") or {}
-        self.near_point(replaced.get("value"), second.get("goal_value"), "替换之后轨道上的值")
         track = [one for one in reading["b_tracks_replaced"] if one.get("name") == "left_arm_ik"]
         self.assertEqual([key.get("frame") for key in track[0]["keys"]], [10],
                          "同一帧再写是替换，不是第二条记录")
@@ -287,9 +276,6 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
                         "ik_chains 读回写进去的目标")
         self.assertEqual((reading["c_pole"].get("data") or {}).get("pole_home"), "controller")
         self.assertEqual((reading["c_goal"].get("data") or {}).get("goal_home"), "controller")
-        pole_value = reading["c_pole_value_after_goal"].get("data") or {}
-        self.near_point(pole_value.get("value"), (reading["c_goal"].get("data") or {}).get("pole_value"),
-                        "只写目标时极向量的值不动（答复与 controller_value 读的是同一份）")
 
     def test_the_world_point_comes_back_through_the_reading(self):
         reading = self.read()
@@ -309,9 +295,8 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
         self.assertEqual(written.get("undo_depth"), setup.get("undo_depth") + 1,
                          "这一笔正好压成一格: %s" % fold({"setup": setup, "written": written}))
         self.assertTrue(reading["d_undo"].get("ok"), fold(reading["d_undo"]))
-        self.assertEqual((reading["d_value_undone"].get("data") or {}).get("kind"), "missing",
-                         "因这次调用才长出来的轨道随撤销一起消失")
         undone = reading["d_chain_undone"]
+        self.assertEqual(undone.get("goal_keys"), [], "因这次调用才长出来的轨道随撤销一起消失")
         self.assertEqual(undone.get("goal_keys"), [], "撤销之后这一帧不再带键")
         self.near_point(undone.get("goal_world"), reading["d_before"].get("goal_world"),
                         "撤销之后目标回到写之前那一帧显示的点")

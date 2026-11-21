@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -219,6 +220,18 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
         motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
             controller_keys[track.name] = key_frames_of(track.keyframes);
         });
+        //   A chain's goal is already that chain's goal row, so it is not a second row here: this group carries the
+        //   controllers no chain owns (the poles, and any track still standing on its own), which have no other row.
+        std::set<std::string> goal_controllers;
+        {
+            const ChainPlanLookup planned = chains_planned_for(*asset);
+            if (planned.plan != nullptr) {
+                IkChainList chains;
+                ik_chains_of(*planned.plan, chains);
+                for (const IkChain &chain : chains.chains)
+                    goal_controllers.insert(chain.goal);
+            }
+        }
         {
             //   A controller's identity is its name, and the value lives in its own track. A name that is also a bone
             //   stays one bone row: its value lives in the bone keys, not in a controller track.
@@ -226,6 +239,8 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
                 const ControllerTrackValue &track = motion.controller_tracks().at(slot);
                 if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
+                    continue;
+                if (goal_controllers.count(track.name) != 0)
                     continue;
                 values::Row child;
                 child.identity =

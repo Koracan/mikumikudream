@@ -227,9 +227,6 @@ values::ProjectDocument project_document(const EditData &edit, const session::Vi
         written.transform = held->static_half().transform();
         written.motion = motion_a_draft_writes(held->motion());
         written.unknown = held->record().unknown();
-        written.graph.present = held->graph().present();
-        written.graph.source = held->graph().source();
-        written.graph.bytes = held->graph().text();
         const std::string &source = held->record().source_path();
         written.reference = source.empty() ? std::string() : values::project_relative_reference(path, source);
     }

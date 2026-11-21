@@ -196,7 +196,6 @@ refused("motion_delete_camera_key", frame=99)
 refused("set_key_curve", bone=bone, frame=99, channel="rotation", curve=[10, 20, 30, 40])
 written("motion_set_key", bone=bone, frame=10, translation=[1, 2, 3], rotation=[0, 0, 0, 1])
 written("set_key_curve", bone=bone, frame=10, channel="rotation", curve=[10, 20, 30, 40])
-written("set_controller_value", name=bone, frame=12, position=[4, 5, 6])
 written("keypose", bone=bone, frame=11)
 written("camera_set_key", frame=30, look_at=[0, 10, 0], angle=[0, 0, 0], distance=-30, fov=30)
 written("motion_delete_camera_key", frame=30)
@@ -517,7 +516,7 @@ class TheReadingsTheDoorAnswersTest(unittest.TestCase):
         names = [item["name"] for item in arm["report"] if "refused" not in item]
         print("[T432] edit writes: %d door(s) ran, %d refusal(s)" % (len(names), len(arm["report"]) - len(names)))
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(len(names), 13, "the thirteen doors this case names are not the thirteen it ran: %r" % (names,))
+        self.assertEqual(len(names), 12, "the twelve doors this case names are not the twelve it ran: %r" % (names,))
         doctored = json.loads(json.dumps(arm))
         door = [item for item in doctored["report"] if item.get("edit_moved") is True][0]
         door["edit_moved"] = False

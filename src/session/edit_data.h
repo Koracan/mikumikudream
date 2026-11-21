@@ -36,17 +36,16 @@ class ModelRecord {
     std::vector<ProjectUnknownMember> unknown_;
 };
 
-//   One model of the edit data: its number in the pool, its static half, its action, its graph and its record.
+//   One model of the edit data: its number in the pool, its static half, its action and its record.
 class ModelValue {
   public:
     ModelValue();
-    ModelValue(int model_identity, StaticValue static_half, MotionValue motion, GraphValue graph, ModelRecord record);
+    ModelValue(int model_identity, StaticValue static_half, MotionValue motion, ModelRecord record);
 
     const Identity &identity() const { return identity_; }
     int model_identity() const { return model_identity_; }
     const StaticValue &static_half() const { return static_half_; }
     const MotionValue &motion() const { return motion_; }
-    const GraphValue &graph() const { return graph_; }
     const ModelRecord &record() const { return record_; }
 
   private:
@@ -56,7 +55,6 @@ class ModelValue {
     int model_identity_ = 0;
     StaticValue static_half_;
     MotionValue motion_;
-    GraphValue graph_;
     ModelRecord record_;
 };
 
@@ -74,7 +72,6 @@ class EditData {
     //   Precondition: position < models(). Null means the position names no model.
     const ModelValue *model_at(std::size_t position) const;
     const MotionValue *motion_of(std::size_t position) const;
-    const GraphValue *graph_of(std::size_t position) const;
     const PersistentKeyMap<CameraKeyframe> &camera_keys() const { return camera_track_.keys(); }
     const std::string &camera_source() const { return camera_track_.source(); }
     const ProjectValue &project() const { return project_; }

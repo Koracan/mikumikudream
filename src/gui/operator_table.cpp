@@ -11,7 +11,6 @@
 #include "operators/export_family.h"
 #include "operators/frame_family.h"
 #include "operators/gesture_writes.h"
-#include "operators/graph_family.h"
 #include "operators/history_family.h"
 #include "operators/ik_chains_family.h"
 #include "operators/ik_writes.h"
@@ -52,7 +51,6 @@ void install_operators() {
     operators::register_scene_family();
     operators::register_edit_writes_family();
     operators::register_camera_family();
-    operators::register_graph_family();
     operators::register_frame_family();
     operators::register_view_writes();
     operators::register_picture_family();

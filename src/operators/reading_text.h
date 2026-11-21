@@ -117,42 +117,6 @@ struct HandlesReading {
     bool dragging = false;
 };
 
-//   What a name is and where its value lives at one frame: a bone, a controller, or nothing at all.
-struct ControllerValueReading {
-    bool has_model = false;
-    std::size_t model = 0;
-    std::string model_identity;
-    std::string kind;
-    std::string name;
-    int frame = 0;
-    bool key = false;
-    Vec3 value;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
-    std::string parent;
-    Vec3 rest;
-    bool shadowed = false;
-    bool motion_empty = false;
-};
-
-//   The constraint graph of one model: how many constraints it has, where each of them came from, how many frames of
-//   that motion drive it, and whether it still matches the model it stands on.
-struct IkGraphReading {
-    bool has_model = false;
-    std::size_t model = 0;
-    std::string model_identity;
-    std::string model_name;
-    std::string model_reference;
-    std::string source;
-    bool has_graph = false;
-    std::size_t constraints = 0;
-    std::size_t derived = 0;
-    std::size_t generated = 0;
-    std::size_t driven_frames = 0;
-    std::string sha256;
-    bool matches_model = false;
-    std::string mismatch;
-};
-
 //   What rebuilding each model of this scene cost so far: the machine's own rows, in scene order, and the sums of those
 //   rows. There is no second count of the same thing.
 struct ModelUsageReading {

@@ -18,35 +18,6 @@
 namespace mmdm {
 namespace operators {
 
-//   One controller's value: which name it was written under, the frame, the number(s) the call named, whether a same-named
-//   controller track had to go (one bone has one source), and whether the frame moved at all.
-void write_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame, const Vec3 *position,
-                                 const Vec4 *rotation, bool dropped_track, bool changed) {
-    data.key("name").text(name);
-    data.key("frame").integer(static_cast<long long>(frame));
-    if (position != nullptr) {
-        data.key("position").begin_array();
-        data.number(position->x);
-        data.number(position->y);
-        data.number(position->z);
-        data.end_array();
-    }
-    if (rotation != nullptr) {
-        data.key("rotation").begin_array();
-        data.number(rotation->x);
-        data.number(rotation->y);
-        data.number(rotation->z);
-        data.number(rotation->w);
-        data.end_array();
-    }
-    if (dropped_track)
-        data.key("dropped_track").truth(true);
-    if (changed)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
-}
-
 //   The document's own two physics cells: which profile it stands on from here on, whether the stepper runs, and the
 //   substep count that resolves to.
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed) {
@@ -67,119 +38,6 @@ void write_physics_data(OperatorData &data, bool on, const std::string &profile,
         data.key("written").truth(true);
     else
         data.key("no_op").truth(true);
-}
-
-//   ---- one controller's value: the name decides whether it lives in a bone key or in its own track ---------------
-AnswerWith<EditData> controller_value_written(const Params &params, OperatorData data, const EditData &edit,
-                                              const session::View &view, const session::EditStack &) {
-    const std::string op = "set_controller_value";
-    const std::string name{param_text(params, "name")};
-    if (name.empty() || name == "None")
-        return a_refusal(edit, "set_controller_value: refusing: it has to name the controller (or the bone) whose value"
-                               " is written -- an unnamed write would have no target; nothing was done");
-    const long long frame = param_integer(params, "frame");
-    const NumbersView position_numbers = param_numbers(params, "position");
-    const NumbersView rotation_numbers = param_numbers(params, "rotation");
-    const bool has_position = !position_numbers.empty();
-    const bool has_rotation = !rotation_numbers.empty();
-    const Vec3 position{static_cast<float>(position_numbers[0]), static_cast<float>(position_numbers[1]),
-                        static_cast<float>(position_numbers[2])};
-    const Vec4 rotation{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
-                        static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
-    if (!has_position && !has_rotation)
-        return a_refusal(edit, op +
-                                   ": refusing: name the position and/or the rotation to write -- a call that names"
-                                   " neither would write no value at all and a green exit code would then be read as an"
-                                   " edit that never happened; nothing was written");
-    ModelCells cells;
-    std::string why;
-    if (!model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, model_refused(op, why));
-    const ControllerPlace place = locate_controller(cells.asset->skeleton, *cells.motion, name);
-    if (place.kind == ControllerKind::Missing)
-        return a_refusal(edit, op + ": refusing: '" + name + "' is not a bone of model '" + cells.asset->name + "' (" +
-                                   std::to_string(cells.asset->skeleton.bones.size()) +
-                                   " bones: " + bone_name_list(cells.asset->skeleton) +
-                                   ") and the motion holds no controller track under that name (" +
-                                   std::to_string(cells.motion->controller_tracks().size()) +
-                                   " controller track(s): " + controller_name_list(*cells.motion) +
-                                   "). A write never creates a controller track -- an empty shell nobody named is"
-                                   " exactly what this refuses; nothing was written");
-    const FrameIndex at = static_cast<FrameIndex>(frame);
-    const Vec3 *written_position = has_position ? &position : nullptr;
-    const Vec4 *written_rotation = has_rotation ? &rotation : nullptr;
-    if (place.kind == ControllerKind::Bone) {
-        BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Set, name, at, has_position,
-                                                  position, has_rotation, rotation);
-        if (!outcome.ok)
-            return a_refusal(edit, op + " (the name '" + name +
-                                       "' is a bone, so its value is that bone's key): " + outcome.refusal);
-        EditData landing = outcome.changed ? std::move(*outcome.value) : edit;
-        bool dropped = false;
-        const MotionValue *after = landing.motion_of(cells.index);
-        if (after != nullptr && find_controller_track(*after, name) != nullptr) {
-            WrittenEdit dropped_track = a_controller_track_dropped(landing, ControllerTrackDrop{cells.index, name});
-            if (dropped_track.landed()) {
-                landing = std::move(dropped_track.value);
-                dropped = true;
-            }
-        }
-        write_controller_value_data(data, name, at, written_position, written_rotation, dropped,
-                                    outcome.changed || dropped);
-        if (!outcome.changed && !dropped)
-            return an_answer_that_moved_nothing(edit);
-        return an_answer(std::move(landing));
-    }
-    if (has_rotation && rotation_is_degenerate(rotation))
-        return a_refusal(edit, op + ": refusing: the rotation is degenerate (norm below 1e-6): a zero quaternion is not"
-                                    " an orientation, and this operator never silently normalizes or substitutes one --"
-                                    " nothing was written");
-    const ControllerTrackValue &track = cells.motion->controller_tracks().at(static_cast<std::size_t>(place.track));
-    const std::size_t count = track.keyframes.count_at(at);
-    if (count >= 2)
-        return a_refusal(edit, op + ": refusing: the controller '" + name + "' has " + std::to_string(count) +
-                                   " keys at frame " + std::to_string(frame) +
-                                   ". The value at this frame is AMBIGUOUS (the reader would silently pick one of"
-                                   " them), so this operator refuses instead of picking for you -- nothing was"
-                                   " written");
-    SampledController sampled;
-    sample_controller_track(*cells.motion, name, at, &sampled);
-    ControllerKeyframe key;
-    bool changed = true;
-    if (count != 0) {
-        key = *track.keyframes.find(at);
-        ControllerKeyframe before = key;
-        if (has_position)
-            key.position = position;
-        if (has_rotation)
-            key.rotation = rotation;
-        changed = (has_position && (before.position.x != key.position.x || before.position.y != key.position.y ||
-                                    before.position.z != key.position.z)) ||
-                  (has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
-                                    before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w));
-    } else {
-        key.frame = at;
-        key.position = has_position ? position : sampled.offset;
-        key.rotation = has_rotation ? rotation : sampled.rotation;
-    }
-    if (!changed) {
-        write_controller_value_data(data, name, at, written_position, written_rotation, false, false);
-        return an_answer_that_moved_nothing(edit);
-    }
-    ControllerKeyWrite write;
-    write.model = cells.index;
-    write.name = name;
-    write.has_track = true;
-    write.parent_bone = track.parent_bone;
-    write.rest = track.rest;
-    write.frame = at;
-    write.has_key = true;
-    write.key = key;
-    WrittenEdit written = a_controller_key_written(edit, write);
-    if (!written.landed())
-        return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_controller_value_data(data, name, at, written_position, written_rotation, false, true);
-    return an_answer(std::move(written));
 }
 
 //   ---- the document's own two physics cells: the profile name and whether the stepper runs ---------------------
@@ -238,13 +96,10 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
     return an_answer(a_project_written(edit, project));
 }
 
-using ControllerWriter = decltype(&controller_value_written);
 using ProfileWriter = decltype(&profile_put);
 using PhysicsWriter = decltype(&physics_switched);
-static_assert(writes_of_implementation<ControllerWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<ProfileWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<PhysicsWriter> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<ControllerWriter>);
 static_assert(!touches_state_of_implementation<ProfileWriter>);
 static_assert(!touches_state_of_implementation<PhysicsWriter>);
 }

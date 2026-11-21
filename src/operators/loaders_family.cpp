@@ -30,7 +30,6 @@ namespace {
 
 //   The spelling this layer needs and the old session header owns: it declares it beside the session class the new
 //   layers exist to replace, so it is written here as the name a value carries, until that header dies.
-constexpr const char *kTheGraphCameInWithTheProject = "project";
 
 std::string joined(const std::vector<std::string> &lines) {
     std::string out;
@@ -99,8 +98,6 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         cells.unknown = record.unknown;
         cells.transform = record.transform;
         cells.motion = value_of_a_loaded_motion(record.motion);
-        if (record.graph.present)
-            cells.graph = GraphValue(record.graph.bytes, record.graph.source, kTheGraphCameInWithTheProject);
         const ModelFileRead read = model_a_file_holds(cells);
         if (read.asset == nullptr) {
             unreadable.push_back("scene.models[" + std::to_string(index) + "] reference " +

@@ -187,27 +187,4 @@ class StaticValue {
     InstanceTransform transform_;
 };
 
-//   One model's constraint graph: the text it was read from, where it came from, and which road put it there.
-//   The parsed graph is a derived value of that text, so it is not stored here.
-class GraphValue {
-  public:
-    GraphValue();
-    GraphValue(std::string text, std::string source, std::string origin);
-
-    const Identity &identity() const { return identity_; }
-    bool present() const { return present_; }
-    const std::string &text() const { return text_; }
-    const std::string &source() const { return source_; }
-    const std::string &origin() const { return origin_; }
-
-  private:
-    Identity compute() const;
-
-    Identity identity_;
-    bool present_ = false;
-    std::string text_;
-    std::string source_;
-    std::string origin_;
-};
-
 }

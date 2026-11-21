@@ -19,9 +19,9 @@
 namespace mmdm {
 namespace operators {
 
-//   The thirteen write doors of this family and the arithmetic they share, declared once so the four files that carry
-//   them are one family and not four: the keys, the recorded keys and the camera track, the controller value, and the
-//   document's own two physics cells.
+//   The write doors of this family and the arithmetic they share, declared once so the four files that carry them are
+//   one family and not four: the keys, the recorded keys and the camera track, and the document's own two physics
+//   cells.
 
 constexpr FrameIndex kTheAbsurdFrameBound = 1000000;
 constexpr FrameIndex kTheCameraFrameBound = 2147483647;
@@ -130,8 +130,6 @@ AnswerWith<EditData> morph_key_deleted(const Params &, OperatorData, const EditD
                                        const session::EditStack &);
 AnswerWith<EditData> camera_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
                                         const session::EditStack &);
-AnswerWith<EditData> controller_value_written(const Params &, OperatorData, const EditData &, const session::View &,
-                                              const session::EditStack &);
 //   The one door a chain's cells are written through: its switch and its goal. A row of the row model that stands for
 //   one of those cells calls this door with the row's chain, so a row write and a direct call write the same value.
 AnswerWith<EditData> ik_key_written(const Params &, OperatorData, const EditData &, const session::View &,
@@ -164,8 +162,6 @@ void write_morph_key_data(OperatorData &data, const std::string &morph, FrameInd
                           bool inserted);
 void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
-void write_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame, const Vec3 *position,
-                                 const Vec4 *rotation, bool dropped_track, bool changed);
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
 void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
 

@@ -34,9 +34,6 @@ enum class IkGoalKind { kBone = 0, kController, kPoint };
 enum class IkConstraintSource { kModel = 0, kController };
 
 const char *ik_goal_kind_name(IkGoalKind kind);
-bool ik_goal_kind_from_name(const std::string &name, IkGoalKind &out);
-const char *ik_constraint_source_name(IkConstraintSource source);
-bool ik_constraint_source_from_name(const std::string &name, IkConstraintSource &out);
 
 // 极向量是解算的一档输入，只给位置：名字到位置的解析属于调用方（约束里只有名字）。
 // 没有极向量时，平面由初值里中间那一节的去向决定。

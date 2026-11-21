@@ -641,27 +641,6 @@ void register_edit_writes_family() {
     };
     add_operator(camera_delete);
 
-    Operator controller = a_write("set_controller_value", controller_value_written);
-    controller.summary = "write one frame of a controller's value: when the name is a bone of this model the value is"
-                         " that bone's key (one bone, one source - a same-named controller track is dropped),"
-                         " otherwise it is the controller's own key in its own track; no_op means the frame already"
-                         " carried exactly this value and no same-named controller track had to go, written means one"
-                         " of the two changed";
-    controller.params = {
-        a_param("name", true, "the controller (or the bone) whose value is written", ParamType::Text),
-        a_param("frame", true, "the frame to write, as a whole number", ParamType::Integer),
-        a_param("position", false, "x,y,z: the value relative to the captured rest position", ParamType::Numbers, 3),
-        a_param("rotation", false, "x,y,z,w quaternion in VMD order", ParamType::Numbers, 4),
-        a_param("model", false, "which model this call writes into", ParamType::Text)};
-    controller.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const Vec3 position{};
-        const Vec4 rotation{};
-        write_controller_value_data(data, std::string(), 0, &position, &rotation, true, true);
-        write_controller_value_data(data, std::string(), 0, nullptr, nullptr, false, false);
-    };
-    add_operator(controller);
-
     Operator profile = a_write("set_profile", profile_put);
     profile.summary = "put this session on the profile this call names: the name lands in the document's own cell,"
                       " together with the substep count the profile resolves to and whether the stepper runs; a name"

@@ -63,7 +63,7 @@ MotionValue motion_with_controllers(const MotionValue &motion,
 }
 
 ModelValue model_with(const ModelValue &model, MotionValue motion) {
-    return ModelValue(model.model_identity(), model.static_half(), std::move(motion), model.graph(), model.record());
+    return ModelValue(model.model_identity(), model.static_half(), std::move(motion), model.record());
 }
 
 }
@@ -205,8 +205,7 @@ EditData write_motion(const EditData &old, const MotionWrite &write, std::string
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
-    const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->graph(),
-                            model->record());
+    const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->record());
     return old.with_model_at(slot, std::move(landed));
 }
 
@@ -226,19 +225,8 @@ EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::s
         return old;
     }
     const MotionValue landed = motion_merged_at_shift(model->motion(), write.motion, write.shift);
-    const ModelValue next(model->model_identity(), model->static_half(), landed, model->graph(), model->record());
+    const ModelValue next(model->model_identity(), model->static_half(), landed, model->record());
     return old.with_model_at(slot, next);
-}
-
-EditData write_graph(const EditData &old, const GraphWrite &write, std::string *problem) {
-    std::size_t slot = 0;
-    const ModelValue *model = nullptr;
-    if (!slot_of(old, write.model, &slot, &model, problem))
-        return old;
-    const GraphValue before = model->graph();
-    const GraphValue after = write.present ? GraphValue(write.text, write.source, write.origin) : GraphValue();
-    const ModelValue landed(model->model_identity(), model->static_half(), model->motion(), after, model->record());
-    return old.with_model_at(slot, std::move(landed));
 }
 
 EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, std::size_t *removed,
@@ -321,8 +309,7 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
             return old;
         }
     }
-    const ModelValue landed(identity, write.model.static_half(), write.model.motion(), write.model.graph(),
-                            write.model.record());
+    const ModelValue landed(identity, write.model.static_half(), write.model.motion(), write.model.record());
     const std::size_t slot = old.model_slots().size();
     const PersistentVector<ModelValue> slots = old.model_slots().push_back(landed);
     const PersistentVector<int> order = order_with_a_slot(old.order(), write.at, static_cast<int>(slot));
