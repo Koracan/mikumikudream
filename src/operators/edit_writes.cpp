@@ -572,10 +572,21 @@ void register_edit_writes_family() {
     };
     add_operator(pose);
 
+    Operator morph_delete = a_write("motion_delete_morph_key", morph_key_deleted);
+    morph_delete.summary = "delete one morph key at (--morph, --frame), leaving every other key untouched: deleting the"
+                           " last key of a track takes the track with it";
+    morph_delete.params = {a_param("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
+                           a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
+    morph_delete.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_deleted_morph_key_data(data, std::string(), 0, 0);
+    };
+    add_operator(morph_delete);
+
     Operator selected = a_write("delete_key", selected_key_deleted);
     selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
                        " writer - a bone key through motion_delete_key, a morph key through"
-                       " motion_restore_morph_record and a camera key of the scene's track through"
+                       " motion_delete_morph_key and a camera key of the scene's track through"
                        " motion_delete_camera_key - and one call is one step. The view is not written: the selected"
                        " keys and the rest of the selection stay where they are: delete_key";
     selected.declares_data = [](io::DataSink &sink) {

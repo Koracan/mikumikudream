@@ -33,6 +33,15 @@ void write_morph_key_data(OperatorData &data, const std::string &morph, FrameInd
     data.key("action").text(inserted ? "inserted" : "replaced");
 }
 
+//   One morph key taken away, and how many keys the track it left behind holds: a track that loses its last key leaves
+//   the action, so zero says both that this was the last key and that the track is gone.
+void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame,
+                                  std::size_t keys_left) {
+    data.key("morph").text(morph);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("keys_left").integer(static_cast<long long>(keys_left));
+}
+
 //   One recorded bone key: the record the value one step back holds, put back whole - both halves, the VMD block's own
 //   number, and the removal when that value had no key at the frame.
 void write_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame,
@@ -171,6 +180,83 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
     write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, true, at == 0);
     return an_answer(std::move(written));
+}
+
+//   ---- one morph key taken away ---------------------------------------------------------------------------------
+//   The one deletion both callers use: the key at that frame goes, and a track that loses its last key goes with it,
+//   because an empty track is not a thing the file had. The refusal comes back as a sentence, or empty when it landed.
+std::string morph_key_taken_away(const EditData &edit, std::size_t model, const std::string &morph, FrameIndex frame,
+                                 EditData *landing) {
+    MorphKeyWrite write;
+    write.model = model;
+    write.morph = morph;
+    write.frame = frame;
+    write.has_key = false;
+    WrittenEdit written = a_morph_key_written(edit, write);
+    if (!written.landed())
+        return written.problem;
+    *landing = morph_track_dropped_if_empty(std::move(written.value), model, morph);
+    return {};
+}
+
+AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, const EditData &edit,
+                                       const session::View &view, const session::EditStack &) {
+    const std::string op = "motion_delete_morph_key";
+    ModelCells cells;
+    std::string why;
+    if (!model_of_this_call(params, edit, view, &cells, &why))
+        return a_refusal(edit, model_refused(op, why));
+    const std::string morph{param_text(params, "morph")};
+    if (morph.empty() || morph == "None")
+        return a_refusal(edit, op + ": refusing: it has to name the morph whose key is deleted -- a morph key is keyed"
+                                    " by the morph's own name; nothing was written");
+    bool carries = false;
+    for (const Morph &one : cells.asset->morphs)
+        carries = carries || one.name == morph;
+    if (!carries)
+        return a_refusal(edit, op + ": refusing: morph '" + morph + "' is not in model '" + cells.asset->name + "' (" +
+                                   std::to_string(cells.asset->morphs.size()) +
+                                   " morph(s): " + morph_name_list(cells.asset) +
+                                   "); refusing instead of deleting a key nothing can reach (VMD tracks are matched"
+                                   " by name); nothing was written");
+    const long long frame = param_integer(params, "frame");
+    if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
+        return a_refusal(edit, outside);
+    const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(static_cast<FrameIndex>(frame)) : 0;
+    if (at == 0) {
+        const std::size_t count = track != nullptr ? track->keyframes.size() : 0;
+        std::string nearest = "the track has no keys at all";
+        if (track != nullptr) {
+            const KeyNeighbourhoodOf<MorphKeyframe> near =
+                track->keyframes.neighbourhood_of(static_cast<FrameIndex>(frame));
+            const std::string before =
+                near.at_or_before != nullptr ? std::to_string(near.at_or_before->frame) : std::string("(none below)");
+            const std::string after =
+                near.after != nullptr ? std::to_string(near.after->frame) : std::string("(none above)");
+            nearest = "the nearest frames are " + before + " and " + after;
+        }
+        return a_refusal(edit, op + ": refusing: morph '" + morph + "' has no key at frame " + std::to_string(frame) +
+                                   " (" + std::to_string(count) + " key(s) in this track; " + nearest +
+                                   "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion"
+                                   " that never happened");
+    }
+    if (at > 1)
+        return a_refusal(edit, op + ": refusing: morph '" + morph + "' has " + std::to_string(at) +
+                                   " records at frame " + std::to_string(frame) +
+                                   ". The key at this frame is AMBIGUOUS (the sampler takes the frame's first record"
+                                   " in canonical order), so this operator refuses instead of picking for you --"
+                                   " nothing was written");
+    EditData landing = edit;
+    const std::string problem =
+        morph_key_taken_away(edit, cells.index, morph, static_cast<FrameIndex>(frame), &landing);
+    if (!problem.empty())
+        return a_refusal(edit, op + ": refusing: " + problem + "; nothing was written");
+    const MotionValue *after = landing.motion_of(cells.index);
+    const MorphTrackValue *left = after == nullptr ? nullptr : morph_track_named(*after, morph);
+    write_deleted_morph_key_data(data, morph, static_cast<FrameIndex>(frame),
+                                 left == nullptr ? 0 : left->keyframes.size());
+    return an_answer(std::move(landing));
 }
 
 //   A bone track that loses its last key leaves the motion, for the same reason its morph twin does.
