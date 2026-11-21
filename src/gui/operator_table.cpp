@@ -14,6 +14,7 @@
 #include "operators/graph_family.h"
 #include "operators/history_family.h"
 #include "operators/ik_chains_family.h"
+#include "operators/ik_writes.h"
 #include "operators/ledger_family.h"
 #include "operators/loaders_family.h"
 #include "operators/picture.h"
@@ -56,7 +57,7 @@ void install_operators() {
     operators::register_view_writes();
     operators::register_picture_family();
     operators::register_gesture_writes();
-    operators::register_takeover_writes();
+    operators::register_ik_writes();
     operators::register_export_family();
     register_interface_operators();
 }

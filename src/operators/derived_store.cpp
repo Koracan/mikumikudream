@@ -300,6 +300,28 @@ void DerivedStore::note_chain_plan(const std::string &asset_key, std::shared_ptr
     chain_plans.push_back(std::move(fresh));
 }
 
+ChainPlanLookup chains_planned_for(const ModelAsset &asset) {
+    ChainPlanLookup out;
+    DerivedStore &store = derived_store();
+    const std::string key = asset.key.text();
+    const DerivedStore::ChainPlanSlot *cell = store.chain_plan_for(key);
+    out.hit = cell != nullptr && cell->plan != nullptr;
+    if (!out.hit) {
+        auto plan = std::make_shared<IkChainPlan>();
+        if (!ik_plan_chains(asset.skeleton, *plan, out.problem))
+            return out;
+        store.note_chain_plan(key, std::move(plan));
+        cell = store.chain_plan_for(key);
+        if (cell == nullptr || cell->plan == nullptr) {
+            out.problem = "the chains could not be held in this layer's store";
+            return out;
+        }
+    }
+    out.plan = cell->plan.get();
+    out.builds = cell->builds;
+    return out;
+}
+
 bool DerivedStore::controller_graph_answers(const Identity &edit_version, std::size_t model) const {
     return controller_graph.holds && controller_graph.edit_version == edit_version && controller_graph.model == model;
 }

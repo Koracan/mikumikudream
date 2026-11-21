@@ -1,16 +1,21 @@
-#include "operators/gesture_writes.h"
+#include "operators/ik_writes.h"
 
 #include "core/switch.h"
+#include "eval/ik_chains.h"
+#include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
+#include "operators/gesture_writes.h"
 #include "operators/gizmo_machine.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/values.h"
+#include "session/edit_data_write.h"
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -18,14 +23,123 @@ namespace operators {
 
 namespace {
 
-//   What a takeover wrote: the controller whose own key is the record of "this frame is IK driven", the frame, and whether
-//   that key was written (a frame that already carried it wrote nothing).
-void write_takeover_data(OperatorData &data, const std::string &controller, FrameIndex frame, bool written) {
-    data.key("controller").text(controller);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("written").truth(written);
-    if (!written)
+//   The cells one ik_key call may write, as the table spells them. A call names at least one of them, and every cell it
+//   does not name keeps the value this frame already shows.
+constexpr const char *kDrivenCell = "driven";
+constexpr const char *kTheIkKeyCells[] = {kDrivenCell};
+
+//   The cell names as one list, so the refusal a call that names none gets is spelled from the same array the rule and
+//   the write read.
+std::string ik_key_cell_names() {
+    std::string text;
+    for (const char *cell : kTheIkKeyCells)
+        text += (text.empty() ? "--" : ", --") + std::string(cell);
+    return text;
+}
+
+std::string ik_key_cell_rule(const Params &params) {
+    for (const char *cell : kTheIkKeyCells) {
+        if (param_named(params, cell))
+            return {};
+    }
+    return "ik_key: refusing: name at least one of " + ik_key_cell_names() +
+           " (a cell this call does not name keeps the value this frame shows); nothing was written";
+}
+
+//   What one call wrote: the chain it named, the frame, the switch this frame now shows, the bone that switch lives on,
+//   and whether this call landed the switch or the frame already stood there.
+struct IkKeyReading {
+    std::string model;
+    std::string model_name;
+    std::string chain;
+    std::string constraint;
+    FrameIndex frame = 0;
+    bool driven = true;
+    std::string switch_bone;
+    bool written = false;
+};
+
+void write_ik_key_data(OperatorData &data, const IkKeyReading &reading) {
+    data.key("model").text(reading.model);
+    data.key("model_name").text(reading.model_name);
+    data.key("chain").text(reading.chain);
+    data.key("constraint").text(reading.constraint);
+    data.key("frame").integer(static_cast<long long>(reading.frame));
+    data.key("driven").truth(reading.driven);
+    data.key("switch_bone").text(reading.switch_bone);
+    if (reading.written)
+        data.key("written").truth(true);
+    else
         data.key("no_op").truth(true);
+}
+
+//   One chain on one frame: the cells this call names are written, the cells it leaves out keep what the frame shows,
+//   and a call that asks for the state the frame already has moves nothing. The switch is the motion's own IK track for
+//   the bone the chain reports as its switch bone, which is the one place a write and a solve read it.
+AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, const EditData &edit,
+                                    const session::View &view, const session::EditStack &) {
+    const std::string op = "ik_key";
+    std::size_t model = 0;
+    std::string why;
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
+        return a_refusal(edit, op + ": refusing: " + why + "; nothing was written");
+    const long long frame_number = param_integer(params, "frame");
+    if (const std::string outside = frame_refused(op, frame_number); !outside.empty())
+        return a_refusal(edit, outside);
+    const std::string token{param_text(params, "chain")};
+    if (token.empty() || token == reserved_none_text())
+        return a_refusal(edit, op + ": refusing: no chain was named: --chain wants the name a reading lists, or that"
+                                    " chain's constraint when two chains share one name; nothing was written");
+    bind_assets(edit);
+    const ModelAsset *asset = asset_of(edit, model);
+    const ModelValue *held = edit.model_at(model);
+    if (asset == nullptr || held == nullptr)
+        return a_refusal(edit, op + ": refusing: the model this call names names no file this session parsed, so there"
+                                    " is no chain to write; nothing was written");
+    const ChainPlanLookup planned = chains_planned_for(*asset);
+    if (planned.plan == nullptr)
+        return a_refusal(edit, op + ": refusing: this model's own PMX IK cannot be read as a chain: " +
+                                   planned.problem + "; nothing was written");
+    IkChainList chains;
+    ik_chains_of(*planned.plan, chains);
+    std::size_t which = 0;
+    std::string error;
+    if (!ik_resolve_chain(chains, token, which, error))
+        return a_refusal(edit, op + ": refusing: " + error + "; nothing was written");
+    const IkChain &chain = chains.chains[which];
+    const FrameIndex frame = static_cast<FrameIndex>(frame_number);
+    const MotionValue &motion = held->motion();
+    const bool now = read_ik_switch(*asset, motion, chain.switch_bone, frame).enabled;
+
+    IkKeyReading reading;
+    reading.model = model_identity_cell(edit, model);
+    reading.model_name = asset->name;
+    reading.chain = chain.name;
+    reading.constraint = chain.constraint;
+    reading.frame = frame;
+    reading.switch_bone = chain.switch_bone;
+    reading.driven = param_named(params, kDrivenCell) ? param_switch(params, kDrivenCell) : now;
+    if (reading.driven == now) {
+        write_ik_key_data(data, reading);
+        return an_answer_that_moved_nothing(edit);
+    }
+
+    IkSwitchWrite write;
+    write.model = model;
+    write.bone = chain.switch_bone;
+    write.frame = frame;
+    write.has_key = true;
+    write.key.frame = frame;
+    write.key.enabled = reading.driven;
+    std::string problem;
+    const EditData landed = write_an_ik_switch(edit, write, nullptr, &problem);
+    if (!problem.empty())
+        return a_refusal(edit, op + ": refusing: the switch of '" + chain.switch_bone + "' at frame " +
+                                   std::to_string(frame) + " could not be written: " + problem +
+                                   "; nothing was written");
+    reading.written = true;
+    write_ik_key_data(data, reading);
+    return an_answer(landed);
 }
 
 //   What a fold wrote: the frames it read and the frames it folded, the solver's own readings, the bones it keyed, the
@@ -74,41 +188,6 @@ void write_fold_data(OperatorData &data, const ControllerFold &fold) {
     }
 }
 
-//   One grabbed IK bone on one frame: the controller's own key is the whole record of "this frame is IK driven" (MMD's
-//   own semantics), so the call writes that key and touches nothing else. Which chain the grab is about, whether this
-//   frame can be taken over at all, and the words each refusal uses are the machine's: the gesture asks it the same
-//   questions, and two answers to them would part company.
-AnswerWith<EditData> frame_taken_over(const Params &params, OperatorData data, const EditData &edit,
-                                      const session::View &view, const session::EditStack &) {
-    const std::string op = "ik_takeover";
-    const std::string chain{param_text(params, "chain")};
-    if (chain.empty() || chain == reserved_none_text())
-        return a_refusal(edit, op + ": refusing: the interactive entry needs --chain <the controller you grabbed>: name"
-                                    " the IK bone itself (or the constraint's name / index). Without it there is no way"
-                                    " to tell which chain this gesture is about");
-    if (!param_named(params, "frame"))
-        return a_refusal(edit, op + ": the interactive entry needs --frame <N> (the frame the user is on)");
-    const long long frame = param_integer(params, "frame");
-    if (frame < 0)
-        return a_refusal(edit,
-                         op + ": --frame must be an integer in [0, 2147483647], got '" + std::to_string(frame) + "'");
-    std::size_t model = 0;
-    std::string why;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
-        return a_refusal(edit, op + ": refusing: " + why + "; nothing was written");
-    TakeoverRequest request;
-    request.model = model;
-    request.chain = chain;
-    request.frame = static_cast<FrameIndex>(frame);
-    TakeoverStep step = gizmo_machine().frame_is_taken_over(request, edit, view);
-    if (!step.ok)
-        return a_refusal(edit, step.problem);
-    write_takeover_data(data, step.controller, static_cast<FrameIndex>(frame), step.wrote_key);
-    if (!step.wrote_key)
-        return an_answer_that_moved_nothing(edit);
-    return an_answer(std::move(step.edit));
-}
-
 //   Every controller the document's own graph drives, folded into plain FK on one value: the bone keys the solver
 //   answers, the model's own IK switches the fold has to concede, and the controller keys it drops go together, so one
 //   landing is one step. The fold itself - which frames are driven, whether the frame's own IK leaves the chain alone,
@@ -129,14 +208,14 @@ AnswerWith<EditData> controllers_folded(const Params &params, OperatorData data,
     return an_answer(std::move(fold.edit));
 }
 
-using TakeoverWrite = decltype(&frame_taken_over);
+using IkKeyWrite = decltype(&ik_key_written);
 using FoldWrite = decltype(&controllers_folded);
 
 //   The face and the form are read off the implementations and never written in a declaration: either of these two may
 //   write the edit data, and neither writes the view or the history nor touches a cell of this layer's state.
-static_assert(writes_of_implementation<TakeoverWrite> == Writes{true, false, false});
+static_assert(writes_of_implementation<IkKeyWrite> == Writes{true, false, false});
 static_assert(writes_of_implementation<FoldWrite> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<TakeoverWrite>);
+static_assert(!touches_state_of_implementation<IkKeyWrite>);
 static_assert(!touches_state_of_implementation<FoldWrite>);
 
 template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
@@ -147,23 +226,35 @@ template <class Implementation> Operator a_rule_write(const char *name, Implemen
 
 }
 
-void register_takeover_writes() {
-    Operator takeover = a_rule_write("ik_takeover", frame_taken_over);
-    takeover.summary = "make sure the graph's controllers carry their own key on the frames you name: that key IS 'this"
-                       " frame is IK driven'; written says this call landed that key, and no_op says the frame already"
-                       " carried it, so nothing was written";
-    takeover.params = {
-        OperatorParam{"frame", false, "one frame to key, e.g. 12: a grab is one frame", "", ParamType::Integer, false},
-        OperatorParam{"chain", false,
-                      "which chain this takeover is about (the window's grab-the-controller handle gesture): the"
-                      " controller's own name, a constraint name, or a constraint index",
-                      "", ParamType::Text, false}};
-    takeover.declares_data = [](io::DataSink &sink) {
+void register_ik_writes() {
+    Operator key = a_rule_write("ik_key", ik_key_written);
+    key.summary =
+        "write the cells of one IK chain on one frame that this call names: driven=true makes that frame IK driven,"
+        " driven=false switches it off. The switch is the motion's own IK track for the bone the chain reports as its"
+        " switch_bone, so a frame with no record for it is driven. A cell this call does not name keeps the value this"
+        " frame already shows, and asking for the state the frame already has writes nothing (no_op); written says this"
+        " call landed the switch. One call is one undo step. ik_key(chain, frame, driven=true|false)";
+    key.params = {
+        OperatorParam{"chain", true,
+                      "which chain this call is about: the name ik_chains lists, or that chain's constraint when two"
+                      " chains share one name",
+                      "", ParamType::Text},
+        OperatorParam{"frame", true, "the frame whose switch this call writes", "", ParamType::Integer},
+        OperatorParam{"driven", false,
+                      "true = this frame is driven by that chain's IK, false = it is not; left out means keep what the"
+                      " frame shows",
+                      "true,false", ParamType::Switch},
+        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+    key.rules_of_call = ik_key_cell_rule;
+    key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_takeover_data(data, std::string(), 0, true);
-        write_takeover_data(data, std::string(), 0, false);
+        IkKeyReading written;
+        written.written = true;
+        write_ik_key_data(data, written);
+        IkKeyReading left_alone;
+        write_ik_key_data(data, left_alone);
     };
-    add_operator(takeover);
+    add_operator(key);
 
     Operator fold = a_rule_write("collapse_controllers", controllers_folded);
     fold.summary =

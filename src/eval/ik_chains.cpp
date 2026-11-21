@@ -1,5 +1,6 @@
 #include "eval/ik_chains.h"
 
+#include "eval/ik_cli_text.h"
 #include "eval/ik_derive.h"
 
 #include <string>
@@ -7,6 +8,23 @@
 #include <vector>
 
 namespace mmdm {
+namespace {
+
+//   The names a caller can say, each with the constraint that picks it out when two chains share it.
+std::string chain_name_list(const IkChainList &chains, std::size_t cap = 8) {
+    std::string text;
+    const std::size_t shown = chains.chains.size() < cap ? chains.chains.size() : cap;
+    for (std::size_t i = 0; i < shown; i++) {
+        if (i != 0)
+            text += ", ";
+        text += "['" + chains.chains[i].name + "' (constraint '" + chains.chains[i].constraint + "')]";
+    }
+    if (chains.chains.size() > shown)
+        text += ", ... (" + std::to_string(chains.chains.size() - shown) + " more)";
+    return text;
+}
+
+}
 
 bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::string &problem) {
     out = IkChainPlan{};
@@ -37,7 +55,7 @@ void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
         chain.end_bone = constraint.end_name;
         chain.goal = constraint.goal_bone_name;
         chain.goal_home = IkGoalKind::kBone;
-        chain.switch_bone = constraint.goal_bone_name;
+        chain.switch_bone = ik_switch_bone_name(constraint);
         for (const IkConstraintLink &link : constraint.links)
             chain.bones.push_back(link.bone_name);
         out.chains.push_back(std::move(chain));
@@ -55,6 +73,7 @@ void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
         chain.goal = arm.goal_controller;
         chain.goal_home = IkGoalKind::kController;
         chain.pole = arm.pole_controller;
+        //   The plan's constraint ends on this wrist, which is where a planned chain's switch lives.
         chain.switch_bone = arm.wrist_name;
         chain.bones.push_back(arm.arm_name);
         chain.bones.push_back(arm.elbow_name);
@@ -64,6 +83,54 @@ void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
         chain.pole_rest = arm.pole_rest;
         out.chains.push_back(std::move(chain));
     }
+}
+
+bool ik_resolve_chain(const IkChainList &chains, const std::string &raw_token, std::size_t &out, std::string &error) {
+    out = 0;
+    const std::string token = ik_trim(raw_token);
+    if (token.empty()) {
+        error = "no chain was named: --chain wants a chain's own name, the name a reading lists, or that chain's"
+                " constraint when two chains share one name";
+        return false;
+    }
+    if (chains.chains.empty()) {
+        error = "this model carries no IK chain at all, so there is no chain to name";
+        return false;
+    }
+    std::vector<std::size_t> by_name;
+    std::vector<std::size_t> by_constraint;
+    for (std::size_t i = 0; i < chains.chains.size(); i++) {
+        if (chains.chains[i].name == token)
+            by_name.push_back(i);
+        if (chains.chains[i].constraint == token)
+            by_constraint.push_back(i);
+    }
+    if (by_name.size() == 1) {
+        out = by_name.front();
+        return true;
+    }
+    if (by_constraint.size() == 1) {
+        out = by_constraint.front();
+        return true;
+    }
+    if (by_name.size() > 1) {
+        error = "'" + token + "' names " + std::to_string(by_name.size()) +
+                " chains at once, so it cannot pick one; pass a constraint's own name instead: [" +
+                chain_name_list(chains) + "]";
+        return false;
+    }
+    if (by_constraint.size() > 1) {
+        error = "the constraint name '" + token + "' names " + std::to_string(by_constraint.size()) +
+                " chains, which no plan should do; pass a chain's own name instead: [" + chain_name_list(chains) + "]";
+        return false;
+    }
+    error = "no chain matches '" + token + "': this model carries " + std::to_string(chains.chains.size()) +
+            " chain(s) [" + chain_name_list(chains) + "] -- name one of them";
+    return false;
+}
+
+const std::string &ik_switch_bone_name(const IkConstraint &constraint) {
+    return constraint.source == IkConstraintSource::kModel ? constraint.goal_bone_name : constraint.end_name;
 }
 
 }

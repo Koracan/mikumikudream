@@ -60,36 +60,6 @@ struct GestureStep {
     bool moved_camera = false;
 };
 
-//   Which chain a grabbed IK bone would take over, and whether this frame can be taken over at all: the one place the
-//   gesture and the ik_takeover call ask the same question.
-struct TakeoverSubject {
-    bool is_ik_bone = false;
-    BoneIndex ik_bone = -1;
-    bool ik_on_at_frame = false;
-    bool is_graph_chain = false;
-    std::size_t constraint = 0;
-    std::string chain_token;
-    std::string ik_off_message;
-};
-
-struct TakeoverRequest {
-    std::size_t model = 0;
-    std::string chain;
-    FrameIndex frame = 0;
-};
-
-//   What one takeover wrote: the controller's own key on that frame, or the reason it wrote nothing. The controller's
-//   key is the whole record of "this frame is IK driven"; no graph cell moves.
-struct TakeoverStep {
-    bool ok = false;
-    bool refused = false;
-    bool wrote_key = false;
-    std::string problem;
-    std::string controller;
-    EditData edit;
-    std::size_t moved_bones = 0;
-};
-
 //   The controller fold: the frames its controller keys drove, the pose each of those frames solved to, and the keys a
 //   plain-FK replay needs so the picture does not move. The same fields the old timeline reported, named here because
 //   the answer's text is written from them.
@@ -147,14 +117,6 @@ class GizmoMachine {
     //   A reading: the two families of handles, drawn where this frame puts them.
     values::GizmoHandleDrawing handles_to_draw(const GestureAt &request, const EditData &edit,
                                                const session::View &view) const;
-
-    //   Which chain one grabbed IK bone would take over, and why this frame cannot take it over when it cannot.
-    TakeoverSubject takeover_subject_of(const EditData &edit, std::size_t model, const std::string &bone_name,
-                                        FrameIndex frame) const;
-    //   Take the frame over: the controller's own key, sampled at that frame. Nothing is written when the chain does
-    //   not resolve, when this frame has that IK switched off, or when the controller already carries a key.
-    TakeoverStep frame_is_taken_over(const TakeoverRequest &request, const EditData &edit,
-                                     const session::View &view) const;
 
     //   Fold every controller-driven chain of one model into plain FK keys: the bone keys, the model's own IK switch
     //   keys the fold has to concede, and the controller keys it drops, all on one value. The written keys are replayed

@@ -51,4 +51,12 @@ bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::strin
 //   names one chain agree.
 void ik_chains_of(const IkChainPlan &plan, IkChainList &out);
 
+//   The chain one caller's token names: a chain's own name, and when two chains share that name the constraint's name
+//   picks one. False with the reason when the token names none of them or leaves a tie standing.
+bool ik_resolve_chain(const IkChainList &chains, const std::string &token, std::size_t &out, std::string &error);
+
+//   The bone whose IK track carries one constraint's switch: the IK bone of a chain the model derives, the end bone of a
+//   chain this tool planned. A chain's write and its solve read this one name, and a track with no key at all says on.
+const std::string &ik_switch_bone_name(const IkConstraint &constraint);
+
 }
