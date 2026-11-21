@@ -11,8 +11,10 @@ namespace gui {
 std::string platform_refusal();
 
 //   Every entry that builds an application calls this first: a run that named no platform draws offscreen, so a build
-//   machine with no desktop still answers every reading.
-void start_on_offscreen_platform_unless_one_was_named();
+//   machine with no desktop still answers every reading. A Vulkan device is the platform plugin's to hand out and the
+//   offscreen one hands out none, so a run that asks for Vulkan names the machine's own platform first and keeps
+//   offscreen behind it as the fallback.
+void start_on_offscreen_platform_unless_one_was_named(bool vulkan_is_requested);
 
 //   The window entry calls this first: with a display it keeps the platform the machine's session names, and with
 //   none it draws offscreen. Qt's own answer to "no display" is an abort, and a window nobody can see is still a

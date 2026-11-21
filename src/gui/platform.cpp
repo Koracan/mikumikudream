@@ -26,6 +26,9 @@ constexpr char kListSeparator = ':';
 constexpr char kTheDefaultPlatform[] = "xcb";
 #endif
 
+//   Qt 在每一个平台上都按 ';' 切 QT_QPA_PLATFORM，这跟 PATH 那种按平台拼的列表不是一件事。
+constexpr char kPlatformListSeparator = ';';
+
 std::string plugin_file_name(const std::string &name) {
 #ifdef _WIN32
     return "q" + name + ".dll";
@@ -75,7 +78,7 @@ std::vector<std::string> platforms_asked_for(const std::string &raw) {
         names.push_back(kTheDefaultPlatform);
         return names;
     }
-    for (const std::string &item : split(raw, kListSeparator)) {
+    for (const std::string &item : split(raw, kPlatformListSeparator)) {
         std::string name = trimmed(item);
         const std::size_t colon = name.find(':');
         if (colon != std::string::npos)
@@ -174,12 +177,11 @@ bool machine_has_a_display() {
 #endif
 }
 
-void switch_to_offscreen_platform() {
-    qputenv("QT_QPA_PLATFORM", "offscreen");
-    //   The headless platform is the one that needs a directory named for it, and this program is the one that chose
-    //   it, so this program points it at the fonts the machine has: a directory a caller set on purpose is never
-    //   overridden, and a named platform is left alone. The platforms whose font database already reads the machine's
-    //   own fonts ignore this name, so it decides nothing where it is not the missing piece.
+//   The headless platform is the one that needs a directory named for it, and this program is the one that chose it,
+//   so this program points it at the fonts the machine has: a directory a caller set on purpose is never overridden,
+//   and a named platform is left alone. The platforms whose font database already reads the machine's own fonts ignore
+//   this name, so it decides nothing where it is not the missing piece.
+void point_the_headless_platform_at_the_fonts() {
     if (!qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR"))
         return;
     const std::string fonts = font_directory_this_machine_has();
@@ -187,12 +189,41 @@ void switch_to_offscreen_platform() {
         qputenv("QT_QPA_FONTDIR", QByteArray::fromStdString(fonts));
 }
 
+void switch_to_offscreen_platform() {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    point_the_headless_platform_at_the_fonts();
 }
 
-void start_on_offscreen_platform_unless_one_was_named() {
+//   The platforms that own a display: the one Qt's own default names here, and on the platforms where a session may
+//   speak either protocol the second name such a session answers to.
+std::string the_platforms_that_own_a_display() {
+#ifdef Q_OS_WIN
+    return kTheDefaultPlatform;
+#else
+    return std::string(kTheDefaultPlatform) + ";wayland";
+#endif
+}
+
+//   A VkInstance comes into being only through the platform plugin's createPlatformVulkanInstance(), and the offscreen
+//   plugin has none to offer: QVulkanInstance::create() fails there, and QRhi refuses an instance that is not valid. So
+//   a Vulkan run names the platforms that own a display first, with the headless one behind them: Qt keeps the first
+//   name of such a list that initializes, so a machine without a display lands on the headless platform instead of
+//   aborting, and answers with the honest sentence about a device that could not be built.
+std::string platforms_that_hand_out_a_vulkan_instance() {
+    if (!machine_has_a_display())
+        return "offscreen";
+    return the_platforms_that_own_a_display() + ";offscreen";
+}
+
+}
+
+void start_on_offscreen_platform_unless_one_was_named(bool vulkan_is_requested) {
     if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
         return;
-    switch_to_offscreen_platform();
+    const std::string asked = vulkan_is_requested ? platforms_that_hand_out_a_vulkan_instance() : "offscreen";
+    qputenv("QT_QPA_PLATFORM", QByteArray::fromStdString(asked));
+    if (asked == "offscreen")
+        point_the_headless_platform_at_the_fonts();
 }
 
 void use_display_unless_machine_has_none() {

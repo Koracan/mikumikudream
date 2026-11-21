@@ -14,7 +14,8 @@ struct UploadFacts {
     std::size_t created_index_buffers = 0;
     std::size_t created_material_buffers = 0;
     std::size_t created_world_line_buffers = 0;
-    std::size_t created_bone_matrix_buffers = 0;
+    //   这一拍新建了几条"每拍那一半"的缓冲（骨矩阵流与形态权重各一条）；复用的那一拍是 0。
+    std::size_t created_beat_buffers = 0;
     std::size_t uploaded_vertex_bytes = 0;
     std::size_t uploaded_skin_attribute_bytes = 0;
     std::size_t uploaded_index_bytes = 0;

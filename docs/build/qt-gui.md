@@ -36,6 +36,8 @@
 
 一组源文件，不是一个 target：按显式清单编进链接窗口的 target（`src/gui/CMakeLists.txt`）。那里的 `file(GLOB ...)` 只认本层，新文件要手动加进清单，不加就静默不编译。
 
+着色器不走这张清单：`qt_add_shaders` 按目录收 `src/gpu_render/shaders/*.vert` 与 `*.frag`，每个 stage 烘成一份 `:/shaders/<文件>.qsb`。烘哪几个变体必须在那个调用里点名（`HLSL 50`；qsb 不点名就只出 SPIR-V），漏了就是事后才发现有个后端没着色器。缺 `Qt6::qsb` 是 configure 红（`cmake/mmdm_qt.cmake`），不是「编一版没有着色器的」。
+
 ## 4. 跑
 
     export PATH=<repo>/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH   # Windows：Qt 的 DLL 从这里来（Linux 不需要）

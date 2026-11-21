@@ -1,6 +1,8 @@
 #include "gpu_render/bone_overlay_layer.h"
 
 #include "core/env.h"
+#include "gpu_render/shader_source.h"
+#include "gpu_render/viewport_rhi.h"
 #include "gpu_render/wire_lines.h"
 
 #include <cmath>
@@ -26,73 +28,9 @@ constexpr int kSolidCell = 12;
 //   一圈标记 32 段：与规格里那一张参照图同一个数。
 constexpr int kMarkerCircleSegments = 32;
 constexpr int kUniformBytes = 256;
-
-const char *const kVertexShaderHlsl = R"Hlsl(
-cbuffer Pixels : register(b0)
-{
-    row_major float4x4 pixels;
-};
-
-struct VSInput
-{
-    float3 corner : TEXCOORD0;
-    float4 ends   : TEXCOORD1;
-    float4 sides  : TEXCOORD2;
-    float4 paint  : TEXCOORD3;
-    float4 fill   : TEXCOORD4;
-};
-
-struct VSOutput
-{
-    float4 clip_pos : SV_Position;
-    float3 color    : TEXCOORD0;
-};
-
-float3 colour(float slot, float3 stroke, float3 middle, float3 solid)
-{
-    if (slot > 2.5)
-        return stroke;
-    if (slot > 1.5)
-        return solid;
-    if (slot > 0.5)
-        return middle;
-    return stroke;
-}
-
-VSOutput main(VSInput input)
-{
-    VSOutput output;
-    const float3 stroke = float3(input.sides.z, input.sides.w, input.paint.x);
-    const float3 middle = float3(input.paint.y, input.paint.z, input.paint.w);
-    const float3 solid = float3(input.fill.x, input.fill.y, input.fill.z);
-    float2 at;
-    if (input.corner.z > 2.5)
-    {
-        const float2 line_end = input.corner.y > 0.5 ? input.ends.zw : input.ends.xy;
-        at = line_end + input.sides.xy * input.corner.x;
-    }
-    else
-    {
-        at = input.ends.xy + input.corner.xy;
-    }
-    output.clip_pos = mul(pixels, float4(at, 0.0, 1.0));
-    output.color = colour(input.corner.z, stroke, middle, solid);
-    return output;
-}
-)Hlsl";
-
-const char *const kFragmentShaderHlsl = R"Hlsl(
-struct PSInput
-{
-    float4 clip_pos : SV_Position;
-    float3 color    : TEXCOORD0;
-};
-
-float4 main(PSInput input) : SV_Target0
-{
-    return float4(input.color, 1.0);
-}
-)Hlsl";
+//   叠加层这一对 stage：与线那一对同一条装载路径，包里有 SPIR-V 与 Direct3D 11。
+constexpr const char *kMarkerVertexResource = ":/shaders/bone_overlay.vert.qsb";
+constexpr const char *kMarkerFragmentResource = ":/shaders/bone_overlay.frag.qsb";
 
 struct ScreenPoint {
     float x = 0.0f;
@@ -370,11 +308,23 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
         QRhiVertexInputAttribute(1, 3, QRhiVertexInputAttribute::Float4, 8 * static_cast<int>(sizeof(float))),
         QRhiVertexInputAttribute(1, 4, QRhiVertexInputAttribute::Float4, 12 * static_cast<int>(sizeof(float))),
     });
+    std::string marker_shader_failure;
+    const QShader marker_vertex = load_shader(kMarkerVertexResource, QShader::VertexStage, marker_shader_failure);
+    if (!marker_vertex.isValid()) {
+        *failure = marker_shader_failure;
+        release();
+        return false;
+    }
+    const QShader marker_fragment = load_shader(kMarkerFragmentResource, QShader::FragmentStage, marker_shader_failure);
+    if (!marker_fragment.isValid()) {
+        *failure = marker_shader_failure;
+        release();
+        return false;
+    }
     pipeline_ = graphics->newGraphicsPipeline();
     pipeline_->setTopology(QRhiGraphicsPipeline::Triangles);
-    pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
-         QRhiShaderStage(QRhiShaderStage::Fragment, make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
+    pipeline_->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, marker_vertex),
+                                QRhiShaderStage(QRhiShaderStage::Fragment, marker_fragment)});
     pipeline_->setVertexInputLayout(layout);
     pipeline_->setShaderResourceBindings(resources_);
     pipeline_->setRenderPassDescriptor(target->renderPassDescriptor());
@@ -383,8 +333,9 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
     pipeline_->setCullMode(QRhiGraphicsPipeline::None);
     pipeline_->setSampleCount(sample_count);
     if (!pipeline_->create()) {
-        *failure = "[FAIL] viewport: cannot create the graphics pipeline of the bone overlay layer (D3DCompile"
-                   " rejected its HLSL or its input layout)";
+        *failure = "[FAIL] viewport: cannot create the graphics pipeline of the bone overlay layer: the " +
+                   rhi_backend_name(graphics) + " device rejected the shader segments bone_overlay.vert /" +
+                   " bone_overlay.frag against its corner-and-record layout";
         release();
         return false;
     }
@@ -403,11 +354,24 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
         release();
         return false;
     }
+    std::string wire_shader_failure;
+    const QShader wire_vertex = load_shader(wire_source::kVertexResource, QShader::VertexStage, wire_shader_failure);
+    if (!wire_vertex.isValid()) {
+        *failure = wire_shader_failure;
+        release();
+        return false;
+    }
+    const QShader wire_fragment =
+        load_shader(wire_source::kFragmentResource, QShader::FragmentStage, wire_shader_failure);
+    if (!wire_fragment.isValid()) {
+        *failure = wire_shader_failure;
+        release();
+        return false;
+    }
     frustum_pipeline_ = graphics->newGraphicsPipeline();
     frustum_pipeline_->setTopology(QRhiGraphicsPipeline::Lines);
-    frustum_pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex, make_wire_shader(QShader::VertexStage)),
-         QRhiShaderStage(QRhiShaderStage::Fragment, make_wire_shader(QShader::FragmentStage))});
+    frustum_pipeline_->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, wire_vertex),
+                                        QRhiShaderStage(QRhiShaderStage::Fragment, wire_fragment)});
     frustum_pipeline_->setVertexInputLayout(wire_layout());
     frustum_pipeline_->setShaderResourceBindings(frustum_resources_);
     frustum_pipeline_->setRenderPassDescriptor(target->renderPassDescriptor());
@@ -417,8 +381,8 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
     frustum_pipeline_->setCullMode(QRhiGraphicsPipeline::None);
     frustum_pipeline_->setSampleCount(sample_count);
     if (!frustum_pipeline_->create()) {
-        *failure = "[FAIL] viewport: cannot create the world-line pipeline of the overlay layer (D3DCompile rejected"
-                   " the line HLSL or the wire layout)";
+        *failure = "[FAIL] viewport: cannot create the world-line pipeline of the overlay layer: the device"
+                   " rejected wire.vert or wire.frag against the wire layout";
         release();
         return false;
     }
@@ -709,14 +673,14 @@ void BoneOverlayLayer::build_stream(const mmdm::values::BoneOverlayFacts &facts,
 
 void BoneOverlayLayer::record_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts,
                                    const QSize &pixels, float scale, const Mat4 &view_projection,
-                                   const float *pixel_matrix) {
-    if (pipeline_ == nullptr || frustum_pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr ||
-        pixel_matrix == nullptr)
+                                   const Mat4 &clip_view_projection, const Mat4 &pixel_matrix) {
+    if (pipeline_ == nullptr || frustum_pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr)
         return;
     reading_.beats += 1;
-    //   两半各读一份矩阵：标记的顶点是设备像素里的位置（像素到 NDC），视锥的顶点是世界坐标（相机矩阵）。
-    batch->updateDynamicBuffer(uniform_, 0, 16 * sizeof(float), pixel_matrix);
-    batch->updateDynamicBuffer(frustum_uniform_, 0, 16 * sizeof(float), view_projection.m);
+    //   两半各读一份矩阵：标记的顶点是设备像素里的位置（像素到 NDC），视锥的顶点是世界坐标（相机矩阵，按这块
+    //   设备的 NDC 镜像过）。
+    batch->updateDynamicBuffer(uniform_, 0, 16 * sizeof(float), pixel_matrix.m);
+    batch->updateDynamicBuffer(frustum_uniform_, 0, 16 * sizeof(float), clip_view_projection.m);
     if (template_scale_ != scale) {
         build_template(scale);
         holds_a_stream_ = false;

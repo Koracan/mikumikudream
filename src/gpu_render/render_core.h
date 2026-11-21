@@ -232,6 +232,8 @@ class RenderCore {
     std::vector<std::uint32_t> index_counts_;
     //   上一拍每一份实例用的资产几何身份：身份没变就命中（材质段那一族按它决定重建与否）。
     std::vector<std::size_t> asset_geometry_ids_;
+    //   这台设备的 NDC 把 y 朝哪儿：交给着色器的相机矩阵与像素矩阵按它镜像（着色器两个后端同一份）。
+    bool y_up_in_ndc_ = true;
     //   上一拍世界线那一族的身份。
     std::size_t world_line_identity_ = 0;
     //   上一拍画过的品红有几段：不为零，这一拍就再去问一遍那几个文件，逐段的着色资源不命中。

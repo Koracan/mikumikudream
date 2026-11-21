@@ -108,6 +108,10 @@ struct RenderImage {
     int height = 0;
     std::vector<std::uint8_t> rgba8;
     RenderFacts facts;
+    //   这一张图的那一拍新建了几条每拍缓冲（骨矩阵流与形态权重）、传了多少骨矩阵字节：每拍重建还是复用由
+    //   这两格读，不是后端名。
+    std::size_t created_beat_buffers = 0;
+    std::size_t uploaded_bone_matrix_bytes = 0;
     //   画这一帧时说不出口的那些事（一行一条，已成形如 [WARN] ... 的那一句）：调用方把它搬进答案里。
     std::vector<std::string> log;
     //   这一次是哪一块设备画的（空 = 这个渲染器建了设备才说得出来，由它自己的两格说）。

@@ -1,7 +1,10 @@
 #include "gui/window_gesture.h"
 
 #include "gui/platform.h"
+#include "gui/scene_graph_backend.h"
 #include "gui/window.h"
+
+#include "gpu_render/viewport_rhi.h"
 
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
@@ -15,6 +18,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
+#include <QtQuick/QQuickWindow>
 
 #include <cstdio>
 #include <cstdlib>
@@ -200,6 +204,17 @@ int window_runs(int argc, char **argv) {
         return operators::kRefused;
     }
     use_display_unless_machine_has_none();
+    //   The scene graph's backend is pinned before the first window exists: Qt on Linux would pick OpenGL, which
+    //   cannot read a SPIR-V pack, and the run's own request is the only thing that may decide it. Nobody asking for
+    //   one leaves the per-platform default, which is the same default the offscreen side gets.
+    RhiRequest scene_graph;
+    std::string scene_graph_failure;
+    if (!backend_this_run_asks_for(&scene_graph, &scene_graph_failure)) {
+        std::fprintf(stderr, "%s\n", scene_graph_failure.c_str());
+        std::fflush(stderr);
+        return operators::kRefused;
+    }
+    QQuickWindow::setGraphicsApi(scene_graph_api_of(scene_graph.backend));
 
     qInstallMessageHandler(&MainWindow::print_qt_message);
     QGuiApplication app(argc, argv);

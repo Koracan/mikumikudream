@@ -1,6 +1,7 @@
 #include "gpu_render/render_core.h"
-#include "core/env.h"
 
+#include "gpu_render/clip_space.h"
+#include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
 
 #include <QtCore/QElapsedTimer>
@@ -93,303 +94,16 @@ class CostClock {
     QElapsedTimer watch_;
 };
 
-//   哪一边算正面是真资产上量出来的结论，不是从左手法与屏幕 y 的翻转推出来的：同一条管线固定成不剔除画一张
-//   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同），CW 那张与
-//   不剔除那张只差 7 个像素（0.0016%），CCW 那张差 32726 个（7.25%；留下的是远侧表面，也就是模型内壁）。
-//   这一处翻过来，两个视角的取舍整体对调。
+//   哪一边算正面是量出来的，不是从左手法与屏幕 y 的翻转推出来的：先把四格的剔除都改成不剔除，画一张 miku 的
+//   第 0 帧，再分别用 CW 与 CCW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同）。两个后端各量一遍：
+//   Direct3D 11 上 CW 那张与不剔除那张差 23 个像素（0.005%），CCW 那张差 52330 个（11.6%，留下的是远侧表面，
+//   也就是模型内壁）；Vulkan 上同样是 23 与 52330。两臂的结论一样：CW 是正面。这一处翻过来，两个视角的取舍
+//   整体对调。
 constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CW;
 
-//   蒙皮在顶点着色器里：输入是静置位置 / 法线 / uv（一次性上传）与每顶点的那条蒙皮属性，每拍只进一条
-//   骨矩阵流（每骨一行，最后一行是单位矩阵）与每个形态一格的权重。形态的顶点偏移表常驻设备，于是
-//   被形态驱动的帧也不会把每拍上传拖回顶点数级。
-//
-//   算式与 cpu_render/skinning.cpp 是同一份：形态先叠在位置上（法线不吃形态）、四骨混合的加法顺序
-//   从第 0 格起依次累加、SDEF 走四元数 slerp 而不是按 BDEF2 近似。片的着色器与原来那条逐字相同，
-//   两条路只差顶点阶段，像素因此才可比。
-const char *const kVertexShaderHlsl = R"Hlsl(
-cbuffer Camera : register(b0)
-{
-    row_major float4x4 viewproj;
-    row_major float4x4 view;
-    //   xyz = 相机在世界空间里的位置（高光要的那一支"表面指向相机"用它）
-    float4 eye;
-    float4 spare;
-};
-
-//   骨矩阵流：每骨一行，第 boneStreamFacts.x 行是单位矩阵（它替"没有骨"那一档，与 CPU 那一侧同一行）。
-//   长度就是 RenderCore 里那个 kSkinBoneLimit：改一处要改两处。1024 行是恒定缓冲的上限，满 64 KiB。
-cbuffer BoneStream : register(b5)
-{
-    row_major float4x4 bones[1024];
-};
-
-//   形态权重：第 m 个形态在第 m/4 行的第 m%4 格。
-cbuffer MorphWeights : register(b6)
-{
-    float4 morph_weights[256];
-};
-
-//   形态的顶点偏移表：每一段是 (形态号, 偏移 xyz)，一段接一段，铺在一张 RGBA32F 纹理上。
-//   顶点阶段不读缓冲的 SRV（D3D11 那一侧读出来全是 0），所以这一族走纹理；一行的段数见 kMorphHitColumns。
-Texture2D<float4> morph_hits : register(t7);
-
-struct VSInput
-{
-    float3 position : TEXCOORD0;
-    float3 normal   : TEXCOORD1;
-    float2 uv       : TEXCOORD2;
-    float4 bone     : TEXCOORD3;
-    float4 weight   : TEXCOORD4;
-    //   x = 蒙皮种类（0 BDEF1 / 1 BDEF2 / 2 BDEF4 / 3 SDEF），y = 有几条骨权重，
-    //   z = 这个顶点的形态偏移表从哪一段起，w = 那一段有几条。
-    float4 shape    : TEXCOORD5;
-    float3 sdef_c   : TEXCOORD6;
-    float3 sdef_r0  : TEXCOORD7;
-    float3 sdef_r1  : TEXCOORD8;
-};
-
-struct VSOutput
-{
-    float4 clip_pos       : SV_Position;
-    float3 world_normal   : TEXCOORD0;
-    float2 uv             : TEXCOORD1;
-    float3 world_position : TEXCOORD2;
-    float3 view_normal    : TEXCOORD3;
-};
-
-//   core/math.h 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
-float4 quat_from_matrix(row_major float4x4 m)
-{
-    const float trace = m[0][0] + m[1][1] + m[2][2];
-    float4 q;
-    if (trace > 0.0)
-    {
-        const float s = sqrt(trace + 1.0) * 2.0;
-        q = float4((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, 0.25 * s);
-    }
-    else if (m[0][0] > m[1][1] && m[0][0] > m[2][2])
-    {
-        const float s = sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0;
-        q = float4(0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s);
-    }
-    else if (m[1][1] > m[2][2])
-    {
-        const float s = sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0;
-        q = float4((m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s);
-    }
-    else
-    {
-        const float s = sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0;
-        q = float4((m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s, (m[1][0] - m[0][1]) / s);
-    }
-    const float length_of = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-    if (length_of <= 0.0)
-        return float4(0.0, 0.0, 0.0, 1.0);
-    return q / length_of;
-}
-
-float4 quat_slerp_between(float4 a, float4 b, float t)
-{
-    float cos_theta = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    if (cos_theta < 0.0)
-    {
-        cos_theta = -cos_theta;
-        b = -b;
-    }
-    if (cos_theta > 0.9995)
-    {
-        const float4 mixed = float4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t,
-                                    a.w + (b.w - a.w) * t);
-        const float length_of = sqrt(mixed.x * mixed.x + mixed.y * mixed.y + mixed.z * mixed.z + mixed.w * mixed.w);
-        return length_of <= 0.0 ? float4(0.0, 0.0, 0.0, 1.0) : mixed / length_of;
-    }
-    const float theta = acos(cos_theta);
-    const float sin_theta = sin(theta);
-    const float wa = sin((1.0 - t) * theta) / sin_theta;
-    const float wb = sin(t * theta) / sin_theta;
-    return float4(a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb);
-}
-
-float3 quat_rotate_by(float4 q, float3 v)
-{
-    const float3 u = q.xyz;
-    const float3 t = cross(u, v) + v * q.w;
-    return v + cross(u, t) * 2.0;
-}
-
-//   一个顶点的形态：偏移按它自己那一段依次叠加上去，权重是 0 的那一段不参与（与 CPU 那一侧同一个次序）。
-float3 shape_position(float3 rest, float4 shape)
-{
-    float3 position = rest;
-    [loop]
-    for (int k = 0; k < (int)shape.w; k++)
-    {
-        const int at = (int)shape.z + k;
-        const float4 hit = morph_hits.Load(int3(at % 2048, at / 2048, 0));
-        const int key = (int)hit.x;
-        const float weight = morph_weights[key >> 2][key & 3];
-        position = position + hit.yzw * weight;
-    }
-    return position;
-}
-
-VSOutput main(VSInput input)
-{
-    VSOutput output;
-    const float3 position = shape_position(input.position, input.shape);
-    const int kind = (int)input.shape.x;
-    const int weights = (int)input.shape.y;
-
-    float3 skinned_position = position;
-    float3 skinned_normal = input.normal;
-    if (kind == 3 && weights >= 2)
-    {
-        //   SDEF：中心与两个偏移随权重摊平，旋转取两条骨的四元数 slerp，位移按各骨的权重加。
-        const float w0 = input.weight.x;
-        const float w1 = 1.0 - w0;
-        const row_major float4x4 m0 = bones[(int)input.bone.x];
-        const row_major float4x4 m1 = bones[(int)input.bone.y];
-        const float3 rw = input.sdef_r0 * w0 + input.sdef_r1 * w1;
-        const float3 r0 = input.sdef_c + input.sdef_r0 - rw;
-        const float3 r1 = input.sdef_c + input.sdef_r1 - rw;
-        const float3 cr0 = (input.sdef_c + r0) * 0.5;
-        const float3 cr1 = (input.sdef_c + r1) * 0.5;
-        const float4 rotation = quat_slerp_between(quat_from_matrix(m0), quat_from_matrix(m1), 1.0 - w0);
-        skinned_position = quat_rotate_by(rotation, position - input.sdef_c) + mul(m0, float4(cr0, 1.0)).xyz * w0 +
-                           mul(m1, float4(cr1, 1.0)).xyz * w1;
-        skinned_normal = normalize(quat_rotate_by(rotation, input.normal));
-    }
-    else if ((kind == 0 || kind == 3) && weights < 2)
-    {
-        //   SDEF 只有一条骨权重时与 BDEF1 同一支（CPU 那一侧也是从这个 case 穿过去的）。
-        if (weights == 1)
-        {
-            const row_major float4x4 m0 = bones[(int)input.bone.x];
-            skinned_position = mul(m0, float4(position, 1.0)).xyz;
-            skinned_normal = normalize(mul(m0, float4(input.normal, 0.0)).xyz);
-        }
-    }
-    else if (kind == 2)
-    {
-        float3 position_sum = float3(0.0, 0.0, 0.0);
-        float3 normal_sum = float3(0.0, 0.0, 0.0);
-        float weight_sum = 0.0;
-        [unroll]
-        for (int k = 0; k < 4; k++)
-        {
-            if (k >= weights)
-                continue;
-            const row_major float4x4 m = bones[(int)input.bone[k]];
-            position_sum = position_sum + mul(m, float4(position, 1.0)).xyz * input.weight[k];
-            normal_sum = normal_sum + mul(m, float4(input.normal, 0.0)).xyz * input.weight[k];
-            weight_sum += input.weight[k];
-        }
-        if (weight_sum > 0.0)
-        {
-            skinned_position = position_sum;
-            skinned_normal = normalize(normal_sum);
-        }
-    }
-    else if (kind == 0 || kind == 1)
-    {
-        //   BDEF1 带两条骨（资产里那一种）与 BDEF2 是同一份两骨混合：权重从第 0 格起算，另一条取 1 - w0。
-        const float w0 = input.weight.x;
-        const row_major float4x4 m0 = bones[(int)input.bone.x];
-        const row_major float4x4 m1 = weights >= 2 ? bones[(int)input.bone.y] : m0;
-        const float3 p0 = mul(m0, float4(position, 1.0)).xyz;
-        const float3 p1 = mul(m1, float4(position, 1.0)).xyz;
-        const float3 n0 = mul(m0, float4(input.normal, 0.0)).xyz;
-        const float3 n1 = mul(m1, float4(input.normal, 0.0)).xyz;
-        skinned_position = p0 * w0 + p1 * (1.0 - w0);
-        skinned_normal = normalize(n0 * w0 + n1 * (1.0 - w0));
-    }
-
-    output.clip_pos = mul(viewproj, float4(skinned_position, 1.0));
-    output.world_normal = skinned_normal;
-    output.uv = input.uv;
-    //   蒙出来的位置已经是世界坐标，这一格随顶点一起交出去。
-    output.world_position = skinned_position;
-    //   法线跟着相机那一格走：视空间的法线是球面 uv 的取样依据，而 w = 0 就是"只取旋转部分、不平移"。
-    output.view_normal = mul(view, float4(skinned_normal, 0.0)).xyz;
-    return output;
-}
-)Hlsl";
-
-const char *const kFragmentShaderHlsl = R"Hlsl(
-cbuffer Camera : register(b0)
-{
-    row_major float4x4 viewproj;
-    row_major float4x4 view;
-    float4 eye;
-    float4 spare;
-};
-
-cbuffer Material : register(b1)
-{
-    float4 diffuse;
-    //   x = alpha test 的阈值，y = 1 表示这一格贴图是"解不开"的替代品
-    float4 alpha_and_marker;
-    //   替代品的那个颜色（1x1 贴图上的字节与这里取的是同一份常量）
-    float4 marker_rgb;
-    //   不乘材质色的那一项环境色
-    float4 ambient;
-    //   高光色，w 是它的幂（材质的那个高光强度）
-    float4 specular;
-    //   toon 取样轴：x = 钉住的那个坐标（另外三格空着）
-    float4 toon_axis;
-    //   球面：x = 这一段的球面模式（0 关 / 1 乘算 / 2 加算），y = 球面 uv 的 y 符号
-    float4 sphere;
-};
-
-Texture2D    diffuse_texture : register(t2);
-SamplerState diffuse_sampler : register(s2);
-Texture2D    toon_texture    : register(t3);
-SamplerState toon_sampler    : register(s3);
-Texture2D    sphere_texture  : register(t4);
-SamplerState sphere_sampler  : register(s4);
-
-struct PSInput
-{
-    float4 clip_pos       : SV_Position;
-    float3 world_normal   : TEXCOORD0;
-    float2 uv             : TEXCOORD1;
-    float3 world_position : TEXCOORD2;
-    float3 view_normal    : TEXCOORD3;
-};
-
-float4 main(PSInput input) : SV_Target0
-{
-    float3 normal = normalize(input.world_normal);
-    float3 view_normal = normalize(input.view_normal);
-    float3 light = normalize(float3(0.35, 0.80, -0.45));
-    float4 texel = diffuse_texture.Sample(diffuse_sampler, input.uv);
-    //   alpha test 比的是贴图自己的 alpha：材质不透明度不参与这一比，它留给混合。
-    if (texel.a < alpha_and_marker.x)
-        discard;
-    //   能解开的贴图：基色是材质色乘贴图色。解不开的那一格：基色直接是标记色，不乘材质色。
-    float3 base = alpha_and_marker.y > 0.5 ? marker_rgb.rgb : diffuse.rgb * texel.rgb;
-    //   球面：视空间法线的 xy 映到 uv（它贴着屏幕、不跟着模型转，依据就是这一格）。乘算与加算只碰 RGB：
-    //   球面自己的 alpha 既不进 alpha test，也不进最终 alpha。
-    if (sphere.x > 0.5)
-    {
-        float2 sphere_uv = float2(0.5 + 0.5 * view_normal.x, 0.5 + 0.5 * sphere.y * view_normal.y);
-        float3 tint = sphere_texture.Sample(sphere_sampler, sphere_uv).rgb;
-        base = sphere.x < 1.5 ? base * tint : base + tint;
-    }
-    //   toon：0.5 - 0.5·N·L 走一个坐标、另一个钉在 0.5，采到的那一格就是这一档的明暗。
-    float2 toon_uv = float2(toon_axis.x, 0.5 - 0.5 * dot(normal, light));
-    float3 ramp = toon_texture.Sample(toon_sampler, toon_uv).rgb;
-    //   高光：Blinn-Phong，幂就是材质的那个数；幂不大于 0 的材质没有高光。
-    float3 to_camera = normalize(eye.xyz - input.world_position);
-    float3 half_vector = normalize(light + to_camera);
-    float highlight = specular.w > 0.0 ? pow(saturate(dot(normal, half_vector)), specular.w) : 0.0;
-    //   环境色按一个份额抬亮基色：它乘的是一个标量，不是往每个通道上加一份白（PMX 里几乎所有材质的
-    //   环境色都是 0.5，直接加会把整张画面冲成白）。
-    float3 lit = base * (ramp + ambient.rgb * ambient.w) + specular.rgb * highlight;
-    //   最终 alpha = 贴图 alpha × 材质不透明度：它就是这一格输出的 alpha，混合那一档拿它当权重。
-    return float4(saturate(lit), texel.a * diffuse.a);
-}
-)Hlsl";
+//   模型的两个 stage：每段一份烘好的包，SPIR-V 与 Direct3D 11 两个变体同在，与线那一对走同一条装载路径。
+constexpr const char *kModelVertexResource = ":/shaders/model.vert.qsb";
+constexpr const char *kModelFragmentResource = ":/shaders/model.frag.qsb";
 
 constexpr int kCameraUniformBytes = 256;
 
@@ -406,19 +120,6 @@ std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
 
 std::size_t segment_count_of(const RenderCoreInstance &instance) {
     return instance.materials == nullptr ? 0 : instance.material_count;
-}
-
-//   Direct3D11 那一格的后端名（产品已有的判断报的就是它）。
-constexpr const char *kDirect3D11BackendName = "D3D11";
-
-//   后端名由产品已有的判断给（rhi_backend_name），这里不另开一个开关。
-//   这一条注入只为反证：让那一格报出别的名字，好证明"不是 Direct3D11 就退回每拍新建"这条前提在起作用
-//   （默认空 = 不注入，报的就是这台设备自己的名字）。
-std::string backend_name(QRhi *graphics) {
-    const char *forced = mmdm::environment("MMDM_VIEWPORT_BACKEND_NAME");
-    if (forced != nullptr && *forced != 0)
-        return forced;
-    return rhi_backend_name(graphics);
 }
 
 } // namespace
@@ -539,6 +240,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     graphics_ = graphics;
     target_ = target;
     display_ = display;
+    //   这块设备的 NDC 方向问它自己：后端名不是这个事实。
+    y_up_in_ndc_ = graphics->isYUpInNDC();
 
     //   贴图表先建：下面两种着色资源都要绑一格"漫反射贴图"，建管线时还需要其中一张标记在那儿。
     if (!textures_.prepare(graphics, failure))
@@ -601,9 +304,21 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
          QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
                                                   placeholder_morph_weight_buffer_),
          QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::VertexStage,
-                                                   placeholder_morph_hit_texture_, textures_.sampler())});
+                                                   placeholder_morph_hit_texture_, textures_.morph_sampler())});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
+        return false;
+    }
+
+    std::string model_shader_failure;
+    const QShader model_vertex = load_shader(kModelVertexResource, QShader::VertexStage, model_shader_failure);
+    if (!model_vertex.isValid()) {
+        *failure = model_shader_failure;
+        return false;
+    }
+    const QShader model_fragment = load_shader(kModelFragmentResource, QShader::FragmentStage, model_shader_failure);
+    if (!model_fragment.isValid()) {
+        *failure = model_shader_failure;
         return false;
     }
 
@@ -630,10 +345,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     const auto make_model_pipeline = [&](QRhiGraphicsPipeline::CullMode cull, bool translucent) {
         QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
         pipeline->setTopology(QRhiGraphicsPipeline::Triangles);
-        pipeline->setShaderStages(
-            {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
-             QRhiShaderStage(QRhiShaderStage::Fragment,
-                             make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
+        pipeline->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, model_vertex),
+                                   QRhiShaderStage(QRhiShaderStage::Fragment, model_fragment)});
         pipeline->setVertexInputLayout(layout);
         pipeline->setShaderResourceBindings(placeholder_material_resources_);
         pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
@@ -667,8 +380,9 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     model_pipelines_.cells[1][1] = make_model_pipeline(QRhiGraphicsPipeline::None, true);
     if (model_pipelines_.cells[0][0] == nullptr || model_pipelines_.cells[0][1] == nullptr ||
         model_pipelines_.cells[1][0] == nullptr || model_pipelines_.cells[1][1] == nullptr) {
-        *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL "
-                   "or the input layout)";
+        *failure = "[FAIL] viewport: cannot create the four model pipeline cells: the " + rhi_backend_name(graphics) +
+                   " device rejected the shader segments model.vert / model.frag against"
+                   " the model vertex layout and the material resources";
         return false;
     }
 
@@ -685,12 +399,24 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
 
+    std::string wire_shader_failure;
+    const QShader wire_vertex = load_shader(wire_source::kVertexResource, QShader::VertexStage, wire_shader_failure);
+    if (!wire_vertex.isValid()) {
+        *failure = wire_shader_failure;
+        return false;
+    }
+    const QShader wire_fragment =
+        load_shader(wire_source::kFragmentResource, QShader::FragmentStage, wire_shader_failure);
+    if (!wire_fragment.isValid()) {
+        *failure = wire_shader_failure;
+        return false;
+    }
+
     const auto make_wire_pipeline = [&](QRhiShaderResourceBindings *resources, bool depth_test) {
         QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
         pipeline->setTopology(QRhiGraphicsPipeline::Lines);
-        pipeline->setShaderStages(
-            {QRhiShaderStage(QRhiShaderStage::Vertex, make_wire_shader(QShader::VertexStage)),
-             QRhiShaderStage(QRhiShaderStage::Fragment, make_wire_shader(QShader::FragmentStage))});
+        pipeline->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, wire_vertex),
+                                   QRhiShaderStage(QRhiShaderStage::Fragment, wire_fragment)});
         pipeline->setVertexInputLayout(wire_layout());
         pipeline->setShaderResourceBindings(resources);
         pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
@@ -708,8 +434,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     world_wire_pipeline_ = make_wire_pipeline(shader_resources_, true);
     screen_wire_pipeline_ = make_wire_pipeline(pixel_shader_resources_, false);
     if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr) {
-        *failure = "[FAIL] viewport: cannot create the line pipelines of the overlays (D3DCompile rejected the wire "
-                   "HLSL or the wire layout)";
+        *failure = "[FAIL] viewport: cannot create the line pipelines of the overlays: the device rejected"
+                   " wire.vert or wire.frag against the wire layout";
         return false;
     }
     //   骨骼叠加层自成一族：模板 + 每骨一份实例。它的管线与缓冲归它自己，换设备或换目标才重建。
@@ -758,9 +484,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     Upload tally;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
     std::vector<std::string> skipped;
-    //   这一条前提写在代码旁边：可覆写的缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
-    //   别的后端退回每拍新建。后端名是产品已有的判断给的那一格，这里不另开一个开关。
-    const bool updatable_buffer_holds = backend_name(graphics_) == kDirect3D11BackendName;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
     current_asset_geometry_ids.reserve(frame.instances.size());
@@ -887,14 +610,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             skipped.push_back(name + ": the bone matrix stream hit (the version '" + version +
                               "' did not change: the bone matrices and the morph weights are already on the device)");
         } else {
-            if (resident.bone_matrices == nullptr || !updatable_buffer_holds) {
-                delete resident.bone_matrices;
-                resident.bone_matrices = nullptr;
-                delete resident.morph_weights;
-                resident.morph_weights = nullptr;
-            }
+            //   两个缓冲都按版本命中：容量不变就复用，只把这一拍的字节写进去。
             if (resident.bone_matrices == nullptr) {
-                //   恒定缓冲在每一个后端上都是 Dynamic 那一档：别的后端上它每拍重建，但用法不变。
                 resident.bone_matrices = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
                                                               static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
                 if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
@@ -902,7 +619,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                std::to_string(kSkinBoneLimit * sizeof(Mat4)) + " bytes, " + name + ")";
                     return false;
                 }
-                tally.facts.created_bone_matrix_buffers += 1;
+                tally.facts.created_beat_buffers += 1;
                 a_beat_buffer_was_created = true;
             }
             if (resident.morph_weights == nullptr) {
@@ -913,7 +630,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                std::to_string(kSkinMorphRows * 4 * sizeof(float)) + " bytes, " + name + ")";
                     return false;
                 }
-                tally.facts.created_bone_matrix_buffers += 1;
+                tally.facts.created_beat_buffers += 1;
                 a_beat_buffer_was_created = true;
             }
             //   只传这一具骨架真的有的那几行：骨数加最后那一行单位矩阵（形态权重同理，只传用到的那几行）。
@@ -1139,7 +856,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                                resident.morph_hits_texture != nullptr
                                                                    ? resident.morph_hits_texture
                                                                    : placeholder_morph_hit_texture_,
-                                                               textures_.sampler())});
+                                                               textures_.morph_sampler())});
                 if (!resources->create()) {
                     *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
                                std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
@@ -1231,26 +948,18 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
     {
         //   这一帧的相机与手柄那几格，加上把这两格与骨骼叠加层那一条送进设备：交接里"提交"的那一半。
         const CostClock committing(&RenderCoreCost::hand_over_us, cost);
+        //   两张矩阵各喂一半的读者：frame.view_projection 还是"NDC y 向上"那一份（CPU 那一侧按它把叠加层的
+        //   记录摆到像素里），交进设备的那一份按这块设备的 NDC 方向镜像过。
+        const Mat4 clip_camera = clip_camera_matrix(frame.view_projection, y_up_in_ndc_);
+        const Mat4 pixel_matrix = pixel_matrix_of(frame.pixels, y_up_in_ndc_);
         //   相机那一格：viewproj 在前（世界那几条线的着色器只读它），后面是 view 自己与 eye 的位置。
         float uniform[kCameraUniformBytes / sizeof(float)] = {};
-        std::memcpy(uniform, frame.view_projection.m, 16 * sizeof(float));
+        std::memcpy(uniform, clip_camera.m, 16 * sizeof(float));
         std::memcpy(uniform + 16, frame.view.m, 16 * sizeof(float));
         uniform[32] = frame.eye.x;
         uniform[33] = frame.eye.y;
         uniform[34] = frame.eye.z;
 
-        // 手柄那一层在像素坐标系里画：x 向右、y 向下，两格像素变成 NDC 的 -1..1。
-        float pixels[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-                            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-        const float width = static_cast<float>(frame.pixels.width());
-        const float height = static_cast<float>(frame.pixels.height());
-        if (width > 0.0f && height > 0.0f) {
-            pixels[0] = 2.0f / width;
-            pixels[3] = -1.0f;
-            pixels[5] = -2.0f / height;
-            pixels[7] = 1.0f;
-            pixels[11] = 0.5f;
-        }
         handles = wire_stream(frame.on_screen);
         if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
             handles.clear();
@@ -1263,17 +972,20 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
         }
         batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
         if (pixel_uniform_buffer_ != nullptr)
-            batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixels), pixels);
+            batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixel_matrix.m), pixel_matrix.m);
         if (screen_wire_buffer_ != nullptr && !handles.empty())
             batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
         //   骨骼叠加层那一拍：输入没变就一次也不重建（那一笔由它自己数），更新记进同一个 batch。
         bone_overlay_.record_beat(batch, frame.bone_overlay, frame.pixels, frame.bone_overlay_scale,
-                                  frame.view_projection, pixels);
+                                  frame.view_projection, clip_camera, pixel_matrix);
         cb->resourceUpdate(batch);
     }
     //   记进调用方目标的那一段：一个回合加上每条材质段一次索引绘制。钟在这一段结束时停。
     const CostClock recording(&RenderCoreCost::draw_us, cost);
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
+    //   Vulkan 的图形管线一律带动态剪刀矩形（QRhi 不认 UsesScissor，它总要一个），而 QRhi 只在这一步已经绑着一条
+    //   管线时才把默认那一格写进命令流；没写过的动态剪刀矩形在绘制时是未定义的。顺序就是这条约束：先绑，再设视口。
+    cb->setGraphicsPipeline(world_wire_pipeline_);
     cb->setViewport(
         QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));
     //   逐段挑管线：剔除看这一段自己的禁用剔除开关，混合看它的不透明度（小于 1 才走混合且不写深度）。

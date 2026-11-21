@@ -327,6 +327,8 @@ readme.walkthrough.heading	en	Installing a model and a motion (follow along)
 readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
 readme.walkthrough.lead	en	  the name on each line below is the menu item itself: this section is generated at packaging time out of the menu listing this program reports itself.
 readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项：这一节是打包时从包里这个程序自己的菜单清单里生成的
+readme.walkthrough.note.edit_start_frame	en	ask for the frame this timeline begins at and write it (one undo step; a cursor that stood before it is brought along, and keys before it stay in the motion, hidden)
+readme.walkthrough.note.edit_start_frame	zh	问一个帧号，把时间轴的起点改成它（一次撤销；站在它之前的游标会被一起带过来，它之前的键仍留在动作里，只是藏起来）
 readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line %cli bake writes)
 readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 %cli bake 的产物逐字节相同）
 readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources

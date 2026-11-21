@@ -1,5 +1,5 @@
 # Qt 的变量写在调用 find_package 的作用域里，故这里再调一次。
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 ShaderTools)
 if(NOT TARGET Qt6::Quick OR NOT TARGET Qt6::QuickControls2 OR NOT TARGET Qt6::Qml)
   message(FATAL_ERROR "src/gui is in the build but Quick / Qml / QuickControls2 are not: the Qt gate was bypassed"
                       " (see cmake/mmdm_qt.cmake)")
@@ -13,6 +13,7 @@ set(MMDM_GUI_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/offscreen_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/shader_source.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/bone_overlay_layer.cpp")
@@ -33,6 +34,19 @@ qt_add_resources(mmdm_gui "mmdm_gui_qml"
   FILES ${MMDM_GUI_QML}
 )
 
+#   着色器在构建期烘成 .qsb。变体必须逐条点名：qsb 6.11 不点名就只出 SPIR-V，而两个后端各要一份（GLSL/ES 不在这次射程内）。
+file(GLOB MMDM_GUI_SHADERS CONFIGURE_DEPENDS
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/shaders/*.vert"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/shaders/*.frag")
+qt_add_shaders(mmdm_gui "mmdm_gui_shaders"
+  PREFIX "/shaders"
+  BASE "${CMAKE_SOURCE_DIR}/src/gpu_render/shaders"
+  FILES ${MMDM_GUI_SHADERS}
+  NOGLSL
+  NOMSL
+  HLSL 50
+)
+
 target_link_libraries(mmdm_gui PRIVATE
   Qt6::Gui
   Qt6::Qml
@@ -41,6 +55,16 @@ target_link_libraries(mmdm_gui PRIVATE
   mmdm_host
   mmdm_version
 )
+
+# Vulkan 的头进仓库（third_party/vulkan-headers）：Qt 的 rhi 头用 __has_include(<vulkan/vulkan.h>) 决定要不要
+# 声明 QRhiVulkanInitParams，于是"这一版有没有 Vulkan"由这条 include 路径决定，不由构建机上装了什么决定。
+set(MMDM_VULKAN_HEADERS "${CMAKE_SOURCE_DIR}/third_party/vulkan-headers/include")
+if(NOT EXISTS "${MMDM_VULKAN_HEADERS}/vulkan/vulkan.h")
+  message(FATAL_ERROR "the vendored Vulkan headers are missing: ${MMDM_VULKAN_HEADERS}/vulkan/vulkan.h is not "
+                      "there, so this build would silently come out without Vulkan. Fetch them with"
+                      " `mise run fetch_vendor_refs`.")
+endif()
+target_include_directories(mmdm_gui PRIVATE "${MMDM_VULKAN_HEADERS}")
 
 # RHI 头文件在 Qt 的私有 include 路径。
 if(NOT TARGET Qt6::GuiPrivate)

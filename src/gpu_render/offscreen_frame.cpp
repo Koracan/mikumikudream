@@ -268,6 +268,8 @@ cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backen
     image.width = pixels.width();
     image.height = pixels.height();
     image.rgba8.assign(readback.data.begin(), readback.data.end());
+    image.created_beat_buffers = uploaded.facts.created_beat_buffers;
+    image.uploaded_bone_matrix_bytes = uploaded.facts.uploaded_bone_matrix_bytes;
     facts_.bone_overlay_beats = core_.bone_overlay_reading().beats;
     facts_.bone_overlay_rebuilds = core_.bone_overlay_reading().rebuilds;
     facts_.bone_overlay_capacity_bytes = core_.bone_overlay_reading().capacity_bytes;
