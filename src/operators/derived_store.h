@@ -800,6 +800,18 @@ DerivedStore &derived_store();
 //   Every asset this value's model records name, bound into the store's one cache: a record's source path is the one
 //   naming of "which file this model came from", and the cache is the one place that path becomes a parsed asset.
 void bind_assets(const EditData &edit);
+
+//   The chains one asset carries, read through the store's own cell: planned now when that cell does not answer yet.
+//   Whether this call found the cell and how many times it planned come with the plan, and a model whose own PMX IK
+//   cannot be read as chains answers no plan with the reason.
+struct ChainPlanLookup {
+    const IkChainPlan *plan = nullptr;
+    bool hit = false;
+    long long builds = 0;
+    std::string problem;
+};
+ChainPlanLookup chains_planned_for(const ModelAsset &asset);
+
 //   The asset one position stands for: null when its record names no file this session could parse.
 const ModelAsset *asset_of(const EditData &edit, std::size_t index);
 //   The physics profile the document's own cell names, resolved once per name it spells.

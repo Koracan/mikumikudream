@@ -3,7 +3,6 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "eval/ik_takeover.h"
 
 #include <string>
 #include <utility>

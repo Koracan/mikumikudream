@@ -284,8 +284,8 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
                           "' (target '" + skeleton.bones[static_cast<std::size_t>(ik_bone.ik.target)].name +
                           "'), which this"
                           " motion has switched on at this frame. Key the IK bone's own translate handle instead, or"
-                          " fold this segment into pure FK (build_ik_graph + ik_takeover + collapse_controllers);"
-                          " nothing was written";
+                          " switch that chain's IK off at this frame with ik_key(chain, frame, driven=false) and then"
+                          " write this key; nothing was written";
             return out;
         }
     }

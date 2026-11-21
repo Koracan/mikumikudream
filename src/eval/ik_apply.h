@@ -66,8 +66,8 @@ bool controller_world_position(int model_identity, const ModelAsset &asset, cons
                                const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
                                const std::string &name, Vec3 *out);
 
-//  求值之后、蒙皮之前的那一半：解 source=kController 且这一帧目标有值的那几条约束，
-//  把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
+//  求值之后、蒙皮之前的那一半：解 source=kController、这一帧目标有值、且这条链的开关在这一帧开着的
+//  那几条约束，把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
 //   The sampler is the evaluator's own (the one the beat already samples this model with); nullptr means this
 //   frame has none to borrow, and the half then builds one and says so in its sampler_builds cell.
 IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_identity, const ModelAsset &asset,

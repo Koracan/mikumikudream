@@ -1,6 +1,7 @@
 #include "eval/ik_apply.h"
 
 #include "core/env.h"
+#include "eval/ik_chains.h"
 #include "eval/internal_ik.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
@@ -196,20 +197,11 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_id
             chain_links.push_back(bone);
     };
 
-    //   动作自带的 IK 开关（ik_switch_on 是唯一判定）只在这条链的末端本来就是一根 IK 骨时才需要那一份采样：
-    //   合成的链末端是手首，不受它管，于是默认路径不为它付一次整份动作的采样。
-    bool a_switch_can_be_off = false;
-    for (const IkConstraint &constraint : graph.constraints) {
-        if (constraint.source != IkConstraintSource::kController)
-            continue;
-        if (constraint.end_bone < 0 || static_cast<std::size_t>(constraint.end_bone) >= skeleton.bones.size())
-            continue;
-        if (skeleton.bones[static_cast<std::size_t>(constraint.end_bone)].ik.enabled)
-            a_switch_can_be_off = true;
-    }
-    SampledMotion sampled;
-    if (a_switch_can_be_off)
-        reader->sample(frame, sampled);
+    //   这条链这一帧的开关只有一个来源：动作里的 IK 轨（ik_switches_at 是唯一读法），一条没有键的轨就算开。链的
+    //   开关骨由约束自己说（派生链是 IK 骨，合成的链是末端骨），所以这里读的是这条链的开关；一根末端骨没有 PMX IK
+    //   不意味着它的链永远算开。
+    SampledIk switches;
+    ik_switches_at(asset, motion, frame, switches);
 
     TheFrameControllers controllers(asset, motion, frame, *reader);
     for (const IkConstraint &base : graph.constraints) {
@@ -244,7 +236,8 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_id
         }
         entry.has_value = true;
 
-        if (a_switch_can_be_off && !ik_switch_on(sampled.ik, base.end_bone)) {
+        const BoneIndex switch_bone = skeleton.find(ik_switch_bone_name(base));
+        if (switch_bone >= 0 && !ik_switch_on(switches, switch_bone)) {
             entry.switched_off = true;
             ++out.switched_off;
             out.entries.push_back(std::move(entry));

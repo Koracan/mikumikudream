@@ -9,6 +9,7 @@
 #include "operators/graph_family.h"
 #include "operators/history_family.h"
 #include "operators/ik_chains_family.h"
+#include "operators/ik_writes.h"
 #include "operators/ledger_family.h"
 #include "operators/loaders_family.h"
 #include "operators/picture.h"
@@ -40,7 +41,7 @@ void register_every_family() {
     register_view_writes();
     register_picture_family();
     register_gesture_writes();
-    register_takeover_writes();
+    register_ik_writes();
     register_export_family();
 }
 

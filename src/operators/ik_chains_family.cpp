@@ -12,7 +12,6 @@
 #include "operators/values.h"
 
 #include <cstddef>
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -141,32 +140,19 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
                            " skeleton to read a chain from; nothing was written");
         return answer;
     }
-    DerivedStore &store = derived_store();
-    const std::string key = asset->key.text();
-    const DerivedStore::ChainPlanSlot *cell = store.chain_plan_for(key);
-    const bool hit = cell != nullptr && cell->plan != nullptr;
-    if (!hit) {
-        auto plan = std::make_shared<IkChainPlan>();
-        std::string problem;
-        if (!ik_plan_chains(asset->skeleton, *plan, problem)) {
-            answer.refuse(op + ": refusing: this model's own PMX IK cannot be read as a chain: " + problem +
-                          "; nothing was written");
-            return answer;
-        }
-        store.note_chain_plan(key, std::move(plan));
-        cell = store.chain_plan_for(key);
-        if (cell == nullptr || cell->plan == nullptr) {
-            answer.refuse(op + ": refusing: the chains could not be held in this layer's store; nothing was written");
-            return answer;
-        }
+    const ChainPlanLookup planned = chains_planned_for(*asset);
+    if (planned.plan == nullptr) {
+        answer.refuse(op + ": refusing: this model's own PMX IK cannot be read as a chain: " + planned.problem +
+                      "; nothing was written");
+        return answer;
     }
     IkChainsReading reading;
     reading.model = model_identity_cell(edit, model);
     reading.model_name = asset->name;
     reading.frame = frame_this_session_stands_on(edit, view);
-    reading.hit = hit;
-    reading.builds = cell->builds;
-    ik_chains_of(*cell->plan, reading.list);
+    reading.hit = planned.hit;
+    reading.builds = planned.builds;
+    ik_chains_of(*planned.plan, reading.list);
     write_ik_chains_data(data, reading, held->motion());
     return answer;
 }
