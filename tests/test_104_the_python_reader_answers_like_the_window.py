@@ -13,6 +13,9 @@ for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "src", "pyth
         sys.path.insert(0, _path)
 
 import tmp_root  # noqa: E402
+
+#   The module imported here lives in the source tree, so this process leaves no __pycache__ beside it.
+sys.dont_write_bytecode = True
 import mmdm_i18n  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t104-the-python-reader")
