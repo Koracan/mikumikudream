@@ -1,13 +1,18 @@
 import mmdm
+import mmdm_dialogs
 
-path = mmdm.invoke_operator('state')['data']['project_path']
-if not path:
-    asked = mmdm.invoke_operator('ask_path', kind='save-project')
-    path = asked['data']['path']
-if not path:
-    print('nothing was saved: the person cancelled')
-else:
+
+def main():
+    path = mmdm.invoke_operator('state')['data']['project_path']
+    if not path:
+        path = mmdm_dialogs.save_path('dialog.save-project.caption', 'dialog.filter.project',
+                                      '*.project.json *.json')
+        if path is None:
+            print('nothing was saved: nobody answered the save dialog')
+            return
     answer = mmdm.invoke_operator('save_project', path=path)
-    print(answer['data'])
     if answer['error']:
         print(answer['error'])
+
+
+main()

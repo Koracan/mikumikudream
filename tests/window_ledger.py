@@ -81,6 +81,13 @@ WINDOW_COLD_START_BUDGETS = {
         " same row, and one process holds one answer. The product's own offscreen guard can only speak where no fake is"
         " installed, so it is one more launch beside the three answered and the three dismissed ones (measured"
         " 2026-11-22); the number is the bound"),
+    "test_109_the_save_and_export_rows_ask_the_dialog_helper": (6, "each arm is a different answer to one save"
+        " dialog, and a fake that answers cannot be installed twice in one process: the save row answered (it then"
+        " saves a second time, so that the empty path and the session's own path are the same window), the save row"
+        " dismissed, the save row with no fake on the offscreen platform, and the same three answers for the export"
+        " row, whose answered arm seeds a scene the bake can walk before it triggers the row a second time. A"
+        " dismissal's reading is the session before and after the same row, so six answers are six launches (measured"
+        " 2026-11-21)"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -161,6 +168,11 @@ WINDOW_HOST_REASONS = {
         " operator the answer is handed to is the one the window program registers. A host with no window carries no"
         " action table and no row to trigger, so these rows stay on the window host and pay for their seven launches;"
         " the project file one arm opens is written by a host with no window, which costs no window at all",
+    "test_109_the_save_and_export_rows_ask_the_dialog_helper": "[window-run] what it judges is that window's own menu"
+        " row: the row lands on a script, that script asks the shared dialog helper, and what the answered path"
+        " becomes is that window's own session writing (the project file it opens back and the VMD it bakes). A host"
+        " with no window carries no action table and no row to trigger, so this row stays on the window host and pays"
+        " for its six launches",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。
