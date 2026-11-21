@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 或 linux_gcc_64 / qtbase + qtdeclarative，aqtinstall 也钉死）到 .dsh/qt"
-"""取回钉住的 Qt：安装什么与装完的校验都在同一处（版本、arch、archives、aqtinstall 的 pin）。
+#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 或 linux_gcc_64 / qtbase + qtdeclarative + qtshadertools，aqtinstall 也钉死）到 .dsh/qt"
+"""取回钉住的 Qt：安装什么与装完的校验都在同一处（版本、arch、archives、modules、aqtinstall 的 pin）。
 
 安装要十几分钟，适合放后台并重定向日志。
 pip 显式给 --index-url：本机配置可能指向解不出 aqtinstall 的镜像，钉死的配方不继承机器配置。
@@ -121,8 +121,9 @@ def main():
         return EXIT_OK
 
     archives = " ".join(verify_qt.QT_ARCHIVES)
-    print("[INFO] Qt %s / %s / archives=%s / aqtinstall git+%s"
-          % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, verify_qt.AQTINSTALL_COMMIT))
+    modules = " ".join(verify_qt.QT_MODULES)
+    print("[INFO] Qt %s / %s / archives=%s / modules=%s / aqtinstall git+%s"
+          % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, modules, verify_qt.AQTINSTALL_COMMIT))
     print("[INFO] install root %s" % qt_root)
 
     venv_python = os.path.join(venv, "Scripts" if os.name == "nt" else "bin",
@@ -175,21 +176,23 @@ def main():
         return EXIT_NO_AQT
 
     platform_name = "windows" if os.name == "nt" else "linux"
-    print("[INFO] aqt install-qt %s desktop %s %s --archives %s"
-          % (platform_name, verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives))
+    print("[INFO] aqt install-qt %s desktop %s %s --archives %s --modules %s"
+          % (platform_name, verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, modules))
     # cwd 定在安装树里：aqt 会把 aqtinstall.log 写进 CWD，别污染仓库根。
     # --archives 要多个 argv 元素：一个带空格的词会被当成不存在的档案名，而 aqt 可能照旧 rc=0。
     argv = [aqt, "install-qt", platform_name,
             "desktop", verify_qt.QT_VERSION, verify_qt.QT_ARCH, "--archives",
-            *verify_qt.QT_ARCHIVES, "--outputdir", qt_out, "--timeout", "30"]
+            *verify_qt.QT_ARCHIVES, "--modules", *verify_qt.QT_MODULES,
+            "--outputdir", qt_out, "--timeout", "30"]
     if subprocess.run(argv, cwd=qt_out).returncode != 0:
         fail("aqt install-qt failed; nothing was stamped")
         return EXIT_AQT
 
     print("[INFO] write + check the install record (%s)" % verify_qt.STAMP_NAME)
-    # 安装记录里 archives 用逗号分隔。
+    # 安装记录里 archives 与 modules 都用逗号分隔。
     rc = subprocess.run([python, VERIFIER, "--root", qt_root, "--write-stamp", "--archives",
-                         ",".join(verify_qt.QT_ARCHIVES),
+                         ",".join(verify_qt.QT_ARCHIVES), "--modules",
+                         ",".join(verify_qt.QT_MODULES),
                          "--aqt-commit", verify_qt.AQTINSTALL_COMMIT]).returncode
     if rc != 0:
         fail("the freshly installed Qt did not pass tools/verify_qt.py (rc=%d); no stamp was written"
@@ -203,8 +206,8 @@ def main():
         print("[WARN] the window cannot open until the distribution packages that provide those libraries are"
               " installed; the rest of this install is fine", file=sys.stderr)
 
-    print("[OK] Qt %s %s archives=%s installed at %s"
-          % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, qt_root))
+    print("[OK] Qt %s %s archives=%s modules=%s installed at %s"
+          % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, modules, qt_root))
     print("[INFO] build the GUI with: MMDM_QT_ROOT=%s mise run build" % qt_root)
     return EXIT_OK
 

@@ -163,13 +163,15 @@ def qt_source_offer_text(qt_version, whitelist):
     https://download.qt.io/official_releases/qt/  （按版本目录找每个模块的 everywhere-src 源码包）
     https://code.qt.io/cgit/qt/qtbase.git          （git：tag v%s，Qt6Core/Gui/Widgets/Network/OpenGL）
     https://code.qt.io/cgit/qt/qtdeclarative.git   （git：同一个 tag，Qt6Qml/Quick 与 Controls2 一族）
-  我们用到的模块只有 qtbase 与 qtdeclarative 两份，只需要它们的源码；官方源码包发布页同时公布
+  随包分发的模块只有 qtbase 与 qtdeclarative 两份，只需要它们的源码；官方源码包发布页同时公布
   每一份的 sha256（下载后请自行核对：本包不复制官方发布页的哈希，避免转抄出错）。
+  构建期另装 qtshadertools 取它的 qsb，那一份不进包。
 
 三、我们只用了 qtbase 与 qtdeclarative（没有 GPL-only 模块）
-  * 怎么核对：本包只包含下面这些 Qt 文件；tools/verify_qt.py 的 QT_ARCHIVES 是
-    ["qtbase", "qtdeclarative"]，那是"装了什么"的唯一判据（顶层 CMakeLists.txt 在 configure 阶段
-    把它当硬判据）；每个 QML 模块的 qmldir 与插件也在那份 pin 的文件清单里。
+  * 怎么核对：本包只包含下面这些 Qt 文件；tools/verify_qt.py 的 QT_ARCHIVES 与 QT_MODULES 是
+    ["qtbase", "qtdeclarative"] 与 ["qtshadertools"]，那是"装了什么"的唯一判据（顶层 CMakeLists.txt 在
+    configure 阶段把它当硬判据）；qtshadertools 只在构建期用，包里没有它的任何文件；
+    每个 QML 模块的 qmldir 与插件也在那份 pin 的文件清单里。
 %s
 
 四、本包里的 Qt 文件（全部）
@@ -541,6 +543,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                                    "产品在运行期把 <exe 目录>/python 当 home")},
         "qt": {"version": verify_qt.QT_VERSION, "pin_source": "tools/verify_qt.py",
                "archives": list(verify_qt.QT_ARCHIVES),
+               "modules": list(verify_qt.QT_MODULES),
                "whitelist": list(deploy_qt.whitelist_paths(qt_root)),
                "dropped": dict(common.QT_DROPPED),
                "files": [{key: record[key] for key in ("path", "sha256", "size")}

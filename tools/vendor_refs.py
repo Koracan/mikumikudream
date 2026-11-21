@@ -39,17 +39,21 @@ URLS = {
     # id_ 形态取原始字节并跟随跳转，不能要包装页。
     "bullet": ("https://web.archive.org/web/20160101164118id_/"
                "http://bullet.googlecode.com/files/bullet-2.76.tgz"),
+    "vulkan-headers": ("https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/"
+                       "vulkan-sdk-1.4.363.0.tar.gz"),
 }
 
 PATHS = {
     "nanoem": os.path.join("nanoem"),
     "bullet": os.path.join("bullet", "bullet-2.76.tgz"),
+    "vulkan-headers": os.path.join("vulkan-headers",
+                                   "Vulkan-Headers-vulkan-sdk-1.4.363.0.tar.gz"),
     # saba harness 是构建产物，不是上游原封字节。
     "saba-harness": os.path.join("saba-harness", "saba_dump.exe"),
 }
 
 
-FILE_REFS = ("bullet", "saba-harness")
+FILE_REFS = ("bullet", "saba-harness", "vulkan-headers")
 
 
 class VendorRefUnavailable(unittest.SkipTest):
@@ -266,9 +270,9 @@ def fetch_tag_clone(url, dest, tag, expect_commit, name, log=print):
     return dest
 
 
-def fetch_bullet(vendor_root, url, expect_sha256, log=print):
+def fetch_tarball(ref, vendor_root, url, expect_sha256, log=print):
     """下载 tarball，下载完就核 sha256，不符就删掉半成品并红。"""
-    dest = os.path.join(vendor_root, PATHS["bullet"])
+    dest = os.path.join(vendor_root, PATHS[ref])
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if os.path.isfile(dest):
         actual = sha256_file(dest)
@@ -293,15 +297,23 @@ def fetch_bullet(vendor_root, url, expect_sha256, log=print):
         if actual != expect_sha256:
             os.remove(part)
             raise VendorRefFetchError(
-                "the bullet tarball sha256 is not the pinned value: got %s, pin says %s (the half-finished download %s was deleted)"
-                % (actual, expect_sha256, part))
+                "the %s tarball sha256 is not the pinned value: got %s, pin says %s (the half-finished download %s was deleted)"
+                % (ref, actual, expect_sha256, part))
         os.replace(part, dest)
     size = os.path.getsize(dest)
     actual = sha256_file(dest)
     if actual != expect_sha256:
-        raise VendorRefFetchError("the bullet tarball sha256 does not match: got %s, pin says %s" % (actual, expect_sha256))
-    log("[OK] bullet tarball pin check passed: %d bytes, sha256 = %s" % (size, actual))
+        raise VendorRefFetchError("the %s tarball sha256 does not match: got %s, pin says %s" % (ref, actual, expect_sha256))
+    log("[OK] %s tarball pin check passed: %d bytes, sha256 = %s" % (ref, size, actual))
     return dest
+
+
+def fetch_bullet(vendor_root, url, expect_sha256, log=print):
+    return fetch_tarball("bullet", vendor_root, url, expect_sha256, log=log)
+
+
+def fetch_vulkan_headers(vendor_root, url, expect_sha256, log=print):
+    return fetch_tarball("vulkan-headers", vendor_root, url, expect_sha256, log=log)
 
 
 def status(anchor=REPO_ROOT):

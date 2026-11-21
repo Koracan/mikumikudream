@@ -200,6 +200,8 @@ LICENSE_ENTRIES = (
     ("licenses/THIRD_PARTY_NOTICES", "repo:THIRD_PARTY_NOTICES"),
     ("licenses/Python-PSF-LICENSE.txt", "python:LICENSE.txt"),
     ("licenses/Qt-SOURCE-OFFER.txt", "generated:qt-source-offer"),
+    ("licenses/Apache-2.0.txt", "repo:third_party/vulkan-headers/LICENSES/Apache-2.0.txt"),
+    ("licenses/Vulkan-Headers-MIT.txt", "repo:third_party/vulkan-headers/LICENSES/MIT.txt"),
 )
 
 THIRD_PARTY_COMPONENTS = (

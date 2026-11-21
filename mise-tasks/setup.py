@@ -37,7 +37,7 @@ HOOKS_PATH = "scripts/githooks"
 #: 顺序即执行顺序：编译器缺席时先在便宜的那几步里点名，不让 Qt 的十几分钟白跑。
 STEPS = (
     {"label": "the toolchain tools mise.toml pins", "mise": ["install"], "exit": EXIT_TOOLS},
-    {"label": "the vendor reference sources (nanoem, bullet-2.76)", "script": "fetch_vendor_refs.py",
+    {"label": "the vendor reference sources (nanoem, bullet-2.76, Vulkan-Headers)", "script": "fetch_vendor_refs.py",
      "exit": EXIT_VENDOR},
     {"label": "the embeddable CPython archive", "script": "fetch_python_embed.py", "exit": EXIT_EMBED},
     {"label": "the saba oracle harness", "script": "fetch_saba_harness.py", "exit": EXIT_SABA},

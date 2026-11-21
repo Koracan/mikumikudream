@@ -6,7 +6,7 @@
 
 | 项 | 值 | 唯一来源 |
 |---|---|---|
-| Qt | 6.11.2；Windows `win64_msvc2022_64`、Linux `linux_gcc_64`。Windows 取 qtbase + qtdeclarative，Linux 多一份 icu（那一份 Qt 链 ICU 73，发行版给的是更高的 soname） | `mise run fetch_qt` 装、`tools/verify_qt.py` 收 |
+| Qt | 6.11.2；Windows `win64_msvc2022_64`、Linux `linux_gcc_64`。Windows 取 qtbase + qtdeclarative，Linux 多一份 icu（那一份 Qt 链 ICU 73，发行版给的是更高的 soname）；两边都装 `qtshadertools` 模块。模块走 aqt 的 `--modules`，写进 `--archives` 会被静默丢掉（aqt 照旧 rc=0）；它带来的是构建期的 qsb，运行期不需要 | `mise run fetch_qt` 装、`tools/verify_qt.py` 收 |
 | 安装位置 | `<repo>/.dsh/qt/6.11.2/<arch>` | `mise run fetch_qt` |
 | 安装器 | aqtinstall（commit 与 tarball 的 sha256 钉死） | `tools/verify_qt.py` |
 | 运行时库 | Windows 上 /MD，Debug 同样 | `cmake/mmdm_common.cmake` |

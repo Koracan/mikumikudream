@@ -1,0 +1,2 @@
+# 让 vendored Vulkan 头保持字节不变：git 不做换行符转换，tools/verify_vulkan_headers_vendor.py 的逐字节校验才站得住。
+* -text

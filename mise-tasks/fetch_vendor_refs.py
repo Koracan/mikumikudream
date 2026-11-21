@@ -1,8 +1,8 @@
 #!/usr/bin/env python
-#MISE description="取回两份 vendor 参考源（nanoem / bullet-2.76），取回时逐份核 pin"
-"""取回两份 vendor 参考源，取回时逐份核 pin，不符是硬失败。
+#MISE description="取回三份 vendor 参考源（nanoem / bullet-2.76 / Vulkan-Headers），取回时逐份核 pin"
+"""取回三份 vendor 参考源，取回时逐份核 pin，不符是硬失败。
 
-退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 2 nanoem / 3 bullet / 5 校验器不在。
+退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 2 nanoem / 3 bullet / 4 Vulkan-Headers / 5 校验器不在。
 """
 import os
 import subprocess
@@ -18,12 +18,14 @@ EXIT_OK = 0
 EXIT_PYTHON = 1
 EXIT_NANOEM = 2
 EXIT_BULLET = 3
+EXIT_VULKAN = 4
 EXIT_NO_CHECKER = 5
 
 #: (取回脚本, 判词里的名字, 退出码)；顺序就是 print 的顺序。
 STEPS = (
     ("verify_nanoem_vendor.py", "nanoem", EXIT_NANOEM),
     ("verify_bullet_vendor.py", "bullet-2.76", EXIT_BULLET),
+    ("verify_vulkan_headers_vendor.py", "Vulkan-Headers", EXIT_VULKAN),
 )
 
 
@@ -44,7 +46,7 @@ def main():
             fail("%s reference source fetch/verify failed (rc=%d); the pin was NOT waived"
                  % (label, code))
             return failure
-    print("[OK] vendor reference sources fetched and verified (both pins checked while fetching)")
+    print("[OK] vendor reference sources fetched and verified (every pin checked while fetching)")
     return EXIT_OK
 
 

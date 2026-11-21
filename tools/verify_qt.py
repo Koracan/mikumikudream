@@ -8,7 +8,7 @@ r"""校验钉死的 Qt 安装：版本、archives 与文件必须与 pin 一致�
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
   <python> tools/verify_qt.py --root DIR
-  <python> tools/verify_qt.py --root DIR --write-stamp --archives qtbase,qtdeclarative \
+  <python> tools/verify_qt.py --root DIR --write-stamp --archives qtbase,qtdeclarative,qtshadertools \
       --aqt-commit 7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4
   <python> tools/verify_qt.py --self-test
   <python> tools/verify_qt.py --print-auto-root
@@ -40,9 +40,10 @@ QT_DIR_NAME = "msvc2022_64" if os.name == "nt" else "gcc_64"
 #: 显式给的 Qt 根错了必须当场红。
 QT_PROBE_FILE = "bin/Qt6Core.dll" if os.name == "nt" else "lib/libQt6Core.so.6"
 #: Linux 这份 Qt 链 ICU 73，发行版的 soname 更高，必须随附。
-#: qtshadertools 装的是 qsb：构建期把 GLSL 烘成 .qsb，运行期不需要它。
-QT_ARCHIVES = (["qtbase", "qtdeclarative", "qtshadertools"] if os.name == "nt"
-               else ["icu", "qtbase", "qtdeclarative", "qtshadertools"])
+QT_ARCHIVES = ["qtbase", "qtdeclarative"] if os.name == "nt" else ["icu", "qtbase", "qtdeclarative"]
+#: 附加模块走 aqt 的 --modules：qtshadertools 不在 qtbase 的档案清单里，写进 --archives 会被静默丢掉。
+#: 它装的是 qsb：构建期把 GLSL 烘成 .qsb，运行期不需要它。
+QT_MODULES = ["qtshadertools"]
 
 #: 钉的是 commit 而不是 PyPI 版本：3.3.0 装不了 Qt 6.11.2。
 AQTINSTALL_COMMIT = "7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4"
@@ -294,7 +295,7 @@ class StampError(Exception):
     pass
 
 
-def build_stamp(root, archives, aqt_commit, aqt_version=AQTINSTALL_VERSION, pin_version=QT_VERSION):
+def build_stamp(root, archives, modules, aqt_commit, aqt_version=AQTINSTALL_VERSION, pin_version=QT_VERSION):
     """把安装时的事实写成 stamp；缺文件或版本不符就抛 StampError，绝不写半份。"""
     missing = [rel for rel in REQUIRED_FILES
                if not os.path.isfile(os.path.join(root, rel.replace("/", os.sep)))]
@@ -310,6 +311,7 @@ def build_stamp(root, archives, aqt_commit, aqt_version=AQTINSTALL_VERSION, pin_
         "qt_arch": QT_ARCH,
         "qt_dir_name": QT_DIR_NAME,
         "archives": list(archives),
+        "modules": list(modules),
         "aqtinstall_commit": aqt_commit,
         "aqtinstall_version": aqt_version,
         "install_root": _norm(os.path.abspath(root)),
@@ -323,11 +325,12 @@ def build_stamp(root, archives, aqt_commit, aqt_version=AQTINSTALL_VERSION, pin_
     return out
 
 
-def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
+def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_modules=None, pin_arch=QT_ARCH,
            pin_aqt_commit=AQTINSTALL_COMMIT, pin_aqt_version=AQTINSTALL_VERSION,
            required=None, repo_root=None, license_hashes=None):
     """返回 [FAIL] 行（空 = 通过）；参数供自证覆盖以证明每条断言会红。"""
     pin_archives = list(QT_ARCHIVES if pin_archives is None else pin_archives)
+    pin_modules = list(QT_MODULES if pin_modules is None else pin_modules)
     required = list(REQUIRED_FILES if required is None else required)
     license_hashes = dict(REPO_LICENSE_FILES if license_hashes is None else license_hashes)
     if repo_root is None:
@@ -362,6 +365,11 @@ def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
             or len(got_archives) != len(pin_archives)):
         failures.append("[FAIL] the stamp archives=%r does not match the pinned value %r (installing more or less is not this recipe)"
                         % (got_archives, pin_archives))
+    got_modules = stamp.get("modules")
+    if (not isinstance(got_modules, list) or sorted(got_modules) != sorted(pin_modules)
+            or len(got_modules) != len(pin_modules)):
+        failures.append("[FAIL] the stamp modules=%r does not match the pinned value %r (a Qt module installed or dropped outside this recipe)"
+                        % (got_modules, pin_modules))
     if stamp.get("aqtinstall_commit") != pin_aqt_commit:
         failures.append("[FAIL] the stamp aqtinstall_commit=%r does not match the pinned value %r"
                         % (stamp.get("aqtinstall_commit"), pin_aqt_commit))
@@ -414,15 +422,16 @@ def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
     return failures
 
 
-def ok_line(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
+def ok_line(root, pin_version=QT_VERSION, pin_archives=None, pin_modules=None, pin_arch=QT_ARCH,
             pin_aqt_commit=AQTINSTALL_COMMIT, pin_aqt_version=AQTINSTALL_VERSION,
             required=None, license_hashes=None):
     pin_archives = list(QT_ARCHIVES if pin_archives is None else pin_archives)
+    pin_modules = list(QT_MODULES if pin_modules is None else pin_modules)
     required = list(REQUIRED_FILES if required is None else required)
     license_hashes = dict(REPO_LICENSE_FILES if license_hashes is None else license_hashes)
-    return ("[OK] the Qt check passed: %s (Qt %s / %s / archives=%s / aqtinstall git+%s (=%s) / "
+    return ("[OK] the Qt check passed: %s (Qt %s / %s / archives=%s / modules=%s / aqtinstall git+%s (=%s) / "
             "%d files identical byte for byte / %d license texts with matching sha256)"
-            % (_norm(os.path.abspath(root)), pin_version, pin_arch, pin_archives,
+            % (_norm(os.path.abspath(root)), pin_version, pin_arch, pin_archives, pin_modules,
                pin_aqt_commit[:12], pin_aqt_version, len(required), len(license_hashes)))
 
 
@@ -466,7 +475,7 @@ def self_test(base):
                      for rel in REPO_LICENSE_FILES}
 
     ok_root = _make_fake_root(base, name="ok")
-    build_stamp(ok_root, list(QT_ARCHIVES), AQTINSTALL_COMMIT)
+    build_stamp(ok_root, list(QT_ARCHIVES), list(QT_MODULES), AQTINSTALL_COMMIT)
     missing_root = os.path.join(base, "does-not-exist")
     no_stamp_root = _make_fake_root(base, name="no-stamp")
     dropped = "lib/cmake/Qt6Widgets/Qt6WidgetsConfig.cmake"
@@ -490,6 +499,10 @@ def self_test(base):
     arch_root, arch_stamp, arch_path = clone("tamper-archives")
     arch_stamp["archives"] = []
     dump(arch_stamp, arch_path)
+
+    modules_root, modules_stamp, modules_path = clone("tamper-modules")
+    modules_stamp["modules"] = []
+    dump(modules_stamp, modules_path)
 
     aqt_root, aqt_stamp, aqt_path = clone("tamper-aqtinstall")
     aqt_stamp["aqtinstall_commit"] = "0" * 40
@@ -519,6 +532,7 @@ def self_test(base):
         ("no stamp (not installed by mise run fetch_qt)", no_stamp_root, {"license_hashes": fake_licenses}, "stamp"),
         ("the stamp qt_version was changed to 6.11.1", ver_root, {"license_hashes": fake_licenses}, "qt_version"),
         ("the stamp archives were changed to []", arch_root, {"license_hashes": fake_licenses}, "archives"),
+        ("the stamp modules were changed to []", modules_root, {"license_hashes": fake_licenses}, "modules"),
         ("the stamp aqtinstall_commit was changed", aqt_root, {"license_hashes": fake_licenses},
          "aqtinstall_commit"),
         ("a required module was deleted from the stamp", mod_root, {"license_hashes": fake_licenses}, "is missing a required module"),
@@ -529,6 +543,9 @@ def self_test(base):
         ("the pinned archives ask for one more, qtimageformats", ok_root,
          {"license_hashes": fake_licenses,
           "pin_archives": list(QT_ARCHIVES) + ["qtimageformats"]}, "archives"),
+        ("the pinned modules ask for one more, qtimageformats", ok_root,
+         {"license_hashes": fake_licenses,
+          "pin_modules": list(QT_MODULES) + ["qtimageformats"]}, "modules"),
         ("the install own version file was changed to 6.11.1 (the stamp hashes were updated in step)", inst_root,
          {"license_hashes": fake_licenses}, "PACKAGE_VERSION"),
         ("one license text had one byte changed", ok_root,
@@ -584,6 +601,8 @@ def main(argv):
                         help="write <root>/mmdm_qt_stamp.json once the check passes (used by mise run fetch_qt)")
     parser.add_argument("--archives", default=None,
                         help="the --archives set used at install time (comma separated; for --write-stamp, it has to equal the pin)")
+    parser.add_argument("--modules", default=None,
+                        help="the --modules set used at install time (comma separated; for --write-stamp, it has to equal the pin)")
     parser.add_argument("--aqt-commit", default=AQTINSTALL_COMMIT,
                         help="the aqtinstall commit used at install time (for --write-stamp, it has to equal the pin)")
     parser.add_argument("--aqt-version", default=AQTINSTALL_VERSION,
@@ -618,8 +637,9 @@ def main(argv):
 
     if args.write_stamp:
         archives = [a for a in (args.archives or "").split(",") if a]
+        modules = [m for m in (args.modules or "").split(",") if m]
         try:
-            build_stamp(args.root, archives, args.aqt_commit, args.aqt_version)
+            build_stamp(args.root, archives, modules, args.aqt_commit, args.aqt_version)
         except (StampError, OSError) as exc:
             print("[FAIL] writing the install record failed: %s" % exc, file=sys.stderr)
             return 2
@@ -629,9 +649,9 @@ def main(argv):
         print(line, file=sys.stderr)
     if failures:
         print("[FAIL] the Qt install check did not pass: %s (%d entries; the pinned value is Qt %s / %s / archives=%s / "
-              "aqtinstall git+%s)"
+              "modules=%s / aqtinstall git+%s)"
               % (_norm(os.path.abspath(args.root)), len(failures), QT_VERSION, QT_ARCH,
-                 QT_ARCHIVES, AQTINSTALL_COMMIT[:12]), file=sys.stderr)
+                 QT_ARCHIVES, QT_MODULES, AQTINSTALL_COMMIT[:12]), file=sys.stderr)
         return 2
     print(ok_line(args.root))
     if args.write_stamp:

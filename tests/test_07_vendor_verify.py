@@ -23,6 +23,7 @@ PY = sys.executable
 TMP = tmp_root.tmp_dir("vendor-verify")
 NANOEM = "verify_nanoem_vendor.py"
 BULLET = "verify_bullet_vendor.py"
+VULKAN = "verify_vulkan_headers_vendor.py"
 SABA = "verify_saba_harness.py"
 
 
@@ -104,6 +105,38 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
         self.assertEqual(found.group(1), found.group(2), "the measured value and the pin must be equal character by character")
         self.assertEqual(len(found.group(1)), 64, "a sha256 is 64 hexadecimal characters")
+
+class TheVendoredHeadersAreProvenTest(unittest.TestCase):
+    def test_the_vulkan_header_verify_is_green_and_prints_the_measured_sha256(self):
+        require_or_skip(self, "vulkan-headers")
+        proc = run_script(VULKAN)
+        out = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, out)
+        found = re.search(r"sha256  : ([0-9a-f]{64}) \(pin ([0-9a-f]{64})\)", out)
+        self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
+        self.assertEqual(found.group(1), found.group(2))
+
+    def test_one_changed_header_byte_and_one_extra_file_are_both_red(self):
+        tarball = require_or_skip(self, "vulkan-headers")
+        tree = os.path.join(TMP, "fake-vulkan-headers")
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.copytree(os.path.join(ROOT, "third_party", "vulkan-headers"), tree)
+        with open(os.path.join(tree, "include", "vulkan", "vulkan.h"), "ab") as handle:
+            handle.write(b"X")
+        proc = subprocess.run([PY, os.path.join(TOOLS, VULKAN), tarball, tree],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("DIFFERENT BYTES: include/vulkan/vulkan.h", proc.stdout)
+
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.copytree(os.path.join(ROOT, "third_party", "vulkan-headers"), tree)
+        shutil.copyfile(os.path.join(tree, "include", "vulkan", "vulkan.h"),
+                        os.path.join(tree, "include", "vulkan", "extra.h"))
+        proc = subprocess.run([PY, os.path.join(TOOLS, VULKAN), tarball, tree],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("NOT IN THE TARBALL", proc.stdout)
+
 
 class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
     @classmethod
