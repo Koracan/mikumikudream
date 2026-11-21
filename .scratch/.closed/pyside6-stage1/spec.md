@@ -1,6 +1,6 @@
 # Spec：菜单命令自己弹框，删掉 ask_* 服务算子（Stage 1）
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 
@@ -102,3 +102,14 @@ action table、`Landing`、`trigger_action`、`close_window`、`screenshot`、`t
 - Stage 2 已定的架构与仍空着的枝（`commands` 住哪、失败怎么报、三个菜单读数的去留、插件加菜单行）记在 draft 的末尾；等这一批落地后再开一份 spec。
 - 两份 catalog 读取器（C++ 与 Python）是这一批刻意的重复；如果哪天插件系统让 Python 成为唯一读取器，C++ 那份可以退成“只读启动时需要的那几行”。
 - 剪掉 PySide6 自带 Qt 副本是这一批唯一未实测的打包假设；第一个打包票要验证它，并保留整份 wheel 的退路。
+
+## 落地（收口）
+
+- 九张票全部落地。主干读数：全量档 345/345、自检档 387/387、`mise run pack` 绿（354 项、47 206 004 B）。
+- 与基线 `040a86e4` 的对照：307 例 → 345 例；基线那 307 例一条不少、全绿，新增的全部落在本批新模块（104/105/106/107/108/109/17 与两条打包相关扩容）。
+- 剪掉 PySide6 自带 Qt 副本这条假设**成立**（净化环境里包内解释器 import 到绑定、qVersion 6.11.2、QLibraryInfo 前缀在包内），不必退回整份 wheel。
+- 它的代价是包内 stub 解释器要的第二份 `._pth` 与 `sitecustomize.py`：CPython 读它加载的那份 `python314.dll` 旁边的 `._pth`，而 DLL 在包根；`import site` 只进包根那份，由 `sitecustomize` 关上用户 site 并把 `sys.path` 只留包内。理由与三种读法写在 `docs/build/portable.md`。
+- 两份 catalog 读取器的逐字比对覆盖 37 个 key × 两种语言；`dialog.*` 那一段没有脚本可达的 C++ 出口，票 08 之后这些 key 的读者只剩 Python 一侧。
+- 七个脚本里 `if answer['error']` 那句是死代码（算子拒绝时 `invoke_operator` 抛异常），本批保持与既有脚本同一写法，收口在 Stage 2 的 `@mmdm.command`。
+- 票面各自的读数与决定写在 `issues/*.md` 的「落地」一节。
+

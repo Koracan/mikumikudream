@@ -95,7 +95,7 @@ Status: ready-for-agent
 
 ## Further Notes
 
-- 上一份 `.scratch/pyside6-ui/spec.md` 是 Stage 1；`.scratch/pyside6-ui/spec-draft.md` 是整条路线的可行性评估。这一份只覆盖 Stage 2，且以 Stage 1 落地为前提。
+- 上一份 `.scratch/.closed/pyside6-stage1/spec.md` 是 Stage 1；`.scratch/pyside6-ui/spec-draft.md` 是整条路线的可行性评估。这一份只覆盖 Stage 2，且以 Stage 1 落地为前提。
 - 菜单 QML 是编进 exe 的资源，不是包里的可编辑文件；这是插件行必须走动态模型、不能靠“改一行 QML”的原因。
 - `commands` 模块在 data root，用户可改；改完重启生效，控制端口与 Stage 1 脚本仍是运行时改 UI 的路。
 - 删 table 会牵动 `capability_table`/`window` 的读数、keymap、结构视图右键菜单与 docs；这些都在票里分开做，避免一次改太多。
