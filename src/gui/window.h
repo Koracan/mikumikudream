@@ -209,6 +209,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   door as one call. The answer's own line comes back; a row that cannot run says why in *problem.
     std::string trigger(const std::string &row_name, std::string *problem = nullptr);
 
+    //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own row while the scene
+    //   writes that row, and the table row a row the scene does not write yet still stands in.
+    std::string run_menu_row(const std::string &name, std::string *problem = nullptr);
+
     std::string run_console_line(const std::string &code);
     ScriptReport run_a_script_under_data_root(const std::string &relative_path);
     //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
@@ -398,6 +402,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The one pass that puts this run's words on the scene's own menu rows and titles, read from their object names.
     void translate_scene();
     void build_menu_rows();
+    //   The scene's own row by its stable name: the Action the menu bar holds, if this scene has one.
+    bool trigger_scene_row(const std::string &name);
     void one_row_of_table(const MenuAction &row, bool *checkable, bool *checked) const;
     void shut_panel(session::AppPanel panel);
     std::vector<RowMenuItem> menu_of_row(const std::string &identity) const;

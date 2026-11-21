@@ -23,16 +23,6 @@ void write_action_data(OperatorData data, const std::string &action, const std::
 //   the switches among them name the target, not the state, so a row is read the same way whatever the window shows.
 const std::vector<MenuAction> &table() {
     static const std::vector<MenuAction> rows = {
-        {"mmdm_action_undo", "mmdm_menu_edit", Landing::Call, "undo", false, {}},
-        {"mmdm_action_redo", "mmdm_menu_edit", Landing::Call, "redo", false, {}},
-        {"mmdm_action_keypose", "mmdm_menu_edit", Landing::Call, "keypose", false, {{"frame", ArgFrom::Frame, ""}}},
-        {"mmdm_action_edit_start_frame",
-         "mmdm_menu_edit",
-         Landing::Script,
-         "python_scripts/set_start_frame.py",
-         false,
-         {}},
-
         {"mmdm_action_view_viewport",
          "mmdm_menu_view",
          Landing::Call,
@@ -142,9 +132,6 @@ const std::vector<MenuAction> &table() {
          "switch_panel",
          false,
          {{"panel", ArgFrom::Literal, "console"}, {"on", ArgFrom::PanelSwitch, ""}}},
-
-        {"mmdm_action_help_usage", "mmdm_menu_help", Landing::Call, "help_usage", false, {}},
-        {"mmdm_action_help_about", "mmdm_menu_help", Landing::Call, "help_about", false, {}},
     };
     return rows;
 }

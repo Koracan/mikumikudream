@@ -100,6 +100,11 @@ WINDOW_COLD_START_BUDGETS = {
         " languages, the words the scene's own rows and menu carry, the combinations the keymap gave them and the"
         " new-project row's landing are all cells of one window's tree, and a second launch would be another scene that"
         " read another catalog and another keymap (measured 2026-11-22); the number is the bound"),
+    "test_112_the_edit_and_help_rows_are_the_scene_writes": (1, "one control port carries the whole question: the six"
+        " rows' words in both languages, the history the two rows move, the keys that reach those same rows, the keypose"
+        " row's keys, the two help pages and the start-frame row's dialog are all cells of one window's tree and one"
+        " session, and a second launch would be another scene that read another catalog and stood on another history"
+        " (measured 2026-11-21); the number is the bound"),
     "test_111_a_broken_commands_module_leaves_the_window_usable": (1, "one launch carries the whole question: the data"
         " root with the broken module is that process's own, the rows it switches off, the sentence its status line"
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
@@ -199,6 +204,11 @@ WINDOW_HOST_REASONS = {
         " the combinations the keymap gave them and the C++ row's landing on the session. A host with no window has no"
         " scene, no catalog-backed words and no keymap, so this row stays on the window host and pays for its one"
         " launch",
+    "test_112_the_edit_and_help_rows_are_the_scene_writes": "[window-run] what it reads is the window's own scene: the"
+        " object names of its Edit and Help rows, the words the one translation pass writes into them and into the two"
+        " titles, the history cells their enabled bits follow, the keys the keymap sends into those same Actions and the"
+        " dialog the start-frame row asks through. A host with no window has no scene, no catalog-backed words, no keymap"
+        " and no commands object, so this row stays on the window host and pays for its one launch",
     "test_111_a_broken_commands_module_leaves_the_window_usable": "[window-run] the object under test is the window"
         " program starting on a data root whose commands module is broken: the rows it switches off, the sentence its"
         " status line and its stderr carry, the C++ row that still lands and the close button that closes it are all"

@@ -12,7 +12,7 @@ MenuBar {
         }
     }
 
-    //   One row of the three menus the table still answers for: the words, the tick and whether it can act all come from
+    //   One row of the one menu the table still answers for: the words, the tick and whether it can act all come from
     //   the model, and a click lands on the one entry every row of that table lands on.
     Component {
         id: theMenuRow
@@ -90,20 +90,36 @@ MenuBar {
         }
     }
 
+    //   The Edit menu is this file's own rows as well: undo and redo are greyed while the history holds nothing to move,
+    //   and the start-frame row runs the data root's dialog command as the File rows do.
     Menu {
         id: editMenu
         objectName: "mmdm_menu_edit"
         Component.onCompleted: backend.register_named("mmdm_menu_edit", editMenu)
+        delegate: ShellMenuRow {
+        }
 
-        Instantiator {
-            model: backend.menuModel.rows_of_menu("mmdm_menu_edit")
-            delegate: theMenuRow
-            onObjectAdded: (index, object) => {
-                if (object.separatorBefore)
-                    editMenu.insertItem(editMenu.count, theSeparator.createObject(null));
-                editMenu.insertItem(editMenu.count, object);
-            }
-            onObjectRemoved: (index, object) => editMenu.removeItem(object)
+        ShellAction {
+            objectName: "mmdm_action_undo"
+            enabled: backend.canUndo
+            onTriggered: backend.undo()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_redo"
+            enabled: backend.canRedo
+            onTriggered: backend.redo()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_keypose"
+            onTriggered: backend.keypose()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_edit_start_frame"
+            enabled: backend.commandsReady
+            onTriggered: commands.set_start_frame()
         }
     }
 
@@ -128,16 +144,17 @@ MenuBar {
         id: helpMenu
         objectName: "mmdm_menu_help"
         Component.onCompleted: backend.register_named("mmdm_menu_help", helpMenu)
+        delegate: ShellMenuRow {
+        }
 
-        Instantiator {
-            model: backend.menuModel.rows_of_menu("mmdm_menu_help")
-            delegate: theMenuRow
-            onObjectAdded: (index, object) => {
-                if (object.separatorBefore)
-                    helpMenu.insertItem(helpMenu.count, theSeparator.createObject(null));
-                helpMenu.insertItem(helpMenu.count, object);
-            }
-            onObjectRemoved: (index, object) => helpMenu.removeItem(object)
+        ShellAction {
+            objectName: "mmdm_action_help_usage"
+            onTriggered: backend.helpUsage()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_help_about"
+            onTriggered: backend.helpAbout()
         }
     }
 }

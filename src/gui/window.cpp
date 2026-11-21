@@ -673,6 +673,21 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
     return land_a_call(row->command, params);
 }
 
+//   A row the scene writes is an Action of the menu bar, and its name is the one a click and a key both give it: a
+//   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler.
+bool MainWindow::trigger_scene_row(const std::string &name) {
+    QObject *row = window_ != nullptr ? window_->findChild<QObject *>(QString::fromStdString(name)) : nullptr;
+    if (row == nullptr || !row->inherits("QQuickAction"))
+        return false;
+    return QMetaObject::invokeMethod(row, "trigger", Q_ARG(QObject *, nullptr));
+}
+
+std::string MainWindow::run_menu_row(const std::string &name, std::string *problem) {
+    if (trigger_scene_row(name))
+        return last_answer_text();
+    return trigger(name, problem);
+}
+
 //   What this window says: the one sentence the session's own status line cannot say, which is a refusal's. A click that
 //   ran no call is a scope of this window's own, so what it said is published at once; a call that is still open closes
 //   afterwards and that publish carries it.
@@ -1221,7 +1236,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 //   does, and true says the table answered it.
 bool MainWindow::key_pressed(int key, int modifiers) { return key_is_taken_after_focus(*this, key, modifiers); }
 
-void MainWindow::menu_row_triggered(const QString &name) { trigger(name.toStdString()); }
+void MainWindow::menu_row_triggered(const QString &name) { run_menu_row(name.toStdString()); }
 
 void MainWindow::close_panel(const QString &name) { panel_was_closed(cell_of_a_dock(name.toStdString())); }
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: it starts the window program on a data root whose commands module is broken, and judges that window.
-"""A commands module that cannot be imported leaves a window that opens: six rows off, the reason on the status line,
-a C++ row still working and the window's own close button still closing it."""
+"""A commands module that cannot be imported leaves a window that opens: every row that runs one of its commands off,
+the reason on the status line, a C++ row still working and the window's own close button still closing it."""
 import json
 import os
 import shutil
@@ -25,7 +25,8 @@ DATA = os.path.join(TMP, "data")
 DRIVER = os.path.join(TMP, "the-broken-commands-driver.py")
 MARK = "[T111] "
 DATA_ROWS = ("mmdm_action_import_pmx", "mmdm_action_import_vmd", "mmdm_action_open_project",
-             "mmdm_action_save_project", "mmdm_action_export_baked_vmd", "mmdm_action_quit")
+             "mmdm_action_save_project", "mmdm_action_export_baked_vmd", "mmdm_action_edit_start_frame",
+             "mmdm_action_quit")
 BROKEN = "import a_module_this_build_does_not_carry\n"
 
 SOURCE = r'''
@@ -123,7 +124,7 @@ class ABrokenCommandsModuleTest(unittest.TestCase):
                       % ((proc.stderr or "")[-1400:],))
         print("%s broke: %r" % (MARK, reading["status"]))
 
-    def test_the_six_data_rows_are_off_and_a_cpp_row_still_works(self):
+    def test_the_data_rows_are_off_and_a_cpp_row_still_works(self):
         reading, _proc = self.reading()
         for name in DATA_ROWS:
             self.assertIs(reading["enabled"][name], False,
