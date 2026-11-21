@@ -21,6 +21,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import deploy_crt          # noqa: E402
+import deploy_pyside6      # noqa: E402
 import deploy_qt           # noqa: E402
 import portable_common as common
 import python_embed        # noqa: E402
@@ -38,7 +39,7 @@ from check_portable_window import (
     fixture_facts, model_facts, run_in_the_package, run_window_script,
     window_path_script, read_the_menu_table, packaged_actions, check_menu_wiring, check_window_path,
     check_window_path_entry_name, catalog_rows, CATALOG_MENU_KEYS, the_suffix_of,
-    check_catalog_keys, check_the_capability_table
+    check_catalog_keys, check_the_capability_table, check_the_bindings, BINDINGS_LINE_PREFIX
 )
 from check_portable_host import (
     PORT_LINE_RE, PORT_PREFERENCE_FILE, PORT_PUBLISHED_FILE, PORT_TIMEOUT,
@@ -59,7 +60,7 @@ from check_portable_docs import (
 )
 
 __all__ = [
-    "BAKED_HOME_RE", "CATALOG_MENU_KEYS", "DATA_ROOT_LINE_RE", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
+    "BAKED_HOME_RE", "BINDINGS_LINE_PREFIX", "CATALOG_MENU_KEYS", "DATA_ROOT_LINE_RE", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
     "MENU_CELL", "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
     "PORT_PREFERENCE_FILE", "PORT_PROBE_TIMEOUT", "PORT_PUBLISHED_FILE", "PORT_TIMEOUT",
     "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
@@ -70,7 +71,7 @@ __all__ = [
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
     "check_manifest", "check_menu_wiring", "check_no_machine_paths", "check_readme_language_scope",
     "check_readme_walkthrough", "check_readmes", "check_required", "check_skill_doc",
-    "check_the_capability_table", "check_text_files",
+    "check_the_bindings", "check_the_capability_table", "check_text_files",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
@@ -105,6 +106,7 @@ def check_tree(root, closure=True, needles=None):
                   lambda: check_no_machine_paths(root, needles),
                   lambda: check_licenses(root),
                   lambda: python_embed.check_package_runtime(root),
+                  lambda: deploy_pyside6.check_package(root),
                   lambda: deploy_crt.check_single_vcruntime(root)):
         rc, more = check()
         lines += more
@@ -120,6 +122,10 @@ def check_tree(root, closure=True, needles=None):
         lines += more
         if rc != 0:
             return rc, lines, manifest
+    rc, more = check_the_bindings(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
     rc, more = check_menu_wiring(root)
     lines += more
     if rc != 0:

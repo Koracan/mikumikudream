@@ -54,7 +54,7 @@ MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
 
 
 QT_DLL_WHITELIST = (
-    "Qt6Core.dll", "Qt6Gui.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
+    "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
     "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
     "Qt6Quick.dll", "Qt6QuickTemplates2.dll",
     "Qt6QuickControls2.dll", "Qt6QuickControls2Impl.dll",
@@ -82,6 +82,7 @@ QT_QML_MODULE_SUBDIRS = {
 
 QT_PLUGIN_WHITELIST_WINDOWS = (
     ("platforms", ("qwindows.dll", "qoffscreen.dll")),
+    ("styles", ("qmodernwindowsstyle.dll",)),
     ("imageformats", ("qgif.dll", "qico.dll", "qjpeg.dll")),
     ("generic", ("qtuiotouchplugin.dll",)),
     ("tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
@@ -98,7 +99,7 @@ QT_PLUGIN_WHITELIST_LINUX = (
 QT_PLUGIN_WHITELIST = QT_PLUGIN_WHITELIST_WINDOWS if IS_WINDOWS else QT_PLUGIN_WHITELIST_LINUX
 
 QT_SO_WHITELIST = (
-    "lib/libQt6Core.so.6", "lib/libQt6DBus.so.6", "lib/libQt6Gui.so.6",
+    "lib/libQt6Core.so.6", "lib/libQt6DBus.so.6", "lib/libQt6Gui.so.6", "lib/libQt6Widgets.so.6",
     "lib/libQt6Network.so.6", "lib/libQt6OpenGL.so.6",
     "lib/libQt6Qml.so.6", "lib/libQt6QmlMeta.so.6", "lib/libQt6QmlModels.so.6",
     "lib/libQt6QmlWorkerScript.so.6", "lib/libQt6Quick.so.6", "lib/libQt6QuickTemplates2.so.6",
@@ -126,6 +127,15 @@ QT_CONF_TEXT = ("[Paths]\n"
                 "Qml2Imports = qml\n")
 
 QT_EXTRA = {
+    "Qt6Widgets.dll":
+        "the window host is a QApplication and the Python-side dialogs are native QWidgets (QFileDialog, "
+        "QInputDialog, QMessageBox): the GUI imports this module, and windeployqt lists it for a program that links "
+        "Qt6::Widgets. The entry arrived with that change and stays written down because a binary built before it "
+        "does not list this file either.",
+    "styles/qmodernwindowsstyle.dll":
+        "the widget style a QApplication draws its controls with, the native dialogs' buttons included; windeployqt "
+        "lists it for a program that links Qt6Widgets, and without it every widget falls back to the Fusion style. "
+        "It is a plugin, so it goes next to the exe under styles/ and Qt finds it through the default plugin path.",
     "platforms/qoffscreen.dll":
         "the headless path needs it: this repository GUI sets offscreen itself when QT_QPA_PLATFORM is empty (src/gui/main.cpp, "
         "the decision of ticket 12), and the sanitized-environment acceptance of ticket 09 is exactly headless rendering. windeployqt only lists qwindows.dll for the default platform. "
@@ -200,6 +210,8 @@ LICENSE_ENTRIES = (
     ("licenses/THIRD_PARTY_NOTICES", "repo:THIRD_PARTY_NOTICES"),
     ("licenses/Python-PSF-LICENSE.txt", "python:LICENSE.txt"),
     ("licenses/Qt-SOURCE-OFFER.txt", "generated:qt-source-offer"),
+    ("licenses/PySide6-LicenseRef-Qt-Commercial.txt", "site:PySide6-Essentials/licenses/LicenseRef-Qt-Commercial.txt"),
+    ("licenses/shiboken6-LicenseRef-Qt-Commercial.txt", "site:shiboken6/licenses/LicenseRef-Qt-Commercial.txt"),
     ("licenses/Apache-2.0.txt", "repo:third_party/vulkan-headers/LICENSES/Apache-2.0.txt"),
     ("licenses/Vulkan-Headers-MIT.txt", "repo:third_party/vulkan-headers/LICENSES/MIT.txt"),
 )
@@ -208,6 +220,8 @@ THIRD_PARTY_COMPONENTS = (
     ("Qt", ("Qt6", "platforms/", "styles/", "imageformats/", "generic/", "tls/",
             "networkinformation/")),
     ("CPython", ("python/", "python3", "python314")),
+    ("PySide6", ("PySide6/",)),
+    ("shiboken6", ("shiboken6/",)),
 ) + ((
     ("Microsoft Visual C++ runtime", ("MSVCP140", "VCRUNTIME140", "vcruntime140")),
 ) if IS_WINDOWS else ())
@@ -527,14 +541,17 @@ def machine_path_needles(root=REPO_ROOT, extra=()):
     return sorted(needles)
 
 
-def scan_for_machine_paths(tree, needles):
+def scan_for_machine_paths(tree, needles, skip_dirs=()):
     """-> [{path, needle, offset, context}]。
 
     按字节读文件：那个绝对路径可能烘在 exe / DLL 里，不一定在文本文件中。
+    skip_dirs 里的目录名整段跳过（解释器自己写出来的东西，见 SKIPPED 的计数）。
     """
     hits = []
     encoded = [(needle, needle.encode("utf-8")) for needle in needles]
     for rel in walk_files(tree):
+        if any(part in skip_dirs for part in rel.split("/")):
+            continue
         full = os.path.join(tree, rel.replace("/", os.sep))
         try:
             with open(full, "rb") as handle:
@@ -719,6 +736,8 @@ def purified_env(extra=None):
         return env
     env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
     env["PATH"] = r"C:\Windows\system32;C:\Windows"
+    #   解释器第一次 import 会把 __pycache__ 写进它读的目录，也就是包里；判据不该由它改包。
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     for name in [name for name in env if name.startswith("MMDM_")]:
         del env[name]
     env["TEMP"] = env.get("TEMP") or os.environ.get("TEMP") or r"C:\Windows\Temp"

@@ -136,6 +136,11 @@ def pth_required_lines():
     return (zip_name(), ".")
 
 
+def pth_package_lines():
+    """._pth 在包里多一行：site-packages 是绑定住的地方，包内解释器不会自己去找它。"""
+    return pth_required_lines() + (SITE_PACKAGES_REL,)
+
+
 def shared_library_name():
     """本平台那份共享库的文件名。"""
     return "libpython%s.so.1.0" % SERIES
@@ -151,6 +156,9 @@ def package_runtime_paths():
             "%s/lib/python%s/os.py" % (PYTHON_DIR_NAME, SERIES),
             "%s/LICENSE.txt" % PYTHON_DIR_NAME)
 
+
+#: 解释器第一次 import 时自己写的目录名：包里不留它，跑起来之后它自己会长出来。
+CACHE_DIR_NAME = "__pycache__"
 
 #: 标准库里不进包的那些；__pycache__ 含绝对源路径，会污染包。
 STDLIB_DROPPED = (
@@ -403,8 +411,9 @@ def check_dll_version(dll_dir, expect=None):
                % (os.path.basename(dll), reported, series_of(found), series_of(expect), dll)]
 
 
-def check_stdlib_layout(python_dir):
-    """检查 ._pth 的行与标准库 zip；-> (rc, 行)。"""
+def check_stdlib_layout(python_dir, lines=None):
+    """检查 ._pth 的行与标准库 zip；lines 缺省是解包那一份的行，包里多一行 site-packages。"""
+    required = pth_required_lines() if lines is None else tuple(lines)
     compact = abi_compact()
     pth = os.path.join(python_dir, "python%s._pth" % compact)
     if not os.path.isfile(pth):
@@ -413,7 +422,7 @@ def check_stdlib_layout(python_dir):
     with open(pth, "r", encoding="utf-8", errors="replace") as handle:
         body = [line.strip() for line in handle.read().splitlines()
                 if line.strip() and not line.strip().startswith("#")]
-    absent = [line for line in pth_required_lines() if line not in body]
+    absent = [line for line in required if line not in body]
     if absent:
         return 1, ["[FAIL] %s is missing these lines: %s (what it actually has is %r) -- the standard library search path is written on these lines"
                    % (pth, ", ".join(absent), body)]
@@ -448,7 +457,7 @@ def check_package_runtime(package_root, expect=None):
     rc, lines = check_dll_version(package_root, expect)
     if rc != 0:
         return rc, lines
-    rc, more = check_stdlib_layout(os.path.join(package_root, PYTHON_DIR_NAME))
+    rc, more = check_stdlib_layout(os.path.join(package_root, PYTHON_DIR_NAME), lines=pth_package_lines())
     return rc, lines + more
 
 
@@ -469,6 +478,8 @@ def unpack(archive, dest):
 
 #: 包内运行时目录名，打包与判据共用。
 PYTHON_DIR_NAME = "python"
+#: 包内 site-packages（相对 python/）：绑定住在这里，._pth 的那一行也读它。
+SITE_PACKAGES_REL = "Lib/site-packages"
 
 
 def stdlib_dropped(name):
@@ -537,7 +548,22 @@ def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
             in_python.append(os.path.join(python_dir_name, flat))
         shutil.copyfile(source, target)
     shutil.rmtree(tmp, ignore_errors=True)
+    write_site_packages_path(python_dir)
     return sorted(at_root), sorted(in_python)
+
+
+def write_site_packages_path(python_dir):
+    """把 site-packages 那一行补进 ._pth，并把目录建出来：包内解释器只按这张表找模块。"""
+    pth = os.path.join(python_dir, pth_name())
+    with open(pth, "r", encoding="utf-8", errors="replace") as handle:
+        body = handle.read().splitlines()
+    present = [line.strip() for line in body]
+    missing = [line for line in pth_package_lines() if line not in present]
+    if missing:
+        with open(pth, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join([line for line in body if line.strip()] + missing) + "\n")
+    os.makedirs(os.path.join(python_dir, *SITE_PACKAGES_REL.split("/")), exist_ok=True)
+    return missing
 
 
 def license_member(source):

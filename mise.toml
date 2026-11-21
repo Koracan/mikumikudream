@@ -49,6 +49,8 @@ MMDM_QT_OUT = "${MMDM_QT_OUT:-.dsh/qt}"
 MMDM_QT_FORCE = "${MMDM_QT_FORCE:-}"
 MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
 MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-.dsh/embed}"
+# 钉死的 PySide6 wheel 落在哪（离线机器把 wheel 放这里，取回任务只校验与解包）。
+MMDM_PYSIDE6_WHEEL_DIR = "${MMDM_PYSIDE6_WHEEL_DIR:-.dsh/pyside6}"
 
 [tasks.lint]
 description = "源码卫生（整棵 src/ 与 fixtures/specs/ 下的 .spec）：注释里不许出现票号与文档指针），字符串字面量里不许出现 CJK（白名单是 src/mmd/names.h 一个文件）；外加 src/gui/qml 里每一处 backend 调用都必须在被调的那个类上真能调用（Q_INVOKABLE / 槽 / 信号）。钩子只扫这次提交的文件，这个任务扫全树"

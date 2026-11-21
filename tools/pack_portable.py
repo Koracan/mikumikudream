@@ -25,10 +25,13 @@ import api_doc_internal      # noqa: E402
 import check_portable        # noqa: E402
 import control_port_doc      # noqa: E402
 import deploy_crt            # noqa: E402
+import deploy_pyside6        # noqa: E402
 import deploy_qt             # noqa: E402
 import portable_common as common   # noqa: E402
+import pyside6_wheels        # noqa: E402
 import python_embed          # noqa: E402
 import skill_doc             # noqa: E402
+import verify_pyside6        # noqa: E402
 import verify_qt             # noqa: E402
 
 DEFAULT_EXE_DIR = os.path.join("build", "portable-build")
@@ -183,13 +186,35 @@ def qt_source_offer_text(qt_version, whitelist):
 五、Qt 许可正文
   licenses/Qt-LGPL-3.0.txt、licenses/Qt-GPL-3.0.txt（与 qtbase %s 源码里那一份逐字节相同，
   licenses/README.md 记了来源 URL 与 sha256）。
+
+六、Python 绑定：PySide6 与 shiboken6（同为 LGPL-3.0-only，源码获取途径同上）
+  包内 python/Lib/site-packages/ 下的 PySide6 与 shiboken6 是 Qt for Python 的官方 wheel，
+  按 LGPL-3.0-only 分发；正文即 licenses/Qt-LGPL-3.0.txt。它们的源码在：
+    https://code.qt.io/cgit/pyside/pyside-setup.git   （git：tag v%s，PySide6 与 shiboken6 同一个 tag）
+    https://download.qt.io/official_releases/QtForPython/  （按版本目录找源码包）
+  这两份 wheel 逐字节可查：包内 manifest.json 的 pyside6 一节记了每个随包文件的 sha256，
+  tools/pyside6_wheels.py 记了 wheel 本身的 sha256。wheel 自带的 Qt 副本（DLL / 插件 / QML /
+  翻译）不进包：包里的 Qt 只有上面第四节列的那一份；删掉哪些、为什么，记在 manifest.json 的
+  pyside6.dropped 与 tools/deploy_pyside6.py 的 PYSIDE6_DROPPED。
+  这两件与 Qt 一样是可替换的普通文件：把 python/Lib/site-packages/ 下同名文件换成自己编译的那份即可。
 """ % ("=" * 40, qt_version, qt_version, qt_version,
        "  * 未使用 SQL / 任何 GPL-only 模块；白名单之外的东西一律不收（有判据）。",
-       files, modules, qt_version)
+       files, modules, qt_version, qt_version)
 
 
-def copy_licenses(stage, archive):
-    """返回 (rc, [行], [记录])；CPython 的 LICENSE.txt 从归档原样取。"""
+def wheel_license(source, prefix):
+    """site:<项目>/<dist-info 里的相对路径>：从已装的 wheel 元数据里取那份许可正文。"""
+    project, _, rel = source.partition("/")
+    site = verify_pyside6.site_packages(prefix) if prefix else ""
+    found = verify_pyside6.dist_info_dirs(site, project) if site else []
+    if not found:
+        return None
+    path = os.path.join(found[0], rel.replace("/", os.sep))
+    return path if os.path.isfile(path) else None
+
+
+def copy_licenses(stage, archive, prefix=None):
+    """返回 (rc, [行], [记录])；CPython 的 LICENSE.txt 从归档原样取，wheel 的那两份从已装的元数据取。"""
     lines, records = [], []
     python_member = python_embed.license_member(archive)
     python_license = os.path.join(stage, common.PYTHON_DIR, "LICENSE.txt")
@@ -202,6 +227,14 @@ def copy_licenses(stage, archive):
                 return 2, lines + ["[FAIL] the repository has no %s (a license has to ship with the package)" % path], records
             shutil.copyfile(path, target)
             lines.append("[INFO]   %s <- %s" % (rel, source))
+        elif source.startswith("site:"):
+            path = wheel_license(source.split(":", 1)[1], prefix)
+            if path is None:
+                return 2, lines + ["[FAIL] the installed bindings have no %s (a released package has to ship the license "
+                                   "texts of what it carries): install the pinned wheels with mise run fetch_pyside6"
+                                   % source.split(":", 1)[1]], records
+            shutil.copyfile(path, target)
+            lines.append("[INFO]   %s <- <%s>" % (rel, source))
         elif source.startswith("python:"):
             member = source.split(":", 1)[1]
             if python_member is None:
@@ -441,6 +474,16 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
         lines.append("[INFO] the runtime libraries that go next to the exe: %s" % ", ".join(at_root))
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time): %d files"
                  % (common.PYTHON_DIR, common.PYTHON_DIR, len(in_python)))
+    pyside6_prefix = os.environ.get(verify_pyside6.PREFIX_ENV, "")
+    if not pyside6_prefix:
+        raise PackUnavailable(
+            "[SKIP] packaging needs %s: the bindings the package ships are the ones installed in that prefix.\n"
+            "  mise run pack sets it; mise run fetch_pyside6 puts the pinned wheels there\n"
+            "  (tools/verify_pyside6.py names the version and the ABI)" % verify_pyside6.PREFIX_ENV)
+    rc, more, pyside6_records = deploy_pyside6.collect(stage, pyside6_prefix, verbose=verbose)
+    lines += more
+    if rc != 0:
+        return rc, lines, None
     rc, more, qt_records = deploy_qt.collect(stage, qt_root, verbose=verbose)
     lines += more
     if rc != 0:
@@ -458,7 +501,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     rc = copy_shipped_text_files(stage, lines)
     if rc != 0:
         return rc, lines, None
-    rc, more, license_records = copy_licenses(stage, archive)
+    rc, more, license_records = copy_licenses(stage, archive, prefix=pyside6_prefix)
     lines += more
     if rc != 0:
         return rc, lines, None
@@ -511,6 +554,8 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
         components[record["path"]] = "qt"
     for record in crt_records:
         components[record["path"]] = "crt"
+    for record in pyside6_records:
+        components[record["path"]] = "pyside6"
     for record in license_records:
         components[record["path"]] = "licenses"
     components[common.README_NAME] = "app"
@@ -548,6 +593,22 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                "dropped": dict(common.QT_DROPPED),
                "files": [{key: record[key] for key in ("path", "sha256", "size")}
                          for record in qt_records]},
+        "pyside6": {"version": verify_pyside6.PIN, "pin_source": "tools/verify_qt.py QT_VERSION (the criterion is "
+                                                     "in tools/verify_pyside6.py)",
+                    "abi": verify_pyside6.ABI,
+                    "site_packages": deploy_pyside6.SITE_IN_PACKAGE,
+                    "pth_line": python_embed.SITE_PACKAGES_REL,
+                    "wheel_source": "tools/pyside6_wheels.py (files in the wheel directory, installed into "
+                                    "$%s)" % verify_pyside6.PREFIX_ENV,
+                    "wheels": [dict(record) for record in pyside6_wheels.records()[0]],
+                    "files": [{key: record[key] for key in ("path", "sha256", "size")}
+                              for record in pyside6_records],
+                    "kept": list(deploy_pyside6.PYSIDE6_KEPT),
+                    "dropped": dict(deploy_pyside6.PYSIDE6_DROPPED),
+                    "ignored": dict(deploy_pyside6.PYSIDE6_IGNORED),
+                    "trim_note": ("the wheel's own Qt build is dropped where the pinned Qt covers the modules used; "
+                                  "whether that works is not argued, it is run: check_portable runs the packaged GUI "
+                                  "and reads qVersion and QLibraryInfo out of it")},
         "crt": {"files": crt_records,
                 "redist_doc": common.REDIST_DOC_URL if common.IS_WINDOWS else None,
                 "rule": ("重新分发的运行库必须不旧于工具集（主版本相同、次版本不低于）；全包 vcruntime*.dll "
@@ -658,6 +719,8 @@ def main(argv=None):
         print("[INFO] Qt pin: %s (tools/verify_qt.py)" % verify_qt.QT_VERSION)
         print("[INFO] CPython: shipped %s (a fact), pinned series %s (tools/verify_python_pin.py), "
               "runtime source %s" % (python_embed.SHIPPED_VERSION, python_embed.SERIES, python_embed.RUNTIME_SOURCE))
+        print("[INFO] bindings: PySide6-Essentials and shiboken6 %s / %s (the Qt pin; tools/verify_pyside6.py), "
+              "shipped as %s" % (verify_pyside6.PIN, verify_pyside6.ABI, deploy_pyside6.SITE_IN_PACKAGE))
         print("[INFO] fetch back with: mise run pack")
         return 0
     try:
