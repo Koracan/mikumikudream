@@ -48,39 +48,42 @@ def say(**cells):
     print(MARK + json.dumps(cells))
 
 
-def labels_beside_the_table():
-    \"\"\"The rows the table still answers, and the rows the scene writes as its own Actions.\"\"\"
-    labels = dict((row["name"], row["label"]) for row in mmdm.invoke_operator("capability_table")["data"]["menu"]
-                  if row["name"].startswith("mmdm_action_"))
-    from_the_table = len(labels)
-    scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
-    for item in scene.findChildren(QObject):
+def the_listing_and_the_scene():
+    \"\"\"The rows the window publishes, and the words the scene's own Actions carry right now.\"\"\"
+    listing = dict((row["name"], row["label"]) for row in mmdm.invoke_operator("capability_table")["data"]["menu"]
+                   if row["name"].startswith("mmdm_action_"))
+    scene = {}
+    root = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
+    for item in root.findChildren(QObject):
         name = item.objectName()
         if name.startswith("mmdm_action_"):
-            labels[name] = item.property("text")
-    return labels, from_the_table, len(labels) - from_the_table
+            scene[name] = item.property("text")
+    return listing, scene
 
 
 def disagreements():
     trouble = []
-    labels, from_the_table, from_the_scene = labels_beside_the_table()
-    for name in sorted(labels):
+    listing, scene = the_listing_and_the_scene()
+    for name in sorted(scene):
+        if listing.get(name) != scene[name]:
+            trouble.append({"name": name, "listing": listing.get(name), "scene": scene[name]})
+    for name in sorted(listing):
         key = "action." + name[len("mmdm_action_"):]
-        if mmdm_i18n.tr(key) != labels[name]:
-            trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": labels[name]})
-    return len(labels), from_the_table, from_the_scene, trouble
+        if mmdm_i18n.tr(key) != listing[name]:
+            trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": listing[name]})
+    return len(listing), len(scene), trouble
 """ % (MARK, SAMPLED_KEYS)
 
 SWITCH = """
 own = mmdm.invoke_operator("set_language", language=%r)["data"]
 os.reload_environ()
-sampled, from_the_table, from_the_scene, trouble = disagreements()
+sampled, from_the_scene, trouble = disagreements()
 titles = own["menus"].split(",")
 for key, title in zip(MENU_KEYS, titles):
     if mmdm_i18n.tr(key) != title:
         trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": title})
 say(language=own["language"], env=os.environ.get("MMDM_UI_LANG", ""), menus=titles, sampled=sampled,
-    from_the_table=from_the_table, from_the_scene=from_the_scene, trouble=trouble,
+    from_the_scene=from_the_scene, trouble=trouble,
     texts={key: mmdm_i18n.tr(key) for key in SAMPLED})
 """
 
@@ -119,17 +122,16 @@ class TheTwoReadersTest(unittest.TestCase):
             self.assertGreaterEqual(switched["sampled"], 30,
                                     "only %d key(s) were sampled in %s" % (switched["sampled"], language))
             self.assertGreaterEqual(switched["from_the_scene"], 7,
-                                    "the File menu's rows were not read off the scene (%r came from it, %r from the"
-                                    " table)" % (switched["from_the_scene"], switched["from_the_table"]))
+                                    "the scene answered only %r of its own rows, so the listing cannot be compared"
+                                    " with it" % (switched["from_the_scene"],))
             self.assertEqual(switched["trouble"], [],
                              "the two readers disagree in %s: %s" % (language, json.dumps(switched["trouble"],
                                                                                           ensure_ascii=False)))
             for key, text in switched["texts"].items():
                 self.assertNotEqual(text, key, "%s came back as itself in %s: no catalog was read" % (key, language))
-        print("%s sampled %d key(s) per language (%d from the table, %d off the scene); zh %r / en %r"
-              % (MARK, self.readings["zh"]["sampled"], self.readings["zh"]["from_the_table"],
-                 self.readings["zh"]["from_the_scene"], self.readings["zh"]["texts"],
-                 self.readings["en"]["texts"]))
+        print("%s sampled %d key(s) per language (%d of them the scene's own rows); zh %r / en %r"
+              % (MARK, self.readings["zh"]["sampled"], self.readings["zh"]["from_the_scene"],
+                 self.readings["zh"]["texts"], self.readings["en"]["texts"]))
 
     def test_one_language_is_not_the_other(self):
         self.assertNotEqual(self.readings["zh"]["texts"], self.readings["en"]["texts"],

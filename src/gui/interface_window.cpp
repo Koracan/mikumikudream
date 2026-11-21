@@ -270,8 +270,7 @@ void write_console_cells(OperatorData &data, const ConsoleCells &cells) {
     data.key("lines").integer(cells.lines);
 }
 
-//   The menu table: how many entries each menu holds, separators included, which is the count a reader of the window's
-//   own menus sees.
+//   How many entries each menu holds, separators included, which is the count a reader of the window's own menus sees.
 std::vector<std::pair<std::string, long long>> menu_counts(const MainWindow *window) {
     std::vector<std::pair<std::string, long long>> out;
     for (const MenuTitle &one : menus())
@@ -280,7 +279,9 @@ std::vector<std::pair<std::string, long long>> menu_counts(const MainWindow *win
 }
 
 //   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it lands
-//   on, the words it shows in the language this run speaks, and the combination the one key table gives it.
+//   on, the words it shows in the language this run speaks, and the combination the one key table gives it. The rows the
+//   scene writes itself come first, in the order the menu bar holds them, and they name no landing: what a row of the
+//   table lands on is the table's fact, not theirs.
 struct MenuRowFacts {
     std::string name;
     std::string menu;
@@ -292,6 +293,16 @@ struct MenuRowFacts {
 
 std::vector<MenuRowFacts> menu_row_facts(const MainWindow *window) {
     std::vector<MenuRowFacts> out;
+    if (window != nullptr) {
+        for (const SceneMenuRow &row : window->scene_menu_rows()) {
+            MenuRowFacts facts;
+            facts.name = row.name;
+            facts.menu = row.menu;
+            facts.label = row.label;
+            facts.shortcut = row.shortcut;
+            out.push_back(std::move(facts));
+        }
+    }
     for (const MenuAction &row : menu_actions()) {
         MenuRowFacts facts;
         facts.name = row.name;
@@ -341,8 +352,8 @@ void write_key_widgets(OperatorData &data, const std::vector<KeyWidgetFacts> &wi
 }
 
 //   What this window can do: the key items it carries, the languages it speaks, the calls this build registers and the
-//   menu it builds. It is the window's own table read once, so a reader can judge that every row names a call this build
-//   really answers.
+//   menu it builds. It is the window's own tree read once, so a reader can judge that every row the table still answers
+//   names a call this build really answers, and every row the scene writes carries the words it shows.
 void write_capability_data(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets,
                            const std::vector<std::string> &languages, const std::vector<std::string> &calls,
                            const std::vector<MenuRowFacts> &menu_rows) {

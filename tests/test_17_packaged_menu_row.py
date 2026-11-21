@@ -33,10 +33,11 @@ PROBE = """
 import json
 out['added'] = _invoke('add_model', path=%(model)s)['ok']
 out['project_path_before_the_second_save'] = _invoke('state')['data']['project_path']
+out['second_save_row_found'] = out['row_found']
+out['second_save_row_enabled'] = out['row_enabled']
 asked_before = len(asked)
 called_before = len(called)
-out['second_save'] = invoke('trigger_action', action=ACTION)
-out['second_save_ok'] = out['second_save'].get('ok')
+trigger_the_row()
 out['asked_by_the_second_save'] = asked[asked_before:]
 out['called_by_the_second_save'] = called[called_before:]
 after = _invoke('state')['data']
@@ -125,6 +126,8 @@ class ThePackagedMenuRowTest(unittest.TestCase):
         self.assertEqual(reading["asked"], [{"args": SAVE_ASKS, "kwargs": {}}],
                          "the packaged row asked for %r, not one save dialog with the project's filter"
                          % (reading["asked"],))
+        self.assertTrue(reading["row_found"], "the package carries no row named %r" % (SAVE_ROW,))
+        self.assertTrue(reading["row_enabled"], "the package's row %r is switched off" % (SAVE_ROW,))
         self.assertIn("save_project", reading["called"],
                       "the answered path never reached save_project in the package: %r" % (reading["called"],))
         self.assertEqual(reading["project_path_before_the_second_save"], self.saved,
@@ -141,15 +144,16 @@ class ThePackagedMenuRowTest(unittest.TestCase):
         packed = self.packaged()
         dev = self.dev()
         self.assertEqual(dev["rc"], 0, "the dev build did not run the row: %s" % dev["blob"][-600:])
-        for cell in ("asked", "called", "second_save_ok", "asked_by_the_second_save", "called_by_the_second_save",
-                     "cells", "reopened", "reopened_project_path"):
+        for cell in ("asked", "called", "second_save_row_found", "second_save_row_enabled",
+                     "asked_by_the_second_save", "called_by_the_second_save", "cells", "reopened",
+                     "reopened_project_path"):
             self.assertEqual(packed["reading"].get(cell), dev["reading"].get(cell),
                              "the packaged row's %r is not the dev build's: %r vs %r"
                              % (cell, packed["reading"].get(cell), dev["reading"].get(cell)))
         self.assertEqual(packed["file"], dev["file"],
                          "the project the packaged row wrote is not the dev build's project: %r vs %r"
                          % (packed["file"].get("sha256"), dev["file"].get("sha256")))
-        self.assertEqual(packed["reading"]["called_by_the_second_save"], ["trigger_action", "state", "save_project"],
+        self.assertEqual(packed["reading"]["called_by_the_second_save"], ["state", "save_project"],
                          "the second save in the package ran %r"
                          % (packed["reading"]["called_by_the_second_save"],))
 
@@ -161,7 +165,7 @@ class ThePackagedMenuRowTest(unittest.TestCase):
         self.assertEqual(reading["asked"], [], "a dialog was asked for on the offscreen platform: %r"
                          % (reading["asked"],))
         self.assertTrue(reading["state_unchanged"], "the packaged session moved although nobody was asked")
-        self.assertEqual(reading["called"], ["trigger_action", "state"],
+        self.assertEqual(reading["called"], ["state"],
                          "the packaged offscreen row still called %r" % (reading["called"],))
         self.assertFalse(reading["project_there"], "the packaged offscreen row wrote %r" % (self.saved,))
         self.assertIn(GUARD_SENTENCE, arm["blob"], "the packaged row did not say that nobody could answer it: %s"
