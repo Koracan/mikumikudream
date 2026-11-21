@@ -39,3 +39,4 @@
 - [0035](0035-only-the-operator-table-carries-a-version.md)：号只给算子表的形状，其余一律不带
 - [0036](0036-the-frame-range-has-one-end.md)：帧范围只有一个端点，烘焙的写窗口不是它的种子
 - [0037](0037-bench-is-a-reading-system-not-a-test.md)：项只交原始样本，统计只在分析器一处，没有 FAIL
+- [0038](0038-the-shaders-are-vulkan-glsl-baked-at-build-time.md)：着色器源码住仓库，构建期烘成一份含 SPIR-V 与 HLSL 50 的包

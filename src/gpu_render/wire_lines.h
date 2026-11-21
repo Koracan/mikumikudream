@@ -14,62 +14,13 @@ constexpr int kWireFloats = 6;
 constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
 constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));
 
-inline QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
-    QShader shader;
-    shader.setStage(stage);
-    shader.setShader(QShaderKey(QShader::HlslShader, QShaderVersion(50)),
-                     QShaderCode(QByteArray(source), QByteArrayLiteral("main")));
-    return shader;
-}
-
 namespace wire_source {
 
-inline const char *const kVertexHlsl = R"Hlsl(
-cbuffer Camera : register(b0)
-{
-    row_major float4x4 viewproj;
-};
-
-struct VSInput
-{
-    float3 position : TEXCOORD0;
-    float3 color    : TEXCOORD1;
-};
-
-struct VSOutput
-{
-    float4 clip_pos : SV_Position;
-    float3 color    : TEXCOORD0;
-};
-
-VSOutput main(VSInput input)
-{
-    VSOutput output;
-    output.clip_pos = mul(viewproj, float4(input.position, 1.0));
-    output.color = input.color;
-    return output;
-}
-)Hlsl";
-
-inline const char *const kFragmentHlsl = R"Hlsl(
-struct PSInput
-{
-    float4 clip_pos : SV_Position;
-    float3 color    : TEXCOORD0;
-};
-
-float4 main(PSInput input) : SV_Target0
-{
-    return float4(input.color, 1.0);
-}
-)Hlsl";
+//   线的两个 stage 各一份烘好的包：一份源，SPIR-V 与 Direct3D 11 两个变体同在。
+inline constexpr char kVertexResource[] = ":/shaders/wire.vert.qsb";
+inline constexpr char kFragmentResource[] = ":/shaders/wire.frag.qsb";
 
 } // namespace wire_source
-
-inline QShader make_wire_shader(QShader::Stage stage) {
-    return make_hlsl_shader(stage,
-                            stage == QShader::VertexStage ? wire_source::kVertexHlsl : wire_source::kFragmentHlsl);
-}
 
 inline QRhiVertexInputLayout wire_layout() {
     QRhiVertexInputLayout layout;

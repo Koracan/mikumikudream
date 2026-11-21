@@ -55,6 +55,13 @@ function(mmdm_setup_qt)
 
   list(PREPEND CMAKE_PREFIX_PATH "${_root}")
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2)
+  #   GUI 开着就得有 qsb：着色器在构建期烘出来，缺了不许悄悄编出没有着色器的那一版。
+  find_package(Qt6 QUIET COMPONENTS ShaderTools)
+  if(NOT TARGET Qt6::qsb)
+    message(FATAL_ERROR "Qt ShaderTools is missing from ${_root}: the qsb executable target Qt6::qsb is not there,"
+                        " so the shaders cannot be baked. This is not permission to build a version without"
+                        " shaders: fix the pinned Qt install.")
+  endif()
   # Qt 的 Debug 导入库是 /MDd，本仓所有配置都是 /MD，混链报 LNK2038；映射到 Qt 的 RELEASE 变体。
   # 这条只对 MSVC 有对象：Linux 的 Qt 只发布 Release 一份，没有 /MDd 这一层。
   if(MSVC)
