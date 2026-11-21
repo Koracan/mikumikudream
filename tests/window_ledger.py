@@ -35,6 +35,9 @@ WINDOW_COLD_START_BUDGETS = {
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
+    "test_89_the_return_key_closes_the_box": (1, "one control port carries the whole string (a session, a key, four"
+        " presses and one click into a cell) because the two boxes, that cell and the publish their numbers land on"
+        " belong to one window: a second launch would be another scene with another focus"),
     "test_81_the_max_key_frame_is_the_last_key": (1, "the playback arm: ONE real-display control port carries the whole"
         " string (a session, two keys, the play command and eight beats) because the beat that has to stop at the last"
         " key is that window's own clock, and the frame it stops on is that window's own viewport batch. A second"
@@ -49,6 +52,10 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
+    "test_89_the_return_key_closes_the_box": "[window-run] what it judges is a window's own hand: which item holds the"
+        " keyboard after a Return, which words a box carries after the session moved, and whether one click into a"
+        " property cell closes that cell the same way. A host with no window has no boxes, no cells and no keyboard at"
+        " all, so this row stays on the window host and pays for its one launch",
     "test_85_the_start_frame_becomes_writable": "[window-run] the criterion is the start box itself: what it types,"
         " where the ruler begins to draw afterwards and which frame the cursor is on are cells of the window's own time"
         " view, and the cell's write lands through that window's publish (the widgets call reads the scene's items). A"
