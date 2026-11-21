@@ -1,7 +1,9 @@
 #include "operators/ik_chains_family.h"
 
 #include "core/edit_values.h"
+#include "core/gesture_override.h"
 #include "core/model_asset.h"
+#include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/internal_ik.h"
 #include "eval/motion_sampler.h"
@@ -10,6 +12,7 @@
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/values.h"
+#include "session/view_write.h"
 
 #include <cstddef>
 #include <string>
@@ -37,11 +40,13 @@ void write_a_point(OperatorData data, const Vec3 &point) {
     data.begin_array().number(point.x).number(point.y).number(point.z).end_array();
 }
 
-//   One chain: the facts the plan spells, and the two answers this frame gives - the frames that carry the goal's keys
-//   and the switch's keys, and whether the switch drives the chain here. The switch is the motion's own IK track for the
-//   bone the plan names, and a track that carries nothing at all says on, which is what a motion that never wrote that
-//   switch means.
-void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue &motion, FrameIndex frame) {
+//   One chain: the facts the plan spells, and the answers this frame gives - the frames that carry the goal's keys, the
+//   switch's keys, whether the switch drives the chain here, and where the goal and the pole stand now (a chain with no
+//   pole answers the zero point, which its empty pole name says is no point at all). The switch is the motion's own IK
+//   track for the bone the plan names, and a track that carries nothing at all says on, which is what a motion that never
+//   wrote that switch means.
+void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue &motion, FrameIndex frame,
+                     const Vec3 &goal_world, const Vec3 &pole_world) {
     std::vector<FrameIndex> goal_keys;
     if (chain.goal_home == IkGoalKind::kBone) {
         if (const BoneTrackValue *track = bone_track_named(motion, chain.goal))
@@ -69,6 +74,10 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
     write_a_point(data, chain.goal_rest);
     data.key("pole_rest");
     write_a_point(data, chain.pole_rest);
+    data.key("goal_world");
+    write_a_point(data, goal_world);
+    data.key("pole_world");
+    write_a_point(data, pole_world);
     data.key("bones").begin_array();
     for (const std::string &bone : chain.bones)
         data.text(bone);
@@ -99,6 +108,9 @@ struct IkChainsReading {
     bool hit = false;
     long long builds = 0;
     IkChainList list;
+    //   一条链一格：这一帧目标与极向量各自站在世界的哪一点。
+    std::vector<Vec3> goal_world;
+    std::vector<Vec3> pole_world;
 };
 
 void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion) {
@@ -117,8 +129,11 @@ void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, con
         data.text(line);
     data.end_array();
     data.key("chains").begin_array();
-    for (const IkChain &chain : reading.list.chains)
-        write_one_chain(data, chain, motion, reading.frame);
+    for (std::size_t i = 0; i < reading.list.chains.size(); i++) {
+        const Vec3 goal = i < reading.goal_world.size() ? reading.goal_world[i] : Vec3{};
+        const Vec3 pole = i < reading.pole_world.size() ? reading.pole_world[i] : Vec3{};
+        write_one_chain(data, reading.list.chains[i], motion, reading.frame, goal, pole);
+    }
     data.end_array();
 }
 
@@ -153,6 +168,32 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     reading.hit = planned.hit;
     reading.builds = planned.builds;
     ik_chains_of(*planned.plan, reading.list);
+    //   这一帧的两个点与驱动格是同一帧：按文档的求值读一次，每个住处按它自己的空间搬到世界。手势候选不在答案里，
+    //   它是屏幕上的那一份，不是文档的那一份。
+    const session::View document_view = session::write_candidate(view, GestureOverride{});
+    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, document_view, reading.frame);
+    if (model < poses.size()) {
+        const ModelEvaluation &pose = poses[model];
+        reading.goal_world.reserve(reading.list.chains.size());
+        reading.pole_world.reserve(reading.list.chains.size());
+        for (const IkChain &chain : reading.list.chains) {
+            const IkValuePlace goal_place{chain.goal_home == IkGoalKind::kBone, chain.goal, chain.capture_bone,
+                                          chain.goal_rest};
+            Vec3 goal;
+            if (!ik_value_world(held->model_identity(), *asset, held->motion(), pose, reading.frame, GestureOverride{},
+                                goal_place, &goal))
+                goal = Vec3{};
+            reading.goal_world.push_back(goal);
+            Vec3 pole;
+            if (!chain.pole.empty()) {
+                const IkValuePlace pole_place{false, chain.pole, chain.capture_bone, chain.pole_rest};
+                if (!ik_value_world(held->model_identity(), *asset, held->motion(), pose, reading.frame,
+                                    GestureOverride{}, pole_place, &pole))
+                    pole = Vec3{};
+            }
+            reading.pole_world.push_back(pole);
+        }
+    }
     write_ik_chains_data(data, reading, held->motion());
     return answer;
 }
@@ -179,8 +220,9 @@ void register_ik_chains_family() {
         " it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal (an IK bone or"
         " a controller name) and where that value lives (the bone's own key or the controller's own track), its pole"
         " controller, the space the controllers are captured in with both captured positions, the bones it drives, the"
-        " twists beside them, the bone whose motion IK switch says whether this frame drives it, the frames that carry"
-        " the goal's keys and the switch's keys, and whether this frame drives the chain; plus how many chains each kind"
+        " twists beside them, the bone whose motion IK switch says whether this frame drives it, the point the goal and"
+        " the pole stand on in the world now (the zero point for a chain with no pole), the frames that carry the goal's"
+        " keys and the switch's keys, and whether this frame drives the chain; plus how many chains each kind"
         " has, the sides the arm plan could not recognize, and whether this call was answered by the store's cell (hit)"
         " or planned those chains now (builds). Nothing is written: ik_chains(model)";
     chains.params = {
@@ -194,6 +236,8 @@ void register_ik_chains_family() {
         IkChainsReading sample;
         sample.list.chains.push_back(IkChain{});
         sample.list.refused.push_back(std::string());
+        sample.goal_world.push_back(Vec3{});
+        sample.pole_world.push_back(Vec3{});
         write_ik_chains_data(data, sample, MotionValue{});
     };
     add_operator(chains);
