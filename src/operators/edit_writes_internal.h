@@ -84,9 +84,8 @@ void write_key_data(io::DataSink &sink, const std::string &bone, FrameIndex fram
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                 BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
                                 const Vec3 &translation, bool has_rotation, const Vec4 &rotation);
-//   A track that loses its last key leaves the action: these two make that write when there is one.
+//   A track that loses its last key leaves the action: this makes that write when there is one.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
-EditData bone_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &bone);
 //   The one morph-key deletion, and the only thing the door and delete_key's morph row both call: the key at that frame
 //   goes, a track that loses its last key goes with it, and the refusal is answered as a sentence.
 std::string morph_key_taken_away(const EditData &edit, std::size_t model, const std::string &morph, FrameIndex frame,
@@ -108,18 +107,12 @@ struct CameraNumbers {
 };
 void camera_numbers_read(const Params &params, CameraNumbers *numbers);
 
-struct RecordedKey {
-    bool present = false;
-    BoneKeyframe bone;
-    MorphKeyframe morph;
-};
-std::string recorded_value_refused(const std::string &op, std::size_t model, const EditData &recorded);
 //   One camera key written into the scene's own track: the caller names itself, because the refusal it can get back is
 //   read by whoever called it and must not name another operator.
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &, OperatorData, const EditData &,
                                         const session::EditStack &);
 
-//   The thirteen doors, one per name they are registered under. Each takes the sink the front end supplied and writes
+//   The eleven doors, one per name they are registered under. Each takes the sink the front end supplied and writes
 //   the facts of its answer into it: no door builds a sentence.
 AnswerWith<EditData> bone_key_set(const Params &, OperatorData, const EditData &, const session::View &,
                                   const session::EditStack &);
@@ -135,10 +128,6 @@ AnswerWith<EditData> morph_key_set(const Params &, OperatorData, const EditData 
                                    const session::EditStack &);
 AnswerWith<EditData> morph_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
                                        const session::EditStack &);
-AnswerWith<EditData> record_put_back(const Params &, OperatorData, const EditData &, const session::View &,
-                                     const session::EditStack &);
-AnswerWith<EditData> morph_record_put_back(const Params &, OperatorData, const EditData &, const session::View &,
-                                           const session::EditStack &);
 AnswerWith<EditData> camera_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
                                         const session::EditStack &);
 AnswerWith<EditData> controller_value_written(const Params &, OperatorData, const EditData &, const session::View &,
@@ -169,9 +158,6 @@ void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex fr
                       const InterpolationCurve &curve, bool dropped_block);
 void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
                           bool inserted);
-void write_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame, const RecordedKey &record);
-void write_restored_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame,
-                               const RecordedKey &record);
 void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
 void write_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame, const Vec3 *position,
