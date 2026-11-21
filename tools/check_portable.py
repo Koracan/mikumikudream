@@ -33,6 +33,9 @@ from check_portable_tree import (
     check_manifest, check_tree_matches_manifest, check_required, PLUGIN_DIRS,
     is_qt_debug_binary, check_forbidden, check_no_machine_paths, check_licenses
 )
+from check_portable_stub import (
+    STUB_EXE_NAME, STUB_LINE_PREFIX, STUB_TIMEOUT, check_the_stub_interpreter, stub_path
+)
 from check_portable_window import (
     WINDOW_PATH_ENTRY, WINDOW_PATH_STRAY_ARGUMENT, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
     WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR, MENU_CELL,
@@ -72,6 +75,7 @@ __all__ = [
     "check_manifest", "check_menu_wiring", "check_no_machine_paths", "check_readme_language_scope",
     "check_readme_walkthrough", "check_readmes", "check_required", "check_skill_doc",
     "check_the_bindings", "check_the_capability_table", "check_text_files",
+    "STUB_EXE_NAME", "STUB_LINE_PREFIX", "STUB_TIMEOUT", "check_the_stub_interpreter", "stub_path",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
@@ -106,6 +110,7 @@ def check_tree(root, closure=True, needles=None):
                   lambda: check_no_machine_paths(root, needles),
                   lambda: check_licenses(root),
                   lambda: python_embed.check_package_runtime(root),
+                  lambda: check_the_stub_interpreter(root),
                   lambda: deploy_pyside6.check_package(root),
                   lambda: deploy_crt.check_single_vcruntime(root)):
         rc, more = check()
@@ -274,6 +279,22 @@ def self_test(root, needles=None):
         stdlib_member = python_embed.package_runtime_paths()[1]
         probe("version-swap", lambda tree: os.remove(os.path.join(tree, stdlib_member.replace("/", os.sep))),
               os.path.basename(stdlib_member), "counter-evidence 7: delete %s" % stdlib_member)
+
+        def raise_on_import(tree):
+            """让绑定在 import 时炸，并把清单里的 size 与 sha256 同步：静态判据全过，只有真跑才看得见。"""
+            rel = "%s/%s/PySide6/__init__.py" % (python_embed.PYTHON_DIR_NAME, python_embed.SITE_PACKAGES_REL)
+            target = os.path.join(tree, rel.replace("/", os.sep))
+            with io.open(target, "a", encoding="utf-8", newline="\n") as handle:
+                handle.write("\nraise ImportError('this binding no longer imports')\n")
+            manifest_file = os.path.join(tree, common.MANIFEST_NAME)
+            manifest = common.read_json(manifest_file)
+            for entry in manifest["files"]:
+                if entry["path"] == rel:
+                    entry["size"] = os.path.getsize(target)
+                    entry["sha256"] = common.sha256_file(target)
+            common.write_json(manifest_file, manifest)
+        probe("broken-binding", raise_on_import, "PySide6",
+              "counter-evidence 12: make the packaged PySide6/__init__.py raise on import")
         tree = fresh("window-path-no-plugin")
         os.remove(os.path.join(tree, offscreen_plugin.replace("/", os.sep)))
         rc, more, _blob = check_window_path(tree)
