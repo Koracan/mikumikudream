@@ -1,8 +1,8 @@
 # Qt 的变量写在调用 find_package 的作用域里，故这里再调一次。
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 ShaderTools)
-if(NOT TARGET Qt6::Quick OR NOT TARGET Qt6::QuickControls2 OR NOT TARGET Qt6::Qml)
-  message(FATAL_ERROR "src/gui is in the build but Quick / Qml / QuickControls2 are not: the Qt gate was bypassed"
-                      " (see cmake/mmdm_qt.cmake)")
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 ShaderTools)
+if(NOT TARGET Qt6::Quick OR NOT TARGET Qt6::QuickControls2 OR NOT TARGET Qt6::Qml OR NOT TARGET Qt6::Widgets)
+  message(FATAL_ERROR "src/gui is in the build but Widgets / Quick / Qml / QuickControls2 are not: the Qt gate was"
+                      " bypassed (see cmake/mmdm_qt.cmake)")
 endif()
 
 file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
@@ -49,6 +49,7 @@ qt_add_shaders(mmdm_gui "mmdm_gui_shaders"
 
 target_link_libraries(mmdm_gui PRIVATE
   Qt6::Gui
+  Qt6::Widgets
   Qt6::Qml
   Qt6::Quick
   Qt6::QuickControls2

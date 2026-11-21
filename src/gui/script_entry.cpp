@@ -8,7 +8,7 @@
 #include "operators/answer.h"
 #include "operators/door.h"
 
-#include <QtGui/QGuiApplication>
+#include <QtWidgets/QApplication>
 
 #include <cstdio>
 #include <string>
@@ -33,7 +33,7 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     MainWindow window;
     for (int turn = 0; turn < 5; turn++)
         app.processEvents();

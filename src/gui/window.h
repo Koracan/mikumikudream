@@ -155,10 +155,10 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
     host::SessionHost &host() { return host_; }
 
-    //   What the control port asks a window it may have to answer for: whether a dialog of this window is up (the
-    //   question is asked of this window's own bookkeeping, because the offscreen platform answers it wrongly) and the
-    //   pixel pair one request would draw into. That pair is the viewport's own canvas and not a second reading of the
-    //   item's geometry: the host port still declares the question, so this window answers it from the one canvas.
+    //   What the control port asks a window it may have to answer for: whether a modal of this window is up, and the
+    //   pixel pair one request would draw into. A modal can be one of this window's QML dialogs (its own flag) or a
+    //   native QtWidgets dialog (Qt's modal stack). That pair is the viewport's own canvas and not a second reading of
+    //   the item's geometry: the host port still declares the question, so this window answers it from the one canvas.
     bool modal_is_up() override;
     ViewportSite viewport_site() const override;
     void note_a_dialog_opened(bool opened) { a_dialog_is_up_ = opened; }
