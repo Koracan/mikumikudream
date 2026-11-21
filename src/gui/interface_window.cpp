@@ -468,30 +468,8 @@ void register_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call_with_data(
-        "close_window", "ask the person whether to close this window, and close it when they say yes", {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            data.key("closed").truth(false);
-        },
-        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("close_window", answer);
-            if (window == nullptr)
-                return answer;
-            QQuickWindow *quick_window = window->window();
-            if (quick_window == nullptr) {
-                answer.refuse("close_window: refusing: this run has no window on a display; nothing was done");
-                return answer;
-            }
-            quick_window->close();
-            data.key("closed").truth(!quick_window->isVisible());
-            return answer;
-        }));
-
-    //   The table's own words for this row are the old front end's, character for character: the declaration is what
-    //   a script reads, and the sentence a person reads has no business differing between the two windows. The
-    //   implementation is this window's: the close it presses waits for the scope it was asked in.
+    //   The declaration is what a script reads, and the sentence a person reads has no business differing between the
+    //   two windows. The implementation is this window's: the close it presses waits for the scope it was asked in.
     add_operator(a_call_with_data(
         "dock_close",
         "close one dock the way its title bar's close button does, and answer the panel cells before and after it",

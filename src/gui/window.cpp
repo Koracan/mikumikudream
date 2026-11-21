@@ -544,37 +544,6 @@ std::string MainWindow::run_console_line(const std::string &code) {
     return said;
 }
 
-ScriptReport MainWindow::run_a_script_under_data_root(const std::string &relative_path) {
-    ScriptReport report;
-    const DataDirs dirs = resolve_data_dirs();
-    const bool under_root = !relative_path.empty() && relative_path[0] != '/' && relative_path[0] != '\\' &&
-                            relative_path.find("..") == std::string::npos;
-    if (dirs.root.empty() || !under_root) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = "a menu row of this window names its script as a path under this run's data root, and '" +
-                         relative_path + "' is not one (the data root is " +
-                         (dirs.root.empty() ? std::string("(none)") : dirs.root) + "); nothing was done";
-        report.text = report.refusal;
-        return report;
-    }
-    const std::string path = dirs.root + "/" + relative_path;
-    if (!file_exists(path)) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = "no script is at " + path +
-                         " (the menu row names it relative to this run's data root, which is " + dirs.root +
-                         "); nothing was done";
-        report.text = report.refusal;
-        return report;
-    }
-    {
-        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
-        report = interpreter().run_file(path);
-    }
-    return report;
-}
-
 //   The gesture's script is this program's own: it ships beside the executable, which is where a build puts every
 //   script of src/python_scripts, and not under the data root, where a person's own scripts live.
 void MainWindow::run_time_gesture() {
@@ -596,69 +565,6 @@ void MainWindow::run_time_gesture() {
         std::fflush(stderr);
         say("failed: " + said);
     }
-}
-
-std::string MainWindow::trigger(const std::string &row_name, std::string *problem) {
-    const MenuAction *row = find_a_menu_action(row_name);
-    if (row == nullptr) {
-        const std::string said = "the menu row '" + row_name + "' is not in this window's table";
-        if (problem != nullptr)
-            *problem = said;
-        say("failed: " + said);
-        return std::string();
-    }
-    if (row->landing == Landing::Script) {
-        const ScriptReport report = run_a_script_under_data_root(row->command);
-        const std::string said = text_of_a_report(report);
-        const bool it_failed = report.refused || !report.ran || report.exit_code != operators::kJudgedYes;
-        if (it_failed) {
-            std::fprintf(stderr, "%s\n", said.c_str());
-            if (problem != nullptr)
-                *problem = said;
-        }
-        say(it_failed ? "failed: " + said : status_text());
-        return said;
-    }
-    operators::Params params;
-    const session::View &view = host_.session().view();
-    std::string panel;
-    for (const ActionArg &arg : row->args) {
-        //   A row says the target and not the state it stands in, so a switch lands as the opposite of the cell.
-        if (arg.from == ArgFrom::Literal) {
-            operators::put_param(params, row->command, arg.name, arg.value);
-        } else if (arg.from == ArgFrom::Whole) {
-            operators::put_param(params, row->command, arg.name, arg.whole);
-        } else if (arg.from == ArgFrom::Frame) {
-            operators::put_param(params, row->command, arg.name, static_cast<long long>(view.cursor()));
-        } else if (arg.from == ArgFrom::DisplaySwitch) {
-            bool on = false;
-            if (arg.name == "gizmo")
-                on = view.display().gizmo;
-            else if (arg.name == "grid")
-                on = view.display().grid;
-            else if (arg.name == "axes")
-                on = view.display().axes;
-            else if (arg.name == "overlay")
-                on = view.overlay();
-            operators::put_param(params, row->command, arg.name, !on);
-        } else if (arg.from == ArgFrom::PanelSwitch) {
-            session::AppPanel which = session::AppPanel::Viewport;
-            if (session::app_panel_from_name(panel, &which)) {
-                const bool *cell = session::panel_cell(&view.panels(), which);
-                if (cell != nullptr)
-                    operators::put_param(params, row->command, arg.name, !*cell);
-            }
-        } else if (arg.from == ArgFrom::PhysicsSwitch) {
-            operators::put_param(params, row->command, arg.name, !host_.session().edit().project().session().physics);
-        } else if (arg.from == ArgFrom::PlaybackSwitch) {
-            operators::put_param(params, row->command, arg.name, !view.playing());
-        } else if (arg.from == ArgFrom::AttachmentSwitch) {
-            operators::put_param(params, row->command, arg.name, !view.attached());
-        }
-        if (arg.name == "panel")
-            panel = arg.value;
-    }
-    return land_a_call(row->command, params);
 }
 
 //   A row the scene writes is an Action of the menu bar, and its name is the one a click and a key both give it: a
@@ -853,14 +759,11 @@ std::vector<RowMenuItem> MainWindow::menu_of_row(const std::string &identity) co
 }
 
 std::string MainWindow::run_row_menu_item(const std::string &name, const std::string &identity) {
-    //   The camera row's attach item is this window's own call: it hands setAttached the state the view is not in, and
-    //   asks the action table for nothing.
+    //   The camera row's attach item is this window's own call: it hands setAttached the state the view is not in.
     if (name == kAttachRowName) {
         setAttached(!host_.session().view().attached());
         return last_answer_command();
     }
-    if (find_a_menu_action(name) != nullptr)
-        return trigger(name);
     values::RowIdentity row;
     if (name == kDeleteModelName && values::parse_row_identity(identity, &row)) {
         const ModelValue *model = host_.session().edit().model_at(static_cast<std::size_t>(row.index));

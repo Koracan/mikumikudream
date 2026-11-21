@@ -8,8 +8,6 @@ import QtQuick.Controls
 MenuItem {
     id: theItem
 
-    //   A row the scene writes as an Action reads that action's own combination; a row built from the table is handed the
-    //   one the keymap answered for it.
     property string shortcutText: action ? action.shortcutText : ""
 
     topPadding: 4
