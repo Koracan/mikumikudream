@@ -1,8 +1,8 @@
 #!/bin/sh
-# 提交前只碰这次提交里 src/ 的 C/C++ 源文件：先按 .gitattributes 归一化行尾（git add --renormalize），
-# 再用 clang-format 格式化，然后把同一份暂存内容交给 scripts/lint/source_hygiene.py（注释卫生 + 字符串
-# 字面量里不许有 CJK），最后重新暂存。规格文本（fixtures/specs 下的 .spec）不格式化，但同一条规则判它，
-# 所以只动规格的提交也要走到那一步。不在这次提交里的文件一个字节都不读。
+# 提交前只格式化这次提交里 src/ 的 C/C++ 源文件：先按 .gitattributes 归一化行尾（git add --renormalize），
+# 再用 clang-format 格式化，然后重新暂存。两条源码卫生（注释卫生 + 字符串字面量里不许有 CJK）交给
+# scripts/lint/source_hygiene.py 判，扫哪些文件由它自己的后缀表决定：这里再筛一遍就是第二处来源，
+# 筛漏一个后缀，那一类文件的提交就整段跳过卫生检查。不在这次提交里的文件一个字节都不读。
 set -u
 
 top=$(git rev-parse --show-toplevel) || exit 1
@@ -32,19 +32,15 @@ fi
 paths=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$paths" ] && exit 0
 
+# 这张表只管哪些文件能交给 clang-format；它不是 GLSL 的格式化器，所以着色器不在这里，也不由它决定 lint 扫谁。
 scope=""
-specs=""
 for path in $paths; do
     case "$path" in
         src/*.c|src/*.cpp|src/*.h|src/*.hpp)
             scope="$scope$path
 " ;;
-        fixtures/specs/*.spec)
-            specs="$specs$path
-" ;;
     esac
 done
-[ -z "$scope" ] && [ -z "$specs" ] && exit 0
 
 for path in $scope; do
     [ -z "$path" ] && continue
@@ -66,7 +62,7 @@ for path in $scope; do
     git add --renormalize -- "$path" || exit 1
 done
 
-# 两条源码卫生只有一份实现（scripts/lint/source_hygiene.py）：它跑不起来是红，不是跳过。
+# 两条源码卫生只有一份实现（scripts/lint/source_hygiene.py）：它自己挑文件，它跑不起来是红，不是跳过。
 if ! "$lint_python" scripts/lint/source_hygiene.py --staged; then
     echo "[pre-commit] refusing the commit: src/ carries two rules -- a comment explains only what the code cannot," >&2
     echo "[pre-commit] so it names no ticket and no file in the docs; and a string literal is product text, so it" >&2

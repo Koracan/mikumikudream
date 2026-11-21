@@ -6,7 +6,7 @@
 
 不带选项时参数就是要点名的文件。退出码 0 = 干净；1 = 有命中（stdout 每行一条 path:line: 规则: 文本）；
 2 = 跑不起来（参数互斥、没有 git、读不到文件），空输出与"什么都没读到"在读数上分不开。
-raw string 的正文两条都不看：里面嵌的是着色器源码；注释里的中文不管。
+raw string 的正文两条都不看：那是数据，不在这两条规则管的东西里；注释里的中文不管。
 """
 import argparse
 import os
@@ -17,8 +17,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-#: 参与规则的后缀：.c 与 .hpp 也算。
-SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp")
+#: 参与规则的后缀：.c 与 .hpp 也算。着色器源（.vert / .frag）按文件扫，不靠 C++ 的 raw string 把它们藏起来：
+#: 两条规则对它们都成立，而它们的注释是中文——中文注释合法，纳入不花任何代价。
+SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp", ".vert", ".frag")
 
 #: 规格文本不是源码，但里面的字面量同样按词法判。
 SPEC_ROOT = "fixtures/specs"
