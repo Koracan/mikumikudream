@@ -128,7 +128,7 @@ bool world_position_of_reading(int model_identity, const ModelAsset &asset, cons
 
 std::string ik_apply_text(const IkApplyReadings &readings) {
     if (!readings.ran)
-        return "this frame ran no controller solve (the session holds no constraint graph)";
+        return "this frame ran no controller solve (the session holds no chain to solve)";
     const IkApplyEntry *furthest = nullptr;
     for (const IkApplyEntry &entry : readings.entries) {
         if (entry.applied && (furthest == nullptr || entry.requested_distance > furthest->requested_distance))
@@ -201,16 +201,17 @@ bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, con
     return true;
 }
 
-IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_identity, const ModelAsset &asset,
-                                    const MotionValue &motion, FrameIndex frame, const GestureOverride &candidate,
-                                    ModelEvaluation &evaluation, const MotionSampler *sampler) {
+IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints, int model_identity,
+                                    const ModelAsset &asset, const MotionValue &motion, FrameIndex frame,
+                                    const GestureOverride &candidate, ModelEvaluation &evaluation,
+                                    const MotionSampler *sampler) {
     IkApplyReadings out;
     const DeformSkeleton &skeleton = asset.skeleton;
     if (evaluation.bones.size() != skeleton.bones.size())
         return out;
     out.ran = true;
-    out.constraints = graph.constraints.size();
-    for (const IkConstraint &constraint : graph.constraints) {
+    out.constraints = constraints.size();
+    for (const IkConstraint &constraint : constraints) {
         if (constraint.source == IkConstraintSource::kController)
             ++out.controller_sourced;
     }
@@ -245,7 +246,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_id
     ik_switches_at(asset, motion, frame, switches);
 
     TheFrameControllers controllers(asset, motion, frame, *reader);
-    for (const IkConstraint &base : graph.constraints) {
+    for (const IkConstraint &base : constraints) {
         if (base.source != IkConstraintSource::kController)
             continue;
         IkApplyEntry entry;

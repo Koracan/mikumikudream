@@ -1,8 +1,7 @@
 #include "operators/world.h"
 
-#include "eval/ik_constraint_graph.h"
+#include "eval/ik_chains.h"
 #include "operators/derived_store.h"
-#include "operators/model_graphs.h"
 #include "physics/physics_bone_set.h"
 #include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
@@ -61,15 +60,21 @@ std::vector<PhysicsModelSource> models_of(const EditData &edit) {
     return physics_model_sources_of(edit, derived_store().assets);
 }
 
-//   The bones this value's world can reach, and the chains the document's own graphs name into them. A bone the world
-//   cannot reach carries no key that can change what the world computed, so a key on it moves not one byte of it.
+//   The bones this value's world can reach, and the chains the plan names into them. A bone the world cannot reach
+//   carries no key that can change what the world computed, so a key on it moves not one byte of it.
 PhysicsBoneSet physical_bone_set(const EditData &edit, const std::vector<PhysicsModelSource> &models) {
     std::vector<PhysicsGraphSource> graphs(edit.models());
     for (std::size_t model = 0; model < edit.models(); model++) {
-        const IkConstraintGraph *parsed = carried_graph(edit, model);
-        if (parsed == nullptr)
+        const ModelAsset *asset = models[model].asset;
+        if (asset == nullptr)
             continue;
-        for (const IkConstraint &constraint : parsed->constraints) {
+        const ChainPlanLookup planned = chains_planned_for(*asset);
+        if (planned.plan == nullptr)
+            continue;
+        std::vector<IkConstraint> constraints = planned.plan->derived;
+        constraints.insert(constraints.end(), planned.plan->generated.constraints.begin(),
+                           planned.plan->generated.constraints.end());
+        for (const IkConstraint &constraint : constraints) {
             for (const IkConstraintLink &link : constraint.links) {
                 if (!link.bone_name.empty())
                     graphs[model].writes.push_back(link.bone_name);

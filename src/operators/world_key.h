@@ -22,8 +22,7 @@ struct WorldKey {
 };
 
 //   The evaluation the world reads, projected on the physical bone set: the identities of the track leaves that set
-//   names, one model at a time, plus the constraint graph leaf of each model that carries one. A key on a bone the
-//   world cannot reach moves not one byte of it.
+//   names, one model at a time. A key on a bone the world cannot reach moves not one byte of it.
 Identity evaluation_world_reads(const EditData &edit, const PhysicsBoneSet &set);
 
 }

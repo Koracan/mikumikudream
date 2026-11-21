@@ -254,13 +254,13 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 chain_rows.push_back(identity);
             });
         }
-        //   A controller's key is its own value, written by the door that owns controllers: this Return writes the
-        //   rows a call stands on, and saying so is better than "no row is selected".
+        //   A controller's key is a chain's value, written through the chain that owns it: this Return writes the rows
+        //   a call stands on, and saying so is better than "no row is selected".
         if (bones.empty() && morphs.empty() && chain_rows.empty() && !selection.controller.empty())
             return refused(op + ": refusing: the selection is the controller '" + selection.controller +
-                           "', whose key is written by set_controller_value, or by its chain's ik_key(goal=...) when"
-                           " it is a chain's goal; this Return writes bone keys, morph keys, chain rows and the scene"
-                           " camera's key; nothing was written");
+                           "', whose value belongs to the chain that names it: select that chain's goal row (or a bone"
+                           " row, a morph row or the camera row) and Return writes it through ik_key; nothing was"
+                           " written");
         if (bones.empty() && morphs.empty() && chain_rows.empty())
             return refused("keypose: refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is"
                            " no row to write the pose seen on this frame into (click a bone in the viewport, or click a"

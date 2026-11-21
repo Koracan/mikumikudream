@@ -1,6 +1,6 @@
 #include "eval/ik_generate.h"
 
-#include "eval/ik_constraint_graph.h"
+#include "eval/internal_ik.h"
 #include "eval/ik_pose.h"
 #include "core/math.h"
 #include "mmd/names.h"
@@ -18,6 +18,61 @@ constexpr float kBendGate = 0.03f;
 // 读不出意图时用的那条约定：模型空间里背后偏下。角色朝 -z，所以背后是 +z；PMX 骨没有 bind 旋转，
 // 父骨空间与模型空间只差一个平移，于是这个常量在两个空间里是同一个方向。
 constexpr Vec3 kFallbackPoleDirection{0.0f, -0.35f, 1.0f};
+
+//   Every bone the constraints below a link reach: the link's own subtree. A planned chain may not stand on one of
+//   them, because the model's own IK already moves it.
+std::vector<BoneIndex> affected_bones(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
+    const std::size_t count = skeleton.bones.size();
+    std::vector<BoneIndex> parent(count, -1);
+    std::vector<std::vector<BoneIndex>> children(count);
+    for (std::size_t i = 0; i < count; i++) {
+        const BoneIndex p = skeleton.bones[i].parent;
+        if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == i)
+            continue;
+        bool loop = false;
+        BoneIndex walk = p;
+        for (std::size_t step = 0; step <= count; step++) {
+            if (walk == static_cast<BoneIndex>(i)) {
+                loop = true;
+                break;
+            }
+            const BoneIndex next = skeleton.bones[static_cast<std::size_t>(walk)].parent;
+            if (next < 0 || static_cast<std::size_t>(next) >= count || next == walk)
+                break;
+            walk = next;
+        }
+        if (loop)
+            continue;
+        parent[i] = p;
+    }
+    for (std::size_t i = 0; i < count; i++) {
+        if (parent[i] >= 0)
+            children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
+    }
+    std::vector<char> seen(count, 0);
+    for (const IkConstraint &constraint : constraints) {
+        for (const IkConstraintLink &link : constraint.links) {
+            if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= count)
+                continue;
+            std::vector<BoneIndex> stack{link.bone};
+            while (!stack.empty()) {
+                const BoneIndex bone = stack.back();
+                stack.pop_back();
+                if (seen[static_cast<std::size_t>(bone)] != 0)
+                    continue;
+                seen[static_cast<std::size_t>(bone)] = 1;
+                for (BoneIndex child : children[static_cast<std::size_t>(bone)])
+                    stack.push_back(child);
+            }
+        }
+    }
+    std::vector<BoneIndex> out;
+    for (std::size_t i = 0; i < count; i++) {
+        if (seen[i] != 0)
+            out.push_back(static_cast<BoneIndex>(i));
+    }
+    return out;
+}
 constexpr int kGeneratedIterations = 40;
 
 struct SideNames {
@@ -141,7 +196,7 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
     chain.insert(chain.end(), twist_bones.begin(), twist_bones.end());
     for (const IkConstraint &constraint : derived) {
         const std::vector<IkConstraint> single{constraint};
-        const std::vector<BoneIndex> covered = ik_constraint_affected_bones(skeleton, single);
+        const std::vector<BoneIndex> covered = affected_bones(skeleton, single);
         for (const BoneIndex bone : chain) {
             bool hit = constraint.end_bone == bone || constraint.goal_bone == bone;
             for (const IkConstraintLink &link : constraint.links) {

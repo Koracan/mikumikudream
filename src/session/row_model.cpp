@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -401,6 +402,19 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
     motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
         controller_keys[track.name] = key_frames_of(track.keyframes);
     });
+    //   一条链的目标已经由那条链的目标行说了，这里不再出第二行：这一组只留没有链认领的那些（极向量与
+    //   任何仍然独立的控制器轨），它们在别处没有行可点。
+    std::set<std::string> goal_controllers;
+    {
+        IkChainPlan planned;
+        std::string problem;
+        if (ik_plan_chains(skeleton, planned, problem)) {
+            IkChainList chains;
+            ik_chains_of(planned, chains);
+            for (const IkChain &chain : chains.chains)
+                goal_controllers.insert(chain.goal);
+        }
+    }
     {
         //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
         //   它们仍然只是骨那一行（值住在骨键里，不在控制器自己那份）。
@@ -408,6 +422,8 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
             const ControllerTrackValue &track = motion.controller_tracks().at(slot);
             if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
+                continue;
+            if (goal_controllers.count(track.name) != 0)
                 continue;
             Row child;
             child.identity = RowIdentity{RowKind::Controller, static_cast<int>(slot), std::string(), which};

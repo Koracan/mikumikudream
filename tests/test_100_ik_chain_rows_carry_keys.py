@@ -129,10 +129,8 @@ out["a_delete"] = call("delete_key")
 call("push_checkpoint", label="deleted")
 out["a_state_deleted"] = state()
 out["a_chain_after"] = chain_cells(10, "left_arm_ik")
-out["a_value_after"] = call("controller_value", name="left_arm_ik", frame=10)
 out["a_undo"] = call("undo")
 out["a_chain_undone"] = chain_cells(10, "left_arm_ik")
-out["a_value_undone"] = call("controller_value", name="left_arm_ik", frame=10)
 out["a_state_undone"] = state()
 
 # 一次 delete_key 涉及骨、morph、链三行：仍是一步撤销。
@@ -300,12 +298,11 @@ class IkChainRowsCarryKeysTest(unittest.TestCase):
         self.assertEqual([row.get("kind") for row in (answer.get("data") or {}).get("rows") or []], ["ik_goal"])
         self.assertNotIn(10, reading["a_chain_after"].get("goal_keys") or [],
                          "ik_chains 说这一帧不再带键: %s" % fold(reading["a_chain_after"]))
-        self.assertIs((reading["a_value_after"].get("data") or {}).get("key"), False, fold(reading["a_value_after"]))
         self.assertTrue(reading["a_undo"].get("ok"), fold(reading["a_undo"]))
         self.assertEqual(reading["a_state_undone"].get("edit_identity"),
                          reading["a_state_setup"].get("edit_identity"), "撤销把编辑数据放回删之前那一格")
-        self.assertIn(10, reading["a_chain_undone"].get("goal_keys") or [])
-        self.assertIs((reading["a_value_undone"].get("data") or {}).get("key"), True)
+        self.assertIn(10, reading["a_chain_undone"].get("goal_keys") or [],
+                      "撤销把键放回这一帧: %s" % fold(reading["a_chain_undone"]))
 
     def test_one_delete_key_across_rows_is_one_undo_step(self):
         reading = self.read()

@@ -19,7 +19,6 @@ struct ModelFileCells {
     std::vector<ProjectUnknownMember> unknown;
     InstanceTransform transform;
     MotionValue motion;
-    GraphValue graph;
 };
 
 //   A model read from its own file: the asset behind it and the value that names that asset. The number a model

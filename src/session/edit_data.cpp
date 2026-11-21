@@ -51,18 +51,17 @@ Identity ModelRecord::compute() const {
 
 ModelValue::ModelValue() { identity_ = compute(); }
 
-ModelValue::ModelValue(int model_identity, StaticValue static_half, MotionValue motion, GraphValue graph,
-                       ModelRecord record)
+ModelValue::ModelValue(int model_identity, StaticValue static_half, MotionValue motion, ModelRecord record)
     : model_identity_(model_identity), static_half_(std::move(static_half)), motion_(std::move(motion)),
-      graph_(std::move(graph)), record_(std::move(record)) {
+      record_(std::move(record)) {
     identity_ = compute();
 }
 
 Identity ModelValue::compute() const {
-    const Identity children[4] = {static_half_.identity(), motion_.identity(), graph_.identity(), record_.identity()};
+    const Identity children[3] = {static_half_.identity(), motion_.identity(), record_.identity()};
     CanonicalBytes payload;
     payload.i64(model_identity_);
-    return merkle_identity("edit-data.model", children, 4, payload.value());
+    return merkle_identity("edit-data.model", children, 3, payload.value());
 }
 
 EditData::EditData() : project_(ProjectValue()) { identity_ = compute(); }
@@ -106,11 +105,6 @@ const ModelValue *EditData::model_at(std::size_t position) const {
 const MotionValue *EditData::motion_of(std::size_t position) const {
     const ModelValue *model = model_at(position);
     return model == nullptr ? nullptr : &model->motion();
-}
-
-const GraphValue *EditData::graph_of(std::size_t position) const {
-    const ModelValue *model = model_at(position);
-    return model == nullptr ? nullptr : &model->graph();
 }
 
 }

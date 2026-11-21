@@ -2,7 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
-#include "eval/ik_constraint_graph.h"
+#include "eval/internal_ik.h"
 #include "eval/skeleton_evaluator.h"
 
 #include <cstddef>
@@ -90,8 +90,9 @@ bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, con
 //  那几条约束，把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
 //   The sampler is the evaluator's own (the one the beat already samples this model with); nullptr means this
 //   frame has none to borrow, and the half then builds one and says so in its sampler_builds cell.
-IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_identity, const ModelAsset &asset,
-                                    const MotionValue &motion, FrameIndex frame, const GestureOverride &candidate,
-                                    ModelEvaluation &evaluation, const MotionSampler *sampler);
+IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints, int model_identity,
+                                    const ModelAsset &asset, const MotionValue &motion, FrameIndex frame,
+                                    const GestureOverride &candidate, ModelEvaluation &evaluation,
+                                    const MotionSampler *sampler);
 
 }

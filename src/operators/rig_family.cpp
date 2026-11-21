@@ -3,12 +3,10 @@
 #include "core/editor_camera.h"
 #include "core/path_text.h"
 #include "eval/ik_apply.h"
-#include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
-#include "operators/model_graphs.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/answer.h"
@@ -241,33 +239,6 @@ HandlesReading handles_of(const EditData &edit, const session::View &view, Frame
 }
 
 namespace {
-
-ControllerValueReading controller_value_of(const EditData &edit, const session::View &view, std::size_t model,
-                                           const std::string &name, FrameIndex frame) {
-    ControllerValueReading out;
-    out.name = name;
-    out.frame = static_cast<int>(frame);
-    out.kind = controller_kind_name(ControllerKind::Missing);
-    if (model >= edit.models())
-        return out;
-    out.has_model = true;
-    out.model = model;
-    out.model_identity = model_identity_cell(edit, model);
-    const ModelAsset *asset = asset_of(edit, model);
-    const ModelValue *held = edit.model_at(model);
-    if (asset == nullptr || held == nullptr)
-        return out;
-    const ControllerReading found = read_controller_value(*asset, held->motion(), name, frame);
-    out.kind = controller_kind_name(found.place.kind);
-    out.key = found.has_key;
-    out.value = found.value;
-    out.rotation = found.rotation;
-    out.parent = found.parent_bone;
-    out.rest = found.rest;
-    out.shadowed = found.shadowed;
-    out.motion_empty = held->motion().empty();
-    return out;
-}
 
 ModelUsageReading model_usage_of(const EditData &edit, const session::View &view, FrameIndex frame,
                                  std::vector<std::string> *notes) {
@@ -529,45 +500,6 @@ void write_handles_data(OperatorData data, const HandlesReading &handles) {
     data.key("edit_digest").text(handles.edit_digest);
 }
 
-void write_controller_reading_data(OperatorData data, const ControllerValueReading &value) {
-    data.key("has_model").truth(value.has_model);
-    data.key("model").integer(static_cast<long long>(value.model));
-    data.key("model_identity").text(value.model_identity);
-    data.key("kind").text(value.kind);
-    data.key("name").text(value.name);
-    data.key("frame").integer(value.frame);
-    data.key("key").truth(value.key);
-    data.key("value").begin_array().number(value.value.x).number(value.value.y).number(value.value.z).end_array();
-    data.key("rotation")
-        .begin_array()
-        .number(value.rotation.x)
-        .number(value.rotation.y)
-        .number(value.rotation.z)
-        .number(value.rotation.w)
-        .end_array();
-    data.key("parent").text(value.parent);
-    data.key("rest").begin_array().number(value.rest.x).number(value.rest.y).number(value.rest.z).end_array();
-    data.key("shadowed").truth(value.shadowed);
-    data.key("motion_empty").truth(value.motion_empty);
-}
-
-void write_ik_graph_data(OperatorData data, const IkGraphReading &graph) {
-    data.key("has_model").truth(graph.has_model);
-    data.key("model").integer(static_cast<long long>(graph.model));
-    data.key("model_identity").text(graph.model_identity);
-    data.key("model_name").text(graph.model_name);
-    data.key("model_reference").text(graph.model_reference);
-    data.key("has_graph").truth(graph.has_graph);
-    data.key("constraints").integer(static_cast<long long>(graph.constraints));
-    data.key("derived").integer(static_cast<long long>(graph.derived));
-    data.key("generated").integer(static_cast<long long>(graph.generated));
-    data.key("driven_frames").integer(static_cast<long long>(graph.driven_frames));
-    data.key("source").text(graph.source);
-    data.key("sha256").text(graph.sha256);
-    data.key("matches_model").truth(graph.matches_model);
-    data.key("mismatch").text(graph.mismatch);
-}
-
 //   What rebuilding each model cost: the rows the evaluator wrote (its own product, kept as the text it is), the column
 //   line of those rows, and the batch sums. The lines that come with the rows are the evaluator's words, so they land in
 //   notes.
@@ -630,60 +562,6 @@ Answer handles_over_selection(const Params &params, OperatorData data, const Edi
     return answer;
 }
 
-Answer value_of_one_controller(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                               const session::EditStack &) {
-    Answer answer;
-    std::size_t model = 0;
-    std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse("controller_value: refusing: " + refusal + "; nothing was read");
-        return answer;
-    }
-    const FrameIndex frame = param_named(params, "frame") ? static_cast<FrameIndex>(param_integer(params, "frame"))
-                                                          : frame_this_session_stands_on(edit, view);
-    bind_assets(edit);
-    const std::string name{param_text(params, "name")};
-    write_controller_reading_data(data, controller_value_of(edit, view, model, name, frame));
-    return answer;
-}
-
-Answer graph_of_one_model(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
-    Answer answer;
-    std::size_t model = 0;
-    std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse("ik_graph: refusing: " + refusal + "; nothing was read");
-        return answer;
-    }
-    bind_assets(edit);
-    IkGraphReading reading;
-    reading.has_model = true;
-    reading.model = model;
-    reading.model_identity = model_identity_cell(edit, model);
-    reading.model_reference = model_reference(edit, model);
-    const ModelAsset *asset = asset_of(edit, model);
-    reading.model_name = asset != nullptr ? asset->name : std::string();
-    const ModelValue *held = edit.model_at(model);
-    const GraphCell cell = constraint_graph_of(edit, model);
-    reading.source = cell.source;
-    if (cell.graph != nullptr && held != nullptr) {
-        reading.has_graph = true;
-        reading.constraints = cell.graph->constraints.size();
-        reading.derived = cell.graph->count_with_source(IkConstraintSource::kModel);
-        reading.generated = cell.graph->count_with_source(IkConstraintSource::kController);
-        reading.driven_frames = ik_constraint_graph_driven_frames(*cell.graph, held->motion());
-        reading.sha256 = cell.text.empty() ? std::string() : sha256_of_text(cell.text);
-        //   Whether the graph still matches the model is a question about the skeleton, so it is answered only when this
-        //   session parsed one: a graph read without its model is answered without that judgement.
-        if (asset != nullptr)
-            reading.matches_model = ik_constraint_graph_matches_model(*cell.graph, asset->skeleton, asset->name,
-                                                                      held->motion(), reading.mismatch);
-    }
-    write_ik_graph_data(data, reading);
-    return answer;
-}
-
 Answer cost_of_each_model(const Params &, OperatorData data, const EditData &edit, const session::View &view,
                           const session::EditStack &) {
     bind_assets(edit);
@@ -712,14 +590,10 @@ Answer bones_of_one_frame(const Params &params, OperatorData data, const EditDat
 //   proves it. Every one of the six reads the three values and writes none of them.
 static_assert(writes_of_implementation<decltype(&properties_of_selection)>.empty());
 static_assert(writes_of_implementation<decltype(&handles_over_selection)>.empty());
-static_assert(writes_of_implementation<decltype(&value_of_one_controller)>.empty());
-static_assert(writes_of_implementation<decltype(&graph_of_one_model)>.empty());
 static_assert(writes_of_implementation<decltype(&cost_of_each_model)>.empty());
 static_assert(writes_of_implementation<decltype(&bones_of_one_frame)>.empty());
 static_assert(!touches_state_of_implementation<decltype(&properties_of_selection)>);
 static_assert(!touches_state_of_implementation<decltype(&handles_over_selection)>);
-static_assert(!touches_state_of_implementation<decltype(&value_of_one_controller)>);
-static_assert(!touches_state_of_implementation<decltype(&graph_of_one_model)>);
 static_assert(!touches_state_of_implementation<decltype(&cost_of_each_model)>);
 static_assert(!touches_state_of_implementation<decltype(&bones_of_one_frame)>);
 
@@ -764,41 +638,6 @@ void register_rig_family() {
         write_handles_data(data, HandlesReading{});
     };
     add_operator(handles);
-
-    Operator controller_value = a_rig_reading("controller_value", OperatorVisibility::Visible, value_of_one_controller);
-    controller_value.summary =
-        "what a name is and where its value lives, read now: bone / controller / missing, whether this frame carries"
-        " that controller's own key, the value this frame (for a controller: the offset from its captured rest, in the"
-        " parent bone's space; for a bone: the bone key's translation), its rotation, the parent bone the captured"
-        " position lives in, the rest itself, whether the name is a bone that also carries a controller track (two"
-        " sources - the bone key is the one read), and whether this motion has any key at all";
-    controller_value.params = {
-        OperatorParam{"name", false,
-                      "the controller name to ask about: a bone's own name, or the name of a controller the motion"
-                      " holds. An empty name (or None) is answered as missing - nothing answers to a name nobody named",
-                      "", ParamType::Text},
-        OperatorParam{"frame", false,
-                      "the frame this answer is about, as a whole number, or None for the frame this session stands on",
-                      "", ParamType::Integer},
-        OperatorParam{"model", false, kTheModelThisCallNames, "", ParamType::Text}};
-    controller_value.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_controller_reading_data(data, ControllerValueReading{});
-    };
-    add_operator(controller_value);
-
-    Operator ik_graph = a_rig_reading("ik_graph", OperatorVisibility::Visible, graph_of_one_model);
-    ik_graph.summary =
-        "the constraint graph the model this call names stands on, read now: how many constraints it has, how many of"
-        " them came from the model's own PMX IK, how many were generated from controllers, how many frames this motion"
-        " drives through one of the graph's controllers, and where the graph came from (none / model / project / file /"
-        " controller)";
-    ik_graph.params = {OperatorParam{"model", false, kTheModelThisCallNames, "", ParamType::Text}};
-    ik_graph.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_ik_graph_data(data, IkGraphReading{});
-    };
-    add_operator(ik_graph);
 
     Operator model_usage = a_rig_reading("model_usage", OperatorVisibility::Internal, cost_of_each_model);
     model_usage.summary =
