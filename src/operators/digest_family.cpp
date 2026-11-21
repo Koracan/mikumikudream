@@ -332,7 +332,7 @@ void register_digest_family() {
     };
     add_operator(digest_op);
 
-    Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Internal, timeline);
+    Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Visible, timeline);
     timeline_op.summary =
         "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
         " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"

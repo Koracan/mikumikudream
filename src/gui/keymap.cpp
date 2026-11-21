@@ -278,20 +278,19 @@ bool key_is_taken_after_focus(MainWindow &window, int key, int modifiers) {
 
 void register_keymap_calls() {
     operators::Operator keymap =
-        a_call("keymap",
-               "which key this window sends where: the shortcut table it answers to. Its data is the table"
-               " itself, one row per combination: the keys it is made of, the landing it names and the call"
-               " or menu row it lands on",
-               {},
-               [](const operators::Params &, OperatorData data, const EditData &, const session::View &,
-                  const session::EditStack &) {
-                   Answer answer;
-                   MainWindow *window = window_or_nothing("keymap", answer);
-                   if (window == nullptr)
-                       return answer;
-                   write_keymap_data(data);
-                   return answer;
-               });
+        a_visible_call("keymap", {},
+                       "which key this window sends where: the shortcut table it answers to. Its data is the table"
+                       " itself, one row per combination: the keys it is made of, the landing it names and the call"
+                       " or menu row it lands on",
+                       [](const operators::Params &, OperatorData data, const EditData &, const session::View &,
+                          const session::EditStack &) {
+                           Answer answer;
+                           MainWindow *window = window_or_nothing("keymap", answer);
+                           if (window == nullptr)
+                               return answer;
+                           write_keymap_data(data);
+                           return answer;
+                       });
     keymap.declares_data = [](io::DataSink &sink) { write_keymap_data(OperatorData(sink)); };
     add_operator(keymap);
 }

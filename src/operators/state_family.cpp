@@ -434,7 +434,7 @@ void register_state_family() {
     };
     add_operator(phases);
 
-    Operator appearance = a_state_reading("appearance", OperatorVisibility::Visible, picture);
+    Operator appearance = a_state_reading("appearance", OperatorVisibility::Internal, picture);
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";

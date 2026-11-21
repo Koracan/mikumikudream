@@ -679,6 +679,7 @@ void register_edit_writes_family() {
     add_operator(profile);
 
     Operator physics = a_write("switch_physics", physics_switched);
+    physics.declaration.visibility = OperatorVisibility::Internal;
     physics.summary =
         "switch the document's physics cell in place: on runs the named profile, off runs none. Asking for"
         " the state it already has changes nothing and is not an error, and the profile's name is always"

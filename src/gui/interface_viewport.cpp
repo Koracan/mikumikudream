@@ -606,9 +606,9 @@ void register_viewport_calls() {
     //   The clock's one call: it assembles the batch of bytes this frame stands on and hands it to the item that draws.
     //   The pair comes from that item - the canvas a run named for its file, and otherwise the pair the item draws at -
     //   because a batch is laid out for a pair of pixels and 0x0 is not an aspect.
-    add_operator(a_call_with_data(
-        "beat_viewport",
-        "hand the viewport one beat: assemble the batch of bytes this frame stands on and let the picture catch up", {},
+    add_operator(a_visible_call_with_data(
+        "beat_viewport", {},
+        "hand the viewport one beat: assemble the batch of bytes this frame stands on and let the picture catch up",
         [](io::DataSink &sink) {
             OperatorData data(sink);
             write_beat_data(data, BeatFacts{});

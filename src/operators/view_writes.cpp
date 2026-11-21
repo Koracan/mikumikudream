@@ -772,7 +772,7 @@ void register_view_writes() {
     };
     add_operator(attach);
 
-    Operator discard = a_view_write("discard_candidate_pose", OperatorVisibility::Internal, candidate_pose_thrown_away);
+    Operator discard = a_view_write("discard_candidate_pose", OperatorVisibility::Visible, candidate_pose_thrown_away);
     discard.summary =
         "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does not"
         " move, and the frame goes back to the pose the keys put there. With no candidate pose held it changes nothing"
@@ -839,7 +839,7 @@ void register_view_writes() {
     };
     add_operator(playback);
 
-    Operator bone = a_view_write("select_bone", OperatorVisibility::Visible, bone_this_call_names);
+    Operator bone = a_view_write("select_bone", OperatorVisibility::Internal, bone_this_call_names);
     bone.summary =
         "select a bone by index: select_bone(index, model). The selection is a set of bones in the order they were"
         " clicked, and the last one is the main selection (the one the handle is drawn over and the properties panel"
@@ -912,7 +912,7 @@ void register_view_writes() {
     };
     add_operator(clear);
 
-    Operator model = a_view_write("select_model", OperatorVisibility::Visible, model_selection_stands_on);
+    Operator model = a_view_write("select_model", OperatorVisibility::Internal, model_selection_stands_on);
     model.summary =
         "select the model itself (no bone): select_model. The bone items are cleared and the current model stays where"
         " it is (cancelling a selection never changes the model you stand on). It is the view's own: no undo entry, not"
