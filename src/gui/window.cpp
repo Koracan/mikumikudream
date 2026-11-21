@@ -1323,11 +1323,12 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
     operators::put_param(params, "viewport_pointer", "phase", event.phase);
     operators::put_param(params, "viewport_pointer", "x", event.x);
     operators::put_param(params, "viewport_pointer", "y", event.y);
-    if (!event.button.empty()) {
+    if (!event.button.empty())
         operators::put_param(params, "viewport_pointer", "button", event.button);
-        if (event.phase == "move")
-            operators::put_param(params, "viewport_pointer", "held", true);
-    }
+    //   A move says the button stays down whether or not one is named: the drag a g or r key runs is driven by
+    //   moves that carry no button at all.
+    if (event.phase == "move")
+        operators::put_param(params, "viewport_pointer", "held", true);
     if (event.ctrl)
         operators::put_param(params, "viewport_pointer", "ctrl", true);
     if (event.shift)

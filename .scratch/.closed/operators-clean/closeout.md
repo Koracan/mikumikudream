@@ -67,3 +67,12 @@ b9d2e63e merge: 票 04 空文档只剩 new_project 一道门，算子表 mmdm.ap
 - **时间视图内置手势脚本触发内嵌 CPython 中止**：脚本在时间视图坐标上连续触发内置手势脚本时，报 `PyImport_AppendInittab() may not be called after Py_Initialize()` 并中止；单独发 press/release 复现不出来，这条路不经本批改动的代码。既有缺陷，本批没动。
 - **骨头门删末键留下空轨道**：`motion_delete_key` 删掉最后一条键之后值里留一条空轨道，morph 门则带走（`morph_key_taken_away`）。原本提供"`bone_track_dropped_if_empty`"的只有恢复历史那条门，它随票 03 一起退场，于是这个不对称只剩在骨头门上。要统一得单开一条把丢轨接进骨头门，会改那一道门的值与撤销身份。
 - **`docs/adr/summary.md` 里 0008 那一行**仍只写旧决定（"转换只建约束，动过的帧才改由 IK 驱动"）。它是索引、不是 0008 的正文，按用户口径没有动。
+
+## 收尾之后：用户报的一处回归（票 14）
+
+13 张票落地之后用户报"视口的 g/r 快捷键都不能用了"，接着报"中键也不能连续动"。两处都在把 view_mouse / gizmo_mouse 并进 viewport_pointer 的那一段里：pointer_arrived 只在"这一下带了按钮"时送 held，而键盘拖拽的每一移动都不带按钮，于是"按着"这句话从来没送出去；viewport_pointer 的闸也只认左键与右键，不认"不带按钮、按键还按着"的移动；hoverMoveEvent 还把"没有按键"写成 none，被按钮校验当场拒掉；pointer_held 每一下被写回"没按着"则是中键那一路的第四处。四处都已改。基线 eba0ae8e 与这一批跑同一个驱动（.dsh/lead/ab_drive.py）：基线两件事都通，这一批修之前两件都断，修之后两件都通。判据是 tests/test_102_a_drag_follows_the_pointer.py，它必须走手那一条路（window_pointer）；第一版走了门（viewport_pointer），于是在真窗口断着、在判据里绿着。
+
+同一处还看见两件事，各自立了票没有动：15（escape 放掉拖拽之后画面没有回到键上）、16（`window_key` 的 `landed` 在同一个算子连着落两次时报空）。
+
+这一批的快档判据当时全绿：它没有一条判据真的按一次 g 再动一次鼠标。
+
