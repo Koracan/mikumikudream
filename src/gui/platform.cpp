@@ -26,6 +26,9 @@ constexpr char kListSeparator = ':';
 constexpr char kTheDefaultPlatform[] = "xcb";
 #endif
 
+//   Qt 在每一个平台上都按 ';' 切 QT_QPA_PLATFORM，这跟 PATH 那种按平台拼的列表不是一件事。
+constexpr char kPlatformListSeparator = ';';
+
 std::string plugin_file_name(const std::string &name) {
 #ifdef _WIN32
     return "q" + name + ".dll";
@@ -75,7 +78,7 @@ std::vector<std::string> platforms_asked_for(const std::string &raw) {
         names.push_back(kTheDefaultPlatform);
         return names;
     }
-    for (const std::string &item : split(raw, kListSeparator)) {
+    for (const std::string &item : split(raw, kPlatformListSeparator)) {
         std::string name = trimmed(item);
         const std::size_t colon = name.find(':');
         if (colon != std::string::npos)
