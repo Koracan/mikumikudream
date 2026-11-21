@@ -972,6 +972,9 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Rende
     //   记进调用方目标的那一段：一个回合加上每条材质段一次索引绘制。钟在这一段结束时停。
     const CostClock recording(&RenderCoreCost::draw_us, cost);
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
+    //   Vulkan 的图形管线一律带动态剪刀矩形（QRhi 不认 UsesScissor，它总要一个），而 QRhi 只在这一步已经绑着一条
+    //   管线时才把默认那一格写进命令流；没写过的动态剪刀矩形在绘制时是未定义的。顺序就是这条约束：先绑，再设视口。
+    cb->setGraphicsPipeline(world_wire_pipeline_);
     cb->setViewport(
         QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));
     //   逐段挑管线：剔除看这一段自己的禁用剔除开关，混合看它的不透明度（小于 1 才走混合且不写深度）。

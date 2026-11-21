@@ -3,6 +3,7 @@
 #include "gui/platform.h"
 #include "gui/window.h"
 
+#include "gpu_render/viewport_rhi.h"
 #include "host/python_script.h"
 #include "operators/answer.h"
 #include "operators/door.h"
@@ -23,7 +24,10 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    start_on_offscreen_platform_unless_one_was_named();
+    RhiRequest backend;
+    std::string backend_problem;
+    const bool backend_is_known = backend_this_run_asks_for(&backend, &backend_problem);
+    start_on_offscreen_platform_unless_one_was_named(backend_is_known && backend.backend == RhiBackend::Vulkan);
     if (const std::string refusal = platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
