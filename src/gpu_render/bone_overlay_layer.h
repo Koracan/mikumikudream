@@ -37,9 +37,11 @@ class BoneOverlayLayer {
     void release();
     bool prepared_for(QRhi *graphics, QRhiRenderTarget *target) const;
 
-    //   这一拍：像素矩阵与相机矩阵先记下；输入变了才重建（注入时每拍重建）。更新都记进 batch。
+    //   这一拍的两份矩阵先记下：记录摆在哪由 view_projection 说（NDC y 向上），视锥那条管线的 uniform 读
+    //   clip_view_projection（这块设备的 NDC），标记读 pixel_matrix。输入变了才重建。更新都记进 batch。
     void record_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels,
-                     float scale, const Mat4 &view_projection, const float *pixel_matrix);
+                     float scale, const Mat4 &view_projection, const Mat4 &clip_view_projection,
+                     const Mat4 &pixel_matrix);
     void draw(QRhiCommandBuffer *cb);
 
     const BoneOverlayReading &reading() const { return reading_; }

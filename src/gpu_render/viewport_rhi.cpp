@@ -102,7 +102,7 @@ RhiBackend rhi_api_for_name(const std::string &name) {
         return RhiBackend::OpenGL;
     if (name == "null")
         return RhiBackend::Null;
-    return RhiBackend::Direct3D11;
+    return kDefaultRhi;
 }
 
 const char *rhi_api_name(RhiBackend backend) {
@@ -352,7 +352,7 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     QRhiD3D11InitParams d3d11_params;
     QRhiD3D12InitParams d3d12_params;
 #endif
-#if QT_CONFIG(vulkan) && __has_include(<vulkan/vulkan.h>)
+#if QT_CONFIG(vulkan)
     QRhiVulkanInitParams vulkan_params;
 #endif
     QRhiInitParams *params = nullptr;
@@ -375,7 +375,7 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     case QRhi::Null:
         params = &null_params;
         break;
-#if QT_CONFIG(vulkan) && __has_include(<vulkan/vulkan.h>)
+#if QT_CONFIG(vulkan)
     case QRhi::Vulkan:
         params = &vulkan_params;
         break;
@@ -397,10 +397,11 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
 
     std::unique_ptr<QRhi> rhi;
     if (!unavailable.empty()) {
-        *failure += "[FAIL] viewport: --rhi " + request.name +
-                    " backend cannot be created in this build / on this machine:" + unavailable +
-                    " (the headless probe builds InitParams only for the backends this platform has:"
-                    " D3D11/D3D12 on Windows, Null everywhere, Vulkan where Qt and its headers have it)."
+        *failure += "[FAIL] viewport: the backend '" + request.name + "' (" + request.source +
+                    ") cannot be created in this build / on this machine: " + unavailable +
+                    " (the headless probe builds InitParams only for the backends this build has: D3D11/D3D12 on"
+                    " Windows, Metal on the Apple platforms, Null everywhere and Vulkan everywhere, because the"
+                    " Vulkan headers are vendored into this repository rather than looked for on the machine)."
                     " That does not mean usable: what the viewport requires is exactly the backend that was requested.";
     } else {
         rhi.reset(QRhi::create(impl, params, flags));

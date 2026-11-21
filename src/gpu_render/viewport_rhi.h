@@ -9,15 +9,26 @@
 namespace mmdm {
 namespace gui {
 
-constexpr const char *kDefaultRhiName = "d3d11";
-
 enum class RhiBackend { Direct3D11, Direct3D12, Metal, Vulkan, OpenGL, Null };
+
+//   The one default, decided by the platform this build is for: a run that names no backend must still be able to
+//   draw, and the shader packs carry SPIR-V and Direct3D 11 only. The window's scene graph backend and the offscreen
+//   device are the same default, so both arms of one run agree.
+#if defined(Q_OS_WIN)
+constexpr RhiBackend kDefaultRhi = RhiBackend::Direct3D11;
+constexpr const char *kDefaultRhiName = "d3d11";
+constexpr const char *kDefaultRhiLabel = "D3D11";
+#else
+constexpr RhiBackend kDefaultRhi = RhiBackend::Vulkan;
+constexpr const char *kDefaultRhiName = "vulkan";
+constexpr const char *kDefaultRhiLabel = "Vulkan";
+#endif
 
 struct RhiRequest {
     bool explicit_request = false;
     std::string name = kDefaultRhiName;
-    std::string source = "default (D3D11)";
-    RhiBackend backend = RhiBackend::Direct3D11;
+    std::string source = std::string("default (") + kDefaultRhiLabel + ")";
+    RhiBackend backend = kDefaultRhi;
 };
 
 bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out, std::string *error);

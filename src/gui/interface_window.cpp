@@ -4,6 +4,7 @@
 #include "gui/key_widgets.h"
 #include "gui/keymap.h"
 #include "gui/language.h"
+#include "gui/scene_graph_backend.h"
 #include "gui/window.h"
 
 #include "operators/answer.h"
@@ -371,6 +372,7 @@ struct WindowFacts {
     std::string focus;
     bool has_window = false;
     std::string platform;
+    std::string backend;
     long long viewport_width = 0;
     long long viewport_height = 0;
     long long time_view_height = 0;
@@ -387,6 +389,7 @@ void write_window_data(OperatorData &data, const WindowFacts &facts) {
     data.key("focus").text(facts.focus);
     data.key("has_window").truth(facts.has_window);
     data.key("platform").text(facts.platform);
+    data.key("backend").text(facts.backend);
     data.key("viewport_width").integer(facts.viewport_width);
     data.key("viewport_height").integer(facts.viewport_height);
     data.key("time_view_height").integer(facts.time_view_height);
@@ -625,6 +628,9 @@ void register_window_calls() {
             facts.focus = window->focus_name();
             facts.has_window = QGuiApplication::platformName() != QString::fromUtf8("offscreen");
             facts.platform = QGuiApplication::platformName().toStdString();
+            //   The api the scene graph really uses, not the one this run asked for: the two are the same one or the
+            //   pin did not take, and that has to be readable.
+            facts.backend = scene != nullptr ? scene_graph_api_name(QQuickWindow::graphicsApi()) : "none";
             facts.viewport_width = canvas.width;
             facts.viewport_height = canvas.height;
             facts.time_view_height = window->pane_pixels(session::AppPanel::Timeline);
