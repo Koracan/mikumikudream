@@ -14,8 +14,8 @@
 namespace mmdm {
 namespace {
 
-std::atomic<long long> the_hierarchy_builds{0};
-std::atomic<long long> the_pose_copies{0};
+std::atomic<long long> hierarchy_builds{0};
+std::atomic<long long> pose_copies{0};
 
 constexpr std::size_t kHierarchyEntries = 8;
 
@@ -119,7 +119,7 @@ std::string bone_label(const SkeletonLike &skeleton, BoneIndex bone) {
 
 void build_hierarchy(const SkeletonLike &skeleton, std::vector<BoneIndex> &parent,
                      std::vector<std::vector<BoneIndex>> &children) {
-    the_hierarchy_builds++;
+    hierarchy_builds++;
     const std::size_t count = skeleton.bones.size();
     parent.assign(count, -1);
     children.assign(count, {});
@@ -361,8 +361,8 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
 
 IkSolveAccount internal_ik_account() {
     IkSolveAccount account;
-    account.hierarchy_builds = the_hierarchy_builds.load();
-    account.pose_copies = the_pose_copies.load();
+    account.hierarchy_builds = hierarchy_builds.load();
+    account.pose_copies = pose_copies.load();
     return account;
 }
 

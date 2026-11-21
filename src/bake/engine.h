@@ -42,6 +42,6 @@ struct BakedProduct {
     std::string manifest_path;
 };
 
-BakedProduct bake_the_model(const BakeRequest &request);
+BakedProduct bake_model(const BakeRequest &request);
 
 }

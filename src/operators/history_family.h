@@ -10,7 +10,7 @@ inline constexpr const char *kCheckpointOperatorName = "push_checkpoint";
 //   The history family's one registration hook: the three calls that write the edit history and nothing else. A
 //   checkpoint appends the value the session now holds; undo and redo move the cursor one cell and hand back that
 //   cell's value. None of them writes the view.
-void register_the_history_family();
+void register_history_family();
 
 //   The key a history-writing face enters the table with: its constructor is private and the family's one hook is
 //   its only friend. The ordinary registration door refuses a face that writes the history, so an implementation
@@ -25,7 +25,7 @@ class HistoryWriterKey {
     //   A user-provided constructor and not a defaulted one: a defaulted one would leave this class an aggregate,
     //   and an aggregate can be brace-initialized by anyone, access control and all.
     HistoryWriterKey() {}
-    friend void register_the_history_family();
+    friend void register_history_family();
 };
 
 }

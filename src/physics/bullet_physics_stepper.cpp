@@ -155,10 +155,10 @@ void BulletPhysicsStepper::begin_frame(const std::vector<PhysicsModelSource> &mo
     bone_state_at_frame_end_ = false;
 }
 
-void BulletPhysicsStepper::place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
+void BulletPhysicsStepper::place_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
     if (rebuild_pending_ || !impl_->built)
         return;
-    impl_->place_the_anchors(models, poses);
+    impl_->place_anchors(models, poses);
 }
 
 void BulletPhysicsStepper::continue_substeps(const std::vector<PhysicsModelSource> &models, PoseSet &poses, int count,
@@ -326,7 +326,7 @@ void BulletPhysicsStepper::end_frame(const std::vector<PhysicsModelSource> &mode
     }
     if (impl_->want_start_snapshot) {
         impl_->want_start_snapshot = false;
-        impl_->reach_the_start_frame(models);
+        impl_->reach_start_frame(models);
     }
     if (impl_->snapshots_on && impl_->snapshot_interval > 0 && frame % impl_->snapshot_interval == 0) {
         PhysicsWorldSnapshot snapshot;
@@ -364,7 +364,7 @@ void BulletPhysicsStepper::build_bone_report(const std::vector<PhysicsModelSourc
     if (impl_ != nullptr) {
         const bool built = impl_->built;
         for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
-            const bool posed = built && impl_->channel_poses_the_model(models, poses, model);
+            const bool posed = built && impl_->channel_poses_model(models, poses, model);
             for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
                 PhysicsBonePose entry;
                 entry.model = model;

@@ -11,17 +11,17 @@
 namespace mmdm {
 namespace gui {
 
-void register_the_interface_operators() {
-    register_the_window_calls();
-    register_the_structure_calls();
-    register_the_time_calls();
-    register_the_viewport_calls();
-    register_the_properties_calls();
-    register_the_panel_calls();
-    register_the_help_calls();
-    register_the_dialog_calls();
-    register_the_keymap_calls();
-    register_the_actions_calls();
+void register_interface_operators() {
+    register_window_calls();
+    register_structure_calls();
+    register_time_calls();
+    register_viewport_calls();
+    register_properties_calls();
+    register_panel_calls();
+    register_help_calls();
+    register_dialog_calls();
+    register_keymap_calls();
+    register_actions_calls();
 }
 
 }

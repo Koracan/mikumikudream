@@ -150,7 +150,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     int panel_inset() const { return kPanelInset; }
 
     //   Where this window's own warnings go: the one line of Qt's own that a run without a console would lose.
-    static void print_the_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);
+    static void print_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);
 
     host::SessionHost &host() { return host_; }
 
@@ -183,11 +183,11 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   empty answer with an empty *problem is the person cancelling: a fact about the dialog, not a failure.
     std::string path_asked_for(const std::string &kind, std::string *problem);
 
-    std::string run_the_console_line(const std::string &code);
-    ScriptReport run_a_script_under_the_data_root(const std::string &relative_path);
+    std::string run_console_line(const std::string &code);
+    ScriptReport run_a_script_under_data_root(const std::string &relative_path);
     //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
     //   carries, which reads time_gesture and decides what to write. The window decides nothing itself.
-    void run_the_time_gesture();
+    void run_time_gesture();
 
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
@@ -239,7 +239,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     PaneExtent pane_extent(session::AppPanel panel) const;
     int pane_pixels(session::AppPanel panel) const;
     bool pane_is_shown(session::AppPanel panel) const;
-    bool put_the_pane_at(session::AppPanel panel, int pixels);
+    bool put_pane_at(session::AppPanel panel, int pixels);
 
     //   The panels this window carries, by the name a call names one, and the cell that name stands for.
     static std::string dock_names_text(const std::string &separator);
@@ -251,21 +251,21 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   Which item the keyboard goes to, by name. The names are the roster this window can hand it to right now.
     QObject *widget_named(const std::string &name) const;
     std::vector<std::string> focusable_names() const;
-    bool set_the_focus_to(const std::string &name, std::string *problem);
+    bool set_focus_to(const std::string &name, std::string *problem);
     std::string focus_name() const;
-    session::View show_the_help(const std::string &payload);
+    session::View show_help(const std::string &payload);
 
     //   The menu rows this window built, in the order the menus hold them.
     const std::vector<std::string> &rows() const { return rows_; }
     const MenuRow *row(const std::string &name) const;
     std::string menu_title_lines() const;
-    int rows_in_the_menu(const std::string &menu) const;
-    void set_the_row_tick(const std::string &name, bool on);
+    int rows_in_menu(const std::string &menu) const;
+    void set_row_tick(const std::string &name, bool on);
     bool row_tick(const std::string &name) const;
     bool row_can_act(const MenuAction &row) const;
 
-    void note_the_call(const operators::OperatorCallEvent &the_call) override;
-    void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
+    void note_call(const operators::OperatorCallEvent &call) override;
+    void note_scope_closed(const operators::OperatorScopeReport &scope) override;
 
     //   The QML side of this window: it hands the scene over once, registers every item a call may name, and calls
     //   these entries back. Nothing here climbs the object tree to find something.
@@ -277,7 +277,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   (true = the table took it). The other half is the filter every key of this window passes first.
     Q_INVOKABLE bool key_pressed(int key, int modifiers);
     bool eventFilter(QObject *watched, QEvent *event) override;
-    Q_INVOKABLE void close_the_panel(const QString &name);
+    Q_INVOKABLE void close_panel(const QString &name);
     Q_INVOKABLE void language_pressed();
     Q_INVOKABLE void progress_cancel_pressed();
 
@@ -325,27 +325,27 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void pane_requested(const QString &panel, int pixels);
 
   private:
-    void load_the_scene();
-    void build_the_menu_rows();
-    void one_row_of_the_table(const MenuAction &row, bool *checkable, bool *checked) const;
-    void shut_the_panel(session::AppPanel panel);
-    std::vector<RowMenuItem> menu_of_the_row(const std::string &identity) const;
-    std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
+    void load_scene();
+    void build_menu_rows();
+    void one_row_of_table(const MenuAction &row, bool *checkable, bool *checked) const;
+    void shut_panel(session::AppPanel panel);
+    std::vector<RowMenuItem> menu_of_row(const std::string &identity) const;
+    std::string run_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const std::string &phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
     //   doors of their own, so their step lands as the number the panel moved the cell to.
     bool step_a_field(const std::string &component, double notches, std::string *problem);
     ScriptInterpreter &interpreter();
-    void start_the_beat();
-    void stop_the_beat();
-    void arm_the_next_beat(std::int64_t now_ns);
+    void start_beat();
+    void stop_beat();
+    void arm_next_beat(std::int64_t now_ns);
 
     //   The publish: the whole projection of this instant, the one write per cell of the table below, and the reading of
     //   what it cost. A publish adds no device work, waits for no other thread and starts no event loop of its own.
     TheProjection projection_now();
-    void publish_the_projection();
-    void record_the_publish(long long micros);
+    void publish_projection();
+    void record_publish(long long micros);
 
     //   One row of the publish table: the cell of the projection it answers for, the one question "did it move", and the
     //   one write that tells the scene. The table is the whole list of what a publish says, and the roadmap the self-test
@@ -356,15 +356,15 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
         void (MainWindow::*tell)(const TheProjection &was, const TheProjection &now);
     };
     static const std::vector<ThePublish> &publish_table();
-    void tell_the_title(const TheProjection &was, const TheProjection &now);
-    void tell_the_status(const TheProjection &was, const TheProjection &now);
-    void tell_the_help(const TheProjection &was, const TheProjection &now);
-    void tell_the_language(const TheProjection &was, const TheProjection &now);
-    void tell_the_panels(const TheProjection &was, const TheProjection &now);
-    void tell_the_rows(const TheProjection &was, const TheProjection &now);
-    void tell_the_timeline(const TheProjection &was, const TheProjection &now);
-    void tell_the_menus(const TheProjection &was, const TheProjection &now);
-    void tell_the_readings(const TheProjection &was, const TheProjection &now);
+    void tell_title(const TheProjection &was, const TheProjection &now);
+    void tell_status(const TheProjection &was, const TheProjection &now);
+    void tell_help(const TheProjection &was, const TheProjection &now);
+    void tell_language(const TheProjection &was, const TheProjection &now);
+    void tell_panels(const TheProjection &was, const TheProjection &now);
+    void tell_rows(const TheProjection &was, const TheProjection &now);
+    void tell_timeline(const TheProjection &was, const TheProjection &now);
+    void tell_menus(const TheProjection &was, const TheProjection &now);
+    void tell_readings(const TheProjection &was, const TheProjection &now);
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;
@@ -383,7 +383,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     QPointer<QQuickWindow> window_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
 
-    QTimer *the_beat_ = nullptr;
+    QTimer *beat_ = nullptr;
     std::int64_t beat_anchor_ns_ = 0;
     long long beat_ordinal_ = 0;
     int beat_lag_ms_ = 0;
@@ -395,9 +395,9 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   The two cells this window owns rather than reads: the help text a call handed it, and the sentence it said that
     //   the session's own status line does not say (a refusal). Both are inputs of the projection, not copies of it.
     std::string help_text_;
-    std::string the_notice_;
+    std::string notice_;
     std::map<session::AppPanel, long long> panel_closes_;
-    bool in_the_beat_ = false;
+    bool in_beat_ = false;
     long long beats_ = 0;
 
     //   The projection this window published last, and what publishing it cost. The copy is the one the scene reads: it
@@ -417,8 +417,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 //   The window this run has: the calls of this layer read it out of the environment, because the scene is not one of
 //   the three values and a call cannot be handed it.
 MainWindow *window_of_this_run();
-void note_the_window(MainWindow &window);
-void forget_the_window(MainWindow &window);
+void note_window(MainWindow &window);
+void forget_window(MainWindow &window);
 
 }
 }

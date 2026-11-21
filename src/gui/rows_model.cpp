@@ -94,11 +94,10 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
             {AggregateRole, "aggregate"}};
 }
 
-void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
-                          const std::string &the_main, const session::KeySelection &the_keys) {
+void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main,
+                          const session::KeySelection &keys) {
     std::set<std::pair<std::string, int>> held;
-    the_keys.keys.for_each(
-        [&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
+    keys.keys.for_each([&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
     std::vector<Cell> next;
     next.reserve(rows.rows.size());
     for (const values::Row &row : rows.rows) {
@@ -112,7 +111,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         cell.expanded = folded_.count(cell.identity) == 0;
         cell.aggregate = values::row_is_aggregate(row);
         cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
-        cell.main = cell.identity == the_main;
+        cell.main = cell.identity == main;
         for (const FrameIndex frame : row.key_frames) {
             cell.key_frames.push_back(static_cast<int>(frame));
             if (held.count({cell.identity, static_cast<int>(frame)}) != 0)
@@ -130,10 +129,10 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         }
     }
 
-    const bool the_same_rows = next.size() == cells_.size() &&
-                               std::equal(next.begin(), next.end(), cells_.begin(),
-                                          [](const Cell &a, const Cell &b) { return a.identity == b.identity; });
-    if (!the_same_rows) {
+    const bool same_rows = next.size() == cells_.size() &&
+                           std::equal(next.begin(), next.end(), cells_.begin(),
+                                      [](const Cell &a, const Cell &b) { return a.identity == b.identity; });
+    if (!same_rows) {
         beginResetModel();
         cells_ = std::move(next);
         ++rebuilds_;
@@ -168,8 +167,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
             moved.push_back(SelectedKeyFramesRole);
         cells_[at] = now;
         if (!moved.isEmpty()) {
-            const QModelIndex at_the_row = index(static_cast<int>(at), 0);
-            emit dataChanged(at_the_row, at_the_row, moved);
+            const QModelIndex at_row = index(static_cast<int>(at), 0);
+            emit dataChanged(at_row, at_row, moved);
         }
     }
     emit changed();
@@ -181,8 +180,8 @@ void RowsModel::retranslate() {
         if (text == cells_[at].kind_text)
             continue;
         cells_[at].kind_text = text;
-        const QModelIndex at_the_row = index(static_cast<int>(at), 0);
-        emit dataChanged(at_the_row, at_the_row, {KindTextRole});
+        const QModelIndex at_row = index(static_cast<int>(at), 0);
+        emit dataChanged(at_row, at_row, {KindTextRole});
     }
 }
 
@@ -215,7 +214,7 @@ bool RowsModel::row_is_marked(int row) const {
     return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].marked;
 }
 
-bool RowsModel::row_is_the_main(int row) const {
+bool RowsModel::row_is_main(int row) const {
     return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].main;
 }
 
@@ -235,8 +234,8 @@ void RowsModel::set_expanded(const std::string &identity, bool on) {
         if (cells_[at].expanded == now)
             return;
         cells_[at].expanded = now;
-        const QModelIndex at_the_row = index(static_cast<int>(at), 0);
-        emit dataChanged(at_the_row, at_the_row, {ExpandedRole});
+        const QModelIndex at_row = index(static_cast<int>(at), 0);
+        emit dataChanged(at_row, at_row, {ExpandedRole});
         return;
     }
 }

@@ -9,7 +9,7 @@ namespace mmdm {
 
 namespace {
 
-void add_the_ancestors(const DeformSkeleton &skeleton, BoneIndex bone, std::vector<char> *in, bool *grew) {
+void add_ancestors(const DeformSkeleton &skeleton, BoneIndex bone, std::vector<char> *in, bool *grew) {
     for (BoneIndex walk = bone; walk >= 0;) {
         const std::size_t index = static_cast<std::size_t>(walk);
         if (index >= in->size())
@@ -46,7 +46,7 @@ std::vector<BoneIndex> bones_named(const DeformSkeleton &skeleton, const std::ve
     return out;
 }
 
-void sort_and_drop_the_repeats(std::vector<std::string> *names) {
+void sort_and_drop_repeats(std::vector<std::string> *names) {
     std::sort(names->begin(), names->end());
     names->erase(std::unique(names->begin(), names->end()), names->end());
 }
@@ -104,7 +104,7 @@ PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models
         std::vector<char> in(skeleton.bones.size(), 0);
         bool grew = true;
         for (const RigidBody &body : asset->rigid_bodies)
-            add_the_ancestors(skeleton, body.bone, &in, &grew);
+            add_ancestors(skeleton, body.bone, &in, &grew);
         const PhysicsGraphSource empty;
         const PhysicsGraphSource &graph = model < graphs.size() ? graphs[model] : empty;
         const std::vector<BoneIndex> writes = bones_named(skeleton, graph.writes);
@@ -116,36 +116,36 @@ PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models
                     continue;
                 const Bone &at = skeleton.bones[bone];
                 if (at.append.parent >= 0)
-                    add_the_ancestors(skeleton, at.append.parent, &in, &grew);
+                    add_ancestors(skeleton, at.append.parent, &in, &grew);
             }
-            bool the_chain_reaches_the_world = false;
+            bool chain_reaches_world = false;
             for (BoneIndex bone : writes) {
                 if (bone >= 0 && static_cast<std::size_t>(bone) < in.size() && in[static_cast<std::size_t>(bone)] != 0)
-                    the_chain_reaches_the_world = true;
+                    chain_reaches_world = true;
             }
-            if (the_chain_reaches_the_world) {
+            if (chain_reaches_world) {
                 for (BoneIndex bone : reads)
-                    add_the_ancestors(skeleton, bone, &in, &grew);
+                    add_ancestors(skeleton, bone, &in, &grew);
             }
         }
         for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++) {
             if (in[bone] != 0)
                 out.bones[model].push_back(skeleton.bones[bone].name);
         }
-        sort_and_drop_the_repeats(&out.bones[model]);
+        sort_and_drop_repeats(&out.bones[model]);
         for (std::size_t morph = 0; morph < asset->morphs.size(); morph++) {
             std::vector<char> moved(skeleton.bones.size(), 0);
             std::set<int> seen;
             bones_a_morph_moves(*asset, static_cast<int>(morph), &moved, &seen);
-            bool moves_the_world = false;
-            for (std::size_t bone = 0; bone < moved.size() && !moves_the_world; bone++)
-                moves_the_world = moved[bone] != 0 && in[bone] != 0;
-            if (moves_the_world)
+            bool moves_world = false;
+            for (std::size_t bone = 0; bone < moved.size() && !moves_world; bone++)
+                moves_world = moved[bone] != 0 && in[bone] != 0;
+            if (moves_world)
                 out.morphs[model].push_back(asset->morphs[morph].name);
         }
-        sort_and_drop_the_repeats(&out.morphs[model]);
+        sort_and_drop_repeats(&out.morphs[model]);
         out.controllers[model] = graph.controllers;
-        sort_and_drop_the_repeats(&out.controllers[model]);
+        sort_and_drop_repeats(&out.controllers[model]);
     }
     return out;
 }

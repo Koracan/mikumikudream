@@ -21,14 +21,14 @@ namespace gizmo_detail {
 //   The frame this gesture stands on: its own cell when it landed on one, the frame the document recorded otherwise,
 //   and the session's own frame when neither says anything. It reads the view and not a counter, so a gesture that
 //   moves with the cursor cannot fall behind it.
-FrameIndex frame_the_gesture_stands_on(const EditData &edit, const session::View &view);
+FrameIndex frame_gesture_stands_on(const EditData &edit, const session::View &view);
 
 //   The evaluator that holds this frame, asked for it: the pose is a store cell, so asking twice is one comparison.
 const SkeletonEvaluator &machine_at(const EditData &edit, const session::View &view, FrameIndex frame);
 //   The pose before write-back: the animated value the gesture writes into (physics drives a bone after this half).
 const std::vector<ModelEvaluation> &pose_before_write_back(const EditData &edit, const session::View &view,
                                                            FrameIndex frame);
-std::size_t model_the_selection_stands_on(const EditData &edit, const session::View &view);
+std::size_t model_selection_stands_on(const EditData &edit, const session::View &view);
 const ModelAsset *standing_asset(const EditData &edit, const session::View &view);
 
 //   The parent bone's world rotation on this frame: a root bone's parent chain is the model instance transform, read
@@ -60,7 +60,7 @@ values::GizmoHandleGeometry handle_geometry_of(const EditData &edit, const sessi
 //   The gesture a pointer or a key gave up on: the drag cells go and the rest of the cell (the frame it stands on, the
 //   pixels it was opened on, the grab it was armed with) stays where it was. One answer for every door that lets a
 //   drag go.
-session::GizmoGesture gesture_after_the_drag_let_go(const session::GizmoGesture &gesture);
+session::GizmoGesture gesture_after_drag_let_go(const session::GizmoGesture &gesture);
 
 //   The key a gesture step is answered by: the stable inputs of the held drag, the frame and the pointer. It is not the
 //   view's identity: the step writes the view, so the identity a replay asks with has already moved; and it is not the

@@ -11,7 +11,7 @@
 namespace mmdm {
 namespace host {
 
-CheckpointOnClose::CheckpointOnClose(SessionHost &the_host) : the_host_(the_host) {
+CheckpointOnClose::CheckpointOnClose(SessionHost &host) : host_(host) {
     operators::OperatorDoor::instance().listen(*this);
 }
 
@@ -24,25 +24,25 @@ void CheckpointOnClose::push(const std::string &label) {
     operators::Params params;
     operators::put_param(params, operators::kCheckpointOperatorName, "label", label);
     operators::OperatorResult answer;
-    (void)the_host_.call(operators::kCheckpointOperatorName, params, answer);
+    (void)host_.call(operators::kCheckpointOperatorName, params, answer);
 }
 
-bool CheckpointOnClose::reads_the_call(const std::string &, const operators::Writes &writes,
-                                       operators::CallStatus status, int depth) const {
+bool CheckpointOnClose::reads_call(const std::string &, const operators::Writes &writes, operators::CallStatus status,
+                                   int depth) const {
     //   A call that is its own outermost scope: the door is still at depth one here, so such a call is the scope. Only
     //   a face that can write the edit data can have moved it; a call of any other shape is not a step.
     return depth == 1 && status == operators::CallStatus::Ran && writes.document;
 }
 
-void CheckpointOnClose::note_the_call(const operators::OperatorCallEvent &the_call) { push(the_call.name); }
+void CheckpointOnClose::note_call(const operators::OperatorCallEvent &call) { push(call.name); }
 
-void CheckpointOnClose::note_the_scope_closed(const operators::OperatorScopeReport &the_scope) {
+void CheckpointOnClose::note_scope_closed(const operators::OperatorScopeReport &scope) {
     //   A script: the one-call scope pushed on its own broadcast above, so only a scope that was not one call pushes
     //   here. The door names the last call in the scope that wrote the edit data; with none named, nothing could
     //   have moved.
-    if (the_scope.it_was_one_call || the_scope.last_write.empty())
+    if (scope.it_was_one_call || scope.last_write.empty())
         return;
-    push(the_scope.last_write);
+    push(scope.last_write);
 }
 
 namespace {
@@ -58,16 +58,15 @@ session::Session a_session_born_here(bool a_real_window) {
 
 }
 
-SessionHost::SessionHost(bool a_real_window)
-    : the_session_(a_session_born_here(a_real_window)), the_checkpoint_(*this) {}
+SessionHost::SessionHost(bool a_real_window) : session_(a_session_born_here(a_real_window)), checkpoint_(*this) {}
 
 operators::CallStatus SessionHost::call(const std::string &name, const operators::Params &params,
                                         operators::OperatorResult &answer, io::DataSink *sink) {
-    return operators::OperatorDoor::instance().call(name, params, the_session_, answer, sink);
+    return operators::OperatorDoor::instance().call(name, params, session_, answer, sink);
 }
 
 operators::OperatorDoor::ScriptScope SessionHost::open_a_script_scope() {
-    return operators::OperatorDoor::ScriptScope(the_session_);
+    return operators::OperatorDoor::ScriptScope(session_);
 }
 
 }

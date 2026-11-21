@@ -85,10 +85,10 @@ void skin_vertices(const ModelAsset &asset, const std::vector<Mat4> &worlds, con
                    std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch) {
     SkinScratch allocated;
     SkinScratch &work = scratch != nullptr ? *scratch : allocated;
-    const bool the_mesh_holds = work.mesh.vertex_count == asset.vertices.size() &&
-                                work.mesh_vertices == static_cast<const void *>(asset.vertices.data()) &&
-                                work.mesh_count == asset.vertices.size() && work.mesh_morphs == asset.morphs.size();
-    if (!the_mesh_holds) {
+    const bool mesh_holds = work.mesh.vertex_count == asset.vertices.size() &&
+                            work.mesh_vertices == static_cast<const void *>(asset.vertices.data()) &&
+                            work.mesh_count == asset.vertices.size() && work.mesh_morphs == asset.morphs.size();
+    if (!mesh_holds) {
         build_skin_mesh(asset, &work.mesh);
         work.mesh_vertices = asset.vertices.data();
         work.mesh_count = asset.vertices.size();
@@ -105,10 +105,10 @@ void skin_vertices(const ModelAsset &asset, const std::vector<Mat4> &worlds, con
     source.morph_weights = morph_weights.empty() ? nullptr : morph_weights.data();
     source.morph_weight_count = morph_weights.size();
     if (out_normals != nullptr) {
-        cpu_render::skin_the_vertices(source, &out_positions, out_normals);
+        cpu_render::skin_vertices(source, &out_positions, out_normals);
     } else {
         grow_to(work.normals_only, work.mesh.vertex_count, &work.grown);
-        cpu_render::skin_the_vertices(source, &out_positions, &work.normals_only);
+        cpu_render::skin_vertices(source, &out_positions, &work.normals_only);
     }
 }
 

@@ -38,7 +38,7 @@ using session::View;
 
 //   A refused view write lands the view it was handed: the cells a landing takes are the answer's own, so a refusal
 //   that carried no view would have nothing to hand the session it refused to change.
-AnswerWith<View> keep_the_view(AnswerWith<View> answer, const View &view, const std::string &why) {
+AnswerWith<View> keep_view(AnswerWith<View> answer, const View &view, const std::string &why) {
     answer.view() = view;
     answer.refuse(why);
     return answer;
@@ -56,8 +56,8 @@ int identity_at(const EditData &edit, std::size_t position) {
 
 //   What a playback would take away from under the pointer: the drag that is still held open, or the candidate pose a
 //   gesture still holds. Both live in the view, so this question is answered off the view and not off a counter.
-std::string gesture_in_the_way(const EditData &edit, const View &view) {
-    bind_the_assets(edit);
+std::string gesture_in_way(const EditData &edit, const View &view) {
+    bind_assets(edit);
     const session::CurrentModel standing = current_model(edit, view);
     const ModelAsset *asset = standing.present ? asset_of(edit, standing.index) : nullptr;
     const std::vector<std::string> bones = candidate_bone_names(view, asset);
@@ -83,21 +83,21 @@ std::string gesture_in_the_way(const EditData &edit, const View &view) {
 
 //   The selection landed on one model: a selection is one model's, so naming another model's row first puts the
 //   selection there and then marks the row itself.
-Selection selection_on_the_row_model(const EditData &edit, const Selection &old, int the_model) {
-    const int identity = identity_at(edit, static_cast<std::size_t>(the_model));
+Selection selection_on_row_model(const EditData &edit, const Selection &old, int model) {
+    const int identity = identity_at(edit, static_cast<std::size_t>(model));
     if (old.model_identity == identity)
         return old;
-    return session::selection_on_the_model(old, identity);
+    return session::selection_on_model(old, identity);
 }
 
 //   Whether this call moved the view it was handed: a call that lands the value it came in with wrote nothing, and the
 //   view's own identity is what says so.
-void write_the_view_change(OperatorData data, bool changed) { data.key(changed ? "written" : "no_op").truth(true); }
+void write_view_change(OperatorData data, bool changed) { data.key(changed ? "written" : "no_op").truth(true); }
 
 //   The selection's own cells: the model it stands on, the bones and the morphs it holds (by their names, with the
 //   counts beside them), the controller, the scene camera and the keys a pick put in. The names are the asset's, so a
 //   selection read against no asset writes the cells empty rather than guessing.
-void write_the_selection_data(OperatorData data, const View &written, const ModelAsset *asset) {
+void write_selection_data(OperatorData data, const View &written, const ModelAsset *asset) {
     const Selection &selection = written.selection();
     data.key("model").text(selection.model_identity == 0 ? std::string()
                                                          : model_identity_text(selection.model_identity));
@@ -115,14 +115,14 @@ void write_the_selection_data(OperatorData data, const View &written, const Mode
     data.key("morph_count").integer(static_cast<long long>(selection.morphs.size()));
     data.key("main_morph").text(selection.main_morph());
     data.key("controller").text(selection.controller);
-    data.key("camera").truth(selection.on_the_scene_camera);
+    data.key("camera").truth(selection.on_scene_camera);
     data.key("keys").integer(static_cast<long long>(selection.keys.keys.size()));
 }
 
 //   The attachment cell: which camera the viewport looks through, and the framing it was handed when it let go of the
 //   scene camera. A view that already stood where the call asks it to stand writes no_op and no frame.
-void write_the_attachment_data(OperatorData data, bool attached, FrameIndex frame, const std::string &source,
-                               bool changed) {
+void write_attachment_data(OperatorData data, bool attached, FrameIndex frame, const std::string &source,
+                           bool changed) {
     data.key("attached").truth(attached);
     if (!changed) {
         data.key("no_op").truth(true);
@@ -135,26 +135,26 @@ void write_the_attachment_data(OperatorData data, bool attached, FrameIndex fram
 
 //   What a discard threw away: the bones, the morph weights and the scene camera's candidate framing it held. A view
 //   that held none of them is the one branch that wrote nothing.
-void write_the_candidate_discarded_data(OperatorData data, std::size_t bones, std::size_t morphs, bool camera) {
+void write_candidate_discarded_data(OperatorData data, std::size_t bones, std::size_t morphs, bool camera) {
     data.key("bones").integer(static_cast<long long>(bones));
     data.key("morphs").integer(static_cast<long long>(morphs));
     data.key("camera").truth(camera);
-    write_the_view_change(data, bones + morphs != 0 || camera);
+    write_view_change(data, bones + morphs != 0 || camera);
 }
 
 //   One navigation of the view's camera: which gesture it was, whether it went to the scene camera (held as a candidate)
 //   or to the editor camera (immediate), and the numbers that were typed.
-void write_the_view_movement_data(OperatorData data, const std::string &gesture, bool attached, double dx, double dy,
-                                  int steps, bool changed) {
+void write_view_movement_data(OperatorData data, const std::string &gesture, bool attached, double dx, double dy,
+                              int steps, bool changed) {
     data.key("gesture").text(gesture);
     data.key("attached").truth(attached);
     data.key("dx").number(dx);
     data.key("dy").number(dy);
     data.key("steps").integer(steps);
-    write_the_view_change(data, changed);
+    write_view_change(data, changed);
 }
 
-void write_the_playback_data(OperatorData data, bool playing, FrameIndex frame) {
+void write_playback_data(OperatorData data, bool playing, FrameIndex frame) {
     data.key("playing").truth(playing);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("written").truth(true);
@@ -163,43 +163,43 @@ void write_the_playback_data(OperatorData data, bool playing, FrameIndex frame) 
 //   What one click on a row selected: the row's identity and kind, the mode it landed with, the bone it stands for (its
 //   name and its index; an empty name and -1 on a row that is not a bone) and the morph it names. Then every cell of the
 //   selection the click left behind, which is where the controller and the scene camera stand.
-void write_the_row_selected_data(OperatorData data, const std::string &row, values::RowKind kind, SelectMode mode,
-                                 const std::string &bone, int bone_index, const std::string &morph, const View &written,
-                                 const ModelAsset *asset, bool changed) {
+void write_row_selected_data(OperatorData data, const std::string &row, values::RowKind kind, SelectMode mode,
+                             const std::string &bone, int bone_index, const std::string &morph, const View &written,
+                             const ModelAsset *asset, bool changed) {
     data.key("row").text(row);
     data.key("kind").text(values::row_kind_name(kind));
     data.key("mode").text(values::select_mode_name(mode));
     data.key("bone").text(bone);
     data.key("bone_index").integer(bone_index);
     data.key("morph").text(morph);
-    write_the_selection_data(data, written, asset);
-    write_the_view_change(data, changed);
+    write_selection_data(data, written, asset);
+    write_view_change(data, changed);
 }
 
 //   One key of one row: the row's identity, the frame it stands on, the mode the pick landed with and how many keys the
 //   key selection holds afterwards.
-void write_the_key_selected_data(OperatorData data, const std::string &row, FrameIndex frame, SelectMode mode,
-                                 const View &written, bool changed) {
+void write_key_selected_data(OperatorData data, const std::string &row, FrameIndex frame, SelectMode mode,
+                             const View &written, bool changed) {
     data.key("row").text(row);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("mode").text(values::select_mode_name(mode));
     data.key("keys").integer(static_cast<long long>(written.selection().keys.keys.size()));
-    write_the_view_change(data, changed);
+    write_view_change(data, changed);
 }
 
-void write_the_key_selection_emptied_data(OperatorData data, std::size_t held, const View &written) {
+void write_key_selection_emptied_data(OperatorData data, std::size_t held, const View &written) {
     data.key("keys").integer(static_cast<long long>(written.selection().keys.keys.size()));
     data.key("keys_cleared").integer(static_cast<long long>(held));
-    write_the_view_change(data, held != 0);
+    write_view_change(data, held != 0);
 }
 
-void write_the_preview_data(OperatorData data, const std::string &preview, bool changed) {
+void write_preview_data(OperatorData data, const std::string &preview, bool changed) {
     data.key("preview").text(preview);
-    write_the_view_change(data, changed);
+    write_view_change(data, changed);
 }
 
 //   The six panel cells as they stand after the call, and which one this call turned.
-void write_the_panel_data(OperatorData data, AppPanel panel, const AppViewFlags &panels, bool changed) {
+void write_panel_data(OperatorData data, AppPanel panel, const AppViewFlags &panels, bool changed) {
     data.key("panel").text(session::app_panel_name(panel));
     data.key("viewport").truth(panels.viewport);
     data.key("timeline").truth(panels.timeline);
@@ -207,15 +207,15 @@ void write_the_panel_data(OperatorData data, AppPanel panel, const AppViewFlags 
     data.key("properties").truth(panels.properties);
     data.key("console").truth(panels.console);
     data.key("help").truth(panels.help);
-    write_the_view_change(data, changed);
+    write_view_change(data, changed);
 }
 
-void write_the_display_data(OperatorData data, bool gizmo, bool grid, bool axes, bool overlay, bool changed) {
+void write_display_data(OperatorData data, bool gizmo, bool grid, bool axes, bool overlay, bool changed) {
     data.key("gizmo").truth(gizmo);
     data.key("grid").truth(grid);
     data.key("axes").truth(axes);
     data.key("overlay").truth(overlay);
-    write_the_view_change(data, changed);
+    write_view_change(data, changed);
 }
 
 //   The attachment cell: attached, the viewport looks through the scene camera and the gestures write it; detached,
@@ -227,15 +227,15 @@ AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorD
     const bool was = view.attached();
     const bool now = named ? param_switch(params, "attached") : !was;
     if (now == was) {
-        write_the_attachment_data(data, now, display_frame(edit, view), std::string(), false);
+        write_attachment_data(data, now, display_frame(edit, view), std::string(), false);
         return view_this_call_wrote(std::move(answer), view);
     }
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
-    View next = session::write_the_view_attachment(view, now);
+    View next = session::write_view_attachment(view, now);
     if (!now)
-        next = session::write_the_framing_handed_back(next, editor_camera_from(scene.camera));
-    write_the_attachment_data(data, now, frame, scene.source, true);
+        next = session::write_framing_handed_back(next, editor_camera_from(scene.camera));
+    write_attachment_data(data, now, frame, scene.source, true);
     return view_this_call_wrote(std::move(answer), std::move(next));
 }
 
@@ -243,15 +243,15 @@ AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorD
 AnswerWith<View> candidate_pose_thrown_away(const Params &params, OperatorData data, const EditData &edit,
                                             const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
-    bind_the_assets(edit);
+    bind_assets(edit);
     const session::CurrentModel standing = current_model(edit, view);
     const ModelAsset *asset = standing.present ? asset_of(edit, standing.index) : nullptr;
     const std::size_t bones = candidate_bone_names(view, asset).size();
     const std::size_t morphs = candidate_morph_names(view).size();
     const bool camera = view.candidate().camera_at() != nullptr;
-    View next = session::write_the_candidate(view, GestureOverride{});
-    next = session::write_the_gesture(next, gizmo_detail::gesture_after_the_drag_let_go(view.gesture()));
-    write_the_candidate_discarded_data(data, bones, morphs, camera);
+    View next = session::write_candidate(view, GestureOverride{});
+    next = session::write_gesture(next, gizmo_detail::gesture_after_drag_let_go(view.gesture()));
+    write_candidate_discarded_data(data, bones, morphs, camera);
     return view_this_call_wrote(std::move(answer), std::move(next));
 }
 
@@ -264,62 +264,59 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
     const std::string asked{param_text(params, "gesture")};
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --gesture '" + asked + "' is not one of " +
-                                 mmdm::editor_camera_gesture_names_text(" / ") + "; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --gesture '" + asked + "' is not one of " +
+                             mmdm::editor_camera_gesture_names_text(" / ") + "; nothing was done");
     const std::string which = mmdm::editor_camera_gesture_name(gesture);
     const EditorCameraGestureNumbers wanted = mmdm::editor_camera_gesture_numbers(gesture);
     const bool has_dx = param_named(params, "dx");
     const bool has_dy = param_named(params, "dy");
     const bool has_steps = param_named(params, "steps");
     if (!wanted.dx && has_dx)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --dx belongs to orbit and to pan, and this is " + which +
-                                 "; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --dx belongs to orbit and to pan, and this is " + which +
+                             "; nothing was done");
     if (!wanted.dy && has_dy)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --dy belongs to orbit and to pan, and this is " + which +
-                                 "; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --dy belongs to orbit and to pan, and this is " + which +
+                             "; nothing was done");
     if (!wanted.steps && has_steps)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --steps belongs to zoom, and this is " + which +
-                                 "; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --steps belongs to zoom, and this is " + which + "; nothing was done");
     if (wanted.dx && !has_dx)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --gesture " + which +
-                                 " needs --dx and --dy (the pixel delta that was dragged); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --gesture " + which +
+                             " needs --dx and --dy (the pixel delta that was dragged); nothing was done");
     if (wanted.dy && !has_dy)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --gesture " + which +
-                                 " needs --dx and --dy (the pixel delta that was dragged); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --gesture " + which +
+                             " needs --dx and --dy (the pixel delta that was dragged); nothing was done");
     if (wanted.steps && !has_steps)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
-                             " done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
+                         " done");
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "move_view", &no_canvas);
     if (!no_canvas.empty())
-        return keep_the_view(std::move(answer), view, no_canvas);
+        return keep_view(std::move(answer), view, no_canvas);
     const int height = canvas.height;
-    const double dx = param_number(params, "dx");
-    const double dy = param_number(params, "dy");
+    const float dx = static_cast<float>(param_number(params, "dx"));
+    const float dy = static_cast<float>(param_number(params, "dy"));
     const long long steps = param_integer(params, "steps");
     if (wanted.steps && steps == 0)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
-                             " nothing was done");
+        return keep_view(std::move(answer), view,
+                         "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
+                         " nothing was done");
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
-    const float the_dx = static_cast<float>(dx);
-    const float the_dy = static_cast<float>(dy);
     if (view.attached()) {
         const CameraParameters before = scene_camera_at(edit, view, frame).camera;
         CameraParameters next = before;
         switch (gesture) {
         case EditorCameraGesture::Orbit:
-            next = values::scene_camera_orbit(before, the_dx, the_dy);
+            next = values::scene_camera_orbit(before, dx, dy);
             break;
         case EditorCameraGesture::Pan: {
-            const values::SceneCameraPan panned = values::scene_camera_pan(before, the_dx, the_dy, height);
+            const values::SceneCameraPan panned = values::scene_camera_pan(before, dx, dy, height);
             next = panned.camera;
             break;
         }
@@ -332,8 +329,8 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
         entry.held = true;
         entry.camera = next;
         candidate.put_camera(entry);
-        const View written = session::write_the_candidate(view, candidate);
-        write_the_view_movement_data(data, which, true, dx, dy, steps, written.identity() != view.identity());
+        const View written = session::write_candidate(view, candidate);
+        write_view_movement_data(data, which, true, dx, dy, steps, written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     const bool was_active = view.editor_camera().active;
@@ -341,17 +338,17 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
         was_active ? view.editor_camera() : editor_camera_from(scene_camera_at(edit, view, frame).camera);
     switch (gesture) {
     case EditorCameraGesture::Orbit:
-        (void)editor_camera_orbit(&editor, the_dx, the_dy);
+        (void)editor_camera_orbit(&editor, dx, dy);
         break;
     case EditorCameraGesture::Pan:
-        (void)editor_camera_pan(&editor, the_dx, the_dy, height);
+        (void)editor_camera_pan(&editor, dx, dy, height);
         break;
     case EditorCameraGesture::Zoom:
         (void)editor_camera_zoom(&editor, steps);
         break;
     }
-    const View written = session::write_the_editor_camera(view, editor);
-    write_the_view_movement_data(data, which, false, dx, dy, steps, written.identity() != view.identity());
+    const View written = session::write_editor_camera(view, editor);
+    write_view_movement_data(data, which, false, dx, dy, steps, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -362,17 +359,17 @@ AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData dat
     AnswerWith<View> answer;
     const bool was = view.playing();
     if (!was) {
-        const std::string in_the_way = gesture_in_the_way(edit, view);
-        if (!in_the_way.empty())
-            return keep_the_view(std::move(answer), view,
-                                 "play_pause: the playback cannot start: " + in_the_way +
-                                     " - a beat walks the cursor off the frame the gesture was started on, so the"
-                                     " gesture would be taken away under the pointer; finish the drag (Return writes"
-                                     " it, Esc drops it) or let go of the pointer first; nothing was done and the"
-                                     " playback is still stopped");
+        const std::string in_way = gesture_in_way(edit, view);
+        if (!in_way.empty())
+            return keep_view(std::move(answer), view,
+                             "play_pause: the playback cannot start: " + in_way +
+                                 " - a beat walks the cursor off the frame the gesture was started on, so the"
+                                 " gesture would be taken away under the pointer; finish the drag (Return writes"
+                                 " it, Esc drops it) or let go of the pointer first; nothing was done and the"
+                                 " playback is still stopped");
     }
-    write_the_playback_data(data, !was, display_frame(edit, view));
-    return view_this_call_wrote(std::move(answer), session::write_the_playback(view, !was));
+    write_playback_data(data, !was, display_frame(edit, view));
+    return view_this_call_wrote(std::move(answer), session::write_playback(view, !was));
 }
 
 //   One bone by index: the selection is one model's, so a call that names another model first puts the selection there
@@ -382,38 +379,38 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
     AnswerWith<View> answer;
     const long long index = param_integer(params, "index");
     if (index < 0)
-        return keep_the_view(std::move(answer), view,
-                             "operator 'select_bone': refusing: --index must be a non-negative integer (got '" +
-                                 std::to_string(index) + "'); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "operator 'select_bone': refusing: --index must be a non-negative integer (got '" +
+                             std::to_string(index) + "'); nothing was done");
     if (edit.models() == 0)
-        return keep_the_view(std::move(answer), view,
-                             "selected bone #" + std::to_string(index) +
-                                 ": this scene holds no model (a selection is a bone index of one model), so there is"
-                                 " nothing here to select a bone of - add a model first");
+        return keep_view(std::move(answer), view,
+                         "selected bone #" + std::to_string(index) +
+                             ": this scene holds no model (a selection is a bone index of one model), so there is"
+                             " nothing here to select a bone of - add a model first");
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
-        return keep_the_view(std::move(answer), view, "select_bone: refusing: " + refusal + "; nothing was done");
-    bind_the_assets(edit);
+        return keep_view(std::move(answer), view, "select_bone: refusing: " + refusal + "; nothing was done");
+    bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr)
-        return keep_the_view(std::move(answer), view,
-                             "selected bone #" + std::to_string(index) + ": the model at position " +
-                                 std::to_string(model) +
-                                 " names no file this session parsed, so there is no skeleton to select a bone of;"
-                                 " nothing was done");
+        return keep_view(std::move(answer), view,
+                         "selected bone #" + std::to_string(index) + ": the model at position " +
+                             std::to_string(model) +
+                             " names no file this session parsed, so there is no skeleton to select a bone of;"
+                             " nothing was done");
     const int bones = static_cast<int>(asset->skeleton.bones.size());
     if (index >= bones)
-        return keep_the_view(std::move(answer), view,
-                             "selected bone #" + std::to_string(index) + ": this model has only " +
-                                 std::to_string(bones) + " bones (legal indices 0.." + std::to_string(bones - 1) +
-                                 ") - an out of range index must not be silently clamped");
-    Selection next = selection_on_the_row_model(edit, view.selection(), static_cast<int>(model));
+        return keep_view(std::move(answer), view,
+                         "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
+                             " bones (legal indices 0.." + std::to_string(bones - 1) +
+                             ") - an out of range index must not be silently clamped");
+    Selection next = selection_on_row_model(edit, view.selection(), static_cast<int>(model));
     next = session::selection_after_a_bone_click(next, static_cast<BoneIndex>(index), SelectMode::Replace);
-    const View written = session::write_the_selection(view, next);
-    write_the_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace,
-                                main_bone_name(written, asset), index, std::string(), written, asset,
-                                written.identity() != view.identity());
+    const View written = session::write_selection(view, next);
+    write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace,
+                            main_bone_name(written, asset), index, std::string(), written, asset,
+                            written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -426,41 +423,41 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     values::RowIdentity identity;
     const std::string text{param_text(params, "row")};
     if (!values::parse_row_identity(text, &identity))
-        return keep_the_view(std::move(answer), view,
-                             "select_key: refusing: '" + text + "' is not a row identity (" +
-                                 values::row_identity_syntax_text() + "); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_key: refusing: '" + text + "' is not a row identity (" +
+                             values::row_identity_syntax_text() + "); nothing was done");
     const long long frame = param_integer(params, "frame");
     const std::string asked = identity.text();
     const values::RowModel &rows = rows_of(edit);
     const values::Row *found = values::find_row(rows, identity);
     if (found == nullptr)
-        return keep_the_view(std::move(answer), view,
-                             "select_key: refusing: there is no row '" + asked +
-                                 "' in this session's row model;"
-                                 " nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_key: refusing: there is no row '" + asked +
+                             "' in this session's row model;"
+                             " nothing was done");
     if (identity.kind == values::RowKind::Model || identity.kind == values::RowKind::Group)
-        return keep_the_view(std::move(answer), view,
-                             "select_key: refusing: the row '" + asked +
-                                 "' is an aggregate row (the model row and the display-frame groups stand for every"
-                                 " key below them), so a diamond on it means 'this frame has keys', not 'this key':"
-                                 " it stands for no key of its own, so none is selected here; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_key: refusing: the row '" + asked +
+                             "' is an aggregate row (the model row and the display-frame groups stand for every"
+                             " key below them), so a diamond on it means 'this frame has keys', not 'this key':"
+                             " it stands for no key of its own, so none is selected here; nothing was done");
     if (!values::row_holds_a_key(*found, frame))
-        return keep_the_view(std::move(answer), view,
-                             "select_key: refusing: the row '" + asked + "' has no key at frame " +
-                                 std::to_string(frame) + " (its keys are on " +
-                                 std::to_string(found->key_frames.size()) + " frame(s)); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_key: refusing: the row '" + asked + "' has no key at frame " + std::to_string(frame) +
+                             " (its keys are on " + std::to_string(found->key_frames.size()) +
+                             " frame(s)); nothing was done");
     values::SelectMode mode = values::SelectMode::Replace;
     const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
-        return keep_the_view(std::move(answer), view,
-                             "select_key: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
-                                 mode_text + "'); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_key: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
+                             mode_text + "'); nothing was done");
     const session::SelectedKey clicked{asked, static_cast<FrameIndex>(frame)};
     const std::vector<session::SelectedKey> one(1, clicked);
     const Selection next = session::selection_after_a_key_click(view.selection(), clicked, one, mode, false);
-    const View written = session::write_the_selection(view, next);
-    write_the_key_selected_data(data, asked, static_cast<FrameIndex>(frame), mode, written,
-                                written.identity() != view.identity());
+    const View written = session::write_selection(view, next);
+    write_key_selected_data(data, asked, static_cast<FrameIndex>(frame), mode, written,
+                            written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -472,29 +469,29 @@ AnswerWith<View> key_set_this_call_empties(const Params &params, OperatorData da
     AnswerWith<View> answer;
     const std::size_t held = view.selection().keys.keys.size();
     const Selection next = session::keys_cleared(view.selection());
-    const View written = session::write_the_selection(view, next);
-    write_the_key_selection_emptied_data(data, held, written);
+    const View written = session::write_selection(view, next);
+    write_key_selection_emptied_data(data, held, written);
     return view_this_call_wrote(std::move(answer), written);
 }
 
 //   The model itself and no bone: the selection keeps the model it stands on and every mark goes.
-AnswerWith<View> model_the_selection_stands_on(const Params &params, OperatorData data, const EditData &edit,
-                                               const View &view, const session::EditStack &) {
+AnswerWith<View> model_selection_stands_on(const Params &params, OperatorData data, const EditData &edit,
+                                           const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
     if (edit.models() == 0)
-        return keep_the_view(std::move(answer), view,
-                             "select model: this scene holds no model, so there is no model row to select");
+        return keep_view(std::move(answer), view,
+                         "select model: this scene holds no model, so there is no model row to select");
     const session::CurrentModel standing = current_model(edit, view);
     if (!standing.present)
-        return keep_the_view(std::move(answer), view,
-                             "select model: the selection stands on no model of this scene (the scene holds " +
-                                 std::to_string(edit.models()) +
-                                 " model instance(s)), so there is no model row under it to select; nothing was"
-                                 " done");
-    bind_the_assets(edit);
-    const View written = session::write_the_selection(view, session::selection_cleared(view.selection()));
-    write_the_selection_data(data, written, asset_of(edit, standing.index));
-    write_the_view_change(data, written.identity() != view.identity());
+        return keep_view(std::move(answer), view,
+                         "select model: the selection stands on no model of this scene (the scene holds " +
+                             std::to_string(edit.models()) +
+                             " model instance(s)), so there is no model row under it to select; nothing was"
+                             " done");
+    bind_assets(edit);
+    const View written = session::write_selection(view, session::selection_cleared(view.selection()));
+    write_selection_data(data, written, asset_of(edit, standing.index));
+    write_view_change(data, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -506,26 +503,26 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     values::RowIdentity identity;
     const std::string text{param_text(params, "row")};
     if (!values::parse_row_identity(text, &identity))
-        return keep_the_view(std::move(answer), view,
-                             "select_row: refusing: --row '" + text + "' is not a row identity (" +
-                                 values::row_identity_syntax_text() + "); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_row: refusing: --row '" + text + "' is not a row identity (" +
+                             values::row_identity_syntax_text() + "); nothing was done");
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
-        return keep_the_view(std::move(answer), view,
-                             "select_row: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
-                                 mode_text + "'); nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_row: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
+                             mode_text + "'); nothing was done");
     const std::string asked = identity.text();
     const values::RowModel &rows = rows_of(edit);
     const values::Row *found = values::find_row(rows, identity);
     if (found == nullptr)
-        return keep_the_view(std::move(answer), view,
-                             "select_row: refusing: there is no row '" + asked +
-                                 "' in this session's row model (it has " + std::to_string(rows.rows.size()) +
-                                 " row(s): the camera lane's row, one root row per model, one row per display-frame"
-                                 " group, one ungrouped group, the morph categories, one row per ik bone, plus the"
-                                 " bones and morphs under those groups); nothing was done");
-    bind_the_assets(edit);
+        return keep_view(std::move(answer), view,
+                         "select_row: refusing: there is no row '" + asked + "' in this session's row model (it has " +
+                             std::to_string(rows.rows.size()) +
+                             " row(s): the camera lane's row, one root row per model, one row per display-frame"
+                             " group, one ungrouped group, the morph categories, one row per ik bone, plus the"
+                             " bones and morphs under those groups); nothing was done");
+    bind_assets(edit);
     const values::RowKind kind = found->identity.kind;
     const session::CurrentModel standing = current_model(edit, view);
     const bool a_model_object = kind == values::RowKind::Bone || kind == values::RowKind::Ik ||
@@ -533,71 +530,69 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     const int row_model = found->identity.model;
     if (a_model_object && standing.present && row_model != static_cast<int>(standing.index) &&
         mode != SelectMode::Replace)
-        return keep_the_view(std::move(answer), view,
-                             "select_row: refusing: the row '" + asked + "' belongs to model " +
-                                 std::to_string(row_model) + " and the selection stands on model " +
-                                 std::to_string(standing.index) +
-                                 ": Ctrl (add) and Shift (extend) across models are refused because the selection is"
-                                 " one model's; neither the selection nor the current model moved; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_row: refusing: the row '" + asked + "' belongs to model " + std::to_string(row_model) +
+                             " and the selection stands on model " + std::to_string(standing.index) +
+                             ": Ctrl (add) and Shift (extend) across models are refused because the selection is"
+                             " one model's; neither the selection nor the current model moved; nothing was done");
     switch (kind) {
     case values::RowKind::Model: {
         if (row_model < 0 || static_cast<std::size_t>(row_model) >= edit.models())
-            return keep_the_view(std::move(answer), view,
-                                 "select_row: refusing: this scene holds no model at position " +
-                                     std::to_string(row_model) + "; nothing was done");
+            return keep_view(std::move(answer), view,
+                             "select_row: refusing: this scene holds no model at position " +
+                                 std::to_string(row_model) + "; nothing was done");
         const std::size_t model = static_cast<std::size_t>(row_model);
-        const View written =
-            session::write_the_selection(view, selection_on_the_row_model(edit, view.selection(), row_model));
-        write_the_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written,
-                                    asset_of(edit, model), written.identity() != view.identity());
+        const View written = session::write_selection(view, selection_on_row_model(edit, view.selection(), row_model));
+        write_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written,
+                                asset_of(edit, model), written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     case values::RowKind::Group:
-        return keep_the_view(std::move(answer), view,
-                             "select_row: the row '" + asked +
-                                 "' is a group: a group row only expands or collapses in the structure view and the"
-                                 " selection is unchanged; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "select_row: the row '" + asked +
+                             "' is a group: a group row only expands or collapses in the structure view and the"
+                             " selection is unchanged; nothing was done");
     case values::RowKind::Bone:
     case values::RowKind::Ik: {
         const std::size_t model = static_cast<std::size_t>(row_model);
-        Selection next = selection_on_the_row_model(edit, view.selection(), row_model);
+        Selection next = selection_on_row_model(edit, view.selection(), row_model);
         next = session::selection_after_a_bone_click(next, static_cast<BoneIndex>(found->identity.index), mode);
-        const View written = session::write_the_selection(view, next);
-        write_the_row_selected_data(data, asked, kind, mode, main_bone_name(written, asset_of(edit, model)),
-                                    found->identity.index, std::string(), written, asset_of(edit, model),
-                                    written.identity() != view.identity());
+        const View written = session::write_selection(view, next);
+        write_row_selected_data(data, asked, kind, mode, main_bone_name(written, asset_of(edit, model)),
+                                found->identity.index, std::string(), written, asset_of(edit, model),
+                                written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     case values::RowKind::Morph: {
-        Selection next = selection_on_the_row_model(edit, view.selection(), row_model);
+        Selection next = selection_on_row_model(edit, view.selection(), row_model);
         next = session::selection_after_a_morph_click(next, found->name, mode);
-        const View written = session::write_the_selection(view, next);
-        write_the_row_selected_data(data, asked, kind, mode, std::string(), -1, found->name, written,
-                                    row_model < 0 ? nullptr : asset_of(edit, static_cast<std::size_t>(row_model)),
-                                    written.identity() != view.identity());
+        const View written = session::write_selection(view, next);
+        write_row_selected_data(data, asked, kind, mode, std::string(), -1, found->name, written,
+                                row_model < 0 ? nullptr : asset_of(edit, static_cast<std::size_t>(row_model)),
+                                written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     case values::RowKind::Controller: {
-        Selection next = selection_on_the_row_model(edit, view.selection(), row_model);
+        Selection next = selection_on_row_model(edit, view.selection(), row_model);
         next = session::selection_after_a_controller_click(next, found->name, mode);
-        const View written = session::write_the_selection(view, next);
-        write_the_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written,
-                                    row_model < 0 ? nullptr : asset_of(edit, static_cast<std::size_t>(row_model)),
-                                    written.identity() != view.identity());
+        const View written = session::write_selection(view, next);
+        write_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written,
+                                row_model < 0 ? nullptr : asset_of(edit, static_cast<std::size_t>(row_model)),
+                                written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     case values::RowKind::Camera: {
         const View written =
-            session::write_the_selection(view, session::selection_after_a_camera_click(view.selection(), mode));
-        write_the_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written, nullptr,
-                                    written.identity() != view.identity());
+            session::write_selection(view, session::selection_after_a_camera_click(view.selection(), mode));
+        write_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written, nullptr,
+                                written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     }
-    return keep_the_view(std::move(answer), view,
-                         "select_row: refusing: the row '" + asked +
-                             "' stands for no selection of this session;"
-                             " nothing was done");
+    return keep_view(std::move(answer), view,
+                     "select_row: refusing: the row '" + asked +
+                         "' stands for no selection of this session;"
+                         " nothing was done");
 }
 
 //   Which preview this session is in: one cell of the view. The world's start point is derived from that cell by the
@@ -607,16 +602,16 @@ AnswerWith<View> preview_this_call_names(const Params &params, OperatorData data
     AnswerWith<View> answer;
     const std::string name{param_text(params, "name")};
     if (name != session::kPreviewExport && name != session::kPreviewRealTime)
-        return keep_the_view(std::move(answer), view,
-                             "set_preview: '" + name + "' is not one of the two previews ('" + session::kPreviewExport +
-                                 "' / '" + session::kPreviewRealTime +
-                                 "') (an unknown name is refused by name; it never falls back to the default) -"
-                                 " nothing was done and the cell is STILL '" +
-                                 view.preview() +
-                                 "' (the two must agree: a cell that says one thing while the world"
-                                 " is the other is exactly what must not happen).");
-    write_the_preview_data(data, name, name != view.preview());
-    return view_this_call_wrote(std::move(answer), session::write_the_preview(view, name));
+        return keep_view(std::move(answer), view,
+                         "set_preview: '" + name + "' is not one of the two previews ('" + session::kPreviewExport +
+                             "' / '" + session::kPreviewRealTime +
+                             "') (an unknown name is refused by name; it never falls back to the default) -"
+                             " nothing was done and the cell is STILL '" +
+                             view.preview() +
+                             "' (the two must agree: a cell that says one thing while the world"
+                             " is the other is exactly what must not happen).");
+    write_preview_data(data, name, name != view.preview());
+    return view_this_call_wrote(std::move(answer), session::write_preview(view, name));
 }
 
 //   One panel shown or hidden: the target is the target, so asking for the state a panel already has changes nothing
@@ -627,20 +622,20 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
     AppPanel panel = AppPanel::Viewport;
     const std::string which{param_text(params, "panel")};
     if (!session::app_panel_from_name(which, &panel))
-        return keep_the_view(std::move(answer), view,
-                             "switch_panel: refusing: --panel '" + which + "' is not one of " +
-                                 session::app_panel_names_text(" / ") + "; nothing was done");
+        return keep_view(std::move(answer), view,
+                         "switch_panel: refusing: --panel '" + which + "' is not one of " +
+                             session::app_panel_names_text(" / ") + "; nothing was done");
     const bool value = param_switch(params, "on");
     AppViewFlags panels = view.panels();
     bool *flag = session::panel_cell(&panels, panel);
     if (flag == nullptr)
-        return keep_the_view(std::move(answer), view,
-                             "view " + io::quote(session::app_panel_name(panel)) +
-                                 " has no cell in this session (that is a defect, not a typo)");
+        return keep_view(std::move(answer), view,
+                         "view " + io::quote(session::app_panel_name(panel)) +
+                             " has no cell in this session (that is a defect, not a typo)");
     const bool was = *flag;
     *flag = value;
-    write_the_panel_data(data, panel, panels, *flag != was);
-    return view_this_call_wrote(std::move(answer), session::write_the_panels(view, panels));
+    write_panel_data(data, panel, panels, *flag != was);
+    return view_this_call_wrote(std::move(answer), session::write_panels(view, panels));
 }
 
 //   The four display switches: the handles over the selected bone, the world grid, the three world axes and the overlay
@@ -663,13 +658,12 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
     const bool named = param_named(params, "gizmo") || param_named(params, "grid") || param_named(params, "axes") ||
                        param_named(params, "overlay");
     if (!named)
-        return keep_the_view(std::move(answer), view,
-                             "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
-                             " --overlay (a call that changes nothing is refused rather than counted as a press);"
-                             " nothing was done");
-    const View written = session::write_the_display(view, wanted, overlay);
-    write_the_display_data(data, wanted.gizmo, wanted.grid, wanted.axes, overlay,
-                           written.identity() != view.identity());
+        return keep_view(std::move(answer), view,
+                         "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
+                         " --overlay (a call that changes nothing is refused rather than counted as a press);"
+                         " nothing was done");
+    const View written = session::write_display(view, wanted, overlay);
+    write_display_data(data, wanted.gizmo, wanted.grid, wanted.axes, overlay, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -680,7 +674,7 @@ using PlayPauseWrite = decltype(&playback_this_call_turns);
 using SelectBoneWrite = decltype(&bone_this_call_names);
 using ClearKeySelectionWrite = decltype(&key_set_this_call_empties);
 using SelectKeyWrite = decltype(&key_this_call_names);
-using SelectModelWrite = decltype(&model_the_selection_stands_on);
+using SelectModelWrite = decltype(&model_selection_stands_on);
 using SelectRowWrite = decltype(&row_this_call_names);
 using SetPreviewWrite = decltype(&preview_this_call_names);
 using SwitchPanelWrite = decltype(&panel_this_call_puts_in_place);
@@ -688,42 +682,42 @@ using RenderDisplayWrite = decltype(&display_this_call_shows);
 
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Every one of the ten writes the view alone, and none of them touches a cell of this layer's state.
-static_assert(writes_of_the_implementation<AttachViewWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<DiscardCandidateWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<MoveViewWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<PlayPauseWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<SelectBoneWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<ClearKeySelectionWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<SelectKeyWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<SelectModelWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<SelectRowWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<SetPreviewWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<SwitchPanelWrite> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<RenderDisplayWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<AttachViewWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<DiscardCandidateWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<MoveViewWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<PlayPauseWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SelectBoneWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<ClearKeySelectionWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SelectKeyWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SelectModelWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SelectRowWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SetPreviewWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SwitchPanelWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<RenderDisplayWrite> == Writes{false, true, false});
 
-static_assert(!touches_the_state_of_the_implementation<AttachViewWrite>);
-static_assert(!touches_the_state_of_the_implementation<DiscardCandidateWrite>);
-static_assert(!touches_the_state_of_the_implementation<MoveViewWrite>);
-static_assert(!touches_the_state_of_the_implementation<PlayPauseWrite>);
-static_assert(!touches_the_state_of_the_implementation<SelectBoneWrite>);
-static_assert(!touches_the_state_of_the_implementation<ClearKeySelectionWrite>);
-static_assert(!touches_the_state_of_the_implementation<SelectKeyWrite>);
-static_assert(!touches_the_state_of_the_implementation<SelectModelWrite>);
-static_assert(!touches_the_state_of_the_implementation<SelectRowWrite>);
-static_assert(!touches_the_state_of_the_implementation<SetPreviewWrite>);
-static_assert(!touches_the_state_of_the_implementation<SwitchPanelWrite>);
-static_assert(!touches_the_state_of_the_implementation<RenderDisplayWrite>);
+static_assert(!touches_state_of_implementation<AttachViewWrite>);
+static_assert(!touches_state_of_implementation<DiscardCandidateWrite>);
+static_assert(!touches_state_of_implementation<MoveViewWrite>);
+static_assert(!touches_state_of_implementation<PlayPauseWrite>);
+static_assert(!touches_state_of_implementation<SelectBoneWrite>);
+static_assert(!touches_state_of_implementation<ClearKeySelectionWrite>);
+static_assert(!touches_state_of_implementation<SelectKeyWrite>);
+static_assert(!touches_state_of_implementation<SelectModelWrite>);
+static_assert(!touches_state_of_implementation<SelectRowWrite>);
+static_assert(!touches_state_of_implementation<SetPreviewWrite>);
+static_assert(!touches_state_of_implementation<SwitchPanelWrite>);
+static_assert(!touches_state_of_implementation<RenderDisplayWrite>);
 
 template <class Implementation>
 Operator a_view_write(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_view_writes() {
+void register_view_writes() {
     Operator preview = a_view_write("set_preview", OperatorVisibility::Visible, preview_this_call_names);
     preview.summary =
         "set which preview this session is in: set_preview(name). Export is bit-for-bit reproducible and is what"
@@ -737,10 +731,10 @@ void register_the_view_writes() {
                                     " reproducible); a name outside the two is refused by name instead of guessed",
                                     std::string(session::kPreviewExport) + "," + session::kPreviewRealTime,
                                     ParamType::Text, false}};
-    preview.declares_the_data = [](io::DataSink &sink) {
+    preview.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_preview_data(data, std::string(), true);
-        write_the_preview_data(data, std::string(), false);
+        write_preview_data(data, std::string(), true);
+        write_preview_data(data, std::string(), false);
     };
     add_operator(preview);
 
@@ -758,10 +752,10 @@ void register_the_view_writes() {
                                    " mouse gestures write it, false = it goes back to the editor camera seated on that"
                                    " same framing; not naming it turns the cell around",
                                    "true,false", ParamType::Switch}};
-    attach.declares_the_data = [](io::DataSink &sink) {
+    attach.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_attachment_data(data, false, 0, std::string(), true);
-        write_the_attachment_data(data, false, 0, std::string(), false);
+        write_attachment_data(data, false, 0, std::string(), true);
+        write_attachment_data(data, false, 0, std::string(), false);
     };
     add_operator(attach);
 
@@ -770,10 +764,10 @@ void register_the_view_writes() {
         "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does not"
         " move, and the frame goes back to the pose the keys put there. With no candidate pose held it changes nothing"
         " and says no_op; its data counts the bones, the morph weights and the camera framing that went";
-    discard.declares_the_data = [](io::DataSink &sink) {
+    discard.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_candidate_discarded_data(data, 1, 1, true);
-        write_the_candidate_discarded_data(data, 0, 0, false);
+        write_candidate_discarded_data(data, 1, 1, true);
+        write_candidate_discarded_data(data, 0, 0, false);
     };
     add_operator(discard);
 
@@ -806,9 +800,9 @@ void register_the_view_writes() {
                       " further away; it is refused by name for orbit and pan)",
                       "", ParamType::Integer, false},
     };
-    move.declares_the_data = [](io::DataSink &sink) {
+    move.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_view_movement_data(data, std::string(), true, 0.0, 0.0, 0, true);
+        write_view_movement_data(data, std::string(), true, 0.0, 0.0, 0, true);
     };
     add_operator(move);
 
@@ -820,9 +814,9 @@ void register_the_view_writes() {
         " Starting is refused by name while a gesture is still held: a beat would walk the cursor off the frame the"
         " gesture was started on and take the drag away under the pointer. Its data is playing and the frame the"
         " cursor stood on";
-    playback.declares_the_data = [](io::DataSink &sink) {
+    playback.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_playback_data(data, false, 0);
+        write_playback_data(data, false, 0);
     };
     add_operator(playback);
 
@@ -842,10 +836,10 @@ void register_the_view_writes() {
                       " model the selection stands on. A position is not an identity, so a number without the #, or one"
                       " no model of this scene carries, is refused by name",
                       "", ParamType::Text, false}};
-    bone.declares_the_data = [](io::DataSink &sink) {
+    bone.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
-                                    std::string(), View{}, nullptr, true);
+        write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
+                                std::string(), View{}, nullptr, true);
     };
     add_operator(bone);
 
@@ -877,10 +871,10 @@ void register_the_view_writes() {
                       " into the set (an existing copy moves to the main place and is not doubled), remove takes it"
                       " out. The default is replace",
                       values::select_mode_list(), ParamType::Text, false}};
-    key.declares_the_data = [](io::DataSink &sink) {
+    key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_key_selected_data(data, std::string(), 0, SelectMode::Replace, View{}, true);
-        write_the_key_selected_data(data, std::string(), 0, SelectMode::Add, View{}, false);
+        write_key_selected_data(data, std::string(), 0, SelectMode::Replace, View{}, true);
+        write_key_selected_data(data, std::string(), 0, SelectMode::Add, View{}, false);
     };
     add_operator(key);
 
@@ -892,25 +886,25 @@ void register_the_view_writes() {
         " the cursor; a selection is not an edit, so no undo entry is written and not one byte of a project file. Its"
         " data is how many keys the set holds now and how many it held; no_op when the set already held nothing, so"
         " there was nothing to empty";
-    clear.declares_the_data = [](io::DataSink &sink) {
+    clear.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_key_selection_emptied_data(data, 1, View{});
-        write_the_key_selection_emptied_data(data, 0, View{});
+        write_key_selection_emptied_data(data, 1, View{});
+        write_key_selection_emptied_data(data, 0, View{});
     };
     add_operator(clear);
 
-    Operator model = a_view_write("select_model", OperatorVisibility::Visible, model_the_selection_stands_on);
+    Operator model = a_view_write("select_model", OperatorVisibility::Visible, model_selection_stands_on);
     model.summary =
         "select the model itself (no bone): select_model. The bone items are cleared and the current model stays where"
         " it is (cancelling a selection never changes the model you stand on). It is the view's own: no undo entry, not"
         " a byte of a project file. Its data is every cell of the selection it left behind (model, bones, main_bone,"
         " morphs, controller, camera, keys) and whether the view moved, written when the selection it leaves is not"
         " the one it came in with, no_op when it already stood on the model and nothing else";
-    model.declares_the_data = [](io::DataSink &sink) {
+    model.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_selection_data(data, View{}, nullptr);
-        write_the_view_change(data, true);
-        write_the_view_change(data, false);
+        write_selection_data(data, View{}, nullptr);
+        write_view_change(data, true);
+        write_view_change(data, false);
     };
     add_operator(model);
 
@@ -936,12 +930,12 @@ void register_the_view_writes() {
             " into the set (the last one clicked becomes the main selection), remove takes it out. The default"
             " is replace",
             values::select_mode_list(), ParamType::Text, false}};
-    row.declares_the_data = [](io::DataSink &sink) {
+    row.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
-                                    std::string(), View{}, nullptr, true);
-        write_the_row_selected_data(data, std::string(), values::RowKind::Morph, SelectMode::Replace, std::string(), -1,
-                                    std::string(), View{}, nullptr, false);
+        write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
+                                std::string(), View{}, nullptr, true);
+        write_row_selected_data(data, std::string(), values::RowKind::Morph, SelectMode::Replace, std::string(), -1,
+                                std::string(), View{}, nullptr, false);
     };
     add_operator(row);
 
@@ -960,10 +954,10 @@ void register_the_view_writes() {
                       "true = show that panel, false = hide it - the target, not a change: asking for the state it"
                       " already has is not an error",
                       "true,false", ParamType::Switch}};
-    panel.declares_the_data = [](io::DataSink &sink) {
+    panel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
-        write_the_panel_data(data, AppPanel::Viewport, AppViewFlags{}, false);
+        write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
+        write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, false);
     };
     add_operator(panel);
 
@@ -998,10 +992,10 @@ void register_the_view_writes() {
             " and not naming it leaves the switch as it is; the gpu renderer draws it, the cpu renderer does"
             " not; name at least one of the four",
             "true,false", ParamType::Switch}};
-    display.declares_the_data = [](io::DataSink &sink) {
+    display.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_display_data(data, false, false, false, false, true);
-        write_the_display_data(data, false, false, false, false, false);
+        write_display_data(data, false, false, false, false, true);
+        write_display_data(data, false, false, false, false, false);
     };
     add_operator(display);
 }

@@ -41,7 +41,7 @@ void ControlPort::Impl::answer_one_request() {
         running.peer = item.peer;
         running.started_ms = now_ms();
     }
-    run_the_code_request(item);
+    run_code_request(item);
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (running.active && running.sequence == item.sequence)
@@ -61,7 +61,7 @@ void ControlPort::Impl::cancel_once() {
     //  A kill stops a cancellable long task by one named call, and that call is made here: this is the thread the
     //  door's scopes, its listeners and the window are on. A cancel with no export under way answers a refusal,
     //  which is nobody's answer here (the kill has its own).
-    errands->cancel_the_export();
+    errands->cancel_export();
 }
 
 void ControlPort::Impl::drain_once() {
@@ -100,15 +100,15 @@ std::string ControlPort::address() const {
 }
 bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.load(); }
 
-void ControlPort::use_the_errands(PortErrands &errands) { impl_->errands = &errands; }
+void ControlPort::use_errands(PortErrands &errands) { impl_->errands = &errands; }
 
-void ControlPort::attach_the_view(host::HostView *view) { impl_->window = view; }
+void ControlPort::attach_view(host::HostView *view) { impl_->window = view; }
 
 void ControlPort::drain_once() { impl_->drain_once(); }
 
 void ControlPort::refresh_modal() { impl_->modal.store(impl_->window != nullptr && impl_->window->modal_is_up()); }
 
-PortWireStart ControlPort::start_the_wire(int wanted_port) {
+PortWireStart ControlPort::start_wire(int wanted_port) {
     PortWireStart started;
     Impl &impl = *impl_;
     impl.wanted_port = wanted_port;

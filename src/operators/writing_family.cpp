@@ -58,7 +58,7 @@ struct Sample {
     std::string why;
 };
 
-Sample take_the_sample_name(const std::string &path, const std::vector<std::uint8_t> &bytes) {
+Sample take_sample_name(const std::string &path, const std::vector<std::uint8_t> &bytes) {
     Sample sample;
     if (file_exists(path)) {
         std::vector<std::uint8_t> on_disk;
@@ -77,7 +77,7 @@ Sample take_the_sample_name(const std::string &path, const std::vector<std::uint
         return sample;
     }
     std::string write_error;
-    if (!write_the_bytes(path, bytes, &write_error)) {
+    if (!write_bytes(path, bytes, &write_error)) {
         sample.ok = false;
         sample.why = write_error;
         return sample;
@@ -121,8 +121,8 @@ struct FixtureSpec {
     std::vector<FixtureSample> samples;
 };
 
-void write_the_output(OperatorData data, const std::string &role, const std::string &path, std::size_t bytes,
-                      const std::string &sha256) {
+void write_output(OperatorData data, const std::string &role, const std::string &path, std::size_t bytes,
+                  const std::string &sha256) {
     data.begin_object();
     data.key("role").text(role);
     data.key("path").text(path);
@@ -131,16 +131,16 @@ void write_the_output(OperatorData data, const std::string &role, const std::str
     data.end_object();
 }
 
-void write_the_outputs(OperatorData data, const std::string &role, const std::string &path, std::size_t bytes,
-                       const std::string &sha256) {
+void write_outputs(OperatorData data, const std::string &role, const std::string &path, std::size_t bytes,
+                   const std::string &sha256) {
     data.key("outputs").begin_array();
-    write_the_output(data, role, path, bytes, sha256);
+    write_output(data, role, path, bytes, sha256);
     data.end_array();
 }
 
 //   What a fixture run wrote: one object per .spec file it read (the samples it produced, and whether it produced all
 //   of them) and one object per file it left on disk.
-void write_the_fixtures_data(OperatorData data, const std::string &spec_dir, const std::vector<FixtureSpec> &specs) {
+void write_fixtures_data(OperatorData data, const std::string &spec_dir, const std::vector<FixtureSpec> &specs) {
     data.key("spec_dir").text(spec_dir);
     data.key("specs").begin_array();
     for (const FixtureSpec &spec : specs) {
@@ -165,17 +165,17 @@ void write_the_fixtures_data(OperatorData data, const std::string &spec_dir, con
     data.key("outputs").begin_array();
     for (const FixtureSpec &spec : specs) {
         for (const FixtureSample &sample : spec.samples)
-            write_the_output(data, sample.role, sample.path, sample.bytes, sample.sha256);
+            write_output(data, sample.role, sample.path, sample.bytes, sample.sha256);
     }
     data.end_array();
 }
 
 //   What a saved project says about itself: the file it left, the keys the file carries, and the history it did not
 //   touch.
-void write_the_saved_project_data(OperatorData data, const std::string &path, const values::ProjectDocument &doc,
-                                  std::size_t bytes, const std::string &sha256, const std::string &reference,
-                                  const session::EditStack &history) {
-    write_the_outputs(data, "project", path, bytes, sha256);
+void write_saved_project_data(OperatorData data, const std::string &path, const values::ProjectDocument &doc,
+                              std::size_t bytes, const std::string &sha256, const std::string &reference,
+                              const session::EditStack &history) {
+    write_outputs(data, "project", path, bytes, sha256);
     data.key("instances").integer(static_cast<long long>(doc.models.size()));
     data.key("reference").text(reference);
     data.key("camera_keys").integer(static_cast<long long>(doc.scene_camera_keys.size()));
@@ -185,10 +185,10 @@ void write_the_saved_project_data(OperatorData data, const std::string &path, co
 
 //   What an exported camera track says: the file, how many keys landed in it, the frames they span and the keys of the
 //   other two kinds the product does not carry.
-void write_the_exported_camera_data(OperatorData data, const std::string &path, std::size_t bytes,
-                                    const std::string &sha256, std::size_t camera_keys, FrameIndex first,
-                                    FrameIndex last, std::size_t instances) {
-    write_the_outputs(data, "camera-vmd", path, bytes, sha256);
+void write_exported_camera_data(OperatorData data, const std::string &path, std::size_t bytes,
+                                const std::string &sha256, std::size_t camera_keys, FrameIndex first, FrameIndex last,
+                                std::size_t instances) {
+    write_outputs(data, "camera-vmd", path, bytes, sha256);
     data.key("camera_keys").integer(static_cast<long long>(camera_keys));
     data.key("bone_keys").integer(0);
     data.key("morph_keys").integer(0);
@@ -284,13 +284,13 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
                                           " (nothing at all was touched before the write: the project file is"
                                           " written in one go)");
     const std::vector<std::uint8_t> bytes = bytes_of(text);
-    if (!install_the_bytes(path, bytes, &problem))
+    if (!install_bytes(path, bytes, &problem))
         return refused_answer(answer, "saving project " + io::quote(path) + " failed:" + problem);
     state.save_point.identity = edit.identity();
     state.project_path = path;
     const std::string reference =
         written_model < doc.models.size() ? doc.models[written_model].reference : std::string();
-    write_the_saved_project_data(data, path, doc, bytes.size(), sha256_of_bytes(bytes), reference, history);
+    write_saved_project_data(data, path, doc, bytes.size(), sha256_of_bytes(bytes), reference, history);
     return answer;
 }
 
@@ -325,12 +325,12 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
         return refused_answer(answer, "export camera " + io::quote(path) +
                                           ": encoding this scene's camera track into VMD failed:" + problem +
                                           " - not one byte was written out.");
-    if (!install_the_bytes(path, bytes, &problem))
+    if (!install_bytes(path, bytes, &problem))
         return refused_answer(answer, "export camera " + io::quote(path) + ": " + problem);
     const std::string sha = sha256_of_bytes(bytes);
     report_export_commit(path, static_cast<long long>(bytes.size()), sha, 0);
-    write_the_exported_camera_data(data, path, bytes.size(), sha, track.size(), track.front().frame, track.back().frame,
-                                   edit.models());
+    write_exported_camera_data(data, path, bytes.size(), sha, track.size(), track.front().frame, track.back().frame,
+                               edit.models());
     return answer;
 }
 
@@ -383,7 +383,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         const auto write_one = [&](const std::string &suffix, const std::vector<std::uint8_t> &bytes,
                                    const char *role) {
             const std::string path = joined_path(output_dir, spec.id + suffix);
-            const Sample sample = take_the_sample_name(path, bytes);
+            const Sample sample = take_sample_name(path, bytes);
             if (!sample.ok) {
                 entry.ok = false;
                 problems.push_back(spec.id + suffix + ": " + sample.why);
@@ -416,7 +416,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         }
         specs.push_back(std::move(entry));
     }
-    write_the_fixtures_data(data, spec_dir, specs);
+    write_fixtures_data(data, spec_dir, specs);
     answer.ok = problems.empty();
     answer.error = joined_text(problems);
     return answer;
@@ -424,34 +424,34 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&save_project)>.empty());
-static_assert(writes_of_the_implementation<decltype(&export_camera)>.empty());
-static_assert(writes_of_the_implementation<decltype(&generate_fixtures)>.empty());
+static_assert(writes_of_implementation<decltype(&save_project)>.empty());
+static_assert(writes_of_implementation<decltype(&export_camera)>.empty());
+static_assert(writes_of_implementation<decltype(&generate_fixtures)>.empty());
 //   These three write something outside the three values, so the state is a parameter of each and a pure one could
 //   not stand in for it.
-static_assert(touches_the_state_of_the_implementation<decltype(&save_project)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&export_camera)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&generate_fixtures)>);
+static_assert(touches_state_of_implementation<decltype(&save_project)>);
+static_assert(touches_state_of_implementation<decltype(&export_camera)>);
+static_assert(touches_state_of_implementation<decltype(&generate_fixtures)>);
 
 template <class Implementation>
 Operator a_writing_operator(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_writing_family() {
+void register_writing_family() {
     Operator save = a_writing_operator("save_project", OperatorVisibility::Visible, save_project);
     save.summary = "write the session to a project file: save_project(path). Its data is the file it left and what that"
                    " file says: outputs (role project, path, bytes, sha256), instances, reference, camera_keys, and the"
                    " undo_depth / undo_cursor a save does not move";
     save.params = {OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false}};
-    save.declares_the_data = [](io::DataSink &sink) {
+    save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_saved_project_data(data, std::string(), values::ProjectDocument{}, 0, std::string(), std::string(),
-                                     session::EditStack{});
+        write_saved_project_data(data, std::string(), values::ProjectDocument{}, 0, std::string(), std::string(),
+                                 session::EditStack{});
     };
     add_operator(save);
 
@@ -464,9 +464,9 @@ void register_the_writing_family() {
         " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances";
     camera.params = {
         OperatorParam{"path", true, "where to write the scene's camera track as a VMD", "", ParamType::Text, false}};
-    camera.declares_the_data = [](io::DataSink &sink) {
+    camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
+        write_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
     };
     add_operator(camera);
 
@@ -482,14 +482,14 @@ void register_the_writing_family() {
                                      "directory of .spec files (default: <exe dir>/fixtures/specs, next to the"
                                      " executable)",
                                      "", ParamType::Text, false}};
-    fixtures.declares_the_data = [](io::DataSink &sink) {
+    fixtures.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_fixtures_data(data, std::string(), std::vector<FixtureSpec>{});
+        write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{});
         FixtureSpec one;
         FixtureSample a_sample;
         a_sample.written = true;
         one.samples.push_back(a_sample);
-        write_the_fixtures_data(data, std::string(), std::vector<FixtureSpec>{one});
+        write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{one});
     };
     add_operator(fixtures);
 }

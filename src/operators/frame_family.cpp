@@ -22,7 +22,7 @@ namespace {
 session::View view_standing_on(const session::View &view, FrameIndex frame, bool moved) {
     if (!moved)
         return view;
-    return session::write_the_candidate(session::write_the_cursor(view, frame), GestureOverride{});
+    return session::write_candidate(session::write_cursor(view, frame), GestureOverride{});
 }
 
 //   How many frames the world walked to stand on this frame: the span from the first frame it walked, and none when it
@@ -37,8 +37,8 @@ long long frames_walked(const WorldRead &read, FrameIndex frame) {
 //   moved at all, and the provenance of the world read that brought this frame in - whether it was a hit, how many
 //   substeps it took, how many times the world has been built over the stepper's life, the frame it came from and how
 //   many frames it walked.
-void write_the_move_data(OperatorData &data, FrameIndex frame, FrameIndex start, FrameIndex max_key, bool moved,
-                         const WorldRead &read, const WorldAccount &account) {
+void write_move_data(OperatorData &data, FrameIndex frame, FrameIndex start, FrameIndex max_key, bool moved,
+                     const WorldRead &read, const WorldAccount &account) {
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("start_frame").integer(static_cast<long long>(start));
     data.key("max_key_frame").integer(static_cast<long long>(max_key));
@@ -55,19 +55,19 @@ void write_the_move_data(OperatorData &data, FrameIndex frame, FrameIndex start,
 
 //   A relative move beside the absolute one: the frame it started from, the frame it asked for, and whether the
 //   start frame clamped that request.
-void write_the_step_data(OperatorData &data, FrameIndex from, long long asked, bool clamped, FrameIndex frame,
-                         FrameIndex start, FrameIndex max_key, bool moved, const WorldRead &read,
-                         const WorldAccount &account) {
+void write_step_data(OperatorData &data, FrameIndex from, long long asked, bool clamped, FrameIndex frame,
+                     FrameIndex start, FrameIndex max_key, bool moved, const WorldRead &read,
+                     const WorldAccount &account) {
     data.key("from_frame").integer(static_cast<long long>(from));
     data.key("asked_frame").integer(asked);
     if (clamped)
         data.key("clamped").truth(true);
-    write_the_move_data(data, frame, start, max_key, moved, read, account);
+    write_move_data(data, frame, start, max_key, moved, read, account);
 }
 
 //   The start frame's own answer: the frame the timeline now begins at, the frame the cursor stands on afterwards (a
 //   cursor that stood before the new start frame is brought along), and whether this call moved anything.
-void write_the_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex frame, bool moved) {
+void write_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex frame, bool moved) {
     data.key("start_frame").integer(static_cast<long long>(start));
     data.key("frame").integer(static_cast<long long>(frame));
     if (moved)
@@ -100,24 +100,24 @@ AnswerWith<EditData, session::View> start_frame_written(const Params &params, Op
     answer.edit() = edit;
     answer.view() = view;
     if (start == timeline.start_frame()) {
-        write_the_start_frame_data(data, start, standing, false);
+        write_start_frame_data(data, start, standing, false);
         return answer;
     }
     WrittenEdit written =
-        a_project_written(edit, project_with_the_timeline(edit.project(), TimelineValue(start, timeline.fps())));
+        a_project_written(edit, project_with_timeline(edit.project(), TimelineValue(start, timeline.fps())));
     answer.edit() = std::move(written.value);
     if (standing < start) {
-        answer.view() = session::write_the_cursor(view, start);
-        world_stands_on_the_frame(answer.edit(), answer.view(), start);
+        answer.view() = session::write_cursor(view, start);
+        world_stands_on_frame(answer.edit(), answer.view(), start);
     }
-    write_the_start_frame_data(data, start, standing < start ? start : standing, true);
+    write_start_frame_data(data, start, standing < start ? start : standing, true);
     return answer;
 }
 
 //   One move of the frame cursor, and the world brought to the frame it lands on. The world is a cache: it changes what
 //   the next read costs and nothing this answer carries.
-AnswerWith<session::View> cursor_stands_on_the_frame(const Params &params, OperatorData data, const EditData &edit,
-                                                     const session::View &view, const session::EditStack &) {
+AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorData data, const EditData &edit,
+                                                 const session::View &view, const session::EditStack &) {
     const long long asked = param_integer(params, "frame");
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const FrameIndex start = edit.start_frame();
@@ -134,8 +134,8 @@ AnswerWith<session::View> cursor_stands_on_the_frame(const Params &params, Opera
     const bool moved = display_frame(edit, view) != asked;
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
-    const WorldRead read = world_stands_on_the_frame(edit, answer.view(), frame);
-    write_the_move_data(data, frame, start, max_key, moved, read, world_account());
+    const WorldRead read = world_stands_on_frame(edit, answer.view(), frame);
+    write_move_data(data, frame, start, max_key, moved, read, world_account());
     return answer;
 }
 
@@ -162,33 +162,33 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
     const bool moved = display_frame(edit, view) != static_cast<int>(frame);
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
-    const WorldRead read = world_stands_on_the_frame(edit, answer.view(), frame);
-    write_the_step_data(data, before, asked, clamped, frame, start, max_key, moved, read, world_account());
+    const WorldRead read = world_stands_on_frame(edit, answer.view(), frame);
+    write_step_data(data, before, asked, clamped, frame, start, max_key, moved, read, world_account());
     return answer;
 }
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Both calls write the view and nothing else, and neither touches the layer's state.
-static_assert(writes_of_the_implementation<decltype(&cursor_stands_on_the_frame)> == Writes{false, true, false});
-static_assert(writes_of_the_implementation<decltype(&cursor_steps_from_where_it_stands)> == Writes{false, true, false});
-static_assert(!touches_the_state_of_the_implementation<decltype(&cursor_stands_on_the_frame)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&cursor_steps_from_where_it_stands)>);
+static_assert(writes_of_implementation<decltype(&cursor_stands_on_frame)> == Writes{false, true, false});
+static_assert(writes_of_implementation<decltype(&cursor_steps_from_where_it_stands)> == Writes{false, true, false});
+static_assert(!touches_state_of_implementation<decltype(&cursor_stands_on_frame)>);
+static_assert(!touches_state_of_implementation<decltype(&cursor_steps_from_where_it_stands)>);
 //   The start frame is the one writer of this family whose face carries the document as well: raising it brings the
 //   cursor along in the same write.
-static_assert(writes_of_the_implementation<decltype(&start_frame_written)> == Writes{true, true, false});
-static_assert(!touches_the_state_of_the_implementation<decltype(&start_frame_written)>);
+static_assert(writes_of_implementation<decltype(&start_frame_written)> == Writes{true, true, false});
+static_assert(!touches_state_of_implementation<decltype(&start_frame_written)>);
 
 template <class Implementation>
 Operator a_frame_write(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_frame_family() {
-    Operator set_frame = a_frame_write("set_frame", OperatorVisibility::Visible, cursor_stands_on_the_frame);
+void register_frame_family() {
+    Operator set_frame = a_frame_write("set_frame", OperatorVisibility::Visible, cursor_stands_on_frame);
     set_frame.summary =
         "scrub the session to a frame: set_frame(frame). It writes the view (where the cursor stands, and the candidate"
         " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
@@ -198,10 +198,10 @@ void register_the_frame_family() {
         " came_from_frame and walked_frames";
     set_frame.params = {
         OperatorParam{"frame", true, "the frame to scrub to, as a whole number", "", ParamType::Integer, false}};
-    set_frame.declares_the_data = [](io::DataSink &sink) {
+    set_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_move_data(data, 0, 0, 0, true, WorldRead{}, WorldAccount{});
-        write_the_move_data(data, 0, 0, 0, false, WorldRead{}, WorldAccount{});
+        write_move_data(data, 0, 0, 0, true, WorldRead{}, WorldAccount{});
+        write_move_data(data, 0, 0, 0, false, WorldRead{}, WorldAccount{});
     };
     add_operator(set_frame);
 
@@ -218,10 +218,10 @@ void register_the_frame_family() {
                                        " a step back past the start frame is clamped to it and says so, and zero is"
                                        " refused by name",
                                        "", ParamType::Integer, false}};
-    step_frame.declares_the_data = [](io::DataSink &sink) {
+    step_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_step_data(data, 0, 0, true, 0, 0, 0, true, WorldRead{}, WorldAccount{});
-        write_the_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
+        write_step_data(data, 0, 0, true, 0, 0, 0, true, WorldRead{}, WorldAccount{});
+        write_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
     };
     add_operator(step_frame);
 
@@ -239,10 +239,10 @@ void register_the_frame_family() {
                       "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
                       " outside that range is refused rather than clamped)",
                       "", ParamType::Integer, false}};
-    set_start_frame.declares_the_data = [](io::DataSink &sink) {
+    set_start_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_start_frame_data(data, 0, 0, true);
-        write_the_start_frame_data(data, 0, 0, false);
+        write_start_frame_data(data, 0, 0, true);
+        write_start_frame_data(data, 0, 0, false);
     };
     add_operator(set_start_frame);
 }

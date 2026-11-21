@@ -24,8 +24,8 @@ std::string label_named(const Params &params) {
 //   One checkpoint's cells: whether the value this scope landed became a step, what that step is called, and where the
 //   cursor stands afterwards. A value the cursor already names is the cell the history already holds, so nothing was
 //   appended and the answer says so as no_op.
-void write_the_checkpoint_data(OperatorData &data, const std::string &label, bool appended, std::size_t depth,
-                               std::size_t cursor) {
+void write_checkpoint_data(OperatorData &data, const std::string &label, bool appended, std::size_t depth,
+                           std::size_t cursor) {
     data.key("checkpoint").truth(appended);
     data.key("label").text(label);
     data.key("undo_depth").integer(static_cast<long long>(depth));
@@ -37,8 +37,8 @@ void write_the_checkpoint_data(OperatorData &data, const std::string &label, boo
 //   One step of the cursor: which way it moved, the cell it landed on and where it stands now. It is written where the
 //   step did land; a step with nothing above or below it is the refusal below, which writes the direction and nothing
 //   else.
-void write_the_step_data(OperatorData &data, const char *action, const std::string &label,
-                         const std::string &landed_identity, std::size_t depth, std::size_t cursor) {
+void write_step_data(OperatorData &data, const char *action, const std::string &label,
+                     const std::string &landed_identity, std::size_t depth, std::size_t cursor) {
     data.key("action").text(action);
     data.key("label").text(label);
     data.key("landed_identity").text(landed_identity);
@@ -47,7 +47,7 @@ void write_the_step_data(OperatorData &data, const char *action, const std::stri
 }
 
 //   A step the history cannot take: the direction it was asked for is the whole of what the call knows.
-void write_the_refused_step_data(OperatorData &data, const char *action) {
+void write_refused_step_data(OperatorData &data, const char *action) {
     data.key("action").text(action);
     data.key("landed").truth(false);
 }
@@ -59,8 +59,8 @@ AnswerWith<session::EditStack> checkpoint_of_this_scope(const Params &params, Op
                                                         const session::EditStack &history) {
     const std::string label = label_named(params);
     session::EditStack pushed = history;
-    const bool appended = pushed.push_the_checkpoint(label, document);
-    write_the_checkpoint_data(data, label, appended, pushed.depth(), pushed.cursor());
+    const bool appended = pushed.push_checkpoint(label, document);
+    write_checkpoint_data(data, label, appended, pushed.depth(), pushed.cursor());
     AnswerWith<session::EditStack> answer;
     answer.history() = std::move(pushed);
     return answer;
@@ -69,9 +69,8 @@ AnswerWith<session::EditStack> checkpoint_of_this_scope(const Params &params, Op
 //   Undo and redo are one implementation: the only difference is which way the cursor moves and which cell of the
 //   history that move names. A value the history does not hold yet is refused by name, because a scope that has
 //   written and not closed has no step above or below it.
-AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_direction, OperatorData data,
-                                                              const EditData &document,
-                                                              const session::EditStack &history) {
+AnswerWith<EditData, session::EditStack> a_step_of_cursor(bool undo_direction, OperatorData data,
+                                                          const EditData &document, const session::EditStack &history) {
     const char *action = undo_direction ? "undo" : "redo";
     const std::size_t depth = history.depth();
     const std::size_t cursor = history.cursor();
@@ -79,7 +78,7 @@ AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_directio
         AnswerWith<EditData, session::EditStack> answer;
         answer.edit() = document;
         answer.history() = history;
-        write_the_refused_step_data(data, action);
+        write_refused_step_data(data, action);
         answer.refuse(why);
         return answer;
     };
@@ -105,18 +104,18 @@ AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_directio
     AnswerWith<EditData, session::EditStack> answer;
     answer.edit() = *target;
     answer.history() = std::move(stepped);
-    write_the_step_data(data, action, label, answer.edit().identity().hex(), depth_after, cursor_after);
+    write_step_data(data, action, label, answer.edit().identity().hex(), depth_after, cursor_after);
     return answer;
 }
 
 AnswerWith<EditData, session::EditStack> step_back(const Params &, OperatorData data, const EditData &document,
                                                    const session::View &, const session::EditStack &history) {
-    return a_step_of_the_cursor(true, data, document, history);
+    return a_step_of_cursor(true, data, document, history);
 }
 
 AnswerWith<EditData, session::EditStack> step_forward(const Params &, OperatorData data, const EditData &document,
                                                       const session::View &, const session::EditStack &history) {
-    return a_step_of_the_cursor(false, data, document, history);
+    return a_step_of_cursor(false, data, document, history);
 }
 
 using CheckpointWriter = decltype(&checkpoint_of_this_scope);
@@ -126,15 +125,15 @@ using StepForwardWriter = decltype(&step_forward);
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. The checkpoint writes the history alone; undo and redo write the edit data and the history, and none
 //   of the three touches the view.
-static_assert(writes_of_the_implementation<CheckpointWriter> == Writes{false, false, true});
-static_assert(writes_of_the_implementation<StepBackWriter> == Writes{true, false, true});
-static_assert(writes_of_the_implementation<StepForwardWriter> == Writes{true, false, true});
-static_assert(touches_the_data_of_the_implementation<CheckpointWriter>);
-static_assert(touches_the_data_of_the_implementation<StepBackWriter>);
+static_assert(writes_of_implementation<CheckpointWriter> == Writes{false, false, true});
+static_assert(writes_of_implementation<StepBackWriter> == Writes{true, false, true});
+static_assert(writes_of_implementation<StepForwardWriter> == Writes{true, false, true});
+static_assert(touches_data_of_implementation<CheckpointWriter>);
+static_assert(touches_data_of_implementation<StepBackWriter>);
 
 }
 
-void register_the_history_family() {
+void register_history_family() {
     Operator checkpoint{kCheckpointOperatorName, OperatorVisibility::Visible};
     checkpoint.summary =
         "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
@@ -146,12 +145,12 @@ void register_the_history_family() {
         "what this cell is called in the history; left out means 'checkpoint'. The scope close names it after the"
         " last call in the scope that wrote the edit data",
         "", ParamType::Text, false}};
-    checkpoint.declares_the_data = [](io::DataSink &sink) {
+    checkpoint.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_checkpoint_data(data, std::string(), true, 0, 0);
-        write_the_checkpoint_data(data, std::string(), false, 0, 0);
+        write_checkpoint_data(data, std::string(), true, 0, 0);
+        write_checkpoint_data(data, std::string(), false, 0, 0);
     };
-    checkpoint.set_the_history_implementation(HistoryWriterKey{}, checkpoint_of_this_scope);
+    checkpoint.set_history_implementation(HistoryWriterKey{}, checkpoint_of_this_scope);
     add_operator(checkpoint);
 
     Operator undo{"undo", OperatorVisibility::Visible};
@@ -161,12 +160,12 @@ void register_the_history_family() {
         " edit data and has not closed has no step to take back - one step is one scope, so a script pushes a"
         " checkpoint of its own first; action names the direction the cursor was asked for, and it is there whether"
         " the step landed or the history refused it";
-    undo.declares_the_data = [](io::DataSink &sink) {
+    undo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_step_data(data, "undo", std::string(), std::string(), 0, 0);
-        write_the_refused_step_data(data, "undo");
+        write_step_data(data, "undo", std::string(), std::string(), 0, 0);
+        write_refused_step_data(data, "undo");
     };
-    undo.set_the_history_implementation(HistoryWriterKey{}, step_back);
+    undo.set_history_implementation(HistoryWriterKey{}, step_back);
     add_operator(undo);
 
     Operator redo{"redo", OperatorVisibility::Visible};
@@ -175,12 +174,12 @@ void register_the_history_family() {
         " now names. It writes the edit data and the history; the view is not touched. A step taken after an undo"
         " starts a new tail and drops the cells that stood above the cursor; action names the direction the cursor was"
         " asked for, and it is there whether the step landed or the history refused it";
-    redo.declares_the_data = [](io::DataSink &sink) {
+    redo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_step_data(data, "redo", std::string(), std::string(), 0, 0);
-        write_the_refused_step_data(data, "redo");
+        write_step_data(data, "redo", std::string(), std::string(), 0, 0);
+        write_refused_step_data(data, "redo");
     };
-    redo.set_the_history_implementation(HistoryWriterKey{}, step_forward);
+    redo.set_history_implementation(HistoryWriterKey{}, step_forward);
     add_operator(redo);
 }
 

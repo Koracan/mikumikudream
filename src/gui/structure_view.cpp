@@ -70,12 +70,12 @@ StructureRowsFilter::StructureRowsFilter(QObject *parent) : QSortFilterProxyMode
 }
 
 void StructureRowsFilter::refilter() {
-    rebuild_the_parents();
+    rebuild_parents();
     beginFilterChange();
     endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
-void StructureRowsFilter::rebuild_the_parents() const {
+void StructureRowsFilter::rebuild_parents() const {
     const QAbstractItemModel *source = sourceModel();
     parents_.clear();
     if (source == nullptr)
@@ -102,7 +102,7 @@ bool StructureRowsFilter::filterAcceptsRow(int row, const QModelIndex &parent) c
     if (row < 0 || row >= source->rowCount())
         return true;
     if (parents_.size() != static_cast<std::size_t>(source->rowCount()))
-        rebuild_the_parents();
+        rebuild_parents();
     return row_is_visible(row);
 }
 
@@ -111,7 +111,7 @@ bool StructureRowsFilter::row_is_visible(int row) const {
     if (source == nullptr || row < 0)
         return true;
     if (parents_.size() != static_cast<std::size_t>(source->rowCount()))
-        rebuild_the_parents();
+        rebuild_parents();
     if (row >= static_cast<int>(parents_.size()))
         return true;
     int at = parents_[static_cast<std::size_t>(row)];
@@ -139,7 +139,7 @@ StructureView::StructureView(QObject *parent) : QObject(parent) {
     menu_model_ = new RowMenuModel(this);
 }
 
-void StructureView::set_the_rows_model(QObject *model) {
+void StructureView::set_rows_model(QObject *model) {
     RowsModel *rows = qobject_cast<RowsModel *>(model);
     if (rows == rows_model_)
         return;
@@ -161,25 +161,25 @@ void StructureView::set_row_clicked(std::function<void(const std::string &, valu
     row_clicked_ = std::move(callback);
 }
 
-void StructureView::set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
-                                     std::function<std::string(const std::string &, const std::string &)> run) {
+void StructureView::set_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
+                                 std::function<std::string(const std::string &, const std::string &)> run) {
     items_of_ = std::move(items);
     run_item_ = std::move(run);
 }
 
 void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
-                              const std::string &the_main) {
+                              const std::string &main) {
     marked_ = marked;
-    the_main_ = the_main;
+    main_ = main;
     order_.clear();
-    at_the_row_.clear();
+    at_row_.clear();
     order_.reserve(rows.rows.size());
     for (const values::Row &row : rows.rows) {
         const std::string identity = row.identity.text();
-        at_the_row_[identity] = static_cast<int>(order_.size());
+        at_row_[identity] = static_cast<int>(order_.size());
         order_.push_back(identity);
     }
-    set_the_current_row(the_main_);
+    set_current_row(main_);
     emit changed();
 }
 
@@ -189,8 +189,8 @@ void StructureView::retranslate() {
 }
 
 int StructureView::row_of(const std::string &identity) const {
-    const auto found = at_the_row_.find(identity);
-    return found == at_the_row_.end() ? -1 : found->second;
+    const auto found = at_row_.find(identity);
+    return found == at_row_.end() ? -1 : found->second;
 }
 
 bool StructureView::row_is_a_group(const std::string &identity) const {
@@ -201,7 +201,7 @@ bool StructureView::row_is_a_group(const std::string &identity) const {
 SelectionPaint StructureView::paint_of(const std::string &identity) const {
     if (identity.empty() || std::find(marked_.begin(), marked_.end(), identity) == marked_.end())
         return SelectionPaint::None;
-    return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
+    return identity == main_ ? SelectionPaint::Main : SelectionPaint::Member;
 }
 
 int StructureView::set_columns(int object, int kind, int keys) {
@@ -249,7 +249,7 @@ std::vector<std::string> StructureView::folded_rows() const {
     return out;
 }
 
-bool StructureView::press_the_indicator(const std::string &identity) {
+bool StructureView::press_indicator(const std::string &identity) {
     if (rows_model_ == nullptr)
         return false;
     const int row = row_of(identity);
@@ -357,14 +357,14 @@ StructureView::rows_this_click_names(const std::string &identity, ClickGesture g
     return out;
 }
 
-void StructureView::notify_the_click(const std::string &identity, ClickGesture gesture) {
+void StructureView::notify_click(const std::string &identity, ClickGesture gesture) {
     if (!row_clicked_)
         return;
     for (const std::pair<std::string, values::SelectMode> &one : rows_this_click_names(identity, gesture))
         row_clicked_(one.first, one.second);
 }
 
-void StructureView::set_the_current_row(const std::string &identity) {
+void StructureView::set_current_row(const std::string &identity) {
     if (current_ == identity)
         return;
     current_ = identity;
@@ -374,13 +374,13 @@ void StructureView::set_the_current_row(const std::string &identity) {
         emit current_row_moved(index);
 }
 
-void StructureView::click_the_row(const std::string &identity, ClickGesture gesture) {
+void StructureView::click_row(const std::string &identity, ClickGesture gesture) {
     if (row_is_a_group(identity)) {
-        press_the_indicator(identity);
+        press_indicator(identity);
         return;
     }
     const std::vector<std::pair<std::string, values::SelectMode>> rows = rows_this_click_names(identity, gesture);
-    set_the_current_row(identity);
+    set_current_row(identity);
     if (!row_clicked_)
         return;
     for (const std::pair<std::string, values::SelectMode> &one : rows)
@@ -390,16 +390,16 @@ void StructureView::click_the_row(const std::string &identity, ClickGesture gest
 void StructureView::row_pressed(const QString &identity, int modifiers) {
     if (list_ != nullptr)
         list_->forceActiveFocus(Qt::MouseFocusReason);
-    click_the_row(identity.toStdString(), a_click_gesture_of(modifiers));
+    click_row(identity.toStdString(), a_click_gesture_of(modifiers));
 }
 
-void StructureView::indicator_pressed(const QString &identity) { press_the_indicator(identity.toStdString()); }
+void StructureView::indicator_pressed(const QString &identity) { press_indicator(identity.toStdString()); }
 
 void StructureView::delete_pressed() { ++delete_keys_ignored_; }
 
 //   The two arrows only fold and unfold the row the view stands on: the row they would walk to is a selection, and a
 //   fold key selects nothing.
-void StructureView::fold_the_current_row(bool folded) {
+void StructureView::fold_current_row(bool folded) {
     if (rows_model_ == nullptr || filter_ == nullptr || current_.empty())
         return;
     const int row = row_of(current_);
@@ -413,16 +413,16 @@ void StructureView::fold_the_current_row(bool folded) {
     emit changed();
 }
 
-void StructureView::right_pressed() { fold_the_current_row(true); }
+void StructureView::right_pressed() { fold_current_row(true); }
 
-void StructureView::left_pressed() { fold_the_current_row(false); }
+void StructureView::left_pressed() { fold_current_row(false); }
 
 int StructureView::current_visible_index() const {
     const int row = row_of(current_);
     return row >= 0 && filter_ != nullptr ? filter_->visible_index_of(row) : -1;
 }
 
-void StructureView::move_the_current_row(int delta) {
+void StructureView::move_current_row(int delta) {
     if (filter_ == nullptr || filter_->rowCount() <= 0)
         return;
     const int count = filter_->rowCount();
@@ -437,28 +437,28 @@ void StructureView::move_the_current_row(int delta) {
     emit changed();
     emit current_row_moved(next);
     if (!row_is_a_group(identity))
-        notify_the_click(identity, ClickGesture::Replace);
+        notify_click(identity, ClickGesture::Replace);
 }
 
-void StructureView::note_the_list(QObject *item) { list_ = qobject_cast<QQuickItem *>(item); }
+void StructureView::note_list(QObject *item) { list_ = qobject_cast<QQuickItem *>(item); }
 
-void StructureView::note_the_view(int panel_width, int content_x, int content_y) {
+void StructureView::note_view(int panel_width, int content_x, int content_y) {
     panel_width_ = panel_width;
     content_x_ = content_x;
     content_y_ = content_y;
 }
 
-bool StructureView::open_the_row_menu(const QString &identity) {
+bool StructureView::open_row_menu(const QString &identity) {
     const std::string id = identity.toStdString();
     if (row_of(id) < 0 || !items_of_)
         return false;
-    set_the_current_row(id);
+    set_current_row(id);
     menu_identity_ = id;
     menu_model_->show(items_of_(id));
     return menu_model_->rowCount() > 0;
 }
 
-void StructureView::set_the_column_width(int which, int width) {
+void StructureView::set_column_width(int which, int width) {
     Columns next = columns_;
     if (which == 0)
         next.object = width;
@@ -471,7 +471,7 @@ void StructureView::set_the_column_width(int which, int width) {
     set_columns(next.object, next.kind, next.keys);
 }
 
-QString StructureView::choose_the_menu_item(int item) {
+QString StructureView::choose_menu_item(int item) {
     if (!run_item_ || item < 0 || item >= static_cast<int>(menu_model_->items().size()))
         return QString();
     const RowMenuItem &one = menu_model_->items()[static_cast<std::size_t>(item)];
@@ -480,13 +480,13 @@ QString StructureView::choose_the_menu_item(int item) {
     return QString::fromStdString(run_item_(one.name, menu_identity_));
 }
 
-RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
+RowMenu StructureView::open_menu(const std::string &identity, int item) {
     RowMenu answer;
     answer.identity = identity;
     answer.found = row_of(identity) >= 0;
     if (!answer.found || !items_of_)
         return answer;
-    set_the_current_row(identity);
+    set_current_row(identity);
     menu_identity_ = identity;
     answer.items = items_of_(identity);
     menu_model_->show(answer.items);
@@ -518,7 +518,7 @@ StructureView::LiveReading StructureView::live_reading(int panel_inset) const {
     out.rows = count;
     out.marked = marked_;
     out.folded = folded_rows();
-    out.main_identity = the_main_;
+    out.main_identity = main_;
     out.identities.reserve(static_cast<std::size_t>(count));
     for (int row = 0; row < count; ++row) {
         const QModelIndex at = rows_model_->index(row, 0);
@@ -530,16 +530,16 @@ StructureView::LiveReading StructureView::live_reading(int panel_inset) const {
             ++out.visible_rows;
         out.indents.push_back(RowIndent{identity, visible ? (level + 1) * kIndentation : -1});
         const SelectionPaint paint = paint_of(identity);
-        const bool the_main_row = paint == SelectionPaint::Main;
-        out.paints.push_back(PaintedRow{identity, paint, the_main_row});
+        const bool main_row = paint == SelectionPaint::Main;
+        out.paints.push_back(PaintedRow{identity, paint, main_row});
         if (paint != SelectionPaint::None) {
             ++out.painted_rows;
             out.painted_identities.push_back(identity);
         }
-        if (the_main_row)
+        if (main_row)
             ++out.main_rows;
         const QString name = at.data(RowsModel::NameRole).toString();
-        const int advance = (the_main_row ? bold_metrics : normal_metrics).horizontalAdvance(name);
+        const int advance = (main_row ? bold_metrics : normal_metrics).horizontalAdvance(name);
         if (advance > columns_.object)
             out.elided.push_back(ElidedName{identity, name.toStdString(), name.toStdString()});
     }

@@ -19,7 +19,7 @@ int clamp_threads(long long value) {
 
 }
 
-int model_threads_from_the_environment() {
+int model_threads_from_environment() {
     const char *text = mmdm::environment(kThreadsEnv);
     if (text == nullptr || *text == '\0' || std::strcmp(text, "off") == 0)
         return 1;
@@ -71,7 +71,7 @@ void ModelWorkers::run(std::size_t count, const std::function<void(std::size_t)>
             job(index);
         return;
     }
-    run_on_the_resident_threads(count, job);
+    run_on_resident_threads(count, job);
 }
 
 void ModelWorkers::helper_loop() {
@@ -106,7 +106,7 @@ void ModelWorkers::helper_loop() {
     }
 }
 
-void ModelWorkers::run_on_the_resident_threads(std::size_t count, const std::function<void(std::size_t)> &job) {
+void ModelWorkers::run_on_resident_threads(std::size_t count, const std::function<void(std::size_t)> &job) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         job_ = &job;

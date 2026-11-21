@@ -23,14 +23,14 @@ using operators::Params;
 
 //   One help page as this window answered it: which page it was and the text it put in the panel, whose length is the
 //   third value.
-void write_the_help_data(OperatorData data, const std::string &kind, const std::string &text) {
+void write_help_data(OperatorData data, const std::string &kind, const std::string &text) {
     data.key("help").text(kind);
     data.key("bytes").integer(static_cast<long long>(text.size()));
     data.key("payload").text(text);
 }
 
 //   What a line of the console printed: the text the script's own object spelled, not a sentence of this layer's.
-void write_the_console_data(OperatorData data, const std::string &output) { data.key("output").text(output); }
+void write_console_data(OperatorData data, const std::string &output) { data.key("output").text(output); }
 
 //   What this build is: the versions it was built with and the front end that holds this window.
 std::string help_about_text() {
@@ -60,14 +60,14 @@ std::string help_usage_text() {
 //   call hands back the view the write door builds and the publish that follows opens the panel it names.
 operators::AnswerWith<session::View> a_help_page(operators::AnswerWith<session::View> answer, MainWindow &window,
                                                  OperatorData data, const std::string &kind, const std::string &text) {
-    answer.view() = window.show_the_help(text);
-    write_the_help_data(data, kind, text);
+    answer.view() = window.show_help(text);
+    write_help_data(data, kind, text);
     return answer;
 }
 
 }
 
-void register_the_help_calls() {
+void register_help_calls() {
     operators::Operator console = a_call(
         "console",
         "run one line of Python in the console panel on this window's session and answer what it printed: its data"
@@ -82,11 +82,10 @@ void register_the_help_calls() {
             MainWindow *window = window_or_nothing("console", answer);
             if (window == nullptr)
                 return answer;
-            write_the_console_data(data,
-                                   window->run_the_console_line(std::string(operators::param_text(params, "code"))));
+            write_console_data(data, window->run_console_line(std::string(operators::param_text(params, "code"))));
             return answer;
         });
-    console.declares_the_data = [](io::DataSink &sink) { write_the_console_data(OperatorData(sink), std::string()); };
+    console.declares_data = [](io::DataSink &sink) { write_console_data(OperatorData(sink), std::string()); };
     add_operator(console);
 
     operators::Operator about = a_call(
@@ -101,9 +100,7 @@ void register_the_help_calls() {
                 return answer;
             return a_help_page(answer, *window, data, "about", help_about_text());
         });
-    about.declares_the_data = [](io::DataSink &sink) {
-        write_the_help_data(OperatorData(sink), std::string(), std::string());
-    };
+    about.declares_data = [](io::DataSink &sink) { write_help_data(OperatorData(sink), std::string(), std::string()); };
     add_operator(about);
 
     operators::Operator usage = a_call(
@@ -118,9 +115,7 @@ void register_the_help_calls() {
                 return answer;
             return a_help_page(answer, *window, data, "usage", help_usage_text());
         });
-    usage.declares_the_data = [](io::DataSink &sink) {
-        write_the_help_data(OperatorData(sink), std::string(), std::string());
-    };
+    usage.declares_data = [](io::DataSink &sink) { write_help_data(OperatorData(sink), std::string(), std::string()); };
     add_operator(usage);
 }
 

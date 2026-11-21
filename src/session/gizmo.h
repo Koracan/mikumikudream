@@ -86,7 +86,7 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis);
 
 //  这一次旋转绕的那一根世界轴，以及"这根轴是不是这一次手势自己点名的"（握手柄 / 按了换轴键 = 点名了）。
 //  没点名的那一档由骨自己写下的固定轴填（GizmoDragRequest::turn_around）。拖拽与"这根骨让不让绕"读同一处。
-Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *the_request_named_the_axis = nullptr);
+Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *request_named_axis = nullptr);
 
 //  世界与键空间之间换一根轴：与 gizmo_key_space 那一份换算同一处（同一个父骨世界旋转）。
 Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation);

@@ -69,7 +69,7 @@ Qt::KeyboardModifiers modifiers_of(const KeyRow &row) {
 
 //   The rows one reading spells, in the order the table holds them: the window, the reading and a refusal of a
 //   combination all name the same landing and the same sentence.
-void write_the_keymap_data(OperatorData data) {
+void write_keymap_data(OperatorData data) {
     data.key("rows").begin_array();
     for (const KeyRow &row : keymap()) {
         const char *landing = row.landing == KeyLanding::MenuRow
@@ -115,8 +115,8 @@ const KeyRow *row_of_a_press(int key, Qt::KeyboardModifiers modifiers) {
 
 //   Whether this key is a press of this window at all, and whether the table may answer it: a dialog of this window is
 //   up, a menu of it stands open, or the keyboard is inside a text input, and the press belongs to somebody else.
-bool table_keeps_out(MainWindow &window, const QQuickWindow *the_window) {
-    return window.modal_is_up() || a_menu_of_this_window_is_open(window) || keyboard_is_in_a_text_input(the_window);
+bool table_keeps_out(MainWindow &window, const QQuickWindow *quick_window) {
+    return window.modal_is_up() || a_menu_of_this_window_is_open(window) || keyboard_is_in_a_text_input(quick_window);
 }
 
 }
@@ -216,7 +216,7 @@ std::string keymap_text() {
     return text;
 }
 
-bool row_is_taken_from_the_focus(const KeyRow &row) {
+bool row_is_taken_from_focus(const KeyRow &row) {
     const std::string name = row.key;
     if (name.size() == 1)
         return std::isalnum(static_cast<unsigned char>(name[0])) != 0;
@@ -233,7 +233,7 @@ bool keyboard_is_in_a_text_input(const QQuickWindow *window) {
     return false;
 }
 
-void run_the_key_row(MainWindow &window, const KeyRow &row) {
+void run_key_row(MainWindow &window, const KeyRow &row) {
     if (row.landing == KeyLanding::MenuRow) {
         window.trigger(row.target);
         return;
@@ -245,39 +245,39 @@ void run_the_key_row(MainWindow &window, const KeyRow &row) {
     (void)window.call(landing_name(row), params, answer);
 }
 
-bool key_is_taken_before_the_focus(MainWindow &window, QObject *watched, QEvent *event) {
+bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *event) {
     if (event == nullptr || event->type() != QEvent::KeyPress)
         return false;
-    QQuickWindow *the_window = window.window();
-    if (the_window == nullptr || watched == nullptr)
+    QQuickWindow *quick_window = window.window();
+    if (quick_window == nullptr || watched == nullptr)
         return false;
     QQuickItem *item = qobject_cast<QQuickItem *>(watched);
-    if (watched != the_window && (item == nullptr || item->window() != the_window))
+    if (watched != quick_window && (item == nullptr || item->window() != quick_window))
         return false;
-    if (table_keeps_out(window, the_window))
+    if (table_keeps_out(window, quick_window))
         return false;
     const QKeyEvent *press = static_cast<QKeyEvent *>(event);
     const KeyRow *row = row_of_a_press(press->key(), press->modifiers());
-    if (row == nullptr || !row_is_taken_from_the_focus(*row))
+    if (row == nullptr || !row_is_taken_from_focus(*row))
         return false;
     event->accept();
-    run_the_key_row(window, *row);
+    run_key_row(window, *row);
     return true;
 }
 
-bool key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers) {
-    QQuickWindow *the_window = window.window();
-    if (the_window == nullptr || table_keeps_out(window, the_window))
+bool key_is_taken_after_focus(MainWindow &window, int key, int modifiers) {
+    QQuickWindow *quick_window = window.window();
+    if (quick_window == nullptr || table_keeps_out(window, quick_window))
         return false;
     const KeyRow *row = row_of_a_press(key, static_cast<Qt::KeyboardModifiers>(modifiers));
     if (row == nullptr)
         return false;
-    run_the_key_row(window, *row);
+    run_key_row(window, *row);
     return true;
 }
 
-void register_the_keymap_calls() {
-    operators::Operator the_keymap =
+void register_keymap_calls() {
+    operators::Operator keymap =
         a_call("keymap",
                "which key this window sends where: the shortcut table it answers to. Its data is the table"
                " itself, one row per combination: the keys it is made of, the landing it names and the call"
@@ -289,11 +289,11 @@ void register_the_keymap_calls() {
                    MainWindow *window = window_or_nothing("keymap", answer);
                    if (window == nullptr)
                        return answer;
-                   write_the_keymap_data(data);
+                   write_keymap_data(data);
                    return answer;
                });
-    the_keymap.declares_the_data = [](io::DataSink &sink) { write_the_keymap_data(OperatorData(sink)); };
-    add_operator(the_keymap);
+    keymap.declares_data = [](io::DataSink &sink) { write_keymap_data(OperatorData(sink)); };
+    add_operator(keymap);
 }
 
 }

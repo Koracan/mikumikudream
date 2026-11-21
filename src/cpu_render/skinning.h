@@ -31,7 +31,7 @@ struct SkinSource {
 
 //   把一个实例的静置网格蒙成世界坐标的位置与法线（uv 不参与蒙皮）。算式与加法顺序是唯一的：
 //   CPU 这一条路逐顶点跑，GPU 那条路在顶点着色器里跑同一份算式。
-void skin_the_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals);
+void skin_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals);
 
 }
 }

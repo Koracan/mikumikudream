@@ -48,7 +48,7 @@ struct MenuTitle {
 const std::vector<MenuTitle> &menus();
 
 //   The call a script makes to run one row of this table the way a click on it does.
-void register_the_actions_calls();
+void register_actions_calls();
 
 }
 }

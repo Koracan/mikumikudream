@@ -40,7 +40,7 @@ MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &
     return window;
 }
 
-ViewportSite canvas_of_the_window(std::string *refusal) {
+ViewportSite canvas_of_window(std::string *refusal) {
     MainWindow *window = window_of_this_run();
     const Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
     if (viewport == nullptr) {
@@ -59,14 +59,14 @@ ViewportSite canvas_of_the_window(std::string *refusal) {
     return site;
 }
 
-void write_the_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels) {
+void write_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels) {
     for (const session::AppPanel panel : session::app_panels()) {
         const bool *cell = session::panel_cell(&panels, panel);
         data.key(session::app_panel_name(panel)).truth(cell != nullptr && *cell);
     }
 }
 
-void write_the_output(operators::OperatorData &data, const ManifestEntry &file) {
+void write_output(operators::OperatorData &data, const ManifestEntry &file) {
     data.begin_object();
     data.key("role").text(file.role);
     data.key("path").text(file.path);
@@ -75,18 +75,18 @@ void write_the_output(operators::OperatorData &data, const ManifestEntry &file) 
     data.end_object();
 }
 
-void write_the_outputs(operators::OperatorData &data, const std::vector<ManifestEntry> &files) {
+void write_outputs(operators::OperatorData &data, const std::vector<ManifestEntry> &files) {
     data.key("outputs").begin_array();
     for (const ManifestEntry &file : files)
-        write_the_output(data, file);
+        write_output(data, file);
     data.end_array();
 }
 
-void write_the_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
-                                 long long height) {
+void write_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
+                             long long height) {
     data.key("width").integer(width);
     data.key("height").integer(height);
-    write_the_outputs(data, std::vector<ManifestEntry>{file});
+    write_outputs(data, std::vector<ManifestEntry>{file});
 }
 
 std::string a_quoted(const std::string &text) { return json::quote(text); }

@@ -278,7 +278,7 @@ void round_trip_file(const std::filesystem::path &out_dir, const std::string &pa
 
 int pmx_selftest(const char *out_dir, int *ok, int *fail);
 
-void check_the_data_sinks() {
+void check_data_sinks() {
     const auto write_one_answer = [](mmdm::io::DataSink &sink) {
         sink.key("bone");
         sink.text("center");
@@ -687,7 +687,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    check_the_data_sinks();
+    check_data_sinks();
 
     (void)pmx_selftest(out_dir.string().c_str(), &g_ok, &g_fail);
 

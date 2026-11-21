@@ -112,7 +112,7 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
     return true;
 }
 
-bool TextureTable::upload_the_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure) {
+bool TextureTable::upload_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure) {
     if (built_ins_uploaded_ || batch == nullptr)
         return true;
     if (white_ == nullptr || magenta_ == nullptr || ramp_ == nullptr) {
@@ -129,7 +129,7 @@ bool TextureTable::upload_the_built_in_textures(QRhiResourceUpdateBatch *batch, 
 TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const std::string &model_path,
                                            const std::string &texture_path, std::string *failure) {
     Lookup lookup;
-    if (!upload_the_built_in_textures(batch, failure))
+    if (!upload_built_in_textures(batch, failure))
         return lookup;
     if (texture_path.empty()) {
         lookup.texture = white_;

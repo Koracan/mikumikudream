@@ -19,7 +19,7 @@ using operators::OperatorData;
 using operators::Params;
 
 //   The four switches the picture this viewport draws is made of.
-void write_the_display_switches(OperatorData &data, bool gizmo, bool grid, bool axes, bool overlay) {
+void write_display_switches(OperatorData &data, bool gizmo, bool grid, bool axes, bool overlay) {
     data.key("gizmo").truth(gizmo);
     data.key("grid").truth(grid);
     data.key("axes").truth(axes);
@@ -27,20 +27,20 @@ void write_the_display_switches(OperatorData &data, bool gizmo, bool grid, bool 
 }
 
 //   How the playback stands and the frame it stands on.
-void write_the_playback_data(OperatorData &data, bool playing, long long frame) {
+void write_playback_data(OperatorData &data, bool playing, long long frame) {
     data.key("playing").truth(playing);
     data.key("frame").integer(frame);
 }
 
 //   The language this window speaks now and the menu titles it carries in it.
-void write_the_language_data(OperatorData &data, const std::string &code, const std::string &menus) {
+void write_language_data(OperatorData &data, const std::string &code, const std::string &menus) {
     data.key("language").text(code);
     data.key("menus").text(menus);
 }
 
 //   Which pane a divider moved, where it stood, where it stands, and the range it can take.
-void write_the_divider_data(OperatorData &data, const std::string &panel, long long before, long long after,
-                            long long minimum, long long maximum) {
+void write_divider_data(OperatorData &data, const std::string &panel, long long before, long long after,
+                        long long minimum, long long maximum) {
     data.key("panel").text(panel);
     data.key("before").integer(before);
     data.key("after").integer(after);
@@ -52,18 +52,18 @@ void write_the_divider_data(OperatorData &data, const std::string &panel, long l
 
 //   Four readings and one mover. The readings answer the view's own cells; the mover takes pixels from one pane of this
 //   window and gives them to the sheet's neighbour, which is a fact of the window and not of the session.
-void register_the_panel_calls() {
+void register_panel_calls() {
     add_operator(a_call_with_data(
         "display_switches",
         "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay", {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_display_switches(data, false, false, false, false);
+            write_display_switches(data, false, false, false, false);
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
             Answer answer;
             const cpu_render::DisplayOptions &display = view.display();
-            write_the_display_switches(data, display.gizmo, display.grid, display.axes, view.overlay());
+            write_display_switches(data, display.gizmo, display.grid, display.axes, view.overlay());
             return answer;
         }));
 
@@ -71,11 +71,11 @@ void register_the_panel_calls() {
         "panel_switches", "which of the panels this window shows", {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_panel_switches(data, session::AppViewFlags{});
+            write_panel_switches(data, session::AppViewFlags{});
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
             Answer answer;
-            write_the_panel_switches(data, view.panels());
+            write_panel_switches(data, view.panels());
             return answer;
         }));
 
@@ -83,12 +83,12 @@ void register_the_panel_calls() {
         "playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_playback_data(data, false, 0);
+            write_playback_data(data, false, 0);
         },
         [](const Params &, OperatorData data, const EditData &edit, const session::View &view,
            const session::EditStack &) {
             Answer answer;
-            write_the_playback_data(data, view.playing(), operators::display_frame(edit, view));
+            write_playback_data(data, view.playing(), operators::display_frame(edit, view));
             return answer;
         }));
 
@@ -104,7 +104,7 @@ void register_the_panel_calls() {
         " line is re-read from the catalog in it",
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_language_data(data, std::string(), std::string());
+            write_language_data(data, std::string(), std::string());
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -122,9 +122,9 @@ void register_the_panel_calls() {
                               "); nothing was done");
                 return answer;
             }
-            choose_the_language(chosen);
+            choose_language(chosen);
             window->retranslate();
-            write_the_language_data(data, language_code(language()), window->menu_title_lines());
+            write_language_data(data, language_code(language()), window->menu_title_lines());
             return answer;
         }));
 
@@ -140,7 +140,7 @@ void register_the_panel_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_divider_data(data, std::string(), 0, 0, 0, 0);
+            write_divider_data(data, std::string(), 0, 0, 0, 0);
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -163,7 +163,7 @@ void register_the_panel_calls() {
             const int pixels = static_cast<int>(operators::param_integer(params, "pixels"));
             const MainWindow::PaneExtent extent = window->pane_extent(panel);
             const int before = window->pane_pixels(panel);
-            if (!window->put_the_pane_at(panel, pixels)) {
+            if (!window->put_pane_at(panel, pixels)) {
                 answer.refuse("divider: refusing: " + std::to_string(pixels) +
                               " pixels is outside what"
                               " the panel '" +
@@ -172,7 +172,7 @@ void register_the_panel_calls() {
                               "); nothing was done");
                 return answer;
             }
-            write_the_divider_data(data, name, before, window->pane_pixels(panel), extent.minimum, extent.maximum);
+            write_divider_data(data, name, before, window->pane_pixels(panel), extent.minimum, extent.maximum);
             return answer;
         }));
 }

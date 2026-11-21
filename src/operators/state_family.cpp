@@ -44,7 +44,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
     DerivedStore &derived = derived_store();
     const StateStamp now = state_stamp(edit, view, history);
     if (!derived.state_still_answers(now)) {
-        bind_the_assets(edit);
+        bind_assets(edit);
         values::AppState state;
         {
             values::PhaseTimer timer(values::Phase::State);
@@ -61,7 +61,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.selected_morphs = morph_names_of(morph_indices, asset);
             state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
             state.selected_controller = view.selection().controller;
-            state.selected_camera = view.selection().on_the_scene_camera;
+            state.selected_camera = view.selection().on_scene_camera;
             state.view_attached = view.attached();
             state.preview = view.preview();
             state.current_model = standing;
@@ -101,7 +101,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.gravity = edit.project().gravity();
             state.physics = options.physics;
         }
-        derived.hold_the_state(now, std::move(state));
+        derived.hold_state(now, std::move(state));
     }
     values::AppState state = derived.held_state();
     //   The two cells of the frame this session stands on belong to the frame notebook and not to this value: they are
@@ -170,7 +170,7 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
 
 //   The cells of a state, written by the layer that knows them, and the save point this layer's own state carries
 //   beside them. The surface names the caller and not this session, so it is empty here.
-void write_the_state_data(OperatorData &data, const StateCells &state) {
+void write_state_data(OperatorData &data, const StateCells &state) {
     if (data.writing()) {
         const session::SessionStateCells cells = session_cells_of(state.value);
         session::session_state_cells_into(session::SessionState{std::string_view(), cells}, *data.sink);
@@ -179,7 +179,7 @@ void write_the_state_data(OperatorData &data, const StateCells &state) {
 }
 
 //   One phase's cell: how many times it ran and how long it took in milliseconds.
-void write_the_phases_data(OperatorData &data, const values::PhaseTotals &totals, int samples) {
+void write_phases_data(OperatorData &data, const values::PhaseTotals &totals, int samples) {
     for (int phase = 0; phase < values::kPhaseCount; phase++) {
         data.key(values::phase_name(static_cast<values::Phase>(phase)));
         data.begin_object();
@@ -206,7 +206,7 @@ struct AppearanceCells {
     bool physics_advanced = false;
 };
 
-void write_the_appearance_data(OperatorData &data, const AppearanceCells &cells) {
+void write_appearance_data(OperatorData &data, const AppearanceCells &cells) {
     data.key("frame").integer(cells.frame);
     data.key("edit_identity").text(cells.edit_identity);
     data.key("view_key").text(cells.view_key);
@@ -243,7 +243,7 @@ struct EvidenceCells {
     std::string problem;
 };
 
-void write_the_evidence_data(OperatorData &data, const EvidenceCells &cells) {
+void write_evidence_data(OperatorData &data, const EvidenceCells &cells) {
     data.key("model").integer(static_cast<long long>(cells.model));
     data.key("model_identity").text(cells.model_identity);
     data.key("bones").integer(static_cast<long long>(cells.bones));
@@ -298,7 +298,7 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
             product.camera_keys = file.camera_keys.size();
         }
     }
-    derived.note_the_product_evidence(model, key, product);
+    derived.note_product_evidence(model, key, product);
     cells.product_ok = product.ok;
     cells.product_bytes = product.bytes;
     cells.product_sha256 = product.sha256;
@@ -312,14 +312,14 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
 //   The state: the cells the three values decide, plus the three cells of this layer's own state (the save point, the
 //   project path, and whether the value moved since that save point). The state cells are read here and not kept in
 //   the snapshot, so the snapshot answers only what the three values decide.
-Answer state_of_the_session(const Params &, OperatorData data, const EditData &edit, const session::View &view,
-                            const session::EditStack &history, State &state) {
+Answer state_of_session(const Params &, OperatorData data, const EditData &edit, const session::View &view,
+                        const session::EditStack &history, State &state) {
     StateCells cells;
     cells.value = state_this_value_carries(edit, view, history);
     cells.save_point = state.save_point.identity;
     cells.value.project_path = state.project_path;
     cells.value.dirty = edit.identity() != state.save_point.identity;
-    write_the_state_data(data, cells);
+    write_state_data(data, cells);
     Answer answer;
     return answer;
 }
@@ -333,13 +333,13 @@ Answer phase_ledger(const Params &params, OperatorData data, const EditData &, c
                       " below zero; nothing was read");
         return answer;
     }
-    write_the_phases_data(data, values::phase_totals(), static_cast<int>(samples));
+    write_phases_data(data, values::phase_totals(), static_cast<int>(samples));
     return answer;
 }
 
 Answer picture(const Params &, OperatorData data, const EditData &edit, const session::View &view,
                const session::EditStack &) {
-    write_the_appearance_data(data, appearance_version(edit, view));
+    write_appearance_data(data, appearance_version(edit, view));
     Answer answer;
     return answer;
 }
@@ -353,9 +353,9 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
         answer.refuse("evidence: refusing: " + refusal + "; nothing was read");
         return answer;
     }
-    bind_the_assets(edit);
+    bind_assets(edit);
     const EvidenceCells cells = evidence_of(edit, model);
-    write_the_evidence_data(data, cells);
+    write_evidence_data(data, cells);
     const ModelAsset *asset = asset_of(edit, model);
     if (!cells.product_ok) {
         answer.refuse("evidence: the product the motion of " + model_cell(edit, asset, model) +
@@ -384,38 +384,38 @@ Answer render_device_this_run_asks_for(const Params &params, OperatorData data, 
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&state_of_the_session)>.empty());
-static_assert(writes_of_the_implementation<decltype(&phase_ledger)>.empty());
-static_assert(writes_of_the_implementation<decltype(&picture)>.empty());
-static_assert(writes_of_the_implementation<decltype(&product_of_one_model)>.empty());
-static_assert(writes_of_the_implementation<decltype(&render_device_this_run_asks_for)>.empty());
+static_assert(writes_of_implementation<decltype(&state_of_session)>.empty());
+static_assert(writes_of_implementation<decltype(&phase_ledger)>.empty());
+static_assert(writes_of_implementation<decltype(&picture)>.empty());
+static_assert(writes_of_implementation<decltype(&product_of_one_model)>.empty());
+static_assert(writes_of_implementation<decltype(&render_device_this_run_asks_for)>.empty());
 //   And which form a call takes is a type fact and never a field: the appearance reading is the self-proof of the
 //   pure form, the state reading (it answers the save point, the project path and the dirty bit) of the impure one.
-static_assert(!touches_the_state_of_the_implementation<decltype(&picture)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&state_of_the_session)>);
+static_assert(!touches_state_of_implementation<decltype(&picture)>);
+static_assert(touches_state_of_implementation<decltype(&state_of_session)>);
 //   And the render device is pure: it holds no cell of its own, so the four-parameter form is its honest signature.
-static_assert(!touches_the_state_of_the_implementation<decltype(&render_device_this_run_asks_for)>);
+static_assert(!touches_state_of_implementation<decltype(&render_device_this_run_asks_for)>);
 
 template <class Implementation>
 Operator a_state_reading(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_state_family() {
-    Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_the_session);
+void register_state_family() {
+    Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_session);
     state.summary = "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
                     " the cells this session's three values decide, one key per cell, plus the save point this layer's"
                     " own state holds beside them";
-    state.declares_the_data = [](io::DataSink &sink) {
+    state.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         StateCells named;
         named.value.current_model.present = true;
-        write_the_state_data(data, named);
-        write_the_state_data(data, StateCells{});
+        write_state_data(data, named);
+        write_state_data(data, StateCells{});
     };
     add_operator(state);
 
@@ -427,10 +427,10 @@ void register_the_state_family() {
                                    "how many of each phase's latest durations to answer, oldest first (the"
                                    " ledger caps them; left out answers none)",
                                    "", ParamType::Integer, false}};
-    phases.declares_the_data = [](io::DataSink &sink) {
+    phases.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_phases_data(data, values::PhaseTotals{}, 0);
-        write_the_phases_data(data, values::PhaseTotals{}, 1);
+        write_phases_data(data, values::PhaseTotals{}, 0);
+        write_phases_data(data, values::PhaseTotals{}, 1);
     };
     add_operator(phases);
 
@@ -438,9 +438,9 @@ void register_the_state_family() {
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";
-    appearance.declares_the_data = [](io::DataSink &sink) {
+    appearance.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_appearance_data(data, AppearanceCells{});
+        write_appearance_data(data, AppearanceCells{});
     };
     add_operator(appearance);
 
@@ -453,9 +453,9 @@ void register_the_state_family() {
                                      " report (#3); left out means the model the selection stands"
                                      " on",
                                      "", ParamType::Text, false}};
-    evidence.declares_the_data = [](io::DataSink &sink) {
+    evidence.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_evidence_data(data, EvidenceCells{});
+        write_evidence_data(data, EvidenceCells{});
     };
     add_operator(evidence);
 
@@ -469,7 +469,7 @@ void register_the_state_family() {
                                    " a name this build of the program does not carry, or cannot bring up right now,"
                                    " is refused by name",
                                    session::render_device_names_text(","), ParamType::Text, false}};
-    device.declares_the_data = [](io::DataSink &sink) {
+    device.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("device").text(std::string());
     };

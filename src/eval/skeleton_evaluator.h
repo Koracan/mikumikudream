@@ -84,19 +84,19 @@ class SkeletonEvaluator {
     //   was sampled at moved, or that model's own edit data did). An entry this list does not carry is read as
     //   1, so a caller with nothing to say asks for every model.
     void republish_after_physics(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
-                                 const GestureOverride &candidate, const std::vector<char> &the_pose_moved,
+                                 const GestureOverride &candidate, const std::vector<char> &pose_moved,
                                  SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
 
     //   The trip that runs after the physics write-back: the physics pose and the pass over the bones
     //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
     //   never runs the FK pass and never steps the physics. False means there is no state of those models
     //   to run it on (nothing was republished).
-    bool republish_the_physics_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
+    bool republish_physics_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
 
     //   世界读的是姿态通道，而"同一帧的姿态又算了一遍"（拖动、数值输入，含控制器那一半解完之后）这一趟不经过
     //   换帧，于是通道得由会话点名写一次：刚体写回的那几行只换"属于哪一份姿态"，其余行连位置一起换成这一趟
     //   显示的那一份。逐位已经相同的那一行一个字节也不写。
-    void publish_the_pose_the_world_reads(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
+    void publish_pose_world_reads(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
 
     //   The frame the resident state belongs to (-1 when there is no resident state): the trip
     //   after the physics write-back runs on that state, so it is legal only for that frame.
@@ -105,9 +105,9 @@ class SkeletonEvaluator {
     //   A publish that was made earlier, held out as the resident one again: the pose this evaluator hands
     //   out, the rows the pose table carries and the frame they belong to become that publish's. False
     //   (and nothing is put back) when it does not line up with these models and their bone counts.
-    bool hold_the_frame(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
-                        const std::vector<ModelEvaluation> &results, const std::vector<PoseChannel> &rows,
-                        FrameIndex frame);
+    bool hold_frame(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
+                    const std::vector<ModelEvaluation> &results, const std::vector<PoseChannel> &rows,
+                    FrameIndex frame);
 
     //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
     //   physics write-back, and the pass over the bones that deform after the physics.
@@ -183,14 +183,14 @@ class SkeletonEvaluator {
     const std::vector<ModelEvaluation> &results() const { return results_; }
     //   求值之后、蒙皮之前的那一半要写这一帧的姿态：控制器那几条约束的链上骨旋转由 src/eval/ik_apply
     //   解出来写回这里，蒙皮与摘要读的就是它（这是这一层唯一的第二个写入口）。
-    std::vector<ModelEvaluation> &pose_for_the_ik_half() { return results_; }
+    std::vector<ModelEvaluation> &pose_for_ik_half() { return results_; }
     //   The pose that half wrote is this model's next pose, not the one it was before: the number this row hands out
     //   moves and the skin the old pose carried goes, exactly as a pose a pass of its own moved it. A reader that keys
     //   its batch by that number (the viewport's instances do) then shows the solved bones instead of the old bytes.
-    void note_the_pose_the_half_wrote(std::size_t model_index);
+    void note_pose_half_wrote(std::size_t model_index);
     //   这一拍求值这份模型用的那一份采样器（求值刚跑完时它就在）：IK 半边借它读控制器值，只读，不改这一层留着的
     //   状态。空指针 = 这份模型这一拍还没被采过，调用方得自己建一份。
-    const MotionSampler *sampler_of_the_beat(std::size_t model_index) const {
+    const MotionSampler *sampler_of_beat(std::size_t model_index) const {
         if (model_index >= samplers_.size() || samplers_[model_index] == nullptr)
             return nullptr;
         return &samplers_[model_index]->sampler;
@@ -203,13 +203,13 @@ class SkeletonEvaluator {
     FrameIndex resolve_start_frame(FrameIndex frame);
     //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads
     //   (the kept skins are one of them: a skin grown inside the round would move the row a sibling thread holds).
-    void reserve_the_per_model_rows(std::size_t models);
+    void reserve_per_model_rows(std::size_t models);
     //   The models' warning lines merged into the evaluator's own list: model order, one line per code.
-    void merge_the_warnings();
+    void merge_warnings();
     //   The frame the per-model workers sample (the beat's own, unless a counter-proof arm asks otherwise).
     //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
-    void trip_after_the_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
-                                   SkinTheModels skin, std::size_t skin_model);
+    void trip_after_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                               SkinTheModels skin, std::size_t skin_model);
     //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
     bool fk_pass_has_to_run(std::size_t index, const PoseSet &poses, const std::vector<EvaluationModelSource> &models,
                             const GestureOverride &candidate) const;
@@ -244,7 +244,7 @@ class SkeletonEvaluator {
     //   trip on the same models keeps it: this is where a beat stops rebuilding what it could keep.
     struct Resident;
     std::unique_ptr<Resident> resident_;
-    void keep_the_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
+    void keep_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
 
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;

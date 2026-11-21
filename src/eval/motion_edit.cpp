@@ -206,13 +206,13 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
     return out;
 }
 
-MotionValue motion_with_the_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore, bool *ok,
-                                               std::string &error) {
+MotionValue motion_with_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore, bool *ok,
+                                           std::string &error) {
     if (ok != nullptr)
         *ok = true;
     MotionValue motion = old;
     if (!restore.track_present) {
-        motion = motion_without_the_controller_track_named(motion, restore.name);
+        motion = motion_without_controller_track_named(motion, restore.name);
         return motion;
     }
     const ControllerTrackValue *held = controller_track_named(motion, restore.name);
@@ -278,8 +278,8 @@ IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool
     return out;
 }
 
-MotionValue motion_with_the_ik_switch_restore(const MotionValue &old, const IkSwitchRestore &restore, bool *ok,
-                                              std::string &error) {
+MotionValue motion_with_ik_switch_restore(const MotionValue &old, const IkSwitchRestore &restore, bool *ok,
+                                          std::string &error) {
     if (ok != nullptr)
         *ok = true;
     if (restore.record_present && restore.record.frame != restore.frame) {
@@ -301,7 +301,7 @@ MotionValue motion_with_the_ik_switch_restore(const MotionValue &old, const IkSw
         return motion;
     track = ik_track_named(motion, restore.bone);
     if (track != nullptr && track->keyframes.empty())
-        motion = motion_without_the_ik_track_named(motion, restore.bone);
+        motion = motion_without_ik_track_named(motion, restore.bone);
     return motion;
 }
 

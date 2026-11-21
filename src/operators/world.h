@@ -54,11 +54,11 @@ WorldBeat world_advances_one_beat(const EditData &edit, const session::View &vie
 //   next read costs and nothing that any of them holds. A document whose physics cell is off runs no world; the frame's
 //   own pose is computed and nothing is built. The frame is in the value's own [start, end] segment: the calls that
 //   move the cursor refuse the ones that are not, so this door never has to clamp one.
-WorldRead world_stands_on_the_frame(const EditData &edit, const session::View &view, FrameIndex frame);
+WorldRead world_stands_on_frame(const EditData &edit, const session::View &view, FrameIndex frame);
 
 //   The world the store holds, thrown away: every body, every snapshot and the key it was built on. False when the
 //   store holds no world to throw away. The next read builds one again.
-bool reset_the_world();
+bool reset_world();
 
 //   The world's account, read now. Parsing it fills nothing, drops nothing and moves no frame.
 WorldAccount world_account();

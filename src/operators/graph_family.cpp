@@ -40,7 +40,7 @@ struct DocumentGraph {
     std::string text;
 };
 
-DocumentGraph graph_the_document_holds(const EditData &edit, std::size_t model) {
+DocumentGraph graph_document_holds(const EditData &edit, std::size_t model) {
     DocumentGraph out;
     const GraphValue *carried = edit.graph_of(model);
     if (carried == nullptr || !carried->present())
@@ -58,8 +58,8 @@ const char *document_cell(const DocumentGraph &held, const std::string &derived)
 
 //   What a derivation read: the model it was asked about, the graph the store's cell holds for it (how many constraints
 //   and bytes), whether that cell answered this call or was built now, and what the document's own graph cell holds.
-void write_the_derived_graph_data(OperatorData data, const std::string &model_identity, const std::string &model_name,
-                                  bool hit, std::size_t constraints, std::size_t stored_bytes, const char *document) {
+void write_derived_graph_data(OperatorData data, const std::string &model_identity, const std::string &model_name,
+                              bool hit, std::size_t constraints, std::size_t stored_bytes, const char *document) {
     data.key("model").text(model_identity);
     data.key("model_name").text(model_name);
     data.key("source").text(kTheGraphComesFromTheModel);
@@ -72,12 +72,10 @@ void write_the_derived_graph_data(OperatorData data, const std::string &model_id
 //   What a controller build did: the constraints it derived and generated, the chains it recognized, the controllers its
 //   plan names, the tracks it created (and how many of those replaced one captured in another place), the bytes the
 //   store's cell holds, and what the document's graph cell holds afterwards.
-void write_the_controller_build_data(OperatorData data, const std::string &model_identity,
-                                     const std::string &model_name, bool hit, std::size_t constraints,
-                                     std::size_t derived, std::size_t generated, std::size_t chains,
-                                     const std::vector<std::string> &controllers, std::size_t created,
-                                     std::size_t replaced, std::size_t stored_bytes, const char *document,
-                                     bool landed) {
+void write_controller_build_data(OperatorData data, const std::string &model_identity, const std::string &model_name,
+                                 bool hit, std::size_t constraints, std::size_t derived, std::size_t generated,
+                                 std::size_t chains, const std::vector<std::string> &controllers, std::size_t created,
+                                 std::size_t replaced, std::size_t stored_bytes, const char *document, bool landed) {
     data.key("model").text(model_identity);
     data.key("model_name").text(model_name);
     data.key("source").text(kTheGraphComesFromTheControllers);
@@ -113,7 +111,7 @@ Answer graph_derived(const Params &params, OperatorData data, const EditData &ed
         answer.refuse("build_ik_graph: refusing: " + refusal + "; nothing was done");
         return answer;
     }
-    bind_the_assets(edit);
+    bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
         answer.refuse("build_ik_graph: refusing: the model this call names names no file this session parsed, so there"
@@ -141,9 +139,9 @@ Answer graph_derived(const Params &params, OperatorData data, const EditData &ed
         ik_constraint_graph_capture_model(built, asset->skeleton, asset->name);
         built.constraints = std::move(constraints);
         text = ik_constraint_graph_to_text(built);
-        store.note_the_graph_derived_from(key, text, std::make_shared<const IkConstraintGraph>(std::move(built)));
+        store.note_graph_derived_from(key, text, std::make_shared<const IkConstraintGraph>(std::move(built)));
     }
-    const DocumentGraph document = graph_the_document_holds(edit, model);
+    const DocumentGraph document = graph_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
     if (differs && !param_switch(params, "force")) {
         answer.refuse("build_ik_graph: refusing: the graph the document holds for '" + asset->name +
@@ -158,8 +156,8 @@ Answer graph_derived(const Params &params, OperatorData data, const EditData &ed
                       " written");
         return answer;
     }
-    write_the_derived_graph_data(data, model_identity_cell(edit, model), asset->name, hit,
-                                 slot->graph->constraints.size(), slot->bytes(), document_cell(document, text));
+    write_derived_graph_data(data, model_identity_cell(edit, model), asset->name, hit, slot->graph->constraints.size(),
+                             slot->bytes(), document_cell(document, text));
     return answer;
 }
 
@@ -181,7 +179,7 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
         return a_refusal(edit, op + ": refusing: " + refusal + "; nothing was done");
-    bind_the_assets(edit);
+    bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     const ModelValue *held_model = edit.model_at(model);
     if (asset == nullptr || held_model == nullptr)
@@ -282,7 +280,7 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
                                  "). Ask for force to replace it as ONE undoable action - nothing was written");
         replaced[index] = 1;
     }
-    const DocumentGraph document = graph_the_document_holds(edit, model);
+    const DocumentGraph document = graph_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
     if (differs && !param_switch(params, "force"))
         return a_refusal(edit, op + ": refusing: the graph the document holds for '" + asset->name +
@@ -342,13 +340,13 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
         replaces += one != 0 ? 1 : 0;
     const bool landed = next.identity() != edit.identity();
     if (!hit || landed)
-        store.hold_the_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text,
-                                        built, controllers, tracks, derived, generated, chains);
+        store.hold_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text, built,
+                                    controllers, tracks, derived, generated, chains);
     const DerivedStore::ControllerGraphSlot &cell = store.controller_graph;
-    const DocumentGraph after = graph_the_document_holds(landed ? next : edit, model);
-    write_the_controller_build_data(data, model_identity_cell(edit, model), asset->name, hit,
-                                    cell.graph->constraints.size(), derived, generated, chains, controllers, created,
-                                    replaces, cell.bytes(), document_cell(after, text), landed);
+    const DocumentGraph after = graph_document_holds(landed ? next : edit, model);
+    write_controller_build_data(data, model_identity_cell(edit, model), asset->name, hit,
+                                cell.graph->constraints.size(), derived, generated, chains, controllers, created,
+                                replaces, cell.bytes(), document_cell(after, text), landed);
     if (!landed)
         return AnswerWith<EditData>(edit);
     return AnswerWith<EditData>(std::move(next));
@@ -357,21 +355,21 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Reading a graph writes nothing; a controller build writes the edit data and nothing else, and neither
 //   touches a cell of this layer's state.
-static_assert(writes_of_the_implementation<decltype(&graph_derived)>.empty());
-static_assert(writes_of_the_implementation<decltype(&controllers_built)> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<decltype(&graph_derived)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&controllers_built)>);
+static_assert(writes_of_implementation<decltype(&graph_derived)>.empty());
+static_assert(writes_of_implementation<decltype(&controllers_built)> == Writes{true, false, false});
+static_assert(!touches_state_of_implementation<decltype(&graph_derived)>);
+static_assert(!touches_state_of_implementation<decltype(&controllers_built)>);
 
 template <class Implementation>
 Operator a_graph_reading(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_graph_family() {
+void register_graph_family() {
     Operator build_ik_graph = a_graph_reading("build_ik_graph", OperatorVisibility::Internal, graph_derived);
     build_ik_graph.summary =
         "derive this model's IK constraint graph from its own PMX IK and hold it in this layer's store, then answer what"
@@ -390,9 +388,9 @@ void register_the_graph_family() {
                       " means the model this session is on. A position is not an identity, and a name no model of this"
                       " scene carries is refused by name",
                       "", ParamType::Text}};
-    build_ik_graph.declares_the_data = [](io::DataSink &sink) {
+    build_ik_graph.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_derived_graph_data(data, std::string(), std::string(), false, 0, 0, kTheDocumentHoldsNoGraph);
+        write_derived_graph_data(data, std::string(), std::string(), false, 0, 0, kTheDocumentHoldsNoGraph);
     };
     add_operator(build_ik_graph);
 
@@ -419,13 +417,13 @@ void register_the_graph_family() {
                       " means the model this session is on. A position is not an identity, and a name no model of this"
                       " scene carries is refused by name",
                       "", ParamType::Text}};
-    build_controllers.declares_the_data = [](io::DataSink &sink) {
+    build_controllers.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_controller_build_data(data, std::string(), std::string(), false, 0, 0, 0, 0,
-                                        std::vector<std::string>{std::string()}, 0, 0, 0, kTheDocumentHoldsAnotherGraph,
-                                        true);
-        write_the_controller_build_data(data, std::string(), std::string(), true, 0, 0, 0, 0,
-                                        std::vector<std::string>{}, 0, 0, 0, kTheDocumentHoldsThisGraph, false);
+        write_controller_build_data(data, std::string(), std::string(), false, 0, 0, 0, 0,
+                                    std::vector<std::string>{std::string()}, 0, 0, 0, kTheDocumentHoldsAnotherGraph,
+                                    true);
+        write_controller_build_data(data, std::string(), std::string(), true, 0, 0, 0, 0, std::vector<std::string>{}, 0,
+                                    0, 0, kTheDocumentHoldsThisGraph, false);
     };
     add_operator(build_controllers);
 }

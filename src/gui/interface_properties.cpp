@@ -34,7 +34,7 @@ double a_number_of(const std::string &text, double fallback) {
     return std::strtod(text.c_str(), nullptr);
 }
 
-bool a_component_of_the_pose(const std::string &component, int *axis, bool *rotation) {
+bool a_component_of_pose(const std::string &component, int *axis, bool *rotation) {
     static const std::pair<const char *, int> kTheCells[] = {
         {"px", 0}, {"py", 1}, {"pz", 2}, {"rx", 0}, {"ry", 1}, {"rz", 2}, {"rw", 3},
     };
@@ -83,17 +83,17 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
     const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
     int axis = 0;
     bool rotation = false;
-    if (!a_component_of_the_pose(component, &axis, &rotation))
+    if (!a_component_of_pose(component, &axis, &rotation))
         return "'" + component + "' is not one of the seven pose cells";
-    const Quat the_rotation_cells{
+    const Quat rotation_cells{
         static_cast<float>(cell_number(panel, "rx")), static_cast<float>(cell_number(panel, "ry")),
         static_cast<float>(cell_number(panel, "rz")), static_cast<float>(cell_number(panel, "rw"))};
     GestureOverrideBone entry;
     entry.bone = bone;
     if (rotation) {
-        const Quat turn = the_rotation_cells;
+        const Quat turn = rotation_cells;
         pose->projection =
-            session::project_onto_the_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], turn);
+            session::project_onto_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], turn);
         if (pose->projection.applied) {
             //   A bone that wrote down a fixed axis turns around no other one, so the projection is what its four cells
             //   mean: it is the candidate while they are being typed as well, because the swing it drops is a rotation
@@ -116,35 +116,34 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
             Vec3{static_cast<float>(cell_number(panel, "px")), static_cast<float>(cell_number(panel, "py")),
                  static_cast<float>(cell_number(panel, "pz"))};
     }
-    pose->rotation = entry.has_rotation ? entry.rotation : the_rotation_cells;
+    pose->rotation = entry.has_rotation ? entry.rotation : rotation_cells;
     GestureOverride candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))
         candidate = GestureOverride{};
     candidate = candidate.placed_on(frame, view.selection().model_identity);
     candidate.put(entry);
-    *out = session::write_the_candidate(view, candidate);
+    *out = session::write_candidate(view, candidate);
     return std::string();
 }
 
 //   The cells a pose confirm writes back: a rotation is one number in four cells, and making it unit (or projecting it
 //   onto the fixed axis) moves all four, so the whole quaternion is shown and not only the cell that was typed. A
 //   translation cell is its own number and shows the one it landed.
-void show_the_confirmed_pose(PropertiesPanel &panel, const std::string &component, const ThePoseHeld &pose,
-                             double typed) {
+void show_confirmed_pose(PropertiesPanel &panel, const std::string &component, const ThePoseHeld &pose, double typed) {
     if (component.empty() || component[0] != 'r') {
-        panel.show_the_confirmed(component, typed);
+        panel.show_confirmed(component, typed);
         return;
     }
-    panel.show_the_confirmed("rx", pose.rotation.x);
-    panel.show_the_confirmed("ry", pose.rotation.y);
-    panel.show_the_confirmed("rz", pose.rotation.z);
-    panel.show_the_confirmed("rw", pose.rotation.w);
+    panel.show_confirmed("rx", pose.rotation.x);
+    panel.show_confirmed("ry", pose.rotation.y);
+    panel.show_confirmed("rz", pose.rotation.z);
+    panel.show_confirmed("rw", pose.rotation.w);
 }
 
 //   The rotation the candidate holds and what the bone's fixed axis did with it: whether it was projected, the axis it
 //   was projected onto, and the degrees of the typed rotation the axis kept and the swing it dropped. A typed rotation
 //   180 degrees off the axis keeps none of itself, which is written as kept_degrees 0 with dropped_degrees at least 180.
-void write_the_pose_cells(OperatorData data, const ThePoseHeld &pose) {
+void write_pose_cells(OperatorData data, const ThePoseHeld &pose) {
     data.key("rotation").begin_array();
     data.number(pose.rotation.x);
     data.number(pose.rotation.y);
@@ -162,35 +161,35 @@ void write_the_pose_cells(OperatorData data, const ThePoseHeld &pose) {
 }
 
 //   The typing phase holds the cell as it stands: the text the hand put there, and the candidate that text makes.
-void write_the_held_text_data(OperatorData data, const std::string &component, const std::string &text,
-                              const ThePoseHeld &pose) {
+void write_held_text_data(OperatorData data, const std::string &component, const std::string &text,
+                          const ThePoseHeld &pose) {
     data.key("component").text(component);
     data.key("phase").text("typing");
     data.key("text").text(text);
     data.key("held").truth(true);
-    write_the_pose_cells(data, pose);
+    write_pose_cells(data, pose);
 }
 
 //   Every phase that closes the number holds it as the rotation or the translation it landed, on the frame it landed on.
-void write_the_held_number_data(OperatorData data, const std::string &component, const std::string &phase,
-                                const std::string &value, FrameIndex frame, const ThePoseHeld &pose) {
+void write_held_number_data(OperatorData data, const std::string &component, const std::string &phase,
+                            const std::string &value, FrameIndex frame, const ThePoseHeld &pose) {
     data.key("component").text(component);
     data.key("phase").text(phase);
     data.key("value").text(value);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("held").truth(true);
-    write_the_pose_cells(data, pose);
+    write_pose_cells(data, pose);
 }
 
 //   The cancel drops the candidate: there is no rotation to name and nothing is held.
-void write_the_cancel_data(OperatorData data, const std::string &component) {
+void write_cancel_data(OperatorData data, const std::string &component) {
     data.key("component").text(component);
     data.key("phase").text("cancel");
 }
 
 }
 
-void register_the_properties_calls() {
+void register_properties_calls() {
     operators::Operator field = a_call(
         "properties_field",
         "drive one field of the properties panel through one phase of editing and answer what it holds. Every phase but"
@@ -273,12 +272,12 @@ void register_the_properties_calls() {
                     return answer;
                 }
                 answer.view() = std::move(held);
-                write_the_held_text_data(data, component, panel->field_text(component), pose);
+                write_held_text_data(data, component, panel->field_text(component), pose);
                 return answer;
             }
             if (phase == "cancel") {
-                answer.view() = session::write_the_candidate(view, GestureOverride());
-                write_the_cancel_data(data, component);
+                answer.view() = session::write_candidate(view, GestureOverride());
+                write_cancel_data(data, component);
                 return answer;
             }
             //   A step is the arrow at one end of a cell and one notch of a drag: the text says how many notches to
@@ -289,13 +288,13 @@ void register_the_properties_calls() {
             if (phase == "step") {
                 int axis = 0;
                 bool rotation = false;
-                if (!a_component_of_the_pose(component, &axis, &rotation)) {
+                if (!a_component_of_pose(component, &axis, &rotation)) {
                     answer.refuse("properties_field: refusing: '" + component +
                                   "' is not one of the seven pose cells, so this call holds no step of it; nothing was"
                                   " done");
                     return answer;
                 }
-                if (!panel->step_the_cell(component, a_number_of(text, 0.0), nullptr)) {
+                if (!panel->step_cell(component, a_number_of(text, 0.0), nullptr)) {
                     answer.refuse("properties_field: refusing: the cell '" + component +
                                   "' holds no number a step could move; nothing was done");
                     return answer;
@@ -317,17 +316,17 @@ void register_the_properties_calls() {
             }
             answer.view() = std::move(held);
             if (confirming)
-                show_the_confirmed_pose(*panel, component, pose, a_number_of(value_text, 0.0));
-            write_the_held_number_data(data, component, phase, value_text,
-                                       operators::frame_this_session_stands_on(edit, view), pose);
+                show_confirmed_pose(*panel, component, pose, a_number_of(value_text, 0.0));
+            write_held_number_data(data, component, phase, value_text,
+                                   operators::frame_this_session_stands_on(edit, view), pose);
             return answer;
         });
-    field.declares_the_data = [](io::DataSink &sink) {
+    field.declares_data = [](io::DataSink &sink) {
         const OperatorData data(sink);
         const ThePoseHeld nothing;
-        write_the_held_text_data(data, std::string(), std::string(), nothing);
-        write_the_held_number_data(data, std::string(), std::string(), std::string(), 0, nothing);
-        write_the_cancel_data(data, std::string());
+        write_held_text_data(data, std::string(), std::string(), nothing);
+        write_held_number_data(data, std::string(), std::string(), std::string(), 0, nothing);
+        write_cancel_data(data, std::string());
     };
     add_operator(field);
 }

@@ -371,17 +371,17 @@ struct BulletPhysicsStepper::Impl {
     void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
                const Vec3 &gravity, PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
-    void build_the_host_index();
-    bool channel_poses_the_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                 std::size_t model) const;
+    void build_host_index();
+    bool channel_poses_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                             std::size_t model) const;
     bool is_a_host_bone(std::size_t model, std::size_t bone) const;
     btTransform pose_a_refresh_would_write(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                            std::size_t model, std::size_t bone, bool posed) const;
     void seed_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
     void refresh_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
-    void walk_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, bool the_whole_storage);
+    void walk_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, bool whole_storage);
     void place_kinematic_bodies();
-    void place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
+    void place_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
     void capture_blend_target(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
     void apply_blend_pose(double progress);
     void run_preroll(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
@@ -389,8 +389,8 @@ struct BulletPhysicsStepper::Impl {
     void preroll(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
                  PhysicsRunReport &report);
     void capture_box_poses(const std::vector<PhysicsModelSource> &models, JointBoxBodies &out) const;
-    void reach_the_preroll_end(const std::vector<PhysicsModelSource> &models);
-    void reach_the_start_frame(const std::vector<PhysicsModelSource> &models);
+    void reach_preroll_end(const std::vector<PhysicsModelSource> &models);
+    void reach_start_frame(const std::vector<PhysicsModelSource> &models);
     const JointBoxStatic &joint_geometry(const std::vector<PhysicsModelSource> &models);
     const JointBoxSnapshot &built_boxes(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
     PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);

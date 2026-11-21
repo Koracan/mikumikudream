@@ -70,7 +70,7 @@ Vec3 sdef_point(const float *cells, const Vec3 &position, const Mat4 &m0, const 
 
 }
 
-void skin_the_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals) {
+void skin_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals) {
     const std::size_t count = source.vertex_count;
     positions->assign(count, Vec3{});
     normals->assign(count, Vec3{});

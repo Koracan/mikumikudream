@@ -38,8 +38,8 @@ class BoneOverlayLayer {
     bool prepared_for(QRhi *graphics, QRhiRenderTarget *target) const;
 
     //   这一拍：像素矩阵与相机矩阵先记下；输入变了才重建（注入时每拍重建）。更新都记进 batch。
-    void record_the_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts,
-                         const QSize &pixels, float scale, const Mat4 &view_projection, const float *pixel_matrix);
+    void record_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels,
+                     float scale, const Mat4 &view_projection, const float *pixel_matrix);
     void draw(QRhiCommandBuffer *cb);
 
     const BoneOverlayReading &reading() const { return reading_; }
@@ -79,14 +79,14 @@ class BoneOverlayLayer {
         std::vector<float> frustum;
     };
 
-    bool build_the_template(float scale);
-    void build_the_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
-                          const Mat4 &view_projection, Stream *stream) const;
+    bool build_template(float scale);
+    void build_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+                      const Mat4 &view_projection, Stream *stream) const;
     std::uint64_t identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                               const Mat4 &view_projection) const;
-    bool ensure_the_vertex_buffer(std::size_t floats);
-    bool ensure_the_record_buffer(std::size_t records);
-    bool ensure_the_frustum_buffer(std::size_t floats);
+    bool ensure_vertex_buffer(std::size_t floats);
+    bool ensure_record_buffer(std::size_t records);
+    bool ensure_frustum_buffer(std::size_t floats);
     bool upload(std::string *failure);
 
     QRhi *graphics_ = nullptr;

@@ -113,7 +113,7 @@ class PhysicsStepper {
 
     //   世界读的是姿态通道：同一帧的姿态又算了一遍（拖动、数值输入）时，通道在帧号不变的情况下前进了一格，
     //   而这一拍要按它摆锚。摆的那一份逐位没动就一次也不摆。不读姿态的 stepper 什么也不做。
-    virtual void place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
+    virtual void place_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
         (void)models;
         (void)poses;
     }

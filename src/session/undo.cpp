@@ -5,7 +5,7 @@
 namespace mmdm {
 namespace session {
 
-bool EditStack::push_the_checkpoint(std::string label, const EditData &value) {
+bool EditStack::push_checkpoint(std::string label, const EditData &value) {
     //   The step's own value is what decides: a scope that landed the value the cursor already names is not a step,
     //   and pushing it would leave a cell that undoes to itself (and would cut the redo tail for nothing).
     if (value.identity() == history_cell_identity())
@@ -56,9 +56,9 @@ const EditData *EditStack::value_below() const {
 //   The identity of the value the cursor stands on. A history that holds no cell yet answers the identity of the
 //   empty value it starts from: the first cell is made of that value, so the two are the same version.
 Identity EditStack::history_cell_identity() const {
-    static const Identity the_value_it_starts_from = EditData{}.identity();
+    static const Identity value_it_starts_from = EditData{}.identity();
     if (entries_.empty())
-        return the_value_it_starts_from;
+        return value_it_starts_from;
     return entries_[cursor_].value.identity();
 }
 
@@ -66,7 +66,7 @@ void EditStack::set_cursor(std::size_t cursor) {
     cursor_ = entries_.empty() ? 0 : (cursor >= entries_.size() ? entries_.size() - 1 : cursor);
 }
 
-void EditStack::start_the_history_over(const EditData &value) {
+void EditStack::start_history_over(const EditData &value) {
     clear();
     UndoEntry first;
     first.value = value;

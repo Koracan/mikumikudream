@@ -29,9 +29,9 @@ using operators::Params;
 
 //   The keys the grid paints red: the ones the selection holds that the motion still has. A held key whose motion
 //   row went away is still a cell of the value, but there is no diamond to paint.
-session::SelectedKeys selected_keys_the_rows_have(const session::KeySelection &the_keys, const values::RowModel &rows) {
+session::SelectedKeys selected_keys_rows_have(const session::KeySelection &keys, const values::RowModel &rows) {
     session::SelectedKeys out;
-    the_keys.keys.for_each([&](const session::SelectedKey &key) {
+    keys.keys.for_each([&](const session::SelectedKey &key) {
         const values::Row *row = values::find_row(rows, key.row);
         if (row != nullptr && values::row_holds_a_key(*row, static_cast<int>(key.frame)))
             out = out.push_back(key);
@@ -61,7 +61,7 @@ struct TimeViewFacts {
     session::SelectedKey anchor;
 };
 
-void write_the_held_keys(OperatorData &data, const session::SelectedKeys &keys) {
+void write_held_keys(OperatorData &data, const session::SelectedKeys &keys) {
     data.begin_array();
     keys.for_each([&data](const session::SelectedKey &key) {
         data.begin_object();
@@ -72,7 +72,7 @@ void write_the_held_keys(OperatorData &data, const session::SelectedKeys &keys) 
     data.end_array();
 }
 
-void write_the_time_view_data(OperatorData &data, const TimeViewFacts &facts) {
+void write_time_view_data(OperatorData &data, const TimeViewFacts &facts) {
     data.key("zoom").integer(facts.zoom);
     data.key("scroll").integer(facts.scroll);
     data.key("scroll_row").integer(facts.scroll_row);
@@ -96,14 +96,14 @@ void write_the_time_view_data(OperatorData &data, const TimeViewFacts &facts) {
     data.key("selected_key_row").text(facts.main.row);
     data.key("selected_key_frame").integer(facts.main.frame);
     data.key("selected_keys");
-    write_the_held_keys(data, facts.selected);
+    write_held_keys(data, facts.selected);
     data.key("selected_keys_shown");
-    write_the_held_keys(data, facts.shown);
+    write_held_keys(data, facts.shown);
     data.key("selected_key_anchor_row").text(facts.anchor.row);
     data.key("selected_key_anchor_frame").integer(facts.anchor.frame);
 }
 
-TimeViewFacts time_view_facts_of(const TimeView &view, const session::KeySelection &the_keys,
+TimeViewFacts time_view_facts_of(const TimeView &view, const session::KeySelection &keys,
                                  const values::RowModel &rows) {
     const TimeView::Display display = view.display();
     TimeViewFacts facts;
@@ -122,10 +122,10 @@ TimeViewFacts time_view_facts_of(const TimeView &view, const session::KeySelecti
     facts.drawn.reserve(static_cast<std::size_t>(view.drawn_count()));
     for (int slot = 0; slot < view.drawn_count(); ++slot)
         facts.drawn.push_back(view.drawn_identity(slot));
-    facts.selected = the_keys.keys;
-    facts.shown = selected_keys_the_rows_have(the_keys, rows);
-    facts.main = the_keys.main();
-    facts.anchor = the_keys.anchor;
+    facts.selected = keys.keys;
+    facts.shown = selected_keys_rows_have(keys, rows);
+    facts.main = keys.main();
+    facts.anchor = keys.anchor;
     return facts;
 }
 
@@ -197,7 +197,7 @@ struct GestureFacts {
 
 //   A row the gesture does not name is no row at all, and a pixel on no diamond is no diamond: both are written as the
 //   null they are instead of the empty string that would name a row.
-void write_the_gesture_data(OperatorData &data, const GestureFacts &facts) {
+void write_gesture_data(OperatorData &data, const GestureFacts &facts) {
     data.key("phase").text(facts.phase);
     data.key("region").text(facts.region);
     data.key("pointer").text(facts.pointer);
@@ -274,27 +274,27 @@ GestureFacts a_gesture_on_a_key() {
 }
 
 //   One key typed into the view: which key, how many presses it took and the call it landed on.
-void write_the_time_key_data(OperatorData &data, const std::string &key, long long presses, const std::string &landed) {
+void write_time_key_data(OperatorData &data, const std::string &key, long long presses, const std::string &landed) {
     data.key("key").text(key);
     data.key("presses").integer(presses);
     data.key("landed").text(landed);
 }
 
 //   One text typed into the frame box, and the frame it took.
-void write_the_time_frame_data(OperatorData &data, const std::string &text, long long frame) {
+void write_time_frame_data(OperatorData &data, const std::string &text, long long frame) {
     data.key("text").text(text);
     data.key("frame").integer(frame);
 }
 
 //   One text typed into the start box, and the frame the box handed on: what the timeline's start frame became is a
 //   reading's answer, because the cell's write lands on a later turn of this window's own publish.
-void write_the_time_start_data(OperatorData &data, const std::string &text, long long frame) {
+void write_time_start_data(OperatorData &data, const std::string &text, long long frame) {
     data.key("text").text(text);
     data.key("frame").integer(frame);
 }
 
 //   How far the playback was advanced and where it landed inside the track.
-void write_the_play_data(OperatorData &data, long long ticks, long long frame, long long start, long long end) {
+void write_play_data(OperatorData &data, long long ticks, long long frame, long long start, long long end) {
     data.key("ticks").integer(ticks);
     data.key("frame").integer(frame);
     data.key("start").integer(start);
@@ -306,12 +306,12 @@ void write_the_play_data(OperatorData &data, long long ticks, long long frame, l
 //   The six calls of this window's time surface: what it shows, how it is drawn, the key it takes, the frame box, the
 //   gesture the pointer is making, and the playback. The widget behind them is this tree's, and the gesture is the one
 //   call that answers and writes nothing.
-void register_the_time_calls() {
+void register_time_calls() {
     add_operator(a_call_with_data(
         "time_view", "the rows, the columns and the keys the time view shows", {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_time_view_data(data, a_time_view_with_a_row());
+            write_time_view_data(data, a_time_view_with_a_row());
         },
         [](const Params &, OperatorData data, const EditData &edit, const session::View &session_view,
            const session::EditStack &) {
@@ -324,8 +324,8 @@ void register_the_time_calls() {
                 answer.refuse("time_view: this window has no time view widget; nothing was read");
                 return answer;
             }
-            write_the_time_view_data(
-                data, time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
+            write_time_view_data(data,
+                                 time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
             return answer;
         }));
 
@@ -346,7 +346,7 @@ void register_the_time_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_time_view_data(data, a_time_view_with_a_row());
+            write_time_view_data(data, a_time_view_with_a_row());
         },
         [](const Params &params, OperatorData data, const EditData &edit, const session::View &session_view,
            const session::EditStack &) {
@@ -381,8 +381,8 @@ void register_the_time_calls() {
                 filter = static_cast<int>(parsed);
             }
             view->set_display(zoom, scroll, scroll_row, filter);
-            write_the_time_view_data(
-                data, time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
+            write_time_view_data(data,
+                                 time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
             return answer;
         }));
 
@@ -394,7 +394,7 @@ void register_the_time_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_time_key_data(data, std::string(), 0, std::string());
+            write_time_key_data(data, std::string(), 0, std::string());
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -419,7 +419,7 @@ void register_the_time_calls() {
             view->send_key(Qt::Key_Delete);
             const std::string landed =
                 before == window->last_answer_command() ? std::string() : window->last_answer_command();
-            write_the_time_key_data(data, key, view->delete_presses() - presses_before, landed);
+            write_time_key_data(data, key, view->delete_presses() - presses_before, landed);
             return answer;
         }));
 
@@ -431,7 +431,7 @@ void register_the_time_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_time_frame_data(data, std::string(), 0);
+            write_time_frame_data(data, std::string(), 0);
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &view,
            const session::EditStack &) {
@@ -450,8 +450,8 @@ void register_the_time_calls() {
                 answer.refuse("time_frame: refusing: " + submitted.problem);
                 return answer;
             }
-            answer.view() = session::write_the_cursor(view, submitted.frame);
-            write_the_time_frame_data(data, text, submitted.frame);
+            answer.view() = session::write_cursor(view, submitted.frame);
+            write_time_frame_data(data, text, submitted.frame);
             return answer;
         }));
 
@@ -464,7 +464,7 @@ void register_the_time_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_time_start_data(data, std::string(), 0);
+            write_time_start_data(data, std::string(), 0);
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -481,7 +481,7 @@ void register_the_time_calls() {
                 answer.refuse("time_start: refusing: " + submitted.problem);
                 return answer;
             }
-            write_the_time_start_data(data, text, submitted.frame);
+            write_time_start_data(data, text, submitted.frame);
             return answer;
         }));
 
@@ -492,7 +492,7 @@ void register_the_time_calls() {
         {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_gesture_data(data, a_gesture_on_a_key());
+            write_gesture_data(data, a_gesture_on_a_key());
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
@@ -505,7 +505,7 @@ void register_the_time_calls() {
                               " nothing was done");
                 return answer;
             }
-            write_the_gesture_data(data, gesture_facts_of(*view));
+            write_gesture_data(data, gesture_facts_of(*view));
             return answer;
         }));
 
@@ -519,7 +519,7 @@ void register_the_time_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_play_data(data, 0, 0, 0, 0);
+            write_play_data(data, 0, 0, 0, 0);
         },
         [](const Params &params, OperatorData data, const EditData &edit, const session::View &view,
            const session::EditStack &) {
@@ -534,8 +534,8 @@ void register_the_time_calls() {
             const int start = static_cast<int>(edit.start_frame());
             int frame = static_cast<int>(view.cursor()) + ticks;
             frame = frame < start ? start : (frame > end ? end : frame);
-            answer.view() = session::write_the_cursor(view, frame);
-            write_the_play_data(data, ticks, frame, start, end);
+            answer.view() = session::write_cursor(view, frame);
+            write_play_data(data, ticks, frame, start, end);
             return answer;
         }));
 }

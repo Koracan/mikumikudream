@@ -90,8 +90,8 @@ ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity) {
                         value.scene_unknown());
 }
 
-ProjectValue project_with_the_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
-                                          int substeps, bool physics) {
+ProjectValue project_with_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
+                                      int substeps, bool physics) {
     ProjectViewport viewport = value.viewport();
     viewport.camera_aspect = camera_aspect;
     ProjectSessionOptions session = value.session();
@@ -103,7 +103,7 @@ ProjectValue project_with_the_run_options(const ProjectValue &value, float camer
                         value.timeline_unknown(), value.scene_unknown());
 }
 
-ProjectValue project_with_the_timeline(const ProjectValue &value, TimelineValue timeline) {
+ProjectValue project_with_timeline(const ProjectValue &value, TimelineValue timeline) {
     return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.objects(),
                         value.viewport(), value.session(), value.unknown(), value.transform_unknown(),
                         value.timeline_unknown(), value.scene_unknown());

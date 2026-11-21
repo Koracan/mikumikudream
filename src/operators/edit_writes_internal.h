@@ -79,7 +79,7 @@ struct BoneKeyOutcome {
 };
 //   The typed answer of one bone key: which bone at which frame, whether the call moved anything, the numbers it
 //   wrote, and the two facts that used to be warnings. The declaring sink runs this same function.
-void write_the_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome);
+void write_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome);
 
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                 BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
@@ -152,24 +152,22 @@ struct RowWritten {
 
 //   The writers of the facts of the twelve answers registered beside motion_set_key: the answers call them, and so does
 //   each operator's declaring sink, so what a caller is told the answer carries is what the answer writes.
-void write_the_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame,
-                                     std::size_t keys_left);
-void write_the_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed);
-void write_the_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows);
-void write_the_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
-                          const InterpolationCurve &curve, bool dropped_block);
-void write_the_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight,
-                              bool changed, bool inserted);
-void write_the_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame,
-                                  const RecordedKey &record);
-void write_the_restored_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame,
-                                   const RecordedKey &record);
-void write_the_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
-void write_the_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
-void write_the_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame,
-                                     const Vec3 *position, const Vec4 *rotation, bool dropped_track, bool changed);
-void write_the_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
-void write_the_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
+void write_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame, std::size_t keys_left);
+void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed);
+void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows);
+void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
+                      const InterpolationCurve &curve, bool dropped_block);
+void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
+                          bool inserted);
+void write_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame, const RecordedKey &record);
+void write_restored_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame,
+                               const RecordedKey &record);
+void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
+void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
+void write_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame, const Vec3 *position,
+                                 const Vec4 *rotation, bool dropped_track, bool changed);
+void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
+void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
 
 }
 }

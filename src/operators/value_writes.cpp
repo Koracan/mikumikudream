@@ -20,8 +20,8 @@ namespace operators {
 
 //   One controller's value: which name it was written under, the frame, the number(s) the call named, whether a same-named
 //   controller track had to go (one bone has one source), and whether the frame moved at all.
-void write_the_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame,
-                                     const Vec3 *position, const Vec4 *rotation, bool dropped_track, bool changed) {
+void write_controller_value_data(OperatorData &data, const std::string &name, FrameIndex frame, const Vec3 *position,
+                                 const Vec4 *rotation, bool dropped_track, bool changed) {
     data.key("name").text(name);
     data.key("frame").integer(static_cast<long long>(frame));
     if (position != nullptr) {
@@ -49,7 +49,7 @@ void write_the_controller_value_data(OperatorData &data, const std::string &name
 
 //   The document's own two physics cells: which profile it stands on from here on, whether the stepper runs, and the
 //   substep count that resolves to.
-void write_the_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed) {
+void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed) {
     data.key("profile").text(profile);
     data.key("stepper").truth(stepper);
     data.key("substeps").integer(static_cast<long long>(substeps));
@@ -59,7 +59,7 @@ void write_the_profile_data(OperatorData &data, const std::string &profile, bool
         data.key("no_op").truth(true);
 }
 
-void write_the_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed) {
+void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed) {
     data.key("on").truth(on);
     data.key("profile").text(profile);
     data.key("substeps").integer(static_cast<long long>(substeps));
@@ -124,8 +124,8 @@ AnswerWith<EditData> controller_value_written(const Params &params, OperatorData
                 dropped = true;
             }
         }
-        write_the_controller_value_data(data, name, at, written_position, written_rotation, dropped,
-                                        outcome.changed || dropped);
+        write_controller_value_data(data, name, at, written_position, written_rotation, dropped,
+                                    outcome.changed || dropped);
         if (!outcome.changed && !dropped)
             return an_answer_that_moved_nothing(edit);
         return an_answer(std::move(landing));
@@ -163,7 +163,7 @@ AnswerWith<EditData> controller_value_written(const Params &params, OperatorData
         key.rotation = has_rotation ? rotation : sampled.rotation;
     }
     if (!changed) {
-        write_the_controller_value_data(data, name, at, written_position, written_rotation, false, false);
+        write_controller_value_data(data, name, at, written_position, written_rotation, false, false);
         return an_answer_that_moved_nothing(edit);
     }
     ControllerKeyWrite write;
@@ -178,7 +178,7 @@ AnswerWith<EditData> controller_value_written(const Params &params, OperatorData
     WrittenEdit written = a_controller_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_the_controller_value_data(data, name, at, written_position, written_rotation, false, true);
+    write_controller_value_data(data, name, at, written_position, written_rotation, false, true);
     return an_answer(std::move(written));
 }
 
@@ -200,10 +200,10 @@ AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const 
         if (loaded.declares_gravity)
             project = project_with_gravity(project, loaded.gravity);
     }
-    project = project_with_the_run_options(project, project.viewport().camera_aspect, profile, substeps, physics);
+    project = project_with_run_options(project, project.viewport().camera_aspect, profile, substeps, physics);
     WrittenEdit written = a_project_written(edit, project);
     const bool changed = written.value.identity() != edit.identity();
-    write_the_profile_data(data, profile, physics, substeps, changed);
+    write_profile_data(data, profile, physics, substeps, changed);
     if (!changed)
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(written));
@@ -215,7 +215,7 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
     const bool on = param_switch(params, "on");
     const ProjectSessionOptions &options = edit.project().session();
     if (options.physics == on) {
-        write_the_physics_data(data, on, options.profile, options.substeps, false);
+        write_physics_data(data, on, options.profile, options.substeps, false);
         return an_answer_that_moved_nothing(edit);
     }
     ProjectValue project = edit.project();
@@ -233,19 +233,19 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
         if (loaded.declares_gravity)
             project = project_with_gravity(project, loaded.gravity);
     }
-    project = project_with_the_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
-    write_the_physics_data(data, on, options.profile, substeps, true);
+    project = project_with_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
+    write_physics_data(data, on, options.profile, substeps, true);
     return an_answer(a_project_written(edit, project));
 }
 
 using ControllerWriter = decltype(&controller_value_written);
 using ProfileWriter = decltype(&profile_put);
 using PhysicsWriter = decltype(&physics_switched);
-static_assert(writes_of_the_implementation<ControllerWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<ProfileWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<PhysicsWriter> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<ControllerWriter>);
-static_assert(!touches_the_state_of_the_implementation<ProfileWriter>);
-static_assert(!touches_the_state_of_the_implementation<PhysicsWriter>);
+static_assert(writes_of_implementation<ControllerWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<ProfileWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<PhysicsWriter> == Writes{true, false, false});
+static_assert(!touches_state_of_implementation<ControllerWriter>);
+static_assert(!touches_state_of_implementation<ProfileWriter>);
+static_assert(!touches_state_of_implementation<PhysicsWriter>);
 }
 }

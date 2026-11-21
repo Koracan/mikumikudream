@@ -20,8 +20,8 @@ namespace operators {
 
 //   One morph key: the morph, the frame, the weight it now carries and whether the frame gained the key or had it
 //   rewritten. A weight the frame already carried moved nothing.
-void write_the_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight,
-                              bool changed, bool inserted) {
+void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
+                          bool inserted) {
     data.key("morph").text(morph);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("weight").number(weight);
@@ -35,8 +35,8 @@ void write_the_morph_key_data(OperatorData &data, const std::string &morph, Fram
 
 //   One recorded bone key: the record the value one step back holds, put back whole - both halves, the VMD block's own
 //   number, and the removal when that value had no key at the frame.
-void write_the_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame,
-                                  const RecordedKey &record) {
+void write_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame,
+                              const RecordedKey &record) {
     data.key("bone").text(bone);
     data.key("frame").integer(static_cast<long long>(frame));
     if (!record.present) {
@@ -59,8 +59,8 @@ void write_the_restored_bone_data(OperatorData &data, const std::string &bone, F
 }
 
 //   One recorded morph key, the same way round.
-void write_the_restored_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame,
-                                   const RecordedKey &record) {
+void write_restored_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame,
+                               const RecordedKey &record) {
     data.key("morph").text(morph);
     data.key("frame").integer(static_cast<long long>(frame));
     if (!record.present) {
@@ -74,7 +74,7 @@ void write_the_restored_morph_data(OperatorData &data, const std::string &morph,
 
 //   One camera key of the scene's own track, as the six numbers a key carries - a key is the whole framing, so a call
 //   that named one number writes all six.
-void write_the_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
+void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
     data.key("frame").integer(static_cast<long long>(key.frame));
     data.key("look_at").begin_array();
     data.number(key.look_at.x);
@@ -98,7 +98,7 @@ void write_the_camera_key_data(OperatorData &data, const CameraKeyframe &key, bo
 }
 
 //   One camera key taken away, and how many keys the track it left behind holds.
-void write_the_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left) {
+void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left) {
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("keys_left").integer(static_cast<long long>(keys_left));
 }
@@ -157,7 +157,7 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
         key.file_record = -1;
     }
     if (!changed) {
-        write_the_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, false, false);
+        write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, false, false);
         return an_answer_that_moved_nothing(edit);
     }
     MorphKeyWrite write;
@@ -169,7 +169,7 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     WrittenEdit written = a_morph_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_the_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, true, at == 0);
+    write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, true, at == 0);
     return an_answer(std::move(written));
 }
 
@@ -184,7 +184,7 @@ EditData bone_track_dropped_if_empty(const EditData &edit, std::size_t model, co
         return edit;
     MotionWrite write;
     write.model = model;
-    write.motion = motion_without_the_bone_track_named(*after, bone);
+    write.motion = motion_without_bone_track_named(*after, bone);
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return edit;
@@ -258,7 +258,7 @@ AnswerWith<EditData> record_put_back(const Params &params, OperatorData data, co
     EditData landing = std::move(written.value);
     if (!record.present)
         landing = bone_track_dropped_if_empty(std::move(landing), cells.index, bone);
-    write_the_restored_bone_data(data, bone, static_cast<FrameIndex>(frame), record);
+    write_restored_bone_data(data, bone, static_cast<FrameIndex>(frame), record);
     return an_answer(std::move(landing));
 }
 
@@ -324,7 +324,7 @@ AnswerWith<EditData> morph_record_put_back(const Params &params, OperatorData da
     EditData landing = std::move(written.value);
     if (!record.present)
         landing = morph_track_dropped_if_empty(std::move(landing), cells.index, morph);
-    write_the_restored_morph_data(data, morph, static_cast<FrameIndex>(frame), record);
+    write_restored_morph_data(data, morph, static_cast<FrameIndex>(frame), record);
     return an_answer(std::move(landing));
 }
 
@@ -371,7 +371,7 @@ AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data,
     wanted.perspective = numbers.perspective;
     const CameraKeyframe *held = edit.camera_keys().find(static_cast<FrameIndex>(frame));
     if (held != nullptr && same_camera_key(*held, wanted)) {
-        write_the_camera_key_data(data, wanted, false, false);
+        write_camera_key_data(data, wanted, false, false);
         return an_answer_that_moved_nothing(edit);
     }
     CameraKeyWrite write;
@@ -381,7 +381,7 @@ AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data,
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_the_camera_key_data(data, wanted, true, at == 0);
+    write_camera_key_data(data, wanted, true, at == 0);
     return an_answer(std::move(written));
 }
 
@@ -409,7 +409,7 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_the_deleted_camera_key_data(data, static_cast<FrameIndex>(frame), edit.camera_keys().size() - 1);
+    write_deleted_camera_key_data(data, static_cast<FrameIndex>(frame), edit.camera_keys().size() - 1);
     return an_answer(std::move(written));
 }
 
@@ -418,15 +418,15 @@ using RecordWriter = decltype(&record_put_back);
 using MorphRecordWriter = decltype(&morph_record_put_back);
 using CameraKeyWriter = decltype(&camera_key_written);
 using CameraDeleteWriter = decltype(&camera_key_deleted);
-static_assert(writes_of_the_implementation<MorphKeyWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<RecordWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<MorphRecordWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<CameraKeyWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<CameraDeleteWriter> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<MorphKeyWriter>);
-static_assert(!touches_the_state_of_the_implementation<RecordWriter>);
-static_assert(!touches_the_state_of_the_implementation<MorphRecordWriter>);
-static_assert(!touches_the_state_of_the_implementation<CameraKeyWriter>);
-static_assert(!touches_the_state_of_the_implementation<CameraDeleteWriter>);
+static_assert(writes_of_implementation<MorphKeyWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<RecordWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<MorphRecordWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<CameraKeyWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<CameraDeleteWriter> == Writes{true, false, false});
+static_assert(!touches_state_of_implementation<MorphKeyWriter>);
+static_assert(!touches_state_of_implementation<RecordWriter>);
+static_assert(!touches_state_of_implementation<MorphRecordWriter>);
+static_assert(!touches_state_of_implementation<CameraKeyWriter>);
+static_assert(!touches_state_of_implementation<CameraDeleteWriter>);
 }
 }

@@ -31,21 +31,21 @@ namespace {
 //   on, so the two things the port cannot do itself are done by this.
 class TheWindowErrands final : public PortErrands {
   public:
-    explicit TheWindowErrands(host::SessionHost &the_host) : the_host_(the_host) {}
+    explicit TheWindowErrands(host::SessionHost &host) : host_(host) {}
 
-    ScriptReport run_the_code(ScriptInterpreter &the_interpreter, const std::string &code) override {
-        const operators::OperatorDoor::ScriptScope the_scope = the_host_.open_a_script_scope();
-        return the_interpreter.run_fresh(code);
+    ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
+        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
+        return interpreter.run_fresh(code);
     }
 
-    void cancel_the_export() override {
+    void cancel_export() override {
         operators::Params no_params;
         operators::OperatorResult ignored;
-        (void)the_host_.call("cancel_export", no_params, ignored);
+        (void)host_.call("cancel_export", no_params, ignored);
     }
 
   private:
-    host::SessionHost &the_host_;
+    host::SessionHost &host_;
 };
 
 //   The port is drained on this window's own turn: one timer, one tick, one drain. A modal that is up holds the queue
@@ -57,7 +57,7 @@ class TheDrain final {
     }
 
     void start() {
-        port_.attach_the_view(&view_);
+        port_.attach_view(&view_);
         timer_.start(control_port_poll_interval_ms());
     }
     void stop() { timer_.stop(); }
@@ -149,7 +149,7 @@ std::string published_path() {
     return dirs.root + "/config/" + control_port_published_file_name();
 }
 
-bool write_the_published_file(const std::string &path, const PortWireStart &wire) {
+bool write_published_file(const std::string &path, const PortWireStart &wire) {
     if (path.empty())
         return false;
     const std::filesystem::path parent = std::filesystem::path(path).parent_path();
@@ -199,9 +199,9 @@ int window_runs(int argc, char **argv) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    use_the_display_unless_the_machine_has_none();
+    use_display_unless_machine_has_none();
 
-    qInstallMessageHandler(&MainWindow::print_the_qt_message);
+    qInstallMessageHandler(&MainWindow::print_qt_message);
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("MikuMikuDream");
     QCoreApplication::setApplicationVersion(MMDM_VERSION);
@@ -227,15 +227,15 @@ int window_runs(int argc, char **argv) {
     PortWireStart wire;
     std::string file;
     if (port_on) {
-        port.use_the_errands(errands);
-        wire = port.start_the_wire(wish.given ? wish.port : 0);
+        port.use_errands(errands);
+        wire = port.start_wire(wish.given ? wish.port : 0);
         if (wire.refused) {
             std::fprintf(stderr, "%s\n", wire.message.c_str());
             std::fflush(stderr);
             return wire.exit_code;
         }
         file = published_path();
-        if (!file.empty() && !write_the_published_file(file, wire)) {
+        if (!file.empty() && !write_published_file(file, wire)) {
             std::fprintf(stderr,
                          "[WARN] the port file %s could not be written: this window answers on the loopback address,"
                          " but a later gesture cannot find the number it answers on\n",

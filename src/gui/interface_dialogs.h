@@ -43,7 +43,7 @@ class ChoiceDialog : public QObject {
 };
 
 //   The two calls that ask a person something: one question with its answers, and one path through a file dialog.
-void register_the_dialog_calls();
+void register_dialog_calls();
 
 }
 }

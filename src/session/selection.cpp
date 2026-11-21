@@ -123,7 +123,7 @@ Vec3 fixed_axis_of(const Bone &bone) {
     return bone.has_fixed_axis ? normalize(bone.fixed_axis) : Vec3{0.0f, 0.0f, 0.0f};
 }
 
-FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &rotation) {
+FixedAxisProjection project_onto_fixed_axis(const Bone &bone, const Quat &rotation) {
     FixedAxisProjection out;
     const Vec3 axis = fixed_axis_of(bone);
     if (length(axis) <= 0.0f) {
@@ -166,18 +166,17 @@ bool two_axes_are_one_line(const Vec3 &one, const Vec3 &other) {
 
 } // namespace
 
-GestureScope gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
-    if (!(the_gesture_rotates ? bone_can_be_rotated(bone) : bone_can_be_translated(bone)))
+GestureScope gesture_scope_of(const Bone &bone, bool gesture_rotates, const Vec3 &key_axis) {
+    if (!(gesture_rotates ? bone_can_be_rotated(bone) : bone_can_be_translated(bone)))
         return GestureScope::BitsSayNo;
     const Vec3 fixed = fixed_axis_of(bone);
-    if (the_gesture_rotates && length(fixed) > 0.0f && length(the_key_axis) > 0.0f &&
-        !two_axes_are_one_line(fixed, the_key_axis))
+    if (gesture_rotates && length(fixed) > 0.0f && length(key_axis) > 0.0f && !two_axes_are_one_line(fixed, key_axis))
         return GestureScope::AnotherAxis;
     return GestureScope::Applies;
 }
 
-bool gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
-    return gesture_scope_of(bone, the_gesture_rotates, the_key_axis) == GestureScope::Applies;
+bool gesture_applies_to(const Bone &bone, bool gesture_rotates, const Vec3 &key_axis) {
+    return gesture_scope_of(bone, gesture_rotates, key_axis) == GestureScope::Applies;
 }
 
 namespace {
@@ -320,8 +319,8 @@ bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at,
     return true;
 }
 
-CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height,
-                                    float px, float py) {
+CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height,
+                                float px, float py) {
     CameraGazePick out;
     out.radius = values::kOuterRadiusLogicalPixels;
     std::string error;

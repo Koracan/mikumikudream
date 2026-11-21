@@ -14,7 +14,7 @@ using operators::Answer;
 using operators::OperatorData;
 
 //   What one row of the menu did: the name a caller asked for and the call that row ran.
-void write_the_action_data(OperatorData data, const std::string &action, const std::string &command) {
+void write_action_data(OperatorData data, const std::string &action, const std::string &command) {
     data.key("action").text(action);
     data.key("command").text(command);
 }
@@ -174,7 +174,7 @@ const std::vector<MenuTitle> &menus() {
     return menus;
 }
 
-void register_the_actions_calls() {
+void register_actions_calls() {
     operators::Operator action = a_call(
         "trigger_action",
         "trigger one row of this window's menu by its stable name, the way a click does: its data names the row a"
@@ -207,11 +207,11 @@ void register_the_actions_calls() {
                 answer.refuse(problem);
                 return answer;
             }
-            write_the_action_data(data, name, window->last_answer_command());
+            write_action_data(data, name, window->last_answer_command());
             return answer;
         });
-    action.declares_the_data = [](io::DataSink &sink) {
-        write_the_action_data(OperatorData(sink), std::string(), std::string());
+    action.declares_data = [](io::DataSink &sink) {
+        write_action_data(OperatorData(sink), std::string(), std::string());
     };
     add_operator(action);
 }

@@ -25,7 +25,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     void end_frame(const std::vector<PhysicsModelSource> &models, PoseSet &poses, FrameIndex frame) override;
     void continue_substeps(const std::vector<PhysicsModelSource> &models, PoseSet &poses, int count,
                            double step_seconds) override;
-    void place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) override;
+    void place_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) override;
     const PhysicsRunReport &report(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) const override;
     PhysicsWorldReadings readings() const override;
     PhysicsReportBuilds report_builds() const override;

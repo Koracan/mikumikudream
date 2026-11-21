@@ -14,7 +14,7 @@ enum class Language { English, Chinese };
 
 Language language();
 const char *language_code(Language language);
-void choose_the_language(Language language);
+void choose_language(Language language);
 bool a_language_is_named(const std::string &code, Language *out);
 std::vector<std::string> supported_languages();
 

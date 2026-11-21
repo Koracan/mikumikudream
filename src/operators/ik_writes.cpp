@@ -20,7 +20,7 @@ namespace {
 
 //   What a takeover wrote: the controller whose own key is the record of "this frame is IK driven", the frame, and whether
 //   that key was written (a frame that already carried it wrote nothing).
-void write_the_takeover_data(OperatorData &data, const std::string &controller, FrameIndex frame, bool written) {
+void write_takeover_data(OperatorData &data, const std::string &controller, FrameIndex frame, bool written) {
     data.key("controller").text(controller);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("written").truth(written);
@@ -30,7 +30,7 @@ void write_the_takeover_data(OperatorData &data, const std::string &controller, 
 
 //   What a fold wrote: the frames it read and the frames it folded, the solver's own readings, the bones it keyed, the
 //   controller keys it dropped, every IK switch it conceded, and how far the keys it wrote land from the pose it solved.
-void write_the_fold_data(OperatorData &data, const ControllerFold &fold) {
+void write_fold_data(OperatorData &data, const ControllerFold &fold) {
     data.key("constraints").integer(static_cast<long long>(fold.constraints));
     data.key("folded_frames").integer(static_cast<long long>(fold.folded_frames));
     data.key("driven_frames").integer(static_cast<long long>(fold.driven_frames));
@@ -103,7 +103,7 @@ AnswerWith<EditData> frame_taken_over(const Params &params, OperatorData data, c
     TakeoverStep step = gizmo_machine().frame_is_taken_over(request, edit, view);
     if (!step.ok)
         return a_refusal(edit, step.problem);
-    write_the_takeover_data(data, step.controller, static_cast<FrameIndex>(frame), step.wrote_key);
+    write_takeover_data(data, step.controller, static_cast<FrameIndex>(frame), step.wrote_key);
     if (!step.wrote_key)
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(step.edit));
@@ -123,7 +123,7 @@ AnswerWith<EditData> controllers_folded(const Params &params, OperatorData data,
     ControllerFold fold = gizmo_machine().controllers_are_collapsed(model, edit);
     if (!fold.ok)
         return a_refusal(edit, fold.problem);
-    write_the_fold_data(data, fold);
+    write_fold_data(data, fold);
     if (!fold.changed)
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(fold.edit));
@@ -134,20 +134,20 @@ using FoldWrite = decltype(&controllers_folded);
 
 //   The face and the form are read off the implementations and never written in a declaration: either of these two may
 //   write the edit data, and neither writes the view or the history nor touches a cell of this layer's state.
-static_assert(writes_of_the_implementation<TakeoverWrite> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<FoldWrite> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<TakeoverWrite>);
-static_assert(!touches_the_state_of_the_implementation<FoldWrite>);
+static_assert(writes_of_implementation<TakeoverWrite> == Writes{true, false, false});
+static_assert(writes_of_implementation<FoldWrite> == Writes{true, false, false});
+static_assert(!touches_state_of_implementation<TakeoverWrite>);
+static_assert(!touches_state_of_implementation<FoldWrite>);
 
 template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
     Operator op{name, OperatorVisibility::Visible};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_takeover_writes() {
+void register_takeover_writes() {
     Operator takeover = a_rule_write("ik_takeover", frame_taken_over);
     takeover.summary = "make sure the graph's controllers carry their own key on the frames you name: that key IS 'this"
                        " frame is IK driven'; written says this call landed that key, and no_op says the frame already"
@@ -158,10 +158,10 @@ void register_the_takeover_writes() {
                       "which chain this takeover is about (the window's grab-the-controller handle gesture): the"
                       " controller's own name, a constraint name, or a constraint index",
                       "", ParamType::Text, false}};
-    takeover.declares_the_data = [](io::DataSink &sink) {
+    takeover.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_takeover_data(data, std::string(), 0, true);
-        write_the_takeover_data(data, std::string(), 0, false);
+        write_takeover_data(data, std::string(), 0, true);
+        write_takeover_data(data, std::string(), 0, false);
     };
     add_operator(takeover);
 
@@ -176,14 +176,14 @@ void register_the_takeover_writes() {
         " is collapsing once, byte for byte, which is what no_op says; written says the value the fold lands is a new"
         " one. One undo step puts the bone keys and the controller keys back together: collapse_controllers(model)";
     fold.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
-    fold.declares_the_data = [](io::DataSink &sink) {
+    fold.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ControllerFold folded;
         folded.changed = true;
-        write_the_fold_data(data, folded);
+        write_fold_data(data, folded);
         ControllerFold left_alone;
         left_alone.skipped.assign(1, std::string());
-        write_the_fold_data(data, left_alone);
+        write_fold_data(data, left_alone);
     };
     add_operator(fold);
 }

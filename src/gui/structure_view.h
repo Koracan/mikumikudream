@@ -85,7 +85,7 @@ class StructureRowsFilter : public QSortFilterProxyModel {
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 
   private:
-    void rebuild_the_parents() const;
+    void rebuild_parents() const;
 
     mutable std::vector<int> parents_;
 };
@@ -185,15 +185,15 @@ class StructureView : public QObject {
 
     //   The one table both panels read. The scene hands this view the window's own model once, at the moment the panel
     //   exists; no second copy of the rows is made here.
-    Q_INVOKABLE void set_the_rows_model(QObject *model);
+    Q_INVOKABLE void set_rows_model(QObject *model);
     QObject *rows_model_object();
     QObject *row_menu_object();
 
     void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
-    void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
-                          std::function<std::string(const std::string &name, const std::string &identity)> run);
+    void set_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
+                      std::function<std::string(const std::string &name, const std::string &identity)> run);
 
-    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
+    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main);
     void retranslate();
 
     SelectionPaint paint_of(const std::string &identity) const;
@@ -208,7 +208,7 @@ class StructureView : public QObject {
     long long indicator_presses() const { return indicator_presses_; }
     long long indicator_toggles() const { return indicator_toggles_; }
     long long delete_keys_ignored() const { return delete_keys_ignored_; }
-    bool press_the_indicator(const std::string &identity);
+    bool press_indicator(const std::string &identity);
     std::vector<std::string> identities() const { return order_; }
     std::string current_row() const { return current_; }
     const std::vector<std::string> &marked_rows() const { return marked_; }
@@ -224,10 +224,10 @@ class StructureView : public QObject {
 
     std::vector<std::pair<std::string, values::SelectMode>> rows_this_click_names(const std::string &identity,
                                                                                   ClickGesture gesture) const;
-    void click_the_row(const std::string &identity, ClickGesture gesture);
-    void set_the_current_row(const std::string &identity);
+    void click_row(const std::string &identity, ClickGesture gesture);
+    void set_current_row(const std::string &identity);
 
-    RowMenu open_the_menu(const std::string &identity, int item);
+    RowMenu open_menu(const std::string &identity, int item);
 
     LiveReading live_reading(int panel_inset) const;
 
@@ -249,14 +249,14 @@ class StructureView : public QObject {
     Q_INVOKABLE void delete_pressed();
     Q_INVOKABLE void left_pressed();
     Q_INVOKABLE void right_pressed();
-    Q_INVOKABLE void move_the_current_row(int delta);
-    Q_INVOKABLE void note_the_list(QObject *item);
-    Q_INVOKABLE void note_the_view(int panel_width, int content_x, int content_y);
-    Q_INVOKABLE bool open_the_row_menu(const QString &identity);
-    Q_INVOKABLE QString choose_the_menu_item(int item);
+    Q_INVOKABLE void move_current_row(int delta);
+    Q_INVOKABLE void note_list(QObject *item);
+    Q_INVOKABLE void note_view(int panel_width, int content_x, int content_y);
+    Q_INVOKABLE bool open_row_menu(const QString &identity);
+    Q_INVOKABLE QString choose_menu_item(int item);
     //   One header handle's drag, landed as the width of one column: which 0 is the object column, 1 the kind column,
     //   and the clamp is set_columns' own, so a drag and structure_display write the same two cells.
-    Q_INVOKABLE void set_the_column_width(int which, int width);
+    Q_INVOKABLE void set_column_width(int which, int width);
 
   signals:
     void changed();
@@ -268,14 +268,14 @@ class StructureView : public QObject {
     int row_of(const std::string &identity) const;
     bool row_is_a_group(const std::string &identity) const;
     std::vector<std::string> range_between(const std::string &anchor, const std::string &target) const;
-    void notify_the_click(const std::string &identity, ClickGesture gesture);
-    void fold_the_current_row(bool folded);
+    void notify_click(const std::string &identity, ClickGesture gesture);
+    void fold_current_row(bool folded);
 
     Columns columns_;
     std::vector<std::string> order_;
-    std::unordered_map<std::string, int> at_the_row_;
+    std::unordered_map<std::string, int> at_row_;
     std::vector<std::string> marked_;
-    std::string the_main_;
+    std::string main_;
     std::string current_;
     std::string menu_identity_;
     long long indicator_presses_ = 0;

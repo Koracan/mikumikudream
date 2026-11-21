@@ -110,7 +110,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     using Records = std::span<const T>;
     //   A frame that needs a level this map does not build is not in it, and every frame it does hold sorts below
     //   that one: the leaf under the last level cannot tell the windows apart on its own.
-    bool reaches_the_level_of(FrameIndex frame) const { return level_of(frame) <= height_; }
+    bool reaches_level_of(FrameIndex frame) const { return level_of(frame) <= height_; }
     //   What the cell holds after one write: this frame when it is past the last one, the old answer otherwise. Past
     //   is the frame's own path order, not its sign, so a frame the path sorts high counts even when it is negative:
     //   the cell has to answer what a walk down the rightmost subtree answers.
@@ -164,13 +164,13 @@ template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::leaf_identi
         payload.size(group_size(group));
         const std::size_t first_at = payload.open_a_run();
         Bytes::write(payload, group.first);
-        payload.close_the_run(first_at);
+        payload.close_run(first_at);
         if (group.rest == nullptr)
             continue;
         for (const T &record : *group.rest) {
             const std::size_t at = payload.open_a_run();
             Bytes::write(payload, record);
-            payload.close_the_run(at);
+            payload.close_run(at);
         }
     }
     return merkle_identity("persistent-key-map.leaf", nullptr, 0, payload.value());
@@ -323,11 +323,11 @@ PersistentKeyMap<T, Bytes>::erase_in(const std::shared_ptr<const Node> &node, st
 }
 
 template <class T, class Bytes> const T *PersistentKeyMap<T, Bytes>::find(FrameIndex frame) const {
-    return reaches_the_level_of(frame) ? find_in(root_, height_, frame) : nullptr;
+    return reaches_level_of(frame) ? find_in(root_, height_, frame) : nullptr;
 }
 
 template <class T, class Bytes> std::size_t PersistentKeyMap<T, Bytes>::count_at(FrameIndex frame) const {
-    return reaches_the_level_of(frame) ? count_in(root_, height_, frame) : 0;
+    return reaches_level_of(frame) ? count_in(root_, height_, frame) : 0;
 }
 
 template <class T, class Bytes>
@@ -417,7 +417,7 @@ KeyNeighbourhoodOf<T> PersistentKeyMap<T, Bytes>::neighbourhood_of(FrameIndex fr
         out.after = out.first;
         return out;
     }
-    if (!reaches_the_level_of(frame)) {
+    if (!reaches_level_of(frame)) {
         out.at_or_before = last_in(root_, height_);
         return out;
     }
@@ -461,7 +461,7 @@ template <class T, class Bytes>
 PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::erase(FrameIndex frame, std::size_t *removed) const {
     if (removed != nullptr)
         *removed = 0;
-    if (!reaches_the_level_of(frame))
+    if (!reaches_level_of(frame))
         return *this;
     std::size_t gone = 0;
     std::shared_ptr<const Node> root = erase_in(root_, height_, frame, &gone);
@@ -512,7 +512,7 @@ template <class T, class Bytes> std::vector<T> PersistentKeyMap<T, Bytes>::to_a_
 template <class T, class Bytes>
 template <class Fn>
 void PersistentKeyMap<T, Bytes>::records_at(FrameIndex frame, Fn &&fn) const {
-    const Node *node = reaches_the_level_of(frame) ? node_at(root_, height_, frame) : nullptr;
+    const Node *node = reaches_level_of(frame) ? node_at(root_, height_, frame) : nullptr;
     if (node == nullptr)
         return;
     const auto &leaf = static_cast<const Leaf &>(*node);

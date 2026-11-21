@@ -12,7 +12,7 @@ namespace operators {
 const values::RowModel &rows_of(const EditData &edit);
 
 //   The rows family's one registration hook: the reading that answers the panel's rows and writes none of the values.
-void register_the_rows_family();
+void register_rows_family();
 
 }
 }

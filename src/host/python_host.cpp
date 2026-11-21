@@ -91,7 +91,7 @@ const char kTheStandardInputTracebackName[] = "<stdin>";
 
 bool script_comes_from_stdin(const std::string &script_path) { return script_path == kTheStandardInputName; }
 
-bool read_the_standard_input(std::string *out) {
+bool read_standard_input(std::string *out) {
     if (out == nullptr)
         return false;
 #ifdef _WIN32
@@ -216,11 +216,11 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     }
 
     const bool from_stdin = script_comes_from_stdin(script_path);
-    const std::string the_name = from_stdin ? std::string(kTheStandardInputTracebackName) : script_path;
+    const std::string name = from_stdin ? std::string(kTheStandardInputTracebackName) : script_path;
     std::string source;
     std::FILE *fp = nullptr;
     if (from_stdin) {
-        if (!read_the_standard_input(&source)) {
+        if (!read_standard_input(&source)) {
             std::fprintf(stderr, "[FAIL] python script: cannot read %s from the standard input\n", script_path.c_str());
             return operators::kRefused;
         }
@@ -284,7 +284,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         PyObject *main_module = PyImport_AddModule("__main__");
         PyObject *globals = main_module == nullptr ? nullptr : PyModule_GetDict(main_module);
         PyObject *compiled =
-            globals == nullptr ? nullptr : Py_CompileString(source.c_str(), the_name.c_str(), Py_file_input);
+            globals == nullptr ? nullptr : Py_CompileString(source.c_str(), name.c_str(), Py_file_input);
         if (compiled == nullptr) {
             rc = -1;
         } else {
@@ -296,7 +296,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
                 Py_DECREF(result);
         }
     } else {
-        rc = PyRun_SimpleFileExFlags(fp, the_name.c_str(), 0, nullptr);
+        rc = PyRun_SimpleFileExFlags(fp, name.c_str(), 0, nullptr);
         std::fclose(fp);
     }
     if (rc == -1) {
@@ -306,7 +306,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         rc = refusal > 0 ? refusal : 1;
     }
     if (rc != 0)
-        std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", the_name.c_str(), rc);
+        std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", name.c_str(), rc);
 
     if (Py_FinalizeEx() < 0 && rc == 0)
         rc = 1;

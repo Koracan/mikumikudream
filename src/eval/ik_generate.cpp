@@ -111,11 +111,11 @@ void plan_side(const DeformSkeleton &skeleton, const MotionValue &motion, const 
 
     //   链上除了腕、ひじ、手首只许有捩り骨：它们留在层级里、由付与驱动，不进链。ひじ 正好在链上一次。
     std::vector<BoneIndex> twist_bones;
-    std::size_t elbows_on_the_path = 0;
+    std::size_t elbows_on_path = 0;
     for (std::size_t i = 1; i + 1 < path.size(); i++) {
         const BoneIndex between = path[i];
         if (between == elbow) {
-            elbows_on_the_path++;
+            elbows_on_path++;
             continue;
         }
         if (carries_twist_mark(bone_name_of(skeleton, between))) {
@@ -128,10 +128,10 @@ void plan_side(const DeformSkeleton &skeleton, const MotionValue &motion, const 
                " chain, and any other bone in between means this is not the standard arm chain");
         return;
     }
-    if (elbows_on_the_path != 1) {
+    if (elbows_on_path != 1) {
         refuse("'" + out.elbow_name + "' is " +
-               (elbows_on_the_path == 0 ? std::string("not on the chain from '")
-                                        : std::to_string(elbows_on_the_path) + " times on the chain from '") +
+               (elbows_on_path == 0 ? std::string("not on the chain from '")
+                                    : std::to_string(elbows_on_path) + " times on the chain from '") +
                out.wrist_name + "' up to '" + out.arm_name +
                "', and the MMD standard arm chain puts the elbow right there between the wrist and the arm");
         return;

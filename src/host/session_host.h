@@ -28,20 +28,20 @@ class SessionHost;
 //   open, so the checkpoint's own call runs one level deeper and its close is told to nobody.
 class CheckpointOnClose final : public operators::OperatorCallListener {
   public:
-    explicit CheckpointOnClose(SessionHost &the_host);
+    explicit CheckpointOnClose(SessionHost &host);
     ~CheckpointOnClose() override;
     CheckpointOnClose(const CheckpointOnClose &) = delete;
     CheckpointOnClose &operator=(const CheckpointOnClose &) = delete;
 
-    bool reads_the_call(const std::string &name, const operators::Writes &writes, operators::CallStatus status,
-                        int depth) const override;
-    void note_the_call(const operators::OperatorCallEvent &the_call) override;
-    void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
+    bool reads_call(const std::string &name, const operators::Writes &writes, operators::CallStatus status,
+                    int depth) const override;
+    void note_call(const operators::OperatorCallEvent &call) override;
+    void note_scope_closed(const operators::OperatorScopeReport &scope) override;
 
   private:
     void push(const std::string &label);
 
-    SessionHost &the_host_;
+    SessionHost &host_;
 };
 
 //   The host: the three values this run stands on, and the one call an interface or a script makes. It holds no
@@ -67,11 +67,11 @@ class SessionHost {
     //   made inside it on, so the front end that runs a script never reaches for the session itself.
     operators::OperatorDoor::ScriptScope open_a_script_scope();
 
-    const session::Session &session() const { return the_session_; }
+    const session::Session &session() const { return session_; }
 
   private:
-    session::Session the_session_;
-    CheckpointOnClose the_checkpoint_;
+    session::Session session_;
+    CheckpointOnClose checkpoint_;
 };
 
 }

@@ -90,13 +90,13 @@ std::size_t CanonicalBytes::open_a_run() {
 void CanonicalBytes::text(std::string_view value) {
     const std::size_t at = open_a_run();
     take(value.data(), value.size());
-    close_the_run(at);
+    close_run(at);
 }
 
 void CanonicalBytes::bytes(std::span<const std::uint8_t> value) {
     const std::size_t at = open_a_run();
     take(value.data(), value.size());
-    close_the_run(at);
+    close_run(at);
 }
 
 void CanonicalBytes::u32_stream(std::span<const std::uint32_t> value) {
@@ -106,7 +106,7 @@ void CanonicalBytes::u32_stream(std::span<const std::uint32_t> value) {
         put_be32(out, word);
         out += 4;
     }
-    close_the_run(at);
+    close_run(at);
 }
 
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,

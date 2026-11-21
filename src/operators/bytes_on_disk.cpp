@@ -17,7 +17,7 @@ std::filesystem::path path_of(const std::string &path) { return from_utf8(path);
 
 }
 
-bool write_the_bytes(const std::string &path, const std::vector<std::uint8_t> &bytes, std::string *error) {
+bool write_bytes(const std::string &path, const std::vector<std::uint8_t> &bytes, std::string *error) {
     std::ofstream file(path_of(path), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (error != nullptr)
@@ -35,11 +35,11 @@ bool write_the_bytes(const std::string &path, const std::vector<std::uint8_t> &b
     return true;
 }
 
-bool install_the_bytes(const std::string &target, const std::vector<std::uint8_t> &bytes, std::string *problem) {
+bool install_bytes(const std::string &target, const std::vector<std::uint8_t> &bytes, std::string *problem) {
     const std::string part_path = target + "." + unique_suffix("part");
     std::string write_error;
     std::error_code error;
-    if (!write_the_bytes(part_path, bytes, &write_error)) {
+    if (!write_bytes(part_path, bytes, &write_error)) {
         std::filesystem::remove(path_of(part_path), error);
         if (problem != nullptr)
             *problem = "writing the bytes to disk failed:" + write_error +

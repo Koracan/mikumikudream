@@ -89,7 +89,7 @@ MenuBar {
         Component.onCompleted: backend.register_named("mmdm_menu_file", fileMenu)
 
         Instantiator {
-            model: backend.menuModel.rows_of_the_menu("mmdm_menu_file")
+            model: backend.menuModel.rows_of_menu("mmdm_menu_file")
             delegate: theMenuRow
             onObjectAdded: (index, object) => {
                 if (object.separatorBefore)
@@ -107,7 +107,7 @@ MenuBar {
         Component.onCompleted: backend.register_named("mmdm_menu_edit", editMenu)
 
         Instantiator {
-            model: backend.menuModel.rows_of_the_menu("mmdm_menu_edit")
+            model: backend.menuModel.rows_of_menu("mmdm_menu_edit")
             delegate: theMenuRow
             onObjectAdded: (index, object) => {
                 if (object.separatorBefore)
@@ -125,7 +125,7 @@ MenuBar {
         Component.onCompleted: backend.register_named("mmdm_menu_view", viewMenu)
 
         Instantiator {
-            model: backend.menuModel.rows_of_the_menu("mmdm_menu_view")
+            model: backend.menuModel.rows_of_menu("mmdm_menu_view")
             delegate: theMenuRow
             onObjectAdded: (index, object) => {
                 if (object.separatorBefore)
@@ -143,7 +143,7 @@ MenuBar {
         Component.onCompleted: backend.register_named("mmdm_menu_help", helpMenu)
 
         Instantiator {
-            model: backend.menuModel.rows_of_the_menu("mmdm_menu_help")
+            model: backend.menuModel.rows_of_menu("mmdm_menu_help")
             delegate: theMenuRow
             onObjectAdded: (index, object) => {
                 if (object.separatorBefore)

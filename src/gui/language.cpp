@@ -32,7 +32,7 @@ std::string base_language(const std::string &name) {
     return lower_ascii(cut == std::string::npos ? name : name.substr(0, cut));
 }
 
-bool a_key_the_catalog_takes(const std::string &key) {
+bool a_key_catalog_takes(const std::string &key) {
     if (key.empty())
         return false;
     for (char c : key) {
@@ -44,7 +44,7 @@ bool a_key_the_catalog_takes(const std::string &key) {
     return true;
 }
 
-bool a_language_code_the_catalog_takes(const std::string &code) {
+bool a_language_code_catalog_takes(const std::string &code) {
     if (code.size() < 2 || code.size() > 5)
         return false;
     for (char c : code) {
@@ -70,7 +70,7 @@ struct Records {
     std::map<std::pair<std::string, std::string>, std::string> table;
     CatalogRecord catalog;
 
-    void read_the_catalog() {
+    void read_catalog() {
         catalog.candidate = QString::fromUtf8(qgetenv(kCatalogEnv)).trimmed().isEmpty()
                                 ? std::string(kCatalogSubdir) + "/" + kCatalogName
                                 : catalog_path();
@@ -94,7 +94,7 @@ struct Records {
             const std::string key = fields.at(0).toStdString();
             const std::string code = lower_ascii(fields.at(1).toStdString());
             const std::string value = fields.at(2).toStdString();
-            if (!a_key_the_catalog_takes(key) || !a_language_code_the_catalog_takes(code) || value.empty() ||
+            if (!a_key_catalog_takes(key) || !a_language_code_catalog_takes(code) || value.empty() ||
                 !table.emplace(std::make_pair(key, code), value).second)
                 ++unusable;
         }
@@ -126,7 +126,7 @@ Records &records() {
         if (asked.empty())
             asked = QLocale::system().name().toStdString();
         built.language = base_language(asked) == "zh" ? Language::Chinese : Language::English;
-        built.read_the_catalog();
+        built.read_catalog();
         return built;
     }();
     return records;
@@ -143,7 +143,7 @@ Language language() { return records().language; }
 
 const char *language_code(Language language) { return language == Language::Chinese ? "zh" : "en"; }
 
-void choose_the_language(Language language) { records().language = language; }
+void choose_language(Language language) { records().language = language; }
 
 std::vector<std::string> supported_languages() { return {"en", "zh"}; }
 

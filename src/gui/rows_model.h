@@ -40,8 +40,8 @@ class RowsModel : public QAbstractListModel {
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main,
-                   const session::KeySelection &the_keys);
+    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main,
+                   const session::KeySelection &keys);
     void retranslate();
 
     long long rebuilds() const { return rebuilds_; }
@@ -51,7 +51,7 @@ class RowsModel : public QAbstractListModel {
     const std::vector<int> &key_frames_of(int row) const;
     bool row_is_aggregate(int row) const;
     bool row_is_marked(int row) const;
-    bool row_is_the_main(int row) const;
+    bool row_is_main(int row) const;
     bool row_is_expanded(int row) const;
     void set_expanded(const std::string &identity, bool on);
 

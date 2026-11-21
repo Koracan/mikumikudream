@@ -39,7 +39,7 @@ void BulletPhysicsStepper::Impl::preroll(const std::vector<PhysicsModelSource> &
         }
         ++report.settling.dynamic_bodies;
     }
-    reach_the_preroll_end(models);
+    reach_preroll_end(models);
 }
 
 void BulletPhysicsStepper::preroll(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
@@ -58,8 +58,7 @@ void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
 }
 
 //   跟随骨的锚只由姿态通道决定：通道此刻那一份逐位没动，锚就一次也不摆（body 自己记着上次摆的那一份）。
-void BulletPhysicsStepper::Impl::place_the_anchors(const std::vector<PhysicsModelSource> &models,
-                                                   const PoseSet &poses) {
+void BulletPhysicsStepper::Impl::place_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
     if (!built)
         return;
     for (const bullet_stepper_detail::BodyBinding *binding : kinematic_bindings) {
@@ -173,7 +172,7 @@ void BulletPhysicsStepper::Impl::run_preroll(const std::vector<PhysicsModelSourc
     }
     settling.steps = static_cast<long long>(blend_steps) + static_cast<long long>(hold_steps);
     report.settling = settling;
-    reach_the_preroll_end(models);
+    reach_preroll_end(models);
 }
 
 void BulletPhysicsStepper::Impl::capture_box_poses(const std::vector<PhysicsModelSource> &models,
@@ -197,14 +196,14 @@ void BulletPhysicsStepper::Impl::capture_box_poses(const std::vector<PhysicsMode
     }
 }
 
-void BulletPhysicsStepper::Impl::reach_the_preroll_end(const std::vector<PhysicsModelSource> &models) {
+void BulletPhysicsStepper::Impl::reach_preroll_end(const std::vector<PhysicsModelSource> &models) {
     capture_box_poses(models, preroll_end_poses);
     preroll_end_reached = true;
     preroll_end_boxes = JointBoxSnapshot{};
     preroll_end_boxes_built = false;
 }
 
-void BulletPhysicsStepper::Impl::reach_the_start_frame(const std::vector<PhysicsModelSource> &models) {
+void BulletPhysicsStepper::Impl::reach_start_frame(const std::vector<PhysicsModelSource> &models) {
     capture_box_poses(models, start_frame_poses);
     start_frame_reached = true;
     start_frame_boxes = JointBoxSnapshot{};
@@ -280,10 +279,10 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(const std::vector<PhysicsMod
 }
 
 void BulletPhysicsStepper::Impl::walk_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                                 bool the_whole_storage) {
+                                                 bool whole_storage) {
     for (std::size_t model = 0; model < models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton &skeleton = models[model].asset->skeleton;
-        const bool posed = channel_poses_the_model(models, poses, model);
+        const bool posed = channel_poses_model(models, poses, model);
         const auto write_one = [&](std::size_t bone) {
             bone_pose[model][bone] = pose_a_refresh_would_write(models, poses, model, bone, posed);
             if (posed) {
@@ -291,7 +290,7 @@ void BulletPhysicsStepper::Impl::walk_bone_poses(const std::vector<PhysicsModelS
                 driven_rotation[model][bone] = 0;
             }
         };
-        if (the_whole_storage) {
+        if (whole_storage) {
             const std::size_t bones =
                 skeleton.bones.size() < bone_pose[model].size() ? skeleton.bones.size() : bone_pose[model].size();
             for (std::size_t bone = 0; bone < bones; ++bone)

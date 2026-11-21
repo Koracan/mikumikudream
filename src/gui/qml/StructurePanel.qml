@@ -10,7 +10,7 @@ PanelFrame {
 
     Component.onCompleted: {
         backend.register_named("mmdm_dock_structure", panel)
-        view.set_the_rows_model(backend.rowsModel)
+        view.set_rows_model(backend.rowsModel)
     }
 
     Rectangle {
@@ -91,7 +91,7 @@ PanelFrame {
             }
             onPositionChanged: (mouse) => {
                 if (pressed)
-                    panel.view.set_the_column_width(0, Math.round(startWidth + mapToItem(header, mouse.x, 0).x - pressX))
+                    panel.view.set_column_width(0, Math.round(startWidth + mapToItem(header, mouse.x, 0).x - pressX))
             }
         }
 
@@ -110,7 +110,7 @@ PanelFrame {
             }
             onPositionChanged: (mouse) => {
                 if (pressed)
-                    panel.view.set_the_column_width(1, Math.round(startWidth + mapToItem(header, mouse.x, 0).x - pressX))
+                    panel.view.set_column_width(1, Math.round(startWidth + mapToItem(header, mouse.x, 0).x - pressX))
             }
         }
     }
@@ -140,39 +140,39 @@ PanelFrame {
             property real rowOffset: 0
             readonly property real lineWidth: Math.max(width, panel.view.columnsTotal)
 
-            onContentYChanged: note_the_view()
-            onRowOffsetChanged: note_the_view()
-            onWidthChanged: clamp_the_offset()
-            onLineWidthChanged: clamp_the_offset()
+            onContentYChanged: note_view()
+            onRowOffsetChanged: note_view()
+            onWidthChanged: clamp_offset()
+            onLineWidthChanged: clamp_offset()
 
-            function clamp_the_offset() {
+            function clamp_offset() {
                 const most = Math.max(0, lineWidth - width)
                 if (rowOffset > most)
                     rowOffset = most
-                note_the_view()
+                note_view()
             }
 
-            function note_the_view() {
-                panel.view.note_the_view(Math.round(width), Math.round(rowOffset), Math.round(contentY))
+            function note_view() {
+                panel.view.note_view(Math.round(width), Math.round(rowOffset), Math.round(contentY))
             }
 
             Component.onCompleted: {
                 backend.register_named("mmdm_structure_tree", theTree)
-                panel.view.note_the_list(theTree)
-                note_the_view()
+                panel.view.note_list(theTree)
+                note_view()
             }
 
-            Keys.onPressed: (event) => handle_the_key(event)
+            Keys.onPressed: (event) => handle_key(event)
 
-            function handle_the_key(event) {
+            function handle_key(event) {
                 if (event.key === Qt.Key_Delete) {
                     panel.view.delete_pressed()
                     event.accepted = true
                 } else if (event.key === Qt.Key_Down) {
-                    panel.view.move_the_current_row(1)
+                    panel.view.move_current_row(1)
                     event.accepted = true
                 } else if (event.key === Qt.Key_Up) {
-                    panel.view.move_the_current_row(-1)
+                    panel.view.move_current_row(-1)
                     event.accepted = true
                 } else if (event.key === Qt.Key_Left) {
                     panel.view.left_pressed()
@@ -203,7 +203,7 @@ PanelFrame {
                 id: row
                 width: theTree.width
                 height: 18
-                Keys.onPressed: (event) => theTree.handle_the_key(event)
+                Keys.onPressed: (event) => theTree.handle_key(event)
 
                 Item {
                     id: theLine
@@ -296,7 +296,7 @@ PanelFrame {
                                 else
                                     panel.view.row_pressed(model.identity, mouse.modifiers)
                             } else if (mouse.button === Qt.RightButton) {
-                                if (panel.view.open_the_row_menu(model.identity))
+                                if (panel.view.open_row_menu(model.identity))
                                     rowMenu.popup(rowMouse, mouse.x, mouse.y)
                             }
                         }
@@ -346,7 +346,7 @@ PanelFrame {
                 text: model.label
                 enabled: model.enabled
                 checkable: model.checkable
-                onTriggered: panel.view.choose_the_menu_item(index)
+                onTriggered: panel.view.choose_menu_item(index)
                 Binding {
                     target: theMenuItem
                     property: "checked"

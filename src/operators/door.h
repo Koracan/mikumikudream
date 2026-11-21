@@ -42,10 +42,10 @@ class OperatorCallListener {
 
     //   Whether this listener reads this call at all: the door copies the parameters and the whole answer into the
     //   event only for a call one listener says it reads, and a listener that reads none of them never sees one.
-    virtual bool reads_the_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
+    virtual bool reads_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
 
-    virtual void note_the_call(const OperatorCallEvent &the_call) = 0;
-    virtual void note_the_scope_closed(const OperatorScopeReport &the_scope) {}
+    virtual void note_call(const OperatorCallEvent &call) = 0;
+    virtual void note_scope_closed(const OperatorScopeReport &scope) {}
 };
 
 //   The door: the one place an implementation runs, the one place a landing happens, and the one place that knows
@@ -67,14 +67,14 @@ class OperatorDoor {
     //   closes and does not open a second scope.
     class ScriptScope {
       public:
-        explicit ScriptScope(session::Session &the_session);
+        explicit ScriptScope(session::Session &session);
         ~ScriptScope();
         ScriptScope(const ScriptScope &) = delete;
         ScriptScope &operator=(const ScriptScope &) = delete;
 
       private:
-        bool it_opened_the_scope_ = false;
-        session::Session *the_session_before_ = nullptr;
+        bool it_opened_scope_ = false;
+        session::Session *session_before_ = nullptr;
     };
 
     static OperatorDoor &instance();
@@ -90,34 +90,34 @@ class OperatorDoor {
     //   answer back. The session it ran on is the one it lands on.
     //   The sink is the consumer's: it exists before the call, the implementation writes its typed values into it, and the
     //   door appends its own keys after the answer lands. A call whose answer nobody reads passes none.
-    CallStatus call(const std::string &name, const Params &params, session::Session &the_session, OperatorResult &out,
+    CallStatus call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
                     io::DataSink *sink = &io::null_sink());
 
     //   One call made from inside a script: what it runs on was named by the scope the script opened. Outside one there
     //   is nothing to run on, and that is answered rather than guessed.
-    CallStatus call_in_the_script(const std::string &name, const Params &params, OperatorResult &out,
-                                  io::DataSink *sink = &io::null_sink());
+    CallStatus call_in_script(const std::string &name, const Params &params, OperatorResult &out,
+                              io::DataSink *sink = &io::null_sink());
 
   private:
     OperatorDoor() = default;
     OperatorDoor(const OperatorDoor &) = delete;
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
-    CallStatus run_the_call(const std::string &name, const Params &params, session::Session &the_session,
-                            OperatorResult &out, const Operator *&the_operator, io::DataSink *sink);
-    void open_the_scope(bool it_is_a_call);
-    void shut_the_scope(bool tell_the_listeners);
-    void say_the_call(const OperatorCallEvent &the_call);
-    void say_the_scope_closed(const OperatorScopeReport &the_scope);
+    CallStatus run_call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
+                        const Operator *&found_operator, io::DataSink *sink);
+    void open_scope(bool it_is_a_call);
+    void shut_scope(bool tell_listeners);
+    void say_call(const OperatorCallEvent &call);
+    void say_scope_closed(const OperatorScopeReport &scope);
 
     std::vector<OperatorCallListener *> listeners_;
     //   The session the script that is running right now stands on: null between scripts.
-    session::Session *the_scripts_session_ = nullptr;
+    session::Session *scripts_session_ = nullptr;
     int depth_ = 0;
     //   How many listeners are hearing something right now: a listener that comes or goes inside a callback would
     //   walk the table the door is walking.
     int a_listener_is_running_ = 0;
-    OperatorScopeReport the_scope_;
+    OperatorScopeReport scope_;
 };
 
 }

@@ -10,7 +10,7 @@ namespace gui {
 namespace {
 
 //   这一跑的前端装进来的那一格：设备与目标都在它手里，这一层只借它画一张图。
-OffscreenFrameProvider g_the_frame;
+OffscreenFrameProvider g_frame;
 
 std::string no_frame_sentence() {
     return "this front end holds no offscreen graphics frame, so there is no device to draw a picture with (the device"
@@ -19,9 +19,9 @@ std::string no_frame_sentence() {
 
 } // namespace
 
-void set_the_offscreen_frame_provider(OffscreenFrameProvider provider) { g_the_frame = std::move(provider); }
+void set_offscreen_frame_provider(OffscreenFrameProvider provider) { g_frame = std::move(provider); }
 
-OffscreenFrame *offscreen_frame_in_hand() { return g_the_frame ? g_the_frame() : nullptr; }
+OffscreenFrame *offscreen_frame_in_hand() { return g_frame ? g_frame() : nullptr; }
 
 std::string gpu_cannot_draw_now() {
     //   这一格问的是"拿不拿得到一台 QRhi"，不是"平台插件是不是声称有 RHI 组合能力"：离屏目标与设备不需要那份能力，
@@ -33,10 +33,10 @@ std::string gpu_cannot_draw_now() {
     std::string failure;
     if (!backend_this_run_asks_for(&backend, &failure))
         return failure;
-    return frame->make_sure_the_device_stands(backend, &failure);
+    return frame->make_sure_device_stands(backend, &failure);
 }
 
-cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequest &request) {
+cpu_render::RenderImage draw_frame_with_gpu(const cpu_render::RenderRequest &request) {
     cpu_render::RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
         image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +

@@ -37,7 +37,7 @@ Vec3 fixed_axis_of(const Bone &bone);
 
 //  数值输入打下去的那一份旋转折到骨自己写下的那一根轴上：q = swing * twist，留下绕那一根的 twist（写进键里
 //  的那一份），丢掉的是 swing。没有写下固定轴的骨原样返回（applied=false，一个字节都不改）。这一处读的就是
-//  the_fixed_axis_of 那一格，与旋转手势同一个事实；预览与落笔都从它这里拿旋转，于是两处是同一份旋转。
+//  fixed_axis_of 那一格，与旋转手势同一个事实；预览与落笔都从它这里拿旋转，于是两处是同一份旋转。
 struct FixedAxisProjection {
     bool applied = false;
     Vec3 axis;                    // 键空间，单位向量；applied=false 时是零向量
@@ -45,15 +45,15 @@ struct FixedAxisProjection {
     double kept_degrees = 0.0;    // 留下的 twist：绕那一根转了多少
     double dropped_degrees = 0.0; // 丢掉的 swing：原样写下去会偏出那一根多少
 };
-FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &rotation);
+FixedAxisProjection project_onto_fixed_axis(const Bone &bone, const Quat &rotation);
 
-//  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"，旋转还要绕 the_key_axis 那一根（键空间；
+//  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"，旋转还要绕 key_axis 那一根（键空间；
 //  零向量 = 这一次手势没点名轴，谁都可以）。骨写下了固定轴而这一根不是同一条线时不成立。两条手势入口与属性
 //  面板的数值输入都从这里问，视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。
-bool gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis = Vec3{});
+bool gesture_applies_to(const Bone &bone, bool gesture_rotates, const Vec3 &key_axis = Vec3{});
 //  它不成立的时候是哪一条说的：骨自己写下的位，还是骨只绕它自己写下的那一根轴转。
 enum class GestureScope { Applies, BitsSayNo, AnotherAxis };
-GestureScope gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis);
+GestureScope gesture_scope_of(const Bone &bone, bool gesture_rotates, const Vec3 &key_axis);
 
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
@@ -133,8 +133,8 @@ struct CameraGazePick {
 //  这两条是那个圆点的全部事实：一个像素（投影）与一个半径（尺寸声明），画它的、点它的与读它的都是这里。
 bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height, Vec2 *centre,
                        std::string *error);
-CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height,
-                                    float px, float py);
+CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height,
+                                float px, float py);
 
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。

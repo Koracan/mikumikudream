@@ -16,7 +16,7 @@ constexpr int kMostModelThreads = 32;
 //   $MMDM_MODEL_THREADS=<n>: how many threads the per-model work of one evaluator may run on, the caller
 //   included. Absent, empty, "off", "0" and "1" are one thread: the caller alone, and not a thread is started.
 //   Anything the number cannot say is one thread too (a knob that cannot be read is not a wide-open knob).
-int model_threads_from_the_environment();
+int model_threads_from_environment();
 
 //   The threads one model's work runs on. They are started when this pool is built and they stay until it
 //   goes away, so a beat pays for no thread. A round hands job(model) to them and returns when every job of
@@ -44,7 +44,7 @@ class ModelWorkers {
 
   private:
     void helper_loop();
-    void run_on_the_resident_threads(std::size_t count, const std::function<void(std::size_t)> &job);
+    void run_on_resident_threads(std::size_t count, const std::function<void(std::size_t)> &job);
 
     int threads_ = 1;
     std::vector<std::thread> helpers_;

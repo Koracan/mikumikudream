@@ -50,9 +50,9 @@ class CanonicalBytes {
     //   Asking for the room a head is going to take keeps the growth of that buffer out of every identity.
     void reserve(std::size_t size);
 
-    //   open_a_run reserves the length of a run and close_the_run fills it in: runs nest, closes go innermost first.
+    //   open_a_run reserves the length of a run and close_run fills it in: runs nest, closes go innermost first.
     std::size_t open_a_run();
-    void close_the_run(std::size_t at) { put_be64(data() + at, static_cast<std::uint64_t>(size_ - at - 8)); }
+    void close_run(std::size_t at) { put_be64(data() + at, static_cast<std::uint64_t>(size_ - at - 8)); }
 
     std::span<const char> value() const { return std::span<const char>(data(), size_); }
 

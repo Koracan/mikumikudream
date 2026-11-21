@@ -52,22 +52,22 @@ namespace {
 //   runs on, so the two things the port cannot do itself are done by this.
 class ThePortsErrands final : public PortErrands {
   public:
-    explicit ThePortsErrands(host::SessionHost &the_host) : the_host_(the_host) {}
+    explicit ThePortsErrands(host::SessionHost &host) : host_(host) {}
 
     //   One request is one outermost scope on this run's own turn: the calls it makes are that scope's steps.
-    ScriptReport run_the_code(ScriptInterpreter &the_interpreter, const std::string &code) override {
-        const operators::OperatorDoor::ScriptScope the_scope = the_host_.open_a_script_scope();
-        return the_interpreter.run_fresh(code);
+    ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
+        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
+        return interpreter.run_fresh(code);
     }
 
-    void cancel_the_export() override {
+    void cancel_export() override {
         operators::Params no_params;
         operators::OperatorResult ignored;
-        (void)the_host_.call("cancel_export", no_params, ignored);
+        (void)host_.call("cancel_export", no_params, ignored);
     }
 
   private:
-    host::SessionHost &the_host_;
+    host::SessionHost &host_;
 };
 
 const char *const kHostLineTag = "[SESSION] host ";
@@ -166,7 +166,7 @@ std::string port_file_path(const DataDirs &dirs) {
     return joined_path(joined_path(dirs.root, "config"), control_port_published_file_name());
 }
 
-PortFile read_the_port_file() {
+PortFile read_port_file() {
     PortFile file;
     const DataDirs dirs = resolve_data_dirs();
     if (dirs.root.empty()) {
@@ -222,7 +222,7 @@ bool socket_library_is_up() {
 #endif
 }
 
-void let_go_of_the_socket_library() {
+void let_go_of_socket_library() {
 #ifdef _WIN32
     ::WSACleanup();
 #endif
@@ -330,7 +330,7 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
 
 enum class Claimed { Mine, Taken, Failed };
 
-Claimed claim_the_port_file(const std::string &path, const std::string &body, std::string *problem) {
+Claimed claim_port_file(const std::string &path, const std::string &body, std::string *problem) {
     if (path.empty()) {
         *problem = "this program reports no portable data root, so there is nowhere a host could publish itself";
         return Claimed::Failed;
@@ -391,10 +391,10 @@ Claimed claim_the_port_file(const std::string &path, const std::string &body, st
     return Claimed::Mine;
 }
 
-bool remove_the_port_file(const std::string &path, int port, long long pid) {
+bool remove_port_file(const std::string &path, int port, long long pid) {
     if (path.empty())
         return false;
-    const PortFile file = read_the_port_file();
+    const PortFile file = read_port_file();
     if (!file.readable || file.path != path || file.port != port)
         return false;
     if (file.pid != 0 && pid != 0 && file.pid != pid)
@@ -406,7 +406,7 @@ std::atomic<bool> stop_when_signalled{false};
 
 #ifdef _WIN32
 
-BOOL WINAPI leave_the_loop_on_a_signal(DWORD signal) {
+BOOL WINAPI leave_loop_on_a_signal(DWORD signal) {
     if (signal == CTRL_C_EVENT || signal == CTRL_BREAK_EVENT || signal == CTRL_CLOSE_EVENT) {
         stop_when_signalled.store(true);
         return TRUE;
@@ -419,11 +419,11 @@ BOOL WINAPI leave_the_loop_on_a_signal(DWORD signal) {
 static_assert(std::atomic<bool>::is_always_lock_free, "the handler below stores to this flag, so the store must be"
                                                       " one instruction");
 
-void leave_the_loop_on_a_signal(int) { stop_when_signalled.store(true); }
+void leave_loop_on_a_signal(int) { stop_when_signalled.store(true); }
 
-void catch_the_stop_signals() {
+void catch_stop_signals() {
     struct sigaction action{};
-    action.sa_handler = leave_the_loop_on_a_signal;
+    action.sa_handler = leave_loop_on_a_signal;
     sigemptyset(&action.sa_mask);
     action.sa_flags = SA_RESTART;
     ::sigaction(SIGINT, &action, nullptr);
@@ -431,7 +431,7 @@ void catch_the_stop_signals() {
     ::sigaction(SIGHUP, &action, nullptr);
 }
 
-void let_go_of_the_stop_signals() {
+void let_go_of_stop_signals() {
     struct sigaction action{};
     action.sa_handler = SIG_DFL;
     sigemptyset(&action.sa_mask);
@@ -445,20 +445,20 @@ void let_go_of_the_stop_signals() {
 
 //   One host: the port answers on this run's own turn, so the loop below is the host's clock and the wire thread only
 //   queues what came in.
-int run_the_host(int wanted_port) {
+int run_host(int wanted_port) {
     if (!socket_library_is_up()) {
         refuse("--session host: the socket library did not start (WSAStartup failed), so no port can be published;"
                " nothing was done");
         return operators::kRefused;
     }
-    const PortFile published = read_the_port_file();
+    const PortFile published = read_port_file();
     if (published.readable) {
         std::string problem;
         if (a_host_of_this_version_answers(published.port, &problem)) {
             refuse("--session host: a host is already serving this data root: port=" + std::to_string(published.port) +
                    " pid=" + std::to_string(published.pid) + ", published in " + published.path +
                    "; a second host was not started; nothing was done");
-            let_go_of_the_socket_library();
+            let_go_of_socket_library();
             return operators::kRefused;
         }
         //   A file nobody answers behind is stale: it is named and removed rather than trusted.
@@ -470,26 +470,26 @@ int run_the_host(int wanted_port) {
                              .c_str());
     }
 
-    host::SessionHost the_host{false};
-    ThePortsErrands errands{the_host};
-    ControlPort the_port;
-    the_port.use_the_errands(errands);
-    const PortWireStart wire = the_port.start_the_wire(wanted_port);
+    host::SessionHost host{false};
+    ThePortsErrands errands{host};
+    ControlPort port;
+    port.use_errands(errands);
+    const PortWireStart wire = port.start_wire(wanted_port);
     if (wire.refused) {
         say(wire.message);
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return wire.exit_code;
     }
 
     const std::string path = published.path.empty() ? port_file_path(resolve_data_dirs()) : published.path;
     std::string claim_problem;
-    if (claim_the_port_file(path, port_file_body(wire.address, wire.port, current_process_id()), &claim_problem) !=
+    if (claim_port_file(path, port_file_body(wire.address, wire.port, current_process_id()), &claim_problem) !=
         Claimed::Mine) {
-        the_port.stop();
+        port.stop();
         refuse("--session host: this host cannot claim " + path + " (" + claim_problem +
                "), so nothing could see it or ask it to go down; the port was taken down again and nothing is left"
                " running");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
 
@@ -498,22 +498,22 @@ int run_the_host(int wanted_port) {
         say(port_line(kHostLineTag, wire.address, wire.port, current_process_id()));
 
 #ifdef _WIN32
-    ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, TRUE);
+    ::SetConsoleCtrlHandler(leave_loop_on_a_signal, TRUE);
 #else
-    catch_the_stop_signals();
+    catch_stop_signals();
 #endif
     while (!stop_when_signalled.load()) {
-        the_port.drain_once();
+        port.drain_once();
         std::this_thread::sleep_for(std::chrono::milliseconds(control_port_poll_interval_ms()));
     }
 #ifdef _WIN32
-    ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, FALSE);
+    ::SetConsoleCtrlHandler(leave_loop_on_a_signal, FALSE);
 #else
-    let_go_of_the_stop_signals();
+    let_go_of_stop_signals();
 #endif
-    the_port.stop();
-    remove_the_port_file(path, wire.port, current_process_id());
-    let_go_of_the_socket_library();
+    port.stop();
+    remove_port_file(path, wire.port, current_process_id());
+    let_go_of_socket_library();
     return operators::kJudgedYes;
 }
 
@@ -566,20 +566,20 @@ bool process_has_ended(long long pid, int milliseconds) {
 
 //   start puts one host in the background and prints where it answers: the child publishes its own line on a pipe this
 //   end read, so the number printed is the child's own reading and not a guess.
-int start_the_host(int wanted_port) {
+int start_host(int wanted_port) {
     if (!socket_library_is_up()) {
         refuse("--session start: the socket library did not start (WSAStartup failed), so this program cannot ask"
                " whether a host is already serving this data root; nothing was done");
         return operators::kRefused;
     }
-    const PortFile published = read_the_port_file();
+    const PortFile published = read_port_file();
     if (published.readable) {
         std::string problem;
         if (a_host_of_this_version_answers(published.port, &problem)) {
             refuse("--session start: a host is already serving this data root: port=" + std::to_string(published.port) +
                    " pid=" + std::to_string(published.pid) + ", published in " + published.path +
                    "; a second host was not started; nothing was done");
-            let_go_of_the_socket_library();
+            let_go_of_socket_library();
             return operators::kRefused;
         }
     }
@@ -592,7 +592,7 @@ int start_the_host(int wanted_port) {
     if (exe.empty()) {
         refuse("--session start: this program's own path could not be read, so the host process cannot be started;"
                " nothing was done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
 
@@ -603,7 +603,7 @@ int start_the_host(int wanted_port) {
     HANDLE write_end = nullptr;
     if (!::CreatePipe(&read_end, &write_end, &inheritable, 0)) {
         refuse("--session start: the pipe the host publishes its port on could not be created; nothing was done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
     ::SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
@@ -614,7 +614,7 @@ int start_the_host(int wanted_port) {
         ::CloseHandle(write_end);
         refuse("--session start: the null device could not be opened for the host process's own streams; nothing was"
                " done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
     //   The child inherits exactly two handles and nothing else this process happens to hold.
@@ -647,7 +647,7 @@ int start_the_host(int wanted_port) {
         ::CloseHandle(read_end);
         refuse("--session start: the host process could not be started (Win32 error " +
                std::to_string(static_cast<long long>(why)) + "); nothing was done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
     ::CloseHandle(child.hThread);
@@ -688,14 +688,14 @@ int start_the_host(int wanted_port) {
     if (exe.empty()) {
         refuse("--session start: this program's own path could not be read, so the host process cannot be started;"
                " nothing was done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
 
     int pipe_ends[2] = {-1, -1};
     if (::pipe(pipe_ends) != 0) {
         refuse("--session start: the pipe the host publishes its port on could not be created; nothing was done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
     const int nothing = ::open("/dev/null", O_RDWR);
@@ -704,7 +704,7 @@ int start_the_host(int wanted_port) {
         ::close(pipe_ends[1]);
         refuse("--session start: the null device could not be opened for the host process's own streams; nothing was"
                " done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
     //   The child's own streams are this end's pipe and the null device, so the only thing it says is the line the
@@ -735,7 +735,7 @@ int start_the_host(int wanted_port) {
         ::close(nothing);
         refuse("--session start: the host process could not be started (errno " + std::to_string(why) +
                "); nothing was done");
-        let_go_of_the_socket_library();
+        let_go_of_socket_library();
         return operators::kRefused;
     }
     ::close(pipe_ends[1]);
@@ -779,7 +779,7 @@ int start_the_host(int wanted_port) {
     }
     ::close(read_end);
 #endif
-    let_go_of_the_socket_library();
+    let_go_of_socket_library();
     if (published_port == 0) {
         refuse("--session start: the host process did not publish its port within 5000 ms; nothing was done");
         return operators::kRefused;
@@ -788,8 +788,8 @@ int start_the_host(int wanted_port) {
     return operators::kJudgedYes;
 }
 
-int stop_the_host() {
-    const PortFile file = read_the_port_file();
+int stop_host() {
+    const PortFile file = read_port_file();
     if (file.path.empty() || !file.exists) {
         refuse("--session stop: no host is serving this data root" +
                (file.path.empty() ? std::string(" (") + file.problem + ")" : " (there is no " + file.path + ")") +
@@ -891,7 +891,7 @@ int stop_the_host() {
         return operators::kRefused;
     }
 #endif
-    remove_the_port_file(file.path, file.port, file.pid);
+    remove_port_file(file.path, file.port, file.pid);
     std::string line = kStopLineTag;
     line += "address=" + std::string(control_port_loopback_address());
     line += " port=" + std::to_string(file.port);
@@ -905,7 +905,7 @@ int stop_the_host() {
 
 }
 
-int run_the_session_gesture(const std::vector<std::string> &args) {
+int run_session_gesture(const std::vector<std::string> &args) {
     if (args.empty()) {
         refuse("--session needs one of these values: host / start / stop (--session on its own would be silently"
                " ignored, so it is refused); nothing was done");
@@ -941,16 +941,16 @@ int run_the_session_gesture(const std::vector<std::string> &args) {
         port_given = true;
     }
     if (name == "host")
-        return run_the_host(port);
+        return run_host(port);
     if (name == "start")
-        return start_the_host(port);
+        return start_host(port);
     if (name == "stop") {
         if (port_given) {
             refuse("--session stop does not take --port: which host is meant comes from the port file the host"
                    " published in this program's data root, so there is exactly one reading of it; nothing was done");
             return operators::kRefused;
         }
-        return stop_the_host();
+        return stop_host();
     }
     refuse("--session got '" + name + "', which is not one of host / start / stop; nothing was done");
     return operators::kRefused;

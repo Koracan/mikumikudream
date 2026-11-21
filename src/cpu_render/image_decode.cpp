@@ -10,7 +10,7 @@ namespace mmdm {
 namespace cpu_render {
 namespace {
 
-HostImageDecoder the_host_decoder = nullptr;
+HostImageDecoder host_decoder = nullptr;
 
 // 文件名的写法：理由里点名的是调用方交进来的那一条路径，不是它在盘上的另一副样子。
 std::string quoted(const std::string &text) { return "'" + text + "'"; }
@@ -46,13 +46,13 @@ bool starts_with(const std::vector<std::uint8_t> &data, std::initializer_list<st
 
 bool host_decodes(const std::string &path, const std::vector<std::uint8_t> &data, const char *format, DecodedImage *out,
                   std::string *why) {
-    if (the_host_decoder == nullptr) {
+    if (host_decoder == nullptr) {
         *why = std::string("the file ") + quoted(path) + " is a " + format +
                " and this build registered no host image decoder for it (the window build hands one in; the"
                " command line build has no image stack at all)";
         return false;
     }
-    if (!the_host_decoder(path, out, why))
+    if (!host_decoder(path, out, why))
         return false;
     if (out->width <= 0 || out->height <= 0 ||
         out->rgba8.size() != static_cast<std::size_t>(out->width) * static_cast<std::size_t>(out->height) * 4) {
@@ -306,7 +306,7 @@ bool decode_bmp(const std::string &path, const std::vector<std::uint8_t> &data, 
 
 } // namespace
 
-void set_host_image_decoder(HostImageDecoder decoder) { the_host_decoder = decoder; }
+void set_host_image_decoder(HostImageDecoder decoder) { host_decoder = decoder; }
 
 bool decode_image_file(const std::string &path, DecodedImage *out, std::string *why) {
     if (out == nullptr || why == nullptr) {
@@ -322,9 +322,9 @@ bool decode_image_file(const std::string &path, DecodedImage *out, std::string *
         return false;
     }
     std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    const bool the_read_failed = file.bad();
+    const bool read_failed = file.bad();
     file.close();
-    if (the_read_failed) {
+    if (read_failed) {
         *why = "the file " + quoted(path) + " could not be read to its end (the read failed part way)";
         return false;
     }

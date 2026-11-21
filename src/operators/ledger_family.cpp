@@ -21,7 +21,7 @@ constexpr long long kTheLedgerVersion = 9;
 //   The store's own account: the cells it holds, what each of them costs now, what a cap has dropped of it, the cap
 //   itself, the total, the three counts a byte figure cannot say, and the controller half of the IK read on the frame in
 //   hand. A call that moved the cap says so as written.
-void write_the_ledger_data(OperatorData &data, const DerivedStore &store, bool written) {
+void write_ledger_data(OperatorData &data, const DerivedStore &store, bool written) {
     const DerivedStore::Account account = store.account();
     data.key("version").integer(kTheLedgerVersion);
     data.key("budget_bytes").integer(store.budget_bytes);
@@ -61,7 +61,7 @@ void write_the_ledger_data(OperatorData &data, const DerivedStore &store, bool w
 }
 
 //   The world's own account: the cells of one world, each its own number.
-void write_the_world_data(OperatorData &data, const WorldAccount &account) {
+void write_world_data(OperatorData &data, const WorldAccount &account) {
     data.key("world_builds").integer(account.world_builds);
     data.key("snapshot_restores").integer(account.snapshot_restores);
     data.key("replayed_frames").integer(account.replayed_frames);
@@ -74,9 +74,9 @@ void write_the_world_data(OperatorData &data, const WorldAccount &account) {
 
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
 //   answer is the cost's own reading - it fills nothing, drops nothing and moves no frame.
-Answer account_of_the_world(const Params &, OperatorData data, const EditData &, const session::View &,
-                            const session::EditStack &) {
-    write_the_world_data(data, world_account());
+Answer account_of_world(const Params &, OperatorData data, const EditData &, const session::View &,
+                        const session::EditStack &) {
+    write_world_data(data, world_account());
     Answer answer;
     return answer;
 }
@@ -98,21 +98,21 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
                       session::kPreviewRealTime + "') first); nothing was done");
         return answer;
     }
-    if (!reset_the_world()) {
+    if (!reset_world()) {
         answer.refuse("reset_physics: refusing: this store holds no physics world (the document's physics cell is off,"
                       " or no frame has been moved yet), so there is nothing to reseed; nothing was done");
         return answer;
     }
     data.key("written").truth(true);
-    write_the_world_data(data, world_account());
+    write_world_data(data, world_account());
     return answer;
 }
 
 //   The store's own account, read now. Nothing here is one of the three values: the store belongs to this layer, so the
 //   answer is the account of a cache and not a cell of the session, and reading it fills and drops nothing.
-Answer account_of_the_store(const Params &, OperatorData data, const EditData &, const session::View &,
-                            const session::EditStack &) {
-    write_the_ledger_data(data, derived_store(), false);
+Answer account_of_store(const Params &, OperatorData data, const EditData &, const session::View &,
+                        const session::EditStack &) {
+    write_ledger_data(data, derived_store(), false);
     Answer answer;
     return answer;
 }
@@ -121,8 +121,8 @@ Answer account_of_the_store(const Params &, OperatorData data, const EditData &,
 //   its own door and not through a parameter: this call writes that cell and nothing else, which is what the
 //   four-parameter form says. The settle itself is the door's, once per scope, so the account this answer carries is
 //   the one that stands at the moment of the call.
-Answer cap_of_the_store(const Params &params, OperatorData data, const EditData &, const session::View &,
-                        const session::EditStack &) {
+Answer cap_of_store(const Params &params, OperatorData data, const EditData &, const session::View &,
+                    const session::EditStack &) {
     DerivedStore &store = derived_store();
     const long long bytes = param_integer(params, "bytes");
     if (bytes <= 0) {
@@ -133,7 +133,7 @@ Answer cap_of_the_store(const Params &params, OperatorData data, const EditData 
         return answer;
     }
     store.budget_bytes = bytes;
-    write_the_ledger_data(data, store, true);
+    write_ledger_data(data, store, true);
     Answer answer;
     return answer;
 }
@@ -149,41 +149,41 @@ Answer no_op(const Params &, OperatorData data, const EditData &, const session:
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. The cap and the world's reset move a cell of the store and still take four parameters, because the cell
 //   they move is the store's and not the layer's state.
-static_assert(writes_of_the_implementation<decltype(&account_of_the_store)>.empty());
-static_assert(writes_of_the_implementation<decltype(&cap_of_the_store)>.empty());
-static_assert(writes_of_the_implementation<decltype(&account_of_the_world)>.empty());
-static_assert(writes_of_the_implementation<decltype(&world_thrown_away)>.empty());
-static_assert(!touches_the_state_of_the_implementation<decltype(&account_of_the_store)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&cap_of_the_store)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&account_of_the_world)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&world_thrown_away)>);
-static_assert(writes_of_the_implementation<decltype(&no_op)>.empty());
-static_assert(!touches_the_state_of_the_implementation<decltype(&no_op)>);
+static_assert(writes_of_implementation<decltype(&account_of_store)>.empty());
+static_assert(writes_of_implementation<decltype(&cap_of_store)>.empty());
+static_assert(writes_of_implementation<decltype(&account_of_world)>.empty());
+static_assert(writes_of_implementation<decltype(&world_thrown_away)>.empty());
+static_assert(!touches_state_of_implementation<decltype(&account_of_store)>);
+static_assert(!touches_state_of_implementation<decltype(&cap_of_store)>);
+static_assert(!touches_state_of_implementation<decltype(&account_of_world)>);
+static_assert(!touches_state_of_implementation<decltype(&world_thrown_away)>);
+static_assert(writes_of_implementation<decltype(&no_op)>.empty());
+static_assert(!touches_state_of_implementation<decltype(&no_op)>);
 
 template <class Implementation>
 Operator a_ledger_reading(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_ledger_family() {
-    Operator derived_store_op = a_ledger_reading("derived_store", OperatorVisibility::Internal, account_of_the_store);
+void register_ledger_family() {
+    Operator derived_store_op = a_ledger_reading("derived_store", OperatorVisibility::Internal, account_of_store);
     derived_store_op.summary =
         "this layer's store, read now: the cells it holds, the bytes each of them stands for, the cap"
         " it settles to, and how many cells a cap has dropped so far. The parsed assets are the"
         " asset cache's own account and are not in this one. It is a reading: no cell is filled or"
         " dropped by it";
-    derived_store_op.declares_the_data = [](io::DataSink &sink) {
+    derived_store_op.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_ledger_data(data, derived_store(), false);
+        write_ledger_data(data, derived_store(), false);
     };
     add_operator(derived_store_op);
 
     Operator derived_store_budget =
-        a_ledger_reading("derived_store_budget", OperatorVisibility::Internal, cap_of_the_store);
+        a_ledger_reading("derived_store_budget", OperatorVisibility::Internal, cap_of_store);
     derived_store_budget.summary =
         "set the cap this layer's store settles to: bytes = the cap in bytes (a positive whole number; 0 and negative"
         " are refused by name). A cap over the store drops whole cells the cheapest to rebuild first - the resolved"
@@ -193,24 +193,23 @@ void register_the_ledger_family() {
                                                  "the cap in bytes, a positive whole number; 0 and negative are refused"
                                                  " by name",
                                                  "", ParamType::Integer, false}};
-    derived_store_budget.declares_the_data = [](io::DataSink &sink) {
+    derived_store_budget.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_ledger_data(data, derived_store(), true);
-        write_the_ledger_data(data, derived_store(), false);
+        write_ledger_data(data, derived_store(), true);
+        write_ledger_data(data, derived_store(), false);
     };
     add_operator(derived_store_budget);
 
-    Operator world_diagnostics =
-        a_ledger_reading("world_diagnostics", OperatorVisibility::Internal, account_of_the_world);
+    Operator world_diagnostics = a_ledger_reading("world_diagnostics", OperatorVisibility::Internal, account_of_world);
     world_diagnostics.summary =
         "what this layer's world has paid, read now: how many times it was built over the stepper's whole life, how"
         " many times a snapshot put it back, how many frames such a tail replayed, whether the last read was a hit (the"
         " world took no substep), how many substeps that read took, how many steps the world has taken over its whole"
         " life, and how long the last read took in milliseconds. None of it is a cell of any of the three values: it is"
         " the cost's own reading, and it fills and moves nothing";
-    world_diagnostics.declares_the_data = [](io::DataSink &sink) {
+    world_diagnostics.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_world_data(data, WorldAccount{});
+        write_world_data(data, WorldAccount{});
     };
     add_operator(world_diagnostics);
 
@@ -218,7 +217,7 @@ void register_the_ledger_family() {
     no_op_operator.summary =
         "reach the door and return: this call reads no cell of the three values, writes none, and answers no_op. It is"
         " what one call costs when the call itself is the only thing the call does";
-    no_op_operator.declares_the_data = [](io::DataSink &sink) {
+    no_op_operator.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("no_op").truth(true);
     };
@@ -231,10 +230,10 @@ void register_the_ledger_family() {
         " undo stack, and the count of builds carries on because it belongs to the stepper. A store that holds no world"
         " has nothing to reseed and is refused by name; written says there was a world to throw away and this call is"
         " where it went";
-    reset_physics.declares_the_data = [](io::DataSink &sink) {
+    reset_physics.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("written").truth(true);
-        write_the_world_data(data, WorldAccount{});
+        write_world_data(data, WorldAccount{});
     };
     add_operator(reset_physics);
 }

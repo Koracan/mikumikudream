@@ -25,7 +25,7 @@ void ConsolePanel::set_line_entered(std::function<void(const std::string &)> cal
     line_entered_ = std::move(callback);
 }
 
-void ConsolePanel::hand_the_typed_line_over(const QString &code) {
+void ConsolePanel::hand_typed_line_over(const QString &code) {
     if (code.trimmed().isEmpty())
         return;
     ++lines_;

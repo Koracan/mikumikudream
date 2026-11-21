@@ -76,7 +76,7 @@ struct GestureOverride {
         next.model_identity = identity;
         return next;
     }
-    bool belongs_to_the_frame(FrameIndex at) const { return frame == at; }
+    bool belongs_to_frame(FrameIndex at) const { return frame == at; }
 
     bool holds() const {
         if (camera.holds())

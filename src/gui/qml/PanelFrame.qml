@@ -33,7 +33,7 @@ Rectangle {
             ToolButton {
                 objectName: "mmdm_dock_close_" + frame.panelName
                 text: "\u2715"
-                onClicked: backend.close_the_panel(frame.panelName)
+                onClicked: backend.close_panel(frame.panelName)
             }
         }
 

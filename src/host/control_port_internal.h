@@ -411,7 +411,7 @@ struct FinishedAnswer {
 ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
 std::string script_answer_json(const ScriptAnswer &answer);
 std::string interrupted_line(ScriptKiller killer);
-std::string dropped_from_the_queue_line(ScriptKiller killer);
+std::string dropped_from_queue_line(ScriptKiller killer);
 bool a_new_shape_request_in_a_head(const std::string &head);
 const JsonValue *member_of(const JsonValue &object, const std::string &name);
 long long now_ms();
@@ -473,11 +473,11 @@ struct ControlPort::Impl {
     void set_non_blocking(SOCKET socket);
     void stop_thread();
     void finish_a_code_request(const PendingRequest &item, const std::string &body);
-    void run_the_code_request(const PendingRequest &item);
+    void run_code_request(const PendingRequest &item);
     void answer_a_new_request_error(unsigned long long sequence, const std::string &message);
     void answer_a_kill(const PendingRequest &item);
     void hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item);
-    ClearedWork clear_the_running_one_and_the_queue(ScriptKiller killer);
+    ClearedWork clear_running_one_and_queue(ScriptKiller killer);
     void cancel_once();
     void answer_one_request();
     void drain_once();

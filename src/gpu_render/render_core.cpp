@@ -196,7 +196,7 @@ float3 quat_rotate_by(float4 q, float3 v)
 }
 
 //   一个顶点的形态：偏移按它自己那一段依次叠加上去，权重是 0 的那一段不参与（与 CPU 那一侧同一个次序）。
-float3 shape_the_position(float3 rest, float4 shape)
+float3 shape_position(float3 rest, float4 shape)
 {
     float3 position = rest;
     [loop]
@@ -214,7 +214,7 @@ float3 shape_the_position(float3 rest, float4 shape)
 VSOutput main(VSInput input)
 {
     VSOutput output;
-    const float3 position = shape_the_position(input.position, input.shape);
+    const float3 position = shape_position(input.position, input.shape);
     const int kind = (int)input.shape.x;
     const int weights = (int)input.shape.y;
 
@@ -732,7 +732,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     std::vector<std::string> skipped;
     //   这一条前提写在代码旁边：可覆写的缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
     //   别的后端退回每拍新建。后端名是产品已有的判断给的那一格，这里不另开一个开关。
-    const bool the_updatable_buffer_holds = backend_name(graphics_) == kDirect3D11BackendName;
+    const bool updatable_buffer_holds = backend_name(graphics_) == kDirect3D11BackendName;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
     current_asset_geometry_ids.reserve(frame.instances.size());
@@ -750,10 +750,10 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         current_asset_geometry_ids.push_back(instance.asset_geometry_id);
         //   不变的那一半（静置顶点流与每顶点的蒙皮属性）：按资产几何的身份命中。身份没变 = 这几条字节
         //   已经在设备上，于是这一拍一个字节也不传 —— 换帧、换姿态都不动它。
-        const bool the_still_hits =
-            instance.asset_geometry_id != 0 && resident.asset_geometry_id == instance.asset_geometry_id &&
-            resident.vertex_bytes == vertex_bytes && resident.attribute_bytes == attribute_bytes;
-        if (the_still_hits) {
+        const bool still_hits = instance.asset_geometry_id != 0 &&
+                                resident.asset_geometry_id == instance.asset_geometry_id &&
+                                resident.vertex_bytes == vertex_bytes && resident.attribute_bytes == attribute_bytes;
+        if (still_hits) {
             skipped.push_back(name + ": the still mesh hit (the asset geometry #" +
                               std::to_string(instance.asset_geometry_id) +
                               " is the same one: the rest vertex stream and its skin attributes are already on"
@@ -859,7 +859,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             skipped.push_back(name + ": the bone matrix stream hit (the version '" + version +
                               "' did not change: the bone matrices and the morph weights are already on the device)");
         } else {
-            if (resident.bone_matrices == nullptr || !the_updatable_buffer_holds) {
+            if (resident.bone_matrices == nullptr || !updatable_buffer_holds) {
                 delete resident.bone_matrices;
                 resident.bone_matrices = nullptr;
                 delete resident.morph_weights;
@@ -907,12 +907,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
         //   索引流：身份（这一份实例的资产几何）没变就命中 —— 不重建、不重传。
         const std::size_t index_bytes = instance.index_count * sizeof(std::uint32_t);
-        const bool the_index_hits = instance.asset_geometry_id != 0 && index_buffers_[at] != nullptr &&
-                                    asset_geometry_ids_[at] == instance.asset_geometry_id &&
-                                    static_cast<std::size_t>(index_buffers_[at]->size()) == index_bytes;
+        const bool index_hits = instance.asset_geometry_id != 0 && index_buffers_[at] != nullptr &&
+                                asset_geometry_ids_[at] == instance.asset_geometry_id &&
+                                static_cast<std::size_t>(index_buffers_[at]->size()) == index_bytes;
 
         if (instance.indices != nullptr && instance.index_count > 0) {
-            if (the_index_hits) {
+            if (index_hits) {
                 skipped.push_back("instance " + std::to_string(instance.index) +
                                   ": the index stream hit (the asset"
                                   " geometry #" +
@@ -955,11 +955,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     //   材质段那一族：身份（每一份实例的资产几何）没变就留着上一拍那一份 uniform 缓冲与逐段的着色资源。
     //   逐段的着色资源里还接着这一份实例的骨矩阵流与形态权重，那两条缓冲新建过就一并重建。
     //   上一拍画过品红的也算没命中：那一格是"这一次没读到"，这一拍要再问一遍，读到了就画回贴图。
-    const bool the_last_batch_drew_a_marker = markers_in_the_last_batch_ > 0;
-    const bool the_materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
-                                   asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created &&
-                                   !the_last_batch_drew_a_marker;
-    if (!the_materials_hit) {
+    const bool last_batch_drew_a_marker = markers_in_last_batch_ > 0;
+    const bool materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
+                               asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created &&
+                               !last_batch_drew_a_marker;
+    if (!materials_hit) {
         for (QRhiShaderResourceBindings *resources : material_resources_)
             delete resources;
         material_resources_.clear();
@@ -968,7 +968,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     }
     if (segments == 0)
         skipped.push_back("this batch carries no material segment");
-    if (segments > 0 && !the_materials_hit) {
+    if (segments > 0 && !materials_hit) {
         const std::size_t bytes = segments * kMaterialUniformStride;
         material_buffer_ =
             graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, static_cast<quint32>(bytes));
@@ -1137,15 +1137,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                            " implementations; this frame draws them without a sphere map");
         }
     }
-    if (the_materials_hit)
+    if (materials_hit)
         skipped.push_back("the material segments hit (the asset geometry did not change)");
     asset_geometry_ids_ = current_asset_geometry_ids;
-    markers_in_the_last_batch_ = tally.marker_segments;
+    markers_in_last_batch_ = tally.marker_segments;
 
-    const std::vector<float> wires = wire_stream(frame.in_the_world);
+    const std::vector<float> wires = wire_stream(frame.in_world);
     //   世界线那一族：显示声明（网格与坐标轴那两个开关）没变就留着上一拍那一份。
-    const bool the_world_lines_hit = world_wire_buffer_ != nullptr && world_line_identity_ == frame.world_line_identity;
-    if (!wires.empty() && !the_world_lines_hit) {
+    const bool world_lines_hit = world_wire_buffer_ != nullptr && world_line_identity_ == frame.world_line_identity;
+    if (!wires.empty() && !world_lines_hit) {
         delete world_wire_buffer_;
         world_wire_buffer_ = nullptr;
         const std::size_t bytes = wires.size() * sizeof(float);
@@ -1223,7 +1223,7 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Rende
             pixels[7] = 1.0f;
             pixels[11] = 0.5f;
         }
-        handles = wire_stream(frame.on_the_screen);
+        handles = wire_stream(frame.on_screen);
         if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
             handles.clear();
         }
@@ -1234,8 +1234,8 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Rende
         if (screen_wire_buffer_ != nullptr && !handles.empty())
             batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
         //   骨骼叠加层那一拍：输入没变就一次也不重建（那一笔由它自己数），更新记进同一个 batch。
-        bone_overlay_.record_the_beat(batch, frame.bone_overlay, frame.pixels, frame.bone_overlay_scale,
-                                      frame.view_projection, pixels);
+        bone_overlay_.record_beat(batch, frame.bone_overlay, frame.pixels, frame.bone_overlay_scale,
+                                  frame.view_projection, pixels);
         cb->resourceUpdate(batch);
     }
     //   记进调用方目标的那一段：一个回合加上每条材质段一次索引绘制。钟在这一段结束时停。

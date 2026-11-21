@@ -65,7 +65,7 @@ constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
 //   point at, a lone cell costs what it carries, and a cell that holds nothing costs nothing. The struct a lone cell is
 //   declared with is not in the account: those bytes are the shape of the thing that keeps the store, not its cost.
-inline long long bytes_of_the_texts(const std::vector<std::string> &texts) {
+inline long long bytes_of_texts(const std::vector<std::string> &texts) {
     long long bytes = static_cast<long long>(texts.size() * sizeof(std::string));
     for (const std::string &text : texts)
         bytes += static_cast<long long>(text.size());
@@ -225,11 +225,11 @@ struct DerivedStore {
     struct WorldSlot {
         std::unique_ptr<PhysicsStepper> stepper;
         values::WorldKey built_on;
-        bool walked_from_the_start_frame = false;
+        bool walked_from_start_frame = false;
         //   Which rule the pre-roll and the snapshot ring on the stepper were last set for: the export rule seeds the
         //   world, the real-time one carries what it has, and a world still seeded for the other rule is not the world a
         //   read asks for.
-        bool seeded_from_the_start_frame = false;
+        bool seeded_from_start_frame = false;
         //   The frame the write-back settled and the rows it wrote there. A pose this store computes again for that
         //   frame is folded onto those rows, so a reader of the pose reads the settled one and never the animation one.
         //   They go with the world: a world built again or thrown away has settled nothing.
@@ -250,9 +250,9 @@ struct DerivedStore {
         //   What the write-back just wrote into the channel, taken as this world's answer for that frame: one row per
         //   bone a rigid body drives. False when it wrote nothing, which is what a frame the world advanced no step on
         //   leaves behind.
-        bool hold_the_write_back(const PoseSet &poses, FrameIndex frame);
+        bool hold_write_back(const PoseSet &poses, FrameIndex frame);
         //   The rows go with the world: a world built again, thrown away or stepped past that frame has no settled pose.
-        void let_the_write_back_go();
+        void let_write_back_go();
     };
     //   The gesture step: what one pointer position of a held drag computes - the candidate pose that step holds and
     //   every cell the gesture takes from it. Its key is the gesture's own stable inputs (the drag request, the bones it
@@ -304,29 +304,29 @@ struct DerivedStore {
     std::vector<DerivedGraphSlot> derived_graphs;
     ControllerGraphSlot controller_graph;
 
-    long long bytes_of_the_frames() const;
+    long long bytes_of_frames() const;
     bool let_a_frame_go();
-    long long bytes_of_the_product_evidence() const;
+    long long bytes_of_product_evidence() const;
     bool let_an_evidence_go();
-    long long bytes_of_the_parsed_graphs() const;
+    long long bytes_of_parsed_graphs() const;
     bool let_a_parsed_graph_go();
-    long long bytes_of_the_derived_graphs() const;
+    long long bytes_of_derived_graphs() const;
     bool let_a_derived_graph_go();
 
     bool state_still_answers(const StateStamp &now) const;
-    void hold_the_state(const StateStamp &now, values::AppState snapshot);
+    void hold_state(const StateStamp &now, values::AppState snapshot);
     const values::AppState &held_state() const { return state.value; }
 
     //   Whether the rows this store holds were spelled from that value and those files, and the one door that puts a
     //   freshly spelled row model in.
     bool rows_still_answer(const Identity &edit_version, const std::string &assets) const;
-    void hold_the_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows);
+    void hold_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows);
 
     const values::TimelineFrameState *frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
-    void note_the_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry);
+    void note_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry);
 
     const EditProductEvidence *product_evidence_for(std::size_t model, const Identity &edit_version) const;
-    void note_the_product_evidence(std::size_t model, const Identity &edit_version, EditProductEvidence evidence);
+    void note_product_evidence(std::size_t model, const Identity &edit_version, EditProductEvidence evidence);
 
     //   Whether the resident pose answers this value at this frame: the three cells that decide it, and nothing else.
     bool pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const;
@@ -342,37 +342,37 @@ struct DerivedStore {
     long long ik_half_runs() const { return ik_half_run_count; }
     //   Where the half runs: on the pose this call just computed, with each model's own document graph and its value on
     //   that frame, and the solved rows are published to the channel the world reads before this returns.
-    void solve_the_controller_half(const EditData &edit, const session::View &view, FrameIndex frame);
+    void solve_controller_half(const EditData &edit, const session::View &view, FrameIndex frame);
     //   The machine that computed it: its own account is what the model usage reading answers, and null says no pose
     //   has been asked for yet (there is no account then, and nothing here invents one).
     const SkeletonEvaluator *rig_machine() const;
 
     const IkConstraintGraph *graph_parsed_for(const Identity &identity) const;
-    void note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph);
+    void note_graph_parsed_for(const Identity &identity, IkConstraintGraph graph);
     const DerivedGraphSlot *graph_derived_from(const std::string &asset_key) const;
-    void note_the_graph_derived_from(const std::string &asset_key, std::string text,
-                                     std::shared_ptr<const IkConstraintGraph> graph);
+    void note_graph_derived_from(const std::string &asset_key, std::string text,
+                                 std::shared_ptr<const IkConstraintGraph> graph);
     //   Whether the controller graph this store holds was built on that value and that model, and the one door that
     //   puts a freshly built one in.
     bool controller_graph_answers(const Identity &edit_version, std::size_t model) const;
-    void hold_the_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
-                                   std::string text, std::shared_ptr<const IkConstraintGraph> graph,
-                                   std::vector<std::string> controllers, std::vector<ControllerTrack> tracks,
-                                   std::size_t derived, std::size_t generated, std::size_t chains);
+    void hold_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key, std::string text,
+                               std::shared_ptr<const IkConstraintGraph> graph, std::vector<std::string> controllers,
+                               std::vector<ControllerTrack> tracks, std::size_t derived, std::size_t generated,
+                               std::size_t chains);
 
     //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
     //   put a computed step in or count a replay of one.
     bool gesture_step_answers(const Identity &edit_version, const Identity &drag, FrameIndex frame) const;
     const session::GizmoGesture *held_gesture_step() const;
-    void hold_the_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
-                               session::GizmoGesture step);
-    void note_the_gesture_step_hit();
+    void hold_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
+                           session::GizmoGesture step);
+    void note_gesture_step_hit();
 
     //   One leaf's last key frame: the cell answers while that leaf's identity stands, and a read of the leaf is a
     //   last-frame query per track.
     FrameIndex max_key_frame_of_a_motion(std::size_t model, const MotionValue &motion);
-    FrameIndex max_key_frame_of_the_camera(const PersistentKeyMap<CameraKeyframe> &keys);
-    long long bytes_of_the_max_key_frames() const;
+    FrameIndex max_key_frame_of_camera(const PersistentKeyMap<CameraKeyframe> &keys);
+    long long bytes_of_max_key_frames() const;
     bool let_a_max_key_frame_go();
 
     //   What a cap has dropped so far, one counter per cell: the price a settle charged, which no answer of the three
@@ -447,9 +447,9 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
           &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256, &value.preview,
           &value.render_device})
         bytes += static_cast<long long>(text->size());
-    bytes += bytes_of_the_texts(value.model_order) + bytes_of_the_texts(value.selected_bones) +
-             bytes_of_the_texts(value.selected_morphs) + bytes_of_the_texts(value.gesture_bones) +
-             bytes_of_the_texts(value.gesture_morphs);
+    bytes += bytes_of_texts(value.model_order) + bytes_of_texts(value.selected_bones) +
+             bytes_of_texts(value.selected_morphs) + bytes_of_texts(value.gesture_bones) +
+             bytes_of_texts(value.gesture_morphs);
     bytes += static_cast<long long>((value.selected_bone_indices.size() + value.selected_morph_indices.size()) *
                                     sizeof(int));
     return bytes;
@@ -471,7 +471,7 @@ inline bool DerivedStore::ProductEvidenceSlot::let_it_go() {
 inline long long DerivedStore::RowModelSlot::bytes() const {
     if (!holds)
         return 0;
-    long long bytes = static_cast<long long>(assets.size()) + bytes_of_the_texts(rows.roots);
+    long long bytes = static_cast<long long>(assets.size()) + bytes_of_texts(rows.roots);
     for (const values::Row &row : rows.rows)
         bytes += static_cast<long long>(sizeof(values::Row) + row.name.size() + row.parent.size() +
                                         row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
@@ -601,7 +601,7 @@ inline bool DerivedStore::MaxKeyFrameSlot::let_it_go() {
     return true;
 }
 
-inline long long DerivedStore::bytes_of_the_max_key_frames() const {
+inline long long DerivedStore::bytes_of_max_key_frames() const {
     long long bytes = camera_max_key_frame.bytes();
     for (const MaxKeyFrameSlot &slot : model_max_key_frames)
         bytes += slot.bytes();
@@ -616,7 +616,7 @@ inline bool DerivedStore::let_a_max_key_frame_go() {
     return camera_max_key_frame.let_it_go();
 }
 
-inline long long DerivedStore::bytes_of_the_frames() const {
+inline long long DerivedStore::bytes_of_frames() const {
     long long bytes = 0;
     for (const auto &entry : frames)
         bytes += static_cast<long long>(sizeof(entry.second)) +
@@ -631,7 +631,7 @@ inline bool DerivedStore::let_a_frame_go() {
     return true;
 }
 
-inline long long DerivedStore::bytes_of_the_product_evidence() const {
+inline long long DerivedStore::bytes_of_product_evidence() const {
     long long bytes = 0;
     for (const ProductEvidenceSlot &slot : product_evidence)
         bytes += slot.bytes();
@@ -646,7 +646,7 @@ inline bool DerivedStore::let_an_evidence_go() {
     return false;
 }
 
-inline long long DerivedStore::bytes_of_the_parsed_graphs() const {
+inline long long DerivedStore::bytes_of_parsed_graphs() const {
     long long bytes = 0;
     for (const ParsedGraphSlot &slot : parsed_graphs)
         bytes += slot.bytes();
@@ -660,7 +660,7 @@ inline bool DerivedStore::let_a_parsed_graph_go() {
     return true;
 }
 
-inline long long DerivedStore::bytes_of_the_derived_graphs() const {
+inline long long DerivedStore::bytes_of_derived_graphs() const {
     long long bytes = 0;
     for (const DerivedGraphSlot &slot : derived_graphs)
         bytes += slot.bytes();
@@ -684,13 +684,13 @@ inline long long DerivedStore::Account::total() const {
 inline DerivedStore::Account DerivedStore::account() const {
     return {{CellAccount{"gesture", gesture.bytes(), dropped.gesture},
              CellAccount{"profile", profile.bytes(), dropped.profile},
-             CellAccount{"max_key_frame", bytes_of_the_max_key_frames(), dropped.max_key_frame},
-             CellAccount{"parsed_graphs", bytes_of_the_parsed_graphs(), dropped.parsed_graphs},
-             CellAccount{"derived_graphs", bytes_of_the_derived_graphs(), dropped.derived_graphs},
+             CellAccount{"max_key_frame", bytes_of_max_key_frames(), dropped.max_key_frame},
+             CellAccount{"parsed_graphs", bytes_of_parsed_graphs(), dropped.parsed_graphs},
+             CellAccount{"derived_graphs", bytes_of_derived_graphs(), dropped.derived_graphs},
              CellAccount{"controller_graph", controller_graph.bytes(), dropped.controller_graph},
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
-             CellAccount{"frames", bytes_of_the_frames(), dropped.frames},
-             CellAccount{"product_evidence", bytes_of_the_product_evidence(), dropped.product_evidence},
+             CellAccount{"frames", bytes_of_frames(), dropped.frames},
+             CellAccount{"product_evidence", bytes_of_product_evidence(), dropped.product_evidence},
              CellAccount{"assembly", assembly.bytes(), dropped.assembly}, CellAccount{"rig", rig.bytes(), dropped.rig},
              CellAccount{"state", state.bytes(), 0}, CellAccount{"world", world.bytes(), dropped.world}}};
 }
@@ -718,14 +718,14 @@ DerivedStore &derived_store();
 
 //   Every asset this value's model records name, bound into the store's one cache: a record's source path is the one
 //   naming of "which file this model came from", and the cache is the one place that path becomes a parsed asset.
-void bind_the_assets(const EditData &edit);
+void bind_assets(const EditData &edit);
 //   The asset one position stands for: null when its record names no file this session could parse.
 const ModelAsset *asset_of(const EditData &edit, std::size_t index);
 //   The physics profile the document's own cell names, resolved once per name it spells.
 const PhysicsProfile &resolved_profile(const EditData &edit);
 //   Where the keys of one model reach: read off that model's own motion identity through the store's cell, so a
 //   write into one model recomputes that model alone and a read is one comparison per model.
-FrameIndex max_key_frame_of_the_model(const EditData &edit, std::size_t model);
+FrameIndex max_key_frame_of_model(const EditData &edit, std::size_t model);
 
 }
 }

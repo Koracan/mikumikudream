@@ -37,11 +37,11 @@ namespace {
 //   export rule's world - walked from the start frame with the pre-roll on - whatever the view's preview cell says. A
 //   picture that changed with the road the world happened to arrive by is not the value's picture, and this is the one
 //   cell that can make it one. No bone is evaluated here.
-const std::vector<ModelEvaluation> &pose_the_picture_stands_on(const EditData &edit, const session::View &view,
-                                                               FrameIndex frame) {
-    const session::View the_export_rule = session::write_the_preview(view, session::kPreviewExport);
-    world_stands_on_the_frame(edit, the_export_rule, frame);
-    return derived_store().pose_at(edit, the_export_rule, frame);
+const std::vector<ModelEvaluation> &pose_picture_stands_on(const EditData &edit, const session::View &view,
+                                                           FrameIndex frame) {
+    const session::View export_rule = session::write_preview(view, session::kPreviewExport);
+    world_stands_on_frame(edit, export_rule, frame);
+    return derived_store().pose_at(edit, export_rule, frame);
 }
 
 //   What one pick answers: the pixel it was asked about, the model it is about, and the handle that pixel is under - or
@@ -75,7 +75,7 @@ struct PickReading {
 //   What one pick read: the pixel it was asked about, the model it is about, the handle that pixel is under (or that
 //   nothing is) and the candidate that decided it. The depth of a pick that hit is the camera-space depth of the marker
 //   that won, read off the winning candidate, and the parameter along the handle is the one the choice was made on.
-void write_the_pick_data(OperatorData data, const PickReading &reading) {
+void write_pick_data(OperatorData data, const PickReading &reading) {
     data.key("frame").integer(reading.frame);
     data.key("pixel").begin_object().key("x").number(reading.x).key("y").number(reading.y).end_object();
     data.key("viewport")
@@ -124,7 +124,7 @@ std::string pixel_pair(int width, int height) { return std::to_string(width) + "
 
 //   The path is a cell of the call, so it is judged before the implementation runs. The device is not: whether this
 //   build carries that renderer is the renderer table's answer, and that is asked of the table itself.
-std::string frame_the_call_names(const Params &params) {
+std::string frame_call_names(const Params &params) {
     if (param_text(params, "output").empty())
         return "render_frame: refusing: it has to name --output: a picture that is written nowhere is not a picture;"
                " nothing was drawn";
@@ -160,12 +160,12 @@ std::string batch_of_this_picture(const EditData &edit, const session::View &vie
     //   渲染帧那一条永远点名那个世界的走法：同一份值同一帧画出同一批字节。
     request.world_start = values::WorldStartPoint::StartFrame;
     request.overlay = view.overlay();
-    const std::size_t selected = index_of_the_model(edit, view.selection().model_identity);
+    const std::size_t selected = index_of_model(edit, view.selection().model_identity);
     request.selected_model = selected < edit.models() ? selected : 0;
     view.selection().bones.for_each([&](const BoneIndex bone) { request.selected_bones.push_back(bone); });
     request.selected_controller = view.selection().controller;
     request.main_bone = view.selection().main_bone();
-    request.camera_selected = view.selection().on_the_scene_camera;
+    request.camera_selected = view.selection().on_scene_camera;
     *scene = session::assemble_viewport_scene(request, edit, view);
     if (!scene->ok)
         return "render_frame: refusing: the batch this picture is drawn from was not assembled: " + scene->error;
@@ -222,10 +222,10 @@ cpu_render::RenderRequest request_of(const session::ViewportScene &scene, int wi
 //   What one drawn frame left: the file on disk, the pixels it holds, the frame and the batch it was drawn from, which
 //   renderer drew it and what that run built. The lines the renderer itself says go to notes, because they are its words
 //   and not this value's numbers.
-void write_the_rendered_frame_data(OperatorData data, const session::ViewportScene &scene,
-                                   const cpu_render::RenderRequest &request, const cpu_render::RenderImage &image,
-                                   const cpu_render::Renderer &renderer, const std::string &path, std::uintmax_t bytes,
-                                   const std::string &sha256) {
+void write_rendered_frame_data(OperatorData data, const session::ViewportScene &scene,
+                               const cpu_render::RenderRequest &request, const cpu_render::RenderImage &image,
+                               const cpu_render::Renderer &renderer, const std::string &path, std::uintmax_t bytes,
+                               const std::string &sha256) {
     const cpu_render::RenderFacts &facts = image.facts;
     data.key("outputs").begin_array().begin_object();
     data.key("role").text("png");
@@ -268,16 +268,16 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     reading.height = canvas.height;
     reading.x = param_number(params, "x");
     reading.y = param_number(params, "y");
-    const std::string the_model_named{param_text(params, "model")};
+    const std::string model_named{param_text(params, "model")};
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), the_model_named, &model, &refusal)) {
+    if (!model_a_call_names(edit, view, param_named(params, "model"), model_named, &model, &refusal)) {
         answer.refuse("pick: refusing: " + refusal + "; nothing was read");
         return answer;
     }
     reading.model = static_cast<int>(model);
     reading.model_identity = model_identity_cell(edit, model);
-    bind_the_assets(edit);
+    bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr) {
@@ -289,7 +289,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     reading.model_name = asset->name;
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     reading.frame = static_cast<int>(frame);
-    const std::vector<ModelEvaluation> &poses = pose_the_picture_stands_on(edit, view, frame);
+    const std::vector<ModelEvaluation> &poses = pose_picture_stands_on(edit, view, frame);
     if (model >= poses.size() || poses[model].bones.size() != asset->skeleton.bones.size()) {
         answer.refuse("pick: refusing: the pose this frame answers does not line up with the skeleton of " +
                       model_cell(edit, asset, model) + " (" +
@@ -298,7 +298,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
                       "): a misaligned pose is worse than no pick at all; nothing was read");
         return answer;
     }
-    const values::SceneCamera camera = camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
     reading.camera_source = camera.source;
     //   A candidate pose names its model by the number the document gives it, so the pick is asked by that number.
     const ModelValue *held = edit.model_at(model);
@@ -316,11 +316,10 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     //   a pixel it holds is the camera's and not a bone's.
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
     const session::CameraGazePick gaze =
-        session::pick_the_camera_gaze(camera.camera, scene.camera.look_at, reading.width, reading.height,
-                                      static_cast<float>(reading.x), static_cast<float>(reading.y));
-    const bool the_gizmo_is_drawn =
-        values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
-    if (gaze.inside && the_gizmo_is_drawn) {
+        session::pick_camera_gaze(camera.camera, scene.camera.look_at, reading.width, reading.height,
+                                  static_cast<float>(reading.x), static_cast<float>(reading.y));
+    const bool gizmo_is_drawn = values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+    if (gaze.inside && gizmo_is_drawn) {
         const CameraViewProjection matrices = camera_view_projection(
             camera.camera, static_cast<float>(reading.width) / static_cast<float>(reading.height));
         reading.hit = true;
@@ -341,7 +340,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
         reading.pixel_distance = won->pixel_distance;
         reading.marker_reach = won->marker_reach;
     }
-    write_the_pick_data(data, reading);
+    write_pick_data(data, reading);
     return answer;
 }
 
@@ -398,27 +397,27 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
                       (error ? error.message() : problem) + ")");
         return answer;
     }
-    write_the_rendered_frame_data(data, scene, request, image, *renderer, path, bytes, sha256);
+    write_rendered_frame_data(data, scene, request, image, *renderer, path, bytes, sha256);
     return answer;
 }
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Both of them read the three values and write none of them, and neither is handed the state.
-static_assert(writes_of_the_implementation<decltype(&pick_under_a_pixel)>.empty());
-static_assert(writes_of_the_implementation<decltype(&frame_drawn_to_a_file)>.empty());
-static_assert(!touches_the_state_of_the_implementation<decltype(&pick_under_a_pixel)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&frame_drawn_to_a_file)>);
+static_assert(writes_of_implementation<decltype(&pick_under_a_pixel)>.empty());
+static_assert(writes_of_implementation<decltype(&frame_drawn_to_a_file)>.empty());
+static_assert(!touches_state_of_implementation<decltype(&pick_under_a_pixel)>);
+static_assert(!touches_state_of_implementation<decltype(&frame_drawn_to_a_file)>);
 
 template <class Implementation>
 Operator a_picture_operator(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 //   cpu 那一格是渲染器库自带的：有 render_frame 的版本就有它。界面层那一版在调这里之前把自己那几格装进表里，
 //   于是"这一版画得出什么"在参数那一格与绘制那一步是同一个答案。
-void install_the_cpu_renderer_once() {
+void install_cpu_renderer_once() {
     for (const cpu_render::Renderer &renderer : cpu_render::cpu_renderers())
         (void)cpu_render::RendererRegistry::instance().add(renderer);
 }
@@ -460,8 +459,8 @@ ViewportSite canvas_a_call_names(const Params &params, const std::string &op, st
     return site;
 }
 
-void register_the_picture_family() {
-    install_the_cpu_renderer_once();
+void register_picture_family() {
+    install_cpu_renderer_once();
     Operator pick = a_picture_operator("pick", OperatorVisibility::Visible, pick_under_a_pixel);
     pick.summary =
         "what one viewport pixel has under it, read now: the handle that holds the pixel (a bone marker - a circle for a"
@@ -487,9 +486,9 @@ void register_the_picture_family() {
                       " means the model the selection stands on. A position is not an identity, and a name no model of"
                       " this scene carries is refused by name",
                       "", ParamType::Text}};
-    pick.declares_the_data = [](io::DataSink &sink) {
+    pick.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_pick_data(data, PickReading{});
+        write_pick_data(data, PickReading{});
     };
     add_operator(pick);
 
@@ -513,12 +512,11 @@ void register_the_picture_family() {
                       " carries); without it this run draws with the cpu raster, and an override changes nothing"
                       " outside this one run",
                       renderers_this_build_carries(), ParamType::Text}};
-    frame.rules_of_the_call = frame_the_call_names;
-    frame.declares_the_data = [](io::DataSink &sink) {
+    frame.rules_of_call = frame_call_names;
+    frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{},
-                                      cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0,
-                                      std::string());
+        write_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{},
+                                  cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0, std::string());
     };
     add_operator(frame);
 }
@@ -539,7 +537,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
                       std::to_string(edit.models()) + " model instance(s)), so no bone of this scene stands on a pixel";
         return out;
     }
-    bind_the_assets(edit);
+    bind_assets(edit);
     out.model = static_cast<int>(standing.index);
     out.model_cell = model_cell(edit, asset_of(edit, standing.index), standing.index);
     const ModelAsset *asset = asset_of(edit, standing.index);
@@ -557,14 +555,14 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     out.bone_name = asset->skeleton.bones[static_cast<std::size_t>(bone)].name;
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     out.frame = static_cast<int>(frame);
-    const std::vector<ModelEvaluation> &poses = pose_the_picture_stands_on(edit, view, frame);
+    const std::vector<ModelEvaluation> &poses = pose_picture_stands_on(edit, view, frame);
     if (standing.index >= poses.size() || poses[standing.index].bones.size() != asset->skeleton.bones.size()) {
         out.refusal = "the pose this frame answers does not line up with the skeleton of " + out.model_cell + " (" +
                       std::to_string(standing.index < poses.size() ? poses[standing.index].bones.size() : 0) +
                       " bone(s) against " + std::to_string(asset->skeleton.bones.size()) + ")";
         return out;
     }
-    const values::SceneCamera camera = camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
     const ModelValue *held = edit.model_at(standing.index);
     const session::PickResult pick =
         session::pick_bone(held == nullptr ? 0 : held->model_identity(), *asset, *motion, poses[standing.index],

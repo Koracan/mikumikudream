@@ -16,7 +16,7 @@
 namespace mmdm {
 namespace {
 
-std::atomic<long long> the_model_parses{0};
+std::atomic<long long> model_parse_count{0};
 
 const char *joint_type_consequence(JointType type) {
     switch (type) {
@@ -892,7 +892,7 @@ void collect_warnings(ModelAsset &out) {
 
 }
 
-long long model_parses() { return the_model_parses.load(); }
+long long model_parses() { return model_parse_count.load(); }
 
 bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, LoadStats *stats) {
     using clock = std::chrono::steady_clock;
@@ -987,7 +987,7 @@ bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, 
         stats->parse_ms = std::chrono::duration<double, std::milli>(t_parse - t_read).count();
         stats->convert_ms = std::chrono::duration<double, std::milli>(t_convert - t_parse).count();
     }
-    the_model_parses++;
+    model_parse_count++;
     return true;
 }
 

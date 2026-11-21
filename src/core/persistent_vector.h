@@ -142,7 +142,7 @@ template <class T, class Bytes> Identity PersistentVector<T, Bytes>::leaf_identi
     for (std::uint32_t i = 0; i < leaf.count; i++) {
         const std::size_t at = payload.open_a_run();
         Bytes::write(payload, held[i]);
-        payload.close_the_run(at);
+        payload.close_run(at);
     }
     return merkle_identity("persistent-vector.leaf", nullptr, 0, payload.value());
 }

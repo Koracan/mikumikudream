@@ -114,7 +114,7 @@ class TimeView : public QObject {
     explicit TimeView(QObject *parent = nullptr);
     ~TimeView() override;
 
-    void set_the_rows_model(RowsModel *model);
+    void set_rows_model(RowsModel *model);
     QObject *rows_model();
 
     int start_frame() const { return start_; }
@@ -158,14 +158,14 @@ class TimeView : public QObject {
     bool send_key(int key);
     long long delete_presses() const { return delete_presses_; }
 
-    void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
+    void set_marked(const std::vector<std::string> &marked, const std::string &main);
     //   The rows this view shows, in the table's own order: how many the filter let through, and the identity the table
     //   gives the row one slot of that list stands on. A row's keys, its aggregate mark and the words beside it are read
     //   off that same table, so this is the filter's answer and not a second copy of any row.
     int drawn_count() const { return static_cast<int>(drawn_.size()); }
     const std::string &drawn_identity(int slot) const;
     const std::vector<std::string> &marked_rows() const { return marked_; }
-    const std::string &main_mark() const { return the_main_; }
+    const std::string &main_mark() const { return main_; }
 
     int line_x() const { return line_x_; }
     bool band_active() const { return band_active_; }
@@ -235,21 +235,21 @@ class TimeView : public QObject {
     //   proxy and the readout both ask.
     bool row_is_drawn(int row) const;
 
-    Q_INVOKABLE void submit_the_frame(const QString &text);
-    Q_INVOKABLE void submit_the_start(const QString &text);
+    Q_INVOKABLE void submit_frame(const QString &text);
+    Q_INVOKABLE void submit_start(const QString &text);
     Q_INVOKABLE void play_pause_pressed();
-    Q_INVOKABLE void choose_the_filter(const QString &name);
-    Q_INVOKABLE void press_the_grid(double x, double y, int modifiers);
-    Q_INVOKABLE void drag_the_grid(double x, double y);
-    Q_INVOKABLE void release_the_grid(double x, double y);
-    Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
+    Q_INVOKABLE void choose_filter(const QString &name);
+    Q_INVOKABLE void press_grid(double x, double y, int modifiers);
+    Q_INVOKABLE void drag_grid(double x, double y);
+    Q_INVOKABLE void release_grid(double x, double y);
+    Q_INVOKABLE void wheel_grid(int notches, bool ctrl, bool shift);
     //   The one door a bar has: it hands the view where its handle stands and the view writes the scroll row or the
     //   first frame from it. A bar is a requester, never a second writer.
     Q_INVOKABLE void slide_to_row(double position);
     Q_INVOKABLE void slide_to_frame(double position);
-    Q_INVOKABLE void set_the_grid_extent(int width, int height);
+    Q_INVOKABLE void set_grid_extent(int width, int height);
     Q_INVOKABLE void note_a_row_node(bool built);
-    void report_the_row_nodes();
+    void report_row_nodes();
 
     QString filter_name_q() const;
     QString range_text_q() const { return QString::fromStdString(range_text()); }
@@ -309,8 +309,8 @@ class TimeView : public QObject {
     int key_at(int row, double x, double y) const;
     bool a_diamond_reaches(double x, double y) const;
     Gesture::Region region_of(double x, double y) const;
-    void note_the_press(double x, double y, int modifiers);
-    void note_the_pointer(double x, double y);
+    void note_press(double x, double y, int modifiers);
+    void note_pointer(double x, double y);
     QRect band_between(int from_slot, int to_slot, int from_frame, int to_frame) const;
     int row_on_screen(int y) const;
     int frame_on_screen(int x) const;
@@ -321,11 +321,11 @@ class TimeView : public QObject {
     int table_row_of(int slot) const;
     const std::string &identity_of_row(int row) const;
     const std::vector<int> &keys_of_row(int row) const;
-    void choose_the_rows();
-    void follow_the_cursor();
+    void choose_rows();
+    void follow_cursor();
     void land_a_frame(int frame);
     void report_a_dragged_frame(int frame);
-    std::size_t keys_of_the_drawn_rows() const;
+    std::size_t keys_of_drawn_rows() const;
 
     TimeRowsFilter *filter_model_ = nullptr;
     RowsModel *rows_model_ = nullptr;
@@ -335,7 +335,7 @@ class TimeView : public QObject {
     std::vector<int> drawn_;
     std::vector<int> drawn_at_;
     std::vector<std::string> marked_;
-    std::string the_main_;
+    std::string main_;
     int start_ = 0;
     int max_key_frame_ = 0;
     int frame_ = 0;
@@ -354,7 +354,7 @@ class TimeView : public QObject {
     int reported_row_nodes_ = 0;
     int reported_rows_ = 0;
     int reported_keys_ = 0;
-    QTimer *the_node_report_ = nullptr;
+    QTimer *node_report_ = nullptr;
     Gesture gesture_;
     bool band_active_ = false;
     std::string frame_text_error_;

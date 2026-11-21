@@ -49,12 +49,12 @@ class Viewport : public QQuickRhiItem {
     //   itself to be drawn: the drawing happens in the round the window presents, not inside this call.
     //   The key says which picture this batch is, and the pair which canvas it was assembled for: together they are
     //   what the next beat compares against to decide whether it has anything to do.
-    void take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
-                        const std::vector<operators::HandleWire> &handles, const std::string &key,
-                        const ViewportSite &site);
+    void take_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
+                    const std::vector<operators::HandleWire> &handles, const std::string &key,
+                    const ViewportSite &site);
     //   Whether the batch this item holds is the one a beat is about to ask for: a beat of the same picture on the
     //   same pixels assembles nothing and hands nothing over.
-    bool holds_the_batch(const std::string &key, const ViewportSite &site) const;
+    bool holds_batch(const std::string &key, const ViewportSite &site) const;
 
     struct Report {
         //   The last round that reached the device drew a picture; a round that came back short says why here.
@@ -91,7 +91,7 @@ class Viewport : public QQuickRhiItem {
     const session::ViewportScene &scene() const { return scene_; }
 
     //   The batch this item holds as the frame a drawing round takes, at the pair the item draws at.
-    RenderCoreFrame frame_of_the_batch();
+    RenderCoreFrame frame_of_batch();
     //   The canvas this run's calls stand on: the pair a pointer is measured in and the pair the handles are laid out
     //   for. It is the item's logical pair, which is the space the pointer's own pixels are in.
     QSize canvas() const;
@@ -117,12 +117,12 @@ class Viewport : public QQuickRhiItem {
     void hand_over(const PointerEvent &event);
 
     //   What the drawing round leaves behind, written on the thread that draws and read by the calls of this window.
-    void note_the_render_target(const QSize &pixels);
-    void note_the_marker_materials(std::size_t segments, const std::vector<std::string> &notes);
-    void note_the_report_is_rebuilt();
-    void note_the_drawing_failure(const std::string &failure);
-    void note_the_drawing_round(const RenderCoreCost &cost, double building_us, double round_us, const QSize &pixels);
-    void note_the_phases(double hand_over_us, double upload_us, double draw_us);
+    void note_render_target(const QSize &pixels);
+    void note_marker_materials(std::size_t segments, const std::vector<std::string> &notes);
+    void note_report_is_rebuilt();
+    void note_drawing_failure(const std::string &failure);
+    void note_drawing_round(const RenderCoreCost &cost, double building_us, double round_us, const QSize &pixels);
+    void note_phases(double hand_over_us, double upload_us, double draw_us);
 
     session::ViewportScene scene_;
     cpu_render::DisplayOptions display_;
@@ -141,7 +141,7 @@ class Viewport : public QQuickRhiItem {
     //   pair is a wrong picture and a stale pointer is a wrong byte.
     std::atomic<int> target_across_{0};
     std::atomic<int> target_down_{0};
-    mutable std::mutex the_round_mutex_;
+    mutable std::mutex round_mutex_;
     Report report_;
     BeatCost beat_cost_;
     long long beat_rounds_ = 0;
@@ -165,13 +165,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
                          std::string *failure);
-    bool upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
-                          std::string *failure);
+    bool upload_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost, std::string *failure);
 
     Viewport *viewport_ = nullptr;
     RenderCore core_;
     bool resources_ready_ = false;
-    bool the_batch_is_ok_ = false;
+    bool batch_is_ok_ = false;
     long long batch_ = 0;
     long long uploaded_batch_ = -1;
     //   The stretch spent turning the batch into the frame the drawing reads: it is measured where the frame is built

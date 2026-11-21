@@ -176,11 +176,11 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
     return normalize(quat_rotate(basis, canonical_direction(handle)));
 }
 
-Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *the_request_named_the_axis) {
+Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *request_named_axis) {
     const bool named =
         request.handle != GizmoHandle::RotateView && effective_constraint(request) != GizmoConstraint::View;
-    if (the_request_named_the_axis != nullptr)
-        *the_request_named_the_axis = named;
+    if (request_named_axis != nullptr)
+        *request_named_axis = named;
     if (length(request.turn_around) > 0.0f)
         return normalize(request.turn_around);
     if (!named)

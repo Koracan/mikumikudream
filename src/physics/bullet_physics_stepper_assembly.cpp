@@ -93,7 +93,7 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
         }
     }
 
-    build_the_host_index();
+    build_host_index();
 
     built = true;
     ++world_builds;
@@ -128,7 +128,7 @@ void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport &report) {
     }
 }
 
-void BulletPhysicsStepper::Impl::build_the_host_index() {
+void BulletPhysicsStepper::Impl::build_host_index() {
     host_bones.assign(bone_pose.size(), {});
     model_holds_bodies.assign(bone_pose.size(), 0);
     kinematic_bindings.clear();
@@ -159,8 +159,8 @@ void BulletPhysicsStepper::Impl::build_the_host_index() {
     }
 }
 
-bool BulletPhysicsStepper::Impl::channel_poses_the_model(const std::vector<PhysicsModelSource> &models,
-                                                         const PoseSet &poses, std::size_t model) const {
+bool BulletPhysicsStepper::Impl::channel_poses_model(const std::vector<PhysicsModelSource> &models,
+                                                     const PoseSet &poses, std::size_t model) const {
     if (model >= models.size() || model >= bone_pose.size() || model >= poses.size())
         return false;
     return poses.at(model).aligned(models[model].asset->skeleton.bones.size());

@@ -236,7 +236,7 @@ MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValu
                        motion.controller_tracks());
 }
 
-MotionValue motion_with_the_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track) {
+MotionValue motion_with_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track) {
     const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
     return MotionValue(at < tracks.size() ? tracks.set(at, track) : tracks.push_back(track), motion.morph_tracks(),
                        motion.ik_tracks(), motion.controller_tracks());
@@ -257,42 +257,42 @@ MotionValue motion_with_that_controller_track(const MotionValue &motion, Control
                        tracks_with_that_one(motion.controller_tracks(), track));
 }
 
-MotionValue motion_without_the_bone_track_named(const MotionValue &motion, const std::string &bone) {
+MotionValue motion_without_bone_track_named(const MotionValue &motion, const std::string &bone) {
     return MotionValue(tracks_without_that_one(motion.bone_tracks(), bone), motion.morph_tracks(), motion.ik_tracks(),
                        motion.controller_tracks());
 }
 
-MotionValue motion_without_the_morph_track_named(const MotionValue &motion, const std::string &morph) {
+MotionValue motion_without_morph_track_named(const MotionValue &motion, const std::string &morph) {
     return MotionValue(motion.bone_tracks(), tracks_without_that_one(motion.morph_tracks(), morph), motion.ik_tracks(),
                        motion.controller_tracks());
 }
 
-MotionValue motion_without_the_ik_track_named(const MotionValue &motion, const std::string &bone) {
+MotionValue motion_without_ik_track_named(const MotionValue &motion, const std::string &bone) {
     return MotionValue(motion.bone_tracks(), motion.morph_tracks(), tracks_without_that_one(motion.ik_tracks(), bone),
                        motion.controller_tracks());
 }
 
-MotionValue motion_without_the_controller_track_named(const MotionValue &motion, const std::string &name) {
+MotionValue motion_without_controller_track_named(const MotionValue &motion, const std::string &name) {
     return MotionValue(motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
                        tracks_without_that_one(motion.controller_tracks(), name));
 }
 
 namespace {
 
-bool the_sum_is_a_frame(FrameIndex frame, FrameIndex shift) {
+bool sum_is_a_frame(FrameIndex frame, FrameIndex shift) {
     const long long moved = static_cast<long long>(frame) + static_cast<long long>(shift);
     return moved >= static_cast<long long>(std::numeric_limits<FrameIndex>::min()) &&
            moved <= static_cast<long long>(std::numeric_limits<FrameIndex>::max());
 }
 
-FrameIndex the_frame_shifted(FrameIndex frame, FrameIndex shift) {
+FrameIndex frame_shifted(FrameIndex frame, FrameIndex shift) {
     return static_cast<FrameIndex>(static_cast<long long>(frame) + static_cast<long long>(shift));
 }
 
 template <class Track, class Key> Track track_shifted(const Track &from, FrameIndex shift) {
     std::vector<Key> keys = from.keyframes.to_a_sequence();
     for (Key &key : keys)
-        key.frame = the_frame_shifted(key.frame, shift);
+        key.frame = frame_shifted(key.frame, shift);
     Track moved = from;
     moved.keyframes = PersistentKeyMap<Key>::from_a_sequence(std::move(keys), frame_key_order<Key>);
     return moved;
@@ -332,7 +332,7 @@ std::optional<FrameIndex> a_key_out_of_range(const PersistentVector<Track> &trac
     std::optional<FrameIndex> out;
     for (std::size_t at = 0; at < tracks.size() && !out.has_value(); at++) {
         tracks.at(at).keyframes.for_each([&](const Key &key) {
-            if (!out.has_value() && !the_sum_is_a_frame(key.frame, shift))
+            if (!out.has_value() && !sum_is_a_frame(key.frame, shift))
                 out = key.frame;
         });
     }
@@ -341,7 +341,7 @@ std::optional<FrameIndex> a_key_out_of_range(const PersistentVector<Track> &trac
 
 }
 
-MotionValue motion_merged_at_the_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift) {
+MotionValue motion_merged_at_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift) {
     return MotionValue(tracks_merged<BoneTrackValue, BoneKeyframe>(onto.bone_tracks(), from.bone_tracks(), shift),
                        tracks_merged<MorphTrackValue, MorphKeyframe>(onto.morph_tracks(), from.morph_tracks(), shift),
                        tracks_merged<IkTrackValue, IkKeyframe>(onto.ik_tracks(), from.ik_tracks(), shift),
@@ -349,12 +349,12 @@ MotionValue motion_merged_at_the_shift(const MotionValue &onto, const MotionValu
                                                                                from.controller_tracks(), shift));
 }
 
-PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_the_shift(const PersistentKeyMap<CameraKeyframe> &onto,
-                                                                 const std::vector<CameraKeyframe> &from,
-                                                                 FrameIndex shift) {
+PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_shift(const PersistentKeyMap<CameraKeyframe> &onto,
+                                                             const std::vector<CameraKeyframe> &from,
+                                                             FrameIndex shift) {
     std::vector<CameraKeyframe> moved = from;
     for (CameraKeyframe &key : moved)
-        key.frame = the_frame_shifted(key.frame, shift);
+        key.frame = frame_shifted(key.frame, shift);
     const PersistentKeyMap<CameraKeyframe> landing = camera_key_map_of(moved);
     std::vector<CameraKeyframe> keys;
     keys.reserve(onto.size() + landing.size());
@@ -366,7 +366,7 @@ PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_the_shift(const Persisten
     return camera_key_map_of(std::move(keys));
 }
 
-std::optional<FrameIndex> the_shift_pushing_a_key_out_of_range(const MotionValue &from, FrameIndex shift) {
+std::optional<FrameIndex> shift_pushing_a_key_out_of_range(const MotionValue &from, FrameIndex shift) {
     if (const std::optional<FrameIndex> bone = a_key_out_of_range<BoneKeyframe>(from.bone_tracks(), shift);
         bone.has_value())
         return bone;
@@ -378,10 +378,10 @@ std::optional<FrameIndex> the_shift_pushing_a_key_out_of_range(const MotionValue
     return a_key_out_of_range<ControllerKeyframe>(from.controller_tracks(), shift);
 }
 
-std::optional<FrameIndex> the_shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
-                                                                      FrameIndex shift) {
+std::optional<FrameIndex> shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
+                                                                  FrameIndex shift) {
     for (const CameraKeyframe &key : from) {
-        if (!the_sum_is_a_frame(key.frame, shift))
+        if (!sum_is_a_frame(key.frame, shift))
             return key.frame;
     }
     return std::nullopt;
@@ -406,12 +406,12 @@ MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, co
         track.keyframes = track.keyframes.erase(frame, &gone);
         if (removed != nullptr)
             *removed = gone;
-        return gone == 0 ? old : motion_with_the_bone_track_at(old, at, std::move(track));
+        return gone == 0 ? old : motion_with_bone_track_at(old, at, std::move(track));
     }
     BoneTrackValue track = held ? tracks.at(at) : BoneTrackValue{};
     track.bone_name = bone;
     track.keyframes = track.keyframes.set(frame, key);
-    return motion_with_the_bone_track_at(old, at, std::move(track));
+    return motion_with_bone_track_at(old, at, std::move(track));
 }
 
 MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,

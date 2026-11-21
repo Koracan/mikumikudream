@@ -17,7 +17,7 @@ struct ControlPortRequestDecl {
     const char *summary;
     const char *required;
     const char *optional;
-    bool skips_the_queue;
+    bool skips_queue;
     const char *why;
 };
 

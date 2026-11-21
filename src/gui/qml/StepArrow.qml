@@ -6,7 +6,7 @@ Item {
     id: arrow
 
     property bool pointsLeft: true
-    property bool the_cell_takes_it: true
+    property bool cell_takes_it: true
     property string name: ""
 
     objectName: arrow.name
@@ -19,12 +19,12 @@ Item {
     Chevron {
         anchors.centerIn: parent
         pointsLeft: arrow.pointsLeft
-        ink: arrow.the_cell_takes_it ? backend.colorWindowText : backend.colorDisabledText
+        ink: arrow.cell_takes_it ? backend.colorWindowText : backend.colorDisabledText
     }
 
     MouseArea {
         anchors.fill: parent
-        enabled: arrow.the_cell_takes_it
+        enabled: arrow.cell_takes_it
         onClicked: arrow.stepped()
     }
 }

@@ -108,16 +108,16 @@ const ControllerTrackValue *controller_track_named(const MotionValue &motion, co
 //   That track replaced, or appended when the motion carries none: a write never reorders another track.
 MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track);
 //   That track written at the position it already stands at (a position past the end appends it).
-MotionValue motion_with_the_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track);
+MotionValue motion_with_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track);
 MotionValue motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track);
 MotionValue motion_with_that_ik_track(const MotionValue &motion, IkTrackValue track);
 MotionValue motion_with_that_controller_track(const MotionValue &motion, ControllerTrackValue track);
 
 //   That track gone; a name the motion does not carry is not a write (the value comes back).
-MotionValue motion_without_the_bone_track_named(const MotionValue &motion, const std::string &bone);
-MotionValue motion_without_the_morph_track_named(const MotionValue &motion, const std::string &morph);
-MotionValue motion_without_the_ik_track_named(const MotionValue &motion, const std::string &bone);
-MotionValue motion_without_the_controller_track_named(const MotionValue &motion, const std::string &name);
+MotionValue motion_without_bone_track_named(const MotionValue &motion, const std::string &bone);
+MotionValue motion_without_morph_track_named(const MotionValue &motion, const std::string &morph);
+MotionValue motion_without_ik_track_named(const MotionValue &motion, const std::string &bone);
+MotionValue motion_without_controller_track_named(const MotionValue &motion, const std::string &name);
 
 //   One key written into a motion: the same old value and the same edit give the same value, and the old value keeps
 //   every byte it had. A frame the file repeated comes back as that frame's one record; removing a key a frame does
@@ -138,17 +138,16 @@ MotionValue motion_with_a_controller_key(const MotionValue &old, const std::stri
 //   by the same amount, and a key that lands at a frame an old key stands on replaces that record whole. A track the
 //   motion does not carry is appended as it comes, and a key that lands before the start frame stays: where a key is
 //   visible is the start frame's business. The caller asks the range question below first.
-MotionValue motion_merged_at_the_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift);
-PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_the_shift(const PersistentKeyMap<CameraKeyframe> &onto,
-                                                                 const std::vector<CameraKeyframe> &from,
-                                                                 FrameIndex shift);
+MotionValue motion_merged_at_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift);
+PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_shift(const PersistentKeyMap<CameraKeyframe> &onto,
+                                                             const std::vector<CameraKeyframe> &from, FrameIndex shift);
 
 //   The first frame of that file the shift would carry past the highest frame a frame number holds; nothing when every
 //   key of it lands inside the range. A frame is a signed thirty-two bit number and a shift is never negative, so a
 //   shift can only carry a key up and out.
-std::optional<FrameIndex> the_shift_pushing_a_key_out_of_range(const MotionValue &from, FrameIndex shift);
-std::optional<FrameIndex> the_shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
-                                                                      FrameIndex shift);
+std::optional<FrameIndex> shift_pushing_a_key_out_of_range(const MotionValue &from, FrameIndex shift);
+std::optional<FrameIndex> shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
+                                                                  FrameIndex shift);
 
 //   The scene's own camera track: its keys by frame and the file they came from. One scene has one track.
 class CameraTrackValue {

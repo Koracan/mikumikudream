@@ -152,7 +152,7 @@ WidgetCell a_widget_cell(const std::string &name, const QObject &item) {
     return cell;
 }
 
-void write_the_widget_cell(OperatorData &data, const WidgetCell &cell) {
+void write_widget_cell(OperatorData &data, const WidgetCell &cell) {
     data.begin_object();
     data.key("name").text(cell.name);
     data.key("class").text(cell.klass);
@@ -166,12 +166,12 @@ void write_the_widget_cell(OperatorData &data, const WidgetCell &cell) {
 
 //   One row of the properties panel: which cell it is, the number it shows, the words beside it and (for a pose cell)
 //   whether it can be typed into.
-void write_a_cell_row(OperatorData &data, const PropertiesPanel::Cell &cell, bool with_the_enabled_bit) {
+void write_a_cell_row(OperatorData &data, const PropertiesPanel::Cell &cell, bool with_enabled_bit) {
     data.begin_object();
     data.key("component").text(cell.component);
     data.key("value").number(cell.value);
     data.key("text").text(cell.text);
-    if (with_the_enabled_bit)
+    if (with_enabled_bit)
         data.key("enabled").truth(cell.enabled);
     data.end_object();
 }
@@ -179,7 +179,7 @@ void write_a_cell_row(OperatorData &data, const PropertiesPanel::Cell &cell, boo
 //   The properties panel's own cells: which of its four pages it shows, the seven pose rows with the one bit that says
 //   whether a row can be typed into, the two lines it prints, the camera's numbers, and the sentence the last field call
 //   refused with.
-void write_the_properties_panel(OperatorData &data, const PropertiesPanel::LiveFields &live) {
+void write_properties_panel(OperatorData &data, const PropertiesPanel::LiveFields &live) {
     data.key("visible").begin_object();
     data.key("bone").truth(live.visible.bone);
     data.key("transform").truth(live.visible.transform);
@@ -230,7 +230,7 @@ struct TimeViewCells {
     long long line_x = 0;
 };
 
-void write_the_time_view_cells(OperatorData &data, const TimeViewCells &cells) {
+void write_time_view_cells(OperatorData &data, const TimeViewCells &cells) {
     data.key("frame").integer(cells.frame);
     data.key("start_frame").integer(cells.start_frame);
     data.key("end_frame").integer(cells.end_frame);
@@ -264,7 +264,7 @@ struct ConsoleCells {
     long long lines = 0;
 };
 
-void write_the_console_cells(OperatorData &data, const ConsoleCells &cells) {
+void write_console_cells(OperatorData &data, const ConsoleCells &cells) {
     data.key("output").text(cells.output);
     data.key("lines").integer(cells.lines);
 }
@@ -274,7 +274,7 @@ void write_the_console_cells(OperatorData &data, const ConsoleCells &cells) {
 std::vector<std::pair<std::string, long long>> menu_counts(const MainWindow *window) {
     std::vector<std::pair<std::string, long long>> out;
     for (const MenuTitle &one : menus())
-        out.emplace_back(one.object_name, window != nullptr ? window->rows_in_the_menu(one.object_name) : 0);
+        out.emplace_back(one.object_name, window != nullptr ? window->rows_in_menu(one.object_name) : 0);
     return out;
 }
 
@@ -305,7 +305,7 @@ std::vector<MenuRowFacts> menu_row_facts(const MainWindow *window) {
     return out;
 }
 
-void write_the_menu_rows(OperatorData &data, const std::vector<MenuRowFacts> &rows) {
+void write_menu_rows(OperatorData &data, const std::vector<MenuRowFacts> &rows) {
     data.begin_array();
     for (const MenuRowFacts &row : rows) {
         data.begin_object();
@@ -327,7 +327,7 @@ struct KeyWidgetFacts {
     bool present = false;
 };
 
-void write_the_key_widgets(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets) {
+void write_key_widgets(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets) {
     data.begin_array();
     for (const KeyWidgetFacts &one : widgets) {
         data.begin_object();
@@ -342,11 +342,11 @@ void write_the_key_widgets(OperatorData &data, const std::vector<KeyWidgetFacts>
 //   What this window can do: the key items it carries, the languages it speaks, the calls this build registers and the
 //   menu it builds. It is the window's own table read once, so a reader can judge that every row names a call this build
 //   really answers.
-void write_the_capability_data(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets,
-                               const std::vector<std::string> &languages, const std::vector<std::string> &calls,
-                               const std::vector<MenuRowFacts> &menu_rows) {
+void write_capability_data(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets,
+                           const std::vector<std::string> &languages, const std::vector<std::string> &calls,
+                           const std::vector<MenuRowFacts> &menu_rows) {
     data.key("widgets");
-    write_the_key_widgets(data, widgets);
+    write_key_widgets(data, widgets);
     data.key("languages").begin_array();
     for (const std::string &one : languages)
         data.text(one);
@@ -357,7 +357,7 @@ void write_the_capability_data(OperatorData &data, const std::vector<KeyWidgetFa
         data.text(one);
     data.end_array();
     data.key("menu");
-    write_the_menu_rows(data, menu_rows);
+    write_menu_rows(data, menu_rows);
 }
 
 //   This window, read now: what it is called, whether it is shown, how big it is, what holds the focus, the menu it
@@ -378,7 +378,7 @@ struct WindowFacts {
     long long rows = 0;
 };
 
-void write_the_window_data(OperatorData &data, const WindowFacts &facts) {
+void write_window_data(OperatorData &data, const WindowFacts &facts) {
     data.key("name").text(facts.name);
     data.key("title").text(facts.title);
     data.key("visible").truth(facts.visible);
@@ -410,7 +410,7 @@ struct DockCloseFacts {
     session::AppViewFlags after;
 };
 
-void write_the_dock_close_data(OperatorData &data, const DockCloseFacts &facts) {
+void write_dock_close_data(OperatorData &data, const DockCloseFacts &facts) {
     data.key("dock").text(facts.dock);
     data.key("panel").text(facts.panel);
     data.key("how").text("button");
@@ -419,10 +419,10 @@ void write_the_dock_close_data(OperatorData &data, const DockCloseFacts &facts) 
     data.key("closes_after").integer(facts.closes_after);
     data.key("visible").truth(facts.visible);
     data.key("before").begin_object();
-    write_the_panel_switches(data, facts.before);
+    write_panel_switches(data, facts.before);
     data.end_object();
     data.key("after").begin_object();
-    write_the_panel_switches(data, facts.after);
+    write_panel_switches(data, facts.after);
     data.end_object();
 }
 
@@ -438,7 +438,7 @@ struct KeyPressFacts {
     bool accepted = false;
 };
 
-void write_the_key_press_data(OperatorData &data, const KeyPressFacts &facts) {
+void write_key_press_data(OperatorData &data, const KeyPressFacts &facts) {
     data.key("key").text(facts.key);
     data.key("focus_before").text(facts.focus_before);
     data.key("focus_after").text(facts.focus_after);
@@ -461,7 +461,7 @@ struct WindowPointerFacts {
     std::string cursor;
 };
 
-void write_the_window_pointer_data(OperatorData &data, const WindowPointerFacts &facts) {
+void write_window_pointer_data(OperatorData &data, const WindowPointerFacts &facts) {
     data.key("item");
     if (facts.on_an_item)
         data.text(facts.item);
@@ -481,7 +481,7 @@ void write_the_window_pointer_data(OperatorData &data, const WindowPointerFacts 
 //   by a script. The rest of this surface (the window reading, the widgets roster, the keyboard, the menu rows) arrives
 //   with the ticket that answers for it; these three are here because a walk of this window cannot take a picture of
 //   itself, end itself, or prove where a close lands without them.
-void register_the_window_calls() {
+void register_window_calls() {
     add_operator(a_visible_call_with_data(
         "screenshot",
         {
@@ -491,8 +491,7 @@ void register_the_window_calls() {
         " what it wrote",
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_picture_file_data(data, ManifestEntry{"window_screenshot", std::string(), std::string(), 0}, 0,
-                                        0);
+            write_picture_file_data(data, ManifestEntry{"window_screenshot", std::string(), std::string(), 0}, 0, 0);
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -505,14 +504,14 @@ void register_the_window_calls() {
                 answer.refuse("screenshot: refusing: the path is empty; nothing was written");
                 return answer;
             }
-            QQuickWindow *the_window = window->window();
-            if (the_window == nullptr) {
+            QQuickWindow *quick_window = window->window();
+            if (quick_window == nullptr) {
                 answer.refuse("screenshot: refusing: this run has no window on a display; nothing was written");
                 return answer;
             }
             //   The scene draws into its own render target, so the grab is asked of the window itself: what comes back
             //   is the whole window at the device pixels this display gives it, the picture and the controls together.
-            const QImage shot = the_window->grabWindow();
+            const QImage shot = quick_window->grabWindow();
             if (shot.isNull() || !shot.save(QString::fromStdString(path), "PNG")) {
                 answer.refuse("screenshot: refusing: '" + path + "' cannot be written as a PNG; nothing was written");
                 return answer;
@@ -524,7 +523,7 @@ void register_the_window_calls() {
                               "); nothing was read");
                 return answer;
             }
-            write_the_picture_file_data(data, file, shot.width(), shot.height());
+            write_picture_file_data(data, file, shot.width(), shot.height());
             return answer;
         }));
 
@@ -539,13 +538,13 @@ void register_the_window_calls() {
             MainWindow *window = window_or_nothing("close_window", answer);
             if (window == nullptr)
                 return answer;
-            QQuickWindow *the_window = window->window();
-            if (the_window == nullptr) {
+            QQuickWindow *quick_window = window->window();
+            if (quick_window == nullptr) {
                 answer.refuse("close_window: refusing: this run has no window on a display; nothing was done");
                 return answer;
             }
-            the_window->close();
-            data.key("closed").truth(!the_window->isVisible());
+            quick_window->close();
+            data.key("closed").truth(!quick_window->isVisible());
             return answer;
         }));
 
@@ -564,7 +563,7 @@ void register_the_window_calls() {
         [](io::DataSink &sink) {
             OperatorData data(sink);
             DockCloseFacts facts;
-            write_the_dock_close_data(data, facts);
+            write_dock_close_data(data, facts);
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &view,
            const session::EditStack &) {
@@ -586,12 +585,12 @@ void register_the_window_calls() {
             facts.panel = session::app_panel_name(cell);
             facts.was_visible = window->pane_is_shown(cell);
             facts.closes_before = window->closes_of(cell);
-            window->close_the_panel(QString::fromStdString(name));
+            window->close_panel(QString::fromStdString(name));
             facts.closes_after = window->closes_of(cell);
             facts.visible = window->pane_is_shown(cell);
             facts.before = view.panels();
             facts.after = window->session().view().panels();
-            write_the_dock_close_data(data, facts);
+            write_dock_close_data(data, facts);
             return answer;
         }));
 
@@ -607,22 +606,22 @@ void register_the_window_calls() {
             WindowFacts facts;
             facts.name = MainWindow::kTheWindowName;
             facts.menus = menu_counts(nullptr);
-            write_the_window_data(data, facts);
+            write_window_data(data, facts);
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("window", answer);
             if (window == nullptr)
                 return answer;
-            const QQuickWindow *the_scene = window->window();
+            const QQuickWindow *scene = window->window();
             std::string refusal;
-            const ViewportSite canvas = canvas_of_the_window(&refusal);
+            const ViewportSite canvas = canvas_of_window(&refusal);
             WindowFacts facts;
             facts.name = MainWindow::kTheWindowName;
             facts.title = window->title_text().toStdString();
-            facts.visible = the_scene != nullptr && the_scene->isVisible();
-            facts.width = the_scene != nullptr ? the_scene->width() : 0;
-            facts.height = the_scene != nullptr ? the_scene->height() : 0;
+            facts.visible = scene != nullptr && scene->isVisible();
+            facts.width = scene != nullptr ? scene->width() : 0;
+            facts.height = scene != nullptr ? scene->height() : 0;
             facts.focus = window->focus_name();
             facts.has_window = QGuiApplication::platformName() != QString::fromUtf8("offscreen");
             facts.platform = QGuiApplication::platformName().toStdString();
@@ -631,7 +630,7 @@ void register_the_window_calls() {
             facts.time_view_height = window->pane_pixels(session::AppPanel::Timeline);
             facts.menus = menu_counts(window);
             facts.rows = static_cast<long long>(window->rows().size());
-            write_the_window_data(data, facts);
+            write_window_data(data, facts);
             return answer;
         }));
 
@@ -649,16 +648,16 @@ void register_the_window_calls() {
             OperatorData data(sink);
             data.key("refreshes").integer(0);
             data.key("properties").begin_object();
-            write_the_properties_panel(data, live_fields_with_a_row());
+            write_properties_panel(data, live_fields_with_a_row());
             data.end_object();
             data.key("time_view").begin_object();
-            write_the_time_view_cells(data, TimeViewCells{});
+            write_time_view_cells(data, TimeViewCells{});
             data.end_object();
             data.key("console").begin_object();
-            write_the_console_cells(data, ConsoleCells{});
+            write_console_cells(data, ConsoleCells{});
             data.end_object();
             data.key("roster").begin_array();
-            write_the_widget_cell(data, WidgetCell{});
+            write_widget_cell(data, WidgetCell{});
             data.end_array();
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
@@ -670,7 +669,7 @@ void register_the_window_calls() {
             data.key("properties");
             if (window->properties() != nullptr) {
                 data.begin_object();
-                write_the_properties_panel(data, window->properties()->live_fields());
+                write_properties_panel(data, window->properties()->live_fields());
                 data.end_object();
             } else {
                 data.null();
@@ -678,7 +677,7 @@ void register_the_window_calls() {
             data.key("time_view");
             if (window->time_view() != nullptr) {
                 data.begin_object();
-                write_the_time_view_cells(data, time_view_cells_of(*window->time_view()));
+                write_time_view_cells(data, time_view_cells_of(*window->time_view()));
                 data.end_object();
             } else {
                 data.null();
@@ -689,7 +688,7 @@ void register_the_window_calls() {
                 cells.output = window->console()->output_text();
                 cells.lines = window->console()->lines();
                 data.begin_object();
-                write_the_console_cells(data, cells);
+                write_console_cells(data, cells);
                 data.end_object();
             } else {
                 data.null();
@@ -699,7 +698,7 @@ void register_the_window_calls() {
                 QObject *item = window->widget_named(key.name);
                 if (item == nullptr)
                     continue;
-                write_the_widget_cell(data, a_widget_cell(key.name, *item));
+                write_widget_cell(data, a_widget_cell(key.name, *item));
             }
             data.end_array();
             return answer;
@@ -746,7 +745,7 @@ void register_the_window_calls() {
                 return answer;
             const std::string name{operators::param_text(params, "widget")};
             std::string problem;
-            if (!window->set_the_focus_to(name, &problem)) {
+            if (!window->set_focus_to(name, &problem)) {
                 answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
                 return answer;
             }
@@ -762,8 +761,8 @@ void register_the_window_calls() {
         [](io::DataSink &sink) {
             OperatorData data(sink);
             std::vector<KeyWidgetFacts> widgets(1);
-            write_the_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
-                                      menu_row_facts(nullptr));
+            write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
+                                  menu_row_facts(nullptr));
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
@@ -778,8 +777,8 @@ void register_the_window_calls() {
                 one.present = window->widget_named(key.name) != nullptr;
                 widgets.push_back(std::move(one));
             }
-            write_the_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
-                                      menu_row_facts(window));
+            write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
+                                  menu_row_facts(window));
             return answer;
         }));
 
@@ -802,7 +801,7 @@ void register_the_window_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_key_press_data(data, KeyPressFacts{});
+            write_key_press_data(data, KeyPressFacts{});
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -819,8 +818,8 @@ void register_the_window_calls() {
                               key_names_text() + "); nothing was done");
                 return answer;
             }
-            QQuickWindow *the_window = window->window();
-            if (the_window == nullptr) {
+            QQuickWindow *quick_window = window->window();
+            if (quick_window == nullptr) {
                 answer.refuse("window_key: refusing: this run has no window on a display to hand the key to;"
                               " nothing was done");
                 return answer;
@@ -843,7 +842,7 @@ void register_the_window_calls() {
             //   focused item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a
             //   press and never a side road around it.
             QKeyEvent press(QEvent::KeyPress, key, modifiers, typed_text_of(key, shift));
-            QCoreApplication::sendEvent(the_window, &press);
+            QCoreApplication::sendEvent(quick_window, &press);
             //   The two cells below read the window's one key table, not what this press happened to do: a combination
             //   the table names is bound whether or not the item that holds the keyboard took the press for itself.
             const KeyRow *row = find_a_key_row(key, ctrl, shift, alt);
@@ -853,7 +852,7 @@ void register_the_window_calls() {
             facts.landed =
                 command_before == window->last_answer_command() ? std::string() : window->last_answer_command();
             facts.accepted = press.isAccepted();
-            write_the_key_press_data(data, facts);
+            write_key_press_data(data, facts);
             return answer;
         }));
 
@@ -884,7 +883,7 @@ void register_the_window_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_window_pointer_data(data, WindowPointerFacts{});
+            write_window_pointer_data(data, WindowPointerFacts{});
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -892,8 +891,8 @@ void register_the_window_calls() {
             MainWindow *window = window_or_nothing("window_pointer", answer);
             if (window == nullptr)
                 return answer;
-            QQuickWindow *the_scene = window->window();
-            if (the_scene == nullptr) {
+            QQuickWindow *scene = window->window();
+            if (scene == nullptr) {
                 answer.refuse("window_pointer: refusing: this run has no window on a display to hand the pointer to;"
                               " nothing was done");
                 return answer;
@@ -919,16 +918,16 @@ void register_the_window_calls() {
                 return answer;
             }
             QEvent::Type type = QEvent::MouseMove;
-            Qt::MouseButton the_button = Qt::NoButton;
+            Qt::MouseButton event_button = Qt::NoButton;
             Qt::MouseButtons held = Qt::NoButton;
             int notches = 1;
             if (phase == "press") {
                 type = QEvent::MouseButtonPress;
-                the_button = button;
+                event_button = button;
                 held = button;
             } else if (phase == "release") {
                 type = QEvent::MouseButtonRelease;
-                the_button = button;
+                event_button = button;
             } else if (phase == "move") {
                 if (operators::param_switch(params, "held"))
                     held = button;
@@ -948,34 +947,34 @@ void register_the_window_calls() {
                 modifiers |= Qt::ShiftModifier;
             if (operators::param_switch(params, "alt"))
                 modifiers |= Qt::AltModifier;
-            const QPointF global(the_scene->mapToGlobal(at.toPoint()));
+            const QPointF global(scene->mapToGlobal(at.toPoint()));
             //   The wheel carries no button and its own delta, so it is an event of its own kind: one notch is the one
             //   step a wheel's own angle delta names, which is the step the grid counts its rows in.
             QWheelEvent turning(at, global, QPoint(), QPoint(0, notches * 120), held, modifiers, Qt::NoScrollPhase,
                                 false);
             std::optional<QMouseEvent> pressed;
             if (type != QEvent::Wheel)
-                pressed.emplace(type, at, global, the_button, held, modifiers);
+                pressed.emplace(type, at, global, event_button, held, modifiers);
             QEvent *event = type == QEvent::Wheel ? static_cast<QEvent *>(&turning) : static_cast<QEvent *>(&*pressed);
             //   A phase is answered with the item that took it, which is the one holding the pointer after a press, the
             //   one that held it before a release, and (a move with no button down and a wheel, whose events the scene
             //   gives to no one) the item the pixel stands on.
-            const QQuickItem *grabbed_before = the_scene->mouseGrabberItem();
-            QCoreApplication::sendEvent(the_scene, event);
-            const QQuickItem *grabbed_after = the_scene->mouseGrabberItem();
+            const QQuickItem *grabbed_before = scene->mouseGrabberItem();
+            QCoreApplication::sendEvent(scene, event);
+            const QQuickItem *grabbed_after = scene->mouseGrabberItem();
             const QQuickItem *landed = type == QEvent::MouseButtonPress ? grabbed_after : grabbed_before;
             if (landed == nullptr && (type == QEvent::MouseMove || type == QEvent::Wheel)) {
-                const QQuickItem *content = the_scene->contentItem();
+                const QQuickItem *content = scene->contentItem();
                 if (content != nullptr && content->contains(at))
                     landed = deepest_item_at(*content, at);
             }
-            const qreal ratio = the_scene->devicePixelRatio();
+            const qreal ratio = scene->devicePixelRatio();
             //   The scene takes the pointer's shape from the item under it, and it takes it on a hover: a move with no
             //   button held is the event that carries one, so this call hands the scene the hover a hand would, at the
             //   same pixel, and reads the shape the window then carries.
             if (type == QEvent::MouseMove && held == Qt::NoButton) {
                 QHoverEvent hover(QEvent::HoverMove, at, global, at, modifiers);
-                QCoreApplication::sendEvent(the_scene, &hover);
+                QCoreApplication::sendEvent(scene, &hover);
             }
             WindowPointerFacts facts;
             facts.on_an_item = landed != nullptr;
@@ -986,8 +985,8 @@ void register_the_window_calls() {
             facts.device_x = static_cast<long long>(std::llround(at.x() * ratio));
             facts.device_y = static_cast<long long>(std::llround(at.y() * ratio));
             facts.focus = window->focus_name();
-            facts.cursor = cursor_shape_text(the_scene->cursor());
-            write_the_window_pointer_data(data, facts);
+            facts.cursor = cursor_shape_text(scene->cursor());
+            write_window_pointer_data(data, facts);
             return answer;
         }));
 }

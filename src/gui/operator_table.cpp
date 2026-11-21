@@ -30,33 +30,33 @@ namespace gui {
 //   halves. The cpu renderer comes with its library; this installs the grid the interface layer adds (gpu), so render_frame's
 //   device cell and the drawing step give the same answer. The image decoder is the third half: a build that does not
 //   write that format into the decoder refuses it by name instead of guessing pixels.
-void install_the_renderers() {
+void install_renderers() {
     for (const cpu_render::Renderer &renderer : interface_layer_renderers())
         (void)cpu_render::RendererRegistry::instance().add(renderer);
     cpu_render::set_host_image_decoder(image_decoder());
 }
 
-void install_the_operators() {
-    install_the_renderers();
-    operators::register_the_state_family();
-    operators::register_the_rows_family();
-    operators::register_the_rig_family();
-    operators::register_the_digest_family();
-    operators::register_the_ledger_family();
-    operators::register_the_history_family();
-    operators::register_the_writing_family();
-    operators::register_the_loaders_family();
-    operators::register_the_scene_family();
-    operators::register_the_edit_writes_family();
-    operators::register_the_camera_family();
-    operators::register_the_graph_family();
-    operators::register_the_frame_family();
-    operators::register_the_view_writes();
-    operators::register_the_picture_family();
-    operators::register_the_gesture_writes();
-    operators::register_the_takeover_writes();
-    operators::register_the_export_family();
-    register_the_interface_operators();
+void install_operators() {
+    install_renderers();
+    operators::register_state_family();
+    operators::register_rows_family();
+    operators::register_rig_family();
+    operators::register_digest_family();
+    operators::register_ledger_family();
+    operators::register_history_family();
+    operators::register_writing_family();
+    operators::register_loaders_family();
+    operators::register_scene_family();
+    operators::register_edit_writes_family();
+    operators::register_camera_family();
+    operators::register_graph_family();
+    operators::register_frame_family();
+    operators::register_view_writes();
+    operators::register_picture_family();
+    operators::register_gesture_writes();
+    operators::register_takeover_writes();
+    operators::register_export_family();
+    register_interface_operators();
 }
 
 }

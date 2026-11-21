@@ -16,27 +16,27 @@ namespace session {
 //   so the window and the command line are born the same way.
 View birth_view(FrameIndex start_frame, bool a_real_window);
 
-View write_the_cursor(const View &old, FrameIndex frame);
-View write_the_selection(const View &old, const Selection &selection);
+View write_cursor(const View &old, FrameIndex frame);
+View write_selection(const View &old, const Selection &selection);
 //   An empty candidate is how a candidate is dropped: the value carries its own frame and model, so a cursor or a
 //   model that moved on has already dropped it without anyone writing anything.
-View write_the_candidate(const View &old, const GestureOverride &candidate);
+View write_candidate(const View &old, const GestureOverride &candidate);
 //   The gesture the pointer is in the middle of. It is a cell of the view like any other, so a step of it is a
 //   whole view: the picture key that says which picture the gesture drew is derived from the cell, never behind it.
-View write_the_gesture(const View &old, const GizmoGesture &gesture);
-View write_the_preview(const View &old, const std::string &preview);
-View write_the_view_attachment(const View &old, bool attached);
-View write_the_editor_camera(const View &old, const EditorCamera &camera);
-View write_the_panels(const View &old, const AppViewFlags &panels);
+View write_gesture(const View &old, const GizmoGesture &gesture);
+View write_preview(const View &old, const std::string &preview);
+View write_view_attachment(const View &old, bool attached);
+View write_editor_camera(const View &old, const EditorCamera &camera);
+View write_panels(const View &old, const AppViewFlags &panels);
 //   A new document keeps the machine's way of looking: the new view takes those cells from the standing one.
-View write_the_ways_of_looking(const View &fresh, const View &standing);
-View write_the_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay);
+View write_ways_of_looking(const View &fresh, const View &standing);
+View write_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay);
 //   The play switch: whether the beat walks the timeline. It changes what this session does next, not the bytes of
 //   any frame, so it is a cell of the view and of nothing else.
-View write_the_playback(const View &old, bool playing);
+View write_playback(const View &old, bool playing);
 //   The framing handed back to the editor camera: the camera candidate is dropped and the camera that takes over
 //   is the one the caller sampled, in one value.
-View write_the_framing_handed_back(const View &old, const EditorCamera &camera);
+View write_framing_handed_back(const View &old, const EditorCamera &camera);
 
 //   The key set after one click: the clicked cell and the block a shift click lays from the anchor, under the same
 //   three modes the row selection speaks. The anchor becomes the clicked cell, so the next range starts where this
@@ -60,7 +60,7 @@ Selection keys_cleared(const Selection &old);
 //   A click on nothing: the bones, the controller and the scene camera go; the morphs and the model stay.
 Selection selection_without_its_marks(const Selection &old);
 //   The selection standing on another model: bones belong to one model, so the set goes with the model it named.
-Selection selection_on_the_model(const Selection &old, int model_identity);
+Selection selection_on_model(const Selection &old, int model_identity);
 //   The set narrowed to one bone (the key pose door names the bone it writes): the model does not move.
 Selection selection_with_one_bone(const Selection &old, BoneIndex bone);
 

@@ -97,10 +97,10 @@ class ProjectValue {
 //   The same document with one of the two cells a session writes on its own changed (the resolved gravity and the
 //   span of the timeline a call names): a value is replaced, never edited in place.
 ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity);
-ProjectValue project_with_the_timeline(const ProjectValue &value, TimelineValue timeline);
+ProjectValue project_with_timeline(const ProjectValue &value, TimelineValue timeline);
 //   The run's own options land in the document's own two segments: the viewport (the aspect a call brings in) and
 //   the session options (the profile the call named, the substeps it resolved and whether the stepper runs).
-ProjectValue project_with_the_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
-                                          int substeps, bool physics);
+ProjectValue project_with_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
+                                      int substeps, bool physics);
 
 }

@@ -42,7 +42,7 @@ namespace {
 
 //   A flight whose worker has reached its own end is joined and let go of here: the table holds threads, and a
 //   thread nobody joins is one the process would end under.
-void reap_the_finished_flights(ExportTable &table) {
+void reap_finished_flights(ExportTable &table) {
     for (auto it = table.flying.begin(); it != table.flying.end();) {
         if (!(*it)->done.load()) {
             ++it;
@@ -56,22 +56,22 @@ void reap_the_finished_flights(ExportTable &table) {
 
 std::shared_ptr<ExportFlight> one_in_flight(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
-    reap_the_finished_flights(table);
+    reap_finished_flights(table);
     return table.flying.empty() ? nullptr : table.flying.back();
 }
 
 ExportProgress last_report(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
-    reap_the_finished_flights(table);
+    reap_finished_flights(table);
     if (!table.last)
         return ExportProgress{};
     std::lock_guard<std::mutex> flight_lock(table.last->mutex);
     return table.last->report;
 }
 
-bool ask_the_flights_to_stop(ExportTable &table) {
+bool ask_flights_to_stop(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
-    reap_the_finished_flights(table);
+    reap_finished_flights(table);
     bool asked = false;
     for (const std::shared_ptr<ExportFlight> &flight : table.flying) {
         std::lock_guard<std::mutex> flight_lock(flight->mutex);
@@ -109,7 +109,7 @@ std::string cancelled_verdict(const ExportFlight &flight, const ExportProgress &
 //   The worker's only entry into the flight: fold one event into the record, and notice a cancel at the next frame
 //   boundary - the frames after it are not progress of this flight. The cancel is not the end of the job: the bake
 //   still has to reach its own end, and only then does the record say finished.
-void fold_the_export_event(const std::shared_ptr<ExportFlight> &flight, const OperatorProgress &event) {
+void fold_export_event(const std::shared_ptr<ExportFlight> &flight, const OperatorProgress &event) {
     std::lock_guard<std::mutex> lock(flight->mutex);
     ExportProgress &report = flight->report;
     if (report.finished || report.cancelled)
@@ -139,7 +139,7 @@ void fold_the_export_event(const std::shared_ptr<ExportFlight> &flight, const Op
     report.problem = cancelled_verdict(*flight, report);
 }
 
-void mark_the_cancel(const std::shared_ptr<ExportFlight> &flight) {
+void mark_cancel(const std::shared_ptr<ExportFlight> &flight) {
     std::lock_guard<std::mutex> lock(flight->mutex);
     ExportProgress &report = flight->report;
     if (report.finished)
@@ -150,8 +150,8 @@ void mark_the_cancel(const std::shared_ptr<ExportFlight> &flight) {
     report.problem = cancelled_verdict(*flight, report);
 }
 
-void note_the_flight_failed(const std::shared_ptr<ExportFlight> &flight, const std::filesystem::path &scratch,
-                            const std::string &why) {
+void note_flight_failed(const std::shared_ptr<ExportFlight> &flight, const std::filesystem::path &scratch,
+                        const std::string &why) {
     {
         std::lock_guard<std::mutex> lock(flight->mutex);
         if (flight->report.finished)
@@ -167,9 +167,9 @@ void note_the_flight_failed(const std::shared_ptr<ExportFlight> &flight, const s
 //   it under the same name: both are read back here, because what lands is those bytes and not the bake's word for
 //   them. The manifest goes first, so the last thing that lands is the product itself; a product whose manifest did
 //   not land is not a product, and the manifest this call just wrote is taken back with it.
-std::string install_the_baked_product(const BakedProduct &product, const std::filesystem::path &target,
-                                      const std::filesystem::path &manifest_target, long long events,
-                                      long long *bytes_out, std::string *sha_out) {
+std::string install_baked_product(const BakedProduct &product, const std::filesystem::path &target,
+                                  const std::filesystem::path &manifest_target, long long events, long long *bytes_out,
+                                  std::string *sha_out) {
     if (!product.ok) {
         return std::string("the bake did not run to a product (the verdict of the library call is negative: ") +
                (product.problem.empty() ? std::string("it named no reason") : product.problem) +
@@ -202,10 +202,10 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
         return "the manifest the bake wrote is an EMPTY file (0 bytes) - a product without its manifest is not"
                " installed; NOT ONE BYTE WAS WRITTEN OUT";
     std::string problem;
-    if (!install_the_bytes(to_utf8(manifest_target), manifest_bytes, &problem))
+    if (!install_bytes(to_utf8(manifest_target), manifest_bytes, &problem))
         return "the manifest could not take its name " + io::quote(to_utf8(manifest_target)) + ":" + problem +
                " (the product itself was not installed either)";
-    if (!install_the_bytes(to_utf8(target), bytes, &problem)) {
+    if (!install_bytes(to_utf8(target), bytes, &problem)) {
         std::error_code cleanup_error;
         std::filesystem::remove(manifest_target, cleanup_error);
         return "the product could not take the target's name:" + problem +
@@ -220,12 +220,12 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
 }
 
 //   The worker's wrap-up: one verdict into the record, the temporary directory gone, none of the three values touched.
-void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const BakedProduct &product,
-                        const std::filesystem::path &scratch, const std::filesystem::path &target,
-                        const std::filesystem::path &manifest_target) {
+void wrap_export_up(const std::shared_ptr<ExportFlight> &flight, const BakedProduct &product,
+                    const std::filesystem::path &scratch, const std::filesystem::path &target,
+                    const std::filesystem::path &manifest_target) {
     std::error_code cleanup_error;
     if (flight->cancel.load()) {
-        mark_the_cancel(flight);
+        mark_cancel(flight);
         std::filesystem::remove_all(scratch, cleanup_error);
         return;
     }
@@ -236,8 +236,8 @@ void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const Baked
         std::lock_guard<std::mutex> lock(flight->mutex);
         if (flight->report.finished)
             return;
-        problem = install_the_baked_product(product, target, manifest_target,
-                                            flight->report.frames + flight->report.stages, &bytes, &sha);
+        problem = install_baked_product(product, target, manifest_target, flight->report.frames + flight->report.stages,
+                                        &bytes, &sha);
     }
     if (problem.empty()) {
         std::lock_guard<std::mutex> lock(flight->mutex);
@@ -256,13 +256,13 @@ void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const Baked
     std::filesystem::remove_all(scratch, cleanup_error);
 }
 
-void run_the_export(const std::shared_ptr<ExportFlight> &flight, const BakeRequest &request,
-                    const std::filesystem::path &scratch, const std::filesystem::path &target,
-                    const std::filesystem::path &manifest_target) {
-    set_operator_progress_sink([flight](const OperatorProgress &event) { fold_the_export_event(flight, event); });
+void run_export(const std::shared_ptr<ExportFlight> &flight, const BakeRequest &request,
+                const std::filesystem::path &scratch, const std::filesystem::path &target,
+                const std::filesystem::path &manifest_target) {
+    set_operator_progress_sink([flight](const OperatorProgress &event) { fold_export_event(flight, event); });
     BakedProduct product;
     try {
-        product = bake_the_model(request);
+        product = bake_model(request);
     } catch (const std::exception &error) {
         product.ok = false;
         product.problem = std::string("an exception was thrown INSIDE THE WORKER THREAD:") + error.what();
@@ -271,7 +271,7 @@ void run_the_export(const std::shared_ptr<ExportFlight> &flight, const BakeReque
         product.problem = "an exception was thrown INSIDE THE WORKER THREAD: (not a std::exception)";
     }
     clear_operator_progress_sink();
-    wrap_the_export_up(flight, product, scratch, target, manifest_target);
+    wrap_export_up(flight, product, scratch, target, manifest_target);
 }
 
 //   The window this call writes, off its two optional cells: the left bound defaults to the session's start frame and
@@ -350,7 +350,7 @@ BakeRequest bake_request(const EditData &edit, const std::string &model_source, 
 //   Where one export stands, as the numbers the window's progress row is written from: whether a bake is running, the
 //   frames it delivered, the stage it is inside, whether it finished, was cancelled or failed, the product once one
 //   landed, the temporary directory, and the problem when it did not.
-void write_the_export_progress_data(OperatorData data, const ExportProgress &report) {
+void write_export_progress_data(OperatorData data, const ExportProgress &report) {
     data.key("running").truth(report.running());
     data.key("started").truth(report.started);
     data.key("finished").truth(report.finished);
@@ -376,8 +376,8 @@ void write_the_export_progress_data(OperatorData data, const ExportProgress &rep
 
 //   A flight this call has just started: the progress cell as it stands, plus the action that was handed to the bake -
 //   that model's own motion, by its content identity and its key count, and no camera key at all.
-void write_the_export_started_data(OperatorData data, const ExportProgress &report, const MotionValue &motion) {
-    write_the_export_progress_data(data, report);
+void write_export_started_data(OperatorData data, const ExportProgress &report, const MotionValue &motion) {
+    write_export_progress_data(data, report);
     data.key("motion_identity").text(motion.identity().hex());
     data.key("motion_keys")
         .integer(static_cast<long long>(motion.bone_keyframe_count() + motion.morph_keyframe_count()));
@@ -392,20 +392,20 @@ Answer export_progress(const Params &, OperatorData data, const EditData &, cons
                       " one to read; nothing was read and nothing was written");
         return answer;
     }
-    write_the_export_progress_data(data, report);
+    write_export_progress_data(data, report);
     return answer;
 }
 
 Answer cancel_export(const Params &, OperatorData data, const EditData &, const session::View &,
                      const session::EditStack &, State &state) {
     Answer answer;
-    const bool asked = ask_the_flights_to_stop(state.exports);
+    const bool asked = ask_flights_to_stop(state.exports);
     if (!asked) {
         answer.refuse("cancel export: refusing: the export is not under way in this run (no bake is running), so there"
                       " is nothing to cancel; nothing was done");
         return answer;
     }
-    write_the_export_progress_data(data, last_report(state.exports));
+    write_export_progress_data(data, last_report(state.exports));
     return answer;
 }
 
@@ -495,7 +495,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                       " them; nothing was written out.");
         return answer;
     }
-    bind_the_assets(edit);
+    bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
         answer.refuse("export baked VMD: refusing: the source file model " + std::to_string(model) +
@@ -536,13 +536,13 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
     try {
         flight->worker = std::thread([flight, request, scratch, target, manifest_target]() {
             try {
-                run_the_export(flight, request, scratch, target, manifest_target);
+                run_export(flight, request, scratch, target, manifest_target);
             } catch (const std::exception &caught) {
-                note_the_flight_failed(
-                    flight, scratch, std::string("an exception was thrown INSIDE THE WORKER THREAD:") + caught.what());
+                note_flight_failed(flight, scratch,
+                                   std::string("an exception was thrown INSIDE THE WORKER THREAD:") + caught.what());
             } catch (...) {
-                note_the_flight_failed(flight, scratch,
-                                       "an exception was thrown INSIDE THE WORKER THREAD: (not a std::exception)");
+                note_flight_failed(flight, scratch,
+                                   "an exception was thrown INSIDE THE WORKER THREAD: (not a std::exception)");
             }
             flight->done.store(true);
         });
@@ -556,34 +556,34 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
     }
     {
         std::lock_guard<std::mutex> lock(table.mutex);
-        reap_the_finished_flights(table);
+        reap_finished_flights(table);
         table.flying.push_back(flight);
         table.last = flight;
     }
-    write_the_export_started_data(data, last_report(table), held->motion());
+    write_export_started_data(data, last_report(table), held->motion());
     return answer;
 }
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&export_progress)>.empty());
-static_assert(writes_of_the_implementation<decltype(&cancel_export)>.empty());
-static_assert(writes_of_the_implementation<decltype(&export_baked_vmd)>.empty());
+static_assert(writes_of_implementation<decltype(&export_progress)>.empty());
+static_assert(writes_of_implementation<decltype(&cancel_export)>.empty());
+static_assert(writes_of_implementation<decltype(&export_baked_vmd)>.empty());
 //   All three reach the export table this layer holds, so all three carry the state and none of them is pure.
-static_assert(touches_the_state_of_the_implementation<decltype(&export_progress)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&cancel_export)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&export_baked_vmd)>);
+static_assert(touches_state_of_implementation<decltype(&export_progress)>);
+static_assert(touches_state_of_implementation<decltype(&cancel_export)>);
+static_assert(touches_state_of_implementation<decltype(&export_baked_vmd)>);
 
 template <class Implementation>
 Operator an_export_operator(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
-    op.set_the_implementation(run);
+    op.set_implementation(run);
     return op;
 }
 
 }
 
-void register_the_export_family() {
+void register_export_family() {
     Operator progress = an_export_operator("export_progress", OperatorVisibility::Internal, export_progress);
     progress.summary = "where the export this run is running (or the one it ran last) stands, read now: whether one is"
                        " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
@@ -591,9 +591,9 @@ void register_the_export_family() {
                        " byte count and sha256 once one landed, the temporary directory, and the problem when it did"
                        " not. It writes nothing, and the window's progress row is written from this one answer. With"
                        " no export started in this run it is refused by name";
-    progress.declares_the_data = [](io::DataSink &sink) {
+    progress.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_export_progress_data(data, ExportProgress{});
+        write_export_progress_data(data, ExportProgress{});
     };
     add_operator(progress);
 
@@ -603,9 +603,9 @@ void register_the_export_family() {
                      " as it winds down, while the reading export_progress names where the cancel landed; this run is"
                      " free for another export right away. With no export running there is nothing to cancel, and the"
                      " call is refused by name";
-    cancel.declares_the_data = [](io::DataSink &sink) {
+    cancel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_export_progress_data(data, ExportProgress{});
+        write_export_progress_data(data, ExportProgress{});
     };
     add_operator(cancel);
 
@@ -635,9 +635,9 @@ void register_the_export_family() {
                                        " that one is a normal frame with no key, and a frame before first_frame is"
                                        " refused by name",
                                        "", ParamType::Integer, false}};
-    export_now.declares_the_data = [](io::DataSink &sink) {
+    export_now.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_export_started_data(data, ExportProgress{}, MotionValue{});
+        write_export_started_data(data, ExportProgress{}, MotionValue{});
     };
     add_operator(export_now);
 }

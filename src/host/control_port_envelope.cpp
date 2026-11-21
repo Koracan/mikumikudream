@@ -272,7 +272,7 @@ std::string interrupted_line(ScriptKiller killer) {
            "is not a failure of the script's own (the traceback in stderr ends where the interrupt stopped it)";
 }
 
-std::string dropped_from_the_queue_line(ScriptKiller killer) {
+std::string dropped_from_queue_line(ScriptKiller killer) {
     const std::string by = killer == ScriptKiller::Kill ? std::string("a kill") : std::string("an interrupt");
     return "this request was dropped from the queue by " + by +
            " before it could run; its code never ran, so this error is not the script's own fault";

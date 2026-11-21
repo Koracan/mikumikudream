@@ -23,7 +23,7 @@ operators::Operator a_call(const char *name, std::string summary, std::vector<op
                            Implementation implementation) {
     operators::Operator op{name, operators::OperatorVisibility::Internal};
     op.summary = std::move(summary);
-    op.set_the_implementation(std::move(implementation));
+    op.set_implementation(std::move(implementation));
     op.params = std::move(params);
     return op;
 }
@@ -32,10 +32,10 @@ operators::Operator a_call(const char *name, std::string summary, std::vector<op
 //   writer that spells the answer, so what --api-json publishes and what a call writes cannot drift apart.
 template <class Declaration, class Implementation>
 operators::Operator a_call_with_data(const char *name, std::string summary,
-                                     std::vector<operators::OperatorParam> params, Declaration declares_the_data,
+                                     std::vector<operators::OperatorParam> params, Declaration declares_data,
                                      Implementation implementation) {
     operators::Operator op = a_call(name, std::move(summary), std::move(params), std::move(implementation));
-    op.declares_the_data = std::move(declares_the_data);
+    op.declares_data = std::move(declares_data);
     return op;
 }
 
@@ -51,10 +51,10 @@ operators::Operator a_visible_call(const char *name, std::vector<operators::Oper
 
 template <class Declaration, class Implementation>
 operators::Operator a_visible_call_with_data(const char *name, std::vector<operators::OperatorParam> params,
-                                             std::string summary, Declaration declares_the_data,
+                                             std::string summary, Declaration declares_data,
                                              Implementation implementation) {
     operators::Operator op = a_visible_call(name, std::move(params), std::move(summary), std::move(implementation));
-    op.declares_the_data = std::move(declares_the_data);
+    op.declares_data = std::move(declares_data);
     return op;
 }
 
@@ -71,28 +71,28 @@ MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &
 
 //   The pixel pair this layer's calls stand on: the viewport item's own, because the item that draws is the one thing
 //   that knows how big it is. A run whose window has no viewport has none, and the refusal says so.
-ViewportSite canvas_of_the_window(std::string *refusal);
+ViewportSite canvas_of_window(std::string *refusal);
 
 //   The six panel cells, written where the caller stands: the switches reading writes them at the top of its data and a
 //   dock's close writes the pair of them under 'before' and 'after', so the six names have one writer.
-void write_the_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels);
+void write_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels);
 
 //   One file this call left on disk: what it is for, where it stands, how many bytes and which digest. The entry is the
 //   manifest's own, so a reader compares an answer with a manifest without converting anything.
-void write_the_output(operators::OperatorData &data, const ManifestEntry &file);
-void write_the_outputs(operators::OperatorData &data, const std::vector<ManifestEntry> &files);
+void write_output(operators::OperatorData &data, const ManifestEntry &file);
+void write_outputs(operators::OperatorData &data, const std::vector<ManifestEntry> &files);
 //   One PNG this window left on disk, and the pair of pixels the picture it holds is.
-void write_the_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
-                                 long long height);
+void write_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
+                             long long height);
 
 std::string a_quoted(const std::string &text);
 std::string an_integer(long long value);
 
 //   One hook per window surface: the calls a surface adds are registered by the file that owns that surface.
-void register_the_window_calls();
-void register_the_structure_calls();
-void register_the_time_calls();
-void register_the_viewport_calls();
+void register_window_calls();
+void register_structure_calls();
+void register_time_calls();
+void register_viewport_calls();
 
 }
 }

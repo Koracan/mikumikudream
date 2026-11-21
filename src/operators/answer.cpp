@@ -12,7 +12,7 @@ void AnswerCommon::refuse(const std::string &why) {
     error = why;
 }
 
-AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
+AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
     answer.edit() = edit;
     answer.refuse(why);
     return answer;

@@ -44,10 +44,10 @@ class PropertiesModel : public QAbstractListModel {
     int row_of(const std::string &component) const;
     //   The words and the number one cell holds, and the write that moves them. A write says which roles moved, so a
     //   delegate that stands on one of them is told once.
-    void put_the_text(int row, const std::string &text);
-    void put_the_value(int row, double value);
-    void put_the_enabled(int row, bool enabled);
-    void put_the_label(int row, const std::string &label);
+    void put_text(int row, const std::string &text);
+    void put_value(int row, double value);
+    void put_enabled(int row, bool enabled);
+    void put_label(int row, const std::string &label);
 
   private:
     std::vector<Row> rows_;
@@ -147,7 +147,7 @@ class PropertiesPanel : public QObject {
 
     //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
     //   of the selection, so the panel shows what those answers say instead of a second copy of them.
-    void refresh(const std::string &the_state_reading, const std::string &the_properties_reading);
+    void refresh(const std::string &state_reading, const std::string &properties_reading);
     void retranslate();
 
     LiveFields live_fields() const;
@@ -157,11 +157,11 @@ class PropertiesPanel : public QObject {
     void type_into(const std::string &component, const std::string &text);
     //   What a confirm landed, shown in the cell it was typed in: the box's own six decimals, and past the gate that
     //   keeps a refresh out of a cell holding the keyboard, because this is that confirm and not a refresh.
-    void show_the_confirmed(const std::string &component, double value);
+    void show_confirmed(const std::string &component, double value);
     //   The one place a notch is added to a cell: the number the cell holds moves by the notches handed in, the cell
     //   takes the number it landed on, and the caller hears which one that is. A cell nothing can be typed into has no
     //   number to move.
-    bool step_the_cell(const std::string &component, double notches, double *landed);
+    bool step_cell(const std::string &component, double notches, double *landed);
     bool commit(const std::string &component, double value, const std::string &phase, std::string *problem);
     bool preview(const std::string &component, double value, std::string *problem);
     //   The candidate the cells were holding is dropped: the number that could not be confirmed never happened.
@@ -170,7 +170,7 @@ class PropertiesPanel : public QObject {
     //   What the scene tells the panel about itself: the cell the keyboard went into (a refresh never rewrites that
     //   one, and the four rotation cells are one number, so one of them holding the keyboard freezes all four), the
     //   words a cell now holds while it is being typed into, the confirm a cell takes, and the camera page's switch.
-    Q_INVOKABLE void note_the_focus(const QString &component, bool holds);
+    Q_INVOKABLE void note_focus(const QString &component, bool holds);
     Q_INVOKABLE void cell_edited(const QString &component, const QString &text);
     Q_INVOKABLE void cell_confirmed(const QString &component);
     Q_INVOKABLE void cell_left(const QString &component);
@@ -200,13 +200,13 @@ class PropertiesPanel : public QObject {
     void cell_was_written(const QString &component, const QString &text);
 
   private:
-    void refresh_the_lines();
-    void refresh_the_cells(const std::string &the_properties_reading);
+    void refresh_lines();
+    void refresh_cells(const std::string &properties_reading);
     void show_a_number(const std::string &component, double value);
-    bool cell_holds_the_keyboard(const std::string &component) const;
-    bool a_rotation_cell_holds_the_keyboard() const;
-    void say_the_problem(const std::string &problem);
-    void put_the_text(int row, const std::string &text, bool tell_the_scene);
+    bool cell_holds_keyboard(const std::string &component) const;
+    bool a_rotation_cell_holds_keyboard() const;
+    void say_problem(const std::string &problem);
+    void put_text(int row, const std::string &text, bool tell_scene);
 
     PropertiesModel *model_ = nullptr;
     QSortFilterProxyModel *pose_rows_ = nullptr;
@@ -222,7 +222,7 @@ class PropertiesPanel : public QObject {
     std::string problem_;
     //   The morph this weight cell belongs to: the one the cell was filled from, kept while the cell holds the
     //   keyboard so a click into another row does not move a half-typed number onto another morph.
-    std::string the_morph_cell_belongs_to_;
+    std::string morph_cell_belongs_to_;
     std::string focused_;
     //   The cell a Return just closed: the keyboard leaving it right after is that same close arriving again, so the
     //   blur confirms nothing a second time.

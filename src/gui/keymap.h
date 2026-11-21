@@ -51,22 +51,22 @@ std::string keymap_text();
 
 //   The rows the key entry takes before the item that holds the keyboard: a letter or a digit a search box would
 //   swallow, the space and the return a button would press, and the escape a popup would close with.
-bool row_is_taken_from_the_focus(const KeyRow &row);
+bool row_is_taken_from_focus(const KeyRow &row);
 
 //   Whether the keyboard stands in a text input right now. Such an item holds every key it is given, so the table
 //   answers nothing while it has the focus.
 bool keyboard_is_in_a_text_input(const QQuickWindow *window);
 
 //   One row run by this window: the menu row it triggers, the viewport's key call, or a call by its name.
-void run_the_key_row(MainWindow &window, const KeyRow &row);
+void run_key_row(MainWindow &window, const KeyRow &row);
 
 //   The two halves of one press. The first is the filter every key of this window passes before the item that holds
 //   the keyboard (and answers true when the table took the press out of its hands); the second is what the scene asks
 //   when that item let a press go.
-bool key_is_taken_before_the_focus(MainWindow &window, QObject *watched, QEvent *event);
-bool key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers);
+bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *event);
+bool key_is_taken_after_focus(MainWindow &window, int key, int modifiers);
 
-void register_the_keymap_calls();
+void register_keymap_calls();
 
 }
 }

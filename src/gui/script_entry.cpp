@@ -23,7 +23,7 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    start_on_the_offscreen_platform_unless_one_was_named();
+    start_on_offscreen_platform_unless_one_was_named();
     if (const std::string refusal = platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
@@ -35,7 +35,7 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
         app.processEvents();
     //   One script is one outermost scope: the calls it makes land on this window's session and the checkpoint is
     //   pushed once when it closes, exactly as a click of this window does.
-    const operators::OperatorDoor::ScriptScope the_scope = window.host().open_a_script_scope();
+    const operators::OperatorDoor::ScriptScope scope = window.host().open_a_script_scope();
     return run_python_script(named.script, named.script_args);
 }
 

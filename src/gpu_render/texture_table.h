@@ -51,7 +51,7 @@ class TextureTable {
     QRhiSampler *ramp_sampler() const { return ramp_sampler_; }
 
   private:
-    bool upload_the_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure);
+    bool upload_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure);
     void release_textures();
 
     QRhi *graphics_ = nullptr;

@@ -22,7 +22,7 @@ namespace {
 //   number is the one the old writer measured the request against.
 constexpr int kTheFarthestCameraFrame = 2147483647;
 
-int degrees_without_the_fraction(float degrees) { return static_cast<int>(std::lround(degrees)); }
+int degrees_without_fraction(float degrees) { return static_cast<int>(std::lround(degrees)); }
 
 bool same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
@@ -71,7 +71,7 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
     out->key.angle = Vec3{static_cast<float>(angle[0]), static_cast<float>(angle[1]), static_cast<float>(angle[2])};
     out->key.frame = static_cast<FrameIndex>(frame);
     out->key.distance = static_cast<float>(distance);
-    out->key.fov = degrees_without_the_fraction(static_cast<float>(fov));
+    out->key.fov = degrees_without_fraction(static_cast<float>(fov));
     //   Not naming the perspective names the perspective camera: that is the default this call has always had.
     out->key.perspective = param_named(params, "perspective") ? param_switch(params, "perspective") : true;
     if (!std::isfinite(out->key.distance) || !std::isfinite(static_cast<float>(fov)) ||
@@ -88,8 +88,8 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
 //   What one camera key wrote: the six numbers the key holds, whether this call wrote it at all, and the last frame
 //   the keys reach afterwards. A frame that already carried exactly these numbers writes no_op instead of an action,
 //   because a replace that lands the same six numbers makes no step.
-void write_the_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex max_key, bool replaced,
-                                bool moved) {
+void write_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex max_key, bool replaced,
+                            bool moved) {
     data.key("frame").integer(static_cast<long long>(key.frame));
     data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
     data.key("angle").begin_array().number(key.angle.x).number(key.angle.y).number(key.angle.z).end_array();
@@ -111,18 +111,18 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData da
     CameraKeyRequest request;
     std::string refusal;
     if (!camera_key_this_call_names(params, &request, &refusal))
-        return keep_the_document(std::move(answer), edit, refusal);
+        return keep_document(std::move(answer), edit, refusal);
     const std::size_t at = edit.camera_keys().count_at(request.key.frame);
     if (at >= 2) {
-        return keep_the_document(std::move(answer), edit,
-                                 "camera_set_key: refusing: the camera track already carries " + std::to_string(at) +
-                                     " keys at frame " + std::to_string(request.key.frame) +
-                                     ": the key at this frame is AMBIGUOUS, the evaluator would silently pick the later"
-                                     " one, so this operator refuses instead of picking for you - nothing was written");
+        return keep_document(std::move(answer), edit,
+                             "camera_set_key: refusing: the camera track already carries " + std::to_string(at) +
+                                 " keys at frame " + std::to_string(request.key.frame) +
+                                 ": the key at this frame is AMBIGUOUS, the evaluator would silently pick the later"
+                                 " one, so this operator refuses instead of picking for you - nothing was written");
     }
     const CameraKeyframe *held = edit.camera_keys().find(request.key.frame);
     if (held != nullptr && same_key(*held, request.key)) {
-        write_the_camera_key_facts(data, request.key, max_key_frame(edit), true, false);
+        write_camera_key_facts(data, request.key, max_key_frame(edit), true, false);
         answer.edit() = edit;
         return answer;
     }
@@ -132,25 +132,25 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData da
     write.key = request.key;
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
-        return keep_the_document(std::move(answer), edit,
-                                 "camera_set_key: refusing: " + written.problem +
-                                     "; nothing was written and no edit was recorded");
+        return keep_document(std::move(answer), edit,
+                             "camera_set_key: refusing: " + written.problem +
+                                 "; nothing was written and no edit was recorded");
     const bool replaced = held != nullptr;
     answer.edit() = std::move(written.value);
-    write_the_camera_key_facts(data, request.key, max_key_frame(answer.edit()), replaced, true);
+    write_camera_key_facts(data, request.key, max_key_frame(answer.edit()), replaced, true);
     return answer;
 }
 
 //   The face and the purity are read off the implementation, never written in a declaration: these lines are what
 //   proves it. This call writes one camera key of the edit data, and not one cell of the state beside the three values.
-static_assert(writes_of_the_implementation<decltype(&camera_key_that_lands)> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<decltype(&camera_key_that_lands)>);
+static_assert(writes_of_implementation<decltype(&camera_key_that_lands)> == Writes{true, false, false});
+static_assert(!touches_state_of_implementation<decltype(&camera_key_that_lands)>);
 
 }
 
-void register_the_camera_family() {
+void register_camera_family() {
     Operator camera_set_key{"camera_set_key", OperatorVisibility::Visible};
-    camera_set_key.set_the_implementation(camera_key_that_lands);
+    camera_set_key.set_implementation(camera_key_that_lands);
     camera_set_key.summary =
         "write one camera key of the scene's own track: camera_set_key(frame, look_at, angle, distance, fov,"
         " perspective). One key is the whole framing (six numbers), the six curves are VMD's linear ones and the field"
@@ -173,10 +173,10 @@ void register_the_camera_family() {
         OperatorParam{"perspective", false,
                       "true (the default) for the perspective camera, false for the orthographic one", "true,false",
                       ParamType::Switch}};
-    camera_set_key.declares_the_data = [](io::DataSink &sink) {
+    camera_set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_camera_key_facts(data, CameraKeyframe{}, 0, false, true);
-        write_the_camera_key_facts(data, CameraKeyframe{}, 0, true, false);
+        write_camera_key_facts(data, CameraKeyframe{}, 0, false, true);
+        write_camera_key_facts(data, CameraKeyframe{}, 0, true, false);
     };
     add_operator(camera_set_key);
 }

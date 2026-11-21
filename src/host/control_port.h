@@ -27,11 +27,11 @@ class ControlPort final : public host::QueueDrainer {
 
     //   The port knows the layer above it, and the one that owns the pixels it may have to ask about; it does not hold
     //   the session.
-    void use_the_errands(PortErrands &errands);
+    void use_errands(PortErrands &errands);
 
-    void attach_the_view(host::HostView *view);
+    void attach_view(host::HostView *view);
 
-    PortWireStart start_the_wire(int wanted_port);
+    PortWireStart start_wire(int wanted_port);
     void stop();
 
     void drain_once() override;

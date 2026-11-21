@@ -67,7 +67,7 @@ std::string a_param(const operators::OperatorParam &param) {
     return out;
 }
 
-void append_the_params(std::string &out, const operators::Operator &op) {
+void append_params(std::string &out, const operators::Operator &op) {
     if (op.params.empty()) {
         out += "[]";
         return;
@@ -89,7 +89,7 @@ struct DeclaredNode {
 
 //   A declared path read as the segments this document spells: 'a.b' is a key of an object, 'a[]' is one element of a
 //   list (a step that names no key) and 'a[].b' is a key of the object each element of that list carries.
-std::vector<std::string> segments_of_the_path(const std::string &path) {
+std::vector<std::string> segments_of_path(const std::string &path) {
     std::vector<std::string> out;
     std::string segment;
     for (const char one : path) {
@@ -111,8 +111,8 @@ std::vector<std::string> segments_of_the_path(const std::string &path) {
     return out;
 }
 
-void insert_the_declared_key(std::vector<DeclaredNode> &fields, const std::vector<std::string> &segments,
-                             std::size_t at, const char *type) {
+void insert_declared_key(std::vector<DeclaredNode> &fields, const std::vector<std::string> &segments, std::size_t at,
+                         const char *type) {
     while (at < segments.size() && segments[at].empty())
         ++at;
     if (at >= segments.size())
@@ -131,7 +131,7 @@ void insert_the_declared_key(std::vector<DeclaredNode> &fields, const std::vecto
             node->type = type;
         return;
     }
-    insert_the_declared_key(node->fields, segments, at + 1, type);
+    insert_declared_key(node->fields, segments, at + 1, type);
 }
 
 std::string declared_node_json(const DeclaredNode &node) {
@@ -151,10 +151,10 @@ std::string declared_node_json(const DeclaredNode &node) {
 //   sink and what it wrote is what this document publishes, so the two cannot drift apart.
 std::string declared_cell(const operators::Operator &op) {
     io::DeclaringSink sink;
-    op.declares_the_data(sink);
+    op.declares_data(sink);
     std::vector<DeclaredNode> fields;
     for (const io::DeclaringSink::Written &written : sink.written())
-        insert_the_declared_key(fields, segments_of_the_path(written.path), 0, written.type);
+        insert_declared_key(fields, segments_of_path(written.path), 0, written.type);
     std::string out = "{\"purpose\": " + quoted(op.summary);
     out += ", \"shapeless\": \"\", \"one_key_two_kinds\": \"\", \"fields\": [";
     for (std::size_t i = 0; i < fields.size(); ++i) {
@@ -166,7 +166,7 @@ std::string declared_cell(const operators::Operator &op) {
     return out;
 }
 
-void append_the_operators(std::string &out) {
+void append_operators(std::string &out) {
     const operators::Registry &registry = operators::Registry::instance();
     const std::vector<std::string> names = registry.names();
     out += "[\n";
@@ -182,7 +182,7 @@ void append_the_operators(std::string &out) {
         out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
         out += "      \"data\": " + declared_cell(*op) + ",\n";
         out += "      \"params\": ";
-        append_the_params(out, *op);
+        append_params(out, *op);
         out += "\n    }";
         out += (i + 1 == names.size()) ? "\n" : ",\n";
     }
@@ -207,7 +207,7 @@ const ExitCodeRow kExitCodes[] = {
     {"no_entry", operators::kNoSuchName, "the names this front end has", "this front end has no such name"},
 };
 
-void append_the_exit_codes(std::string &out) {
+void append_exit_codes(std::string &out) {
     const std::size_t count = sizeof(kExitCodes) / sizeof(kExitCodes[0]);
     out += "[\n";
     for (std::size_t i = 0; i < count; ++i) {
@@ -221,7 +221,7 @@ void append_the_exit_codes(std::string &out) {
     out += "  ]";
 }
 
-void append_the_python_module(std::string &out) {
+void append_python_module(std::string &out) {
     out += "{\n";
     out += "    \"name\": " + quoted(python_module_name()) + ",\n";
     out += "    \"entries\": [\n";
@@ -247,7 +247,7 @@ void append_the_python_module(std::string &out) {
     out += "  }";
 }
 
-void append_the_rows(std::string &out, const std::vector<std::string> &rows, int indent) {
+void append_rows(std::string &out, const std::vector<std::string> &rows, int indent) {
     if (rows.empty()) {
         out += "[]";
         return;
@@ -266,7 +266,7 @@ std::string a_request(const ControlPortRequestDecl &request) {
     out += ", \"summary\": " + quoted(request.summary);
     out += ", \"required\": " + string_array(split_csv(request.required));
     out += ", \"optional\": " + string_array(split_csv(request.optional));
-    out += ", \"skips_the_queue\": " + boolean(request.skips_the_queue);
+    out += ", \"skips_the_queue\": " + boolean(request.skips_queue);
     out += ", \"why\": " + quoted(request.why) + "}";
     return out;
 }
@@ -278,19 +278,19 @@ std::string a_field(const ControlPortField &field) {
     return out;
 }
 
-void append_the_control_port(std::string &out) {
+void append_control_port(std::string &out) {
     out += "{\n";
     std::vector<std::string> requests;
     for (const ControlPortRequestDecl &request : control_port_requests())
         requests.push_back(a_request(request));
     out += "    \"requests\": ";
-    append_the_rows(out, requests, 6);
+    append_rows(out, requests, 6);
     out += ",\n";
     std::vector<std::string> fields;
     for (const ControlPortField &field : control_port_response_fields())
         fields.push_back(a_field(field));
     out += "    \"response_fields\": ";
-    append_the_rows(out, fields, 6);
+    append_rows(out, fields, 6);
     out += ",\n";
     out += "    \"limits\": " + control_port_limits_json() + ",\n";
     out += "    \"max_clients\": " + json::integer(static_cast<long long>(control_port_max_clients())) + ",\n";
@@ -306,16 +306,16 @@ std::string api_json_text(const std::string &version) {
     out += "  \"schema\": " + quoted(MMDM_API_SCHEMA) + ",\n";
     out += "  \"version\": " + quoted(version) + ",\n";
     out += "  \"exit_codes\": ";
-    append_the_exit_codes(out);
+    append_exit_codes(out);
     out += ",\n";
     out += "  \"python_module\": ";
-    append_the_python_module(out);
+    append_python_module(out);
     out += ",\n";
     out += "  \"operators\": ";
-    append_the_operators(out);
+    append_operators(out);
     out += ",\n";
     out += "  \"control_port\": ";
-    append_the_control_port(out);
+    append_control_port(out);
     out += "\n}\n";
     return out;
 }

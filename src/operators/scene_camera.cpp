@@ -56,7 +56,7 @@ void scene_camera_basis(const CameraParameters &camera, Vec3 *right, Vec3 *up) {
     *up = quat_rotate(rotation, Vec3{0.0f, 1.0f, 0.0f});
 }
 
-void settle_the_eye(CameraParameters *camera) {
+void settle_eye(CameraParameters *camera) {
     camera->eye = camera_eye(camera->look_at, camera->angle, camera->distance);
 }
 
@@ -65,7 +65,7 @@ void settle_the_eye(CameraParameters *camera) {
 CameraParameters scene_camera_orbit(const CameraParameters &camera, float dx, float dy) {
     CameraParameters next = camera;
     next.angle = euler_xyz_from_quat(view_orbited(quat_from_euler_xyz(camera.angle), dx, dy), camera.angle);
-    settle_the_eye(&next);
+    settle_eye(&next);
     return next;
 }
 
@@ -83,14 +83,14 @@ SceneCameraPan scene_camera_pan(const CameraParameters &camera, float dx, float 
     Vec3 up;
     scene_camera_basis(camera, &right, &up);
     out.camera.look_at = camera.look_at + right * (-dx * out.world_per_pixel) + up * (dy * out.world_per_pixel);
-    settle_the_eye(&out.camera);
+    settle_eye(&out.camera);
     return out;
 }
 
 CameraParameters scene_camera_zoom(const CameraParameters &camera, int steps) {
     CameraParameters next = camera;
     next.distance = view_distance_dollied(camera.distance, steps);
-    settle_the_eye(&next);
+    settle_eye(&next);
     return next;
 }
 

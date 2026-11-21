@@ -24,7 +24,7 @@ bool DerivedStore::state_still_answers(const StateStamp &now) const {
     return state.holds && state.stamp.same_version(now);
 }
 
-void DerivedStore::hold_the_state(const StateStamp &now, values::AppState snapshot) {
+void DerivedStore::hold_state(const StateStamp &now, values::AppState snapshot) {
     state.value = std::move(snapshot);
     state.stamp = now;
     state.holds = true;
@@ -35,7 +35,7 @@ bool DerivedStore::rows_still_answer(const Identity &edit_version, const std::st
     return row_model.holds && row_model.edit_version == edit_version && row_model.assets == assets;
 }
 
-void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows) {
+void DerivedStore::hold_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows) {
     row_model.rows = std::move(rows);
     row_model.edit_version = edit_version;
     row_model.assets = assets;
@@ -51,7 +51,7 @@ const values::TimelineFrameState *DerivedStore::frame_recorded_at(FrameIndex fra
     return &seen->second;
 }
 
-void DerivedStore::note_the_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry) {
+void DerivedStore::note_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry) {
     entry.present = true;
     entry.frame = frame;
     frames[frame] = std::move(entry);
@@ -64,8 +64,8 @@ const EditProductEvidence *DerivedStore::product_evidence_for(std::size_t model,
     return slot.holds && slot.edit_version == edit_version ? &slot.evidence : nullptr;
 }
 
-void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version,
-                                             EditProductEvidence evidence) {
+void DerivedStore::note_product_evidence(std::size_t model, const Identity &edit_version,
+                                         EditProductEvidence evidence) {
     if (product_evidence.size() <= model)
         product_evidence.resize(model + 1);
     ProductEvidenceSlot &slot = product_evidence[model];
@@ -80,7 +80,7 @@ bool DerivedStore::pose_stands_at(const Identity &edit_version, const Identity &
 
 const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, const session::View &view,
                                                           FrameIndex frame) {
-    bind_the_assets(edit);
+    bind_assets(edit);
     const std::string &profile_name = edit.project().session().profile;
     const int substeps = edit.project().session().substeps;
     if (rig.machine == nullptr || rig.profile != profile_name || rig.substeps != substeps) {
@@ -107,7 +107,7 @@ const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, 
     //   The half is keyed by the pose it ran on: a key that moved computes the pose again and the half runs again, so a
     //   solve is never handed out under a value, a candidate or a frame it was not made for.
     if (!rig.solved)
-        solve_the_controller_half(edit, view, frame);
+        solve_controller_half(edit, view, frame);
     return rig.machine->results();
 }
 
@@ -115,7 +115,7 @@ namespace {
 
 //   One model's readings folded into the frame's: every count is a sum, and the residual is the worst one with the
 //   constraint it belongs to.
-void fold_the_readings(const IkApplyReadings &one, IkApplyReadings *into) {
+void fold_readings(const IkApplyReadings &one, IkApplyReadings *into) {
     if (!into->ran) {
         *into = one;
         return;
@@ -144,15 +144,15 @@ void fold_the_readings(const IkApplyReadings &one, IkApplyReadings *into) {
 //   frame's pose, and the rows that wrote go into the pose table's channel, which is the pose the world places its bodies
 //   on and writes back into. Each model answers only to its own graph: the half a skeleton derives carries no controller
 //   constraint and so solves nothing.
-void DerivedStore::solve_the_controller_half(const EditData &edit, const session::View &view, FrameIndex frame) {
+void DerivedStore::solve_controller_half(const EditData &edit, const session::View &view, FrameIndex frame) {
     rig.ik = IkApplyReadings{};
     rig.solved = true;
     ik_half_run_count += 1;
     if (rig.machine == nullptr)
         return;
-    std::vector<ModelEvaluation> &poses = rig.machine->pose_for_the_ik_half();
+    std::vector<ModelEvaluation> &poses = rig.machine->pose_for_ik_half();
     const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, assets);
-    bool the_pose_moved = false;
+    bool pose_moved = false;
     for (std::size_t model = 0; model < poses.size() && model < models.size(); model++) {
         const IkConstraintGraph *graph = carried_graph(edit, model);
         if (graph == nullptr)
@@ -162,24 +162,24 @@ void DerivedStore::solve_the_controller_half(const EditData &edit, const session
         if (asset == nullptr || motion == nullptr)
             continue;
         //   The sampler the beat sampled this model with: borrowed, never built a second time for one frame.
-        const MotionSampler *sampler = rig.machine->sampler_of_the_beat(model);
+        const MotionSampler *sampler = rig.machine->sampler_of_beat(model);
         const IkApplyReadings one = apply_controller_ik(*graph, models[model].model_identity, *asset, *motion, frame,
                                                         view.candidate(), poses[model], sampler);
         if (!one.ran)
             continue;
-        fold_the_readings(one, &rig.ik);
+        fold_readings(one, &rig.ik);
         if (one.solved == 0)
             continue;
-        the_pose_moved = true;
-        rig.machine->note_the_pose_the_half_wrote(model);
+        pose_moved = true;
+        rig.machine->note_pose_half_wrote(model);
     }
-    if (the_pose_moved)
-        rig.machine->publish_the_pose_the_world_reads(models, rig.poses);
+    if (pose_moved)
+        rig.machine->publish_pose_world_reads(models, rig.poses);
 }
 
 const SkeletonEvaluator *DerivedStore::rig_machine() const { return rig.machine.get(); }
 
-bool DerivedStore::WorldSlot::hold_the_write_back(const PoseSet &poses, FrameIndex frame) {
+bool DerivedStore::WorldSlot::hold_write_back(const PoseSet &poses, FrameIndex frame) {
     written_back.clear();
     settled_frame = -1;
     for (std::size_t model = 0; model < poses.size(); model++) {
@@ -196,7 +196,7 @@ bool DerivedStore::WorldSlot::hold_the_write_back(const PoseSet &poses, FrameInd
     return true;
 }
 
-void DerivedStore::WorldSlot::let_the_write_back_go() {
+void DerivedStore::WorldSlot::let_write_back_go() {
     written_back.clear();
     settled_frame = -1;
 }
@@ -207,8 +207,8 @@ bool DerivedStore::gesture_step_answers(const Identity &edit_version, const Iden
 
 const session::GizmoGesture *DerivedStore::held_gesture_step() const { return gesture.holds ? &gesture.step : nullptr; }
 
-void DerivedStore::hold_the_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
-                                         session::GizmoGesture step) {
+void DerivedStore::hold_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
+                                     session::GizmoGesture step) {
     gesture.edit_version = edit_version;
     gesture.drag = drag;
     gesture.frame = frame;
@@ -218,7 +218,7 @@ void DerivedStore::hold_the_gesture_step(const Identity &edit_version, const Ide
     gesture.builds += 1;
 }
 
-void DerivedStore::note_the_gesture_step_hit() {
+void DerivedStore::note_gesture_step_hit() {
     gesture.hit = true;
     gesture.hits += 1;
 }
@@ -231,7 +231,7 @@ const IkConstraintGraph *DerivedStore::graph_parsed_for(const Identity &identity
     return nullptr;
 }
 
-void DerivedStore::note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) {
+void DerivedStore::note_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) {
     for (ParsedGraphSlot &slot : parsed_graphs) {
         if (!slot.holds || slot.identity == identity) {
             slot.identity = identity;
@@ -255,8 +255,8 @@ const DerivedStore::DerivedGraphSlot *DerivedStore::graph_derived_from(const std
     return nullptr;
 }
 
-void DerivedStore::note_the_graph_derived_from(const std::string &asset_key, std::string text,
-                                               std::shared_ptr<const IkConstraintGraph> graph) {
+void DerivedStore::note_graph_derived_from(const std::string &asset_key, std::string text,
+                                           std::shared_ptr<const IkConstraintGraph> graph) {
     for (DerivedGraphSlot &slot : derived_graphs) {
         if (!slot.holds || slot.asset_key == asset_key) {
             slot.asset_key = asset_key;
@@ -278,10 +278,10 @@ bool DerivedStore::controller_graph_answers(const Identity &edit_version, std::s
     return controller_graph.holds && controller_graph.edit_version == edit_version && controller_graph.model == model;
 }
 
-void DerivedStore::hold_the_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
-                                             std::string text, std::shared_ptr<const IkConstraintGraph> graph,
-                                             std::vector<std::string> controllers, std::vector<ControllerTrack> tracks,
-                                             std::size_t derived, std::size_t generated, std::size_t chains) {
+void DerivedStore::hold_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
+                                         std::string text, std::shared_ptr<const IkConstraintGraph> graph,
+                                         std::vector<std::string> controllers, std::vector<ControllerTrack> tracks,
+                                         std::size_t derived, std::size_t generated, std::size_t chains) {
     controller_graph.edit_version = edit_version;
     controller_graph.model = model;
     controller_graph.asset_key = std::move(asset_key);
@@ -309,7 +309,7 @@ FrameIndex DerivedStore::max_key_frame_of_a_motion(std::size_t model, const Moti
     return slot.frame;
 }
 
-FrameIndex DerivedStore::max_key_frame_of_the_camera(const PersistentKeyMap<CameraKeyframe> &keys) {
+FrameIndex DerivedStore::max_key_frame_of_camera(const PersistentKeyMap<CameraKeyframe> &keys) {
     MaxKeyFrameSlot &slot = camera_max_key_frame;
     const Identity &leaf = keys.identity();
     if (slot.holds && slot.leaf == leaf)
@@ -337,7 +337,7 @@ DerivedStore &derived_store() {
     return store;
 }
 
-void bind_the_assets(const EditData &edit) {
+void bind_assets(const EditData &edit) {
     DerivedStore &derived = derived_store();
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelValue *model = edit.model_at(index);
@@ -354,10 +354,10 @@ void bind_the_assets(const EditData &edit) {
 }
 
 const ModelAsset *asset_of(const EditData &edit, std::size_t index) {
-    return asset_of_the_model(edit, derived_store().assets, index);
+    return asset_of_model(edit, derived_store().assets, index);
 }
 
-FrameIndex max_key_frame_of_the_model(const EditData &edit, std::size_t model) {
+FrameIndex max_key_frame_of_model(const EditData &edit, std::size_t model) {
     const MotionValue *motion = edit.motion_of(model);
     return motion == nullptr ? 0 : derived_store().max_key_frame_of_a_motion(model, *motion);
 }

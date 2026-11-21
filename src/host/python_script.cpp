@@ -549,7 +549,7 @@ bool write_json(PyObject *value, const std::string &path, std::size_t depth, std
 
 //  跑完（抛了也跑完）照读那一格：脚本抛之前塞进去的东西一起交回，写不成的那一条替换掉整个 result。
 
-void fill_the_result_cells(PyObject *globals, ScriptReport *report) {
+void fill_result_cells(PyObject *globals, ScriptReport *report) {
     report->result_json = "{}";
     report->result_problem.clear();
     if (globals == nullptr || !PyDict_Check(globals))
@@ -682,7 +682,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
     if (!report.traceback.empty())
         report.stderr_text += report.traceback;
     report.interrupted = crashed && g_interrupt_requested.exchange(false);
-    fill_the_result_cells(globals_, &report);
+    fill_result_cells(globals_, &report);
     ++executions_;
     return report;
 }
@@ -765,7 +765,7 @@ namespace {
 
 //  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录要能在 sys.path 上，
 //  否则"放在那里"对它没有用。已经在那里的不插第二次。
-void script_directory_on_the_path(const std::string &path) {
+void script_directory_on_path(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     if (slash == std::string::npos || slash == 0)
         return;
@@ -822,7 +822,7 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     if (host_ == nullptr)
         host_ = std::make_unique<PythonHost>();
     if (host_->ok())
-        script_directory_on_the_path(path);
+        script_directory_on_path(path);
     return run_source(code, path, true);
 }
 

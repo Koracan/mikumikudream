@@ -74,9 +74,9 @@ Viewport::Viewport(QQuickItem *parent) : QQuickRhiItem(parent) {
 
 Viewport::~Viewport() = default;
 
-void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
-                              const std::vector<operators::HandleWire> &handles, const std::string &key,
-                              const ViewportSite &site) {
+void Viewport::take_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
+                          const std::vector<operators::HandleWire> &handles, const std::string &key,
+                          const ViewportSite &site) {
     scene_ = std::move(scene);
     display_ = display;
     handles_ = handles;
@@ -89,7 +89,7 @@ void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::Di
     //   What came down is the batch's bytes and the drawing is a later round: a batch that was not assembled leaves
     //   its reason here, so the round does not guess one.
     if (!scene_.ok) {
-        std::lock_guard<std::mutex> guard(the_round_mutex_);
+        std::lock_guard<std::mutex> guard(round_mutex_);
         report_.ok = false;
         report_.failure = scene_.error.empty() ? std::string("no batch was assembled for this beat") : scene_.error;
     }
@@ -97,7 +97,7 @@ void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::Di
     update();
 }
 
-bool Viewport::holds_the_batch(const std::string &key, const ViewportSite &site) const {
+bool Viewport::holds_batch(const std::string &key, const ViewportSite &site) const {
     return !batch_key_.empty() && batch_key_ == key && batch_site_.width == site.width &&
            batch_site_.height == site.height;
 }
@@ -107,8 +107,8 @@ QSize Viewport::pixels() const {
     const int down = target_down_.load();
     if (across > 0 && down > 0)
         return QSize(across, down);
-    const QQuickWindow *the_window = window();
-    const qreal ratio = the_window != nullptr ? the_window->devicePixelRatio() : 1.0;
+    const QQuickWindow *quick_window = window();
+    const qreal ratio = quick_window != nullptr ? quick_window->devicePixelRatio() : 1.0;
     return QSize(qRound(width() * ratio), qRound(height() * ratio));
 }
 
@@ -123,7 +123,7 @@ float Viewport::device_ratio_at(const QSize &pixels) const {
     return static_cast<float>(pixels.width()) / static_cast<float>(painted.width());
 }
 
-RenderCoreFrame Viewport::frame_of_the_batch() { return frame_at(pixels()); }
+RenderCoreFrame Viewport::frame_of_batch() { return frame_at(pixels()); }
 
 //   This batch as the drawing takes it: the vertices, the skin attributes, the morph offsets, one beat's bone
 //   matrices and morph weights, the index stream and the material segments, the lines in the world (the grid and the
@@ -172,56 +172,56 @@ RenderCoreFrame Viewport::frame_at(const QSize &pixels) {
     frame.world_line_identity = cpu_render::world_line_identity_of(display_);
     frame.batch_identity = scene_.identity;
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
-        frame.in_the_world.push_back(wire_of(segment.from, segment.to, segment.colour));
+        frame.in_world.push_back(wire_of(segment.from, segment.to, segment.colour));
     for (const operators::HandleWire &handle : handles_)
-        frame.on_the_screen.push_back(handle_wire_of(handle, ratio));
+        frame.on_screen.push_back(handle_wire_of(handle, ratio));
     frame.bone_overlay = scene_.bone_overlay;
     frame.bone_overlay_scale = ratio;
     return frame;
 }
 
 Viewport::Report Viewport::report() const {
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    std::lock_guard<std::mutex> guard(round_mutex_);
     return report_;
 }
 
 Viewport::BeatCost Viewport::beat_cost() const {
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    std::lock_guard<std::mutex> guard(round_mutex_);
     return beat_cost_;
 }
 
 long long Viewport::beat_rounds() const {
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    std::lock_guard<std::mutex> guard(round_mutex_);
     return beat_rounds_;
 }
 
-void Viewport::note_the_render_target(const QSize &pixels) {
+void Viewport::note_render_target(const QSize &pixels) {
     target_across_.store(pixels.width());
     target_down_.store(pixels.height());
 }
 
-void Viewport::note_the_marker_materials(std::size_t segments, const std::vector<std::string> &notes) {
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+void Viewport::note_marker_materials(std::size_t segments, const std::vector<std::string> &notes) {
+    std::lock_guard<std::mutex> guard(round_mutex_);
     report_.marker_segments = segments;
     report_.notes = notes;
 }
 
-void Viewport::note_the_report_is_rebuilt() {
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+void Viewport::note_report_is_rebuilt() {
+    std::lock_guard<std::mutex> guard(round_mutex_);
     report_ = Report();
 }
 
-void Viewport::note_the_drawing_failure(const std::string &failure) {
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+void Viewport::note_drawing_failure(const std::string &failure) {
+    std::lock_guard<std::mutex> guard(round_mutex_);
     report_.ok = false;
     report_.failure = failure;
 }
 
-void Viewport::note_the_drawing_round(const RenderCoreCost &cost, double building_us, double round_us,
-                                      const QSize &pixels) {
+void Viewport::note_drawing_round(const RenderCoreCost &cost, double building_us, double round_us,
+                                  const QSize &pixels) {
     double hand_over_us = 0.0;
     {
-        std::lock_guard<std::mutex> guard(the_round_mutex_);
+        std::lock_guard<std::mutex> guard(round_mutex_);
         report_.ok = true;
         report_.frames += 1;
         report_.pixels = pixels;
@@ -236,11 +236,11 @@ void Viewport::note_the_drawing_round(const RenderCoreCost &cost, double buildin
     const double upload_us = cost.upload_us;
     const double draw_us = cost.draw_us;
     QMetaObject::invokeMethod(
-        this, [this, hand_over_us, upload_us, draw_us] { this->note_the_phases(hand_over_us, upload_us, draw_us); },
+        this, [this, hand_over_us, upload_us, draw_us] { this->note_phases(hand_over_us, upload_us, draw_us); },
         Qt::QueuedConnection);
 }
 
-void Viewport::note_the_phases(double hand_over_us, double upload_us, double draw_us) {
+void Viewport::note_phases(double hand_over_us, double upload_us, double draw_us) {
     values::phase_note_us(values::Phase::ViewportBeatHandOver, hand_over_us);
     values::phase_note_us(values::Phase::ViewportBeatUpload, upload_us);
     values::phase_note_us(values::Phase::ViewportBeatDraw, draw_us);
@@ -250,8 +250,8 @@ QQuickRhiItemRenderer *Viewport::createRenderer() { return new ViewportRenderer(
 
 void Viewport::releaseResources() {
     QQuickRhiItem::releaseResources();
-    note_the_render_target(QSize());
-    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    note_render_target(QSize());
+    std::lock_guard<std::mutex> guard(round_mutex_);
     report_.ok = false;
     report_.pixels = QSize();
     report_.failure = "[FAIL] viewport: the device handed its resources back, so this widget holds no drawing until"
@@ -382,25 +382,25 @@ bool ViewportRenderer::build_resources(QRhiCommandBuffer *cb, const RenderCoreFr
     if (!core_.prepare(graphics, renderTarget(), display, failure, cost))
         return false;
     resources_ready_ = true;
-    return upload_the_batch(cb, frame, cost, failure);
+    return upload_batch(cb, frame, cost, failure);
 }
 
-bool ViewportRenderer::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
-                                        std::string *failure) {
+bool ViewportRenderer::upload_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                                    std::string *failure) {
     RenderCore::Upload uploaded;
     std::vector<std::string> notes;
     if (!core_.upload(cb, frame, &uploaded, failure, &notes, cost))
         return false;
-    viewport_->note_the_marker_materials(uploaded.marker_segments, notes);
+    viewport_->note_marker_materials(uploaded.marker_segments, notes);
     uploaded_batch_ = batch_;
     return true;
 }
 
 void ViewportRenderer::synchronize(QQuickRhiItem *item) {
     viewport_ = static_cast<Viewport *>(item);
-    the_batch_is_ok_ = viewport_->scene_.ok;
+    batch_is_ok_ = viewport_->scene_.ok;
     const long long batch = viewport_->batch_serial_;
-    if (!the_batch_is_ok_)
+    if (!batch_is_ok_)
         return;
     //   The batch crosses over here, on the thread that owns the item's data, and only when it is a different
     //   batch or a different pair: a frame with nothing new to draw keeps the frame it already holds.
@@ -409,7 +409,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem *item) {
         return;
     QElapsedTimer hand_over_clock;
     hand_over_clock.start();
-    frame_ = viewport_->frame_of_the_batch();
+    frame_ = viewport_->frame_of_batch();
     batch_ = batch;
     frame_built_ = true;
     building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
@@ -423,15 +423,15 @@ void ViewportRenderer::synchronize(QQuickRhiItem *item) {
 void ViewportRenderer::initialize(QRhiCommandBuffer *cb) {
     QRhi *graphics = rhi();
     QRhiRenderTarget *target = renderTarget();
-    viewport_->note_the_render_target(target != nullptr ? target->pixelSize() : QSize());
+    viewport_->note_render_target(target != nullptr ? target->pixelSize() : QSize());
     if (graphics == nullptr) {
-        viewport_->note_the_drawing_failure("[FAIL] viewport: rhi() is nullptr - this platform brought no device up, so"
-                                            " a batch of a beat has nowhere to be drawn");
+        viewport_->note_drawing_failure("[FAIL] viewport: rhi() is nullptr - this platform brought no device up, so"
+                                        " a batch of a beat has nowhere to be drawn");
         return;
     }
     if (target == nullptr) {
-        viewport_->note_the_drawing_failure("[FAIL] viewport: renderTarget() is nullptr - the automatic render target"
-                                            " of this widget did not come up, so a batch has nowhere to be drawn");
+        viewport_->note_drawing_failure("[FAIL] viewport: renderTarget() is nullptr - the automatic render target"
+                                        " of this widget did not come up, so a batch has nowhere to be drawn");
         return;
     }
     if (core_.prepared_for(graphics, target)) {
@@ -439,13 +439,13 @@ void ViewportRenderer::initialize(QRhiCommandBuffer *cb) {
         return;
     }
     //   A device or a target that really changed: the old one's objects go, and the readings start over.
-    viewport_->note_the_report_is_rebuilt();
+    viewport_->note_report_is_rebuilt();
     reset_resources();
     RenderCoreDisplay display;
     display.clear_colour = clear_colour();
     std::string failure;
     if (!core_.prepare(graphics, target, display, &failure)) {
-        viewport_->note_the_drawing_failure(failure);
+        viewport_->note_drawing_failure(failure);
         return;
     }
     resources_ready_ = true;
@@ -456,19 +456,19 @@ void ViewportRenderer::initialize(QRhiCommandBuffer *cb) {
 void ViewportRenderer::render(QRhiCommandBuffer *cb) {
     QRhi *graphics = rhi();
     QRhiRenderTarget *target = renderTarget();
-    viewport_->note_the_render_target(target != nullptr ? target->pixelSize() : QSize());
+    viewport_->note_render_target(target != nullptr ? target->pixelSize() : QSize());
     if (graphics == nullptr || target == nullptr) {
-        viewport_->note_the_drawing_failure("[FAIL] viewport: this round arrived with no device or no render target, so"
-                                            " the batch was not drawn");
+        viewport_->note_drawing_failure("[FAIL] viewport: this round arrived with no device or no render target, so"
+                                        " the batch was not drawn");
         return;
     }
     //   No assembled batch in hand (nobody handed one over, or the one that came was not assembled): this round draws
     //   nothing, and the reason is already in the report.
-    if (!the_batch_is_ok_)
+    if (!batch_is_ok_)
         return;
     const QSize pixels = target->pixelSize();
     if (pixels.isEmpty()) {
-        viewport_->note_the_drawing_failure(
+        viewport_->note_drawing_failure(
             "[FAIL] viewport: the render target stands on 0x0 pixels, so the batch has nowhere to be drawn");
         return;
     }
@@ -477,7 +477,7 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
     if (pixels != frame_.pixels) {
         QElapsedTimer hand_over_clock;
         hand_over_clock.start();
-        frame_ = viewport_->frame_of_the_batch();
+        frame_ = viewport_->frame_of_batch();
         building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
     }
     QElapsedTimer round_clock;
@@ -485,16 +485,16 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
     RenderCoreCost cost;
     if (batch_ != uploaded_batch_) {
         std::string failure;
-        const bool uploaded = resources_ready_ ? upload_the_batch(cb, frame_, &cost, &failure)
-                                               : build_resources(cb, frame_, &cost, &failure);
+        const bool uploaded =
+            resources_ready_ ? upload_batch(cb, frame_, &cost, &failure) : build_resources(cb, frame_, &cost, &failure);
         if (!uploaded) {
-            viewport_->note_the_drawing_failure(failure);
+            viewport_->note_drawing_failure(failure);
             return;
         }
     }
     core_.draw(cb, frame_, &cost);
     const double round_us = building_us_ + static_cast<double>(round_clock.nsecsElapsed()) / 1000.0;
-    viewport_->note_the_drawing_round(cost, building_us_, round_us, pixels);
+    viewport_->note_drawing_round(cost, building_us_, round_us, pixels);
 }
 
 }

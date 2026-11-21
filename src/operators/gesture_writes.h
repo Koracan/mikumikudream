@@ -13,8 +13,8 @@ inline constexpr const char *kModelNamedHelp =
     "which model this call is about, by the identity the readings report (#3); left out (or None) means the model this"
     " session is on. A position is not an identity, and a name no model of this scene carries is refused by name";
 
-void register_the_gesture_writes();
-void register_the_takeover_writes();
+void register_gesture_writes();
+void register_takeover_writes();
 
 }
 }

@@ -66,14 +66,14 @@ using operators::OperatorData;
 using operators::Params;
 
 //   What a question and its answer are: the question put to the person, and the answer they chose.
-void write_the_choice_data(OperatorData data, const std::string &question, const std::string &answer) {
+void write_choice_data(OperatorData data, const std::string &question, const std::string &answer) {
     data.key("question").text(question);
     data.key("answer").text(answer);
 }
 
 //   What a path dialog was asked for and the path it came back with: an empty path is the person cancelling, written as
 //   the empty string it is.
-void write_the_path_data(OperatorData data, const std::string &kind, const std::string &path) {
+void write_path_data(OperatorData data, const std::string &kind, const std::string &path) {
     data.key("kind").text(kind);
     data.key("path").text(path);
 }
@@ -100,7 +100,7 @@ const char *const kNoDisplay =
 
 }
 
-void register_the_dialog_calls() {
+void register_dialog_calls() {
     operators::Operator choice = a_call(
         "ask_choice",
         "put a question to the person with the answers it takes and answer the one they chose: its data names the"
@@ -139,11 +139,11 @@ void register_the_dialog_calls() {
             window->note_a_dialog_opened(true);
             const std::string chosen = dialog->ask(question, options);
             window->note_a_dialog_opened(false);
-            write_the_choice_data(data, question, chosen);
+            write_choice_data(data, question, chosen);
             return answer;
         });
-    choice.declares_the_data = [](io::DataSink &sink) {
-        write_the_choice_data(OperatorData(sink), std::string(), std::string());
+    choice.declares_data = [](io::DataSink &sink) {
+        write_choice_data(OperatorData(sink), std::string(), std::string());
     };
     add_operator(choice);
 
@@ -176,11 +176,11 @@ void register_the_dialog_calls() {
                 answer.refuse("ask_path: refusing: " + why);
                 return answer;
             }
-            write_the_path_data(data, kind, path);
+            write_path_data(data, kind, path);
             return answer;
         });
-    path_asked.declares_the_data = [](io::DataSink &sink) {
-        write_the_path_data(OperatorData(sink), std::string(), std::string());
+    path_asked.declares_data = [](io::DataSink &sink) {
+        write_path_data(OperatorData(sink), std::string(), std::string());
     };
     add_operator(path_asked);
 }

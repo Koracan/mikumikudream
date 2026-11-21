@@ -27,7 +27,7 @@ class EditStack {
     //   Appends the value this session holds. The cell it appends is a cell only when the value is not the one the
     //   cursor already names: a step that lands the value it started from is not a step (and it is not allowed to end
     //   the redo tail either). Answers whether it appended.
-    bool push_the_checkpoint(std::string label, const EditData &value);
+    bool push_checkpoint(std::string label, const EditData &value);
 
     std::size_t depth() const { return entries_.empty() ? 0 : entries_.size() - 1; }
     std::size_t cursor() const { return cursor_; }
@@ -44,7 +44,7 @@ class EditStack {
     void set_cursor(std::size_t cursor);
 
     void clear();
-    void start_the_history_over(const EditData &value);
+    void start_history_over(const EditData &value);
 
   private:
     std::vector<UndoEntry> entries_;

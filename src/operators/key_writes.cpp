@@ -45,8 +45,7 @@ bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right)
 }
 
 //   The key one delete took away: the bone it belonged to, the frame, and how many keys the track it left behind holds.
-void write_the_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame,
-                                     std::size_t keys_left) {
+void write_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame, std::size_t keys_left) {
     data.key("bone").text(bone);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("keys_left").integer(static_cast<long long>(keys_left));
@@ -54,7 +53,7 @@ void write_the_deleted_bone_key_data(OperatorData &data, const std::string &bone
 
 //   The rows one Return wrote, one small object each: which subject the row is, its name, the frame and whether the
 //   numbers written were the ones the gesture held.
-void write_the_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed) {
+void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed) {
     data.key("rows").begin_array();
     for (const RowWritten &row : rows) {
         data.begin_object();
@@ -72,7 +71,7 @@ void write_the_pinned_rows_data(OperatorData &data, const std::vector<RowWritten
 }
 
 //   The rows one delete took away, one small object each.
-void write_the_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows) {
+void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows) {
     data.key("rows").begin_array();
     for (const RowWritten &row : rows) {
         data.begin_object();
@@ -86,8 +85,8 @@ void write_the_deleted_rows_data(OperatorData &data, const std::vector<RowWritte
 
 //   One curve write: the channel it rewrote, the four numbers it landed and whether the key had to drop the VMD block it
 //   was read with.
-void write_the_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
-                          const InterpolationCurve &curve, bool dropped_block) {
+void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
+                      const InterpolationCurve &curve, bool dropped_block) {
     data.key("bone").text(bone);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("channel").text(channel);
@@ -123,8 +122,7 @@ AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     if (data.writing())
-        write_the_key_data(*data.sink, std::string(param_text(params, "bone")), static_cast<FrameIndex>(frame),
-                           outcome);
+        write_key_data(*data.sink, std::string(param_text(params, "bone")), static_cast<FrameIndex>(frame), outcome);
     return an_answer(std::move(*outcome.value));
 }
 
@@ -143,8 +141,8 @@ AnswerWith<EditData> bone_key_deleted(const Params &params, OperatorData data, c
         return a_refusal(edit, outcome.refusal);
     const MotionValue *after = outcome.value->motion_of(cells.index);
     const BoneTrackValue *track = after == nullptr ? nullptr : bone_track_named(*after, bone);
-    write_the_deleted_bone_key_data(data, bone, static_cast<FrameIndex>(frame),
-                                    track == nullptr ? 0 : track->keyframes.size());
+    write_deleted_bone_key_data(data, bone, static_cast<FrameIndex>(frame),
+                                track == nullptr ? 0 : track->keyframes.size());
     return an_answer(std::move(*outcome.value));
 }
 
@@ -152,7 +150,7 @@ namespace {
 
 //   Whether the gesture candidate is about this frame and this model: it names both, so a stale one is not read here.
 bool candidate_is_on_this_frame(const session::View &view, const ModelCells &cells, FrameIndex at) {
-    return view.candidate().belongs_to_the_frame(at) && cells.model != nullptr &&
+    return view.candidate().belongs_to_frame(at) && cells.model != nullptr &&
            view.candidate().belongs_to(cells.model->model_identity());
 }
 
@@ -202,7 +200,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
     std::vector<RowWritten> rows;
     bool changed = false;
 
-    if (named.empty() && selection.on_the_scene_camera) {
+    if (named.empty() && selection.on_scene_camera) {
         const values::SceneCamera scene = scene_camera_at(edit, view, at);
         CameraParameters framing = scene.camera;
         framing.frame = at;
@@ -249,9 +247,9 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                            " MODEL, not a row that carries keys); NOTHING was written and the undo stack did not move");
         //   The pose this frame evaluates to, read once: it is the motion and the candidate together, so a row the
         //   gesture holds is written as the numbers it shows. A row it does not hold falls back to the sampling.
-        const bool the_candidate_is_here = candidate_is_on_this_frame(view, cells, at);
+        const bool candidate_is_here = candidate_is_on_this_frame(view, cells, at);
         const std::vector<ModelEvaluation> *poses = nullptr;
-        if (the_candidate_is_here)
+        if (candidate_is_here)
             poses = &gizmo_detail::pose_before_write_back(edit, view, at);
         MotionSampler sampler(*cells.asset, *cells.motion);
         for (const std::string &bone : bones) {
@@ -259,7 +257,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             SampledBoneMotion sample = sampler.bone_at(at, index);
             bool held = false;
             const GestureOverrideBone *candidate = index >= 0 ? view.candidate().at(index) : nullptr;
-            if (the_candidate_is_here && candidate != nullptr && candidate->holds() && poses != nullptr &&
+            if (candidate_is_here && candidate != nullptr && candidate->holds() && poses != nullptr &&
                 cells.index < poses->size() && static_cast<std::size_t>(index) < (*poses)[cells.index].bones.size()) {
                 const BonePose &read = (*poses)[cells.index].bones[static_cast<std::size_t>(index)];
                 sample.translate = read.anim_translate;
@@ -287,8 +285,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 double weight = static_cast<std::size_t>(index) < sampled.morph_weights.size()
                                     ? sampled.morph_weights[static_cast<std::size_t>(index)]
                                     : 0.0;
-                const GestureOverrideMorph *candidate =
-                    the_candidate_is_here ? view.candidate().morph_at(morph) : nullptr;
+                const GestureOverrideMorph *candidate = candidate_is_here ? view.candidate().morph_at(morph) : nullptr;
                 const bool held = candidate != nullptr && candidate->holds();
                 if (held)
                     weight = candidate->weight;
@@ -307,12 +304,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             }
         }
     }
-    write_the_pinned_rows_data(data, rows, changed);
+    write_pinned_rows_data(data, rows, changed);
     if (!changed)
         return both_as_they_came(edit, view);
     //   The candidate these keys now carry is gone: what the picture shows is what the keys say, and a Return is the one
     //   moment the gesture stops being a gesture.
-    return both_as_they_came(std::move(landing), session::write_the_candidate(view, GestureOverride{}));
+    return both_as_they_came(std::move(landing), session::write_candidate(view, GestureOverride{}));
 }
 
 //   ---- every key the view has selected is deleted by the writer its row names ---------------------------------
@@ -442,7 +439,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         landing = std::move(*outcome.value);
         rows.push_back(RowWritten{"bone", one.name, one.key.frame, false});
     }
-    write_the_deleted_rows_data(data, rows);
+    write_deleted_rows_data(data, rows);
     return an_answer(std::move(landing));
 }
 //   ---- one curve of one key that already exists ----------------------------------------------------------------
@@ -522,7 +519,7 @@ AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data
     WrittenEdit written = a_bone_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_the_curve_data(data, bone, static_cast<FrameIndex>(frame), channel_name, wanted, had_raw_block);
+    write_curve_data(data, bone, static_cast<FrameIndex>(frame), channel_name, wanted, had_raw_block);
     return an_answer(std::move(written));
 }
 
@@ -531,17 +528,17 @@ using BoneKeyDeleteWriter = decltype(&bone_key_deleted);
 using PoseWriter = decltype(&pose_pinned);
 using KeyDeleteWriter = decltype(&selected_key_deleted);
 using CurveWriter = decltype(&key_curve_rewritten);
-static_assert(writes_of_the_implementation<BoneKeySetWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<BoneKeySetWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
 //   The one bone-key writer whose face carries the view too: the Return lands the keys and drops the candidate it read.
-static_assert(writes_of_the_implementation<PoseWriter> == Writes{true, true, false});
+static_assert(writes_of_implementation<PoseWriter> == Writes{true, true, false});
 //   The delete door writes the edit data and nothing else: a deleted key leaves the view's key set where it was.
-static_assert(writes_of_the_implementation<KeyDeleteWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<CurveWriter> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<BoneKeySetWriter>);
-static_assert(!touches_the_state_of_the_implementation<BoneKeyDeleteWriter>);
-static_assert(!touches_the_state_of_the_implementation<PoseWriter>);
-static_assert(!touches_the_state_of_the_implementation<KeyDeleteWriter>);
-static_assert(!touches_the_state_of_the_implementation<CurveWriter>);
+static_assert(writes_of_implementation<KeyDeleteWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<CurveWriter> == Writes{true, false, false});
+static_assert(!touches_state_of_implementation<BoneKeySetWriter>);
+static_assert(!touches_state_of_implementation<BoneKeyDeleteWriter>);
+static_assert(!touches_state_of_implementation<PoseWriter>);
+static_assert(!touches_state_of_implementation<KeyDeleteWriter>);
+static_assert(!touches_state_of_implementation<CurveWriter>);
 }
 }

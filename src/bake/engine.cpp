@@ -259,7 +259,7 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, InstanceTransform transform,
                           PoseSet &poses, PhysicsStepper *stepper, const PhysicsProfile &profile, int substeps,
                           long long seed, long long to, long long keep_from,
-                          const std::function<void(FrameIndex, const std::vector<LocalPose> &)> &keep_the_frame,
+                          const std::function<void(FrameIndex, const std::vector<LocalPose> &)> &keep_frame,
                           bool want_worlds, bool report_progress = false) {
     EvalOutput out;
     const DeformSkeleton &skeleton = asset.skeleton;
@@ -268,7 +268,7 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     out.poses.assign(static_cast<std::size_t>(walk_count), std::vector<LocalPose>(bone_count));
     if (want_worlds)
         out.worlds.assign(static_cast<std::size_t>(walk_count), std::vector<Mat4>(bone_count));
-    const FrameStep step = the_step_of_the_profile(profile, substeps);
+    const FrameStep step = step_of_profile(profile, substeps);
     SkeletonEvaluator evaluator;
     evaluator.set_start_frame(static_cast<FrameIndex>(seed));
     NullPhysicsStepper null_stepper;
@@ -279,10 +279,10 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     walk.last = static_cast<FrameIndex>(to);
     walk.keep_from = static_cast<FrameIndex>(keep_from);
     walk.step = step;
-    walk.the_pose_of_the_frame = [&evaluator, &poses, &models](FrameIndex frame) {
+    walk.pose_of_frame = [&evaluator, &poses, &models](FrameIndex frame) {
         evaluator.evaluate(models, poses, frame, GestureOverride{});
     };
-    walk.the_frame_is_walked = [&](FrameIndex frame, FrameStep) {
+    walk.frame_is_walked = [&](FrameIndex frame, FrameStep) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - seed + 1, walk_count);
         }
@@ -290,7 +290,7 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
         //   settled one, the way a reader of the picture reads it. A frame the world advanced no step on wrote nothing
         //   back, and its pose stays the animation one.
         if (physics.last_frame_advanced())
-            evaluator.republish_the_physics_pass(models, poses);
+            evaluator.republish_physics_pass(models, poses);
         if (evaluator.results().empty())
             return;
         const std::vector<BonePose> &bones = evaluator.results()[0].bones;
@@ -327,12 +327,12 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
                 out.worlds[at][i] = bone.world;
         }
     };
-    walk.keep_the_frame = [&out, &keep_the_frame, seed](FrameIndex frame) {
+    walk.keep_frame = [&out, &keep_frame, seed](FrameIndex frame) {
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
-        keep_the_frame(frame, out.poses[at]);
+        keep_frame(frame, out.poses[at]);
     };
     const std::vector<PhysicsModelSource> physics_models = {{&asset, &motion, transform}};
-    walk_the_frames(physics, physics_models, poses, walk);
+    walk_frames(physics, physics_models, poses, walk);
     out.warnings = evaluator.warnings();
     const PhysicsRunReport &report = physics.report(physics_models, poses);
     out.stepper_warnings = report.warnings;
@@ -377,7 +377,7 @@ struct DenseReasons {
 
 //   Whether a track carries a key the write window does not hold. One track's records stand in frame order, so its
 //   first and its last are the only two that can lie outside.
-template <class T> bool a_key_lies_outside_the_window(const PersistentKeyMap<T> &keys, long long from, long long to) {
+template <class T> bool a_key_lies_outside_window(const PersistentKeyMap<T> &keys, long long from, long long to) {
     const std::optional<FrameIndex> first = keys.first_frame();
     const std::optional<FrameIndex> last = keys.last_frame();
     if (!first.has_value() || !last.has_value())
@@ -514,7 +514,7 @@ void fill_bone_key(io::VmdBoneKey &key, const std::string &name, const BakedKey 
 
 }
 
-BakedProduct bake_the_model(const BakeRequest &request) {
+BakedProduct bake_model(const BakeRequest &request) {
     BakedProduct result;
     auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
     auto warn = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
@@ -783,7 +783,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             continue;
         }
         const BoneTrackValue &source = motion.bone_tracks().at(static_cast<std::size_t>(track));
-        if (a_key_lies_outside_the_window(source.keyframes, from, to)) {
+        if (a_key_lies_outside_window(source.keyframes, from, to)) {
             dense[i].source_outside_window = true;
             outside_bones++;
             continue;
@@ -827,7 +827,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     //   The frame the write window keeps, written as keys the moment the walk has walked it: the pose of that frame
     //   is the one the driver just handed back, so the bake never walks the frames twice and never keeps a pose of
     //   its own besides the keys it writes here.
-    const auto write_the_keys_of_the_frame = [&](FrameIndex frame, const std::vector<LocalPose> &pose_of_the_frame) {
+    const auto write_keys_of_frame = [&](FrameIndex frame, const std::vector<LocalPose> &pose_of_frame) {
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         const std::size_t out_at = static_cast<std::size_t>(static_cast<long long>(frame) - from);
         for (BoneIndex ordered : write_order) {
@@ -838,13 +838,13 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             const std::size_t append_parent = append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
             const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
                                              dense[append_parent].any() && written[append_parent] != 0;
-            const LocalPose &truth = pose_of_the_frame[i];
+            const LocalPose &truth = pose_of_frame[i];
             BakedKey key;
             key.frame = frame;
             Vec3 append_translate = truth.append_translate;
             Quat append_rotate = truth.append_rotate;
             if (read_written_parent) {
-                const LocalPose &parent_truth = pose_of_the_frame[append_parent];
+                const LocalPose &parent_truth = pose_of_frame[append_parent];
                 AppendSourcePose source;
                 source.anim_translate = baked[append_parent][out_at].pos;
                 source.anim_rotate = baked[append_parent][out_at].rot;
@@ -880,7 +880,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     PoseSet poses;
     const EvalOutput ground_truth =
         evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), profile, substeps, seed, to, from,
-                       write_the_keys_of_the_frame, !ground_truth_path.empty(), true);
+                       write_keys_of_frame, !ground_truth_path.empty(), true);
     if (!ground_truth.non_finite.empty()) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }
@@ -1015,7 +1015,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             }
         }
         motion.morph_tracks().for_each([&file, from, to](const MorphTrackValue &track) {
-            if (a_key_lies_outside_the_window(track.keyframes, from, to)) {
+            if (a_key_lies_outside_window(track.keyframes, from, to)) {
                 for (long long frame = from; frame <= to; frame++) {
                     io::VmdMorphKey out;
                     out.morph_name = track.morph_name;

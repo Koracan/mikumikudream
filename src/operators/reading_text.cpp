@@ -173,7 +173,7 @@ HandleWire a_wire_between(float from_x, float from_y, float to_x, float to_y, co
     return wire;
 }
 
-void append_the_family(const values::GizmoHandleGeometry &family, bool it_turns, std::vector<HandleWire> *wires) {
+void append_family(const values::GizmoHandleGeometry &family, bool it_turns, std::vector<HandleWire> *wires) {
     if (!family.ok)
         return;
     for (const values::GizmoHitCandidate &candidate : family.candidates) {
@@ -213,8 +213,8 @@ void append_the_family(const values::GizmoHandleGeometry &family, bool it_turns,
 
 std::vector<HandleWire> handle_wires(const HandlesReading &handles) {
     std::vector<HandleWire> wires;
-    append_the_family(handles.translate, false, &wires);
-    append_the_family(handles.rotate, true, &wires);
+    append_family(handles.translate, false, &wires);
+    append_family(handles.rotate, true, &wires);
     return wires;
 }
 

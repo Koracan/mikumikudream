@@ -105,13 +105,13 @@ struct RenderCoreFrame {
     // 实例那一格借出去的贴图表指向这里：帧活多久，这些指针表就活多久。
     std::vector<std::vector<const char *>> texture_tables;
     // 世界坐标的线：网格与坐标轴。
-    std::vector<RenderCoreWire> in_the_world;
+    std::vector<RenderCoreWire> in_world;
     //   世界线那一族的身份（显示声明）：变了才重建那一条线，没变就留着上一拍那一份。
     std::size_t world_line_identity = 0;
     //   这一批的身份：账与读数按它说"这是哪一批"（顶点流本身按资产几何的身份决定传不传）。
     std::string batch_identity;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
-    std::vector<RenderCoreWire> on_the_screen;
+    std::vector<RenderCoreWire> on_screen;
     //   骨骼叠加层的事实：为空 = 这一帧不画这一层。逻辑像素到设备像素的那一个比例也在这一格里
     //   （离屏那一帧是 1，窗口那一侧是渲染目标 / 控件那一对）。
     mmdm::values::BoneOverlayFacts bone_overlay;
@@ -232,7 +232,7 @@ class RenderCore {
     //   上一拍世界线那一族的身份。
     std::size_t world_line_identity_ = 0;
     //   上一拍画过的品红有几段：不为零，这一拍就再去问一遍那几个文件，逐段的着色资源不命中。
-    std::size_t markers_in_the_last_batch_ = 0;
+    std::size_t markers_in_last_batch_ = 0;
     bool ready_ = false;
 };
 

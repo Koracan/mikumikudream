@@ -23,7 +23,7 @@ WrittenEdit a_controller_key_written(const EditData &old, const ControllerKeyWri
 
 WrittenEdit a_controller_track_dropped(const EditData &old, const ControllerTrackDrop &write) {
     WrittenEdit written;
-    written.value = drop_the_controller_track_named(old, write, &written.problem);
+    written.value = drop_controller_track_named(old, write, &written.problem);
     return written;
 }
 
@@ -35,19 +35,19 @@ WrittenEdit an_ik_switch_written(const EditData &old, const IkSwitchWrite &write
 
 WrittenEdit a_motion_written(const EditData &old, const MotionWrite &write) {
     WrittenEdit written;
-    written.value = write_the_motion(old, write, &written.problem);
+    written.value = write_motion(old, write, &written.problem);
     return written;
 }
 
 WrittenEdit a_motion_merged(const EditData &old, const MotionMergeWrite &write) {
     WrittenEdit written;
-    written.value = merge_the_motion(old, write, &written.problem);
+    written.value = merge_motion(old, write, &written.problem);
     return written;
 }
 
 WrittenEdit a_graph_written(const EditData &old, const GraphWrite &write) {
     WrittenEdit written;
-    written.value = write_the_graph(old, write, &written.problem);
+    written.value = write_graph(old, write, &written.problem);
     return written;
 }
 
@@ -59,13 +59,13 @@ WrittenEdit a_camera_key_written(const EditData &old, const CameraKeyWrite &writ
 
 WrittenEdit a_camera_track_merged(const EditData &old, const CameraTrackWrite &write) {
     WrittenEdit written;
-    written.value = merge_the_camera_track(old, write, &written.problem);
+    written.value = merge_camera_track(old, write, &written.problem);
     return written;
 }
 
 WrittenEdit a_project_written(const EditData &old, const ProjectValue &project) {
     WrittenEdit written;
-    written.value = write_the_project(old, project);
+    written.value = write_project(old, project);
     return written;
 }
 

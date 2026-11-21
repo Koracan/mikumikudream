@@ -132,8 +132,8 @@ bool fill_instance_data(std::size_t index, const ModelAsset &asset, const Instan
 //   形态权重按每四个一行传（着色器里那一条 uniform 是四个 float 一行）：这一行的字节数就是行数乘四。
 std::size_t morph_weight_row_bytes(std::size_t count) { return ((count + 3) / 4) * 4 * sizeof(float); }
 
-void fill_the_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluation, const std::string &version,
-                        ViewportInstanceData *data) {
+void fill_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluation, const std::string &version,
+                    ViewportInstanceData *data) {
     bone_matrix_stream(asset, evaluation.bones, &data->beat.bone_matrices);
     data->beat.morph_weights = evaluation.morph_weights;
     data->beat.version = version;
@@ -148,7 +148,7 @@ void fill_camera(ViewportScene *scene, const values::SceneCamera &scene_camera, 
 
 //   相机图形的两半都进这一层的事实：注视点那个圆点（屏幕常数大小）与视锥那八条世界线段，
 //   于是画它的地方只有一处（gpu_render/bone_overlay_layer.cpp），两类深度行为也住在那一层里。
-void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camera, bool selected, bool drawn) {
+void fill_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camera, bool selected, bool drawn) {
     values::CameraGizmoFacts gizmo = values::camera_gizmo_of(scene_camera, scene->aspect, selected);
     if (!drawn)
         gizmo.drawn = false;
@@ -162,9 +162,9 @@ void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_c
 
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
-void fill_the_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                           const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                           const std::vector<int> &selected, const std::string &selected_controller, int main) {
+void fill_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsset &asset, const MotionValue &motion,
+                       const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                       const std::vector<int> &selected, const std::string &selected_controller, int main) {
     scene->bone_overlay = bone_overlay_facts_of(model_identity, asset, motion, evaluation, frame, candidate, selected,
                                                 selected_controller, main);
     const values::BoneOverlayFacts &facts = scene->bone_overlay;
@@ -233,7 +233,7 @@ std::string stream_standing_why(bool held, bool pose, bool version, bool asset, 
 }
 
 //   上一批那一份字节里，这一份模型交出去的是哪一份：按模型的号找，不按位置（move_model 会换位置）。
-const ViewportInstanceData *bytes_the_batch_holds(const std::vector<ViewportInstanceData> &resident, int model) {
+const ViewportInstanceData *bytes_batch_holds(const std::vector<ViewportInstanceData> &resident, int model) {
     for (const ViewportInstanceData &held : resident) {
         if (held.pose.model == model)
             return &held;
@@ -333,7 +333,7 @@ long long ViewportAssembly::bytes() const { return static_cast<long long>(reside
 bool ViewportAssembly::let_it_go() {
     if (resident_instances.empty() && vertex_pools.empty())
         return false;
-    forget_the_batch();
+    forget_batch();
     return true;
 }
 
@@ -374,7 +374,7 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelAsset &model, bool 
     return geometry;
 }
 
-void ViewportAssembly::forget_the_batch() {
+void ViewportAssembly::forget_batch() {
     resident_instances.clear();
     vertex_pools.clear();
     stream_writes.clear();
@@ -382,7 +382,7 @@ void ViewportAssembly::forget_the_batch() {
     skin_by_model.clear();
 }
 
-void ViewportAssembly::forget_the_model(int model) {
+void ViewportAssembly::forget_model(int model) {
     vertex_pools.erase(model);
     for (std::size_t at = 0; at < resident_instances.size(); at++) {
         if (resident_instances[at].pose.model != model)
@@ -539,11 +539,11 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
                        : 1.6f;
     //   Which world this frame's pose is computed at is a cell of the view: a request that wants the export rule hands
     //   in a view that says so. The pose's key carries it, so two rules over one frame are two poses.
-    const View the_world_view =
-        request.world_start == values::WorldStartPoint::StartFrame ? write_the_preview(view, kPreviewExport) : view;
-    operators::world_stands_on_the_frame(edit, the_world_view, frame);
-    operators::bind_the_assets(edit);
-    const std::vector<ModelEvaluation> &poses = derived.pose_at(edit, the_world_view, frame);
+    const View world_view =
+        request.world_start == values::WorldStartPoint::StartFrame ? write_preview(view, kPreviewExport) : view;
+    operators::world_stands_on_frame(edit, world_view, frame);
+    operators::bind_assets(edit);
+    const std::vector<ModelEvaluation> &poses = derived.pose_at(edit, world_view, frame);
     //   0 份模型的会话照出一帧：这一批字节里一个实例都没有（顶点与索引都是 0），但帧号、相机与身份都在。
     const std::size_t instance_count = edit.models();
     //   The table the assembly reads: one row per model position, its asset and the transform it stands at.
@@ -577,24 +577,23 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         const ModelAsset &instance = *world[i].asset;
         const ModelValue *model_value = edit.model_at(i);
         const InstancePoseIdentity pose = pose_identity_of(*model_value, poses[i]);
-        const ViewportInstanceData *held = bytes_the_batch_holds(assembly.resident_instances, pose.model);
-        const bool the_pose_is_the_ones_the_batch_holds = held != nullptr && held->pose.same_as(pose);
+        const ViewportInstanceData *held = bytes_batch_holds(assembly.resident_instances, pose.model);
+        const bool pose_is_ones_batch_holds = held != nullptr && held->pose.same_as(pose);
         //   这一份实例这一拍的版本：姿态没动就是上一批那一个号；姿态动过才现算这一份自己的内容摘要
         //   （这一笔是这一格唯一读骨矩阵的地方）。
         std::string version;
-        if (the_pose_is_the_ones_the_batch_holds)
+        if (pose_is_ones_batch_holds)
             version = held->beat.version;
         else
             version = bone_stream_version_of_one(instance, poses[i], &version_rows);
         //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
-        const bool the_version_is_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
-        const bool the_asset_is_the_one_the_batch_holds = held != nullptr && held->still.geometry != nullptr &&
-                                                          held->still.geometry->id == geometries[i]->id &&
-                                                          held->vertex_count == geometries[i]->still.vertex_count;
-        const bool the_beat_holds = (the_pose_is_the_ones_the_batch_holds || the_version_is_the_ones_the_batch_holds) &&
-                                    the_asset_is_the_one_the_batch_holds;
+        const bool version_is_ones_batch_holds = held != nullptr && held->beat.version == version;
+        const bool asset_is_one_batch_holds = held != nullptr && held->still.geometry != nullptr &&
+                                              held->still.geometry->id == geometries[i]->id &&
+                                              held->vertex_count == geometries[i]->still.vertex_count;
+        const bool beat_holds = (pose_is_ones_batch_holds || version_is_ones_batch_holds) && asset_is_one_batch_holds;
         ViewportInstanceData data;
-        if (the_beat_holds) {
+        if (beat_holds) {
             data = *held;
         } else {
             VertexStreamPool &pool = assembly.vertex_pools[pose.model];
@@ -607,7 +606,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
                 return scene;
             }
             //   这一拍真的变的那一半：每骨一行，外加最后那一行单位矩阵。
-            fill_the_beat_half(instance, poses[i], version, &data);
+            fill_beat_half(instance, poses[i], version, &data);
             data.pose = pose;
             //   这一处是那条记录唯一的一次写入：下面那三格都是它的读者。
             assembly.stream_writes.push_back(pose.model);
@@ -615,10 +614,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         {
             InstanceStreamStanding standing;
             standing.model = pose.model;
-            standing.written = !the_beat_holds;
-            standing.why = stream_standing_why(held != nullptr, the_pose_is_the_ones_the_batch_holds,
-                                               the_version_is_the_ones_the_batch_holds,
-                                               the_asset_is_the_one_the_batch_holds, standing.written);
+            standing.written = !beat_holds;
+            standing.why = stream_standing_why(held != nullptr, pose_is_ones_batch_holds, version_is_ones_batch_holds,
+                                               asset_is_one_batch_holds, standing.written);
             scene.stream_standings.push_back(standing);
         }
         //   位置会换（move_model 换的是位置），号不会：这一份此刻在第几条是这一拍的事。
@@ -643,7 +641,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     if (!assembly.stream_writes.empty())
         assembly.skin_by_model.assign(instance_count, 0);
     for (const int model : assembly.stream_writes) {
-        const std::size_t at = operators::index_of_the_model(edit, model);
+        const std::size_t at = operators::index_of_model(edit, model);
         if (at < instance_count)
             assembly.skin_by_model[at] += 1;
     }
@@ -652,7 +650,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     scene.written_instances = assembly.stream_writes;
     assembly.resident_instances = scene.instances;
 
-    const values::SceneCamera camera = operators::camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera camera = operators::camera_viewport_looks_through(edit, view, frame);
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = values::scene_camera_matrix_sha256(camera.camera, scene.aspect);
     if (request.overlay && instance_count != 0) {
@@ -665,11 +663,11 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         }
         const std::size_t model = request.selected_model;
         const MotionValue *motion = edit.motion_of(model);
-        fill_the_bone_overlay(&scene, world[model].model_identity, *world[model].asset, *motion, poses[model], frame,
-                              view.candidate(), request.selected_bones, request.selected_controller, request.main_bone);
+        fill_bone_overlay(&scene, world[model].model_identity, *world[model].asset, *motion, poses[model], frame,
+                          view.candidate(), request.selected_bones, request.selected_controller, request.main_bone);
     }
-    fill_the_camera_gizmo(&scene, operators::scene_camera_at(edit, view, frame).camera, request.camera_selected,
-                          values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
+    fill_camera_gizmo(&scene, operators::scene_camera_at(edit, view, frame).camera, request.camera_selected,
+                      values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"

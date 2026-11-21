@@ -41,18 +41,18 @@ def block(rows, anchor, clicked):
     return keys
 
 
-def add_the_key(key):
+def add_key(key):
     call('select_key', row=key[0], frame=key[1], mode='add')
 
 
-def a_block_from_the_anchor(clicked):
+def a_block_from_anchor(clicked):
     shown = call('time_view')['data']
     anchor = (shown['selected_key_anchor_row'], shown['selected_key_anchor_frame'])
     keys = block(rows(), anchor, clicked)
     for key in keys:
         if key != clicked:
-            add_the_key(key)
-    add_the_key(clicked)
+            add_key(key)
+    add_key(clicked)
 
 
 def a_click(gesture):
@@ -65,7 +65,7 @@ def a_click(gesture):
         mode = 'remove' if clicked in held_keys() else 'add'
         call('select_key', row=clicked[0], frame=clicked[1], mode=mode)
     elif gesture['shift']:
-        a_block_from_the_anchor(clicked)
+        a_block_from_anchor(clicked)
     else:
         call('select_key', row=clicked[0], frame=clicked[1], mode='replace')
 
@@ -82,7 +82,7 @@ def a_rectangle(gesture):
         call('clear_key_selection')
     for key in keys:
         if key not in held:
-            add_the_key(key)
+            add_key(key)
 
 
 def ruler(gesture):

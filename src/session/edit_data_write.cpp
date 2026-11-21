@@ -85,7 +85,7 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, std::s
     }
     const MotionValue next =
         motion_with_a_bone_key_at(motion, position, write.bone, write.frame, write.key, write.has_key, removed);
-    return old.with_the_model_at(slot, model_with(*model, next));
+    return old.with_model_at(slot, model_with(*model, next));
 }
 
 EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std::size_t *removed,
@@ -114,7 +114,7 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
     }
     const PersistentVector<MorphTrackValue> new_tracks =
         track_created ? tracks.push_back(track) : tracks.set(track_index, track);
-    return old.with_the_model_at(slot, model_with(*model, motion_with_morphs(model->motion(), new_tracks)));
+    return old.with_model_at(slot, model_with(*model, motion_with_morphs(model->motion(), new_tracks)));
 }
 
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std::size_t *removed,
@@ -143,7 +143,7 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
     }
     const PersistentVector<IkTrackValue> new_tracks =
         track_created ? tracks.push_back(track) : tracks.set(track_index, track);
-    return old.with_the_model_at(slot, model_with(*model, motion_with_ik(model->motion(), new_tracks)));
+    return old.with_model_at(slot, model_with(*model, motion_with_ik(model->motion(), new_tracks)));
 }
 
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, std::size_t *removed,
@@ -183,10 +183,10 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     }
     const PersistentVector<ControllerTrackValue> new_tracks =
         had_track ? tracks.set(track_index, track) : tracks.push_back(track);
-    return old.with_the_model_at(slot, model_with(*model, motion_with_controllers(model->motion(), new_tracks)));
+    return old.with_model_at(slot, model_with(*model, motion_with_controllers(model->motion(), new_tracks)));
 }
 
-EditData drop_the_controller_track_named(const EditData &old, const ControllerTrackDrop &write, std::string *problem) {
+EditData drop_controller_track_named(const EditData &old, const ControllerTrackDrop &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
@@ -196,26 +196,26 @@ EditData drop_the_controller_track_named(const EditData &old, const ControllerTr
         refuse(problem, "controller '" + write.name + "' is not in this model's action, so there is no track to drop");
         return old;
     }
-    const MotionValue next = motion_without_the_controller_track_named(model->motion(), write.name);
-    return old.with_the_model_at(slot, model_with(*model, next));
+    const MotionValue next = motion_without_controller_track_named(model->motion(), write.name);
+    return old.with_model_at(slot, model_with(*model, next));
 }
 
-EditData write_the_motion(const EditData &old, const MotionWrite &write, std::string *problem) {
+EditData write_motion(const EditData &old, const MotionWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->graph(),
                             model->record());
-    return old.with_the_model_at(slot, std::move(landed));
+    return old.with_model_at(slot, std::move(landed));
 }
 
-EditData merge_the_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem) {
+EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
-    if (const std::optional<FrameIndex> stuck = the_shift_pushing_a_key_out_of_range(write.motion, write.shift);
+    if (const std::optional<FrameIndex> stuck = shift_pushing_a_key_out_of_range(write.motion, write.shift);
         stuck.has_value()) {
         const long long landed = static_cast<long long>(*stuck) + static_cast<long long>(write.shift);
         refuse(problem, "at frame " + std::to_string(write.shift) + " every key of this action moves by " +
@@ -225,12 +225,12 @@ EditData merge_the_motion(const EditData &old, const MotionMergeWrite &write, st
                             std::to_string(std::numeric_limits<FrameIndex>::max()) + ")");
         return old;
     }
-    const MotionValue landed = motion_merged_at_the_shift(model->motion(), write.motion, write.shift);
+    const MotionValue landed = motion_merged_at_shift(model->motion(), write.motion, write.shift);
     const ModelValue next(model->model_identity(), model->static_half(), landed, model->graph(), model->record());
-    return old.with_the_model_at(slot, next);
+    return old.with_model_at(slot, next);
 }
 
-EditData write_the_graph(const EditData &old, const GraphWrite &write, std::string *problem) {
+EditData write_graph(const EditData &old, const GraphWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
@@ -238,7 +238,7 @@ EditData write_the_graph(const EditData &old, const GraphWrite &write, std::stri
     const GraphValue before = model->graph();
     const GraphValue after = write.present ? GraphValue(write.text, write.source, write.origin) : GraphValue();
     const ModelValue landed(model->model_identity(), model->static_half(), model->motion(), after, model->record());
-    return old.with_the_model_at(slot, std::move(landed));
+    return old.with_model_at(slot, std::move(landed));
 }
 
 EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, std::size_t *removed,
@@ -264,13 +264,13 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
                     old.project());
 }
 
-EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write) {
+EditData write_camera_track(const EditData &old, const CameraTrackWrite &write) {
     return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, camera_key_map_of(write.keys)),
                     old.project());
 }
 
-EditData merge_the_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem) {
-    if (const std::optional<FrameIndex> stuck = the_shift_pushing_a_camera_key_out_of_range(write.keys, write.shift);
+EditData merge_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem) {
+    if (const std::optional<FrameIndex> stuck = shift_pushing_a_camera_key_out_of_range(write.keys, write.shift);
         stuck.has_value()) {
         const long long landed = static_cast<long long>(*stuck) + static_cast<long long>(write.shift);
         refuse(problem, "at frame " + std::to_string(write.shift) + " every camera key of this file moves by " +
@@ -281,12 +281,12 @@ EditData merge_the_camera_track(const EditData &old, const CameraTrackWrite &wri
         return old;
     }
     const PersistentKeyMap<CameraKeyframe> keys =
-        camera_keys_merged_at_the_shift(old.camera_keys(), write.keys, write.shift);
+        camera_keys_merged_at_shift(old.camera_keys(), write.keys, write.shift);
     const std::string source = write.keys.empty() ? old.camera_source() : write.source;
     return EditData(old.model_slots(), old.order(), CameraTrackValue(source, keys), old.project());
 }
 
-EditData write_the_project(const EditData &old, const ProjectValue &project) {
+EditData write_project(const EditData &old, const ProjectValue &project) {
     return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), old.camera_keys()), project);
 }
 
@@ -298,8 +298,8 @@ PersistentVector<int> order_with_a_slot(const PersistentVector<int> &order, std:
     return PersistentVector<int>::from_a_sequence(slots);
 }
 
-EditData with_the_order(const EditData &old, PersistentVector<int> order, PersistentVector<ModelValue> slots,
-                        ProjectValue project) {
+EditData with_order(const EditData &old, PersistentVector<int> order, PersistentVector<ModelValue> slots,
+                    ProjectValue project) {
     return EditData(std::move(slots), std::move(order), CameraTrackValue(old.camera_source(), old.camera_keys()),
                     std::move(project));
 }
@@ -330,7 +330,7 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
                                old.project().gravity(), old.project().objects(), old.project().viewport(),
                                old.project().session(), old.project().unknown(), old.project().transform_unknown(),
                                old.project().timeline_unknown(), old.project().scene_unknown());
-    return with_the_order(old, order, slots, project);
+    return with_order(old, order, slots, project);
 }
 
 EditData remove_a_model(const EditData &old, std::size_t at, std::string *problem) {
@@ -347,7 +347,7 @@ EditData remove_a_model(const EditData &old, std::size_t at, std::string *proble
             entry--;
     }
     const PersistentVector<ModelValue> slots = old.model_slots().erase(static_cast<std::size_t>(slot));
-    return with_the_order(old, PersistentVector<int>::from_a_sequence(order), slots, old.project());
+    return with_order(old, PersistentVector<int>::from_a_sequence(order), slots, old.project());
 }
 
 EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, std::string *problem) {
@@ -362,7 +362,7 @@ EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, std
     const int held = order[from];
     order.erase(order.begin() + static_cast<std::ptrdiff_t>(from));
     order.insert(order.begin() + static_cast<std::ptrdiff_t>(to), held);
-    return with_the_order(old, PersistentVector<int>::from_a_sequence(order), old.model_slots(), old.project());
+    return with_order(old, PersistentVector<int>::from_a_sequence(order), old.model_slots(), old.project());
 }
 
 EditData restore_a_model(const EditData &old, const ModelAddWrite &write, std::string *problem) {

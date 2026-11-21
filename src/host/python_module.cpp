@@ -160,7 +160,7 @@ bool is_a_number_value(PyObject *item) {
     return PyLong_Check(item) || PyFloat_Check(item);
 }
 
-void refuse_the_call(PyObject *type, const std::string &operator_name, const std::string &problem) {
+void refuse_call(PyObject *type, const std::string &operator_name, const std::string &problem) {
     operators::OperatorResult refused;
     refused.refuse(problem);
     raise_refusal(type, operator_name, refused);
@@ -173,15 +173,15 @@ double a_number(PyObject *item) {
 
 //   One value, converted into the alternative its declaration names, once: no value is spelled into text here and no
 //   text is parsed back, so a kind the declaration does not take is refused by name rather than converted.
-bool a_parameter_of_the_call(const std::string &operator_name, const operators::Operator &op,
-                             const operators::OperatorParam &spec, PyObject *value, operators::Params &out) {
+bool a_parameter_of_call(const std::string &operator_name, const operators::Operator &op,
+                         const operators::OperatorParam &spec, PyObject *value, operators::Params &out) {
     const operators::NativeValueKind kind = kind_of(value);
     const std::string what = kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0
                                  ? "an empty " + kind_name(value)
                                  : kind_name(value);
     if (const std::string problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
         !problem.empty()) {
-        refuse_the_call(g_invalid_params_error, operator_name, problem);
+        refuse_call(g_invalid_params_error, operator_name, problem);
         return false;
     }
     switch (spec.type) {
@@ -214,9 +214,9 @@ bool a_parameter_of_the_call(const std::string &operator_name, const operators::
     case operators::ParamType::Numbers: {
         const Py_ssize_t count = PySequence_Size(value);
         if ((spec.count != 0 && count != spec.count) || count > 4) {
-            refuse_the_call(g_invalid_params_error, operator_name,
-                            operators::numbers_problem(operator_name, spec.name, spec.count == 0 ? 4 : spec.count,
-                                                       static_cast<std::uint8_t>(count)));
+            refuse_call(g_invalid_params_error, operator_name,
+                        operators::numbers_problem(operator_name, spec.name, spec.count == 0 ? 4 : spec.count,
+                                                   static_cast<std::uint8_t>(count)));
             return false;
         }
         operators::Numbers numbers;
@@ -228,10 +228,10 @@ bool a_parameter_of_the_call(const std::string &operator_name, const operators::
             const double number = usable ? a_number(item) : 0.0;
             Py_DECREF(item);
             if (!usable || PyErr_Occurred() != nullptr) {
-                refuse_the_call(g_invalid_params_error, operator_name,
-                                operators::native_kind_problem(operator_name, spec.name, spec.type,
-                                                               operators::NativeValueKind::Other,
-                                                               "a " + kind_name(value) + " that is not all numbers"));
+                refuse_call(g_invalid_params_error, operator_name,
+                            operators::native_kind_problem(operator_name, spec.name, spec.type,
+                                                           operators::NativeValueKind::Other,
+                                                           "a " + kind_name(value) + " that is not all numbers"));
                 return false;
             }
             numbers.value[static_cast<std::size_t>(at)] = number;
@@ -271,15 +271,15 @@ bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, oper
             }
         }
         if (spec == nullptr) {
-            refuse_the_call(g_invalid_params_error, operator_name,
-                            "operator '" + operator_name + "' has no parameter --" + std::string(given));
+            refuse_call(g_invalid_params_error, operator_name,
+                        "operator '" + operator_name + "' has no parameter --" + std::string(given));
             return false;
         }
         //   None is this call not naming the parameter at all: an optional one stays as it is, and a required one is
         //   refused by the door it always was.
         if (value == Py_None)
             continue;
-        if (!a_parameter_of_the_call(operator_name, *op, *spec, value, out))
+        if (!a_parameter_of_call(operator_name, *op, *spec, value, out))
             return false;
     }
     return true;
@@ -352,7 +352,7 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     operators::OperatorResult answer;
     host::PythonSink written;
     const operators::CallStatus status =
-        operators::OperatorDoor::instance().call_in_the_script(name, params, answer, &written);
+        operators::OperatorDoor::instance().call_in_script(name, params, answer, &written);
     switch (status) {
     case operators::CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, answer);

@@ -36,12 +36,11 @@ values::SceneCamera scene_camera_at(const EditData &edit, const session::View &v
 //   The camera this viewport looks through: the scene camera while the view is attached to it or while the editor
 //   camera is not the one in use, the editor camera otherwise. Three cells - the track, the attachment and the editor
 //   camera - which are the same three the view writes read.
-values::SceneCamera camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                      FrameIndex frame);
+values::SceneCamera camera_viewport_looks_through(const EditData &edit, const session::View &view, FrameIndex frame);
 //   The frame this session stands on: the cursor pulled into the timeline's own range, or the start frame when there is
 //   no frame to stand on at all.
 FrameIndex frame_this_session_stands_on(const EditData &edit, const session::View &view);
-std::size_t index_of_the_model(const EditData &edit, int identity);
+std::size_t index_of_model(const EditData &edit, int identity);
 std::string model_identity_cell(const EditData &edit, std::size_t index);
 std::string model_reference(const EditData &edit, std::size_t index);
 std::vector<std::string> model_order(const EditData &edit);

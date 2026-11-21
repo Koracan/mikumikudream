@@ -201,8 +201,8 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                     values::RowIdentity{values::RowKind::Morph, static_cast<int>(index), std::string(), which};
                 child.name = morph.name;
                 child.level = 2;
-                child.picture = morph_type_changes_the_picture(morph.type) ? values::MorphPicture::Changes
-                                                                           : values::MorphPicture::DoesNotChange;
+                child.picture = morph_type_changes_picture(morph.type) ? values::MorphPicture::Changes
+                                                                       : values::MorphPicture::DoesNotChange;
                 child.key_frames = frames_named(morph_keys, morph.name);
                 children.push_back(std::move(child));
                 ++counts.morph_rows;
@@ -297,7 +297,7 @@ const values::RowModel &rows_of(const EditData &edit) {
     DerivedStore &derived = derived_store();
     //   The assets are bound before the key is read: a file that changed under this value is not a change of the
     //   value, and only this step notices it.
-    bind_the_assets(edit);
+    bind_assets(edit);
     const std::string assets = asset_cell_of(edit);
     const Identity version = edit.identity();
     if (!derived.rows_still_answer(version, assets)) {
@@ -319,7 +319,7 @@ const values::RowModel &rows_of(const EditData &edit) {
                     rows.rows.push_back(std::move(row));
             }
         }
-        derived.hold_the_rows(version, assets, std::move(rows));
+        derived.hold_rows(version, assets, std::move(rows));
     }
     return derived.row_model.rows;
 }
@@ -330,7 +330,7 @@ namespace {
 //   identity, its kind, its name, its level, its parent, whether it is a special frame, whether a weight on it changes
 //   the picture (said by morph rows alone; null on any other), the frames it holds a key on, and the counts of what the
 //   rows stand for.
-void write_the_rows_data(OperatorData &data, const values::RowModel &rows) {
+void write_rows_data(OperatorData &data, const values::RowModel &rows) {
     data.key("has_model").truth(rows.has_model);
     data.key("roots").begin_array();
     for (const std::string &root : rows.roots)
@@ -401,21 +401,21 @@ values::RowModel a_declared_row_model() {
 
 Answer rows_this_value_shows(const Params &, OperatorData data, const EditData &edit, const session::View &,
                              const session::EditStack &) {
-    write_the_rows_data(data, rows_of(edit));
+    write_rows_data(data, rows_of(edit));
     Answer answer;
     return answer;
 }
 
 //   The face and the purity are read off the implementation, never written in a declaration: these two lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&rows_this_value_shows)>.empty());
-static_assert(!touches_the_state_of_the_implementation<decltype(&rows_this_value_shows)>);
+static_assert(writes_of_implementation<decltype(&rows_this_value_shows)>.empty());
+static_assert(!touches_state_of_implementation<decltype(&rows_this_value_shows)>);
 
 }
 
-void register_the_rows_family() {
+void register_rows_family() {
     Operator rows{"row_model", OperatorVisibility::Visible};
-    rows.set_the_implementation(rows_this_value_shows);
+    rows.set_implementation(rows_this_value_shows);
     rows.summary =
         "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"
         " category / morph / camera / ik bone / controller (the controllers group holds the controllers that are not"
@@ -425,9 +425,9 @@ void register_the_rows_family() {
         " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). Rows"
         " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
         " weight on it changes the picture";
-    rows.declares_the_data = [](io::DataSink &sink) {
+    rows.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_rows_data(data, a_declared_row_model());
+        write_rows_data(data, a_declared_row_model());
     };
     add_operator(rows);
 }

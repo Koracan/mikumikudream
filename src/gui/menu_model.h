@@ -52,13 +52,13 @@ class MenuModel : public QAbstractListModel {
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void build_from_the_table();
+    void build_from_table();
     void retranslate();
-    void set_the_cells(const std::string &name, bool checked, bool enabled);
+    void set_cells(const std::string &name, bool checked, bool enabled);
 
     const MenuRow *find(const std::string &name) const;
-    int rows_in_the_menu(const std::string &menu) const;
-    Q_INVOKABLE QObject *rows_of_the_menu(const QString &menu);
+    int rows_in_menu(const std::string &menu) const;
+    Q_INVOKABLE QObject *rows_of_menu(const QString &menu);
 
   private:
     std::vector<MenuRow> rows_;

@@ -16,8 +16,8 @@
 namespace mmdm {
 namespace operators {
 
-using session::the_written_cells::the_carries;
-using session::the_written_cells::cell_of;
+using session::written_cells::carries;
+using session::written_cells::cell_of;
 
 //   Which of the three values a call wrote. An empty face writes none of them.
 struct Writes {
@@ -130,7 +130,7 @@ using OperatorResult = AnswerCommon;
 
 //   The answer a call that wrote nothing hands back: a landing has no way to skip a cell an answer wrote, so the only
 //   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
-AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
+AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
 
 //   The same for a call that writes two cells: a refusal hands both of them back as they came in, because a landing has
 //   no way to skip a cell an answer wrote.
@@ -145,8 +145,8 @@ template <> struct writes_of<Answer> {
 };
 
 template <class... Written> struct writes_of<AnswerWith<Written...>> {
-    static constexpr Writes value{the_carries<EditData, Written...>, the_carries<session::View, Written...>,
-                                  the_carries<session::EditStack, Written...>};
+    static constexpr Writes value{carries<EditData, Written...>, carries<session::View, Written...>,
+                                  carries<session::EditStack, Written...>};
 };
 
 static_assert(writes_of<Answer>::value.empty());

@@ -132,7 +132,7 @@ int PropertiesModel::row_of(const std::string &component) const {
     return -1;
 }
 
-void PropertiesModel::put_the_text(int at, const std::string &text) {
+void PropertiesModel::put_text(int at, const std::string &text) {
     const Row *cell = row(at);
     if (cell == nullptr || cell->text == text)
         return;
@@ -140,7 +140,7 @@ void PropertiesModel::put_the_text(int at, const std::string &text) {
     emit dataChanged(index(at), index(at), {TextRole});
 }
 
-void PropertiesModel::put_the_value(int at, double value) {
+void PropertiesModel::put_value(int at, double value) {
     const Row *cell = row(at);
     if (cell == nullptr || cell->value == value)
         return;
@@ -148,7 +148,7 @@ void PropertiesModel::put_the_value(int at, double value) {
     emit dataChanged(index(at), index(at), {ValueRole});
 }
 
-void PropertiesModel::put_the_enabled(int at, bool enabled) {
+void PropertiesModel::put_enabled(int at, bool enabled) {
     const Row *cell = row(at);
     if (cell == nullptr || cell->enabled == enabled)
         return;
@@ -156,7 +156,7 @@ void PropertiesModel::put_the_enabled(int at, bool enabled) {
     emit dataChanged(index(at), index(at), {EnabledRole});
 }
 
-void PropertiesModel::put_the_label(int at, const std::string &label) {
+void PropertiesModel::put_label(int at, const std::string &label) {
     const Row *cell = row(at);
     if (cell == nullptr || cell->label == label)
         return;
@@ -265,7 +265,7 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
 //   on its own. A scene with no model says so instead of naming an empty model or zero bones. The two lines of the
 //   pages name the bone, the morph and the camera the answers stand on, and they are read here rather than kept, so a
 //   new language is the same answers read again.
-void PropertiesPanel::refresh_the_lines() {
+void PropertiesPanel::refresh_lines() {
     const bool has_model = truth_cell(state_reading_, "has_model");
     const QString model_cell =
         has_model ? QString::fromStdString(text_cell(state_reading_, "model_name")) : mmdm::gui::tr("prop.none");
@@ -302,12 +302,11 @@ void PropertiesPanel::refresh_the_lines() {
     //   The morph this cell's weight belongs to is the one it was filled from, and it stays that one until the keyboard
     //   leaves the cell: a row clicked into while the weight is being typed does not move the number onto another morph,
     //   and the line names the morph the number will be keyed by.
-    if (!cell_holds_the_keyboard(morph_component()))
-        the_morph_cell_belongs_to_ = text_cell(morph, "morph");
-    morph_line_ =
-        mmdm::gui::tr("prop.component.morph")
-            .arg(QString::fromStdString(the_morph_cell_belongs_to_.empty() ? "-" : the_morph_cell_belongs_to_))
-            .toStdString();
+    if (!cell_holds_keyboard(morph_component()))
+        morph_cell_belongs_to_ = text_cell(morph, "morph");
+    morph_line_ = mmdm::gui::tr("prop.component.morph")
+                      .arg(QString::fromStdString(morph_cell_belongs_to_.empty() ? "-" : morph_cell_belongs_to_))
+                      .toStdString();
 
     perspective_label_ = mmdm::gui::tr("prop.camera_perspective").toStdString();
 
@@ -325,10 +324,10 @@ void PropertiesPanel::refresh_the_lines() {
 //   The numbers and the two lines come from the properties answer of the selection, and each page opens or closes on
 //   its own subject: the bone's two pages on a bone being selected, the morph's on a morph, the camera's on the scene
 //   camera being the selection.
-void PropertiesPanel::refresh_the_cells(const std::string &the_properties_reading) {
-    const std::string pose = section(the_properties_reading, "pose");
-    const std::string morph = section(the_properties_reading, "morph");
-    const std::string camera = section(the_properties_reading, "camera");
+void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
+    const std::string pose = section(properties_reading, "pose");
+    const std::string morph = section(properties_reading, "morph");
+    const std::string camera = section(properties_reading, "camera");
     const bool pose_ok = truth_cell(pose, "ok");
     const bool camera_selected = truth_cell(camera, "selected");
     const bool morph_selected = truth_cell(morph, "selected");
@@ -342,19 +341,19 @@ void PropertiesPanel::refresh_the_cells(const std::string &the_properties_readin
         rotation.size() == 4 ? rotation[3] : 1.0};
     //   A refresh never rewrites a number the hand is inside of, and the four rotation cells are one number: while one
     //   of them holds the keyboard the other three keep the values the hand found, and the confirm writes all four.
-    const bool typing_a_rotation = a_rotation_cell_holds_the_keyboard();
+    const bool typing_a_rotation = a_rotation_cell_holds_keyboard();
     const bool can_translate = pose_ok && truth_cell(pose, "can_translate");
     const bool can_rotate = pose_ok && truth_cell(pose, "can_rotate");
     for (std::size_t at = 0; at < std::size(kThePoseComponents); ++at) {
         const std::string component = kThePoseComponents[at];
         if (!(typing_a_rotation && is_a_rotation(component)))
             show_a_number(component, pose_ok ? pose_numbers[at] : 0.0);
-        model_->put_the_enabled(model_->row_of(component), is_a_rotation(component) ? can_rotate : can_translate);
+        model_->put_enabled(model_->row_of(component), is_a_rotation(component) ? can_rotate : can_translate);
     }
 
-    const std::string the_morph = morph_component();
-    model_->put_the_enabled(model_->row_of(the_morph), truth_cell(morph, "ok"));
-    show_a_number(the_morph, a_number(number_cell(morph, "weight")));
+    const std::string morph_cell = morph_component();
+    model_->put_enabled(model_->row_of(morph_cell), truth_cell(morph, "ok"));
+    show_a_number(morph_cell, a_number(number_cell(morph, "weight")));
 
     const std::vector<double> look_at = numbers_cell(camera, "look_at");
     const std::vector<double> angle = numbers_cell(camera, "angle");
@@ -375,11 +374,11 @@ void PropertiesPanel::refresh_the_cells(const std::string &the_properties_readin
     visible_.camera = camera_selected;
 }
 
-void PropertiesPanel::refresh(const std::string &the_state_reading, const std::string &the_properties_reading) {
-    state_reading_ = the_state_reading;
-    properties_reading_ = the_properties_reading;
-    refresh_the_lines();
-    refresh_the_cells(properties_reading_);
+void PropertiesPanel::refresh(const std::string &state_reading, const std::string &properties_reading) {
+    state_reading_ = state_reading;
+    properties_reading_ = properties_reading;
+    refresh_lines();
+    refresh_cells(properties_reading_);
     emit changed();
 }
 
@@ -387,9 +386,9 @@ void PropertiesPanel::retranslate() {
     for (int row = 0; row < model_->rows(); ++row) {
         const PropertiesModel::Row *one = model_->row(row);
         if (one != nullptr)
-            model_->put_the_label(row, label_of(one->component));
+            model_->put_label(row, label_of(one->component));
     }
-    refresh_the_lines();
+    refresh_lines();
     emit changed();
 }
 
@@ -426,7 +425,7 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     return live;
 }
 
-std::string PropertiesPanel::selected_morph() const { return the_morph_cell_belongs_to_; }
+std::string PropertiesPanel::selected_morph() const { return morph_cell_belongs_to_; }
 
 std::string PropertiesPanel::field_text(const std::string &component) const {
     const PropertiesModel::Row *one = model_->row(model_->row_of(component));
@@ -435,34 +434,34 @@ std::string PropertiesPanel::field_text(const std::string &component) const {
 
 //   One cell's words land in the cell's own row and nowhere else: the scene is told when something other than the hand
 //   wrote them, because a cell holding the keyboard keeps what the hand put there.
-void PropertiesPanel::put_the_text(int row, const std::string &text, bool tell_the_scene) {
+void PropertiesPanel::put_text(int row, const std::string &text, bool tell_scene) {
     const PropertiesModel::Row *cell = model_->row(row);
     if (cell == nullptr)
         return;
     const std::string component = cell->component;
     if (cell->text == text)
         return;
-    model_->put_the_text(row, text);
-    model_->put_the_value(row, a_number(text));
-    if (tell_the_scene)
+    model_->put_text(row, text);
+    model_->put_value(row, a_number(text));
+    if (tell_scene)
         emit cell_was_written(QString::fromStdString(component), QString::fromStdString(text));
 }
 
 void PropertiesPanel::show_a_number(const std::string &component, double value) {
-    if (cell_holds_the_keyboard(component))
+    if (cell_holds_keyboard(component))
         return;
-    put_the_text(model_->row_of(component), number_text(value), true);
+    put_text(model_->row_of(component), number_text(value), true);
 }
 
 void PropertiesPanel::type_into(const std::string &component, const std::string &text) {
-    put_the_text(model_->row_of(component), text, true);
+    put_text(model_->row_of(component), text, true);
 }
 
-void PropertiesPanel::show_the_confirmed(const std::string &component, double value) {
-    put_the_text(model_->row_of(component), number_text(value), true);
+void PropertiesPanel::show_confirmed(const std::string &component, double value) {
+    put_text(model_->row_of(component), number_text(value), true);
 }
 
-void PropertiesPanel::note_the_focus(const QString &component, bool holds) {
+void PropertiesPanel::note_focus(const QString &component, bool holds) {
     const std::string name = component.toStdString();
     if (holds)
         focused_ = name;
@@ -473,7 +472,7 @@ void PropertiesPanel::note_the_focus(const QString &component, bool holds) {
 void PropertiesPanel::cell_edited(const QString &component, const QString &text) {
     const std::string name = component.toStdString();
     const std::string typed = text.toStdString();
-    put_the_text(model_->row_of(name), typed, false);
+    put_text(model_->row_of(name), typed, false);
     std::string problem;
     preview(name, a_number(typed), &problem);
 }
@@ -510,7 +509,7 @@ void PropertiesPanel::cell_left(const QString &component) {
 void PropertiesPanel::cell_stepped(const QString &component, double notches) {
     std::string refused;
     const bool landed = step_ ? step_(component.toStdString(), notches, &refused) : false;
-    say_the_problem(landed ? std::string() : refused);
+    say_problem(landed ? std::string() : refused);
 }
 
 void PropertiesPanel::perspective_toggled(bool checked) {
@@ -518,23 +517,23 @@ void PropertiesPanel::perspective_toggled(bool checked) {
     commit("camera_perspective", checked ? 1.0 : 0.0, "commit", &problem);
 }
 
-bool PropertiesPanel::step_the_cell(const std::string &component, double notches, double *landed) {
+bool PropertiesPanel::step_cell(const std::string &component, double notches, double *landed) {
     const int row = model_->row_of(component);
     const PropertiesModel::Row *cell = model_->row(row);
     if (cell == nullptr || !cell->enabled)
         return false;
     const double next = a_number(cell->text) + notches * notch_of(component);
-    put_the_text(row, number_text(next), true);
+    put_text(row, number_text(next), true);
     if (landed != nullptr)
         *landed = next;
     return true;
 }
 
-bool PropertiesPanel::cell_holds_the_keyboard(const std::string &component) const {
+bool PropertiesPanel::cell_holds_keyboard(const std::string &component) const {
     return !focused_.empty() && focused_ == component;
 }
 
-bool PropertiesPanel::a_rotation_cell_holds_the_keyboard() const { return is_a_rotation(focused_); }
+bool PropertiesPanel::a_rotation_cell_holds_keyboard() const { return is_a_rotation(focused_); }
 
 //   What a field's call refused with is a cell of this panel like any other: it stands until a field call lands, so a
 //   number that did not land is never a silence. A preview is answered the same way, because a weight or a framing the
@@ -543,18 +542,18 @@ bool PropertiesPanel::commit(const std::string &component, double value, const s
                              std::string *problem) {
     std::string refused;
     const bool landed = commit_ ? commit_(component, value, phase, problem != nullptr ? problem : &refused) : false;
-    say_the_problem(landed ? std::string() : (problem != nullptr ? *problem : refused));
+    say_problem(landed ? std::string() : (problem != nullptr ? *problem : refused));
     return landed;
 }
 
 bool PropertiesPanel::preview(const std::string &component, double value, std::string *problem) {
     std::string refused;
     const bool held = preview_ ? preview_(component, value, problem != nullptr ? problem : &refused) : false;
-    say_the_problem(held ? std::string() : (problem != nullptr ? *problem : refused));
+    say_problem(held ? std::string() : (problem != nullptr ? *problem : refused));
     return held;
 }
 
-void PropertiesPanel::say_the_problem(const std::string &problem) {
+void PropertiesPanel::say_problem(const std::string &problem) {
     if (problem_ == problem)
         return;
     problem_ = problem;

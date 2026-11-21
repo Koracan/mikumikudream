@@ -22,7 +22,7 @@ struct AppViewport {
 //   一张画面的版本：装配这一次会拿到的那一份请求（帧与叠加层那几格），加上它要的姿势、世界与编辑数据，
 //   以及它被看着时的那一份相机。每一格都是它那个主人已有的号 —— 帧在会话的游标上，姿态号与步数在求值器
 //   与物理世界上，编辑版本在编辑数据上，相机摘要是相机那一处算的 —— 所以"这一张会不会变"不另记一格计数器，
-//   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半（见 the_viewport_pixels_moved）。
+//   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半。
 struct AppPictureVersion {
     //   这一张图是照着哪一份视图画的：视图的画面投影（游标、选择、候选、附着、编辑器相机与显示开关），
     //   不是抄下来的几格。
@@ -44,7 +44,7 @@ struct AppPictureVersion {
 struct AppPictureInHand {
     AppViewport view;
     AppPictureVersion version;
-    bool the_widget_has_it = false;
+    bool widget_has_it = false;
 };
 
 }

@@ -33,13 +33,13 @@ int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &s
     return mmdm::operators::kRefused;
 }
 
-int print_the_version() {
+int print_version() {
     std::printf("mmdm_gui %s (MikuMikuDream)\n", MMDM_VERSION);
     std::fflush(stdout);
     return mmdm::operators::kJudgedYes;
 }
 
-int print_the_help() {
+int print_help() {
     std::fputs("mmdm_gui (MikuMikuDream) - the window, built on QML\n"
                "\n"
                "  mmdm_gui --api-json     the operator table, the exit codes and the schema string, as JSON\n"
@@ -62,7 +62,7 @@ int print_the_help() {
     return mmdm::operators::kJudgedYes;
 }
 
-int print_the_api_json() {
+int print_api_json() {
     const std::string text = mmdm::api_json_text(MMDM_VERSION);
     std::fwrite(text.data(), 1, text.size(), stdout);
     std::fflush(stdout);
@@ -72,7 +72,7 @@ int print_the_api_json() {
 }
 
 int main(int argc, char **argv) {
-    mmdm::gui::install_the_operators();
+    mmdm::gui::install_operators();
     const std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty())
         return mmdm::gui::window_runs(argc, argv);
@@ -81,18 +81,18 @@ int main(int argc, char **argv) {
     if (first == "--port" || first == "--no-port")
         return mmdm::gui::window_runs(argc, argv);
     if (first == "--help" || first == "-h")
-        return print_the_help();
+        return print_help();
     if (first == "--version" || first == "-v") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        return print_the_version();
+        return print_version();
     }
     if (first == "python")
         return mmdm::gui::run_a_script(argc, argv, std::vector<std::string>(args.begin() + 1, args.end()));
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        return print_the_api_json();
+        return print_api_json();
     }
     return no_such_option(first);
 }

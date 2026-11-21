@@ -62,38 +62,38 @@ Rectangle {
                     }
                     //   A Return closes the box and hands the keyboard back to the panel; the close lands once, so the
                     //   blur it causes does not close the same number a second time.
-                    property bool the_close_has_landed: false
+                    property bool close_has_landed: false
 
                     //   While the box holds the keyboard its words are what the hand typed; the moment it lets go they
                     //   are the session's start frame again.
-                    function follow_the_start() {
+                    function follow_start() {
                         if (!activeFocus && text !== backend.timeView.startText)
                             text = backend.timeView.startText;
                     }
 
-                    function close_the_box() {
-                        if (the_close_has_landed)
+                    function close_box() {
+                        if (close_has_landed)
                             return;
-                        the_close_has_landed = true;
-                        backend.timeView.submit_the_start(text);
+                        close_has_landed = true;
+                        backend.timeView.submit_start(text);
                         panel.forceActiveFocus();
                     }
 
                     Keys.onReturnPressed: (event) => {
-                        close_the_box();
+                        close_box();
                         event.accepted = true;
                     }
                     Keys.onEnterPressed: (event) => {
-                        close_the_box();
+                        close_box();
                         event.accepted = true;
                     }
-                    onEditingFinished: close_the_box()
+                    onEditingFinished: close_box()
                     onActiveFocusChanged: {
                         if (activeFocus) {
-                            the_close_has_landed = false;
+                            close_has_landed = false;
                             selectAll();
                         } else {
-                            follow_the_start();
+                            follow_start();
                         }
                     }
                     ToolTip.text: backend.timeView.startTip
@@ -108,7 +108,7 @@ Rectangle {
                     Connections {
                         target: backend.timeView
                         function onRange_changed() {
-                            theStart.follow_the_start();
+                            theStart.follow_start();
                         }
                     }
                 }
@@ -120,36 +120,36 @@ Rectangle {
                     horizontalAlignment: TextInput.AlignRight
                     validator: IntValidator {
                     }
-                    property bool the_close_has_landed: false
+                    property bool close_has_landed: false
 
-                    function follow_the_frame() {
+                    function follow_frame() {
                         if (!activeFocus && text !== backend.timeView.frameText)
                             text = backend.timeView.frameText;
                     }
 
-                    function close_the_box() {
-                        if (the_close_has_landed)
+                    function close_box() {
+                        if (close_has_landed)
                             return;
-                        the_close_has_landed = true;
-                        backend.timeView.submit_the_frame(text);
+                        close_has_landed = true;
+                        backend.timeView.submit_frame(text);
                         panel.forceActiveFocus();
                     }
 
                     Keys.onReturnPressed: (event) => {
-                        close_the_box();
+                        close_box();
                         event.accepted = true;
                     }
                     Keys.onEnterPressed: (event) => {
-                        close_the_box();
+                        close_box();
                         event.accepted = true;
                     }
-                    onEditingFinished: close_the_box()
+                    onEditingFinished: close_box()
                     onActiveFocusChanged: {
                         if (activeFocus) {
-                            the_close_has_landed = false;
+                            close_has_landed = false;
                             selectAll();
                         } else {
-                            follow_the_frame();
+                            follow_frame();
                         }
                     }
                     Component.onCompleted: {
@@ -159,7 +159,7 @@ Rectangle {
                     Connections {
                         target: backend.timeView
                         function onFrame_changed() {
-                            theFrame.follow_the_frame();
+                            theFrame.follow_frame();
                         }
                     }
                 }
@@ -225,7 +225,7 @@ Rectangle {
                         text: theFilter.modelData.label
                         checkable: true
                         ButtonGroup.group: theFilterGroup
-                        onClicked: backend.timeView.choose_the_filter(theFilter.modelData.filter)
+                        onClicked: backend.timeView.choose_filter(theFilter.modelData.filter)
                         Component.onCompleted: backend.register_named(theFilter.objectName, theFilter)
 
                         Binding {
@@ -265,10 +265,10 @@ Rectangle {
             clip: true
             Component.onCompleted: {
                 backend.register_named("mmdm_time_view_grid", theGrid)
-                backend.timeView.set_the_grid_extent(width, height)
+                backend.timeView.set_grid_extent(width, height)
             }
-            onWidthChanged: backend.timeView.set_the_grid_extent(width, height)
-            onHeightChanged: backend.timeView.set_the_grid_extent(width, height)
+            onWidthChanged: backend.timeView.set_grid_extent(width, height)
+            onHeightChanged: backend.timeView.set_grid_extent(width, height)
 
             Rectangle {
                 x: backend.timeView.labelWidth
@@ -292,16 +292,16 @@ Rectangle {
                 acceptedButtons: Qt.LeftButton
                 onPressed: (mouse) => {
                     panel.forceActiveFocus();
-                    backend.timeView.press_the_grid(mouse.x, mouse.y, mouse.modifiers);
+                    backend.timeView.press_grid(mouse.x, mouse.y, mouse.modifiers);
                 }
                 onPositionChanged: (mouse) => {
                     if (pressed)
-                        backend.timeView.drag_the_grid(mouse.x, mouse.y);
+                        backend.timeView.drag_grid(mouse.x, mouse.y);
                 }
-                onReleased: (mouse) => backend.timeView.release_the_grid(mouse.x, mouse.y)
+                onReleased: (mouse) => backend.timeView.release_grid(mouse.x, mouse.y)
                 onWheel: function (wheel) {
                     const notches = wheel.angleDelta.y / 120;
-                    backend.timeView.wheel_the_grid(notches,
+                    backend.timeView.wheel_grid(notches,
                                                     (wheel.modifiers & Qt.ControlModifier) !== 0,
                                                     (wheel.modifiers & Qt.ShiftModifier) !== 0);
                     wheel.accepted = true;

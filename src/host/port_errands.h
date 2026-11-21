@@ -15,10 +15,10 @@ class PortErrands {
 
     //   One request's code runs as one outermost scope on the host's own turn: the calls it makes are that scope's
     //   steps, and the checkpoint is pushed once, when the scope closes.
-    virtual ScriptReport run_the_code(ScriptInterpreter &the_interpreter, const std::string &code) = 0;
+    virtual ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) = 0;
 
     //   The cancel a kill owes: one named call, on the host's own turn.
-    virtual void cancel_the_export() = 0;
+    virtual void cancel_export() = 0;
 };
 
 }

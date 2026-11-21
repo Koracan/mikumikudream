@@ -57,8 +57,8 @@ struct ControllerTrackDrop {
     std::size_t model = 0;
     std::string name;
 };
-EditData drop_the_controller_track_named(const EditData &old, const ControllerTrackDrop &write,
-                                         std::string *problem = nullptr);
+EditData drop_controller_track_named(const EditData &old, const ControllerTrackDrop &write,
+                                     std::string *problem = nullptr);
 
 struct IkSwitchWrite {
     std::size_t model = 0;
@@ -75,7 +75,7 @@ struct MotionWrite {
     std::size_t model = 0;
     MotionValue motion;
 };
-EditData write_the_motion(const EditData &old, const MotionWrite &write, std::string *problem = nullptr);
+EditData write_motion(const EditData &old, const MotionWrite &write, std::string *problem = nullptr);
 
 //   A whole action folded into the one a model carries: every key moves by the same amount, and a track is matched by
 //   its name, so a key that lands where an old key stands replaces that record. A shift that would carry a key past the
@@ -85,7 +85,7 @@ struct MotionMergeWrite {
     MotionValue motion;
     FrameIndex shift = 0;
 };
-EditData merge_the_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem = nullptr);
+EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem = nullptr);
 
 struct GraphWrite {
     std::size_t model = 0;
@@ -94,7 +94,7 @@ struct GraphWrite {
     std::string source;
     std::string origin;
 };
-EditData write_the_graph(const EditData &old, const GraphWrite &write, std::string *problem = nullptr);
+EditData write_graph(const EditData &old, const GraphWrite &write, std::string *problem = nullptr);
 
 //   A model entering the value. The number comes from the pool's cursor unless the write carries one (a model
 //   coming back from an undo has its own number and the cursor rises to meet it).
@@ -129,10 +129,10 @@ struct CameraTrackWrite {
     std::string source;
     FrameIndex shift = 0;
 };
-EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write);
-EditData merge_the_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem = nullptr);
+EditData write_camera_track(const EditData &old, const CameraTrackWrite &write);
+EditData merge_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem = nullptr);
 
 //   The document's other segments: the number pool's cursor, the timeline span, gravity, the object list, and the
 //   segments this version only writes back.
-EditData write_the_project(const EditData &old, const ProjectValue &project);
+EditData write_project(const EditData &old, const ProjectValue &project);
 }

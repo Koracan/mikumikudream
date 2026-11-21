@@ -174,7 +174,7 @@ bool machine_has_a_display() {
 #endif
 }
 
-void switch_to_the_offscreen_platform() {
+void switch_to_offscreen_platform() {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     //   The headless platform is the one that needs a directory named for it, and this program is the one that chose
     //   it, so this program points it at the fonts the machine has: a directory a caller set on purpose is never
@@ -189,13 +189,13 @@ void switch_to_the_offscreen_platform() {
 
 }
 
-void start_on_the_offscreen_platform_unless_one_was_named() {
+void start_on_offscreen_platform_unless_one_was_named() {
     if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
         return;
-    switch_to_the_offscreen_platform();
+    switch_to_offscreen_platform();
 }
 
-void use_the_display_unless_the_machine_has_none() {
+void use_display_unless_machine_has_none() {
     if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
         return;
     if (machine_has_a_display())
@@ -204,7 +204,7 @@ void use_the_display_unless_the_machine_has_none() {
         stderr, "[WARN] gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on "
                 "the offscreen platform and shows its window to nobody; set QT_QPA_PLATFORM to name another one\n");
     std::fflush(stderr);
-    switch_to_the_offscreen_platform();
+    switch_to_offscreen_platform();
 }
 
 }

@@ -25,10 +25,10 @@ FrameIndex camera_track_end(const EditData &edit) {
 FrameIndex max_key_frame(const EditData &edit) {
     FrameIndex reach = edit.start_frame();
     for (std::size_t model = 0; model < edit.models(); model++) {
-        const FrameIndex last = max_key_frame_of_the_model(edit, model);
+        const FrameIndex last = max_key_frame_of_model(edit, model);
         reach = last > reach ? last : reach;
     }
-    const FrameIndex camera = derived_store().max_key_frame_of_the_camera(edit.camera_keys());
+    const FrameIndex camera = derived_store().max_key_frame_of_camera(edit.camera_keys());
     return camera > reach ? camera : reach;
 }
 
@@ -46,9 +46,9 @@ session::View playback_beat(const EditData &edit, const session::View &view) {
     const FrameIndex reach = max_key_frame(edit);
     const FrameIndex standing = frame_this_session_stands_on(edit, view);
     if (standing >= reach)
-        return session::write_the_playback(view, false);
-    const session::View moved = session::write_the_cursor(view, standing + 1);
-    return standing + 1 >= reach ? session::write_the_playback(moved, false) : moved;
+        return session::write_playback(view, false);
+    const session::View moved = session::write_cursor(view, standing + 1);
+    return standing + 1 >= reach ? session::write_playback(moved, false) : moved;
 }
 
 FrameIndex frame_this_session_stands_on(const EditData &edit, const session::View &view) {
@@ -63,8 +63,7 @@ values::SceneCamera scene_camera_at(const EditData &edit, const session::View &v
     return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
 }
 
-values::SceneCamera camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                      FrameIndex frame) {
+values::SceneCamera camera_viewport_looks_through(const EditData &edit, const session::View &view, FrameIndex frame) {
     if (view.attached() || !view.editor_camera().active)
         return scene_camera_at(edit, view, frame);
     values::SceneCamera out;
@@ -74,7 +73,7 @@ values::SceneCamera camera_the_viewport_looks_through(const EditData &edit, cons
     return out;
 }
 
-std::size_t index_of_the_model(const EditData &edit, int identity) {
+std::size_t index_of_model(const EditData &edit, int identity) {
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelValue *model = edit.model_at(index);
         if (model != nullptr && model->model_identity() == identity)
@@ -104,7 +103,7 @@ std::vector<std::string> model_order(const EditData &edit) {
 }
 
 session::CurrentModel current_model(const EditData &edit, const session::View &view) {
-    const std::size_t index = index_of_the_model(edit, view.selection().model_identity);
+    const std::size_t index = index_of_model(edit, view.selection().model_identity);
     session::CurrentModel cell;
     cell.present = index < edit.models();
     cell.index = index;

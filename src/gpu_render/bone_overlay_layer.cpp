@@ -425,7 +425,7 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
     return true;
 }
 
-bool BoneOverlayLayer::ensure_the_vertex_buffer(std::size_t floats) {
+bool BoneOverlayLayer::ensure_vertex_buffer(std::size_t floats) {
     if (vertex_buffer_ != nullptr && vertex_capacity_ >= floats)
         return true;
     delete vertex_buffer_;
@@ -444,7 +444,7 @@ bool BoneOverlayLayer::ensure_the_vertex_buffer(std::size_t floats) {
     return true;
 }
 
-bool BoneOverlayLayer::ensure_the_record_buffer(std::size_t records) {
+bool BoneOverlayLayer::ensure_record_buffer(std::size_t records) {
     if (record_buffer_ != nullptr && record_capacity_ >= records)
         return true;
     delete record_buffer_;
@@ -463,7 +463,7 @@ bool BoneOverlayLayer::ensure_the_record_buffer(std::size_t records) {
     return true;
 }
 
-bool BoneOverlayLayer::ensure_the_frustum_buffer(std::size_t floats) {
+bool BoneOverlayLayer::ensure_frustum_buffer(std::size_t floats) {
     if (frustum_buffer_ != nullptr && frustum_capacity_ >= floats)
         return true;
     delete frustum_buffer_;
@@ -482,7 +482,7 @@ bool BoneOverlayLayer::ensure_the_frustum_buffer(std::size_t floats) {
     return true;
 }
 
-bool BoneOverlayLayer::build_the_template(float scale) {
+bool BoneOverlayLayer::build_template(float scale) {
     template_vertices_.clear();
     template_scale_ = scale;
     const float outer = mmdm::values::kOuterRadiusLogicalPixels * scale;
@@ -586,8 +586,8 @@ std::uint64_t BoneOverlayLayer::identity_of(const mmdm::values::BoneOverlayFacts
     return hash;
 }
 
-void BoneOverlayLayer::build_the_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
-                                        const Mat4 &view_projection, Stream *stream) const {
+void BoneOverlayLayer::build_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+                                    const Mat4 &view_projection, Stream *stream) const {
     stream->vertices.clear();
     stream->records.clear();
     stream->draws.clear();
@@ -707,9 +707,9 @@ void BoneOverlayLayer::build_the_stream(const mmdm::values::BoneOverlayFacts &fa
     }
 }
 
-void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts,
-                                       const QSize &pixels, float scale, const Mat4 &view_projection,
-                                       const float *pixel_matrix) {
+void BoneOverlayLayer::record_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts,
+                                   const QSize &pixels, float scale, const Mat4 &view_projection,
+                                   const float *pixel_matrix) {
     if (pipeline_ == nullptr || frustum_pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr ||
         pixel_matrix == nullptr)
         return;
@@ -718,14 +718,14 @@ void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const mmd
     batch->updateDynamicBuffer(uniform_, 0, 16 * sizeof(float), pixel_matrix);
     batch->updateDynamicBuffer(frustum_uniform_, 0, 16 * sizeof(float), view_projection.m);
     if (template_scale_ != scale) {
-        build_the_template(scale);
+        build_template(scale);
         holds_a_stream_ = false;
     }
     const std::uint64_t identity = identity_of(facts, pixels, scale, view_projection);
     if (holds_a_stream_ && identity_ == identity)
         return;
     Stream stream;
-    build_the_stream(facts, pixels, scale, view_projection, &stream);
+    build_stream(facts, pixels, scale, view_projection, &stream);
     if (stream.draws.empty() && stream.frustum.empty()) {
         draws_.clear();
         frustum_vertices_ = 0;
@@ -735,11 +735,10 @@ void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const mmd
         return;
     }
     const std::vector<float> &vertices = template_vertices_;
-    const bool the_markers_fit =
-        stream.draws.empty() ||
-        (ensure_the_vertex_buffer(vertices.size()) && ensure_the_record_buffer(stream.records.size() / kRecordFloats));
-    const bool the_frustum_fits = stream.frustum.empty() || ensure_the_frustum_buffer(stream.frustum.size());
-    if (!the_markers_fit || !the_frustum_fits) {
+    const bool markers_fit = stream.draws.empty() || (ensure_vertex_buffer(vertices.size()) &&
+                                                      ensure_record_buffer(stream.records.size() / kRecordFloats));
+    const bool frustum_fits = stream.frustum.empty() || ensure_frustum_buffer(stream.frustum.size());
+    if (!markers_fit || !frustum_fits) {
         draws_.clear();
         frustum_vertices_ = 0;
         holds_a_stream_ = false;

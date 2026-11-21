@@ -59,8 +59,8 @@ MMDM_SHA_KERNEL inline void a_sha256_group(int group, const unsigned char *block
 
 //   Two SHA-256 rounds per instruction, one 64-byte block at a time. The state lives as ABEF in one register and
 //   CDGH in the other, which is the shape sha256rnds2 takes it in and hands it back.
-MMDM_SHA_KERNEL void blocks_with_the_instructions(std::uint32_t *state, const unsigned char *blocks,
-                                                  std::size_t block_count) {
+MMDM_SHA_KERNEL void blocks_with_instructions(std::uint32_t *state, const unsigned char *blocks,
+                                              std::size_t block_count) {
     const __m128i byte_reverse = _mm_set_epi64x(0x0c0d0e0f08090a0bLL, 0x0405060700010203LL);
     const __m128i cdab = _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i *>(state)), 0xB1);
     const __m128i hgfe = _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i *>(state + 4)), 0x1B);
@@ -88,7 +88,7 @@ MMDM_SHA_KERNEL void blocks_with_the_instructions(std::uint32_t *state, const un
     _mm_storeu_si128(reinterpret_cast<__m128i *>(state + 4), _mm_alignr_epi8(dchg, feba, 8));
 }
 
-bool cpu_has_the_instructions() {
+bool cpu_has_instructions() {
 #if defined(_MSC_VER)
     int registers[4] = {0, 0, 0, 0};
     __cpuid(registers, 0);
@@ -111,7 +111,7 @@ bool cpu_has_the_instructions() {
 
 bool sha256_acceleration_available() {
 #if MMDM_SHA_INTEL_EXTENSIONS
-    static const bool answer = cpu_has_the_instructions();
+    static const bool answer = cpu_has_instructions();
     return answer;
 #else
     return false;
@@ -171,7 +171,7 @@ void Sha256::transform(const unsigned char *block) {
 void Sha256::transform_blocks(const unsigned char *blocks, std::size_t block_count) {
 #if MMDM_SHA_INTEL_EXTENSIONS
     if (accelerated_) {
-        blocks_with_the_instructions(h_, blocks, block_count);
+        blocks_with_instructions(h_, blocks, block_count);
         return;
     }
 #endif

@@ -20,7 +20,7 @@ namespace {
 
 using mmdm::operators::ExitCode;
 
-void print_the_exit_codes(std::ostream &os) {
+void print_exit_codes(std::ostream &os) {
     struct Row {
         const char *name;
         int code;
@@ -37,7 +37,7 @@ void print_the_exit_codes(std::ostream &os) {
         os << "  " << row.code << "  " << row.name << "  " << row.meaning << "\n";
 }
 
-void print_the_usage(std::ostream &os) {
+void print_usage(std::ostream &os) {
     struct Row {
         const char *spelling;
         const char *what;
@@ -59,10 +59,10 @@ void print_the_usage(std::ostream &os) {
         os << "  mmdm " << row.spelling << "  " << row.what << "\n";
     os << "\noperators are not commands: a script is the way to one, and the module it imports has one entry,\n"
           "invoke_operator(name, **params).\n\n";
-    print_the_exit_codes(os);
+    print_exit_codes(os);
 }
 
-int run_the_data_dir_gesture() {
+int run_data_dir_gesture() {
     const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
     for (const std::string &line : mmdm::render_data_dirs(dirs))
         std::cout << line << "\n";
@@ -112,9 +112,9 @@ int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &s
     return mmdm::operators::kRefused;
 }
 
-int run_the_command_line(const std::vector<std::string> &args) {
+int run_command_line(const std::vector<std::string> &args) {
     if (args.empty()) {
-        print_the_usage(std::cout);
+        print_usage(std::cout);
         return mmdm::operators::kJudgedYes;
     }
     const std::string &first = args[0];
@@ -122,7 +122,7 @@ int run_the_command_line(const std::vector<std::string> &args) {
     if (first == "--help" || first == "-h" || first == "help") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        print_the_usage(std::cout);
+        print_usage(std::cout);
         return mmdm::operators::kJudgedYes;
     }
     if (first == "--version" || first == "-V") {
@@ -149,10 +149,10 @@ int run_the_command_line(const std::vector<std::string> &args) {
     if (first == "--data-dir") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        return run_the_data_dir_gesture();
+        return run_data_dir_gesture();
     }
     if (first == "--session")
-        return mmdm::cli::run_the_session_gesture(std::vector<std::string>(args.begin() + 1, args.end()));
+        return mmdm::cli::run_session_gesture(std::vector<std::string>(args.begin() + 1, args.end()));
     if (first == "-b" || first == "--batch" || first == "--python")
         return old_script_spelling(first);
     if (!first.empty() && first[0] == '-') {
@@ -169,5 +169,5 @@ int run_the_command_line(const std::vector<std::string> &args) {
 int main(int argc, char **argv) {
     mmdm::operators::register_every_family();
     const std::vector<std::string> args(argv + 1, argv + argc);
-    return run_the_command_line(args);
+    return run_command_line(args);
 }

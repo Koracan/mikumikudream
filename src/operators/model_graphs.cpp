@@ -31,7 +31,7 @@ const IkConstraintGraph *carried_graph(const EditData &edit, std::size_t model) 
         std::string problem;
         if (!ik_constraint_graph_from_text(carried->text(), parsed, problem))
             return nullptr;
-        derived.note_the_graph_parsed_for(key, std::move(parsed));
+        derived.note_graph_parsed_for(key, std::move(parsed));
     }
     return derived.graph_parsed_for(key);
 }
@@ -62,7 +62,7 @@ GraphCell constraint_graph_of(const EditData &edit, std::size_t model) {
             text = ik_constraint_graph_to_text(graph);
             made = std::make_shared<const IkConstraintGraph>(std::move(graph));
         }
-        derived.note_the_graph_derived_from(key, std::move(text), std::move(made));
+        derived.note_graph_derived_from(key, std::move(text), std::move(made));
     }
     const DerivedStore::DerivedGraphSlot *slot = derived.graph_derived_from(key);
     if (slot == nullptr || slot->graph == nullptr)

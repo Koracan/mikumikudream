@@ -68,7 +68,7 @@ const char *morph_type_name(MorphType type) {
     }
 }
 
-bool morph_type_changes_the_picture(MorphType type) {
+bool morph_type_changes_picture(MorphType type) {
     switch (type) {
     case MorphType::Group:
     case MorphType::Vertex:

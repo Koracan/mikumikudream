@@ -50,10 +50,10 @@ struct Selection {
     PersistentVector<BoneIndex> bones;
     std::string controller;
     PersistentVector<std::string> morphs;
-    bool on_the_scene_camera = false;
+    bool on_scene_camera = false;
     KeySelection keys;
 
-    bool empty() const { return bones.empty() && controller.empty() && morphs.empty() && !on_the_scene_camera; }
+    bool empty() const { return bones.empty() && controller.empty() && morphs.empty() && !on_scene_camera; }
     BoneIndex main_bone() const { return bones.empty() ? -1 : bones.at(bones.size() - 1); }
     std::string main_morph() const { return morphs.empty() ? std::string() : morphs.at(morphs.size() - 1); }
 };

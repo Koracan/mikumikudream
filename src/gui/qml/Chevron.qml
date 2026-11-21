@@ -14,8 +14,8 @@ Item {
     implicitWidth: 10
     implicitHeight: 10
 
-    readonly property real the_reach: Math.max(1, height / 2 - 2.5)
-    readonly property real the_arm: Math.SQRT2 * the_reach + thickness
+    readonly property real reach: Math.max(1, height / 2 - 2.5)
+    readonly property real arm: Math.SQRT2 * reach + thickness
 
     Item {
         anchors.fill: parent
@@ -23,9 +23,9 @@ Item {
 
         Rectangle {
             width: chevron.thickness
-            height: chevron.the_arm
+            height: chevron.arm
             x: chevron.width / 2 - width / 2
-            y: chevron.height / 2 - chevron.the_reach / 2 - height / 2
+            y: chevron.height / 2 - chevron.reach / 2 - height / 2
             color: chevron.ink
             antialiasing: true
             rotation: -45
@@ -33,9 +33,9 @@ Item {
 
         Rectangle {
             width: chevron.thickness
-            height: chevron.the_arm
+            height: chevron.arm
             x: chevron.width / 2 - width / 2
-            y: chevron.height / 2 + chevron.the_reach / 2 - height / 2
+            y: chevron.height / 2 + chevron.reach / 2 - height / 2
             color: chevron.ink
             antialiasing: true
             rotation: 45

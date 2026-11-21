@@ -55,8 +55,8 @@ void write_a_rect(OperatorData &data, const QRect &rect) {
     data.end_object();
 }
 
-void write_the_structure_view_data(OperatorData &data, const StructureView::LiveReading &reading, bool has_window,
-                                   long long top_level) {
+void write_structure_view_data(OperatorData &data, const StructureView::LiveReading &reading, bool has_window,
+                               long long top_level) {
     data.key("has_window").truth(has_window);
     data.key("rows").integer(reading.rows);
     data.key("top_level").integer(top_level);
@@ -146,21 +146,21 @@ StructureView::LiveReading a_reading_with_a_row() {
     return reading;
 }
 
-void write_the_structure_columns_data(OperatorData &data, const StructureView::Columns &columns) {
+void write_structure_columns_data(OperatorData &data, const StructureView::Columns &columns) {
     data.key("object").integer(columns.object);
     data.key("kind").integer(columns.kind);
     data.key("keys").integer(columns.keys);
 }
 
-void write_the_structure_key_data(OperatorData &data, const std::string &key, const std::string &landed,
-                                  const std::string &status) {
+void write_structure_key_data(OperatorData &data, const std::string &key, const std::string &landed,
+                              const std::string &status) {
     data.key("key").text(key);
     data.key("landed").text(landed);
     data.key("status").text(status);
 }
 
 //   The menu this call opened on one row: the row, the items it holds and the one it chose.
-void write_the_menu_data(OperatorData &data, const std::string &row, const RowMenu &menu) {
+void write_menu_data(OperatorData &data, const std::string &row, const RowMenu &menu) {
     data.key("row").text(row);
     data.key("opened").truth(menu.opened);
     data.key("items").begin_array();
@@ -198,7 +198,7 @@ struct ClickFacts {
     std::string refused;
 };
 
-void write_the_row_click_data(OperatorData &data, const ClickFacts &facts) {
+void write_row_click_data(OperatorData &data, const ClickFacts &facts) {
     data.key("row").text(facts.row);
     data.key("mode").text(facts.mode);
     if (facts.folded) {
@@ -232,7 +232,7 @@ ClickFacts a_click_that_folds() {
 
 }
 
-void register_the_structure_calls() {
+void register_structure_calls() {
     add_operator(a_call_with_data(
         "structure_view",
         "the rows the structure view holds, in the order it shows them, with the tier each of those"
@@ -241,7 +241,7 @@ void register_the_structure_calls() {
         {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_structure_view_data(data, a_reading_with_a_row(), false, 0);
+            write_structure_view_data(data, a_reading_with_a_row(), false, 0);
         },
         [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
@@ -254,7 +254,7 @@ void register_the_structure_calls() {
                 reading.missing = cells_only_a_window_has();
                 reading.first_column_x = MainWindow::kPanelInset;
             }
-            write_the_structure_view_data(data, reading, view != nullptr, view != nullptr ? view->top_level_rows() : 0);
+            write_structure_view_data(data, reading, view != nullptr, view != nullptr ? view->top_level_rows() : 0);
             return answer;
         }));
 
@@ -270,7 +270,7 @@ void register_the_structure_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_structure_columns_data(data, StructureView::Columns{});
+            write_structure_columns_data(data, StructureView::Columns{});
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -298,7 +298,7 @@ void register_the_structure_calls() {
                 }
             }
             view->set_columns(object, kind, keys);
-            write_the_structure_columns_data(data, view->columns());
+            write_structure_columns_data(data, view->columns());
             return answer;
         }));
 
@@ -310,7 +310,7 @@ void register_the_structure_calls() {
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            write_the_structure_key_data(data, std::string(), std::string(), std::string());
+            write_structure_key_data(data, std::string(), std::string(), std::string());
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -326,7 +326,7 @@ void register_the_structure_calls() {
                 return answer;
             }
             const std::string before = window->last_answer_command();
-            window->set_the_focus_to(StructureView::tree_object_name(), nullptr);
+            window->set_focus_to(StructureView::tree_object_name(), nullptr);
             QObject *tree = window->widget_named(StructureView::tree_object_name());
             if (tree == nullptr) {
                 answer.refuse("structure_key: this window has no structure view widget; nothing was"
@@ -338,7 +338,7 @@ void register_the_structure_calls() {
             QCoreApplication::sendEvent(receiver, &press);
             const std::string landed =
                 before == window->last_answer_command() ? std::string() : window->last_answer_command();
-            write_the_structure_key_data(data, key, landed, window->status_text());
+            write_structure_key_data(data, key, landed, window->status_text());
             return answer;
         }));
 
@@ -359,7 +359,7 @@ void register_the_structure_calls() {
             OperatorData data(sink);
             RowMenu menu;
             menu.items.push_back(RowMenuItem{});
-            write_the_menu_data(data, std::string(), menu);
+            write_menu_data(data, std::string(), menu);
         },
         [](const Params &params, OperatorData data, const EditData &, const session::View &,
            const session::EditStack &) {
@@ -389,13 +389,13 @@ void register_the_structure_calls() {
                     return answer;
                 }
             }
-            const RowMenu menu = view->open_the_menu(identity, item);
+            const RowMenu menu = view->open_menu(identity, item);
             if (!menu.found) {
                 answer.refuse("structure_menu: refusing: the row '" + identity +
                               "' is not in this window's structure view; nothing was done");
                 return answer;
             }
-            write_the_menu_data(data, identity, menu);
+            write_menu_data(data, identity, menu);
             return answer;
         }));
 
@@ -419,8 +419,8 @@ void register_the_structure_calls() {
             ClickFacts selection;
             selection.mode = StructureView::a_click_gesture_name(StructureView::ClickGesture::Replace);
             selection.marked.push_back(std::string());
-            write_the_row_click_data(data, selection);
-            write_the_row_click_data(data, a_click_that_folds());
+            write_row_click_data(data, selection);
+            write_row_click_data(data, a_click_that_folds());
         },
         [](const Params &params, OperatorData data, const EditData &edit, const session::View &,
            const session::EditStack &) {
@@ -458,7 +458,7 @@ void register_the_structure_calls() {
                 return answer;
             }
             if (parsed.kind == values::RowKind::Group) {
-                if (!structure->press_the_indicator(identity)) {
+                if (!structure->press_indicator(identity)) {
                     answer.refuse("structure_row: refusing: the group row '" + identity +
                                   "' has no expand symbol to press (the rows it stands for are not in this"
                                   " window's tree); nothing was done");
@@ -473,12 +473,12 @@ void register_the_structure_calls() {
                 facts.indicator_toggles = structure->indicator_toggles();
                 facts.current = structure->current_row();
                 facts.selected = selection_text_of(*structure);
-                write_the_row_click_data(data, facts);
+                write_row_click_data(data, facts);
                 return answer;
             }
             const std::vector<std::pair<std::string, values::SelectMode>> touched =
                 structure->rows_this_click_names(identity, gesture);
-            structure->set_the_current_row(identity);
+            structure->set_current_row(identity);
             std::string refused;
             for (const std::pair<std::string, values::SelectMode> &one : touched) {
                 operators::Params row_params;
@@ -499,12 +499,12 @@ void register_the_structure_calls() {
             facts.rows = static_cast<long long>(touched.size());
             facts.bones = static_cast<long long>(selection.bones.size());
             facts.morphs = static_cast<long long>(selection.morphs.size());
-            facts.camera = selection.on_the_scene_camera;
+            facts.camera = selection.on_scene_camera;
             facts.main = marks.main;
             facts.marked = marks.members;
             facts.current = structure->current_row();
             facts.refused = refused;
-            write_the_row_click_data(data, facts);
+            write_row_click_data(data, facts);
             if (!refused.empty())
                 answer.refuse(refused);
             return answer;

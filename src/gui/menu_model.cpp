@@ -48,7 +48,7 @@ QHash<int, QByteArray> MenuModel::roleNames() const {
             {CheckedRole, "checked"},     {EnabledRole, "enabled"},   {SeparatorBeforeRole, "separatorBefore"}};
 }
 
-void MenuModel::build_from_the_table() {
+void MenuModel::build_from_table() {
     beginResetModel();
     rows_.clear();
     for (const MenuAction &row : menu_actions()) {
@@ -72,23 +72,22 @@ void MenuModel::retranslate() {
     for (std::size_t at = 0; at < rows_.size(); ++at) {
         rows_[at].label = an_action_label(rows_[at].name).toStdString();
         rows_[at].status_tip = an_action_tip(rows_[at].name).toStdString();
-        const QModelIndex at_the_row = index(static_cast<int>(at), 0);
-        emit dataChanged(at_the_row, at_the_row, {LabelRole, StatusTipRole});
+        const QModelIndex at_row = index(static_cast<int>(at), 0);
+        emit dataChanged(at_row, at_row, {LabelRole, StatusTipRole});
     }
 }
 
-void MenuModel::set_the_cells(const std::string &name, bool checked, bool enabled) {
+void MenuModel::set_cells(const std::string &name, bool checked, bool enabled) {
     for (std::size_t at = 0; at < rows_.size(); ++at) {
         if (rows_[at].name != name)
             continue;
         if (rows_[at].checked == checked && rows_[at].enabled == enabled)
             return;
-        const bool the_check_moved = rows_[at].checked != checked;
+        const bool check_moved = rows_[at].checked != checked;
         rows_[at].checked = checked;
         rows_[at].enabled = enabled;
-        const QModelIndex at_the_row = index(static_cast<int>(at), 0);
-        emit dataChanged(at_the_row, at_the_row,
-                         the_check_moved ? QList<int>{CheckedRole, EnabledRole} : QList<int>{EnabledRole});
+        const QModelIndex at_row = index(static_cast<int>(at), 0);
+        emit dataChanged(at_row, at_row, check_moved ? QList<int>{CheckedRole, EnabledRole} : QList<int>{EnabledRole});
         return;
     }
 }
@@ -101,7 +100,7 @@ const MenuRow *MenuModel::find(const std::string &name) const {
     return nullptr;
 }
 
-int MenuModel::rows_in_the_menu(const std::string &menu) const {
+int MenuModel::rows_in_menu(const std::string &menu) const {
     int entries = 0;
     for (const MenuRow &row : rows_) {
         if (row.menu != menu)
@@ -113,7 +112,7 @@ int MenuModel::rows_in_the_menu(const std::string &menu) const {
     return entries;
 }
 
-QObject *MenuModel::rows_of_the_menu(const QString &menu) {
+QObject *MenuModel::rows_of_menu(const QString &menu) {
     const std::string name = menu.toStdString();
     const auto found = filters_.find(name);
     if (found != filters_.end())

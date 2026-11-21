@@ -54,10 +54,10 @@ ApplicationWindow {
                 //   The two panes share the one length the old splitter divided. Until the divider is taken they are
                 //   re-divided in the same proportion on every height the window takes; once it is taken the pixels
                 //   are the person's and nothing moves them again on its own.
-                property bool the_divider_was_taken: false
+                property bool divider_was_taken: false
 
-                function place_the_divider() {
-                    if (the_divider_was_taken || height < 16)
+                function place_divider() {
+                    if (divider_was_taken || height < 16)
                         return;
                     theViewport.SplitView.preferredHeight = height * 0.72;
                     theTimeline.SplitView.preferredHeight = height * 0.28;
@@ -66,11 +66,11 @@ ApplicationWindow {
                 //   The one switch the reset of a divider needs: give up the taken pixels and divide by proportion
                 //   again.
                 function divider_goes_back_to_its_default() {
-                    the_divider_was_taken = false;
-                    place_the_divider();
+                    divider_was_taken = false;
+                    place_divider();
                 }
 
-                onHeightChanged: place_the_divider()
+                onHeightChanged: place_divider()
                 Component.onCompleted: backend.register_named("mmdm_central", theMiddle)
 
                 handle: Rectangle {
@@ -78,7 +78,7 @@ ApplicationWindow {
                     color: backend.colorMid
                     SplitHandle.onPressedChanged: {
                         if (SplitHandle.pressed)
-                            theMiddle.the_divider_was_taken = true
+                            theMiddle.divider_was_taken = true
                     }
                 }
 
@@ -227,7 +227,7 @@ ApplicationWindow {
 
         function onPane_requested(panel, pixels) {
             if (panel === "viewport" || panel === "timeline") {
-                theMiddle.the_divider_was_taken = true;
+                theMiddle.divider_was_taken = true;
                 const shared = theViewport.height + theTimeline.height;
                 const viewport = panel === "viewport" ? pane_pixels(theViewport, pixels, false)
                                                       : shared - pane_pixels(theTimeline, pixels, false);

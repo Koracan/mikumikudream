@@ -39,7 +39,7 @@ RenderCoreFrame frame_of(const cpu_render::RenderRequest &request, const mmdm::v
         wire.colour[0] = segment.colour[0];
         wire.colour[1] = segment.colour[1];
         wire.colour[2] = segment.colour[2];
-        frame.in_the_world.push_back(wire);
+        frame.in_world.push_back(wire);
     }
     frame.instances.reserve(request.instances.size());
     for (std::size_t index = 0; index < request.instances.size(); index++) {
@@ -110,7 +110,7 @@ std::string OffscreenFrame::release() {
            cell("pipelines", facts_.pipelines) + cell("static_geometry_uploads", facts_.static_geometry_uploads);
 }
 
-bool OffscreenFrame::open_the_target(const QSize &pixels, std::string *failure) {
+bool OffscreenFrame::open_target(const QSize &pixels, std::string *failure) {
     target_.reset();
     pixels_ = QSize();
     std::unique_ptr<Target> target(new Target());
@@ -142,7 +142,7 @@ bool OffscreenFrame::open_the_target(const QSize &pixels, std::string *failure) 
     return true;
 }
 
-bool OffscreenFrame::device_and_the_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure) {
+bool OffscreenFrame::device_and_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure) {
     if (graphics_ == nullptr || backend_.name != backend.name) {
         //   另一块设备是另一个世界：目标、管线与那些缓冲都跟着它走。
         give_everything_back();
@@ -155,10 +155,10 @@ bool OffscreenFrame::device_and_the_target_for(const RhiRequest &backend, const 
     }
     if (target_ != nullptr && pixels_ == pixels)
         return true;
-    return open_the_target(pixels, failure);
+    return open_target(pixels, failure);
 }
 
-std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backend, std::string *failure) {
+std::string OffscreenFrame::make_sure_device_stands(const RhiRequest &backend, std::string *failure) {
     if (graphics_ != nullptr && backend_.name == backend.name)
         return {};
     std::unique_ptr<QRhi> fresh = make_verified_rhi(backend, failure);
@@ -173,10 +173,10 @@ std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backen
 
 cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
                                              const mmdm::values::BoneOverlayFacts &bones) {
-    return draw_the_batch_with(backend, frame_of(request, bones));
+    return draw_batch_with(backend, frame_of(request, bones));
 }
 
-cpu_render::RenderImage OffscreenFrame::draw_the_batch(const RenderCoreFrame &frame) {
+cpu_render::RenderImage OffscreenFrame::draw_batch(const RenderCoreFrame &frame) {
     cpu_render::RenderImage image;
     RhiRequest backend;
     std::string refusal;
@@ -184,10 +184,10 @@ cpu_render::RenderImage OffscreenFrame::draw_the_batch(const RenderCoreFrame &fr
         image.problem = refusal;
         return image;
     }
-    return draw_the_batch_with(backend, frame);
+    return draw_batch_with(backend, frame);
 }
 
-cpu_render::RenderImage OffscreenFrame::draw_the_batch_with(const RhiRequest &backend, const RenderCoreFrame &frame) {
+cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backend, const RenderCoreFrame &frame) {
     cpu_render::RenderImage image;
     std::string failure;
     const QSize pixels = frame.pixels;
@@ -196,7 +196,7 @@ cpu_render::RenderImage OffscreenFrame::draw_the_batch_with(const RhiRequest &ba
                         std::to_string(pixels.width()) + "x" + std::to_string(pixels.height());
         return image;
     }
-    if (!device_and_the_target_for(backend, pixels, &failure)) {
+    if (!device_and_target_for(backend, pixels, &failure)) {
         image.problem = failure;
         return image;
     }
@@ -208,9 +208,9 @@ cpu_render::RenderImage OffscreenFrame::draw_the_batch_with(const RhiRequest &ba
     //   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：同一对就一个也不重建。
     //   这一对的号是判据，不是那两个指针：目标放下之后紧接着建的那一个可能拿到同一个地址，于是
     //   "指针没变"会把管线留在上一对里（读数会读到目标动了、管线没动）。
-    const bool the_same_pair =
+    const bool same_pair =
         prepared_pair_ != 0 && prepared_pair_ == pair_ && core_.prepared_for(graphics_.get(), target_->target);
-    if (!the_same_pair) {
+    if (!same_pair) {
         if (!core_.prepare(graphics_.get(), target_->target, display, &failure)) {
             image.problem = failure;
             return image;
@@ -268,9 +268,7 @@ cpu_render::RenderImage OffscreenFrame::draw_the_batch_with(const RhiRequest &ba
     return image;
 }
 
-std::unique_ptr<OffscreenFrame> make_the_offscreen_frame() {
-    return std::unique_ptr<OffscreenFrame>(new OffscreenFrame());
-}
+std::unique_ptr<OffscreenFrame> make_offscreen_frame() { return std::unique_ptr<OffscreenFrame>(new OffscreenFrame()); }
 
 OffscreenFrame *offscreen_frame_of(OffscreenSession *held) {
     //   这一层是造它的那一层：主机手里那一格只可能是这里交出去的这一种。

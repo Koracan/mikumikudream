@@ -275,9 +275,9 @@ struct ViewportAssembly {
 
     //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例、姿态身份与顶点流池一起作废 ——
     //   模型的号是一份工程自己的，另一份工程里的 #1 不是这里的 #1。资产几何留着：它按资产说话，不按会话。
-    void forget_the_batch();
+    void forget_batch();
     //   场景里少了这一份模型：它那一格与那一池不再属于谁。
-    void forget_the_model(int model);
+    void forget_model(int model);
 
     //   装配这一半常驻的字节：资产几何、逐池的顶点流、上一批那几份实例自己的那半。
     std::size_t resident_bytes() const;

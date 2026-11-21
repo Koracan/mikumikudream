@@ -17,11 +17,11 @@ Column {
     property bool canType: true
 
     //   The pixels one notch of a drag is worth.
-    readonly property int the_pixels_of_a_notch: 4
+    readonly property int pixels_of_a_notch: 4
 
     //   Whether this cell holds the keyboard: the item the window hands keys to, not the focus intent (which survives
     //   the window losing the foreground) and not the activation (which a window behind another one does not have).
-    readonly property bool the_keyboard_is_here: field.Window.activeFocusItem === field
+    readonly property bool keyboard_is_here: field.Window.activeFocusItem === field
 
     width: parent ? parent.width : 0
     height: visible ? implicitHeight : 0
@@ -44,7 +44,7 @@ Column {
         StepArrow {
             pointsLeft: true
             name: "mmdm_prop_" + cell.component + "_left"
-            the_cell_takes_it: cell.canType
+            cell_takes_it: cell.canType
             Layout.preferredWidth: implicitWidth
             Layout.fillHeight: true
             onStepped: cell.view.cell_stepped(cell.component, -1)
@@ -73,7 +73,7 @@ Column {
                 onEditingFinished: cell.view.cell_left(cell.component)
 
                 onActiveFocusChanged: {
-                    cell.view.note_the_focus(cell.component, field.activeFocus);
+                    cell.view.note_focus(cell.component, field.activeFocus);
                     if (field.activeFocus)
                         field.selectAll();
                 }
@@ -100,33 +100,33 @@ Column {
             MouseArea {
                 objectName: "mmdm_prop_" + cell.component + "_number"
                 anchors.fill: parent
-                enabled: !cell.the_keyboard_is_here && cell.canType
-                cursorShape: cell.the_keyboard_is_here ? Qt.IBeamCursor : Qt.SizeHorCursor
+                enabled: !cell.keyboard_is_here && cell.canType
+                cursorShape: cell.keyboard_is_here ? Qt.IBeamCursor : Qt.SizeHorCursor
 
-                property real the_press_at: 0
-                property int the_notches_sent: 0
-                property bool the_drag_started: false
+                property real press_at: 0
+                property int notches_sent: 0
+                property bool drag_started: false
 
                 onPressed: (mouse) => {
-                    the_press_at = mouse.x;
-                    the_notches_sent = 0;
-                    the_drag_started = false;
+                    press_at = mouse.x;
+                    notches_sent = 0;
+                    drag_started = false;
                 }
                 onPositionChanged: (mouse) => {
                     if (!pressed)
                         return;
-                    const dx = mouse.x - the_press_at;
-                    if (!the_drag_started && Math.abs(dx) < cell.the_pixels_of_a_notch)
+                    const dx = mouse.x - press_at;
+                    if (!drag_started && Math.abs(dx) < cell.pixels_of_a_notch)
                         return;
-                    the_drag_started = true;
-                    const notches = Math.round(dx / cell.the_pixels_of_a_notch);
-                    if (notches !== the_notches_sent) {
-                        cell.view.cell_stepped(cell.component, notches - the_notches_sent);
-                        the_notches_sent = notches;
+                    drag_started = true;
+                    const notches = Math.round(dx / cell.pixels_of_a_notch);
+                    if (notches !== notches_sent) {
+                        cell.view.cell_stepped(cell.component, notches - notches_sent);
+                        notches_sent = notches;
                     }
                 }
                 onReleased: {
-                    if (!the_drag_started)
+                    if (!drag_started)
                         field.forceActiveFocus();
                 }
             }
@@ -135,7 +135,7 @@ Column {
         StepArrow {
             pointsLeft: false
             name: "mmdm_prop_" + cell.component + "_right"
-            the_cell_takes_it: cell.canType
+            cell_takes_it: cell.canType
             Layout.preferredWidth: implicitWidth
             Layout.fillHeight: true
             onStepped: cell.view.cell_stepped(cell.component, 1)

@@ -287,7 +287,7 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
     const ModelValue *held = edit.model_at(static_cast<std::size_t>(which));
     if (held == nullptr)
         return tree;
-    const ModelAsset *asset = asset_of_the_model(edit, assets, static_cast<std::size_t>(which));
+    const ModelAsset *asset = asset_of_model(edit, assets, static_cast<std::size_t>(which));
     const DeformSkeleton &skeleton = asset->skeleton;
     const MotionValue &motion = held->motion();
 
@@ -379,7 +379,7 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
             child.name = morph.name;
             child.level = 2;
             child.picture =
-                morph_type_changes_the_picture(morph.type) ? MorphPicture::Changes : MorphPicture::DoesNotChange;
+                morph_type_changes_picture(morph.type) ? MorphPicture::Changes : MorphPicture::DoesNotChange;
             child.key_frames = frames_named(morph_keys, morph.name);
             children.push_back(std::move(child));
             ++counts.morph_rows;
@@ -525,7 +525,7 @@ bool row_holds_a_key(const Row &row, int frame) {
 namespace {
 
 //  选择站在哪一份模型上：那一格是模型自己的身份，行身份写的是它在池里的位置，两者只有第一份重合。
-int slot_of_the_model(const EditData &edit, int model_identity) {
+int slot_of_model(const EditData &edit, int model_identity) {
     for (std::size_t which = 0; which < edit.models(); ++which) {
         const ModelValue *model = edit.model_at(which);
         if (model != nullptr && model->model_identity() == model_identity)
@@ -582,7 +582,7 @@ std::vector<session::SelectedKey> keys_between(const RowModel &model, const sess
 SelectionRows selection_rows_of(const EditData &edit, const session::Selection &selection, const RowModel &model) {
     SelectionRows out;
     const bool has_model = edit.models() != 0;
-    const int which = has_model ? slot_of_the_model(edit, selection.model_identity) : 0;
+    const int which = has_model ? slot_of_model(edit, selection.model_identity) : 0;
     std::string controller_row;
     std::string morph_row;
     if (has_model) {
@@ -604,7 +604,7 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
             morph_row = found->identity.text();
         });
     }
-    if (selection.on_the_scene_camera) {
+    if (selection.on_scene_camera) {
         const std::string camera_row = row_identity_text(RowKind::Camera, 0, std::string(), 0);
         out.members.push_back(camera_row);
         out.main = camera_row;

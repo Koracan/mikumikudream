@@ -22,24 +22,24 @@ namespace mmdm {
 namespace operators {
 
 void register_every_family() {
-    register_the_state_family();
-    register_the_rows_family();
-    register_the_rig_family();
-    register_the_digest_family();
-    register_the_ledger_family();
-    register_the_history_family();
-    register_the_writing_family();
-    register_the_loaders_family();
-    register_the_scene_family();
-    register_the_edit_writes_family();
-    register_the_camera_family();
-    register_the_graph_family();
-    register_the_frame_family();
-    register_the_view_writes();
-    register_the_picture_family();
-    register_the_gesture_writes();
-    register_the_takeover_writes();
-    register_the_export_family();
+    register_state_family();
+    register_rows_family();
+    register_rig_family();
+    register_digest_family();
+    register_ledger_family();
+    register_history_family();
+    register_writing_family();
+    register_loaders_family();
+    register_scene_family();
+    register_edit_writes_family();
+    register_camera_family();
+    register_graph_family();
+    register_frame_family();
+    register_view_writes();
+    register_picture_family();
+    register_gesture_writes();
+    register_takeover_writes();
+    register_export_family();
 }
 
 }

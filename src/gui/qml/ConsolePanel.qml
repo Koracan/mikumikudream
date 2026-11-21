@@ -51,7 +51,7 @@ PanelFrame {
                 onAccepted: {
                     const code = text;
                     text = "";
-                    backend.consolePanel.hand_the_typed_line_over(code);
+                    backend.consolePanel.hand_typed_line_over(code);
                 }
                 Component.onCompleted: backend.register_named("mmdm_console_input", theInput)
             }
@@ -63,7 +63,7 @@ PanelFrame {
                 onClicked: {
                     const code = theInput.text;
                     theInput.text = "";
-                    backend.consolePanel.hand_the_typed_line_over(code);
+                    backend.consolePanel.hand_typed_line_over(code);
                 }
                 Component.onCompleted: backend.register_named("mmdm_console_run", theRun)
             }

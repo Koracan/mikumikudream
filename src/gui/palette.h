@@ -11,7 +11,7 @@ namespace gui {
 //   selection_paint.h stays its only home.
 QColor application_colour(QPalette::ColorRole role);
 QColor application_colour(QPalette::ColorGroup group, QPalette::ColorRole role);
-QColor selection_fill(bool the_main_row);
+QColor selection_fill(bool main_row);
 QColor selection_text();
 
 //   The band a timeline draws every other row in. The role the old grid read it at was AlternateBase; this window's

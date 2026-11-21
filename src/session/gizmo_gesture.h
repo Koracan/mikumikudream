@@ -65,7 +65,7 @@ struct GizmoGesture {
     std::size_t drag_main = 0;
     GizmoDragController drag_controller;
     bool drags_a_controller = false;
-    bool drags_the_camera = false;
+    bool drags_camera = false;
     CameraParameters camera_drag_start;
     values::GizmoTransform controller_value;
     std::vector<GizmoBoneKey> group;

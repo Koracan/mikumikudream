@@ -11,7 +11,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-bool decode_with_the_image_stack(const std::string &path, cpu_render::DecodedImage *out, std::string *why) {
+bool decode_with_image_stack(const std::string &path, cpu_render::DecodedImage *out, std::string *why) {
     QImage loaded;
     if (!loaded.load(QString::fromUtf8(path.c_str()))) {
         *why = "the file '" + path +
@@ -38,7 +38,7 @@ bool decode_with_the_image_stack(const std::string &path, cpu_render::DecodedIma
 
 }
 
-cpu_render::HostImageDecoder image_decoder() { return decode_with_the_image_stack; }
+cpu_render::HostImageDecoder image_decoder() { return decode_with_image_stack; }
 
 }
 }

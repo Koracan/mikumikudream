@@ -18,7 +18,7 @@ namespace operators {
 
 namespace gizmo_detail {
 
-FrameIndex frame_the_gesture_stands_on(const EditData &edit, const session::View &view) {
+FrameIndex frame_gesture_stands_on(const EditData &edit, const session::View &view) {
     if (view.gesture().frame >= 0)
         return static_cast<FrameIndex>(view.gesture().frame);
     const int recorded = edit.project().viewport().frame;
@@ -38,17 +38,17 @@ const std::vector<ModelEvaluation> &pose_before_write_back(const EditData &edit,
     return machine_at(edit, view, frame).poses_before_write_back();
 }
 
-std::size_t model_the_selection_stands_on(const EditData &edit, const session::View &view) {
+std::size_t model_selection_stands_on(const EditData &edit, const session::View &view) {
     return current_model(edit, view).index;
 }
 
 const ModelAsset *standing_asset(const EditData &edit, const session::View &view) {
-    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const std::size_t model = model_selection_stands_on(edit, view);
     return model < edit.models() ? asset_of(edit, model) : nullptr;
 }
 
 Quat parent_world_rotation(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone) {
-    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const std::size_t model = model_selection_stands_on(edit, view);
     const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
     const std::vector<ModelEvaluation> &poses = pose_before_write_back(edit, view, frame);
     if (asset == nullptr || model >= poses.size() || bone < 0)
@@ -76,7 +76,7 @@ bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSi
         return false;
     }
     const float aspect = site.aspect();
-    const CameraParameters camera = camera_the_viewport_looks_through(edit, view, frame).camera;
+    const CameraParameters camera = camera_viewport_looks_through(edit, view, frame).camera;
     if (!viewport_pixel_ray(camera, aspect, site.width, site.height, px, py, out, error)) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: no ray for pixel (" + json::number(px) + ", " + json::number(py) + "): " + *error;
@@ -96,7 +96,7 @@ std::string transform_text(const Mat4 &matrix) {
 
 values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const session::View &view) {
     values::GizmoHandleFamilyReading reading;
-    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const std::size_t model = model_selection_stands_on(edit, view);
     const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
     if (asset != nullptr) {
         const DeformSkeleton &skeleton = asset->skeleton;
@@ -109,9 +109,9 @@ values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const se
             reading.can_rotate += session::bone_can_be_rotated(one) ? 1 : 0;
         });
     }
-    const bool the_controller_carries_no_bit = view.selection().bones.empty() && !view.selection().controller.empty();
-    reading.translate_drawn = the_controller_carries_no_bit || reading.can_translate > 0;
-    reading.rotate_drawn = the_controller_carries_no_bit || reading.can_rotate > 0;
+    const bool controller_carries_no_bit = view.selection().bones.empty() && !view.selection().controller.empty();
+    reading.translate_drawn = controller_carries_no_bit || reading.can_translate > 0;
+    reading.rotate_drawn = controller_carries_no_bit || reading.can_rotate > 0;
     reading.families_drawn = (reading.translate_drawn ? 1 : 0) + (reading.rotate_drawn ? 1 : 0);
     return reading;
 }
@@ -131,11 +131,11 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                      " that bone, pick/select a bone first and only then read the handles";
         return false;
     }
-    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const std::size_t model = model_selection_stands_on(edit, view);
     const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
     const std::vector<ModelEvaluation> &rows = pose_before_write_back(edit, view, frame);
     const CameraViewProjection matrices =
-        camera_view_projection(camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
+        camera_view_projection(camera_viewport_looks_through(edit, view, frame).camera, site.aspect());
     values::GizmoHitRequest request;
     request.view = matrices.view;
     request.projection = matrices.projection;
@@ -196,7 +196,7 @@ values::GizmoHandleGeometry handle_geometry_of(const EditData &edit, const sessi
     return values::gizmo_handle_geometry(request);
 }
 
-session::GizmoGesture gesture_after_the_drag_let_go(const session::GizmoGesture &gesture) {
+session::GizmoGesture gesture_after_drag_let_go(const session::GizmoGesture &gesture) {
     session::GizmoGesture next = gesture;
     next.dragging = false;
     next.modal_dragging = false;
@@ -206,7 +206,7 @@ session::GizmoGesture gesture_after_the_drag_let_go(const session::GizmoGesture 
     next.drag_bones.clear();
     next.drag_main = 0;
     next.drags_a_controller = false;
-    next.drags_the_camera = false;
+    next.drags_camera = false;
     next.drag_controller = session::GizmoDragController{};
     next.group.clear();
     next.candidate_seed_bone = -1;
@@ -269,7 +269,7 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
     payload.vec3(gesture.drag_controller.pivot);
     payload.vec3(gesture.drag_controller.parent_origin);
     payload.flag(gesture.drags_a_controller);
-    payload.flag(gesture.drags_the_camera);
+    payload.flag(gesture.drags_camera);
     payload.i64(gesture.camera_drag_start.frame);
     payload.vec3(gesture.camera_drag_start.look_at);
     payload.vec3(gesture.camera_drag_start.angle);
@@ -303,8 +303,8 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
 } // namespace gizmo_detail
 
 GizmoMachine &gizmo_machine() {
-    static GizmoMachine the_machine;
-    return the_machine;
+    static GizmoMachine machine;
+    return machine;
 }
 
 }

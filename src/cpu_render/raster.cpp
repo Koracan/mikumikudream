@@ -51,10 +51,9 @@ struct Canvas {
     std::vector<std::uint8_t> rgba8;
     std::vector<float> depth;
 
-    Canvas(int the_width, int the_height)
-        : width(the_width), height(the_height),
-          rgba8(static_cast<std::size_t>(the_width) * static_cast<std::size_t>(the_height) * 4),
-          depth(static_cast<std::size_t>(the_width) * static_cast<std::size_t>(the_height), 1.0f) {
+    Canvas(int width, int height)
+        : width(width), height(height), rgba8(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4),
+          depth(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 1.0f) {
         for (std::size_t at = 0; at < depth.size(); at++) {
             std::uint8_t *pixel = rgba8.data() + at * 4;
             pixel[0] = kBackgroundRed;
@@ -186,7 +185,7 @@ struct ScreenSpan {
 
 // Cohen-Sutherland：直接把越界那一头钉到边界上。按参数区间取样会把远处那头（投影到几十万像素之外）
 // 的有效位丢掉，画出来是虚线。
-bool clip_to_the_canvas(ScreenSpan &span, int width, int height) {
+bool clip_to_canvas(ScreenSpan &span, int width, int height) {
     const float right = static_cast<float>(width - 1);
     const float bottom = static_cast<float>(height - 1);
     const auto outcode = [&](float x, float y) {
@@ -286,7 +285,7 @@ void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, cons
     span.x1 = (clip1.x * iw1 * 0.5f + 0.5f) * static_cast<float>(canvas.width);
     span.y1 = (0.5f - clip1.y * iw1 * 0.5f) * static_cast<float>(canvas.height);
     span.z1 = clip1.z * iw1;
-    if (!clip_to_the_canvas(span, canvas.width, canvas.height))
+    if (!clip_to_canvas(span, canvas.width, canvas.height))
         return;
     const float dx = span.x1 - span.x0;
     const float dy = span.y1 - span.y0;
@@ -343,7 +342,7 @@ std::size_t world_line_identity_of(const DisplayOptions &display) {
     return static_cast<std::size_t>(hash);
 }
 
-RenderImage raster_the_frame(const RenderRequest &request) {
+RenderImage raster_frame(const RenderRequest &request) {
     RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
         image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +
@@ -358,7 +357,7 @@ RenderImage raster_the_frame(const RenderRequest &request) {
         //   蒙皮在这一侧做：装配交下来的只有静置网格与这一拍的骨矩阵流，蒙出来的世界坐标是这一条路自己的。
         std::vector<Vec3> positions;
         std::vector<Vec3> normals;
-        skin_the_vertices(skin_source_of(instance), &positions, &normals);
+        skin_vertices(skin_source_of(instance), &positions, &normals);
         for (std::size_t at = 0; at + 2 < instance.index_count; at += 3) {
             ScreenVertex corners[3];
             bool on_screen = true;

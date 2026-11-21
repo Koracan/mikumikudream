@@ -10,7 +10,7 @@ std::vector<Renderer> cpu_renderers() {
     renderer.name = kCpuRendererName;
     renderer.backend = "cpu-raster";
     renderer.adapter = "the host CPU (this renderer creates no graphics backend and no device)";
-    renderer.render = [](const RenderRequest &request) { return raster_the_frame(request); };
+    renderer.render = [](const RenderRequest &request) { return raster_frame(request); };
     return {renderer};
 }
 

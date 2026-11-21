@@ -39,10 +39,10 @@ int run_a_script(const std::vector<std::string> &args) {
         args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
 
     //   The session a script of its own stands on: one born empty, and no second one behind it.
-    host::SessionHost the_host{false};
+    host::SessionHost host{false};
     //   One script is one outermost scope: the calls it makes are its steps, and the checkpoint is pushed once when it
     //   closes. The scope is what names the session those calls land on, so the module never holds one.
-    const operators::OperatorDoor::ScriptScope the_scope = the_host.open_a_script_scope();
+    const operators::OperatorDoor::ScriptScope scope = host.open_a_script_scope();
     return run_python_script(script, script_args);
 }
 
