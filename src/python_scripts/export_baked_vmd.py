@@ -1,11 +1,15 @@
 import mmdm
+import mmdm_dialogs
 
-asked = mmdm.invoke_operator('ask_path', kind='export-baked-vmd')
-path = asked['data']['path']
-if not path:
-    print('nothing was exported: the person cancelled')
-else:
+
+def main():
+    path = mmdm_dialogs.save_path('dialog.export-baked-vmd.caption', 'dialog.filter.motion', '*.vmd')
+    if path is None:
+        print('nothing was exported: nobody answered the save dialog')
+        return
     answer = mmdm.invoke_operator('export_baked_vmd', path=path)
-    print(answer['data'])
     if answer['error']:
         print(answer['error'])
+
+
+main()
