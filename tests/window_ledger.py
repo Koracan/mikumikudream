@@ -51,10 +51,11 @@ WINDOW_COLD_START_BUDGETS = {
         " export the package documents are rendered from, and that export is the only place the question (which names"
         " are visible, and what the two documents hold) is answered; the calls arm runs on a host with no window and"
         " pays no window at all"),
-    "test_99_the_two_switches_name_their_target": (1, "one control port carries the whole string: a session, a model,"
-        " the two doors' own answers, ctrl+P, one click on the time view's play button and three clicks on two View menu"
-        " rows. The button's geometry, the menu row and the playback cell belong to one window's publish, so a second"
-        " launch would be another publish and another click on another button"),
+    "test_99_the_two_switches_name_their_target": (1, "one control port carries every gesture: a session, a model,"
+        " the two doors' own answers, ctrl+P, one click on the time view's play button and the View menu's two rows. Each"
+        " gesture is its own request, because the window publishes when a request ends and a row hands the tick that"
+        " publish gave it. The button's geometry, the menu row and the playback cell belong to one window's publish, so a"
+        " second launch would be another publish and another click on another button"),
     "test_97_the_three_edit_doors_hold_candidates": (1, "one control port carries the window arm (a session, a typing"
         " into a property cell and two Returns) because the cell, the candidate and the publish their numbers land on"
         " belong to one window: a second launch would be another scene with another focus. The module's operator arms"
@@ -100,6 +101,11 @@ WINDOW_COLD_START_BUDGETS = {
         " languages, the words the scene's own rows and menu carry, the combinations the keymap gave them and the"
         " new-project row's landing are all cells of one window's tree, and a second launch would be another scene that"
         " read another catalog and another keymap (measured 2026-11-22); the number is the bound"),
+    "test_113_the_view_rows_are_the_scene_writes": (1, "one control port carries the whole question: the nineteen"
+        " rows' words in both languages, the cells their ticks follow (every one of them moved by a click and again by"
+        " an operator), the two previews' one choice, the four steps' frames and the keys that reach those same rows are"
+        " all cells of one window's tree and one session, and a second launch would be another scene that read another"
+        " catalog and stood on another cursor (measured 2026-11-21); the number is the bound"),
     "test_112_the_edit_and_help_rows_are_the_scene_writes": (1, "one control port carries the whole question: the six"
         " rows' words in both languages, the history the two rows move, the keys that reach those same rows, the keypose"
         " row's keys, the two help pages and the start-frame row's dialog are all cells of one window's tree and one"
@@ -136,7 +142,7 @@ WINDOW_HOST_REASONS = {
         " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
         " and no keyboard, so this row stays on the window host and pays for its one launch",
     "test_99_the_two_switches_name_their_target": "[window-run] what it judges is the window's own hand on its own"
-        " rows: ctrl+P, one click on the time view's play button and the View menu's two rows all land on rows this"
+        " rows: ctrl+P, one click on the time view's play button and the View menu's two Actions all land on rows that"
         " window builds, and the geometry they are clicked at comes from that window's publish. A host with no window"
         " has no menu rows, no button and no keyboard, and neither play_pause nor attach_view is registered there at"
         " all, so this row stays on the window host and pays for its one launch",
@@ -204,6 +210,12 @@ WINDOW_HOST_REASONS = {
         " the combinations the keymap gave them and the C++ row's landing on the session. A host with no window has no"
         " scene, no catalog-backed words and no keymap, so this row stays on the window host and pays for its one"
         " launch",
+    "test_113_the_view_rows_are_the_scene_writes": "[window-run] what it reads is the window's own scene: the object"
+        " names of its View rows, the words the one translation pass writes into them and into the title, the tick each"
+        " checkable row holds against the session cell behind it (a panel's visibility, the four display switches, the"
+        " physics and attachment cells, the two previews and the playback), the cursor the four step rows move and the"
+        " keys the keymap sends into those same Actions. A host with no window has no scene, no catalog-backed words, no"
+        " panel and no keymap, so this row stays on the window host and pays for its one launch",
     "test_112_the_edit_and_help_rows_are_the_scene_writes": "[window-run] what it reads is the window's own scene: the"
         " object names of its Edit and Help rows, the words the one translation pass writes into them and into the two"
         " titles, the history cells their enabled bits follow, the keys the keymap sends into those same Actions and the"

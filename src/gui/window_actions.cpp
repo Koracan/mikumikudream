@@ -98,6 +98,11 @@ void MainWindow::setPlaying(bool on) {
     land_a_call("play_pause", params);
 }
 
+void MainWindow::resetPhysics() {
+    operators::Params params;
+    land_a_call("reset_physics", params);
+}
+
 void MainWindow::helpUsage() {
     operators::Params params;
     land_a_call("help_usage", params);

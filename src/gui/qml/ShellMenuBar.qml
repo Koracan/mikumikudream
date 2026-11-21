@@ -6,35 +6,6 @@ MenuBar {
     objectName: "mmdm_menubar"
     Component.onCompleted: backend.register_named("mmdm_menubar", bar)
 
-    Component {
-        id: theSeparator
-        MenuSeparator {
-        }
-    }
-
-    //   One row of the one menu the table still answers for: the words, the tick and whether it can act all come from
-    //   the model, and a click lands on the one entry every row of that table lands on.
-    Component {
-        id: theMenuRow
-
-        ShellMenuRow {
-            id: theTableRow
-            text: model.label
-            checkable: model.checkable
-            enabled: model.enabled
-            shortcutText: model.shortcut
-            property bool separatorBefore: model.separatorBefore
-
-            Binding {
-                target: theTableRow
-                property: "checked"
-                value: model.checked
-                when: model.checkable
-            }
-            onTriggered: backend.menu_row_triggered(model.name)
-        }
-    }
-
     //   The File menu is this file's own rows: each of them is an Action, so a criterion finds it by its object name and
     //   triggers it, and the one translation pass fills its words. The six that run a command of the data root are off
     //   while that module is not there; a disabled Action's trigger is not evaluated at all.
@@ -123,20 +94,153 @@ MenuBar {
         }
     }
 
+    //   The View menu is this file's own rows too. A row that holds a cell starts checked from that cell and hands the
+    //   tick it now carries - the state the click asks for - to the window's own method; the two previews are one
+    //   exclusive group, so the row already chosen cannot be clicked off what it chooses.
     Menu {
         id: viewMenu
         objectName: "mmdm_menu_view"
         Component.onCompleted: backend.register_named("mmdm_menu_view", viewMenu)
+        delegate: ShellMenuRow {
+        }
 
-        Instantiator {
-            model: backend.menuModel.rows_of_menu("mmdm_menu_view")
-            delegate: theMenuRow
-            onObjectAdded: (index, object) => {
-                if (object.separatorBefore)
-                    viewMenu.insertItem(viewMenu.count, theSeparator.createObject(null));
-                viewMenu.insertItem(viewMenu.count, object);
-            }
-            onObjectRemoved: (index, object) => viewMenu.removeItem(object)
+        ActionGroup {
+            id: thePreviewGroup
+            exclusive: true
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_viewport"
+            checkable: true
+            checked: backend.viewportVisible
+            onTriggered: backend.setPanel("viewport", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_timeline"
+            checkable: true
+            checked: backend.timelineVisible
+            onTriggered: backend.setPanel("timeline", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_structure"
+            checkable: true
+            checked: backend.structureVisible
+            onTriggered: backend.setPanel("structure", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_properties"
+            checkable: true
+            checked: backend.propertiesVisible
+            onTriggered: backend.setPanel("properties", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_attach"
+            checkable: true
+            checked: backend.attached
+            onTriggered: backend.setAttached(checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_physics"
+            checkable: true
+            checked: backend.physicsOn
+            onTriggered: backend.setPhysics(checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_preview_export"
+            checkable: true
+            checked: backend.previewName === "export"
+            ActionGroup.group: thePreviewGroup
+            onTriggered: backend.setPreview("export")
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_preview_real_time"
+            checkable: true
+            checked: backend.previewName === "real-time"
+            ActionGroup.group: thePreviewGroup
+            onTriggered: backend.setPreview("real-time")
+        }
+
+        MenuSeparator {
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_gizmo"
+            checkable: true
+            checked: backend.gizmoVisible
+            onTriggered: backend.setDisplay("gizmo", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_grid"
+            checkable: true
+            checked: backend.gridVisible
+            onTriggered: backend.setDisplay("grid", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_axes"
+            checkable: true
+            checked: backend.axesVisible
+            onTriggered: backend.setDisplay("axes", checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_reset_physics"
+            onTriggered: backend.resetPhysics()
+        }
+
+        MenuSeparator {
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_play_pause"
+            checkable: true
+            checked: backend.playing
+            onTriggered: backend.setPlaying(checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_bones"
+            checkable: true
+            checked: backend.bonesVisible
+            onTriggered: backend.setDisplay("bones", checked)
+        }
+
+        MenuSeparator {
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_step_back_one"
+            onTriggered: backend.stepFrame(-1)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_step_forward_one"
+            onTriggered: backend.stepFrame(1)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_step_back_ten"
+            onTriggered: backend.stepFrame(-10)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_step_forward_ten"
+            onTriggered: backend.stepFrame(10)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_console"
+            checkable: true
+            checked: backend.consoleVisible
+            onTriggered: backend.setPanel("console", checked)
         }
     }
 

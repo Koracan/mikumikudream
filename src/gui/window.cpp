@@ -263,7 +263,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         call("set_frame", params, answer);
     });
     time_view_->set_problem_callback([this](const std::string &text) { say(text); });
-    time_view_->set_play_pause_callback([this] { this->trigger("mmdm_action_play_pause"); });
+    time_view_->set_play_pause_callback([this] { this->run_menu_row("mmdm_action_play_pause"); });
     time_view_->set_gesture_callback([this] { this->run_time_gesture(); });
     time_view_->set_delete_pressed([this] {
         operators::Params params;

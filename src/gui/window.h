@@ -327,6 +327,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void setAttached(bool on);
     Q_INVOKABLE void setPreview(const QString &name);
     Q_INVOKABLE void setPlaying(bool on);
+    Q_INVOKABLE void resetPhysics();
     Q_INVOKABLE void helpUsage();
     Q_INVOKABLE void helpAbout();
     //   The data root's commands module hands this window the object its File menu calls, once, at startup; what it
