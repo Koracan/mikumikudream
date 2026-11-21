@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "core/app_paths.h"
 #include "core/path_text.h"
 #include "io/json_writer.h"
 #include "operators/answer.h"
@@ -604,6 +605,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         report.text = host_->problem();
         return report;
     }
+    program_script_directory_on_path();
     if (globals_ == nullptr) {
         globals_ = host_->fresh_globals();
         if (globals_ == nullptr) {
@@ -763,13 +765,9 @@ ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
 
 namespace {
 
-//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录要能在 sys.path 上，
-//  否则"放在那里"对它没有用。已经在那里的不插第二次。
-void script_directory_on_path(const std::string &path) {
-    const std::size_t slash = path.find_last_of("/\\");
-    if (slash == std::string::npos || slash == 0)
-        return;
-    const std::string directory = path.substr(0, slash);
+//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及程序旁边的 python_scripts
+//  都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
+void a_directory_on_path(const std::string &directory) {
     PyObject *sys = PyImport_ImportModule("sys");
     if (sys == nullptr) {
         PyErr_Clear();
@@ -803,7 +801,16 @@ void script_directory_on_path(const std::string &path) {
     Py_DECREF(entries);
 }
 
+void script_directory_on_path(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    if (slash == std::string::npos || slash == 0)
+        return;
+    a_directory_on_path(path.substr(0, slash));
 }
+
+}
+
+void program_script_directory_on_path() { a_directory_on_path(executable_dir() + "/python_scripts"); }
 
 ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     ScriptReport report;

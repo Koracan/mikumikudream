@@ -71,6 +71,11 @@ WINDOW_COLD_START_BUDGETS = {
         " is asked through the labels its capability table already publishes, and the Python reader runs in the same"
         " process beside it, so one window answers for both readers. A second launch would resolve another catalog"
         " and another language, and the comparison would stop being about one file"),
+    "test_106_the_menu_row_asks_through_the_dialog_helper": (3, "each arm is a different answer in its own run: a fake"
+        " that answers a number, a fake that dismisses the box, and the product's own offscreen guard, which can only"
+        " speak where no fake is installed. One process cannot hold the guard and a fake at once, and a dismissal's"
+        " reading is the session before and after the same row, so the three answers are three launches (measured"
+        " 2026-11-22)"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -142,6 +147,10 @@ WINDOW_HOST_REASONS = {
         " menu row's label and the menu titles), and the Python reader reads MMDM_UI_LANG from the same environment"
         " the window writes it to. A host with no window publishes no labels and resolves no catalog, so this row"
         " stays on the window host and pays for its one launch",
+    "test_106_the_menu_row_asks_through_the_dialog_helper": "[window-run] what it judges is that window's own menu row:"
+        " the row lands on a script, that script asks the shared dialog helper, and the box's parent, its catalog"
+        " labels and the offscreen guard all belong to the window program. A host with no window carries no action"
+        " table and no row to trigger, so this row stays on the window host and pays for its three launches",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。

@@ -200,6 +200,27 @@ std::string register_python_modules() {
     return std::string();
 }
 
+//  One interpreter serves every script of a run, whichever front end started it: the first one to arrive initializes
+//  it, the last one to leave finalizes it, and the ones between reuse the same __main__.
+int g_python_users = 0;
+PyObject *g_main_module = nullptr;
+
+void join_the_interpreter() {
+    if (g_python_users == 0)
+        g_main_module = PyImport_AddModule("__main__");
+    ++g_python_users;
+}
+
+bool leave_the_interpreter() {
+    if (g_python_users == 0)
+        return false;
+    --g_python_users;
+    if (g_python_users > 0)
+        return false;
+    g_main_module = nullptr;
+    return true;
+}
+
 }
 
 int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args) {
@@ -276,6 +297,8 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
 
     std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
     std::fflush(stdout);
+    join_the_interpreter();
+    program_script_directory_on_path();
 
     int rc = 0;
     if (from_stdin) {
@@ -308,21 +331,14 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     if (rc != 0)
         std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", name.c_str(), rc);
 
-    if (Py_FinalizeEx() < 0 && rc == 0)
+    if (leave_the_interpreter() && Py_FinalizeEx() < 0 && rc == 0)
         rc = 1;
     return rc;
 }
 
-namespace {
-
-int g_python_users = 0;
-PyObject *g_main_module = nullptr;
-
-}
-
 PythonHost::PythonHost() {
     if (g_python_users > 0) {
-        ++g_python_users;
+        join_the_interpreter();
         main_module_ = g_main_module;
         return;
     }
@@ -363,18 +379,15 @@ PythonHost::PythonHost() {
     }
     std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
     std::fflush(stdout);
-    g_main_module = PyImport_AddModule("__main__");
+    join_the_interpreter();
     main_module_ = g_main_module;
-    ++g_python_users;
 }
 
 PythonHost::~PythonHost() {
-    if (!problem_.empty() || g_python_users == 0)
+    if (!problem_.empty())
         return;
-    --g_python_users;
-    if (g_python_users > 0)
+    if (!leave_the_interpreter())
         return;
-    g_main_module = nullptr;
     if (Py_FinalizeEx() < 0) {
         std::fprintf(stderr, "[WARN] the embedded interpreter did not finalize cleanly\n");
     }

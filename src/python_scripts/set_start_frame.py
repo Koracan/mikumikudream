@@ -1,18 +1,18 @@
 import mmdm
+import mmdm_dialogs
 
-asked = mmdm.invoke_operator('time_start')
-if asked['error']:
-    print(asked['error'])
-text = asked['data']['text']
-if not text:
-    print('the start frame was not changed: nobody answered')
-else:
-    try:
-        frame = int(text)
-    except ValueError:
-        print('the start frame was not changed: "%s" is not a whole frame number' % text)
-    else:
-        answer = mmdm.invoke_operator('set_start_frame', frame=frame)
-        print(answer['data'])
-        if answer['error']:
-            print(answer['error'])
+FRAME_MAX = 2 ** 31 - 1
+
+
+def main():
+    frame = mmdm.invoke_operator('state')['data']['start_frame']
+    chosen = mmdm_dialogs.integer('dialog.edit-start-frame.title', 'dialog.edit-start-frame.label', frame, 0, FRAME_MAX)
+    if chosen is None:
+        print('the start frame was not changed: nobody answered')
+        return
+    answer = mmdm.invoke_operator('set_start_frame', frame=chosen)
+    if answer['error']:
+        print(answer['error'])
+
+
+main()

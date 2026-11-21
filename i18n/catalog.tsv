@@ -145,6 +145,8 @@ console.hint	en	Python: one line at a time; it runs on the session in this windo
 console.hint	zh	Python：一行一行地写；它跑在这个窗口的会话上（print 与裸表达式的值会回到这里）
 console.run	en	Run
 console.run	zh	运行
+dialog.edit-start-frame.label	en	Start frame
+dialog.edit-start-frame.label	zh	起始帧
 dialog.edit-start-frame.title	en	Set Start Frame
 dialog.edit-start-frame.title	zh	设置起始帧
 dialog.export-baked-vmd.caption	en	Export baked VMD (the product is a .vmd)
