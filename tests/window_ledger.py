@@ -63,6 +63,10 @@ WINDOW_COLD_START_BUDGETS = {
         " key is that window's own clock, and the frame it stops on is that window's own viewport batch. A second"
         " launch would be another clock and another session. Every other arm (the readings, the saved file, the old"
         " file and the key-count comparison) runs on a host with no window, which costs no window at all"),
+    "test_105_the_two_readers_read_one_catalog": (1, "one control port carries both languages: the window's own reader"
+        " is asked through the labels its capability table already publishes, and the Python reader runs in the same"
+        " process beside it, so one window answers for both readers. A second launch would resolve another catalog"
+        " and another language, and the comparison would stop being about one file"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -129,6 +133,11 @@ WINDOW_HOST_REASONS = {
         " process down to a block and then be killed, and the only process whose survival is a defect is the real"
         " window program (it holds build/mmdm_gui.exe open). A stand-in process would prove nothing about the lock"
         " the product's own exe takes",
+    "test_105_the_two_readers_read_one_catalog": "[window-run] the two readers it compares have to stand in one process"
+        " over one catalog: the window's reader is only reachable through the labels that window publishes (every"
+        " menu row's label and the menu titles), and the Python reader reads MMDM_UI_LANG from the same environment"
+        " the window writes it to. A host with no window publishes no labels and resolves no catalog, so this row"
+        " stays on the window host and pays for its one launch",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。
