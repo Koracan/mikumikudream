@@ -165,7 +165,7 @@ call("set_frame", frame=0)
 out["b_pose_before"] = call("properties")["data"]["pose"]
 px = (out["b_pose_before"].get("translation") or [0.0, 0.0, 0.0])[0]
 out["b_candidate"] = px + 1.0
-out["b_edit"] = call("edit_pose", phase="preview", component="px", value=out["b_candidate"])
+out["b_edit"] = call("edit_pose", component="px", value=out["b_candidate"])
 out["b_chain_before"] = chain_cells(0, out["b_chain"].get("name"))
 out["b_select"] = call("select_key", row=out["b_goal_row"].get("identity"), frame=0)
 out["b_keypose"] = call("keypose", frame=0)
