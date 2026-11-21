@@ -32,13 +32,6 @@ BONE = "\u68d2"
 PORT_LINE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
 PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
-# 注入出的模态对话框挂 n 毫秒后自己关：无头下没有用户去按它
-MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
-# $MMDM_EXPORT_HOLD 让导出停在第一条帧进度边界上：它是信号不是钟，那条缝不看钟、不设界
-EXPORT_HOLD_INJECTION = "MMDM_EXPORT_HOLD"
-# 产品停住前写 held，判据写 go
-EXPORT_HOLD_HELD = "held"
-EXPORT_HOLD_GO = "go"
 PREMISE_NOT_MET = "the premise was not met"
 # 取值 error/zero 按顺序各放一枪；用掉头一档后同一台窗口还能正常服务
 SEND_FAULT_INJECTION = "MMDM_CONTROL_PORT_SEND_FAULT"
@@ -195,20 +188,9 @@ WINDOW_ENVIRONMENT = (
     ("LC_ALL", WINDOW_LOCALE,
      "the same cell as LANG: LC_ALL outranks LANG for every category, so it is stated to the same value"
      " (otherwise a caller's LC_ALL silently overrides the LANG written above)"),
-    ("MMDM_UI_LANG_CLICKS", None,
-     "an injection the product reads as 'click the language button n times' - the caller's value would"
-     " rewrite this window's language after it came up (absent = the product's own 0 clicks)"),
-    ("MMDM_CONTROL_PORT_MODAL", None,
-     "an injection (a modal dialog the product puts up itself): a criterion's own knob, never something"
-     " this window may inherit"),
     ("MMDM_CONTROL_PORT_SEND_FAULT", None,
      "an injection (the wire thread's send() fails once per listed kind); read from the environment when"
      " that thread starts, so inheriting it would change this window's answers"),
-    ("MMDM_EXPORT_HOLD", None,
-     "the hold seam's directory: inheriting it would park some other run's export inside this window"),
-    ("MMDM_FILE_DIALOG_ANSWERS", None,
-     "the answer queue a file dialog reads: inheriting it would have this window answer asks"
-     " that nobody made"),
     ("MMDM_DATA_MODE", None,
      "the portable data mode: it decides which data root this window reads (this layer states the cell"
      " below, per window)"),
@@ -381,9 +363,7 @@ def run_cli(*argv, env=None):
     environ = None if env is None else dict(env)
     if environ is not None:
         for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_SESSION_HOST_PUBLISH",
-                     "MMDM_SESSION_HOST_CLAIM_HOLD", "MMDM_CONTROL_PORT_QUIT_FAULT",
-                     "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL",
-                     "MMDM_EXPORT_HOLD"):
+                     "MMDM_CONTROL_PORT_SEND_FAULT"):
             environ.pop(name, None)
         environ.update(env)
     # 这一跑不设界：跑不完由 runner 的停滞检测收，不在这里写秒数

@@ -169,8 +169,7 @@ def exchange(port, payload, read_timeout):
 
 class Port(object):
 
-    INJECTIONS = ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG",
-                  "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_MODE")
+    INJECTIONS = ("MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG", "MMDM_DATA_MODE")
 
     def __init__(self, gui, data_dir, timeout=DEFAULT_TIMEOUT_S, wait_s=120.0):
         self.gui = gui
