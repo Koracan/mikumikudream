@@ -1,5 +1,4 @@
 #include "gpu_render/render_core.h"
-#include "core/env.h"
 
 #include "gpu_render/clip_space.h"
 #include "gpu_render/shader_source.h"
@@ -73,10 +72,11 @@ class CostClock {
     QElapsedTimer watch_;
 };
 
-//   哪一边算正面是真资产上量出来的结论，不是从左手法与屏幕 y 的翻转推出来的：同一条管线固定成不剔除画一张
-//   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同），CW 那张与
-//   不剔除那张只差 7 个像素（0.0016%），CCW 那张差 32726 个（7.25%；留下的是远侧表面，也就是模型内壁）。
-//   这一处翻过来，两个视角的取舍整体对调。
+//   哪一边算正面是量出来的，不是从左手法与屏幕 y 的翻转推出来的：先把四格的剔除都改成不剔除，画一张 miku 的
+//   第 0 帧，再分别用 CW 与 CCW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同）。两个后端各量一遍：
+//   Direct3D 11 上 CW 那张与不剔除那张差 23 个像素（0.005%），CCW 那张差 52330 个（11.6%，留下的是远侧表面，
+//   也就是模型内壁）；Vulkan 上同样是 23 与 52330。两臂的结论一样：CW 是正面。这一处翻过来，两个视角的取舍
+//   整体对调。
 constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CW;
 
 //   模型的两个 stage：每段一份烘好的包，SPIR-V 与 Direct3D 11 两个变体同在，与线那一对走同一条装载路径。
@@ -98,19 +98,6 @@ std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
 
 std::size_t segment_count_of(const RenderCoreInstance &instance) {
     return instance.materials == nullptr ? 0 : instance.material_count;
-}
-
-//   Direct3D11 那一格的后端名（产品已有的判断报的就是它）。
-constexpr const char *kDirect3D11BackendName = "D3D11";
-
-//   后端名由产品已有的判断给（rhi_backend_name），这里不另开一个开关。
-//   这一条注入只为反证：让那一格报出别的名字，好证明"不是 Direct3D11 就退回每拍新建"这条前提在起作用
-//   （默认空 = 不注入，报的就是这台设备自己的名字）。
-std::string backend_name(QRhi *graphics) {
-    const char *forced = mmdm::environment("MMDM_VIEWPORT_BACKEND_NAME");
-    if (forced != nullptr && *forced != 0)
-        return forced;
-    return rhi_backend_name(graphics);
 }
 
 } // namespace
@@ -295,7 +282,7 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
          QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
                                                   placeholder_morph_weight_buffer_),
          QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::VertexStage,
-                                                   placeholder_morph_hit_texture_, textures_.sampler())});
+                                                   placeholder_morph_hit_texture_, textures_.morph_sampler())});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
         return false;
@@ -469,9 +456,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     Upload tally;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
     std::vector<std::string> skipped;
-    //   这一条前提写在代码旁边：可覆写的缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
-    //   别的后端退回每拍新建。后端名是产品已有的判断给的那一格，这里不另开一个开关。
-    const bool updatable_buffer_holds = backend_name(graphics_) == kDirect3D11BackendName;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
     current_asset_geometry_ids.reserve(frame.instances.size());
@@ -598,14 +582,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             skipped.push_back(name + ": the bone matrix stream hit (the version '" + version +
                               "' did not change: the bone matrices and the morph weights are already on the device)");
         } else {
-            if (resident.bone_matrices == nullptr || !updatable_buffer_holds) {
-                delete resident.bone_matrices;
-                resident.bone_matrices = nullptr;
-                delete resident.morph_weights;
-                resident.morph_weights = nullptr;
-            }
+            //   两个缓冲都按版本命中：容量不变就复用，只把这一拍的字节写进去。
             if (resident.bone_matrices == nullptr) {
-                //   恒定缓冲在每一个后端上都是 Dynamic 那一档：别的后端上它每拍重建，但用法不变。
                 resident.bone_matrices = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
                                                               static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
                 if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
@@ -613,7 +591,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                std::to_string(kSkinBoneLimit * sizeof(Mat4)) + " bytes, " + name + ")";
                     return false;
                 }
-                tally.facts.created_bone_matrix_buffers += 1;
+                tally.facts.created_beat_buffers += 1;
                 a_beat_buffer_was_created = true;
             }
             if (resident.morph_weights == nullptr) {
@@ -624,7 +602,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                std::to_string(kSkinMorphRows * 4 * sizeof(float)) + " bytes, " + name + ")";
                     return false;
                 }
-                tally.facts.created_bone_matrix_buffers += 1;
+                tally.facts.created_beat_buffers += 1;
                 a_beat_buffer_was_created = true;
             }
             //   只传这一具骨架真的有的那几行：骨数加最后那一行单位矩阵（形态权重同理，只传用到的那几行）。
@@ -850,7 +828,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                                resident.morph_hits_texture != nullptr
                                                                    ? resident.morph_hits_texture
                                                                    : placeholder_morph_hit_texture_,
-                                                               textures_.sampler())});
+                                                               textures_.morph_sampler())});
                 if (!resources->create()) {
                     *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
                                std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
