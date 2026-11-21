@@ -773,7 +773,6 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
                              properties_ != nullptr ? properties_->selected_morph() : std::string());
         confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
         operators::put_param(params, entry, "weight", confirmed);
-        operators::put_param(params, entry, "phase", "preview");
         show_it = !typing;
     } else if (PropertiesPanel::is_a_camera_component(component)) {
         entry = "edit_camera";
@@ -784,7 +783,6 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
         }
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
-        operators::put_param(params, entry, "phase", "preview");
     } else {
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "phase", phase);
