@@ -6,6 +6,7 @@
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
 
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -62,7 +63,20 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
                           "    ContextRefusedError  (RuntimeError) the operator's own rule refused this\n"
                           "                            call before anything ran (rc=2); the run itself\n"
-                          "                            refusing is a plain RuntimeError (rc=1)\n";
+                          "                            refusing is a plain RuntimeError (rc=1)\n"
+                          "\n"
+                          "scope() -> a context manager holding one operator door open\n"
+                          "  invoke_operator reaches the session only inside a scope. A script opens one for\n"
+                          "  as long as it runs; after it returned there is none, and a function called\n"
+                          "  then - a timer's callback - needs one of its own. Scopes nest: one inside\n"
+                          "  another reuses the door already open and puts back the session it found.\n"
+                          "\n"
+                          "command(function) -> a function that runs in a scope of its own\n"
+                          "  The wrapped function reaches operators wherever it is called from, and a\n"
+                          "  failure of it is said once by the front end this run has: a refusal in its\n"
+                          "  own bare words, any other exception as 'failed: <headline>' with the\n"
+                          "  traceback written to stderr. A function that returned, cancelled or not,\n"
+                          "  says nothing, and no exception reaches the caller.\n";
 
 const char kRefusalTypes[] = "class FlagScopeError(RuntimeError):\n"
                              "    \"\"\"The operator does NOT accept this flag combination.\"\"\"\n"
@@ -111,6 +125,50 @@ const char kRefusalTypes[] = "class FlagScopeError(RuntimeError):\n"
                              "\n"
                              "    def __str__(self):\n"
                              "        return str(self.args[0]) if self.args else ''\n";
+
+const char kCommandApi[] = "import functools as _functools\n"
+                           "\n"
+                           "\n"
+                           "class _Scope:\n"
+                           "    \"\"\"One command's door: opened where it is entered, closed where it is left.\"\"\"\n"
+                           "\n"
+                           "    __slots__ = (\"_held\",)\n"
+                           "\n"
+                           "    def __enter__(self):\n"
+                           "        self._held = _open_a_command_scope()\n"
+                           "\n"
+                           "    def __exit__(self, kind, value, trace):\n"
+                           "        self._held = None\n"
+                           "        return False\n"
+                           "\n"
+                           "\n"
+                           "def scope():\n"
+                           "    \"\"\"The operator door, held open for as long as this context manager is.\n"
+                           "\n"
+                           "    The calls made inside it land on the session this front end holds, exactly as a\n"
+                           "    script's do, so a function called after the script returned - a timer's callback -\n"
+                           "    reaches that session too. A scope inside a scope reuses the door already open and\n"
+                           "    puts the session it found back when it closes.\n"
+                           "    \"\"\"\n"
+                           "    return _Scope()\n"
+                           "\n"
+                           "\n"
+                           "def command(function):\n"
+                           "    \"\"\"Run one function in a scope of its own, and say so once if it fails.\n"
+                           "\n"
+                           "    The failure is the front end's to show: a refusal in its own bare words, any other\n"
+                           "    exception as 'failed: ' and its headline with the traceback on stderr. Nothing is\n"
+                           "    said about a function that returned, and its caller never sees an exception.\n"
+                           "    \"\"\"\n"
+                           "    @_functools.wraps(function)\n"
+                           "    def run(*args, **kwargs):\n"
+                           "        try:\n"
+                           "            with _Scope():\n"
+                           "                return function(*args, **kwargs)\n"
+                           "        except Exception as failure:\n"
+                           "            _report_a_command_failure(failure)\n"
+                           "            return None\n"
+                           "    return run\n";
 
 const char kFlagScopeErrorName[] = "FlagScopeError";
 const char kInvalidParamsErrorName[] = "InvalidParamsError";
@@ -379,9 +437,66 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     return make_result_dict(answer, data);
 }
 
+const char kACommandScope[] = "mmdm.command_scope";
+
+void close_a_command_scope(PyObject *held) {
+    void *scope = PyCapsule_GetPointer(held, kACommandScope);
+    if (scope == nullptr) {
+        PyErr_Clear();
+        return;
+    }
+    delete static_cast<operators::OperatorDoor::ScriptScope *>(scope);
+}
+
+//   One command's door, held by the object this answers with: the scope closes when that object is let go, so nothing on
+//   the Python side has to remember to close it.
+PyObject *py_open_a_command_scope(PyObject *, PyObject *) {
+    CommandFront *front = the_command_front();
+    if (front == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "mmdm.scope(): this run has no front end, so nothing names the session a command's door would"
+                        " open on; nothing was done");
+        return nullptr;
+    }
+    std::unique_ptr<operators::OperatorDoor::ScriptScope> scope = front->open_a_command_scope();
+    if (scope == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "mmdm.scope(): this front end could not open a door, so nothing was done");
+        return nullptr;
+    }
+    operators::OperatorDoor::ScriptScope *held = scope.release();
+    PyObject *capsule = PyCapsule_New(held, kACommandScope, close_a_command_scope);
+    if (capsule == nullptr)
+        delete held;
+    return capsule;
+}
+
+PyObject *py_report_a_command_failure(PyObject *, PyObject *failure) {
+    if (!PyExceptionInstance_Check(failure)) {
+        PyErr_SetString(PyExc_TypeError, "_report_a_command_failure(failure): the argument must be an exception");
+        return nullptr;
+    }
+    const CommandFailure said = failure_of_a_command(failure);
+    if (!said.traceback.empty()) {
+        std::fwrite(said.traceback.data(), 1, said.traceback.size(), stderr);
+        std::fflush(stderr);
+    }
+    if (CommandFront *front = the_command_front()) {
+        front->command_failed(said.line);
+    } else {
+        std::fprintf(stderr, "%s\n", said.line.c_str());
+        std::fflush(stderr);
+    }
+    Py_RETURN_NONE;
+}
+
 PyMethodDef kMethods[] = {
     {"invoke_operator", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_invoke_operator)),
      METH_VARARGS | METH_KEYWORDS, "invoke_operator(name, **params) -> dict"},
+    {"_open_a_command_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_command_scope)),
+     METH_NOARGS, "_open_a_command_scope() -> a scope held until the answer is let go"},
+    {"_report_a_command_failure",
+     reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_report_a_command_failure)), METH_O,
+     "_report_a_command_failure(failure) -> None: one failed command, said where this front end says it"},
     {nullptr, nullptr, 0, nullptr},
 };
 
@@ -396,12 +511,15 @@ PyObject *PyInit_mmdm() {
     if (module == nullptr)
         return nullptr;
     PyObject *module_dict = PyModule_GetDict(module);
-    PyObject *defined = PyRun_String(kRefusalTypes, Py_file_input, module_dict, module_dict);
-    if (defined == nullptr) {
-        Py_DECREF(module);
-        return nullptr;
+    const char *const sources[] = {kRefusalTypes, kCommandApi};
+    for (const char *source : sources) {
+        PyObject *defined = PyRun_String(source, Py_file_input, module_dict, module_dict);
+        if (defined == nullptr) {
+            Py_DECREF(module);
+            return nullptr;
+        }
+        Py_DECREF(defined);
     }
-    Py_DECREF(defined);
     g_flag_scope_error = PyObject_GetAttrString(module, "FlagScopeError");
     g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
     g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");

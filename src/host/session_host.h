@@ -1,11 +1,14 @@
 #pragma once
 
+#include "host/python_script.h"
+
 #include "io/data_sink.h"
 #include "operators/answer.h"
 #include "operators/door.h"
 #include "operators/operator.h"
 #include "session/session.h"
 
+#include <memory>
 #include <string>
 
 namespace mmdm {
@@ -67,11 +70,28 @@ class SessionHost {
     //   made inside it on, so the front end that runs a script never reaches for the session itself.
     operators::OperatorDoor::ScriptScope open_a_script_scope();
 
+    //   The scope one command opens: the same door a script opens, so a command called from inside a script lands on the
+    //   session that script named and does not open a second.
+    std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope();
+
     const session::Session &session() const { return session_; }
 
   private:
     session::Session session_;
     CheckpointOnClose checkpoint_;
+};
+
+//   The front end of a run with no window: a command's door opens on the host it stands on, and what a command failed
+//   with goes where such a run says everything else.
+class NoWindowFront final : public CommandFront {
+  public:
+    explicit NoWindowFront(SessionHost &host);
+
+    std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() override;
+    void command_failed(const std::string &line) override;
+
+  private:
+    SessionHost &host_;
 };
 
 }

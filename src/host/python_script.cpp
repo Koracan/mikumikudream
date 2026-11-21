@@ -324,16 +324,7 @@ class ScriptStreamPause {
 
 namespace {
 
-// 一次 fetch 取三样并先清错误指示器，否则 import traceback 在已有错的状态下失败，traceback 变空。
-
-int classify_pending(std::string *headline, std::string *text) {
-    if (PyErr_Occurred() == nullptr)
-        return 0;
-    PyObject *type = nullptr;
-    PyObject *value = nullptr;
-    PyObject *trace = nullptr;
-    PyErr_Fetch(&type, &value, &trace);
-    PyErr_NormalizeException(&type, &value, &trace);
+int classify_exception(PyObject *type, PyObject *value, PyObject *trace, std::string *headline, std::string *text) {
     if (headline != nullptr) {
         headline->clear();
         if (value != nullptr) {
@@ -396,6 +387,20 @@ int classify_pending(std::string *headline, std::string *text) {
             }
         }
     }
+    return code;
+}
+
+// 一次 fetch 取三样并先清错误指示器，否则 import traceback 在已有错的状态下失败，traceback 变空。
+
+int classify_pending(std::string *headline, std::string *text) {
+    if (PyErr_Occurred() == nullptr)
+        return 0;
+    PyObject *type = nullptr;
+    PyObject *value = nullptr;
+    PyObject *trace = nullptr;
+    PyErr_Fetch(&type, &value, &trace);
+    PyErr_NormalizeException(&type, &value, &trace);
+    const int code = classify_exception(type, value, trace, headline, text);
     Py_XDECREF(type);
     Py_XDECREF(value);
     Py_XDECREF(trace);
@@ -403,6 +408,47 @@ int classify_pending(std::string *headline, std::string *text) {
     return code;
 }
 
+}
+
+std::string text_of_a_report(const ScriptReport &report) {
+    if (report.refused)
+        return report.refusal.empty() ? std::string("the request was refused") : report.refusal;
+    std::string out = report.text;
+    if (!report.traceback.empty()) {
+        if (!out.empty() && out[out.size() - 1] != '\n')
+            out += "\n";
+        out += report.traceback;
+    }
+    return out.empty() ? std::string("(no output)") : out;
+}
+
+CommandFailure failure_of_a_command(PyObject *failure) {
+    CommandFailure out;
+    if (failure == nullptr || !PyExceptionInstance_Check(failure)) {
+        out.line = "failed: a command failed, and the failure it failed with cannot be named";
+        return out;
+    }
+    PyObject *trace = PyException_GetTraceback(failure);
+    std::string headline;
+    const int refusal =
+        classify_exception(reinterpret_cast<PyObject *>(Py_TYPE(failure)), failure, trace, &headline, &out.traceback);
+    Py_XDECREF(trace);
+    if (refusal > 0) {
+        //  A refusal is said in the very words a script's report is said in, so this line comes from that one rule.
+        ScriptReport report;
+        report.ran = true;
+        report.refused = true;
+        report.exit_code = refusal;
+        report.refusal = headline;
+        out.line = text_of_a_report(report);
+        out.traceback.clear();
+        return out;
+    }
+    //  An exception that says nothing is named by its class: a line reading 'failed:' and nothing after it would say
+    //  only that something happened.
+    const char *kind = Py_TYPE(failure)->tp_name;
+    out.line = "failed: " + (headline.empty() ? std::string(kind == nullptr ? "a failure" : kind) : headline);
+    return out;
 }
 
 bool preset_result_global(PyObject *globals) {
@@ -738,20 +784,7 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
 mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report) {
     ScriptRecordLine line;
     line.code = one_line(code);
-    std::string verdict;
-    if (report.refused) {
-        verdict = report.refusal;
-    } else {
-        verdict = report.text;
-        if (!report.traceback.empty()) {
-            if (!verdict.empty() && verdict[verdict.size() - 1] != '\n')
-                verdict += "\n";
-            verdict += report.traceback;
-        }
-    }
-    if (verdict.empty())
-        verdict = "(no output)";
-    line.verdict = one_line(verdict);
+    line.verdict = one_line(text_of_a_report(report));
     line.judged_yes = report.ran && report.exit_code == operators::kJudgedYes;
     return line;
 }
@@ -842,5 +875,20 @@ void interrupt_running_script() {
     g_interrupt_requested.store(true);
     PyErr_SetInterrupt();
 }
+
+namespace {
+
+CommandFront *g_command_front = nullptr;
+
+}
+
+CommandFront::CommandFront() { g_command_front = this; }
+
+CommandFront::~CommandFront() {
+    if (g_command_front == this)
+        g_command_front = nullptr;
+}
+
+CommandFront *the_command_front() { return g_command_front; }
 
 }

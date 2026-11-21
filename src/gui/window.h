@@ -107,7 +107,7 @@ struct TheProjection {
 //   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers
 //   from, the names it can hand the keyboard to, and the beat that moves the playhead. It is a QObject because the
 //   window is drawn by the QML scene; the scene is handed to it, never guessed.
-class MainWindow : public QObject, public host::HostView, private operators::OperatorCallListener {
+class MainWindow : public QObject, public host::HostView, public CommandFront, private operators::OperatorCallListener {
     Q_OBJECT
     Q_PROPERTY(QString title READ title_text NOTIFY title_text_changed)
     Q_PROPERTY(QString statusText READ status_text_q NOTIFY status_text_changed)
@@ -173,6 +173,11 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     static void print_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);
 
     host::SessionHost &host() { return host_; }
+
+    //   A command of this window opens the door a script opens, and what it failed with goes onto the one line every other
+    //   failure of this window goes to.
+    std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() override;
+    void command_failed(const std::string &line) override;
 
     //   What the control port asks a window it may have to answer for: whether a modal of this window is up, and the
     //   pixel pair one request would draw into. A modal can be one of this window's QML dialogs (its own flag) or a

@@ -40,6 +40,10 @@ int run_a_script(const std::vector<std::string> &args) {
 
     //   The session a script of its own stands on: one born empty, and no second one behind it.
     host::SessionHost host{false};
+    //   A command this run calls stands on that same session, and says its failure where a run with no window says
+    //   everything else. It is registered here rather than at the first command, because the first command may arrive
+    //   when no script scope is open any more.
+    const host::NoWindowFront front{host};
     //   One script is one outermost scope: the calls it makes are its steps, and the checkpoint is pushed once when it
     //   closes. The scope is what names the session those calls land on, so the module never holds one.
     const operators::OperatorDoor::ScriptScope scope = host.open_a_script_scope();
