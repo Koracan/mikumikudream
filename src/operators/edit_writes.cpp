@@ -481,14 +481,6 @@ std::string motion_set_morph_key_rules(const Params &params) {
     return flag_scope_refusal("motion_set_morph_key", params, "morph");
 }
 
-std::string motion_restore_record_rules(const Params &params) {
-    return flag_scope_refusal("motion_restore_record", params, "bone");
-}
-
-std::string motion_restore_morph_record_rules(const Params &params) {
-    return flag_scope_refusal("motion_restore_morph_record", params, "morph");
-}
-
 OperatorParam a_param(const char *name, bool required, const char *help, ParamType type, std::uint8_t count = 0) {
     return OperatorParam{name, required, help, "", type, count};
 }
@@ -638,47 +630,6 @@ void register_edit_writes_family() {
         write_morph_key_data(data, std::string(), 0, 0.0, false, false);
     };
     add_operator(morph);
-
-    Operator recorded = a_write("motion_restore_record", record_put_back);
-    recorded.summary = "put one recorded bone key back exactly as it was recorded: the record is the one the value one"
-                       " step back on the history holds, so a key a step took away comes back with its VMD block;"
-                       " written says the record came back whole, and action carries removed on the call that takes"
-                       " the key away";
-    recorded.params = {
-        a_param("bone", true, "the bone name of the recorded key", ParamType::Text),
-        a_param("frame", true, "the frame of the recorded key", ParamType::Integer),
-        a_param("model", false, "which model this call writes into", ParamType::Text),
-        a_param("motion", false, "not accepted by the window: the motion comes from the session", ParamType::Text),
-        a_param("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
-    recorded.rules_of_call = motion_restore_record_rules;
-    recorded.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        RecordedKey kept;
-        kept.present = true;
-        write_restored_bone_data(data, std::string(), 0, kept);
-        write_restored_bone_data(data, std::string(), 0, RecordedKey{});
-    };
-    add_operator(recorded);
-
-    Operator morph_record = a_write("motion_restore_morph_record", morph_record_put_back);
-    morph_record.summary = "put one recorded morph key back exactly as it was recorded: the record is the one the value"
-                           " one step back holds, and the key is removed when that value had none; written says the"
-                           " record came back, and action carries removed on the call that takes the key away";
-    morph_record.params = {
-        a_param("morph", true, "the morph name of the recorded key", ParamType::Text),
-        a_param("frame", true, "the frame of the recorded key", ParamType::Integer),
-        a_param("model", false, "which model this call writes into", ParamType::Text),
-        a_param("motion", false, "not accepted by the window: the motion comes from the session", ParamType::Text),
-        a_param("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
-    morph_record.rules_of_call = motion_restore_morph_record_rules;
-    morph_record.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        RecordedKey kept;
-        kept.present = true;
-        write_restored_morph_data(data, std::string(), 0, kept);
-        write_restored_morph_data(data, std::string(), 0, RecordedKey{});
-    };
-    add_operator(morph_record);
 
     Operator camera_delete = a_write("motion_delete_camera_key", camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"
