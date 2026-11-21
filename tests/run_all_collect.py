@@ -191,6 +191,9 @@ FULL_TIER_ONLY = {
         "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
         "(each one starts the exe inside the package, the most expensive tier); "
         "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
+    "test_17_packaged_menu_row": "[portable] one real menu row of the window program inside the package, with its dialog answered by the helper's own seam, "
+        "and the same row on the dev build beside it: the claim is that the packaged row leaves the same session and the same project file behind, so the "
+        "evidence is the packaged artifact and the two arms start one window each; it goes into the full tier together with the other packaging criteria",
 }
 
 SELF_TEST_ONLY = {
@@ -387,6 +390,8 @@ PACKAGE_STAGE_CONSUMERS = {
         " one included, so the packaging stage has to put them there first",
     "test_16_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
         "UI catalog, a control port that really connects in a sanitized environment, and an agent driving that window through the package's own mcp shims -- every one of them has to **start the packaged exe** (the evidence is the packaged artifact)",
+    "test_17_packaged_menu_row": "the menu row it triggers is the package's own (the script, the catalog and the dialog helper all come out of the package), "
+        "and the dev build is run beside it, so the packaging stage has to put that artifact there first",
 }
 
 TIER_FAST = "fast"

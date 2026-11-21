@@ -23,6 +23,10 @@ WINDOW_COLD_START_BUDGETS = {
         " window program per arm (the class-level session that the picture and the operator answers come from, the"
         " sanitized control-port arm and the window-path arm), because the sanitized environment's data root sits next"
         " to that process's own exe copy: 6 launches in one run of this module (measured 2026-11-15)"),
+    "test_17_packaged_menu_row": (3, "each answer is its own run: the packaged row with its dialog answered (and then saved a second time, so the empty path"
+        " and the session's own path are the same window), the same row answered on the dev build the package is compared with, and the packaged row on the"
+        " offscreen platform, which can only speak where no fake is installed. One process holds one answer, so three answers are three launches (measured"
+        " 2026-11-21); the number is the bound"),
     "test_34_packaged_api_doc": (4, "the packaged API document is judged against what the packaged window"
         " program itself prints, so every arm has to ask that program again: the class-level payload plus the arms"
         " that doctor the package and ask again. 4 launches in one run of this module (measured 2026-11-15); the"
@@ -154,6 +158,9 @@ WINDOW_HOST_REASONS = {
         " control port it opens, the window path of the new entry name and the picture that comes back are that"
         " process's own answers. The windowless host serves the byte products, not those answers, so this row stays"
         " on the window host and pays for its launches",
+    "test_17_packaged_menu_row": "[window-run] the object under test is the shipped package's own menu row: the script, the catalog and the dialog helper it"
+        " asks through all come out of the package, and the row's reading is that window's session before and after it. A host with no window runs neither"
+        " the row nor the dialog helper, so this row stays on the window host and pays for its three launches",
     "test_34_packaged_api_doc": "[window-run] the object it reads is the packaged window program's own payload:"
         " --api-json of that program is the independent source the document is reconciled against, and an arm that"
         " doctors the package has to ask that program again rather than trust the first answer. A host with no"
