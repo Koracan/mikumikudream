@@ -27,14 +27,18 @@ WINDOW_COLD_START_BUDGETS = {
         " block hands down to the run: that process is what the killed run has to collect, and the criterion reads its"
         " end by identity (its own handle) instead of starting a second window. One launch in one run (measured"
         " 2026-11-15); a second window would mean the criterion judged a process the block never opened"),
-    "test_85_the_start_frame_becomes_writable": (1, "the second arm types into the start box of the window's own time"
-        " view and reads the ruler's first column back: one port carries the session, the keys and the three typings,"
-        " because the cell and the publish it lands on belong to one window. The operator criteria of that module run"
-        " on a host with no window and cost no window at all"),
     "test_84_the_time_view_ends_at_the_max_key_frame": (1, "ONE control port carries the whole string (a session, three"
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
+    "test_102_a_drag_follows_the_pointer": (1, "ONE launch carries the whole question: the g key, the six"
+        " hover moves and the escape are all presses and moves on the same viewport item of the same window, and the"
+        " bone dumps before, during and after them are that window's own publish. A second window would be another"
+        " item and another picture, so the three dumps would not be about one drag"),
+    "test_102_a_drag_follows_the_pointer": (1, "ONE launch carries the whole question: the g key, the six"
+        " hover moves and the escape are all presses and moves on the same viewport item of the same window, and the"
+        " bone dumps before, during and after them are that window's own publish. A second window would be another"
+        " item and another picture, so the three dumps would not be about one drag"),
     "test_100_the_visibility_sweep_turns_sixteen_names": (1, "one launch of the window program prints the --api-json"
         " export the package documents are rendered from, and that export is the only place the question (which names"
         " are visible, and what the two documents hold) is answered; the calls arm runs on a host with no window and"
@@ -47,8 +51,8 @@ WINDOW_COLD_START_BUDGETS = {
         " into a property cell and two Returns) because the cell, the candidate and the publish their numbers land on"
         " belong to one window: a second launch would be another scene with another focus. The module's operator arms"
         " run on a host with no window, so this one launch is the whole window budget"),
-    "test_89_the_return_key_closes_the_box": (1, "one control port carries the whole string (a session, a key, four"
-        " presses and one click into a cell) because the two boxes, that cell and the publish their numbers land on"
+    "test_89_the_return_key_closes_the_box": (1, "one control port carries the whole string (a session, a key, three"
+        " presses and one click into a cell) because the frame box, that cell and the publish their numbers land on"
         " belong to one window: a second launch would be another scene with another focus"),
     "test_91_the_covered_operator_names_are_gone": (2, "the table under test is the window program's own --api-json"
         " (the only place the interface layer's names appear at all), and the unknown-name arm has to ask that same"
@@ -76,6 +80,14 @@ WINDOW_HOST_REASONS = {
         " own --api-json, and the two documents are rendered from that same export: a host with no window registers"
         " fewer names and none of the widget doors, so it cannot stand in for the table this row is about. One launch"
         " pays for it; the seven doors' calls run on a host with no window",
+    "test_102_a_drag_follows_the_pointer": "[window-run] what it judges is a window's own hand: a key that"
+        " lands on the viewport, the hover moves a keyboard drag lives on (no button is held, so they reach the item"
+        " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
+        " and no keyboard, so this row stays on the window host and pays for its one launch",
+    "test_102_a_drag_follows_the_pointer": "[window-run] what it judges is a window's own hand: a key that"
+        " lands on the viewport, the hover moves a keyboard drag lives on (no button is held, so they reach the item"
+        " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
+        " and no keyboard, so this row stays on the window host and pays for its one launch",
     "test_99_the_two_switches_name_their_target": "[window-run] what it judges is the window's own hand on its own"
         " rows: ctrl+P, one click on the time view's play button and the View menu's two rows all land on rows this"
         " window builds, and the geometry they are clicked at comes from that window's publish. A host with no window"
@@ -87,14 +99,9 @@ WINDOW_HOST_REASONS = {
         " no viewport to press. One launch pays for that arm; the operator arms of the module run on a host with no"
         " window and cost no window at all",
     "test_89_the_return_key_closes_the_box": "[window-run] what it judges is a window's own hand: which item holds the"
-        " keyboard after a Return, which words a box carries after the session moved, and whether one click into a"
-        " property cell closes that cell the same way. A host with no window has no boxes, no cells and no keyboard at"
+        " keyboard after a Return, which words the frame box carries after the session moved, and whether one click into"
+        " a property cell closes that cell the same way. A host with no window has no box, no cell and no keyboard at"
         " all, so this row stays on the window host and pays for its one launch",
-    "test_85_the_start_frame_becomes_writable": "[window-run] the criterion is the start box itself: what it types,"
-        " where the ruler begins to draw afterwards and which frame the cursor is on are cells of the window's own time"
-        " view, and the cell's write lands through that window's publish (the widgets call reads the scene's items). A"
-        " host with no window has no start box to type into, so this row stays on the window host and pays for its one"
-        " launch; the four operator criteria of the module read a host with no window",
     "test_84_the_time_view_ends_at_the_max_key_frame": "[window-run] what it judges is the window's own time view: its"
         " right end, the page it is scrolled to and the playhead line are read off the widget the scene built, and the"
         " properties panel's second cell is what that same window's publish shows (the widgets call walks the scene's own"

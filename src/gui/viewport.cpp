@@ -31,7 +31,7 @@ std::string a_button_name(Qt::MouseButton button) {
         return "right";
     if (button == Qt::MiddleButton)
         return "middle";
-    return "none";
+    return std::string();
 }
 
 //   The clear colour is the cpu renderer's own constant: both paths draw the same background, so the picture in the
@@ -314,7 +314,7 @@ void Viewport::hoverMoveEvent(QHoverEvent *event) {
     }
     PointerEvent one;
     one.phase = "move";
-    one.button = "none";
+    one.button = a_button_name(Qt::NoButton);
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;

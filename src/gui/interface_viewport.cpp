@@ -428,7 +428,7 @@ void register_viewport_calls() {
                 //   The anchor the drag stands on lives in the view's gesture cell: a press records it and moves
                 //   nothing by itself, a move is the step away from it and advances it, a release lets it go.
                 session::GizmoGesture dragged = gesture;
-                dragged.pointer_held = phase == "press";
+                dragged.pointer_held = phase == "press" || (phase == "move" && operators::param_switch(params, "held"));
                 dragged.pointer_x = static_cast<float>(event.x);
                 dragged.pointer_y = static_cast<float>(event.y);
                 session::View landed = session::write_gesture(view, dragged);
@@ -438,7 +438,8 @@ void register_viewport_calls() {
                 write_viewport_pointer_data(data, widget->last_pointer(), widget->pointer_events());
                 return answer;
             }
-            if (event.button != "left" && event.button != "right") {
+            if (event.button != "left" && event.button != "right" &&
+                !(phase == "move" && operators::param_switch(params, "held"))) {
                 write_viewport_pointer_data(data, widget->last_pointer(), widget->pointer_events());
                 return answer;
             }

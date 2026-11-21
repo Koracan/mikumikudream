@@ -1,7 +1,5 @@
 # Spec：算子表整理与 IK 面重构
 
-Status: ready-for-agent
-
 ## Problem Statement
 
 控制端口用户面对的表有 119 条算子：同一种操作有两个名字，该露的被藏起来，只该验收用的露在外面；IK 这一片还把实现细节推给了用户。

@@ -45,74 +45,6 @@ Rectangle {
                     Component.onCompleted: backend.register_named("mmdm_time_view_play", thePlay)
                 }
 
-                Label {
-                    objectName: "mmdm_time_view_start_label"
-                    text: backend.timeView.startLabel
-                    height: thePlay.height
-                    verticalAlignment: Text.AlignVCenter
-                    color: backend.colorWindowText
-                }
-
-                TextField {
-                    id: theStart
-                    objectName: "mmdm_time_view_start"
-                    width: 80
-                    horizontalAlignment: TextInput.AlignRight
-                    validator: IntValidator {
-                    }
-                    //   A Return closes the box and hands the keyboard back to the panel; the close lands once, so the
-                    //   blur it causes does not close the same number a second time.
-                    property bool close_has_landed: false
-
-                    //   While the box holds the keyboard its words are what the hand typed; the moment it lets go they
-                    //   are the session's start frame again.
-                    function follow_start() {
-                        if (!activeFocus && text !== backend.timeView.startText)
-                            text = backend.timeView.startText;
-                    }
-
-                    function close_box() {
-                        if (close_has_landed)
-                            return;
-                        close_has_landed = true;
-                        backend.timeView.submit_start(text);
-                        panel.forceActiveFocus();
-                    }
-
-                    Keys.onReturnPressed: (event) => {
-                        close_box();
-                        event.accepted = true;
-                    }
-                    Keys.onEnterPressed: (event) => {
-                        close_box();
-                        event.accepted = true;
-                    }
-                    onEditingFinished: close_box()
-                    onActiveFocusChanged: {
-                        if (activeFocus) {
-                            close_has_landed = false;
-                            selectAll();
-                        } else {
-                            follow_start();
-                        }
-                    }
-                    ToolTip.text: backend.timeView.startTip
-                    ToolTip.visible: theStartHover.hovered
-                    HoverHandler {
-                        id: theStartHover
-                    }
-                    Component.onCompleted: {
-                        text = backend.timeView.startText;
-                        backend.register_named(objectName, theStart);
-                    }
-                    Connections {
-                        target: backend.timeView
-                        function onRange_changed() {
-                            theStart.follow_start();
-                        }
-                    }
-                }
-
                 TextField {
                     id: theFrame
                     objectName: "mmdm_time_view_frame"
@@ -438,18 +370,6 @@ Rectangle {
                 handleSize: backend.timeView.frameBarSize
                 onSlid: (position) => backend.timeView.slide_to_frame(position)
                 Component.onCompleted: backend.register_named("mmdm_time_view_hscroll", theFrameBar)
-            }
-        }
-
-        Label {
-            id: theData
-            objectName: "mmdm_time_view_data"
-            text: backend.timeView.dataText
-            color: backend.colorWindowText
-            ToolTip.text: backend.timeView.dataCountsText
-            ToolTip.visible: theDataHover.hovered
-            HoverHandler {
-                id: theDataHover
             }
         }
     }

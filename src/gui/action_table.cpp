@@ -39,6 +39,12 @@ const std::vector<MenuAction> &table() {
         {"mmdm_action_undo", "mmdm_menu_edit", Landing::Call, "undo", false, {}},
         {"mmdm_action_redo", "mmdm_menu_edit", Landing::Call, "redo", false, {}},
         {"mmdm_action_keypose", "mmdm_menu_edit", Landing::Call, "keypose", false, {{"frame", ArgFrom::Frame, ""}}},
+        {"mmdm_action_edit_start_frame",
+         "mmdm_menu_edit",
+         Landing::Script,
+         "python_scripts/set_start_frame.py",
+         false,
+         {}},
 
         {"mmdm_action_view_viewport",
          "mmdm_menu_view",

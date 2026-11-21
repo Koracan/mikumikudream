@@ -99,7 +99,6 @@ const char *const TimeView::kTimeName = "mmdm_time_view_time";
 const char *const TimeView::kFilterName = "mmdm_time_view_filter";
 const char *const TimeView::kFilterKeysName = "mmdm_time_view_filter_with_keys";
 const char *const TimeView::kFilterSelectedName = "mmdm_time_view_filter_selected";
-const char *const TimeView::kDataName = "mmdm_time_view_data";
 const char *const TimeView::kHScrollName = "mmdm_time_view_hscroll";
 const char *const TimeView::kVScrollName = "mmdm_time_view_vscroll";
 
@@ -403,10 +402,10 @@ void TimeView::announce(const TimeBefore &was) {
         emit playing_changed();
     if (display_moved)
         emit display_changed();
-    //   The four lines answer with cells that enter from four sides: a range or an fps that moved while the frame
-    //   stood still still changes them, and so does a filter that let other rows through.
+    //   The two readings answer with cells that enter from three sides: a range or an fps that moved while the frame
+    //   stood still still changes them.
     const bool rows_moved = was.drawn_rows != drawn_.size() || was.drawn_keys != keys_of_drawn_rows();
-    if (frame_moved || range_moved || rows_moved)
+    if (frame_moved || range_moved)
         emit labels_changed();
     if (rows_moved && node_report_ != nullptr)
         node_report_->start();
@@ -548,13 +547,14 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
     if (trimmed.isEmpty() || !is_a_number) {
         out.problem = "the frame box holds '" + trimmed.toStdString() +
                       "', and that is not a whole frame number; the cursor did not move";
-        frame_text_error_ = out.problem;
-        emit labels_changed();
+        if (problem_)
+            problem_(out.problem);
         return out;
     }
     out.ok = true;
     out.frame = std::max(asked, start_);
-    frame_text_error_.clear();
+    if (problem_)
+        problem_(std::string());
     land_a_frame(out.frame);
     emit labels_changed();
     return out;
@@ -563,31 +563,6 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 void TimeView::submit_frame(const QString &text) { (void)submit_frame_text(text); }
 
 QString TimeView::frame_text() const { return QString::number(frame_); }
-
-TimeView::FrameSubmission TimeView::submit_start_text(const QString &text) {
-    FrameSubmission out;
-    const QString trimmed = text.trimmed();
-    bool is_a_number = false;
-    const int asked = trimmed.toInt(&is_a_number);
-    if (trimmed.isEmpty() || !is_a_number) {
-        out.problem = "the start box holds '" + trimmed.toStdString() +
-                      "', and that is not a whole frame number; the start frame did not move";
-        frame_text_error_ = out.problem;
-        emit labels_changed();
-        return out;
-    }
-    out.ok = true;
-    out.frame = asked;
-    frame_text_error_.clear();
-    if (start_move_)
-        start_move_(asked);
-    emit labels_changed();
-    return out;
-}
-
-void TimeView::submit_start(const QString &text) { (void)submit_start_text(text); }
-
-QString TimeView::start_text() const { return QString::number(start_); }
 
 void TimeView::play_pause_pressed() {
     if (play_pause_)
@@ -782,7 +757,9 @@ std::size_t TimeView::keys_of_drawn_rows() const {
 
 void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
 
-void TimeView::set_start_move_callback(std::function<void(int frame)> callback) { start_move_ = std::move(callback); }
+void TimeView::set_problem_callback(std::function<void(const std::string &)> callback) {
+    problem_ = std::move(callback);
+}
 
 void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
@@ -813,29 +790,13 @@ QString TimeView::filter_all_label() const { return mmdm::gui::tr("time_view.fil
 
 QString TimeView::frame_tip() { return mmdm::gui::tr("time_view.frame_tooltip"); }
 
-QString TimeView::start_label() const { return mmdm::gui::tr("time_view.start"); }
-
-QString TimeView::start_tip() const { return mmdm::gui::tr("time_view.start_tooltip"); }
-
 std::string TimeView::range_text() const {
-    return mmdm::gui::tr("time_view.range").arg(frame_).arg(start_).arg(end_frame()).toStdString();
+    return mmdm::gui::tr("time_view.range").arg(start_).arg(end_frame()).toStdString();
 }
 
 std::string TimeView::time_text() const {
     const double seconds = fps_ > 0 ? static_cast<double>(frame_) / static_cast<double>(fps_) : 0.0;
     return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 1).arg(fps_).toStdString();
-}
-
-std::string TimeView::data_text() const {
-    return mmdm::gui::tr("time_view.data").arg(frame_).arg(QString::fromUtf8("none")).arg(QString()).toStdString();
-}
-
-std::string TimeView::data_counts_text() const {
-    return mmdm::gui::tr("time_view.data_rows")
-        .arg(frame_)
-        .arg(static_cast<qlonglong>(drawn_.size()))
-        .arg(static_cast<qlonglong>(keys_of_drawn_rows()))
-        .toStdString();
 }
 
 }

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 起始帧那一格只活在窗口里，第二臂起一扇窗口（离屏平台）；第一臂走无窗口宿主。
-"""票 03：起始帧成为可写的一格。算子判据走一台无窗口宿主，那一格走一扇窗口。"""
+"""起始帧成为可写的一格：算子判据走一台无窗口宿主。"""
 import json
 import os
 import sys
@@ -14,7 +13,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                               # noqa: E402
-from control_port_support import Port, run_code                # noqa: E402
+from control_port_support import run_code                     # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
 
 TMP = tmp_root.tmp_dir("t483-the-start-frame-becomes-writable")
@@ -113,39 +112,6 @@ out["reopened_saved_start"] = saved(__P_AGAIN__)["scene"]["timeline"].get("start
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
-CELL = CALLS + """
-def widgets():
-    call("refresh_widgets")
-    return call("widgets")["data"] or {}
-
-
-def a_time_view():
-    view = widgets().get("time_view") or {}
-    grid = {}
-    for item in widgets().get("roster") or []:
-        if item.get("name") == "mmdm_time_view_grid":
-            grid = {"width": item.get("width"), "height": item.get("height")}
-    return {"start": view.get("start_frame"), "end": view.get("end_frame"),
-            "frame": view.get("frame"), "scroll": view.get("scroll_frame"),
-            "line_x": view.get("line_x"), "zoom": view.get("zoom"), "grid": grid}
-
-
-a_session()
-out = {"before": a_time_view()}
-out["typing_start"] = call("time_start", text=str(__START__))
-out["raised"] = a_time_view()
-out["raised_readings"] = readings()
-out["typing_back"] = call("time_start", text="0")
-out["back"] = a_time_view()
-call("set_frame", frame=0)
-out["at_zero"] = a_time_view()
-out["typing_negative"] = call("time_start", text="-1")
-out["negative"] = a_time_view()
-out["negative_readings"] = readings()
-print(__MARK__ + json.dumps(out, ensure_ascii=False))
-"""
-
-
 def script_of(text, saved_name):
     body = text.replace("__MODEL__", repr(MODEL)).replace("__BONE__", repr(BONE))
     body = body.replace("__KEYS__", repr(list(KEYS))).replace("__START__", str(START))
@@ -183,22 +149,6 @@ def the_door_arm():
     finally:
         host.close()
     _ARMS["run"] = block
-    return block
-
-
-def the_cell_arm():
-    if "cell" in _ARMS:
-        return _ARMS["cell"]
-    os.makedirs(TMP, exist_ok=True)
-    window = Port(label="t483-window")
-    if window.port is None:
-        raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(window.lines[-20:])))
-    try:
-        block = ran(window, script_of(CELL, "cell.mmdm.json"), "the start cell arm")
-        block["lines"] = list(window.lines)
-    finally:
-        window.close()
-    _ARMS["cell"] = block
     return block
 
 
@@ -273,40 +223,6 @@ def reopen_problems(door):
     return problems
 
 
-def cell_problems(door):
-    problems = []
-    before = door.get("before") or {}
-    if before.get("start") != 0:
-        problems.append("开局时间视图的起始帧是 %r" % (before.get("start"),))
-    raised = door.get("raised") or {}
-    if (door.get("typing_start") or {}).get("ok") is not True:
-        problems.append("在第 %d 帧那一格里回车被拒绝了：%r" % (START, fold(str(door.get("typing_start")))))
-        return problems
-    if raised.get("start") != START:
-        problems.append("那一格改成 %d 之后，时间视图的起始帧是 %r" % (START, raised.get("start")))
-    readings = door.get("raised_readings") or {}
-    if readings.get("start") != START or readings.get("frame") != START:
-        problems.append("那一格改成 %d 之后，读数说起始帧 %r、当前帧 %r"
-                        % (START, readings.get("start"), readings.get("frame")))
-    if not isinstance(raised.get("scroll"), int) or raised["scroll"] < START:
-        problems.append("标尺从第 %r 帧起画，而起始帧已经是第 %d 帧：0..%d 的列还在网格里"
-                        % (raised.get("scroll"), START, START - 1))
-    if (door.get("typing_back") or {}).get("ok") is not True:
-        problems.append("把那一格改回 0 被拒绝了")
-    back = door.get("back") or {}
-    if back.get("start") != 0:
-        problems.append("改回 0 之后时间视图的起始帧是 %r" % (back.get("start"),))
-    at_zero = door.get("at_zero") or {}
-    if at_zero.get("scroll") != 0:
-        problems.append("改回 0 并把当前帧放回第 0 帧之后，网格仍从第 %r 帧起画" % (at_zero.get("scroll"),))
-    negative = door.get("negative") or {}
-    negative_readings = door.get("negative_readings") or {}
-    if negative.get("start") != 0 or negative_readings.get("start") != 0:
-        problems.append("那一格给 -1 之后起始帧变成了 %r（读数 %r），而它该拒绝并原样不动"
-                        % (negative.get("start"), negative_readings.get("start")))
-    return problems
-
-
 class TheStartFrameIsWritableTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -336,18 +252,6 @@ class TheStartFrameIsWritableTest(unittest.TestCase):
                                                 self.door["reopened_saved_start"]))
 
 
-class TheStartCellTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.cell = the_cell_arm()
-
-    def test_the_cell_moves_the_ruler_and_the_start_frame(self):
-        problems = cell_problems(self.cell)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] cell: raised=%r back=%r at_zero=%r negative=%r"
-              % (self.cell["raised"], self.cell["back"], self.cell["at_zero"], self.cell["negative"]))
-
-
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     """反证只改判据这一侧的读数。"""
 
@@ -374,14 +278,6 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "拒绝时改了值的读数被接受了")
         self.assertIn("一个值都不该改", " ".join(problems))
         print("[T483] counter-proof (a refusal that writes): %s" % problems[0][:200])
-
-    def test_a_grid_that_starts_before_the_start_frame_is_red(self):
-        cell = json.loads(json.dumps(the_cell_arm()))
-        cell["raised"]["scroll"] = 0
-        problems = cell_problems(cell)
-        self.assertTrue(problems, "标尺仍在 0 起画、起始帧之外还有列的读数被接受了")
-        self.assertIn("0..49", " ".join(problems))
-        print("[T483] counter-proof (a grid left of the start frame): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":

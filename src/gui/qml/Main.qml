@@ -212,6 +212,70 @@ ApplicationWindow {
         }
     }
 
+    //   The one box this window puts a number in: the words it starts on are the caller's, and what comes back is the
+    //   words the person accepted. A dismissal is an answer of the same shape (the empty string), so nothing here decides
+    //   what an empty answer means.
+    Dialog {
+        id: theNumber
+        objectName: "mmdm_number_dialog"
+        visible: backend.numberDialog.up
+        title: backend.numberDialog.question
+        modal: true
+        standardButtons: Dialog.NoButton
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 120, 420)
+
+        onRejected: backend.numberDialog.dismiss()
+        onVisibleChanged: {
+            if (visible) {
+                theNumberField.text = backend.numberDialog.value;
+                theNumberField.selectAll();
+                theNumberField.forceActiveFocus();
+            }
+        }
+
+        Component.onCompleted: backend.register_named("mmdm_number_dialog", theNumber)
+
+        ColumnLayout {
+            spacing: 8
+
+            TextField {
+                id: theNumberField
+                objectName: "mmdm_number_field"
+                Layout.fillWidth: true
+                validator: IntValidator {
+                }
+                onAccepted: backend.numberDialog.accept(text)
+                Keys.onEscapePressed: (event) => {
+                    backend.numberDialog.dismiss();
+                    event.accepted = true;
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                Button {
+                    objectName: "mmdm_number_dismiss"
+                    text: backend.numberDialog.dismissLabel
+                    onClicked: backend.numberDialog.dismiss()
+                }
+
+                Button {
+                    objectName: "mmdm_number_accept"
+                    text: backend.numberDialog.acceptLabel
+                    onClicked: backend.numberDialog.accept(theNumberField.text)
+                    Component.onCompleted: backend.register_named("mmdm_number_accept", this)
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: theFileDialog
         objectName: "mmdm_file_dialog"

@@ -13,6 +13,8 @@
 # 与 export.cancel_tooltip 是进度旁边那个取消控件自己那两句 —— 判据（tests/test_68_export_progress.py）
 # 从目录读它们，不手抄（控件文案随语言变，判据不许跟机器区域走）。
 # 帮助 / 诊断 / 报告 / 端口结论那些接口文本永远不进目录：它们本来就是英文契约。
+action.edit_start_frame	en	Set Start Frame…
+action.edit_start_frame	zh	设置起始帧…
 action.export_baked_vmd	en	Export Baked VMD
 action.export_baked_vmd	zh	导出烘焙 VMD
 action.help_about	en	About
@@ -75,6 +77,8 @@ action.view_timeline	en	Time view
 action.view_timeline	zh	时间视图
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
+action_tip.edit_start_frame	en	Edit: ask for the frame this timeline begins at and write it (one undo step, and the project file carries it). A cursor that stood before the new start frame is brought to it in the same write; keys before it stay in the motion and are hidden, not deleted
+action_tip.edit_start_frame	zh	Edit：问一个帧号，把时间轴的起点改成它（一次撤销，工程文件会带它）。原来站在新起始帧之前的游标在同一次写入里被带到那里；它之前的键仍留在动作里，只是藏起来，不删除
 action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the current model's motion collapses into pure FK; the product is byte-identical to the CLI command)
 action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把当前模型那一份动作经算子入口跑 bake 塌陷成纯 FK；产物与 CLI 那条命令逐字节相同）
 action_tip.help_about	en	Help: about (version and platform)
@@ -157,6 +161,10 @@ dialog.open-motion.caption	en	Import VMD motion
 dialog.open-motion.caption	zh	打开 VMD 动作
 dialog.open-project.caption	en	Open project file
 dialog.open-project.caption	zh	打开工程文件
+dialog.number_accept	en	OK
+dialog.number_accept	zh	确定
+dialog.number_dismiss	en	Cancel
+dialog.number_dismiss	zh	取消
 dialog.save-project.caption	en	Save project file
 dialog.save-project.caption	zh	保存工程文件
 dock.console	en	Python console
@@ -423,10 +431,6 @@ structure.kind.ungrouped	en	Ungrouped
 structure.kind.ungrouped	zh	未分组
 structure.menu.delete_model	en	Delete Model
 structure.menu.delete_model	zh	删除模型
-time_view.data	en	Frame %1: cache=%2 %3
-time_view.data	zh	帧 %1：cache=%2 %3
-time_view.data_rows	en	Frame %1: rows=%2 keys=%3
-time_view.data_rows	zh	帧 %1：行=%2 键=%3
 time_view.filter_all	en	All rows
 time_view.filter_all	zh	全部行
 time_view.filter_all_tooltip	en	Which rows the time view shows: Selected rows = the rows selected in the structure view together with their groups and the model row, With keys = the rows that have a key, All rows = every row of the row model
@@ -445,12 +449,10 @@ time_view.play	en	Play
 time_view.play	zh	播放
 time_view.play_tooltip	en	Play / Pause
 time_view.play_tooltip	zh	播放 / 暂停
-time_view.range	en	Frame %1 / [%2..%3]
-time_view.range	zh	帧 %1 / [%2..%3]
-time_view.start	en	start
-time_view.start	zh	起始
-time_view.start_tooltip	en	Where the timeline begins: type a whole frame number and press Enter to move the start frame there. Keys before it stay in the motion and are hidden until the start frame goes back
-time_view.start_tooltip	zh	时间轴的起点：键入整数帧号并回车，把起始帧移到那里。它之前的键仍留在动作里，把起始帧改回去就重新看得见
+time_view.range	en	[%1..%2]
+time_view.range	zh	[%1..%2]
+time_view.start_question	en	Start frame (the timeline begins here)
+time_view.start_question	zh	起始帧（时间轴从这里开始）
 time_view.time	en	t = %1 s (%2 fps)
 time_view.time	zh	t = %1 s（%2 fps）
 window.title	en	MikuMikuDream

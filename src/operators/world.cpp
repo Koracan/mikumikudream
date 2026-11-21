@@ -225,11 +225,16 @@ WorldRead world_stands_on_frame(const EditData &edit, const session::View &view,
         //   the inputs half - which answers "which world is this" - throws it away.
         read.rebuilt = true;
         read.walked_from = frame;
+    } else if (!starts_over) {
+        //   The real-time rule walks the frame the cursor lands on and no frame in between: it carries the world it has
+        //   to that frame and steps once there, so a jump of a thousand frames costs what a jump of one costs. Only the
+        //   export rule replays a gap, because that rule is the one that has to answer with the same bytes twice.
+        read.walked_from = frame;
     } else if (frame > here) {
         read.walked_from = static_cast<FrameIndex>(here + 1);
     } else if (frame == here) {
         read.walked_from = frame;
-    } else if (starts_over) {
+    } else {
         //   A snapshot is taken at the end of a frame, so the world goes back on the newest one strictly before this
         //   frame and the frames in between are walked again, this one included. Without one the whole history runs
         //   again from the start frame.
@@ -241,18 +246,16 @@ WorldRead world_stands_on_frame(const EditData &edit, const session::View &view,
             read.restored = snapshot;
             read.walked_from = static_cast<FrameIndex>(snapshot + 1);
         }
-    } else {
-        read.walked_from = frame;
     }
     if (read.rebuilt)
         world_is_built_again(edit, wanted, read.walked_from, starts_over);
     const bool tail_came_from_a_snapshot = read.restored >= 0;
     if (tail_came_from_a_snapshot)
         world.snapshot_restores += 1;
-    //   The frames between the one the world stands on and the one this read asks for, walked by the one driver a bake
-    //   walks too. The pose of every frame goes into the channel first (the world places its bodies on it), and the rows
-    //   its write-back wrote are folded into that frame's pose - only when its own account says the frame settled: a
-    //   world that advanced no step wrote nothing back, and that frame's pose stays the animation one.
+    //   The frames this read walks, walked by the one driver a bake walks too. The pose of every frame goes into the
+    //   channel first (the world places its bodies on it), and the rows its write-back wrote are folded into that
+    //   frame's pose - only when its own account says the frame settled: a world that advanced no step wrote nothing
+    //   back, and that frame's pose stays the animation one.
     FrameWalk walk;
     walk.first = read.walked_from;
     walk.last = frame;
