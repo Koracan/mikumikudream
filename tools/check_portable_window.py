@@ -11,7 +11,9 @@ import os
 import shutil
 import subprocess
 
+import deploy_pyside6
 import portable_common as common
+import verify_pyside6
 
 #: 走 argv[1] 的入口名，不是 flag。
 WINDOW_PATH_ENTRY = "python"
@@ -556,3 +558,74 @@ def check_the_capability_table(root, timeout=WINDOW_PATH_TIMEOUT):
     if not languages:
         lines.append("[FAIL] the package names no language at all: the capability table cannot be read in one")
     return (2 if any(line.startswith("[FAIL]") for line in lines) else 0), lines
+
+BINDINGS_LINE_PREFIX = "[BINDINGS] "
+BINDINGS_IMPORT = ("PySide6", "shiboken6")
+
+
+def bindings_script():
+    """包内解释器跑的一段：报两个版本、Qt 的 qVersion 与 QLibraryInfo 的三条路径。"""
+    return "\n".join([
+        "import PySide6",
+        "import shiboken6",
+        "from PySide6 import QtCore",
+        "info = QtCore.QLibraryInfo",
+        "print(%r + 'versions ' + PySide6.__version__ + ' ' + shiboken6.__version__ + ' ' + QtCore.qVersion())"
+        % BINDINGS_LINE_PREFIX,
+        "print(%r + 'prefix ' + info.path(info.LibraryPath.PrefixPath))" % BINDINGS_LINE_PREFIX,
+        "print(%r + 'plugins ' + info.path(info.LibraryPath.PluginsPath))" % BINDINGS_LINE_PREFIX,
+        "print(%r + 'module ' + PySide6.__file__)" % BINDINGS_LINE_PREFIX,
+    ]) + "\n"
+
+
+def bindings_facts(blob):
+    """-> ({键: 值}, [缺的键])；一行一个 "<键> <值>"，第一个词是键。"""
+    facts = {}
+    for line in str(blob).splitlines():
+        if not line.startswith(BINDINGS_LINE_PREFIX):
+            continue
+        key, _, value = line[len(BINDINGS_LINE_PREFIX):].partition(" ")
+        facts[key] = value.strip()
+    wanted = ("versions", "prefix", "plugins", "module")
+    return facts, [key for key in wanted if not facts.get(key)]
+
+
+def check_the_bindings(root, timeout=WINDOW_PATH_TIMEOUT):
+    """包内的解释器真的 import PySide6：版本、qVersion、QLibraryInfo 指哪，一次读完。"""
+    root = os.path.abspath(root)
+    if not common.IS_WINDOWS:
+        return 0, ["[INFO] the bindings are not part of the package on this platform (see deploy_pyside6.collect), so "
+                   "there is nothing to import"]
+    rc, blob = run_window_script(root, [bindings_script()], timeout=timeout)
+    if rc != 0:
+        return 2, ["[FAIL] the packaged window would not run the import of %s (rc=%d): %s"
+                   % (" and ".join(BINDINGS_IMPORT), rc, one_line(blob)[:400])]
+    facts, missing = bindings_facts(blob)
+    if missing:
+        return 2, ["[FAIL] the packaged window did not report %s from inside the package (the run said: %s)"
+                   % (", ".join(missing), one_line(blob)[:400])]
+    lines = []
+    versions = facts["versions"].split()
+    if len(versions) != 3:
+        return 2, ["[FAIL] the packaged window reported the versions in another shape: %r" % facts["versions"]]
+    pyside, shiboken, qt = versions
+    if pyside != verify_pyside6.PIN or shiboken != verify_pyside6.PIN:
+        lines.append("[FAIL] the package imports PySide6 %s / shiboken6 %s and the pin is %s (tools/verify_qt.py "
+                     "QT_VERSION): the wheels that were shipped are not the pinned ones" % (pyside, shiboken,
+                                                                                          verify_pyside6.PIN))
+    if qt != verify_pyside6.PIN:
+        lines.append("[FAIL] the Qt inside the package answers qVersion() = %s and the pin is %s: the bindings and the "
+                     "shipped Qt are two different builds" % (qt, verify_pyside6.PIN))
+    prefix = facts["prefix"]
+    if not common.is_inside(prefix, root):
+        lines.append("[FAIL] the QLibraryInfo prefix of the package is %s, which is not inside the package %s: the "
+                     "bindings came up on another Qt than the one this package ships" % (prefix, root))
+    module = facts["module"]
+    if not common.is_inside(module, os.path.join(root, deploy_pyside6.SITE_IN_PACKAGE)):
+        lines.append("[FAIL] the imported PySide6 lives at %s, which is not inside %s: the package imported a binding "
+                     "that is not its own" % (module, deploy_pyside6.SITE_IN_PACKAGE))
+    if lines:
+        return 2, lines
+    lines.append("[OK] the package imports its own bindings: PySide6 %s / shiboken6 %s, Qt qVersion %s, QLibraryInfo "
+                 "prefix %s (inside the package), plugins %s" % (pyside, shiboken, qt, prefix, facts["plugins"]))
+    return 0, lines

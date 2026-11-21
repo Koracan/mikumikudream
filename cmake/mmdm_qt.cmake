@@ -53,6 +53,9 @@ function(mmdm_setup_qt)
   string(STRIP "${_qt_out}" _qt_ok)
   message(STATUS "${_qt_ok}")
 
+  # GUI 的 Python 侧要用绑定：版本与 Qt 的 pin 不一致，窗口里就是两套 Qt 类型。
+  mmdm_assert_pyside6_pin()
+
   list(PREPEND CMAKE_PREFIX_PATH "${_root}")
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2)
   #   GUI 开着就得有 qsb：着色器在构建期烘出来，缺了不许悄悄编出没有着色器的那一版。

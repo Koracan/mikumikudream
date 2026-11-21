@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 
+import deploy_pyside6
 import deploy_qt
 import portable_common as common
 import python_embed
@@ -80,6 +81,8 @@ def check_tree_matches_manifest(root, manifest):
         top = rel.split("/", 1)[0]
         if top in common.RUNTIME_DIRS:
             continue  # 运行期自己建的数据目录不算多出来的文件
+        if python_embed.CACHE_DIR_NAME in rel.split("/"):
+            continue  # 解释器第一次 import 时自己写的字节码，与数据目录同理
         actual.add(rel)
     missing = sorted(declared - actual)
     extra = sorted(actual - declared)
@@ -123,6 +126,7 @@ def check_required(root, manifest):
     required += list(common.QT_LIBRARY_WHITELIST)
     required += deploy_qt.whitelist_paths()
     required += list(deploy_qt.generated_paths())
+    required += list(deploy_pyside6.required_paths())
     required += list(common.CRT_FILES)
     required += [rel for rel, _source in common.LICENSE_ENTRIES]
     required += [entry["path"] for entry in common.PACKAGE_TEXT_FILES]
@@ -205,7 +209,9 @@ def check_forbidden(root):
 
 def check_no_machine_paths(root, needles=None):
     needles = needles or local_needles()
-    hits = common.scan_for_machine_paths(root, needles)
+    skipped = [rel for rel in common.walk_files(root)
+               if python_embed.CACHE_DIR_NAME in rel.split("/")]
+    hits = common.scan_for_machine_paths(root, needles, skip_dirs=(python_embed.CACHE_DIR_NAME,))
     if hits:
         lines = ["[FAIL] the build machine absolute paths showed up in the package (%d places): " % len(hits)]
         for hit in hits[:20]:
@@ -214,7 +220,9 @@ def check_no_machine_paths(root, needles=None):
                             hit["context"].replace("\n", " ")[:80]))
         lines.append("[FAIL]   the needles that were searched (the real prefixes on this machine): %s" % "; ".join(needles))
         return 2, lines
-    return 0, ["[OK] there are no build machine absolute paths in the package (%d needles searched, file by file over the bytes)" % len(needles)]
+    return 0, ["[OK] there are no build machine absolute paths in the package (%d needles searched, file by file over "
+               "the bytes; %d interpreter-written files were not read: %s)"
+               % (len(needles), len(skipped), python_embed.CACHE_DIR_NAME)]
 
 
 def check_licenses(root):
@@ -235,7 +243,7 @@ def check_licenses(root):
     else:
         with io.open(offer, encoding="utf-8", errors="replace") as handle:
             offer_text = handle.read()
-        for needle in ("qtbase", "qt.io", "sha256"):
+        for needle in ("qtbase", "qt.io", "sha256", "pyside"):
             if needle not in offer_text:
                 lines.append("[FAIL] Qt-SOURCE-OFFER.txt is missing %r (the source offer / the qtbase-only statement)"
                              % needle)
