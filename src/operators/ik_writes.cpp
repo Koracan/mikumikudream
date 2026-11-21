@@ -202,6 +202,8 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
     return out;
 }
 
+} // namespace
+
 //   One chain on one frame: the cells this call names are written, the cells it leaves out keep what the frame shows,
 //   and a call that asks for the state the frame already has moves nothing. The switch is the motion's own IK track for
 //   the bone the chain reports as its switch bone; the goal and the pole are world points this layer converts into the
@@ -328,6 +330,8 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(next));
 }
+
+namespace {
 
 //   What a fold wrote: the chains it read and the frames it folded, the solver's own readings, the bones it keyed, the
 //   controller keys it dropped, the switch records it wrote, and how far the keys it wrote land from the pose it solved.

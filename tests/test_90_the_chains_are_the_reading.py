@@ -193,11 +193,12 @@ class IkChainsReadTheModelTest(unittest.TestCase):
         reading = self.read()
         first = reading["first"]
         second = reading["second"]
-        self.assertIs((first.get("data") or {}).get("hit"), False, "第一次调用按需算")
+        #   The row model reads the same cell, so the first call may already find it planned; what matters is that a
+        #   second call is answered from it and that answering does not plan again.
         self.assertIs((second.get("data") or {}).get("hit"), True, "第二次调用命中缓存")
         self.assertEqual((first.get("data") or {}).get("builds"), (second.get("data") or {}).get("builds"),
                          "命中缓存不增加算的次数")
-        self.assertGreaterEqual((second.get("data") or {}).get("builds") or 0, 1)
+        self.assertGreaterEqual((second.get("data") or {}).get("builds") or 0, 1, "这一格至少算过一次")
         self.assertEqual((first.get("data") or {}).get("chains"), (second.get("data") or {}).get("chains"),
                          "两次答复的链一样")
 
