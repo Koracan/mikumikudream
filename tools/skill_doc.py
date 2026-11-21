@@ -43,7 +43,7 @@ SUMMARY_STOP_MARKS = (":", ".")
 
 FIXED_SECTION_SUMMARIES = (
     (api_doc.API_DOC_ENTRIES_HEADING,
-     "the module a script imports: its name and the two entry points every operator is called through"),
+     "the module a script imports: its name and the entries every operator is called through"),
     (api_doc.API_DOC_READING_HEADING,
      "what an ordinary answer carries, which readings a request has to name, and why a cell nobody"
      " named is absent"),

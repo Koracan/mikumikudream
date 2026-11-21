@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
@@ -171,115 +170,6 @@ ApplicationWindow {
                 Component.onCompleted: backend.register_named("mmdm_progress_cancel", this)
             }
         }
-    }
-
-    //   The one question this window puts to a person: the answers are the call's own, so the buttons are built from
-    //   the cells the call filled in, and one of them is the answer the call comes back with.
-    Dialog {
-        id: theChoice
-        objectName: "mmdm_choice_dialog"
-        visible: backend.choiceDialog.up
-        title: backend.choiceDialog.question
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(window.width - 120, 520)
-
-        onRejected: backend.choiceDialog.dismiss()
-
-        Component.onCompleted: backend.register_named("mmdm_choice_dialog", theChoice)
-
-        ColumnLayout {
-            spacing: 8
-
-            Label {
-                Layout.fillWidth: true
-                text: backend.choiceDialog.question
-                color: backend.colorText
-                wrapMode: Text.Wrap
-            }
-
-            Repeater {
-                model: backend.choiceDialog.options
-
-                delegate: Button {
-                    Layout.fillWidth: true
-                    text: modelData
-                    focus: index === 0
-                    onClicked: backend.choiceDialog.choose(index)
-                }
-            }
-        }
-    }
-
-    //   The one box this window puts a number in: the words it starts on are the caller's, and what comes back is the
-    //   words the person accepted. A dismissal is an answer of the same shape (the empty string), so nothing here decides
-    //   what an empty answer means.
-    Dialog {
-        id: theNumber
-        objectName: "mmdm_number_dialog"
-        visible: backend.numberDialog.up
-        title: backend.numberDialog.question
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(window.width - 120, 420)
-
-        onRejected: backend.numberDialog.dismiss()
-        onVisibleChanged: {
-            if (visible) {
-                theNumberField.text = backend.numberDialog.value;
-                theNumberField.selectAll();
-                theNumberField.forceActiveFocus();
-            }
-        }
-
-        Component.onCompleted: backend.register_named("mmdm_number_dialog", theNumber)
-
-        ColumnLayout {
-            spacing: 8
-
-            TextField {
-                id: theNumberField
-                objectName: "mmdm_number_field"
-                Layout.fillWidth: true
-                validator: IntValidator {
-                }
-                onAccepted: backend.numberDialog.accept(text)
-                Keys.onEscapePressed: (event) => {
-                    backend.numberDialog.dismiss();
-                    event.accepted = true;
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                Button {
-                    objectName: "mmdm_number_dismiss"
-                    text: backend.numberDialog.dismissLabel
-                    onClicked: backend.numberDialog.dismiss()
-                }
-
-                Button {
-                    objectName: "mmdm_number_accept"
-                    text: backend.numberDialog.acceptLabel
-                    onClicked: backend.numberDialog.accept(theNumberField.text)
-                    Component.onCompleted: backend.register_named("mmdm_number_accept", this)
-                }
-            }
-        }
-    }
-
-    FileDialog {
-        id: theFileDialog
-        objectName: "mmdm_file_dialog"
-        Component.onCompleted: backend.register_named("mmdm_file_dialog", theFileDialog)
     }
 
     //   One pane takes the pixels a call named and the length it shares is divided again around them: the split view

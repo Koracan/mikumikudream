@@ -2,7 +2,6 @@
 
 #include "gui/action_table.h"
 #include "gui/console_panel.h"
-#include "gui/interface_dialogs.h"
 #include "gui/menu_model.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"
@@ -138,8 +137,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
     Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
-    Q_PROPERTY(ChoiceDialog *choiceDialog READ choice_dialog CONSTANT)
-    Q_PROPERTY(NumberDialog *numberDialog READ number_dialog CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
     Q_PROPERTY(QColor colorDisabledText READ color_disabled_text CONSTANT)
@@ -179,13 +176,12 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() override;
     void command_failed(const std::string &line) override;
 
-    //   What the control port asks a window it may have to answer for: whether a modal of this window is up, and the
-    //   pixel pair one request would draw into. A modal can be one of this window's QML dialogs (its own flag) or a
-    //   native QtWidgets dialog (Qt's modal stack). That pair is the viewport's own canvas and not a second reading of
-    //   the item's geometry: the host port still declares the question, so this window answers it from the one canvas.
+    //   What the control port asks a window it may have to answer for: whether a native modal is up (Qt's modal
+    //   stack), and the pixel pair one request would draw into. That pair is the viewport's own canvas and not a
+    //   second reading of the item's geometry: the host port still declares the question, so this window answers it
+    //   from the one canvas.
     bool modal_is_up() override;
     ViewportSite viewport_site() const override;
-    void note_a_dialog_opened(bool opened) { a_dialog_is_up_ = opened; }
     const session::Session &session() const { return host_.session(); }
 
     Viewport *viewport() const;
@@ -193,8 +189,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
-    ChoiceDialog *choice_dialog() const { return choice_.get(); }
-    NumberDialog *number_dialog() const { return number_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
@@ -203,14 +197,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   One menu row: its arguments are resolved here out of the values this window shows, and the row lands on the
     //   door as one call. The answer's own line comes back; a row that cannot run says why in *problem.
     std::string trigger(const std::string &row_name, std::string *problem = nullptr);
-
-    //   One file dialog, named by the kind this build declares, put on the display by the one place that does that,
-    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). An
-    //   empty answer with an empty *problem is the person cancelling: a fact about the dialog, not a failure.
-    std::string path_asked_for(const std::string &kind, std::string *problem);
-    //   The same for the one box that takes a number: the question it puts, the words it starts on, and the words the
-    //   person accepted (empty with an empty *problem is the person dismissing the box).
-    std::string number_asked_for(const std::string &question, const std::string &value, std::string *problem);
 
     std::string run_console_line(const std::string &code);
     ScriptReport run_a_script_under_data_root(const std::string &relative_path);
@@ -438,7 +424,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;
-    bool a_dialog_is_up_ = false;
     std::unique_ptr<OffscreenFrame> offscreen_;
 
     std::unique_ptr<RowsModel> rows_model_;
@@ -447,8 +432,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
-    std::unique_ptr<ChoiceDialog> choice_;
-    std::unique_ptr<NumberDialog> number_;
 
     QHash<QString, QPointer<QObject>> named_;
     QPointer<QQuickWindow> window_;

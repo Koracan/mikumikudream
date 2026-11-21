@@ -22,7 +22,7 @@ print(mmdm.invoke_operator("state")["data"]["frame"])
 ### invoke_operator
 <!-- skill/invoke_operator: the same call through this front end's own session, and what an operator that cannot run here says -->
 
-`{{module_entry:invoke_operator}}(name, **params)` is the one entry, and every front end ends up in it.
+`{{module_entry:invoke_operator}}(name, **params)` is the entry every operator is called through, and every front end ends up in it.
 The operator name is the only positional argument; parameters are keyword arguments spelled as that
 operator's own section below spells them, without the leading dashes. A name that carries a dash
 therefore goes through a dictionary: `**{"output-dir": "build/fixtures"}`. A parameter takes the real
@@ -45,6 +45,37 @@ import mmdm
 # read it back from the answer the session gives
 mmdm.invoke_operator("set_frame", frame=7)
 print(mmdm.invoke_operator("state")["data"]["frame"])
+```
+
+### scope
+<!-- skill/scope: the door a function opens when the script that made it has already returned -->
+
+`{{module_entry:scope}}()` holds one operator door open for as long as its block runs, so the calls inside it land
+on the session this front end holds exactly as a script's do; a function called after the script returned - a
+timer's callback - reaches that session through it. A scope inside a scope reuses the door already open and puts
+back the session it found.
+
+```python
+import mmdm
+
+with mmdm.scope():
+    mmdm.invoke_operator("set_frame", frame=7)
+```
+
+### command
+<!-- skill/command: one function that opens a door of its own and says its failure once -->
+
+`{{module_entry:command}}(function)` answers a function that runs in a scope of its own, wherever it is called from.
+A failure of it is said once by the front end this run has: a refusal in its own bare words, and any other exception
+as one `failed:` line with the traceback on stderr. A function that returned says nothing, and no exception reaches
+its caller.
+
+```python
+import mmdm
+
+@mmdm.command
+def advance():
+    mmdm.invoke_operator("step_frame", frames=1)
 ```
 
 ### Exit codes
