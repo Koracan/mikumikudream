@@ -185,6 +185,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
     choice_ = std::make_unique<ChoiceDialog>();
+    number_ = std::make_unique<NumberDialog>();
     time_view_->set_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
@@ -194,12 +195,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("set_frame", params, answer);
     });
-    time_view_->set_start_move_callback([this](int frame) {
-        operators::Params params;
-        operators::put_param(params, "set_start_frame", "frame", frame);
-        operators::OperatorResult answer;
-        call("set_start_frame", params, answer);
-    });
+    time_view_->set_problem_callback([this](const std::string &text) { say(text); });
     time_view_->set_play_pause_callback([this] { this->trigger("mmdm_action_play_pause"); });
     time_view_->set_gesture_callback([this] { this->run_time_gesture(); });
     time_view_->set_delete_pressed([this] {
@@ -530,6 +526,28 @@ std::string MainWindow::path_asked_for(const std::string &kind_name, std::string
     if (picked.isEmpty())
         return std::string();
     return picked.isLocalFile() ? picked.toLocalFile().toStdString() : picked.toString().toStdString();
+}
+
+std::string MainWindow::number_asked_for(const std::string &question, const std::string &value, std::string *problem) {
+    if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
+        if (problem != nullptr)
+            *problem = std::string("the number box cannot be put on the display: this run draws on the offscreen"
+                                   " platform, where a modal box is never shown and nobody could answer it (it would"
+                                   " wait forever instead of coming back with a verdict); nothing was done");
+        return std::string();
+    }
+    QObject *dialog = widget_named("mmdm_number_dialog");
+    if (number_ == nullptr || dialog == nullptr) {
+        if (problem != nullptr)
+            *problem = "this window's scene carries no number box, so nobody could be asked; nothing was done";
+        return std::string();
+    }
+    //   The box answers through the event loop, so the wait is one nested loop around it: the window keeps drawing and
+    //   the control port holds its queue while a_dialog_is_up_ says a box is up.
+    note_a_dialog_opened(true);
+    const std::string answer = number_->ask(question, value);
+    note_a_dialog_opened(false);
+    return answer;
 }
 
 std::string MainWindow::trigger(const std::string &row_name, std::string *problem) {
@@ -1390,6 +1408,11 @@ void MainWindow::beat_once() {
     const int playhead = static_cast<int>(host_.session().view().cursor());
     time_view_->show_frame(playhead);
     published_.playhead = playhead;
+    //   The last key stops the playback inside this beat, so the switch is the one cell besides the playhead the beat
+    //   moves. The button that draws it and the menu row that ticks it both read a publish, and this is the publish that
+    //   says the playback stopped: without it the button keeps saying Pause until the person does something else.
+    if (published_.playing != host_.session().view().playing())
+        publish_projection();
 }
 
 void MainWindow::note_call(const operators::OperatorCallEvent &) {}

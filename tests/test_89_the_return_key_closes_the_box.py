@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 这一整个模块只判一扇真窗口里的手感：回车、焦点与两格的字。
+# WINDOW-MODULE: 这一整个模块只判一扇真窗口里的手感：回车、焦点与一格的字。
 """回车收格并让出键盘；帧盒跟着会话；视口里的回车仍然写键；窗口启动没有 QML 接线警告。
 
-一条控制端口带完整串：一扇窗口、一份会话、四次按键与一次点格，因为这些格子与它们落地的那次 publish 属于同一扇窗口。
+一条控制端口带完整串：一扇窗口、一份会话、三次按键与一次点格，因为这些格子与它们落地的那次 publish 属于同一扇窗口。
 """
 import json
 import os
@@ -23,12 +23,10 @@ TMP = tmp_root.tmp_dir("t489-the-return-key-closes-the-box")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "\u652f\u70b9"
 FRAME_BOX = "mmdm_time_view_frame"
-START_BOX = "mmdm_time_view_start"
 #: 一格字里打进去的数：它落成当前帧，而键一个都不该被它写出来。
 TYPED_FRAME = 100
 #: 会话自己走到的那一帧：帧盒让出键盘之后就该写它，而不是写回上面那个数。
 MOVED_FRAME = 110
-TYPED_START = 50
 #: 视口里那一回车的落点：键写在它上面。
 VIEWPORT_FRAME = 60
 #: 属性面板那一格的落点：正文里从上往下按格高试探，面板前面多一行少一行都不该让这条判据失去落点。
@@ -103,13 +101,6 @@ out["second_return"] = call("window_key", key="return")
 call("refresh_widgets")
 out["follows"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
-# 起始帧那一格：同一套手续。
-call("window_focus", widget=__START_BOX__)
-typed(str(__TYPED_START__))
-out["start_return"] = call("window_key", key="return")
-call("refresh_widgets")
-out["start_box"] = {"start": state().get("start_frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
-
 # 属性面板的一格：正文里按格高试探那第一格，找到一格之后打字、回车。
 call("select_row", row="bone:0")
 call("refresh_widgets")
@@ -161,9 +152,9 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 
 def script_of():
     body = SCRIPT.replace("__MODEL__", repr(MODEL)).replace("__BONE__", repr(BONE))
-    body = body.replace("__FRAME_BOX__", repr(FRAME_BOX)).replace("__START_BOX__", repr(START_BOX))
+    body = body.replace("__FRAME_BOX__", repr(FRAME_BOX))
     body = body.replace("__TYPED_FRAME__", str(TYPED_FRAME)).replace("__MOVED_FRAME__", str(MOVED_FRAME))
-    body = body.replace("__TYPED_START__", str(TYPED_START)).replace("__VIEWPORT_FRAME__", str(VIEWPORT_FRAME))
+    body = body.replace("__VIEWPORT_FRAME__", str(VIEWPORT_FRAME))
     body = body.replace("__TMP__", repr(TMP)).replace("__PROBE_FROM__", str(PROBE_FROM)).replace("__PROBE_TO__", str(PROBE_TO))
     body = body.replace("__PROBE_STEP__", str(PROBE_STEP)).replace("__MARK__", repr(MARK))
     return body
@@ -208,7 +199,7 @@ def box_problems(block, box, wanted_frame, what):
                         % (what, seen.get("frame"), wanted_frame))
     if not str(seen.get("focus") or "").startswith("mmdm_time_view"):
         problems.append("%s 之后键盘停在 %r，没有离开这一格" % (what, seen.get("focus")))
-    if str(seen.get("focus") or "") in (FRAME_BOX, START_BOX):
+    if str(seen.get("focus") or "") == FRAME_BOX:
         problems.append("%s 之后键盘还在原来那一格里（%r）" % (what, seen.get("focus")))
     return problems
 
@@ -228,17 +219,6 @@ def follows_problems(block):
                         % (MOVED_FRAME, seen.get("frame")))
     if str(seen.get("focus") or "") == FRAME_BOX:
         problems.append("第二次回车之后键盘还留在帧盒里（%r）" % (seen.get("focus"),))
-    return problems
-
-
-def start_problems(block):
-    problems = []
-    seen = block.get("start_box") or {}
-    if seen.get("start") != TYPED_START:
-        problems.append("起始格打进去第 %d 帧并回车之后，读数里的起始帧是 %r"
-                        % (TYPED_START, seen.get("start")))
-    if str(seen.get("focus") or "") == START_BOX:
-        problems.append("起始格回车之后键盘还留在格子里（%r）" % (seen.get("focus"),))
     return problems
 
 
@@ -284,11 +264,6 @@ class TheReturnKeyClosesTheBoxTest(unittest.TestCase):
         problems = follows_problems(self.block)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T489] follows: %r" % (self.block.get("follows"),))
-
-    def test_the_start_box_lands_the_number_and_lets_the_keyboard_go(self):
-        problems = start_problems(self.block)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T489] start box: %r" % (self.block.get("start_box"),))
 
     def test_a_property_cell_lets_the_keyboard_go(self):
         problems = cell_problems(self.block)

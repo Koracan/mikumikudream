@@ -120,6 +120,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
     Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
     Q_PROPERTY(ChoiceDialog *choiceDialog READ choice_dialog CONSTANT)
+    Q_PROPERTY(NumberDialog *numberDialog READ number_dialog CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
     Q_PROPERTY(QColor colorDisabledText READ color_disabled_text CONSTANT)
@@ -169,6 +170,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
     ChoiceDialog *choice_dialog() const { return choice_.get(); }
+    NumberDialog *number_dialog() const { return number_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
@@ -182,6 +184,9 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). An
     //   empty answer with an empty *problem is the person cancelling: a fact about the dialog, not a failure.
     std::string path_asked_for(const std::string &kind, std::string *problem);
+    //   The same for the one box that takes a number: the question it puts, the words it starts on, and the words the
+    //   person accepted (empty with an empty *problem is the person dismissing the box).
+    std::string number_asked_for(const std::string &question, const std::string &value, std::string *problem);
 
     std::string run_console_line(const std::string &code);
     ScriptReport run_a_script_under_data_root(const std::string &relative_path);
@@ -378,6 +383,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
     std::unique_ptr<ChoiceDialog> choice_;
+    std::unique_ptr<NumberDialog> number_;
 
     QHash<QString, QPointer<QObject>> named_;
     QPointer<QQuickWindow> window_;

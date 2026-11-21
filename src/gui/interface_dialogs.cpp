@@ -2,6 +2,7 @@
 
 #include "gui/file_dialogs.h"
 #include "gui/interface_support.h"
+#include "gui/language.h"
 #include "gui/window.h"
 
 #include "operators/operator.h"
@@ -55,6 +56,41 @@ void ChoiceDialog::dismiss() {
     if (!up_)
         return;
     chosen_ = -1;
+    emit answered();
+}
+
+NumberDialog::NumberDialog(QObject *parent) : QObject(parent) {}
+
+QString NumberDialog::accept_label() const { return mmdm::gui::tr("dialog.number_accept"); }
+
+QString NumberDialog::dismiss_label() const { return mmdm::gui::tr("dialog.number_dismiss"); }
+
+std::string NumberDialog::ask(const std::string &question, const std::string &value) {
+    question_ = question;
+    value_ = value;
+    answer_.clear();
+    up_ = true;
+    emit changed();
+    QEventLoop loop;
+    const QMetaObject::Connection done = QObject::connect(this, &NumberDialog::answered, &loop, &QEventLoop::quit);
+    loop.exec();
+    QObject::disconnect(done);
+    up_ = false;
+    emit changed();
+    return answer_;
+}
+
+void NumberDialog::accept(const QString &text) {
+    if (!up_)
+        return;
+    answer_ = text.trimmed().toStdString();
+    emit answered();
+}
+
+void NumberDialog::dismiss() {
+    if (!up_)
+        return;
+    answer_.clear();
     emit answered();
 }
 
