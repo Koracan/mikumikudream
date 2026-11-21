@@ -30,6 +30,7 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtQuickControls2/QQuickStyle>
+#include <QtWidgets/QApplication>
 
 #include <algorithm>
 #include <chrono>
@@ -360,7 +361,7 @@ QObject *MainWindow::widget_named(const std::string &name) const {
 
 Viewport *MainWindow::viewport() const { return qobject_cast<Viewport *>(widget_named("mmdm_viewport")); }
 
-bool MainWindow::modal_is_up() { return a_dialog_is_up_; }
+bool MainWindow::modal_is_up() { return a_dialog_is_up_ || QApplication::activeModalWidget() != nullptr; }
 
 //   The pixel pair this window stands on is the one its viewport item draws: asked of the one place that answers it, so
 //   this window has no second way of working out a canvas from its own geometry.

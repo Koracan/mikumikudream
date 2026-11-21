@@ -17,8 +17,8 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
-#include <QtGui/QGuiApplication>
 #include <QtQuick/QQuickWindow>
+#include <QtWidgets/QApplication>
 
 #include <cstdio>
 #include <cstdlib>
@@ -217,7 +217,7 @@ int window_runs(int argc, char **argv) {
     QQuickWindow::setGraphicsApi(scene_graph_api_of(scene_graph.backend));
 
     qInstallMessageHandler(&MainWindow::print_qt_message);
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     QCoreApplication::setApplicationName("MikuMikuDream");
     QCoreApplication::setApplicationVersion(MMDM_VERSION);
 

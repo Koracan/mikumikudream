@@ -12,7 +12,7 @@ class HostView {
   public:
     virtual ~HostView() = default;
 
-    //  Whether a modal is up is asked of the live widget tree: activeModalWidget() answers wrongly offscreen.
+    //  Whether a modal is up: the window's own QML dialogs plus any native dialog on Qt's modal stack.
 
     virtual bool modal_is_up() = 0;
 
