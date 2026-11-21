@@ -39,7 +39,9 @@ import mmdm
 
 seen = []
 for value in (2.25, 2.5, 2.75):
+    #   举候选不写编辑数据：落键的那一次 keypose 才是这一笔。
     mmdm.invoke_operator('edit_pose', component='py', value=value)
+    mmdm.invoke_operator('keypose', bone=None, frame=-1)
     cells = mmdm.invoke_operator('state')['data']
     seen.append({"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
                  "edit": cells["edit_identity"], "cell": cells["history_cell_identity"]})
@@ -58,6 +60,7 @@ import mmdm
 
 for value in (2.5, 2.25):
     mmdm.invoke_operator('edit_pose', component='py', value=value)
+    mmdm.invoke_operator('keypose', bone=None, frame=-1)
 print(%r + json.dumps({"state": mmdm.invoke_operator('state')['data'],
                        "checkpoint": mmdm.invoke_operator('push_checkpoint').get('data')}))
 '''
@@ -149,7 +152,11 @@ def the_net_zero_arm():
     port = opened("t431-a-value-that-did-not-move")
     try:
         # 净变化为零指开头与结尾是同一份值，不是从没有键到有键。
-        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)"), "edit_pose")
+        #   先写一遍这两笔：脚本要回到的值，是"同一个键被替换过两次"之后的那一份。
+        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.5)\n"
+                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)\n"
+                      "mmdm.invoke_operator('edit_pose', component='py', value=2.25)\n"
+                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)"), "the value the net-zero scope returns to")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, NET_ZERO_SCRIPT % MARK))
         arm["after"] = state(port)
@@ -165,7 +172,9 @@ def the_undo_redo_arm():
     port = opened("t431-undo-and-redo")
     try:
         ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)\n"
-                      "mmdm.invoke_operator('edit_pose', component='py', value=2.5)"), "two writes in one scope")
+                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)\n"
+                      "mmdm.invoke_operator('edit_pose', component='py', value=2.5)\n"
+                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)"), "two writes in one scope")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, UNDO_REDO_SCRIPT % MARK))
         arm["after"] = state(port)

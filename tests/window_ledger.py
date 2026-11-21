@@ -35,6 +35,10 @@ WINDOW_COLD_START_BUDGETS = {
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
+    "test_96_the_three_edit_doors_hold_candidates": (1, "one control port carries the window arm (a session, a typing"
+        " into a property cell and two Returns) because the cell, the candidate and the publish their numbers land on"
+        " belong to one window: a second launch would be another scene with another focus. The module's operator arms"
+        " run on a host with no window, so this one launch is the whole window budget"),
     "test_89_the_return_key_closes_the_box": (1, "one control port carries the whole string (a session, a key, four"
         " presses and one click into a cell) because the two boxes, that cell and the publish their numbers land on"
         " belong to one window: a second launch would be another scene with another focus"),
@@ -60,6 +64,11 @@ WINDOW_HOST_REASONS = {
         " interface layer registers them, so the table that can still carry one is that program's --api-json, and the"
         " refusal a removed name earns is that program's Python entry. A host with no window carries neither, so this"
         " row stays on the window host and pays for its two launches",
+    "test_96_the_three_edit_doors_hold_candidates": "[window-run] one of its arms is the properties panel itself: the"
+        " words a cell carries while the hand types into it, the candidate that typing holds and the key the viewport's"
+        " Return lands afterwards are that window's own publish, and a host with no window has no cell, no keyboard and"
+        " no viewport to press. One launch pays for that arm; the operator arms of the module run on a host with no"
+        " window and cost no window at all",
     "test_89_the_return_key_closes_the_box": "[window-run] what it judges is a window's own hand: which item holds the"
         " keyboard after a Return, which words a box carries after the session moved, and whether one click into a"
         " property cell closes that cell the same way. A host with no window has no boxes, no cells and no keyboard at"

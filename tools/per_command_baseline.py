@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """每条算子的耗时与相位分布：可复跑的取证基准，不是判据。
 
-用真资产跑一份 268 条命令的脚本：逐算子一条控制端口请求、前后各读一次相位表；
+用真资产跑一份逐格举候选、逐次 keypose 落键的脚本：逐算子一条控制端口请求、前后各读一次相位表；
 --once 把整份脚本当一条请求跑；--script-only 只写脚本。
 墙钟在调用方这一侧量，相位累计由产品报出；相位差按名字算，不假设固定顺序或键数。
 机器前提（平台/核数）写进读数，数字随机器与负载移动。
@@ -40,8 +40,13 @@ MS_KEY = "ms"
 
 
 def plan_complex():
-    """那 268 条命令，按顺序。-> [{"code", "frame", "kind"}]。"""
+    """那串命令，按顺序。-> [{"code", "frame", "kind"}]。
+
+    ed 只举候选：编辑数据不动，紧跟着的那次 keypose 才把候选落成键。所以每一格都自带一条
+    keypose——两次 ed 之间的候选不会互相累积，落的键才是同一帧上两格合起来的那一个。
+    """
     cmds = []
+    standing = {"frame": 0}
 
     def add(code, frame, kind):
         cmds.append({"code": code, "frame": frame, "kind": kind})
@@ -50,41 +55,37 @@ def plan_complex():
         add("mmdm.invoke_operator('select_bone', index=%d)['data']" % i, None, "select_bone")
 
     def fr(f):
+        standing["frame"] = f
         add("mmdm.invoke_operator('set_frame', frame=%d)['data']" % f, f, "set_frame")
-
-    def ed(c, v):
-        add("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (c, float(v)), None, "edit_pose")
 
     def key(f):
         add("mmdm.invoke_operator('keypose', bone=None, frame=%d)['data']" % f, f, "keypose")
+
+    def ed(c, v):
+        add("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (c, float(v)), None, "edit_pose")
+        key(standing["frame"])
 
     sel(2)
     for frame in range(0, 61, 10):
         fr(frame)
         ed("py", 5.0 * math.sin(frame * 0.2))
         ed("rz", 0.1 * math.sin(frame * 0.15))
-        key(frame)
     sel(1)
     for frame in range(0, 81, 20):
         fr(frame)
         ed("py", 15.0 * abs(math.sin(frame * 0.1)))
-        key(frame)
     sel(0)
     for frame in range(0, 101, 20):
         fr(frame)
         ed("px", 10.0 * math.cos(frame * 0.06))
         ed("py", 10.0 * math.sin(frame * 0.06))
-        key(frame)
     fr(300)
     sel(0)
     ed("rx", 0.3)
-    key(300)
     sel(1)
     ed("py", 20.0)
-    key(300)
     sel(2)
     ed("rz", 0.5)
-    key(300)
     sel(2)
     for frame in range(400, 501, 20):
         fr(frame)
@@ -92,13 +93,11 @@ def plan_complex():
         ed("px", 8.0 * math.cos(t))
         ed("py", 8.0 * math.sin(t))
         ed("pz", frame * 0.01)
-        key(frame)
     for bone in range(6):
         sel(bone)
         for frame in range(600, 701, 20):
             fr(frame)
             ed("py", 3.0 * math.sin((frame - 600) * 0.1 + bone * 0.5))
-            key(frame)
     sel(0)
     for frame in range(800, 901, 20):
         fr(frame)
@@ -106,19 +105,15 @@ def plan_complex():
         ed("rx", 0.5 * math.sin(t))
         ed("ry", 0.3 * math.cos(t * 1.3))
         ed("rz", 0.2 * math.sin(t * 0.7))
-        key(frame)
     fr(1000)
     sel(0)
     ed("rx", 0.8)
     ed("rz", 0.4)
-    key(1000)
     sel(1)
     ed("py", 30.0)
     ed("pz", 10.0)
-    key(1000)
     sel(2)
     ed("rz", 1.0)
-    key(1000)
     return cmds
 
 
@@ -323,7 +318,7 @@ def script_facts(path):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="write the 268-command script and run it against the real fixtures: one control-port"
+        description="write the shaped script and run it against the real fixtures: one control-port"
                     " request per operator (each request's round trip and phase delta), or the whole"
                     " script as ONE request (--once), or just the script file (--script-only)")
     parser.add_argument("--gui", default=os.path.join(REPO_ROOT, "build", "mmdm_gui.exe"),
