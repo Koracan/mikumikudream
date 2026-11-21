@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Drive one real menu row of the window program with one dialog function replaced.
+
+A criterion that needs an answer a person would give replaces one of mmdm_dialogs' four functions in
+sys.modules and triggers the row that asks for it; the row's script calls the function by its qualified name,
+so the fake answers. Every operator the row calls is recorded, which is what lets a criterion say that a
+dismissed dialog called no operator at all.
+
+The driver is a file outside the app's python_scripts directory, run by the program's own python entry, so it
+also shows that mmdm_dialogs and mmdm_i18n are importable from anywhere.
+"""
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import tmp_root  # noqa: E402
+from control_port_support import window_environment  # noqa: E402
+from gui_shell_support import gui_environment  # noqa: E402
+
+TMP = tmp_root.tmp_dir("menu-row-dialogs")
+MARK = "[ROW] "
+DIALOGS = ("open_path", "save_path", "integer", "choice")
+
+DRIVER = '''import json
+
+import mmdm
+import mmdm_dialogs
+import mmdm_i18n
+
+ACTION = __ACTION__
+FUNCTION = __FUNCTION__
+ANSWER = json.loads(__ANSWER__)
+MARK = __MARK__
+
+called = []
+_invoke = mmdm.invoke_operator
+
+
+def invoke(name, **params):
+    called.append(name)
+    return _invoke(name, **params)
+
+
+mmdm.invoke_operator = invoke
+
+asked = []
+
+
+def answered(*args, **kwargs):
+    asked.append({'args': json.loads(json.dumps(args)), 'kwargs': json.loads(json.dumps(kwargs))})
+    return ANSWER
+
+
+def unexpected(*args, **kwargs):
+    asked.append({'asked_instead': FUNCTION, 'args': json.loads(json.dumps(args)),
+                  'kwargs': json.loads(json.dumps(kwargs))})
+    raise RuntimeError('the row asked for a dialog this case did not answer')
+
+
+if FUNCTION is not None:
+    for name in ('open_path', 'save_path', 'integer', 'choice'):
+        setattr(mmdm_dialogs, name, unexpected)
+    setattr(mmdm_dialogs, FUNCTION, answered)
+
+out = {'asked': asked, 'called': called,
+       'modules': [mmdm_dialogs.__file__, mmdm_i18n.__file__]}
+before = _invoke('state')['data']
+try:
+    out['row'] = invoke('trigger_action', action=ACTION)
+except BaseException as exc:
+    out['row_error'] = str(exc)[:400]
+after = _invoke('state')['data']
+__PROBE__
+print(MARK + json.dumps(out, sort_keys=True, ensure_ascii=False))
+'''
+
+
+class RowRun(object):
+    __slots__ = ("action", "dialog", "answer", "exit_code", "stdout", "stderr", "reading", "driver",
+                 "command", "environment")
+
+    def __init__(self, action, dialog, answer, exit_code, stdout, stderr, reading, driver, command,
+                 environment):
+        self.action = action
+        self.dialog = dialog
+        self.answer = answer
+        self.exit_code = exit_code
+        self.stdout = stdout
+        self.stderr = stderr
+        self.reading = reading
+        self.driver = driver
+        self.command = command
+        self.environment = environment
+
+    @property
+    def text(self):
+        return (self.stdout or "") + (self.stderr or "")
+
+    def the_reading(self):
+        if self.reading is None:
+            raise AssertionError("the row printed no %s line (exit %r): %s"
+                                 % (MARK.strip(), self.exit_code, _fold(self.text)))
+        return self.reading
+
+    def sentence_lines(self):
+        return [line.strip() for line in (self.stdout or "").splitlines() if line.strip()]
+
+
+def _fold(text, limit=1600):
+    joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
+    return joined[:limit]
+
+
+_COUNT = [0]
+
+
+def _driver_source(action, dialog, answer, probe):
+    source = DRIVER
+    source = source.replace("__ACTION__", repr(action))
+    source = source.replace("__FUNCTION__", repr(dialog))
+    source = source.replace("__ANSWER__", repr(json.dumps(answer, ensure_ascii=False)))
+    source = source.replace("__MARK__", repr(MARK))
+    source = source.replace("__PROBE__", probe or "")
+    return source
+
+
+def _write_driver(source):
+    if not os.path.isdir(TMP):
+        os.makedirs(TMP)
+    _COUNT[0] += 1
+    path = os.path.join(TMP, "row-%d-%d.py" % (os.getpid(), _COUNT[0]))
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source)
+    return path
+
+
+def _reading_of(stdout):
+    for line in (stdout or "").splitlines():
+        if line.startswith(MARK):
+            return json.loads(line[len(MARK):])
+    return None
+
+
+def run_row(action, dialog=None, answer=None, probe=""):
+    """Trigger one menu row of a real window (the offscreen platform) and read what it did.
+
+    action: the menu row's name, e.g. 'mmdm_action_edit_start_frame'.
+    dialog: one of DIALOGS, the function replaced by a fake that answers 'answer'; None lets the product's
+            own dialogs answer (the offscreen guard, in a criterion that has no display).
+    answer: what the fake returns; None is the person dismissing the dialog.
+    probe: Python source that runs after the row in the driver's own namespace, where 'out', 'before',
+           'after', 'asked' and 'called' are in reach; what it puts in 'out' is in the reading.
+    """
+    if dialog is not None and dialog not in DIALOGS:
+        raise AssertionError("no dialog function is named %r (the helper has %s)" % (dialog, ", ".join(DIALOGS)))
+    environment = gui_environment()
+    exe_dir = os.path.dirname(os.path.abspath(environment.exe))
+    path = _write_driver(_driver_source(action, dialog, answer, probe))
+    environ = window_environment()
+    environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
+    environ["MMDM_DATA_DIR"] = exe_dir
+    command = [environment.exe, "python", path]
+    proc = subprocess.run(command, cwd=ROOT, env=environ, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    return RowRun(action, dialog, answer, proc.returncode, proc.stdout, proc.stderr,
+                  _reading_of(proc.stdout), path, command, environ)

@@ -13,6 +13,10 @@ PyObject *PyInit_mmdm();
 //  and never one shared one.
 bool preset_result_global(PyObject *globals);
 
+//  The app's own script modules (mmdm_i18n, mmdm_dialogs) beside the executable: a script under the data root or from
+//  the control port reads them like the scripts that live there, and one interpreter gets the entry once.
+void program_script_directory_on_path();
+
 }
 
 #endif
