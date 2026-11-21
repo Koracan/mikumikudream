@@ -1,6 +1,7 @@
 #include "session/row_model.h"
 
 #include "core/env.h"
+#include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "session/asset_cache.h"
@@ -159,8 +160,10 @@ const char *row_kind_name(RowKind kind) {
         return "morph";
     case RowKind::Camera:
         return "camera";
-    case RowKind::Ik:
-        return "ik";
+    case RowKind::IkGoal:
+        return "ik_goal";
+    case RowKind::IkSwitch:
+        return "ik_switch";
     case RowKind::Controller:
         return "controller";
     }
@@ -169,7 +172,7 @@ const char *row_kind_name(RowKind kind) {
 
 bool row_kind_named(const std::string &name, RowKind *out) {
     for (const RowKind kind : {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera,
-                               RowKind::Ik, RowKind::Controller}) {
+                               RowKind::IkGoal, RowKind::IkSwitch, RowKind::Controller}) {
         if (name == row_kind_name(kind)) {
             *out = kind;
             return true;
@@ -198,7 +201,8 @@ RowClass row_class_of(const Row &row) {
         return RowClass::Morph;
     case RowKind::Camera:
         return RowClass::Camera;
-    case RowKind::Ik:
+    case RowKind::IkGoal:
+    case RowKind::IkSwitch:
         return RowClass::Ik;
     case RowKind::Controller:
         return RowClass::Controller;
@@ -223,7 +227,8 @@ std::string row_identity_text(RowKind kind, int index, const std::string &tag, i
 std::string RowIdentity::text() const { return row_identity_text(kind, index, tag, model); }
 
 std::string row_identity_syntax_text() {
-    return "a row is addressed as model:0, bone:<index>, ik:<index>, group:<display frame index>,"
+    return "a row is addressed as model:0, bone:<index>, ik_goal:<chain>, ik_switch:<chain>, group:<display frame"
+           " index>,"
            " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 (the scene's own"
            " camera lane: a top-level row beside the models), and a row of a later model carries that model's"
            " prefix (model:1/bone:3; model:1 is that model's own row)";
@@ -392,13 +397,13 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         append_group(tree, counts, std::move(group), std::move(children));
     }
 
+    std::map<std::string, std::vector<FrameIndex>> controller_keys;
+    motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
+        controller_keys[track.name] = key_frames_of(track.keyframes);
+    });
     {
         //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
         //   它们仍然只是骨那一行（值住在骨键里，不在控制器自己那份）。
-        std::map<std::string, std::vector<FrameIndex>> controller_keys;
-        motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
-            controller_keys[track.name] = key_frames_of(track.keyframes);
-        });
         std::vector<Row> children;
         for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
             const ControllerTrackValue &track = motion.controller_tracks().at(slot);
@@ -422,19 +427,34 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         }
     }
 
-    for (std::size_t slot = 0; slot < skeleton.bones.size(); ++slot) {
-        const Bone &bone = skeleton.bones[slot];
-        if (!bone.ik.enabled)
-            continue;
-        Row row;
-        row.identity =
-            RowIdentity{RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
-        row.name = bone.name;
-        row.level = 1;
-        row.parent = model_text;
-        row.key_frames = frames_named(ik_keys, bone.name);
-        tree.push_back(std::move(row));
-        ++counts.ik_rows;
+    //   每条链两行：目标那一行带它的值那一份的帧（骨键或控制器轨道），开关那一行带它那根骨的 ik 轨的帧。
+    {
+        IkChainPlan plan;
+        std::string problem;
+        if (ik_plan_chains(skeleton, plan, problem)) {
+            IkChainList chains;
+            ik_chains_of(plan, chains);
+            for (std::size_t slot = 0; slot < chains.chains.size(); ++slot) {
+                const IkChain &chain = chains.chains[slot];
+                Row goal;
+                goal.identity = RowIdentity{RowKind::IkGoal, static_cast<int>(slot), std::string(), which};
+                goal.name = chain.name;
+                goal.level = 1;
+                goal.parent = model_text;
+                goal.key_frames = chain.goal_home == IkGoalKind::kBone ? frames_named(bone_keys, chain.goal)
+                                                                       : frames_named(controller_keys, chain.goal);
+                tree.push_back(std::move(goal));
+                ++counts.ik_rows;
+                Row toggle;
+                toggle.identity = RowIdentity{RowKind::IkSwitch, static_cast<int>(slot), std::string(), which};
+                toggle.name = chain.switch_bone;
+                toggle.level = 1;
+                toggle.parent = model_text;
+                toggle.key_frames = frames_named(ik_keys, chain.switch_bone);
+                tree.push_back(std::move(toggle));
+                ++counts.ik_rows;
+            }
+        }
     }
 
     for (const Row &row : tree) {

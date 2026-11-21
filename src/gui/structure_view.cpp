@@ -322,7 +322,7 @@ std::vector<std::string> StructureView::range_between(const std::string &anchor,
         const std::string &identity = order_[static_cast<std::size_t>(index)];
         if (!values::parse_row_identity(identity, &parsed))
             continue;
-        if (parsed.kind != values::RowKind::Bone && parsed.kind != values::RowKind::Ik)
+        if (parsed.kind != values::RowKind::Bone)
             continue;
         out.push_back(identity);
     }
@@ -346,7 +346,7 @@ StructureView::rows_this_click_names(const std::string &identity, ClickGesture g
     }
     values::RowIdentity anchor;
     const bool have_anchor = values::parse_row_identity(current_, &anchor);
-    const bool a_bone = target.kind == values::RowKind::Bone || target.kind == values::RowKind::Ik;
+    const bool a_bone = target.kind == values::RowKind::Bone;
     if (gesture == ClickGesture::Extend && a_bone && have_anchor && anchor.model == target.model) {
         for (const std::string &one : range_between(current_, identity))
             out.emplace_back(one, values::SelectMode::Add);

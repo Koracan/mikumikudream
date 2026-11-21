@@ -17,8 +17,9 @@ namespace values {
 
 class AppSession;
 
-//  Controller = 一个非骨控制器自己那一行（骨型控制器不进这一档：它仍然只是一行骨）。
-enum class RowKind { Model, Group, Bone, Morph, Camera, Ik, Controller };
+//  Controller = 一个非骨控制器自己那一行（骨型控制器不进这一档：它仍然只是一行骨）。IkGoal / IkSwitch =
+//  一条链的两行：目标（它的值住在骨键或控制器轨道里）与开关（它的值住在那一根骨的 ik 轨里）。
+enum class RowKind { Model, Group, Bone, Morph, Camera, IkGoal, IkSwitch, Controller };
 
 const char *row_kind_name(RowKind kind);
 bool row_kind_named(const std::string &name, RowKind *out);

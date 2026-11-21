@@ -1,12 +1,15 @@
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
+#include "core/gesture_override.h"
 #include "core/log_line.h"
+#include "eval/ik_apply.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
+#include "operators/row_model.h"
 #include "operators/values.h"
 #include "session/row_model.h"
 #include "io/text_spelling.h"
@@ -234,17 +237,36 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         }
         const std::vector<std::string> morphs =
             named.empty() ? selection.morphs.to_a_sequence() : std::vector<std::string>();
+        //   The chain rows the key set holds are this frame's keys of those chains: the set says which rows, and each
+        //   row answers which chain and which of its two cells it is.
+        std::vector<values::RowIdentity> chain_rows;
+        if (named.empty()) {
+            selection.keys.keys.for_each([&chain_rows](const session::SelectedKey &key) {
+                values::RowIdentity identity;
+                if (!values::parse_row_identity(key.row, &identity))
+                    return;
+                if (identity.kind != values::RowKind::IkGoal && identity.kind != values::RowKind::IkSwitch)
+                    return;
+                for (const values::RowIdentity &held_row : chain_rows) {
+                    if (held_row.text() == identity.text())
+                        return;
+                }
+                chain_rows.push_back(identity);
+            });
+        }
         //   A controller's key is its own value, written by the door that owns controllers: this Return writes the
-        //   three subjects a row of the panel stands on, and saying so is better than "no row is selected".
-        if (bones.empty() && morphs.empty() && !selection.controller.empty())
+        //   rows a call stands on, and saying so is better than "no row is selected".
+        if (bones.empty() && morphs.empty() && chain_rows.empty() && !selection.controller.empty())
             return refused(op + ": refusing: the selection is the controller '" + selection.controller +
-                           "', whose key is written by set_controller_value; this Return writes bone keys, morph keys"
-                           " and the scene camera's key; nothing was written");
-        if (bones.empty() && morphs.empty())
+                           "', whose key is written by set_controller_value, or by its chain's ik_key(goal=...) when"
+                           " it is a chain's goal; this Return writes bone keys, morph keys, chain rows and the scene"
+                           " camera's key; nothing was written");
+        if (bones.empty() && morphs.empty() && chain_rows.empty())
             return refused("keypose: refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is"
                            " no row to write the pose seen on this frame into (click a bone in the viewport, or click a"
-                           " bone row, a morph row or the camera row in the structure view; the model row is the"
-                           " MODEL, not a row that carries keys); NOTHING was written and the undo stack did not move");
+                           " bone row, a morph row, a chain row's key or the camera row in the structure view; the"
+                           " model row is the MODEL, not a row that carries keys); NOTHING was written and the undo"
+                           " stack did not move");
         //   The pose this frame evaluates to, read once: it is the motion and the candidate together, so a row the
         //   gesture holds is written as the numbers it shows. A row it does not hold falls back to the sampling.
         const bool candidate_is_here = candidate_is_on_this_frame(view, cells, at);
@@ -303,6 +325,52 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 landing = std::move(written.edit());
             }
         }
+        //   The chain rows the key set holds are this frame's keys of those chains, written by the door that owns
+        //   chains: a goal is written where this frame (candidate included) shows it, and a switch is written as the
+        //   record that says this frame is driven. One value, one writer - a chain row never grows a writer of its own.
+        for (const values::RowIdentity &identity : chain_rows) {
+            const ChainRow chain = chain_row_of(edit, identity);
+            if (!chain.ok)
+                return refused(op + ": refusing: the selected key is on the row '" + identity.text() +
+                               "': " + chain.problem + "; nothing was written");
+            const Operator &chain_op = operator_named("ik_key");
+            Params key;
+            put_param(key, chain_op, "chain", chain.token);
+            put_param(key, chain_op, "frame", static_cast<long long>(at));
+            const std::string model_cell = model_identity_cell(edit, chain.model);
+            put_param(key, chain_op, "model", model_cell);
+            bool held = false;
+            if (chain.is_switch) {
+                put_param(key, chain_op, "driven", true);
+            } else {
+                const ModelAsset *asset = asset_of(edit, chain.model);
+                const MotionValue *motion = edit.motion_of(chain.model);
+                const std::vector<ModelEvaluation> &poses = gizmo_detail::pose_before_write_back(edit, view, at);
+                if (asset == nullptr || motion == nullptr || chain.model >= poses.size())
+                    return refused(op + ": refusing: the selected key is on the row '" + identity.text() +
+                                   "', and this frame carries no pose of that chain's model; nothing was written");
+                IkValuePlace place;
+                place.in_a_bone = chain.ik_chain.goal_home == IkGoalKind::kBone;
+                place.name = chain.ik_chain.goal;
+                place.capture_bone = chain.ik_chain.capture_bone;
+                place.rest = chain.ik_chain.goal_rest;
+                Vec3 world;
+                if (!ik_value_world(0, *asset, *motion, poses[chain.model], at, GestureOverride{}, place, &world))
+                    return refused(op + ": refusing: the goal of the chain '" + chain.ik_chain.name +
+                                   "' cannot be read on this frame; nothing was written");
+                Numbers numbers;
+                numbers.value = {world.x, world.y, world.z, 0.0};
+                numbers.count = 3;
+                put_param(key, chain_op, "goal", numbers);
+                held = place.in_a_bone && view.candidate().at(asset->skeleton.find(place.name)) != nullptr;
+            }
+            AnswerWith<EditData> written = ik_key_written(key, OperatorData{}, landing, view, history);
+            if (!written.ok)
+                return refused(written.error);
+            changed = changed || written.edit().identity() != landing.identity();
+            rows.push_back(RowWritten{chain.is_switch ? "ik_switch" : "ik_goal", chain.ik_chain.name, at, held});
+            landing = std::move(written.edit());
+        }
     }
     write_pinned_rows_data(data, rows, changed);
     if (!changed)
@@ -333,7 +401,15 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         values::RowIdentity identity;
         std::size_t model = 0;
         std::string name;
-        enum class Writer { Bone, Morph, Camera } writer = Writer::Bone;
+        enum class Writer {
+            Bone,
+            Morph,
+            Camera,
+            ChainGoalBone,
+            ChainGoalController,
+            ChainSwitch
+        } writer = Writer::Bone;
+        ChainRow chain;
     };
     std::vector<PlannedKey> plan;
     for (const session::SelectedKey &one : selected) {
@@ -353,12 +429,48 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             plan.push_back(std::move(planned));
             continue;
         }
+        if (planned.identity.kind == values::RowKind::IkGoal || planned.identity.kind == values::RowKind::IkSwitch) {
+            planned.chain = chain_row_of(edit, planned.identity);
+            if (!planned.chain.ok)
+                return refused("delete_key: refusing: the selected key is on the row '" + asked +
+                               "': " + planned.chain.problem + "; nothing was done");
+            planned.model = planned.chain.model;
+            const ModelAsset *asset = asset_of(edit, planned.model);
+            const MotionValue *motion = edit.motion_of(planned.model);
+            if (asset == nullptr || motion == nullptr)
+                return refused("delete_key: refusing: the selected key (row '" + asked +
+                               "') names a model with no skeleton or no action this scene can reach; nothing was"
+                               " done");
+            if (planned.chain.is_switch) {
+                planned.writer = PlannedKey::Writer::ChainSwitch;
+                const IkTrackValue *track = ik_track_named(*motion, planned.chain.ik_chain.switch_bone);
+                if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
+                    return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
+                                   std::to_string(one.frame) +
+                                   ") is not in this session any more (the motion changed under it); nothing was done");
+            } else if (planned.chain.ik_chain.goal_home == IkGoalKind::kBone) {
+                planned.writer = PlannedKey::Writer::ChainGoalBone;
+                const BoneTrackValue *track = bone_track_named(*motion, planned.chain.ik_chain.goal);
+                if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
+                    return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
+                                   std::to_string(one.frame) +
+                                   ") is not in this session any more (the motion changed under it); nothing was done");
+            } else {
+                planned.writer = PlannedKey::Writer::ChainGoalController;
+                const ControllerTrackValue *track = find_controller_track(*motion, planned.chain.ik_chain.goal);
+                if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
+                    return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
+                                   std::to_string(one.frame) +
+                                   ") is not in this session any more (the motion changed under it); nothing was done");
+            }
+            plan.push_back(std::move(planned));
+            continue;
+        }
         if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph)
             return refused("delete_key: refusing: the selected key is on the row '" + asked +
-                           "', and this layer has three key writers: motion_delete_key deletes a BONE key,"
-                           " motion_delete_morph_key deletes a MORPH key and motion_delete_camera_key deletes a"
-                           " CAMERA key. IK and controller keys have no writer here, so nothing was done rather than"
-                           " deleting something else");
+                           "', and this layer deletes bone keys, morph keys, the scene camera's key, and the keys of an"
+                           " IK chain's two rows (its goal and its switch); a plain controller track's key has no"
+                           " writer here, so nothing was done rather than deleting something else");
         planned.model = static_cast<std::size_t>(planned.identity.model);
         const ModelAsset *asset = asset_of(edit, planned.model);
         const MotionValue *motion = edit.motion_of(planned.model);
@@ -420,6 +532,43 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             rows.push_back(RowWritten{"morph", one.name, one.key.frame, false});
             continue;
         }
+        if (one.writer == PlannedKey::Writer::ChainSwitch) {
+            IkSwitchWrite write;
+            write.model = one.model;
+            write.bone = one.chain.ik_chain.switch_bone;
+            write.frame = one.key.frame;
+            write.has_key = false;
+            WrittenEdit written = an_ik_switch_written(landing, write);
+            if (!written.landed())
+                return refused("delete_key: refusing: the write door did not delete the switch record (" + where +
+                               "): " + written.problem + "; nothing was written");
+            landing = std::move(written.value);
+            rows.push_back(RowWritten{"ik_switch", one.chain.ik_chain.name, one.key.frame, false});
+            continue;
+        }
+        if (one.writer == PlannedKey::Writer::ChainGoalController) {
+            const MotionValue *now_motion = landing.motion_of(one.model);
+            const ControllerTrackValue *track =
+                now_motion != nullptr ? find_controller_track(*now_motion, one.chain.ik_chain.goal) : nullptr;
+            if (track == nullptr || track->keyframes.find(one.key.frame) == nullptr)
+                return refused("delete_key: refusing: the selected key (" + where +
+                               ") is not in this session any more (the motion changed under it); nothing was done");
+            ControllerKeyWrite write;
+            write.model = one.model;
+            write.name = one.chain.ik_chain.goal;
+            write.has_track = true;
+            write.parent_bone = track->parent_bone;
+            write.rest = track->rest;
+            write.frame = one.key.frame;
+            write.has_key = false;
+            WrittenEdit written = a_controller_key_written(landing, write);
+            if (!written.landed())
+                return refused("delete_key: refusing: the write door did not delete the key (" + where +
+                               "): " + written.problem + "; nothing was written");
+            landing = std::move(written.value);
+            rows.push_back(RowWritten{"ik_goal", one.chain.ik_chain.name, one.key.frame, false});
+            continue;
+        }
         ModelCells cells;
         cells.index = one.model;
         cells.model = landing.model_at(one.model);
@@ -428,12 +577,16 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
             return refused("delete_key: refusing: the selected key (" + where +
                            ") names a model with no skeleton or no action this scene can reach; nothing was done");
-        BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name, one.key.frame,
-                                                  false, Vec3{}, false, Vec4{});
+        BoneKeyOutcome outcome =
+            bone_key_written(landing, cells, op, BoneKeyEditKind::Delete,
+                             one.writer == PlannedKey::Writer::ChainGoalBone ? one.chain.ik_chain.goal : one.name,
+                             one.key.frame, false, Vec3{}, false, Vec4{});
         if (!outcome.ok)
             return refused(outcome.refusal);
         landing = std::move(*outcome.value);
-        rows.push_back(RowWritten{"bone", one.name, one.key.frame, false});
+        const bool a_chain_goal = one.writer == PlannedKey::Writer::ChainGoalBone;
+        rows.push_back(RowWritten{a_chain_goal ? "ik_goal" : "bone", a_chain_goal ? one.chain.ik_chain.name : one.name,
+                                  one.key.frame, false});
     }
     write_deleted_rows_data(data, rows);
     return an_answer(std::move(landing));

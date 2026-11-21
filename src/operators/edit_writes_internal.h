@@ -132,6 +132,10 @@ AnswerWith<EditData> camera_key_deleted(const Params &, OperatorData, const Edit
                                         const session::EditStack &);
 AnswerWith<EditData> controller_value_written(const Params &, OperatorData, const EditData &, const session::View &,
                                               const session::EditStack &);
+//   The one door a chain's cells are written through: its switch and its goal. A row of the row model that stands for
+//   one of those cells calls this door with the row's chain, so a row write and a direct call write the same value.
+AnswerWith<EditData> ik_key_written(const Params &, OperatorData, const EditData &, const session::View &,
+                                    const session::EditStack &);
 AnswerWith<EditData> profile_put(const Params &, OperatorData, const EditData &, const session::View &,
                                  const session::EditStack &);
 AnswerWith<EditData> physics_switched(const Params &, OperatorData, const EditData &, const session::View &,
