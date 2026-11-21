@@ -34,7 +34,7 @@ from check_portable_tree import (
     is_qt_debug_binary, check_forbidden, check_no_machine_paths, check_licenses
 )
 from check_portable_stub import (
-    STUB_EXE_NAME, STUB_LINE_PREFIX, STUB_TIMEOUT, check_the_stub_interpreter, stub_path
+    STUB_EXE_NAME, STUB_LINE_PREFIX, STUB_MARKER_NAME, STUB_TIMEOUT, check_the_stub_interpreter, stub_path
 )
 from check_portable_window import (
     WINDOW_PATH_ENTRY, WINDOW_PATH_STRAY_ARGUMENT, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
@@ -75,7 +75,7 @@ __all__ = [
     "check_manifest", "check_menu_wiring", "check_no_machine_paths", "check_readme_language_scope",
     "check_readme_walkthrough", "check_readmes", "check_required", "check_skill_doc",
     "check_the_bindings", "check_the_capability_table", "check_text_files",
-    "STUB_EXE_NAME", "STUB_LINE_PREFIX", "STUB_TIMEOUT", "check_the_stub_interpreter", "stub_path",
+    "STUB_EXE_NAME", "STUB_LINE_PREFIX", "STUB_MARKER_NAME", "STUB_TIMEOUT", "check_the_stub_interpreter", "stub_path",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
@@ -280,12 +280,11 @@ def self_test(root, needles=None):
         probe("version-swap", lambda tree: os.remove(os.path.join(tree, stdlib_member.replace("/", os.sep))),
               os.path.basename(stdlib_member), "counter-evidence 7: delete %s" % stdlib_member)
 
-        def raise_on_import(tree):
-            """让绑定在 import 时炸，并把清单里的 size 与 sha256 同步：静态判据全过，只有真跑才看得见。"""
-            rel = "%s/%s/PySide6/__init__.py" % (python_embed.PYTHON_DIR_NAME, python_embed.SITE_PACKAGES_REL)
+        def rewrite(tree, rel, body):
+            """改写副本里的一个文件，并把清单里的 size 与 sha256 同步：静态判据全过，只有真跑才看得见。"""
             target = os.path.join(tree, rel.replace("/", os.sep))
-            with io.open(target, "a", encoding="utf-8", newline="\n") as handle:
-                handle.write("\nraise ImportError('this binding no longer imports')\n")
+            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(body)
             manifest_file = os.path.join(tree, common.MANIFEST_NAME)
             manifest = common.read_json(manifest_file)
             for entry in manifest["files"]:
@@ -293,8 +292,27 @@ def self_test(root, needles=None):
                     entry["size"] = os.path.getsize(target)
                     entry["sha256"] = common.sha256_file(target)
             common.write_json(manifest_file, manifest)
+
+        def raise_on_import(tree):
+            rel = "%s/%s/PySide6/__init__.py" % (python_embed.PYTHON_DIR_NAME, python_embed.SITE_PACKAGES_REL)
+            with io.open(os.path.join(tree, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as handle:
+                body = handle.read()
+            rewrite(tree, rel, body + "\nraise ImportError('this binding no longer imports')\n")
         probe("broken-binding", raise_on_import, "PySide6",
               "counter-evidence 12: make the packaged PySide6/__init__.py raise on import")
+
+        def only_the_dll_directory(tree):
+            """sitecustomize 退回只管 DLL 目录的那一版：包还是能 import 绑定，缺的只是对用户站的隔离。"""
+            rewrite(tree, "%s/%s" % (python_embed.PYTHON_DIR_NAME, python_embed.SITECUSTOMIZE_NAME),
+                    ("import os\n"
+                     "\n"
+                     "PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
+                     "\n"
+                     "if os.path.isdir(PACKAGE_ROOT):\n"
+                     "    os.add_dll_directory(PACKAGE_ROOT)\n"))
+        probe("user-site-leak", only_the_dll_directory, STUB_MARKER_NAME,
+              "counter-evidence 13: ship a sitecustomize that only adds the DLL directory => the stub imports the "
+              "marker module planted in a user site-packages")
         tree = fresh("window-path-no-plugin")
         os.remove(os.path.join(tree, offscreen_plugin.replace("/", os.sep)))
         rc, more, _blob = check_window_path(tree)
