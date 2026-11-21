@@ -19,7 +19,7 @@ MODEL = mmdm.invoke_operator('state')['data']['model_order'][0]
 call('select_bone', index=BONE, model=MODEL)
 here = call('pixel_of', bone=BONE)['data']
 px, py = here['pixel_x'], here['pixel_y']
-call('gizmo_mouse', phase='press', x=px, y=py)
-call('gizmo_mouse', phase='move', x=px + DRAG, y=py)
-call('gizmo_mouse', phase='release', x=px + DRAG, y=py)
+call('viewport_pointer', phase='press', x=px, y=py)
+call('viewport_pointer', phase='move', button='left', held=True, x=px + DRAG, y=py)
+call('viewport_pointer', phase='release', button='left', x=px + DRAG, y=py)
 call('pixel_of', bone=BONE)

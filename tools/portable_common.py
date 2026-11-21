@@ -330,7 +330,7 @@ SCRIPT_REASONS = {
     "import_motion.py": "the built-in script behind the File menu's import-motion row: it asks for a motion path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls open_motion",
     "open_project.py": "the built-in script behind the File menu's open-project row: it asks for a project path through the one dialog and, when the person cancelled, prints that nothing was opened and calls no operator at all; otherwise it calls open_project",
     "export_baked_vmd.py": "the built-in script behind the File menu's export row: it asks where to write through the one dialog and, when the person cancelled, prints that nothing was exported and calls no operator at all; otherwise it calls export_baked_vmd",
-    "timeline_probe.py": "the timeline driver an unattended run uses: it walks the cursor over a few frames, starts the playback, lets two beats go by, reads the playback cell and puts the cursor back",
+    "timeline_probe.py": "the timeline driver an unattended run uses: it walks the cursor over a few frames, starts the playback, steps two frames on, reads the playback cell and puts the cursor back",
     "gizmo_probe.py": "the gizmo driver an unattended run uses: it selects a bone, reads where that bone lands on the screen, presses there, drags one step, lets go and reads the pixel again",
     "gizmo_window.py": "the same gizmo drive with a flush named after each edit: it is the arm that reads the picture the window hands over after every step",
 }

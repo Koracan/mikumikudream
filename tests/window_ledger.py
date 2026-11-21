@@ -38,6 +38,10 @@ WINDOW_COLD_START_BUDGETS = {
     "test_89_the_return_key_closes_the_box": (1, "one control port carries the whole string (a session, a key, four"
         " presses and one click into a cell) because the two boxes, that cell and the publish their numbers land on"
         " belong to one window: a second launch would be another scene with another focus"),
+    "test_91_the_covered_operator_names_are_gone": (2, "the table under test is the window program's own --api-json"
+        " (the only place the interface layer's names appear at all), and the unknown-name arm has to ask that same"
+        " program's Python entry: two launches, one per question, because a name the table does not carry can only be"
+        " judged by the front end that would have carried it"),
     "test_81_the_max_key_frame_is_the_last_key": (1, "the playback arm: ONE real-display control port carries the whole"
         " string (a session, two keys, the play command and eight beats) because the beat that has to stop at the last"
         " key is that window's own clock, and the frame it stops on is that window's own viewport batch. A second"
@@ -52,6 +56,10 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
+    "test_91_the_covered_operator_names_are_gone": "[window-run] the names it judges are the window program's own: the"
+        " interface layer registers them, so the table that can still carry one is that program's --api-json, and the"
+        " refusal a removed name earns is that program's Python entry. A host with no window carries neither, so this"
+        " row stays on the window host and pays for its two launches",
     "test_89_the_return_key_closes_the_box": "[window-run] what it judges is a window's own hand: which item holds the"
         " keyboard after a Return, which words a box carries after the session moved, and whether one click into a"
         " property cell closes that cell the same way. A host with no window has no boxes, no cells and no keyboard at"

@@ -88,6 +88,9 @@ class Viewport : public QQuickRhiItem {
     long long handovers() const { return handovers_; }
     long long pointer_events() const { return pointer_events_; }
     const PointerEvent &last_pointer() const { return last_pointer_; }
+    //   The pointer event this item last took, recorded by the door that processed it, so the answer and the ledger
+    //   read the same two cells whichever front end delivered the event.
+    void note_pointer(const PointerEvent &event);
     const session::ViewportScene &scene() const { return scene_; }
 
     //   The batch this item holds as the frame a drawing round takes, at the pair the item draws at.
@@ -114,7 +117,6 @@ class Viewport : public QQuickRhiItem {
 
     RenderCoreFrame frame_at(const QSize &pixels);
     float device_ratio_at(const QSize &pixels) const;
-    void hand_over(const PointerEvent &event);
 
     //   What the drawing round leaves behind, written on the thread that draws and read by the calls of this window.
     void note_render_target(const QSize &pixels);

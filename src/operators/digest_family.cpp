@@ -175,7 +175,7 @@ void write_timeline_data(OperatorData &data, const TimelineCells &cells) {
     data.key("camera_end").integer(cells.camera_end);
 }
 
-//   One call's digest answer, filled once and said by both names this family answers to.
+//   One call's digest answer, filled once and said by the one digest reading.
 struct DigestOfACall {
     DigestCells cells;
     bool ok = true;
@@ -184,9 +184,7 @@ struct DigestOfACall {
 
 DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const session::View &view) {
     DigestOfACall out;
-    //   The refusal names the operator the digest is computed by, not the name this call came in on: one implementation
-    //   answers both, and a line that named whichever name was asked would be two sources for one sentence.
-    const std::string op = "content_digest";
+    const std::string op = "digest";
     std::string named;
     if (!a_pinned_text(params, "scope", &named)) {
         out.ok = false;
@@ -260,12 +258,6 @@ Answer digest(const Params &params, OperatorData data, const EditData &edit, con
     return an_answer_of_digest(digest_of_a_call(params, edit, view), data);
 }
 
-//   The operator's own face: one scope's bytes reduced to 64 hex digits.
-Answer content_digest(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                      const session::EditStack &) {
-    return an_answer_of_digest(digest_of_a_call(params, edit, view), data);
-}
-
 //   The timeline itself: the start frame and the frame rate the document's own cell carries, the last frame the keys
 //   of every motion and of the camera track reach, and the track beside it. Nothing here assembles a picture or moves
 //   the cursor.
@@ -286,10 +278,8 @@ Answer timeline(const Params &, OperatorData data, const EditData &edit, const s
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_implementation<decltype(&digest)>.empty());
-static_assert(writes_of_implementation<decltype(&content_digest)>.empty());
 static_assert(writes_of_implementation<decltype(&timeline)>.empty());
 static_assert(!touches_state_of_implementation<decltype(&digest)>);
-static_assert(!touches_state_of_implementation<decltype(&content_digest)>);
 static_assert(!touches_state_of_implementation<decltype(&timeline)>);
 
 template <class Implementation>
@@ -299,8 +289,7 @@ Operator a_digest_reading(const char *name, OperatorVisibility visibility, Imple
     return op;
 }
 
-//   Both names of the content digest declare the same four parameters: the scope, and the three cells a request may
-//   pin the answer to.
+//   The digest declares four parameters: the scope, and the three cells a request may pin the answer to.
 std::vector<OperatorParam> params_of_a_digest() {
     std::vector<OperatorParam> params;
     params.push_back(OperatorParam{"scope", true, help_of_scopes(), names_of_scopes(","), ParamType::Text});
@@ -342,17 +331,6 @@ void register_digest_family() {
         write_digest_data(data, DigestCells{});
     };
     add_operator(digest_op);
-
-    Operator content_digest_op = a_digest_reading("content_digest", OperatorVisibility::Visible, content_digest);
-    content_digest_op.summary = "compute the digest of one scope of this session: the same scopes the digest reading"
-                                " answers with (the edit-data scope is this version's identity, 64 hex digits that are"
-                                " not sha256; the other two are sha256 content digests)";
-    content_digest_op.params = params_of_a_digest();
-    content_digest_op.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_digest_data(data, DigestCells{});
-    };
-    add_operator(content_digest_op);
 
     Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Internal, timeline);
     timeline_op.summary =

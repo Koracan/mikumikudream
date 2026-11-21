@@ -200,7 +200,7 @@ written("motion_set_key", bone=bone, frame=10, translation=[1, 2, 3], rotation=[
 written("set_key_curve", bone=bone, frame=10, channel="rotation", curve=[10, 20, 30, 40])
 written("set_controller_value", name=bone, frame=12, position=[4, 5, 6])
 written("keypose", bone=bone, frame=11)
-written("motion_set_camera_key", frame=30, look_at=[0, 10, 0], angle=[0, 0, 0], distance=-30, fov=30)
+written("camera_set_key", frame=30, look_at=[0, 10, 0], angle=[0, 0, 0], distance=-30, fov=30)
 written("motion_delete_camera_key", frame=30)
 before_the_switch = call("state")["data"]
 written("switch_physics", on=False)
@@ -224,12 +224,10 @@ fresh = cells()
 timeline = call("timeline")["data"]
 edit = call("digest", scope="edit_data")
 again = call("digest", scope="edit_data")
-content = call("content_digest", scope="edit_data")
 batch = call("digest", scope="viewport_batch")
 call("open_session", start=10)
 opened = call("timeline")["data"]
-say({"fresh": fresh, "timeline": timeline, "edit": edit, "again": again, "content": content, "batch": batch,
-     "opened": opened})
+say({"fresh": fresh, "timeline": timeline, "edit": edit, "again": again, "batch": batch, "opened": opened})
 ''')
 
 _ARMS = {}
@@ -415,9 +413,6 @@ def digest_problems(arm):
     if (arm["again"]["data"] or {}).get("value") != edit.get("value"):
         problems.append("the same value digests to %r and %r on two calls"
                         % (str((arm["again"]["data"] or {}).get("value"))[:16], str(edit.get("value"))[:16]))
-    if (arm["content"]["data"] or {}).get("value") != edit.get("value"):
-        problems.append("the operator's own face names %r where the reading-shaped one names %r: they are one digest"
-                        % (str((arm["content"]["data"] or {}).get("value"))[:16], str(edit.get("value"))[:16]))
     if arm["batch"]["ok"] or not arm["batch"]["refusal"]:
         problems.append("the digest of a batch this layer cannot assemble was answered instead of refused")
     timeline = arm["timeline"] or {}
@@ -488,11 +483,6 @@ class TheReadingsTheDoorAnswersTest(unittest.TestCase):
               % (str((arm["edit"]["data"] or {}).get("value"))[:16], (arm["edit"]["data"] or {}).get("scope"),
                  arm["timeline"]))
         self.assertEqual(problems, [], "\n".join(problems))
-        doctored = json.loads(json.dumps(arm))
-        doctored["content"]["data"]["value"] = "0" * 64
-        red = digest_problems(doctored)
-        self.assertTrue(red, "two spellings of one digest that disagree were accepted")
-        self.assertIn("one digest", " ".join(red))
         doctored = json.loads(json.dumps(arm))
         doctored["batch"]["ok"] = True
         self.assertTrue(digest_problems(doctored), "a batch this layer cannot assemble was accepted")

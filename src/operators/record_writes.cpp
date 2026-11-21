@@ -330,7 +330,7 @@ AnswerWith<EditData> morph_record_put_back(const Params &params, OperatorData da
 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
 Params framing_as_a_key(const CameraParameters &framing) {
-    const Operator &op = operator_named("motion_set_camera_key");
+    const Operator &op = operator_named("camera_set_key");
     Params key;
     put_param(key, op, "frame", static_cast<long long>(framing.frame));
     put_param(key, op, "look_at", Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
@@ -341,9 +341,8 @@ Params framing_as_a_key(const CameraParameters &framing) {
     return key;
 }
 
-AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data, const EditData &edit,
-                                        const session::View &, const session::EditStack &) {
-    const std::string op = "motion_set_camera_key";
+AnswerWith<EditData> camera_key_written(const std::string &op, const Params &params, OperatorData data,
+                                        const EditData &edit, const session::EditStack &) {
     const long long frame = param_integer(params, "frame");
     if (frame < 0 || frame > kTheCameraFrameBound)
         return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) + " is outside [0, " +
@@ -416,17 +415,14 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
 using MorphKeyWriter = decltype(&morph_key_set);
 using RecordWriter = decltype(&record_put_back);
 using MorphRecordWriter = decltype(&morph_record_put_back);
-using CameraKeyWriter = decltype(&camera_key_written);
 using CameraDeleteWriter = decltype(&camera_key_deleted);
 static_assert(writes_of_implementation<MorphKeyWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<RecordWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<MorphRecordWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<CameraKeyWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<CameraDeleteWriter> == Writes{true, false, false});
 static_assert(!touches_state_of_implementation<MorphKeyWriter>);
 static_assert(!touches_state_of_implementation<RecordWriter>);
 static_assert(!touches_state_of_implementation<MorphRecordWriter>);
-static_assert(!touches_state_of_implementation<CameraKeyWriter>);
 static_assert(!touches_state_of_implementation<CameraDeleteWriter>);
 }
 }

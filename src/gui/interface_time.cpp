@@ -11,10 +11,8 @@
 
 #include <QtCore/QRect>
 #include <QtCore/QString>
-#include <QtGui/QKeyEvent>
 
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -293,19 +291,11 @@ void write_time_start_data(OperatorData &data, const std::string &text, long lon
     data.key("frame").integer(frame);
 }
 
-//   How far the playback was advanced and where it landed inside the track.
-void write_play_data(OperatorData &data, long long ticks, long long frame, long long start, long long end) {
-    data.key("ticks").integer(ticks);
-    data.key("frame").integer(frame);
-    data.key("start").integer(start);
-    data.key("end").integer(end);
 }
 
-}
-
-//   The six calls of this window's time surface: what it shows, how it is drawn, the key it takes, the frame box, the
-//   gesture the pointer is making, and the playback. The widget behind them is this tree's, and the gesture is the one
-//   call that answers and writes nothing.
+//   The five calls of this window's time surface: what it shows, the key it takes, the frame box, the start box and the
+//   gesture the pointer is making. The widget behind them is this tree's, and the gesture is the one call that answers and
+//   writes nothing.
 void register_time_calls() {
     add_operator(a_call_with_data(
         "time_view", "the rows, the columns and the keys the time view shows", {},
@@ -324,63 +314,6 @@ void register_time_calls() {
                 answer.refuse("time_view: this window has no time view widget; nothing was read");
                 return answer;
             }
-            write_time_view_data(data,
-                                 time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "time_display", "how the time view is drawn: its zoom, its first frame column, its first row and its filter",
-        {
-            {"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
-             operators::ParamType::Integer},
-            {"scroll", false, "the leftmost frame column the grid shows, zero or more", "",
-             operators::ParamType::Integer},
-            {"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more", "",
-             operators::ParamType::Integer},
-            {"filter", false,
-             "selected = only the rows the structure view has selected, plus what they hang under and"
-             " the model row (the default), with_keys = the rows that have a key or that the selection"
-             " stands on, all = every row of the row model",
-             "selected,with_keys,all", operators::ParamType::Text},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_time_view_data(data, a_time_view_with_a_row());
-        },
-        [](const Params &params, OperatorData data, const EditData &edit, const session::View &session_view,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("time_display", answer);
-            if (window == nullptr)
-                return answer;
-            TimeView *view = window->time_view();
-            if (view == nullptr) {
-                answer.refuse("time_display: this window has no time view widget; nothing was done");
-                return answer;
-            }
-            int zoom = -1;
-            int scroll = -1;
-            int scroll_row = -1;
-            int filter = -1;
-            for (const std::pair<const char *, int *> one :
-                 {std::make_pair("zoom", &zoom), std::make_pair("scroll", &scroll),
-                  std::make_pair("scroll_row", &scroll_row)}) {
-                if (!operators::param_named(params, one.first))
-                    continue;
-                *one.second = static_cast<int>(operators::param_integer(params, one.first));
-            }
-            if (operators::param_named(params, "filter")) {
-                const std::string name{operators::param_text(params, "filter")};
-                RowFilter parsed = RowFilter::Selected;
-                if (!row_filter_named(name, &parsed)) {
-                    answer.refuse("time_display: refusing: '" + name + "' is not a row filter (" +
-                                  row_filter_names_text(", ") + "); nothing was done");
-                    return answer;
-                }
-                filter = static_cast<int>(parsed);
-            }
-            view->set_display(zoom, scroll, scroll_row, filter);
             write_time_view_data(data,
                                  time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
             return answer;
@@ -506,36 +439,6 @@ void register_time_calls() {
                 return answer;
             }
             write_gesture_data(data, gesture_facts_of(*view));
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "play", "advance the playback by this many ticks and answer the frame it stands on",
-        {
-            {"ticks", true,
-             "how many ticks to advance (a positive whole number: zero ticks advance nothing and are"
-             " refused)",
-             "", operators::ParamType::Integer},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_play_data(data, 0, 0, 0, 0);
-        },
-        [](const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-           const session::EditStack &) {
-            AnswerWith<session::View> answer;
-            answer.view() = view;
-            const int ticks = static_cast<int>(operators::param_integer(params, "ticks"));
-            if (ticks <= 0) {
-                answer.refuse("play: refusing: 0 ticks advance nothing; nothing was done");
-                return answer;
-            }
-            const int end = static_cast<int>(operators::max_key_frame(edit));
-            const int start = static_cast<int>(edit.start_frame());
-            int frame = static_cast<int>(view.cursor()) + ticks;
-            frame = frame < start ? start : (frame > end ? end : frame);
-            answer.view() = session::write_cursor(view, frame);
-            write_play_data(data, ticks, frame, start, end);
             return answer;
         }));
 }
