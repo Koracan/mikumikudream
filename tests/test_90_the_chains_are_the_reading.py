@@ -51,7 +51,7 @@ def call(name, **params):
 
 def opened(model, motion=None):
     call("new_project")
-    call("open_session", start=0)
+    call("new_project")
     call("set_frame", frame=0)
     call("add_model", path=model)
     call("select_row", row="model:0")

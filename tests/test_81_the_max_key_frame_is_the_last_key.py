@@ -51,8 +51,9 @@ def call(name, **params):
 
 
 def a_session(start):
-    call("new_project")
-    out = call("open_session", start=start)
+    out = call("new_project")
+    if start:
+        out = call("set_start_frame", frame=start)
     call("add_model", path=__MODEL__)
     call("select_row", row="model:0")
     return out
@@ -124,8 +125,8 @@ with open(__P3__, encoding="utf-8") as handle:
     back = json.load(handle)
 out["resaved_timeline"] = sorted(back["scene"]["timeline"])
 
-# 开会话不再收钉住末尾那个参数。
-out["pinned"] = call("open_session", start=0, end=30)
+# 开一份空文档不再收钉住末尾那个参数。
+out["pinned"] = call("new_project", end=30)
 
 
 def rounds(count):
@@ -184,7 +185,7 @@ def script_of(text, prefix, mark=MARK):
 
 PREPARE = CALLS + """
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 for frame in __SMALL_KEYS__:

@@ -79,7 +79,7 @@ def typed(text):
 
 
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 call("motion_set_key", bone=__BONE__, frame=0, translation=[0.0, 0.0, 0.0])

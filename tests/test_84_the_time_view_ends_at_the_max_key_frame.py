@@ -77,7 +77,7 @@ def a_time_view():
 
 
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 for frame in __KEYS__:

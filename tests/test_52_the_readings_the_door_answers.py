@@ -86,7 +86,7 @@ def script(body):
 
 BUILD = '''
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 call("add_model", path=__CHAIN__)
 call("select_row", row="model:0")
 '''
@@ -110,7 +110,7 @@ say({"after": after, "back": back})
 WORLD_OPEN = script('''
 fresh = call("world_diagnostics")
 call("new_project")
-call("open_session", start=0)
+call("new_project")
 call("add_model", path=__CHAIN__)
 stood = call("world_diagnostics")
 call("set_preview", name="real-time")
@@ -222,7 +222,8 @@ timeline = call("timeline")["data"]
 edit = call("digest", scope="edit_data")
 again = call("digest", scope="edit_data")
 batch = call("digest", scope="viewport_batch")
-call("open_session", start=10)
+call("new_project")
+call("set_start_frame", frame=10)
 opened = call("timeline")["data"]
 say({"fresh": fresh, "timeline": timeline, "edit": edit, "again": again, "batch": batch, "opened": opened})
 ''')
