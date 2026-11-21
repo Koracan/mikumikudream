@@ -258,13 +258,10 @@ void Viewport::releaseResources() {
                       " they are built again";
 }
 
-//   The item is made by the scene, so the window a pointer's call lands on is the one this run has: the event becomes
-//   the same call a key or a script makes, and nothing here writes the session itself.
-void Viewport::hand_over(const PointerEvent &event) {
+//   The pointer cells this item keeps for its own readings: the event it last received and how many it has received.
+void Viewport::note_pointer(const PointerEvent &event) {
     last_pointer_ = event;
     ++pointer_events_;
-    if (MainWindow *window = window_of_this_run())
-        window->pointer_arrived(event);
 }
 
 void Viewport::mousePressEvent(QMouseEvent *event) {
@@ -285,7 +282,8 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
-    hand_over(one);
+    if (MainWindow *window = window_of_this_run())
+        window->pointer_arrived(one);
     event->accept();
 }
 
@@ -302,7 +300,8 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
-    hand_over(one);
+    if (MainWindow *window = window_of_this_run())
+        window->pointer_arrived(one);
     event->accept();
 }
 
@@ -320,7 +319,8 @@ void Viewport::hoverMoveEvent(QHoverEvent *event) {
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
-    hand_over(one);
+    if (MainWindow *window = window_of_this_run())
+        window->pointer_arrived(one);
     event->accept();
 }
 
@@ -336,7 +336,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
-    hand_over(one);
+    if (MainWindow *window = window_of_this_run())
+        window->pointer_arrived(one);
     ungrabMouse();
     event->accept();
 }
@@ -353,7 +354,8 @@ void Viewport::wheelEvent(QWheelEvent *event) {
     one.steps = event->angleDelta().y() / 120;
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
-    hand_over(one);
+    if (MainWindow *window = window_of_this_run())
+        window->pointer_arrived(one);
     event->accept();
 }
 

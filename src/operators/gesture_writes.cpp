@@ -214,9 +214,9 @@ AnswerWith<EditData, View> pose_component_written(const Params &params, Operator
 }
 
 //   One number of the scene camera's framing. A commit writes this frame's whole camera key - the framing the viewport
-//   reads with that one number replaced - through the one camera-key door, so the curves, the whole degree of field of
-//   view and "a key at that frame is replaced whole" are the ones that door already owns. A preview holds the same
-//   framing as the gesture candidate, which the assembly, the picking and the camera gizmo read.
+//   reads with that one number replaced - so the curves, the whole degree of field of view and "a key at that frame is
+//   replaced whole" are the ones the camera-key writer already owns. A preview holds the same framing as the gesture
+//   candidate, which the assembly, the picking and the camera gizmo read.
 AnswerWith<EditData, View> camera_number_written(const Params &params, OperatorData data, const EditData &edit,
                                                  const View &view, const session::EditStack &history) {
     const bool lands = param_text(params, "phase") != "preview";
@@ -252,7 +252,7 @@ AnswerWith<EditData, View> camera_number_written(const Params &params, OperatorD
         write_held_camera_data(data, component, frame, value);
         return a_component_answer(edit, session::write_candidate(view, candidate));
     }
-    AnswerWith<EditData> written = camera_key_written(framing_as_a_key(framing), data, edit, view, history);
+    AnswerWith<EditData> written = camera_key_written("edit_camera", framing_as_a_key(framing), data, edit, history);
     if (!written.ok)
         return a_component_refusal(edit, view, written.error);
     return a_component_answer(written.edit(), candidate_dropped(view));

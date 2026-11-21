@@ -1290,39 +1290,46 @@ std::vector<long long> MainWindow::publish_samples_us() const {
 }
 
 void MainWindow::pointer_arrived(const PointerEvent &event) {
-    const session::GizmoGesture &gesture = host_.session().view().gesture();
-    const bool a_gizmo_drag_runs = gesture.modal_dragging;
-    const char *name = nullptr;
-    if (event.phase == "wheel" || event.button == "middle")
-        name = "view_mouse";
-    else if (event.button == "left" || event.button == "right")
-        name = "gizmo_mouse";
-    else if (a_gizmo_drag_runs && event.phase == "move")
-        name = "gizmo_mouse";
-    if (name == nullptr)
+    Viewport *widget = viewport();
+    if (widget == nullptr)
         return;
-    const bool gizmo = std::string(name) == "gizmo_mouse";
-    if (gizmo && (event.phase == "move" || event.phase == "release") && !gesture.dragging)
+    if (event.phase == "wheel") {
+        widget->note_pointer(event);
+        const QSize canvas = widget->canvas();
+        operators::Params params;
+        operators::put_param(params, "move_view", "gesture", "zoom");
+        operators::put_param(params, "move_view", "steps", static_cast<long long>(event.steps));
+        operators::put_param(params, "move_view", "width", static_cast<long long>(canvas.width()));
+        operators::put_param(params, "move_view", "height", static_cast<long long>(canvas.height()));
+        operators::OperatorResult answer;
+        call("move_view", params, answer);
         return;
-    operators::Params params;
-    operators::put_param(params, name, "phase", event.phase);
-    operators::put_param(params, name, "x", event.x);
-    operators::put_param(params, name, "y", event.y);
-    if (gizmo) {
-        if (event.ctrl)
-            operators::put_param(params, name, "ctrl", true);
-        if (event.button == "left" || event.button == "right")
-            operators::put_param(params, name, "button", event.button);
-    } else {
-        if (!event.button.empty())
-            operators::put_param(params, name, "button", event.button);
-        if (event.steps != 0)
-            operators::put_param(params, name, "steps", event.steps);
-        if (event.shift)
-            operators::put_param(params, name, "shift", true);
     }
+    const session::GizmoGesture &gesture = host_.session().view().gesture();
+    const bool gizmo =
+        event.button == "left" || event.button == "right" || (gesture.modal_dragging && event.phase == "move");
+    //   A move or a release is the gizmo's only while a drag of it runs, and every other event that no door acts on
+    //   is the item's own reading and goes no further.
+    if ((!gizmo && event.button != "middle") ||
+        (gizmo && (event.phase == "move" || event.phase == "release") && !gesture.dragging)) {
+        widget->note_pointer(event);
+        return;
+    }
+    operators::Params params;
+    operators::put_param(params, "viewport_pointer", "phase", event.phase);
+    operators::put_param(params, "viewport_pointer", "x", event.x);
+    operators::put_param(params, "viewport_pointer", "y", event.y);
+    if (!event.button.empty()) {
+        operators::put_param(params, "viewport_pointer", "button", event.button);
+        if (event.phase == "move")
+            operators::put_param(params, "viewport_pointer", "held", true);
+    }
+    if (event.ctrl)
+        operators::put_param(params, "viewport_pointer", "ctrl", true);
+    if (event.shift)
+        operators::put_param(params, "viewport_pointer", "shift", true);
     operators::OperatorResult answer;
-    call(name, params, answer);
+    call("viewport_pointer", params, answer);
 }
 
 void MainWindow::start_beat() {

@@ -90,8 +90,8 @@ EditData bone_track_dropped_if_empty(const EditData &edit, std::size_t model, co
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
 //   The six numbers of one camera key, off the framing a call read or edited: a key carries the whole framing, so the
-//   numbers a call did not name are the ones the frame already reads. One spelling, because three doors hand a framing
-//   to the one camera-key writer.
+//   numbers a call did not name are the ones the frame already reads. One spelling, because the calls that hand a framing
+//   to the camera-key writer agree on it.
 Params framing_as_a_key(const CameraParameters &framing);
 bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right);
 
@@ -110,8 +110,12 @@ struct RecordedKey {
     MorphKeyframe morph;
 };
 std::string recorded_value_refused(const std::string &op, std::size_t model, const EditData &recorded);
+//   One camera key written into the scene's own track: the caller names itself, because the refusal it can get back is
+//   read by whoever called it and must not name another operator.
+AnswerWith<EditData> camera_key_written(const std::string &op, const Params &, OperatorData, const EditData &,
+                                        const session::EditStack &);
 
-//   The thirteen doors, one per name they are registered under. Each takes the sink the front end supplied and writes
+//   The twelve doors, one per name they are registered under. Each takes the sink the front end supplied and writes
 //   the facts of its answer into it: no door builds a sentence.
 AnswerWith<EditData> bone_key_set(const Params &, OperatorData, const EditData &, const session::View &,
                                   const session::EditStack &);
@@ -129,8 +133,6 @@ AnswerWith<EditData> record_put_back(const Params &, OperatorData, const EditDat
                                      const session::EditStack &);
 AnswerWith<EditData> morph_record_put_back(const Params &, OperatorData, const EditData &, const session::View &,
                                            const session::EditStack &);
-AnswerWith<EditData> camera_key_written(const Params &, OperatorData, const EditData &, const session::View &,
-                                        const session::EditStack &);
 AnswerWith<EditData> camera_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
                                         const session::EditStack &);
 AnswerWith<EditData> controller_value_written(const Params &, OperatorData, const EditData &, const session::View &,

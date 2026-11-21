@@ -208,7 +208,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
         const bool held = scene.source == "candidate";
         AnswerWith<EditData> written =
-            camera_key_written(framing_as_a_key(framing), OperatorData{}, landing, view, history);
+            camera_key_written("keypose", framing_as_a_key(framing), OperatorData{}, landing, history);
         if (!written.ok)
             return refused(written.error);
         changed = written.edit().identity() != landing.identity();

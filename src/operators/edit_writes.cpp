@@ -489,16 +489,6 @@ std::string motion_restore_morph_record_rules(const Params &params) {
     return flag_scope_refusal("motion_restore_morph_record", params, "morph");
 }
 
-std::string motion_set_camera_key_rules(const Params &params) {
-    for (const char *key : {"model", "motion", "output"}) {
-        if (!param_text(params, key).empty())
-            return std::string("motion_set_camera_key: --") + key +
-                   " is not accepted by the interactive entry: the camera track belongs to the scene the session"
-                   " holds, so the file you named would be silently ignored -- refusing instead";
-    }
-    return {};
-}
-
 OperatorParam a_param(const char *name, bool required, const char *help, ParamType type, std::uint8_t count = 0) {
     return OperatorParam{name, required, help, "", type, count};
 }
@@ -678,35 +668,6 @@ void register_edit_writes_family() {
         write_restored_morph_data(data, std::string(), 0, RecordedKey{});
     };
     add_operator(morph_record);
-
-    Operator camera = a_write("motion_set_camera_key", camera_key_written);
-    camera.summary = "insert or replace one camera key of the scene's track: the whole key (look-at, angle, distance,"
-                     " field of view, perspective), linear curves, a whole degree of field of view. Its data says what"
-                     " happened: no_op means the track already carried exactly this key at that frame, so nothing was"
-                     " written and no step was recorded; written means the key was written, and action says whether it"
-                     " was inserted or replaced";
-    camera.params = {
-        a_param("frame", true, "the frame to key", ParamType::Integer),
-        a_param("look_at", true, "the point the camera looks at, three numbers", ParamType::Numbers, 3),
-        a_param("angle", true, "the camera's own rotation in radians, three numbers", ParamType::Numbers, 3),
-        a_param("distance", true, "the MMD camera's distance (NEGATIVE means the eye stands in front of the point)",
-                ParamType::Number),
-        a_param("fov", true, "the field of view in degrees, rounded to the whole degrees a VMD key holds",
-                ParamType::Number),
-        OperatorParam{"perspective", false, "true for the perspective camera and false for the orthographic one",
-                      "true,false", ParamType::Switch},
-        a_param("model", false, "not accepted by the window: the camera track belongs to the scene", ParamType::Text),
-        a_param("motion", false, "not accepted by the window: the camera track belongs to the scene", ParamType::Text),
-        a_param("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
-    camera.rules_of_call = motion_set_camera_key_rules;
-    camera.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const CameraKeyframe key{};
-        write_camera_key_data(data, key, true, true);
-        write_camera_key_data(data, key, true, false);
-        write_camera_key_data(data, key, false, false);
-    };
-    add_operator(camera);
 
     Operator camera_delete = a_write("motion_delete_camera_key", camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"
