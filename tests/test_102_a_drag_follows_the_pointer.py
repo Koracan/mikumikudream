@@ -22,7 +22,7 @@ MARK = "[T102] "
 ROD = "棒"
 
 SCRIPT = """
-import hashlib
+import hashing
 import json
 import os
 
@@ -48,7 +48,7 @@ def shot(tag):
     if not answer["ok"] or not os.path.exists(path):
         return answer["error"][:200]
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()[:16]
+        return hashing.sha256_file(path)[:16]
 
 
 def bones(tag):
