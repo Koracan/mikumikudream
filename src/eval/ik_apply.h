@@ -66,6 +66,26 @@ bool controller_world_position(int model_identity, const ModelAsset &asset, cons
                                const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
                                const std::string &name, Vec3 *out);
 
+//   一条链的目标（或极向量）住在哪：骨键里，还是它自己的一条控制器轨道里。轨道还没长出来时，捕获它的那根骨与
+//   捕获位置就是它以后站的地方；这两个格只有"轨道还不存在"时才算数。
+struct IkValuePlace {
+    bool in_a_bone = false;
+    std::string name;
+    std::string capture_bone;
+    Vec3 rest;
+};
+
+//   这个住处这一帧显示的世界点：骨型是那根骨的头，控制器型是它自己的值按捕获空间搬到世界；轨道还不存在时，
+//   答的是捕获位置。与 controller_world_position 是同一条读法，两条下游（读数与手势）读同一个点。
+bool ik_value_world(int model_identity, const ModelAsset &asset, const MotionValue &motion,
+                    const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                    const IkValuePlace &place, Vec3 *out);
+
+//   让这个住处的世界点落在给定点上要写的值（骨键的平移 / 控制器键的偏移）：上一条读法的逆，与它并排，
+//   两个方向不会各算一套。轨道不存在的控制器按 place 的捕获空间换算。
+bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
+                         const IkValuePlace &place, const Vec3 &world, Vec3 *out, std::string &error);
+
 //  求值之后、蒙皮之前的那一半：解 source=kController、这一帧目标有值、且这条链的开关在这一帧开着的
 //  那几条约束，把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
 //   The sampler is the evaluator's own (the one the beat already samples this model with); nullptr means this

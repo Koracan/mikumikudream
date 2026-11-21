@@ -160,6 +160,47 @@ bool controller_world_position(int model_identity, const ModelAsset &asset, cons
     return world_position_of_reading(model_identity, asset, motion, evaluation, reading, candidate, name, out, nullptr);
 }
 
+bool ik_value_world(int model_identity, const ModelAsset &asset, const MotionValue &motion,
+                    const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                    const IkValuePlace &place, Vec3 *out) {
+    if (place.in_a_bone)
+        return controller_world_position(model_identity, asset, motion, evaluation, frame, candidate, place.name, out);
+    //   轨道在：照控制器自己的值读；轨道还不在：它以后会长在捕获位置，这就是这一帧显示的点。
+    if (read_controller_value(asset, motion, place.name, frame).place.kind != ControllerKind::Missing)
+        return controller_world_position(model_identity, asset, motion, evaluation, frame, candidate, place.name, out);
+    *out = mat4_transform_point(parent_world_of_controller(asset, motion, evaluation, place.capture_bone), place.rest);
+    return true;
+}
+
+bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
+                         const IkValuePlace &place, const Vec3 &world, Vec3 *out, std::string &error) {
+    const DeformSkeleton &skeleton = asset.skeleton;
+    const auto world_of = [&evaluation](BoneIndex bone) {
+        return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
+                   ? evaluation.bones[static_cast<std::size_t>(bone)].world
+                   : Mat4{};
+    };
+    if (place.in_a_bone) {
+        const BoneIndex bone = skeleton.find(place.name);
+        if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
+            static_cast<std::size_t>(bone) >= evaluation.bones.size()) {
+            error = "the bone '" + place.name + "' this chain's goal lives on is not in this model's skeleton";
+            return false;
+        }
+        const BonePose &pose = evaluation.bones[static_cast<std::size_t>(bone)];
+        const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(bone)].parent;
+        const Vec3 in_parent = mat4_transform_point(mat4_inverse_rigid(world_of(parent)), world);
+        *out = in_parent - (pose.base_translate + pose.append_translate);
+        return true;
+    }
+    const ControllerTrackValue *track = find_controller_track(motion, place.name);
+    const std::string &parent_bone = track != nullptr ? track->parent_bone : place.capture_bone;
+    const Vec3 rest = track != nullptr ? track->rest : place.rest;
+    const Mat4 parent_world = parent_bone.empty() ? Mat4{} : world_of(skeleton.find(parent_bone));
+    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - rest;
+    return true;
+}
+
 IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_identity, const ModelAsset &asset,
                                     const MotionValue &motion, FrameIndex frame, const GestureOverride &candidate,
                                     ModelEvaluation &evaluation, const MotionSampler *sampler) {
