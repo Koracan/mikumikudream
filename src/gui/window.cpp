@@ -410,6 +410,7 @@ void MainWindow::load_scene() {
         window_ = qobject_cast<QQuickWindow *>(engine_->rootObjects().front());
     load_commands();
     translate_scene();
+    check_keymap_targets();
 }
 
 //   One import, once per run: the module runs inside the embedded interpreter, so a broken one is a failed execution
@@ -462,6 +463,19 @@ void MainWindow::translate_scene() {
                             key != nullptr ? QString::fromStdString(key_combination_text(*key)) : QString());
         },
         [](QObject &menu, const std::string &name) { menu.setProperty("title", a_menu_title(name)); });
+}
+
+//   The one walk once the scene is up: a key whose landing this scene never wrote does nothing, and this is the moment
+//   to say which keys those are. The window starts either way; the scene may legitimately be missing a row.
+void MainWindow::check_keymap_targets() {
+    for (const KeyTarget &target : key_targets(window_)) {
+        if (target.found)
+            continue;
+        const std::string said = a_key_with_no_row_text(target.combination, target.target);
+        std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
+        std::fflush(stderr);
+        say("failed: " + said);
+    }
 }
 
 std::vector<SceneMenuRow> MainWindow::scene_menu_rows() const {
@@ -674,18 +688,24 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
 }
 
 //   A row the scene writes is an Action of the menu bar, and its name is the one a click and a key both give it: a
-//   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler.
-bool MainWindow::trigger_scene_row(const std::string &name) {
-    QObject *row = window_ != nullptr ? window_->findChild<QObject *>(QString::fromStdString(name)) : nullptr;
-    if (row == nullptr || !row->inherits("QQuickAction"))
-        return false;
-    return QMetaObject::invokeMethod(row, "trigger", Q_ARG(QObject *, nullptr));
-}
-
+//   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler. A greyed row is
+//   one neither road can act on.
 std::string MainWindow::run_menu_row(const std::string &name, std::string *problem) {
-    if (trigger_scene_row(name))
-        return last_answer_text();
-    return trigger(name, problem);
+    QObject *row = menu_row_of_the_scene(window_, name);
+    if (row == nullptr) {
+        const KeyRow *key = find_a_key_row_of_a_menu_row(name);
+        const std::string said = key != nullptr ? a_key_with_no_row_text(key_combination_text(*key), name)
+                                                : "this scene writes no row named '" + name + "'; nothing was done";
+        std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
+        std::fflush(stderr);
+        if (problem != nullptr)
+            *problem = said;
+        say("failed: " + said);
+        return std::string();
+    }
+    if (row->property("enabled").toBool())
+        QMetaObject::invokeMethod(row, "trigger", Q_ARG(QObject *, nullptr));
+    return last_answer_text();
 }
 
 //   What this window says: the one sentence the session's own status line cannot say, which is a refusal's. A click that

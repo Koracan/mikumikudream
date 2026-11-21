@@ -111,6 +111,10 @@ WINDOW_COLD_START_BUDGETS = {
         " row's keys, the two help pages and the start-frame row's dialog are all cells of one window's tree and one"
         " session, and a second launch would be another scene that read another catalog and stood on another history"
         " (measured 2026-11-21); the number is the bound"),
+    "test_114_the_keys_reach_the_rows": (1, "one control port carries the whole question: the greyed rows of a"
+        " session with no history, the combinations and the session each of them moves, and the row deliberately renamed"
+        " so that its key has no target left are all cells of one window's tree; a second launch would be another scene"
+        " with another history and another keymap"),
     "test_111_a_broken_commands_module_leaves_the_window_usable": (1, "one launch carries the whole question: the data"
         " root with the broken module is that process's own, the rows it switches off, the sentence its status line"
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
@@ -221,6 +225,10 @@ WINDOW_HOST_REASONS = {
         " titles, the history cells their enabled bits follow, the keys the keymap sends into those same Actions and the"
         " dialog the start-frame row asks through. A host with no window has no scene, no catalog-backed words, no keymap"
         " and no commands object, so this row stays on the window host and pays for its one launch",
+    "test_114_the_keys_reach_the_rows": "[window-run] what it reads is the window's own key entry: the Actions its"
+        " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
+        " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
+        " window host and pays for its one launch",
     "test_111_a_broken_commands_module_leaves_the_window_usable": "[window-run] the object under test is the window"
         " program starting on a data root whose commands module is broken: the rows it switches off, the sentence its"
         " status line and its stderr carry, the C++ row that still lands and the close button that closes it are all"

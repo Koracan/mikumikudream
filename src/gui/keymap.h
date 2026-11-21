@@ -40,6 +40,24 @@ const char *landing_name(const KeyRow &row);
 const KeyRow *find_a_key_row(int key, bool ctrl, bool shift, bool alt);
 const KeyRow *find_a_key_row_of_a_menu_row(const std::string &menu_row);
 
+//   The row this scene writes under one name, or null: a click and a press both find their row here, so the two roads
+//   cannot land on different objects. A scene that has not loaded yet holds none.
+QObject *menu_row_of_the_scene(const QQuickWindow *scene, const std::string &name);
+
+//   One menu row a key of this window sends a press to: the combination that lands there, the row it names, and whether
+//   this scene writes that row at all. A row the scene never wrote is a key that does nothing, so this is what the pass
+//   once the scene is up says and what the keymap reading answers.
+struct KeyTarget {
+    std::string combination;
+    std::string target;
+    bool found = false;
+};
+std::vector<KeyTarget> key_targets(const QQuickWindow *scene);
+
+//   The sentence a key whose row this scene never wrote is told with: the pass once the scene is up says it of every
+//   such key, and a press of that key says it again.
+std::string a_key_with_no_row_text(const std::string &combination, const std::string &target);
+
 //   The combination as the window spells it (the menu, the reading and a refusal write the same line).
 std::string key_combination_text(const KeyRow &row);
 
