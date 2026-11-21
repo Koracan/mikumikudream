@@ -25,6 +25,7 @@ import dsh_root  # noqa: E402
 import skill_doc     # noqa: E402
 
 import package_names  # noqa: E402
+import python_embed  # noqa: E402
 import hashing  # noqa: E402
 
 REPO_ROOT = dsh_root.REPO_ROOT
@@ -391,7 +392,8 @@ PACKAGE_TEXT_FILES = (
          why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"
              "(at run time the user region picks from it); without it every menu item in the window becomes a key -- worse than not shipping it."),
 ) + tuple(
-    dict(path="python_scripts/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name), component="app",
+    dict(path=python_embed.SCRIPTS_DIR_NAME + "/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name),
+         component="app",
          why=SCRIPT_REASONS.get(name, SCRIPT_REASON))
     for name in built_in_scripts()
 ) + tuple(
