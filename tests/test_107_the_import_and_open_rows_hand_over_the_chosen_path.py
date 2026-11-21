@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# WINDOW-MODULE: every arm starts the window program, because the menu rows it triggers are that window's own.
+"""The import and open rows ask for one path through the shared dialog helper and hand it to their own operator."""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import menu_row_support  # noqa: E402
+import tmp_root  # noqa: E402
+from control_port_support import run_code  # noqa: E402
+from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+TMP = tmp_root.tmp_dir("t05-the-import-and-open-rows")
+PROJECT = os.path.join(TMP, "one-model.project.json")
+GUARD_SENTENCE = "nobody could answer it"
+MARK = "[T4107] "
+
+CELLS = ("model_path", "project_path")
+PROBE = """
+out['unchanged'] = before == after
+out['before'] = dict((cell, before.get(cell)) for cell in __CELLS__)
+out['after'] = dict((cell, after.get(cell)) for cell in __CELLS__)
+""".replace("__CELLS__", repr(CELLS))
+
+ROWS = (
+    {"action": "mmdm_action_import_pmx", "operator": "add_model",
+     "dialog": ("dialog.open-model.caption", "dialog.filter.model", "*.pmx"),
+     "answer": "model", "sentence": "no model was imported", "cell": "model_path"},
+    {"action": "mmdm_action_import_vmd", "operator": "open_motion",
+     "dialog": ("dialog.open-motion.caption", "dialog.filter.motion", "*.vmd"),
+     # a scene with no model holds no keys, so this row's answer lands on no cell the session names
+     "answer": "motion", "sentence": "no motion was imported", "cell": None},
+    {"action": "mmdm_action_open_project", "operator": "open_project",
+     "dialog": ("dialog.open-project.caption", "dialog.filter.project", "*.project.json *.json"),
+     "answer": "project", "sentence": "no project was opened", "cell": "project_path"},
+)
+
+
+def the_project_file():
+    if not os.path.isfile(PROJECT):
+        os.makedirs(TMP, exist_ok=True)
+        port = PortOnAHostWithNoWindow(label="t05-a-project-to-open")
+        try:
+            answer = run_code(port.port, "import mmdm\n"
+                              "mmdm.invoke_operator('add_model', path=%r)\n"
+                              "mmdm.invoke_operator('save_project', path=%r)\n" % (MODEL, PROJECT))
+        finally:
+            port.close()
+        if answer.get("status") != "ok":
+            raise AssertionError("the project file this module opens could not be written: %r" % (answer,))
+    return PROJECT
+
+
+ANSWERS = {"model": lambda: MODEL, "motion": lambda: MOTION, "project": the_project_file}
+
+_ARMS = {}
+
+
+def an_arm(row, kind):
+    if (row["action"], kind) not in _ARMS:
+        if kind == "offscreen":
+            _ARMS[(row["action"], kind)] = menu_row_support.run_row(row["action"], None, None, PROBE)
+        elif kind == "dismissed":
+            _ARMS[(row["action"], kind)] = menu_row_support.run_row(row["action"], "open_path", None, PROBE)
+        else:
+            _ARMS[(row["action"], kind)] = menu_row_support.run_row(row["action"], "open_path",
+                                                                    ANSWERS[row["answer"]](), PROBE)
+    return _ARMS[(row["action"], kind)]
+
+
+class TheImportAndOpenRowsTest(unittest.TestCase):
+
+    def test_each_row_asks_with_its_own_caption_filter_and_globs(self):
+        for row in ROWS:
+            with self.subTest(action=row["action"]):
+                run = an_arm(row, "answered")
+                self.assertEqual(run.exit_code, 0, run.text)
+                reading = run.the_reading()
+                self.assertEqual(len(reading["asked"]), 1,
+                                 "the row asked for %d dialogs, not one: %r" % (len(reading["asked"]),
+                                                                               reading["asked"]))
+                asked = tuple(reading["asked"][0]["args"])
+                self.assertEqual(asked, row["dialog"],
+                                 "the row opened its box as %r, while its own words are %r"
+                                 % (asked, row["dialog"]))
+                print("%s asked %r" % (MARK, asked))
+
+    def test_an_answer_reaches_the_rows_own_operator(self):
+        for row in ROWS:
+            with self.subTest(action=row["action"]):
+                run = an_arm(row, "answered")
+                self.assertEqual(run.exit_code, 0, run.text)
+                reading = run.the_reading()
+                self.assertEqual(reading["called"], ["trigger_action", row["operator"]],
+                                 "the answered row called %r, not %r" % (reading["called"], row["operator"]))
+                self.assertNotIn(row["sentence"], run.stdout,
+                                 "the row said it left something alone although its box was answered: %r"
+                                 % (run.sentence_lines(),))
+                if row["cell"] is not None:
+                    self.assertEqual(reading["after"][row["cell"]], ANSWERS[row["answer"]](),
+                                     "the session's %s is %r after the row was answered %r"
+                                     % (row["cell"], reading["after"][row["cell"]], ANSWERS[row["answer"]]()))
+                print("%s answered %r: called %r, read %r" % (MARK, row["action"], reading["called"],
+                                                             reading["after"]))
+
+    def test_a_dismissed_row_leaves_the_session_alone_and_calls_no_operator(self):
+        for row in ROWS:
+            with self.subTest(action=row["action"]):
+                run = an_arm(row, "dismissed")
+                self.assertEqual(run.exit_code, 0, "a dismissal is an answer and not a failure: %s" % run.text)
+                reading = run.the_reading()
+                self.assertTrue(reading["unchanged"],
+                                "the session changed although the row's box was dismissed: %r -> %r"
+                                % (reading["before"], reading["after"]))
+                self.assertEqual(reading["called"], ["trigger_action"],
+                                 "a dismissed box still called %r" % (reading["called"],))
+                self.assertIn(row["sentence"], run.stdout,
+                              "the row said nothing about the dismissed box: %r" % (run.sentence_lines(),))
+                print("%s dismissed %r: %r" % (MARK, row["action"], run.sentence_lines()))
+
+    def test_the_offscreen_guard_says_nobody_can_answer_and_the_row_says_what_it_left_alone(self):
+        row = ROWS[0]
+        run = an_arm(row, "offscreen")
+        self.assertEqual(run.exit_code, 0, "the offscreen row did not end green: %s" % run.text)
+        reading = run.the_reading()
+        self.assertEqual(reading["asked"], [],
+                         "a dialog was asked for on the offscreen platform, where nobody can answer one: %r"
+                         % (reading["asked"],))
+        self.assertEqual(reading["called"], ["trigger_action"],
+                         "the offscreen row still called %r" % (reading["called"],))
+        self.assertTrue(reading["unchanged"],
+                        "the session changed although nobody was asked: %r" % (reading["after"],))
+        self.assertIn(GUARD_SENTENCE, run.stdout,
+                      "the helper did not say that nobody could answer: %r" % (run.sentence_lines(),))
+        self.assertIn(row["sentence"], run.stdout,
+                      "the row did not say what it left alone: %r" % (run.sentence_lines(),))
+        print("%s offscreen %r: %r" % (MARK, row["action"], run.sentence_lines()))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

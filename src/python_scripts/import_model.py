@@ -1,11 +1,15 @@
 import mmdm
+import mmdm_dialogs
 
-asked = mmdm.invoke_operator('ask_path', kind='open-model')
-path = asked['data']['path']
-if not path:
-    print('nothing was imported: the person cancelled')
-else:
+
+def main():
+    path = mmdm_dialogs.open_path('dialog.open-model.caption', 'dialog.filter.model', '*.pmx')
+    if path is None:
+        print('no model was imported: nobody answered')
+        return
     answer = mmdm.invoke_operator('add_model', path=path)
-    print(answer['data'])
     if answer['error']:
         print(answer['error'])
+
+
+main()
