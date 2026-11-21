@@ -76,6 +76,11 @@ WINDOW_COLD_START_BUDGETS = {
         " speak where no fake is installed. One process cannot hold the guard and a fake at once, and a dismissal's"
         " reading is the session before and after the same row, so the three answers are three launches (measured"
         " 2026-11-22)"),
+    "test_107_the_import_and_open_rows_hand_over_the_chosen_path": (7, "three rows are judged, and each one needs a run"
+        " that answers its box and another that dismisses it: a dismissal's reading is the session before and after the"
+        " same row, and one process holds one answer. The product's own offscreen guard can only speak where no fake is"
+        " installed, so it is one more launch beside the three answered and the three dismissed ones (measured"
+        " 2026-11-22); the number is the bound"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -151,6 +156,11 @@ WINDOW_HOST_REASONS = {
         " the row lands on a script, that script asks the shared dialog helper, and the box's parent, its catalog"
         " labels and the offscreen guard all belong to the window program. A host with no window carries no action"
         " table and no row to trigger, so this row stays on the window host and pays for its three launches",
+    "test_107_the_import_and_open_rows_hand_over_the_chosen_path": "[window-run] what it judges is three of that"
+        " window's own menu rows: the row lands on a script, that script asks the shared dialog helper, and the"
+        " operator the answer is handed to is the one the window program registers. A host with no window carries no"
+        " action table and no row to trigger, so these rows stay on the window host and pay for their seven launches;"
+        " the project file one arm opens is written by a host with no window, which costs no window at all",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。

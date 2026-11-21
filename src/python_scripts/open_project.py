@@ -1,11 +1,15 @@
 import mmdm
+import mmdm_dialogs
 
-asked = mmdm.invoke_operator('ask_path', kind='open-project')
-path = asked['data']['path']
-if not path:
-    print('nothing was opened: the person cancelled')
-else:
+
+def main():
+    path = mmdm_dialogs.open_path('dialog.open-project.caption', 'dialog.filter.project', '*.project.json *.json')
+    if path is None:
+        print('no project was opened: nobody answered')
+        return
     answer = mmdm.invoke_operator('open_project', path=path)
-    print(answer['data'])
     if answer['error']:
         print(answer['error'])
+
+
+main()
