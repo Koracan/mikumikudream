@@ -233,9 +233,11 @@ bool keyboard_is_in_a_text_input(const QQuickWindow *window) {
     return false;
 }
 
+//   A key that lands on a menu row runs that row itself, by the stable name a click on it gives: the scene's Action while
+//   the scene writes that row, and the table row it has not been moved out of yet.
 void run_key_row(MainWindow &window, const KeyRow &row) {
     if (row.landing == KeyLanding::MenuRow) {
-        window.trigger(row.target);
+        window.run_menu_row(row.target);
         return;
     }
     operators::Params params;
