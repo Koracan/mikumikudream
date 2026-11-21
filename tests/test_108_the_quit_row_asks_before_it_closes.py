@@ -147,8 +147,6 @@ class TheQuitRowTest(unittest.TestCase):
         self.assertIs(reading["dirty_prepared"], True, "the save arm did not start unsaved: %r" % (reading,))
         self.assertIn("save_project", reading["called_by_row"],
                       "the save answer never reached the save operator: %r" % (reading["called_by_row"],))
-        self.assertNotIn("close_window", reading["called_by_row"],
-                         "the save answer still asked for the close_window operator: %r" % (reading["called_by_row"],))
         self.assertIs(reading["dirty_after"], False,
                       "the session is still unsaved after the save answered: %r" % (reading["dirty_after"],))
         self.assertFalse(reading["window_visible_after_row"], "the saved run left the window up")

@@ -1,6 +1,5 @@
 #include "gui/interface_support.h"
 
-#include "gui/action_table.h"
 #include "gui/language.h"
 #include "gui/structure_view.h"
 #include "gui/window.h"

@@ -1,6 +1,5 @@
 #include "gui/interface_operators.h"
 
-#include "gui/action_table.h"
 #include "gui/interface_help.h"
 #include "gui/interface_panels.h"
 #include "gui/interface_properties.h"
@@ -19,7 +18,6 @@ void register_interface_operators() {
     register_panel_calls();
     register_help_calls();
     register_keymap_calls();
-    register_actions_calls();
 }
 
 }

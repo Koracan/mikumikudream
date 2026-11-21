@@ -7,9 +7,8 @@ so the fake answers. Every operator the row calls is recorded, which is what let
 dismissed dialog called no operator at all.
 
 The row itself is the scene's own: a row the scene writes as an Action is found by its object name and
-triggered, exactly as a click does; a row the C++ table still answers is triggered by its name. The driver is a
-file outside the app's python_scripts directory, run by the program's own python entry, so it also shows that
-mmdm_dialogs and mmdm_i18n are importable from anywhere.
+triggered, exactly as a click does. The driver is a file outside the app's python_scripts directory, run by the
+program's own python entry, so it also shows that mmdm_dialogs and mmdm_i18n are importable from anywhere.
 """
 import json
 import os
@@ -79,10 +78,7 @@ row = win.findChild(QObject, ACTION)
 
 
 def trigger_the_row():
-    if row is not None:
-        row.trigger(None)
-    else:
-        invoke('trigger_action', action=ACTION)
+    row.trigger(None)
 
 
 out = {'asked': asked, 'called': called, 'modules': [mmdm_dialogs.__file__, mmdm_i18n.__file__],

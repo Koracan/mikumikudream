@@ -1,6 +1,5 @@
 #pragma once
 
-#include "gui/action_table.h"
 #include "gui/console_panel.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"
@@ -91,9 +90,9 @@ struct TheProjection {
     bool operator==(const TheProjection &) const = default;
 };
 
-//   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers
-//   from, the names it can hand the keyboard to, and the beat that moves the playhead. It is a QObject because the
-//   window is drawn by the QML scene; the scene is handed to it, never guessed.
+//   The one window this front end has: the host it stands on, the five panels it shows, the methods the scene's
+//   menus land on, the names it can hand the keyboard to, and the beat that moves the playhead. It is a QObject
+//   because the window is drawn by the QML scene; the scene is handed to it, never guessed.
 class MainWindow : public QObject, public host::HostView, public CommandFront, private operators::OperatorCallListener {
     Q_OBJECT
     Q_PROPERTY(QString title READ title_text NOTIFY title_text_changed)
@@ -182,16 +181,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     operators::CallStatus call(const std::string &name, const operators::Params &params,
                                operators::OperatorResult &answer);
 
-    //   One menu row: its arguments are resolved here out of the values this window shows, and the row lands on the
-    //   door as one call. The answer's own line comes back; a row that cannot run says why in *problem.
-    std::string trigger(const std::string &row_name, std::string *problem = nullptr);
-
     //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own Action, which is
     //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.
     std::string run_menu_row(const std::string &name, std::string *problem = nullptr);
 
     std::string run_console_line(const std::string &code);
-    ScriptReport run_a_script_under_data_root(const std::string &relative_path);
     //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
     //   carries, which reads time_gesture and decides what to write. The window decides nothing itself.
     void run_time_gesture();
