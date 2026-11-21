@@ -212,7 +212,7 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
             return a_refusal(edit, op + ": this model's own PMX IK cannot be turned into a constraint graph:" +
                                        derive_error + " - nothing was written");
         IkControllerPlan plan;
-        ik_plan_controllers(asset->skeleton, held_model->motion(), constraints, plan);
+        ik_plan_controllers(asset->skeleton, constraints, plan);
         if (plan.usable == 0) {
             std::string refused_sides;
             for (const GeneratedArmChain &chain : plan.chains) {

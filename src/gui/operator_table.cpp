@@ -13,6 +13,7 @@
 #include "operators/gesture_writes.h"
 #include "operators/graph_family.h"
 #include "operators/history_family.h"
+#include "operators/ik_chains_family.h"
 #include "operators/ledger_family.h"
 #include "operators/loaders_family.h"
 #include "operators/picture.h"
@@ -44,6 +45,7 @@ void install_operators() {
     operators::register_digest_family();
     operators::register_ledger_family();
     operators::register_history_family();
+    operators::register_ik_chains_family();
     operators::register_writing_family();
     operators::register_loaders_family();
     operators::register_scene_family();

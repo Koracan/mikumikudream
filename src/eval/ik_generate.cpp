@@ -59,8 +59,8 @@ std::string standard_chain_text(const std::string &arm, const std::string &elbow
     return "'" + arm + "' -> '" + elbow + "' -> '" + wrist + "'";
 }
 
-void plan_side(const DeformSkeleton &skeleton, const MotionValue &motion, const std::vector<IkConstraint> &derived,
-               const SideNames &side, GeneratedArmChain &out) {
+void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived, const SideNames &side,
+               GeneratedArmChain &out) {
     out.side = side.side;
     out.arm_name = side.arm;
     out.elbow_name = side.elbow;
@@ -212,12 +212,12 @@ void plan_side(const DeformSkeleton &skeleton, const MotionValue &motion, const 
 
 }
 
-void ik_plan_controllers(const DeformSkeleton &skeleton, const MotionValue &motion,
-                         const std::vector<IkConstraint> &derived, IkControllerPlan &plan) {
+void ik_plan_controllers(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived,
+                         IkControllerPlan &plan) {
     plan = IkControllerPlan{};
     for (const SideNames &side : kSides) {
         GeneratedArmChain chain;
-        plan_side(skeleton, motion, derived, side, chain);
+        plan_side(skeleton, derived, side, chain);
         if (!chain.usable) {
             plan.chains.push_back(std::move(chain));
             continue;
