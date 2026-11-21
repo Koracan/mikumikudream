@@ -208,8 +208,9 @@ class StaleBinaryGuardTest(unittest.TestCase):
     def test_suffix_census_forces_a_decision(self):
         self.assertEqual(tuple(run_all.NON_BUILD_SUFFIXES), (".md",),
                          "the exclusion set may only be this wide: one notch wider could let a build input through")
-        # .py 驱动脚本不进图，保守档算输入；.qml 界面描述进产物，两档都算输入。
-        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py", ".qml"}
+        # .py 驱动脚本不进图，保守档算输入；.qml 界面描述进产物，两档都算输入；
+        # .vert / .frag 烘进 mmdm_gui 的资源，改一个字节就让 exe 陈旧。
+        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py", ".qml", ".vert", ".frag"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
             for name in filenames:
