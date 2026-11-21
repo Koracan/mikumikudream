@@ -563,7 +563,7 @@ void register_the_edit_writes_family() {
                    " no_op means every row already carried exactly the numbers that Return would write, so nothing was"
                    " written";
     pose.params = {
-        a_param("bone", true,
+        a_param("bone", false,
                 "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
                 " morphs, or the scene camera)",
                 ParamType::Text),

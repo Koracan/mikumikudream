@@ -60,25 +60,56 @@ Rectangle {
                     horizontalAlignment: TextInput.AlignRight
                     validator: IntValidator {
                     }
-                    onEditingFinished: {
-                        backend.timeView.submit_the_start(text);
-                        text = backend.timeView.startText;
+                    //   A Return closes the box and hands the keyboard back to the panel; the close lands once, so the
+                    //   blur it causes does not close the same number a second time.
+                    property bool the_close_has_landed: false
+
+                    //   While the box holds the keyboard its words are what the hand typed; the moment it lets go they
+                    //   are the session's start frame again.
+                    function follow_the_start() {
+                        if (!activeFocus && text !== backend.timeView.startText)
+                            text = backend.timeView.startText;
                     }
-                    onActiveFocusChanged: if (theStart.activeFocus)
-                        theStart.selectAll()
+
+                    function close_the_box() {
+                        if (the_close_has_landed)
+                            return;
+                        the_close_has_landed = true;
+                        backend.timeView.submit_the_start(text);
+                        panel.forceActiveFocus();
+                    }
+
+                    Keys.onReturnPressed: (event) => {
+                        close_the_box();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: (event) => {
+                        close_the_box();
+                        event.accepted = true;
+                    }
+                    onEditingFinished: close_the_box()
+                    onActiveFocusChanged: {
+                        if (activeFocus) {
+                            the_close_has_landed = false;
+                            selectAll();
+                        } else {
+                            follow_the_start();
+                        }
+                    }
                     ToolTip.text: backend.timeView.startTip
                     ToolTip.visible: theStartHover.hovered
                     HoverHandler {
                         id: theStartHover
                     }
-                    Component.onCompleted: backend.register_named("mmdm_time_view_start", theStart)
-
-                    Binding {
-                        target: theStart
-                        property: "text"
-                        value: backend.timeView.startText
-                        when: !theStart.activeFocus
-                        restoreMode: Binding.RestoreBindingOrValue
+                    Component.onCompleted: {
+                        text = backend.timeView.startText;
+                        backend.register_named(objectName, theStart);
+                    }
+                    Connections {
+                        target: backend.timeView
+                        function onRange_changed() {
+                            theStart.follow_the_start();
+                        }
                     }
                 }
 
@@ -89,20 +120,47 @@ Rectangle {
                     horizontalAlignment: TextInput.AlignRight
                     validator: IntValidator {
                     }
-                    onEditingFinished: {
-                        backend.timeView.submit_the_frame(text);
-                        text = backend.timeView.frameText;
-                    }
-                    onActiveFocusChanged: if (theFrame.activeFocus)
-                        theFrame.selectAll()
-                    Component.onCompleted: backend.register_named("mmdm_time_view_frame", theFrame)
+                    property bool the_close_has_landed: false
 
-                    Binding {
-                        target: theFrame
-                        property: "text"
-                        value: backend.timeView.frameText
-                        when: !theFrame.activeFocus
-                        restoreMode: Binding.RestoreBindingOrValue
+                    function follow_the_frame() {
+                        if (!activeFocus && text !== backend.timeView.frameText)
+                            text = backend.timeView.frameText;
+                    }
+
+                    function close_the_box() {
+                        if (the_close_has_landed)
+                            return;
+                        the_close_has_landed = true;
+                        backend.timeView.submit_the_frame(text);
+                        panel.forceActiveFocus();
+                    }
+
+                    Keys.onReturnPressed: (event) => {
+                        close_the_box();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: (event) => {
+                        close_the_box();
+                        event.accepted = true;
+                    }
+                    onEditingFinished: close_the_box()
+                    onActiveFocusChanged: {
+                        if (activeFocus) {
+                            the_close_has_landed = false;
+                            selectAll();
+                        } else {
+                            follow_the_frame();
+                        }
+                    }
+                    Component.onCompleted: {
+                        text = backend.timeView.frameText;
+                        backend.register_named(objectName, theFrame);
+                    }
+                    Connections {
+                        target: backend.timeView
+                        function onFrame_changed() {
+                            theFrame.follow_the_frame();
+                        }
                     }
                 }
 

@@ -330,7 +330,7 @@ PanelFrame {
 
     Connections {
         target: panel.view
-        function onThe_current_row_moved(index) {
+        function onCurrent_row_moved(index) {
             theTree.positionViewAtIndex(index, ListView.Contain)
         }
     }

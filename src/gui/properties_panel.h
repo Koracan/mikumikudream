@@ -224,6 +224,9 @@ class PropertiesPanel : public QObject {
     //   keyboard so a click into another row does not move a half-typed number onto another morph.
     std::string the_morph_cell_belongs_to_;
     std::string focused_;
+    //   The cell a Return just closed: the keyboard leaving it right after is that same close arriving again, so the
+    //   blur confirms nothing a second time.
+    std::string closed_;
     bool perspective_ = false;
     PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;

@@ -481,7 +481,8 @@ void PropertiesPanel::cell_edited(const QString &component, const QString &text)
 void PropertiesPanel::cell_confirmed(const QString &component) {
     const std::string name = component.toStdString();
     std::string problem;
-    commit(name, a_number(field_text(name)), "commit", &problem);
+    if (commit(name, a_number(field_text(name)), "commit", &problem))
+        closed_ = name;
 }
 
 //   The keyboard left a cell without a Return: what can be confirmed is, and what cannot is cancelled. A number the
@@ -493,6 +494,10 @@ void PropertiesPanel::cell_left(const QString &component) {
     const std::string name = component.toStdString();
     if (focused_ == name)
         focused_.clear();
+    if (closed_ == name) {
+        closed_.clear();
+        return;
+    }
     std::string problem;
     if (commit(name, a_number(field_text(name)), "blur", &problem))
         return;

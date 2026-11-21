@@ -82,10 +82,12 @@ Column {
                 //   leaves the key to this row: nothing else in this window reads it while a cell has the focus.
                 Keys.onReturnPressed: (event) => {
                     cell.view.cell_confirmed(cell.component);
+                    field.focus = false;
                     event.accepted = true;
                 }
                 Keys.onEnterPressed: (event) => {
                     cell.view.cell_confirmed(cell.component);
+                    field.focus = false;
                     event.accepted = true;
                 }
 
@@ -145,7 +147,7 @@ Column {
     Connections {
         target: cell.view
 
-        function onThe_cell_was_written(component, text) {
+        function onCell_was_written(component, text) {
             if (component === cell.component && field.text !== text)
                 field.text = text;
         }
