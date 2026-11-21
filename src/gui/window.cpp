@@ -1,6 +1,5 @@
 #include "gui/window.h"
 
-#include "gui/file_dialogs.h"
 #include "gui/interface_support.h"
 #include "gui/key_widgets.h"
 #include "gui/keymap.h"
@@ -18,7 +17,6 @@
 #include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
-#include <QtCore/QEventLoop>
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtGui/QGuiApplication>
@@ -183,8 +181,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
-    choice_ = std::make_unique<ChoiceDialog>();
-    number_ = std::make_unique<NumberDialog>();
     time_view_->set_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
@@ -359,7 +355,7 @@ QObject *MainWindow::widget_named(const std::string &name) const {
 
 Viewport *MainWindow::viewport() const { return qobject_cast<Viewport *>(widget_named("mmdm_viewport")); }
 
-bool MainWindow::modal_is_up() { return a_dialog_is_up_ || QApplication::activeModalWidget() != nullptr; }
+bool MainWindow::modal_is_up() { return QApplication::activeModalWidget() != nullptr; }
 
 //   The pixel pair this window stands on is the one its viewport item draws: asked of the one place that answers it, so
 //   this window has no second way of working out a canvas from its own geometry.
@@ -467,74 +463,6 @@ void MainWindow::run_time_gesture() {
         std::fflush(stderr);
         say("failed: " + said);
     }
-}
-
-std::string MainWindow::path_asked_for(const std::string &kind_name, std::string *problem) {
-    const FileDialogKind *kind = file_dialog_kind(kind_name);
-    if (kind == nullptr) {
-        if (problem != nullptr)
-            *problem = "this window has no dialog named '" + kind_name + "' (it has " + file_dialog_names(", ") + ")";
-        return std::string();
-    }
-    if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-        if (problem != nullptr)
-            *problem = std::string("the '") + kind->name +
-                       "' dialog cannot be put on the display: this run draws on the offscreen platform, where a"
-                       " modal file dialog is never shown and nobody could answer it (it would wait forever instead"
-                       " of coming back with a verdict); nothing was done";
-        return std::string();
-    }
-    QObject *dialog = widget_named("mmdm_file_dialog");
-    if (dialog == nullptr) {
-        if (problem != nullptr)
-            *problem = "this window's scene carries no file dialog, so nobody could be asked; nothing was done";
-        return std::string();
-    }
-    dialog->setProperty("title", mmdm::gui::tr(kind->caption_key));
-    dialog->setProperty("nameFilters", name_filters(*kind));
-    dialog->setProperty("fileMode", kind->saving ? 1 : 0);
-
-    //   The dialog answers through the event loop, so the wait is one nested loop around it, exactly as the modal
-    //   dialog of the widget tree was: the control port holds its queue while a_dialog_is_up_ says a dialog is up.
-    note_a_dialog_opened(true);
-    QEventLoop loop;
-    const QMetaObject::Connection accepted = QObject::connect(dialog, SIGNAL(accepted()), &loop, SLOT(quit()));
-    const QMetaObject::Connection rejected = QObject::connect(dialog, SIGNAL(rejected()), &loop, SLOT(quit()));
-    QMetaObject::invokeMethod(dialog, "open");
-    loop.exec();
-    QObject::disconnect(accepted);
-    QObject::disconnect(rejected);
-    note_a_dialog_opened(false);
-
-    //   The dialog's own verdict says whether a path was picked: a dismissed dialog leaves its last answer behind, and
-    //   an empty answer is the person saying no, which is one of the two things a dialog is for - not a failure.
-    const bool answered_yes = dialog->property("result").toInt() == 1;
-    const QUrl picked = answered_yes ? dialog->property("selectedFile").toUrl() : QUrl();
-    if (picked.isEmpty())
-        return std::string();
-    return picked.isLocalFile() ? picked.toLocalFile().toStdString() : picked.toString().toStdString();
-}
-
-std::string MainWindow::number_asked_for(const std::string &question, const std::string &value, std::string *problem) {
-    if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-        if (problem != nullptr)
-            *problem = std::string("the number box cannot be put on the display: this run draws on the offscreen"
-                                   " platform, where a modal box is never shown and nobody could answer it (it would"
-                                   " wait forever instead of coming back with a verdict); nothing was done");
-        return std::string();
-    }
-    QObject *dialog = widget_named("mmdm_number_dialog");
-    if (number_ == nullptr || dialog == nullptr) {
-        if (problem != nullptr)
-            *problem = "this window's scene carries no number box, so nobody could be asked; nothing was done";
-        return std::string();
-    }
-    //   The box answers through the event loop, so the wait is one nested loop around it: the window keeps drawing and
-    //   the control port holds its queue while a_dialog_is_up_ says a box is up.
-    note_a_dialog_opened(true);
-    const std::string answer = number_->ask(question, value);
-    note_a_dialog_opened(false);
-    return answer;
 }
 
 std::string MainWindow::trigger(const std::string &row_name, std::string *problem) {

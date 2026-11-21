@@ -1,6 +1,5 @@
 #include "gui/interface_support.h"
 
-#include "gui/language.h"
 #include "gui/time_view.h"
 #include "gui/window.h"
 
@@ -285,15 +284,11 @@ void write_time_frame_data(OperatorData &data, const std::string &text, long lon
     data.key("frame").integer(frame);
 }
 
-//   The words the person typed into the box the start frame is asked in: what the timeline's start frame became is a
-//   reading's answer, because the cell's write lands on a later turn of this window's own publish.
-void write_time_start_data(OperatorData &data, const std::string &text) { data.key("text").text(text); }
-
 }
 
-//   The five calls of this window's time surface: what it shows, the key it takes, the frame box, the question the start
-//   frame is asked in and the gesture the pointer is making. The widget behind them is this tree's, and the gesture is the
-//   one call that answers and writes nothing.
+//   The four calls of this window's time surface: what it shows, the key it takes, the frame box and the gesture the
+//   pointer is making. The widget behind them is this tree's, and the gesture is the one call that answers and writes
+//   nothing.
 void register_time_calls() {
     add_operator(a_call_with_data(
         "time_view", "the rows, the columns and the keys the time view shows", {},
@@ -383,33 +378,6 @@ void register_time_calls() {
             }
             answer.view() = session::write_cursor(view, submitted.frame);
             write_time_frame_data(data, text, submitted.frame);
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "time_start",
-        "ask the person for the frame this timeline begins at in the one box of this window that takes a number, and"
-        " answer the words they accepted: an empty answer is the person dismissing the box, which is an answer and not a"
-        " refusal, and the words are the caller's to land on set_start_frame",
-        {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_time_start_data(data, std::string());
-        },
-        [](const Params &, OperatorData data, const EditData &edit, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("time_start", answer);
-            if (window == nullptr)
-                return answer;
-            std::string problem;
-            const std::string text =
-                window->number_asked_for(mmdm::gui::tr("time_view.start_question").toStdString(),
-                                         std::to_string(static_cast<long long>(edit.start_frame())), &problem);
-            if (!problem.empty()) {
-                answer.refuse("time_start: refusing: " + problem);
-                return answer;
-            }
-            write_time_start_data(data, text);
             return answer;
         }));
 

@@ -467,8 +467,6 @@ time_view.play_tooltip	en	Play / Pause
 time_view.play_tooltip	zh	播放 / 暂停
 time_view.range	en	[%1..%2]
 time_view.range	zh	[%1..%2]
-time_view.start_question	en	Start frame (the timeline begins here)
-time_view.start_question	zh	起始帧（时间轴从这里开始）
 time_view.time	en	t = %1 s (%2 fps)
 time_view.time	zh	t = %1 s（%2 fps）
 window.title	en	MikuMikuDream

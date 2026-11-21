@@ -156,8 +156,6 @@ class TheSaveRowTest(unittest.TestCase):
                          % (reading["project_path_after"], SAVED))
         self.assertIn("save_project", reading["called"],
                       "the answered path never reached save_project: %r" % (reading["called"],))
-        self.assertNotIn("ask_path", reading["called"],
-                         "the row still calls ask_path: %r" % (reading["called"],))
         self.assertTrue(reading["product_there"], "the row left no file at %r" % (SAVED,))
         self.assertTrue(reading["reopened"].get("ok"),
                         "the written project did not read back: %r" % (reading["reopened"],))
@@ -225,8 +223,6 @@ class TheExportRowTest(unittest.TestCase):
         self.assertEqual(reading["called_by_the_second_export"], ["trigger_action", "export_baked_vmd"],
                          "the answered path reached %r, not export_baked_vmd alone"
                          % (reading["called_by_the_second_export"],))
-        self.assertNotIn("ask_path", reading["called"],
-                         "the row still calls ask_path: %r" % (reading["called"],))
         self.assertFalse(reading["product_there_before_the_scene_held_a_model"],
                          "a scene that holds no model still left %r behind" % (BAKED,))
         progress = reading["progress"]
