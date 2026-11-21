@@ -19,8 +19,6 @@ from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
-LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
-LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 TMP = tmp_root.tmp_dir("t427-a-saved-project-identity")
 FRAME = 12
@@ -28,14 +26,10 @@ HEX64 = 64
 # 画布由调用者点名；两张图的尺寸因此一致。
 CONTENT_CELLS = ("rows", "bones", "picture")
 SHAPES = (
-    {"label": "absolute spellings", "slug": "absolute-spellings", "model": MODEL, "motion": MOTION,
-     "camera": None, "graph": False},
+    {"label": "absolute spellings", "slug": "absolute-spellings", "model": MODEL, "motion": MOTION, "camera": None},
     {"label": "relative spellings", "slug": "relative-spellings", "model": os.path.relpath(MODEL, ROOT),
-     "motion": os.path.relpath(MOTION, ROOT), "camera": None, "graph": False},
-    {"label": "a camera track", "slug": "a-camera-track", "model": MODEL, "motion": None, "camera": CAMERA,
-     "graph": False},
-    {"label": "a constraint graph", "slug": "a-constraint-graph", "model": LEG_MODEL, "motion": LEG_MOTION,
-     "camera": None, "graph": True},
+     "motion": os.path.relpath(MOTION, ROOT), "camera": None},
+    {"label": "a camera track", "slug": "a-camera-track", "model": MODEL, "motion": None, "camera": CAMERA},
 )
 
 
@@ -71,12 +65,10 @@ def look(tag):
     return doc
 
 
-def build(model, motion, camera, graph):
+def build(model, motion, camera):
     call("new_project")
     call("add_model", path=model)
     call("select_row", row="model:0")
-    if graph:
-        call("build_ik_graph", force=True, model="#1")
     if motion is not None:
         call("open_motion", path=motion)
     if camera is not None:
@@ -95,8 +87,8 @@ def open_the_project(path):
 
 THE_BUILD = '''
 result = {"shapes": []}
-for label, slug, model, motion, camera, graph, project in __SHAPES__:
-    build(model, motion, camera, graph)
+for label, slug, model, motion, camera, project in __SHAPES__:
+    build(model, motion, camera)
     before = look("built-" + slug)
     call("save_project", path=project)
     after = look("saved-" + slug)
@@ -172,7 +164,6 @@ def a_probe(probes, name, path, baseline=None, shape=None, same=True):
 def a_probe_set(saved):
     by_shape = dict((one["shape"], one["project"]) for one in saved)
     plain = read_json(by_shape["absolute spellings"])
-    graph = read_json(by_shape["a constraint graph"])
     camera = read_json(by_shape["a camera track"])
     probes = []
 
@@ -207,14 +198,6 @@ def a_probe_set(saved):
     the_model(turned)["transform"]["rotation"] = [0, 0.258819044, 0, 0.965925813]
     write("the static transform rewritten", "the-static-transform-rewritten", turned, "the file unchanged", same=False)
 
-    elsewhere = json.loads(json.dumps(graph))
-    the_model(elsewhere)["ik_graph"]["source"] = "somebody-elses-graph.txt"
-    write("the graph source named otherwise", "the-graph-source-named-otherwise", elsewhere,
-          "the graph project unchanged")
-
-    graph_plain = json.loads(json.dumps(graph))
-    write("the graph project unchanged", "the-graph-project-unchanged", graph_plain, shape="a constraint graph")
-
     camera_named = json.loads(json.dumps(camera))
     the_model(camera_named)["reference"] = os.path.abspath(MODEL)
     write("the camera project unchanged", "the-camera-project-unchanged", camera_named, shape="a camera track")
@@ -232,7 +215,7 @@ def the_run():
     saved, = on_one_host("t427-the-builder",
                          (the_script(THE_BUILD, "builder",
                                      SHAPES=[(one["label"], one["slug"], one["model"], one["motion"],
-                                              one["camera"], one["graph"], project_path(one["slug"]))
+                                              one["camera"], project_path(one["slug"]))
                                              for one in SHAPES]),))
     probes = a_probe_set(saved["shapes"])
     opened, = on_one_host("t427-the-opener",

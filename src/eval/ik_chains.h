@@ -59,4 +59,8 @@ bool ik_resolve_chain(const IkChainList &chains, const std::string &token, std::
 //   chain this tool planned. A chain's write and its solve read this one name, and a track with no key at all says on.
 const std::string &ik_switch_bone_name(const IkConstraint &constraint);
 
+//   The controller one constraint's goal stands on: the bone itself for a bone goal (a bone is its own controller), the
+//   controller's name for a controller goal, and empty for a point goal, which has none.
+std::string ik_constraint_controller_name(const IkConstraint &constraint);
+
 }

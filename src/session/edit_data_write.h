@@ -87,15 +87,6 @@ struct MotionMergeWrite {
 };
 EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem = nullptr);
 
-struct GraphWrite {
-    std::size_t model = 0;
-    bool present = true;
-    std::string text;
-    std::string source;
-    std::string origin;
-};
-EditData write_graph(const EditData &old, const GraphWrite &write, std::string *problem = nullptr);
-
 //   A model entering the value. The number comes from the pool's cursor unless the write carries one (a model
 //   coming back from an undo has its own number and the cursor rises to meet it).
 struct ModelAddWrite {

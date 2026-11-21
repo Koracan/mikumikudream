@@ -2,7 +2,6 @@
 
 #include "eval/ik_apply.h"
 #include "io/pmx_reader.h"
-#include "operators/model_graphs.h"
 #include "operators/values.h"
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
@@ -140,10 +139,10 @@ void fold_readings(const IkApplyReadings &one, IkApplyReadings *into) {
 
 }
 
-//   Evaluation done, skinning not yet: the controllers of the graph the document's own cell carries are solved on this
-//   frame's pose, and the rows that wrote go into the pose table's channel, which is the pose the world places its bodies
-//   on and writes back into. Each model answers only to its own graph: the half a skeleton derives carries no controller
-//   constraint and so solves nothing.
+//   Evaluation done, skinning not yet: the chains this model's plan names are solved on this frame's pose, and the
+//   rows that wrote go into the pose table's channel, which is the pose the world places its bodies on and writes back
+//   into. The plan is the same one ik_chains reads and ik_collapse folds, so a cold start and a fold stand on one answer:
+//   the half a skeleton derives has no controller constraint and therefore solves nothing.
 void DerivedStore::solve_controller_half(const EditData &edit, const session::View &view, FrameIndex frame) {
     rig.ik = IkApplyReadings{};
     rig.solved = true;
@@ -153,18 +152,24 @@ void DerivedStore::solve_controller_half(const EditData &edit, const session::Vi
     std::vector<ModelEvaluation> &poses = rig.machine->pose_for_ik_half();
     const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, assets);
     bool pose_moved = false;
+    std::vector<IkConstraint> constraints;
     for (std::size_t model = 0; model < poses.size() && model < models.size(); model++) {
-        const IkConstraintGraph *graph = carried_graph(edit, model);
-        if (graph == nullptr)
-            continue;
         const ModelAsset *asset = models[model].asset;
         const MotionValue *motion = models[model].motion;
         if (asset == nullptr || motion == nullptr)
             continue;
+        const ChainPlanLookup planned = chains_planned_for(*asset);
+        if (planned.plan == nullptr)
+            continue;
+        constraints = planned.plan->derived;
+        constraints.insert(constraints.end(), planned.plan->generated.constraints.begin(),
+                           planned.plan->generated.constraints.end());
+        if (constraints.empty())
+            continue;
         //   The sampler the beat sampled this model with: borrowed, never built a second time for one frame.
         const MotionSampler *sampler = rig.machine->sampler_of_beat(model);
-        const IkApplyReadings one = apply_controller_ik(*graph, models[model].model_identity, *asset, *motion, frame,
-                                                        view.candidate(), poses[model], sampler);
+        const IkApplyReadings one = apply_controller_ik(constraints, models[model].model_identity, *asset, *motion,
+                                                        frame, view.candidate(), poses[model], sampler);
         if (!one.ran)
             continue;
         fold_readings(one, &rig.ik);
@@ -223,57 +228,6 @@ void DerivedStore::note_gesture_step_hit() {
     gesture.hits += 1;
 }
 
-const IkConstraintGraph *DerivedStore::graph_parsed_for(const Identity &identity) const {
-    for (const ParsedGraphSlot &slot : parsed_graphs) {
-        if (slot.holds && slot.identity == identity)
-            return &slot.graph;
-    }
-    return nullptr;
-}
-
-void DerivedStore::note_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) {
-    for (ParsedGraphSlot &slot : parsed_graphs) {
-        if (!slot.holds || slot.identity == identity) {
-            slot.identity = identity;
-            slot.graph = std::move(graph);
-            slot.holds = true;
-            return;
-        }
-    }
-    ParsedGraphSlot fresh;
-    fresh.identity = identity;
-    fresh.graph = std::move(graph);
-    fresh.holds = true;
-    parsed_graphs.push_back(std::move(fresh));
-}
-
-const DerivedStore::DerivedGraphSlot *DerivedStore::graph_derived_from(const std::string &asset_key) const {
-    for (const DerivedGraphSlot &slot : derived_graphs) {
-        if (slot.holds && slot.asset_key == asset_key)
-            return &slot;
-    }
-    return nullptr;
-}
-
-void DerivedStore::note_graph_derived_from(const std::string &asset_key, std::string text,
-                                           std::shared_ptr<const IkConstraintGraph> graph) {
-    for (DerivedGraphSlot &slot : derived_graphs) {
-        if (!slot.holds || slot.asset_key == asset_key) {
-            slot.asset_key = asset_key;
-            slot.text = std::move(text);
-            slot.graph = std::move(graph);
-            slot.holds = true;
-            return;
-        }
-    }
-    DerivedGraphSlot fresh;
-    fresh.asset_key = asset_key;
-    fresh.text = std::move(text);
-    fresh.graph = std::move(graph);
-    fresh.holds = true;
-    derived_graphs.push_back(std::move(fresh));
-}
-
 const DerivedStore::ChainPlanSlot *DerivedStore::chain_plan_for(const std::string &asset_key) const {
     for (const ChainPlanSlot &slot : chain_plans) {
         if (slot.holds && slot.asset_key == asset_key)
@@ -320,28 +274,6 @@ ChainPlanLookup chains_planned_for(const ModelAsset &asset) {
     out.plan = cell->plan.get();
     out.builds = cell->builds;
     return out;
-}
-
-bool DerivedStore::controller_graph_answers(const Identity &edit_version, std::size_t model) const {
-    return controller_graph.holds && controller_graph.edit_version == edit_version && controller_graph.model == model;
-}
-
-void DerivedStore::hold_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
-                                         std::string text, std::shared_ptr<const IkConstraintGraph> graph,
-                                         std::vector<std::string> controllers, std::vector<ControllerTrack> tracks,
-                                         std::size_t derived, std::size_t generated, std::size_t chains) {
-    controller_graph.edit_version = edit_version;
-    controller_graph.model = model;
-    controller_graph.asset_key = std::move(asset_key);
-    controller_graph.text = std::move(text);
-    controller_graph.graph = std::move(graph);
-    controller_graph.controllers = std::move(controllers);
-    controller_graph.tracks = std::move(tracks);
-    controller_graph.derived = derived;
-    controller_graph.generated = generated;
-    controller_graph.chains = chains;
-    controller_graph.holds = true;
-    controller_graph.builds += 1;
 }
 
 FrameIndex DerivedStore::max_key_frame_of_a_motion(std::size_t model, const MotionValue &motion) {

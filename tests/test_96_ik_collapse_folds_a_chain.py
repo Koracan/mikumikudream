@@ -157,7 +157,6 @@ out["a_elbow"] = (first.get("bones") or [None, None])[1]
 out["a_wrist"] = first.get("end_bone")
 out["a_chain_driving_10"] = chain_cells(10, "left_arm_ik")
 out["a_chain_driving_20"] = chain_cells(20, "left_arm_ik")
-out["a_value_before"] = call("controller_value", name="left_arm_ik", frame=10)
 out["a_rotation_before"] = anim_rotation(out["a_elbow"], 10)
 out["a_world_before"] = dump_worlds(__DUMP_BEFORE__, [10, 20])
 out["a_saved_before"] = saved_project()
@@ -169,7 +168,6 @@ call("push_checkpoint", label="fold")
 out["a_state_fold"] = state()
 out["a_chain_after_10"] = chain_cells(10, "left_arm_ik")
 out["a_chain_after_20"] = chain_cells(20, "left_arm_ik")
-out["a_value_after"] = call("controller_value", name="left_arm_ik", frame=10)
 out["a_rotation_after"] = anim_rotation(out["a_elbow"], 10)
 out["a_world_after"] = dump_worlds(__DUMP_AFTER__, [10, 20])
 out["a_saved_after"] = saved_project()
@@ -184,7 +182,6 @@ out["a_saved_again"] = saved_project()
 # 一次撤销把那三样一起放回。
 out["a_undo"] = call("undo")
 out["a_chain_undone_10"] = chain_cells(10, "left_arm_ik")
-out["a_value_undone"] = call("controller_value", name="left_arm_ik", frame=10)
 out["a_rotation_undone"] = anim_rotation(out["a_elbow"], 10)
 out["a_world_undone"] = dump_worlds(__DUMP_UNDONE__, [10])
 out["a_state_undone"] = state()
@@ -312,9 +309,6 @@ class IkCollapseFoldsAChainTest(unittest.TestCase):
             cells = reading["a_chain_after_" + frame]
             self.assertIs(cells.get("driven"), False, "那几帧的开关是关: %s" % fold(cells))
             self.assertEqual(cells.get("goal_keys"), [], "目标键被丢掉: %s" % fold(cells))
-        value = reading["a_value_after"].get("data") or {}
-        self.assertEqual(value.get("kind"), "controller", fold(value))
-        self.assertIs(value.get("key"), False, "控制器上的目标键被丢掉: %s" % fold(value))
         before = reading["a_saved_before"]
         after = reading["a_saved_after"]
         self.assertIs(before.get("ok"), True, fold(before))
@@ -343,8 +337,9 @@ class IkCollapseFoldsAChainTest(unittest.TestCase):
         moved = sum((float(a) - float(b)) ** 2 for a, b in
                     zip([after[heading][3], after[heading][7], after[heading][11]],
                         [before[heading][3], before[heading][7], before[heading][11]])) ** 0.5
-        self.assertGreater(moved, 1.0,
-                           "折过之后腕站在解算的姿势上，而不是作者那一帧的 FK: 只挪了 %r" % moved)
+        self.assertLessEqual(moved, 1.0e-3,
+                             "折之前画面已经站在解算的姿势上（求值读的是同一份计划），折出来的键只是把它写下来:"
+                             " 只差 %r" % moved)
 
     def test_the_collapse_is_idempotent_and_one_undo_step(self):
         reading = self.read()
@@ -368,8 +363,6 @@ class IkCollapseFoldsAChainTest(unittest.TestCase):
         self.assertEqual(sorted(reading["a_chain_undone_10"].get("goal_keys") or []), [10, 20],
                          "撤销把丢掉的目标键放回")
         self.assertIs(reading["a_chain_undone_10"].get("driven"), True, "撤销把开关放回")
-        value = reading["a_value_undone"].get("data") or {}
-        self.assertIs(value.get("key"), True, "撤销把控制器上的目标键放回: %s" % fold(value))
         self.assertEqual(reading["a_rotation_undone"].get("rotation"), reading["a_rotation_before"].get("rotation"),
                          "撤销把骨键放回")
         before = self.worlds("a_world_before", [10])[10]

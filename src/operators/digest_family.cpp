@@ -31,7 +31,7 @@ const std::vector<ADigestScope> &scopes_of_digest() {
     static const std::vector<ADigestScope> table = {
         {"edit_data",
          "the whole edit data of this session: every model's source bytes, vertices, indices, morphs, bones and"
-         " motion keys, the scene camera track, and the IK constraint graph slot",
+         " motion keys, and the scene camera track",
          ScopeReport::EditData},
         {"viewport_batch",
          "the batch of bytes the viewport would upload: the still mesh of every instance, followed by this beat's"

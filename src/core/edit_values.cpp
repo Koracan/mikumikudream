@@ -504,20 +504,4 @@ Identity StaticValue::compute() const {
     return merkle_identity("edit-data.static", nullptr, 0, payload.value());
 }
 
-GraphValue::GraphValue() { identity_ = compute(); }
-
-GraphValue::GraphValue(std::string text, std::string source, std::string origin)
-    : present_(true), text_(std::move(text)), source_(std::move(source)), origin_(std::move(origin)) {
-    identity_ = compute();
-}
-
-//   The constraints' text is the content; the source and the origin say where that text came from (a file, the
-//   model's own IK, this project file), which a save and an open rewrites.
-Identity GraphValue::compute() const {
-    CanonicalBytes payload;
-    payload.flag(present_);
-    payload.text(text_);
-    return merkle_identity("edit-data.graph", nullptr, 0, payload.value());
-}
-
 }

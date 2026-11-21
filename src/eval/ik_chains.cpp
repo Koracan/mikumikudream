@@ -26,6 +26,18 @@ std::string chain_name_list(const IkChainList &chains, std::size_t cap = 8) {
 
 }
 
+std::string ik_constraint_controller_name(const IkConstraint &constraint) {
+    switch (constraint.goal_kind) {
+    case IkGoalKind::kBone:
+        return constraint.goal_bone_name;
+    case IkGoalKind::kController:
+        return constraint.goal_controller;
+    case IkGoalKind::kPoint:
+        return std::string();
+    }
+    return std::string();
+}
+
 bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::string &problem) {
     out = IkChainPlan{};
     problem.clear();

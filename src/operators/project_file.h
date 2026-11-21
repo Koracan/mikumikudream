@@ -11,20 +11,12 @@
 namespace mmdm {
 namespace values {
 
-struct ProjectIkGraph {
-    bool present = false;
-    std::string source;
-    std::string bytes;
-    std::vector<ProjectUnknownMember> unknown;
-};
-
 struct ProjectModel {
-    //   这一份模型的身份（正数，互不相同）：工程、撤销记录、逐模型约束图与读数都按它点名一份模型。
+    //   这一份模型的身份（正数，互不相同）：工程、撤销记录与读数都按它点名一份模型。
     int identity = 0;
     std::string reference;
     InstanceTransform transform;
     Motion motion;
-    ProjectIkGraph graph;
     std::vector<ProjectUnknownMember> unknown;
 };
 

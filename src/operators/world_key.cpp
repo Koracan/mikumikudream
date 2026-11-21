@@ -42,13 +42,6 @@ Identity evaluation_world_reads(const EditData &edit, const PhysicsBoneSet &set)
                     note_track(bytes, "controller", name, track->keyframes.identity());
             }
         }
-        if (model < set.bones.size() && !set.bones[model].empty()) {
-            const GraphValue *graph = edit.graph_of(model);
-            if (graph != nullptr && graph->present()) {
-                bytes.text(std::string("graph"));
-                bytes.identity(graph->identity());
-            }
-        }
     }
     return merkle_identity("session.world-evaluation", nullptr, 0, bytes.value());
 }

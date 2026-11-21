@@ -6,7 +6,6 @@
 #include "core/pose_set.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
-#include "eval/ik_constraint_graph.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/app_state.h"
 #include "session/asset_cache.h"
@@ -60,7 +59,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
-constexpr std::size_t kDroppableCellCount = 12;
+constexpr std::size_t kDroppableCellCount = 9;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -70,21 +69,6 @@ inline long long bytes_of_texts(const std::vector<std::string> &texts) {
     long long bytes = static_cast<long long>(texts.size() * sizeof(std::string));
     for (const std::string &text : texts)
         bytes += static_cast<long long>(text.size());
-    return bytes;
-}
-
-//   A constraint graph: the model it names, and per constraint the texts it spells and the links it carries.
-inline long long bytes_of_a_graph(const IkConstraintGraph &graph) {
-    long long bytes = static_cast<long long>(graph.model_name.size());
-    bytes += static_cast<long long>(graph.constraints.size() * sizeof(IkConstraint));
-    for (const IkConstraint &constraint : graph.constraints) {
-        bytes += static_cast<long long>(constraint.name.size() + constraint.end_name.size() +
-                                        constraint.goal_bone_name.size() + constraint.goal_controller.size() +
-                                        constraint.pole_controller.size());
-        bytes += static_cast<long long>(constraint.links.size() * sizeof(IkConstraintLink));
-        for (const IkConstraintLink &link : constraint.links)
-            bytes += static_cast<long long>(link.bone_name.size());
-    }
     return bytes;
 }
 
@@ -187,25 +171,6 @@ struct DerivedStore {
         //   it the same buffers a cap cannot take away.
         bool let_it_go();
     };
-    //   A constraint graph parsed from a text: its key is that text's own identity, so one text is parsed once
-    //   however many readers ask for it.
-    struct ParsedGraphSlot {
-        Identity identity;
-        IkConstraintGraph graph;
-        bool holds = false;
-
-        long long bytes() const;
-    };
-    //   The half a model's own skeleton derives, with the text it serializes to: its key is the asset's file
-    //   identity, never a pointer into a cache a later session could refill.
-    struct DerivedGraphSlot {
-        std::string asset_key;
-        std::string text;
-        std::shared_ptr<const IkConstraintGraph> graph;
-        bool holds = false;
-
-        long long bytes() const;
-    };
     //   The chains one asset carries: the half its own PMX IK derives and the arm chains this tool plans for it. Its
     //   key is the asset's file identity, because both halves are a function of that skeleton and of nothing else.
     struct ChainPlanSlot {
@@ -213,29 +178,6 @@ struct DerivedStore {
         std::shared_ptr<const IkChainPlan> plan;
         bool holds = false;
         //   How many times this slot planned those chains: a hit does not move it.
-        long long builds = 0;
-
-        long long bytes() const;
-        bool let_it_go();
-    };
-    //   The graph a controller build produced: the half the model's skeleton derives together with the constraints the
-    //   plan generated, and the controller tracks that came with them. Its key is the value the plan was read on and
-    //   the model position, because which tracks this model's motion already carries is part of what the build answers.
-    struct ControllerGraphSlot {
-        Identity edit_version;
-        std::size_t model = 0;
-        std::string asset_key;
-        std::string text;
-        std::shared_ptr<const IkConstraintGraph> graph;
-        std::vector<std::string> controllers;
-        //   The tracks the plan wants, so a second call on the same value writes (or re-uses) the very tracks the
-        //   first one named instead of planning them again.
-        std::vector<ControllerTrack> tracks;
-        std::size_t derived = 0;
-        std::size_t generated = 0;
-        std::size_t chains = 0;
-        bool holds = false;
-        //   How many times this slot built the plan: a hit does not move it.
         long long builds = 0;
 
         long long bytes() const;
@@ -343,19 +285,12 @@ struct DerivedStore {
     //   file, and the model numbers it maps its pools by are one project's (another document clears it).
     session::ViewportAssembly assembly;
     GestureSlot gesture;
-    std::vector<ParsedGraphSlot> parsed_graphs;
-    std::vector<DerivedGraphSlot> derived_graphs;
     std::vector<ChainPlanSlot> chain_plans;
-    ControllerGraphSlot controller_graph;
 
     long long bytes_of_frames() const;
     bool let_a_frame_go();
     long long bytes_of_product_evidence() const;
     bool let_an_evidence_go();
-    long long bytes_of_parsed_graphs() const;
-    bool let_a_parsed_graph_go();
-    long long bytes_of_derived_graphs() const;
-    bool let_a_derived_graph_go();
     long long bytes_of_chain_plans() const;
     bool let_a_chain_plan_go();
 
@@ -386,28 +321,16 @@ struct DerivedStore {
     //   has run in this store's life.
     const IkApplyReadings &ik_half() const { return rig.ik; }
     long long ik_half_runs() const { return ik_half_run_count; }
-    //   Where the half runs: on the pose this call just computed, with each model's own document graph and its value on
-    //   that frame, and the solved rows are published to the channel the world reads before this returns.
+    //   Where the half runs: on the pose this call just computed, with each model's own chain plan and its value on that
+    //   frame, and the solved rows are published to the channel the world reads before this returns.
     void solve_controller_half(const EditData &edit, const session::View &view, FrameIndex frame);
     //   The machine that computed it: its own account is what the model usage reading answers, and null says no pose
     //   has been asked for yet (there is no account then, and nothing here invents one).
     const SkeletonEvaluator *rig_machine() const;
 
-    const IkConstraintGraph *graph_parsed_for(const Identity &identity) const;
-    void note_graph_parsed_for(const Identity &identity, IkConstraintGraph graph);
-    const DerivedGraphSlot *graph_derived_from(const std::string &asset_key) const;
-    void note_graph_derived_from(const std::string &asset_key, std::string text,
-                                 std::shared_ptr<const IkConstraintGraph> graph);
     //   The chains this store holds for one asset, and the one door that puts a freshly planned set in.
     const ChainPlanSlot *chain_plan_for(const std::string &asset_key) const;
     void note_chain_plan(const std::string &asset_key, std::shared_ptr<const IkChainPlan> plan);
-    //   Whether the controller graph this store holds was built on that value and that model, and the one door that
-    //   puts a freshly built one in.
-    bool controller_graph_answers(const Identity &edit_version, std::size_t model) const;
-    void hold_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key, std::string text,
-                               std::shared_ptr<const IkConstraintGraph> graph, std::vector<std::string> controllers,
-                               std::vector<ControllerTrack> tracks, std::size_t derived, std::size_t generated,
-                               std::size_t chains);
 
     //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
     //   put a computed step in or count a replay of one.
@@ -429,10 +352,7 @@ struct DerivedStore {
     struct DroppedCells {
         long long profile = 0;
         long long max_key_frame = 0;
-        long long parsed_graphs = 0;
-        long long derived_graphs = 0;
         long long chain_plans = 0;
-        long long controller_graph = 0;
         long long row_model = 0;
         long long frames = 0;
         long long product_evidence = 0;
@@ -467,11 +387,10 @@ struct DerivedStore {
     };
     //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
     //   written: a gesture step is one drag and one candidate, a name resolves in one lookup, a leaf's last key
-    //   frame is one last-frame query per track, a parsed graph is one parse of a text, a derived graph is one
-    //   pass over an asset's skeleton, the chains of one asset are that pass plus one arm plan over the same skeleton,
-    //   a controller graph is that pass plus one plan over the same skeleton, a row model
-    //   is one pass over the value and the files its records name, a frame notebook entry and the pose table are one
-    //   evaluation each, and a product is an encode of a motion. The assembly goes before the pose table because
+    //   frame is one last-frame query per track, the chains of one asset are one derive pass plus one arm plan over
+    //   the same skeleton, a row model is one pass over the value and the files its records name, a frame notebook
+    //   entry and the pose table are one evaluation each, and a product is an encode of a motion. The assembly goes
+    //   before the pose table because
     //   letting it go costs one write of each instance's vertex stream and the hash of this beat's bone rows - the pose
     //   it is spelled from is a cell of its own and outlives it - and after the evidence because the widget in hand
     //   holds the batch it took until the next beat replaces it. The pose table goes last because letting it go lets
@@ -579,19 +498,6 @@ inline bool DerivedStore::RigSlot::let_it_go() {
     return true;
 }
 
-inline long long DerivedStore::ParsedGraphSlot::bytes() const {
-    return holds ? static_cast<long long>(sizeof(*this)) + bytes_of_a_graph(graph) : 0;
-}
-
-inline long long DerivedStore::DerivedGraphSlot::bytes() const {
-    if (!holds)
-        return 0;
-    long long bytes = static_cast<long long>(sizeof(*this) + asset_key.size() + text.size());
-    if (graph != nullptr)
-        bytes += bytes_of_a_graph(*graph);
-    return bytes;
-}
-
 inline long long DerivedStore::ChainPlanSlot::bytes() const {
     if (!holds)
         return 0;
@@ -603,26 +509,6 @@ inline bool DerivedStore::ChainPlanSlot::let_it_go() {
     if (!holds)
         return false;
     *this = ChainPlanSlot{};
-    return true;
-}
-
-inline long long DerivedStore::ControllerGraphSlot::bytes() const {
-    if (!holds)
-        return 0;
-    long long bytes = static_cast<long long>(sizeof(*this) + asset_key.size() + text.size());
-    for (const std::string &name : controllers)
-        bytes += static_cast<long long>(name.size());
-    for (const ControllerTrack &track : tracks)
-        bytes += static_cast<long long>(sizeof(track) + track.name.size() + track.parent_bone.size());
-    if (graph != nullptr)
-        bytes += bytes_of_a_graph(*graph);
-    return bytes;
-}
-
-inline bool DerivedStore::ControllerGraphSlot::let_it_go() {
-    if (!holds)
-        return false;
-    *this = ControllerGraphSlot{};
     return true;
 }
 
@@ -711,34 +597,6 @@ inline bool DerivedStore::let_an_evidence_go() {
     return false;
 }
 
-inline long long DerivedStore::bytes_of_parsed_graphs() const {
-    long long bytes = 0;
-    for (const ParsedGraphSlot &slot : parsed_graphs)
-        bytes += slot.bytes();
-    return bytes;
-}
-
-inline bool DerivedStore::let_a_parsed_graph_go() {
-    if (parsed_graphs.empty())
-        return false;
-    parsed_graphs.erase(parsed_graphs.begin());
-    return true;
-}
-
-inline long long DerivedStore::bytes_of_derived_graphs() const {
-    long long bytes = 0;
-    for (const DerivedGraphSlot &slot : derived_graphs)
-        bytes += slot.bytes();
-    return bytes;
-}
-
-inline bool DerivedStore::let_a_derived_graph_go() {
-    if (derived_graphs.empty())
-        return false;
-    derived_graphs.erase(derived_graphs.begin());
-    return true;
-}
-
 inline long long DerivedStore::bytes_of_chain_plans() const {
     long long bytes = 0;
     for (const ChainPlanSlot &slot : chain_plans)
@@ -764,10 +622,7 @@ inline DerivedStore::Account DerivedStore::account() const {
     return {{CellAccount{"gesture", gesture.bytes(), dropped.gesture},
              CellAccount{"profile", profile.bytes(), dropped.profile},
              CellAccount{"max_key_frame", bytes_of_max_key_frames(), dropped.max_key_frame},
-             CellAccount{"parsed_graphs", bytes_of_parsed_graphs(), dropped.parsed_graphs},
-             CellAccount{"derived_graphs", bytes_of_derived_graphs(), dropped.derived_graphs},
              CellAccount{"chain_plans", bytes_of_chain_plans(), dropped.chain_plans},
-             CellAccount{"controller_graph", controller_graph.bytes(), dropped.controller_graph},
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
              CellAccount{"frames", bytes_of_frames(), dropped.frames},
              CellAccount{"product_evidence", bytes_of_product_evidence(), dropped.product_evidence},
@@ -780,10 +635,7 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
         {[](DerivedStore &store) { return store.gesture.let_it_go(); }, &DroppedCells::gesture},
         {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
         {[](DerivedStore &store) { return store.let_a_max_key_frame_go(); }, &DroppedCells::max_key_frame},
-        {[](DerivedStore &store) { return store.let_a_parsed_graph_go(); }, &DroppedCells::parsed_graphs},
-        {[](DerivedStore &store) { return store.let_a_derived_graph_go(); }, &DroppedCells::derived_graphs},
         {[](DerivedStore &store) { return store.let_a_chain_plan_go(); }, &DroppedCells::chain_plans},
-        {[](DerivedStore &store) { return store.controller_graph.let_it_go(); }, &DroppedCells::controller_graph},
         {[](DerivedStore &store) { return store.row_model.let_it_go(); }, &DroppedCells::row_model},
         {[](DerivedStore &store) { return store.let_a_frame_go(); }, &DroppedCells::frames},
         {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},

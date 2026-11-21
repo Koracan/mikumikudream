@@ -34,9 +34,8 @@ bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstra
         }
         if (ik.iteration_count < 1) {
             return fail("its iteration count is " + std::to_string(ik.iteration_count) +
-                        ", but a constraint needs at least one iteration: the .ikgraph reader only accepts "
-                        "[1, 100000] (ik_constraint_graph.cpp), so writing this model out would produce a file this "
-                        "tool itself refuses to read back");
+                        ", but a constraint needs at least one iteration: a model that says zero has no chain this"
+                        " tool can solve, so the PMX IK of this bone was left alone");
         }
 
         IkConstraint constraint;

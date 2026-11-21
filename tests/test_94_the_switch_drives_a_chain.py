@@ -138,9 +138,9 @@ for preview in ("export", "real-time"):
     a_session(__ARMS__, __ARMS_MOTION__)
     call("set_preview", name=preview)
     call("set_frame", frame=10)
-    out["b_build_" + preview] = call("build_controllers")
-    out["b_value_" + preview] = call("set_controller_value", name="left_arm_ik", frame=10,
-                                     position=[12, 14, 0])
+    goal = chain_at(10, "left_arm_ik").get("goal_world") or [0.0, 0.0, 0.0]
+    out["b_value_" + preview] = call("ik_key", chain="left_arm_ik", frame=10,
+                                     goal=[goal[0] + 1.0, goal[1], goal[2]])
     chain = chain_at(10, "left_arm_ik")
     out["b_chain_" + preview] = chain
     row = bone_row(chain.get("switch_bone") or "")
@@ -240,8 +240,6 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
             on = reading["b_on_half_" + preview]
             off = reading["b_off_half_" + preview]
             again = reading["b_on_again_half_" + preview]
-            self.assertTrue((reading["b_build_" + preview].get("data") or {}).get("written"),
-                            "这条合成链先要被建出来: %s" % fold(reading["b_build_" + preview]))
             self.assertTrue(reading["b_row_" + preview], "这条链的开关骨要在行模型里找得到")
             self.assertEqual(on.get("solved"), 1, "%s: 开着的时候这条链解了一次: %s" % (preview, fold(on)))
             self.assertEqual(on.get("switched_off"), 0, "%s: 开着的时候没有链被关掉: %s" % (preview, fold(on)))

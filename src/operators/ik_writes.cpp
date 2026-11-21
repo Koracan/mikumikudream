@@ -382,7 +382,7 @@ void write_fold_data(OperatorData &data, const ControllerFold &fold) {
 
 //   Every chain a controller drives, folded into plain FK on one value: the bone keys the solver answers, the switch
 //   records that say OFF on those frames, and the controller keys it drops go together, so one landing is one step. The
-//   chains are the plan the model's own skeleton carries, so no graph has to be built first. The fold itself - which
+//   chains are the plan the model's own skeleton carries, so nothing has to be built first. The fold itself - which
 //   frames are driven, whether the frame's chain drives at all, whether the written keys replay - is the machine's.
 AnswerWith<EditData> chains_folded(const Params &params, OperatorData data, const EditData &edit,
                                    const session::View &view, const session::EditStack &) {
@@ -464,7 +464,7 @@ void register_ik_writes() {
     Operator fold = a_rule_write("ik_collapse", chains_folded);
     fold.summary =
         "fold every controller-driven chain of one model into plain FK, in ONE transaction. The chains are the plan the"
-        " model's own skeleton carries (its PMX IK and the arm chains this tool plans for it), so no graph has to be"
+        " model's own skeleton carries (its PMX IK and the arm chains this tool plans for it), so nothing has to be"
         " built first: at each frame where a chain's goal controller carries a key, the goal is read from the"
         " controller's own value in the space it was captured in, a pole controller becomes the solver's pole, the"
         " chain's bones get the rotation the solver answers for, that frame's switch is written off, and the controller"

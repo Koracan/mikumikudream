@@ -41,15 +41,14 @@ void write_model_added_data(OperatorData data, std::size_t at, const std::string
     write_order_data(data, landing);
 }
 
-//   What a removal took out: the model, its identity, the keys of the motion that went with it and the graph it carried,
-//   plus the scene it left behind.
+//   What a removal took out: the model, its identity, the keys of the motion that went with it, plus the scene it left
+//   behind.
 void write_model_removed_data(OperatorData data, std::size_t model, const std::string &identity, std::size_t bone_keys,
-                              std::size_t morph_keys, bool had_a_graph, const EditData &landing) {
+                              std::size_t morph_keys, const EditData &landing) {
     data.key("model").integer(static_cast<long long>(model));
     data.key("identity").text(identity);
     data.key("bone_keys").integer(static_cast<long long>(bone_keys));
     data.key("morph_keys").integer(static_cast<long long>(morph_keys));
-    data.key("graph").truth(had_a_graph);
     data.key("instances").integer(static_cast<long long>(landing.models()));
     write_order_data(data, landing);
 }
@@ -118,14 +117,13 @@ AnswerWith<EditData> model_taken_out(const Params &params, OperatorData data, co
     const std::string identity = model_identity_cell(edit, model);
     const std::size_t bone_keys = going->motion().bone_keyframe_count();
     const std::size_t morph_keys = going->motion().morph_keyframe_count();
-    const bool had_a_graph = going->graph().present();
     WrittenEdit written = a_model_removed(edit, model);
     if (!written.landed())
         return keep_document(std::move(answer), edit,
                              "delete_model: model " + std::to_string(model) + " was refused:" + written.problem +
                                  "; nothing was done");
     answer.edit() = std::move(written.value);
-    write_model_removed_data(data, model, identity, bone_keys, morph_keys, had_a_graph, answer.edit());
+    write_model_removed_data(data, model, identity, bone_keys, morph_keys, answer.edit());
     return answer;
 }
 
@@ -191,7 +189,7 @@ void register_scene_family() {
     Operator add = a_scene_operator("add_model", OperatorVisibility::Visible, model_file_added);
     add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
-                  " the models that were there keep their identity, their motion and their graph. The selection is"
+                  " the models that were there keep their identity and their motion. The selection is"
                   " stood on the model this call appended (its identity and nothing else), so the next call of the"
                   " session is about the model that was just imported: add_model(path). Its data says what landed:"
                   " model is the position it took, identity the number the pool gave it, bones how many it carries,"
@@ -207,10 +205,10 @@ void register_scene_family() {
     add_operator(add);
 
     Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, model_taken_out);
-    remove.summary = "take one model instance out of the scene: its motion, its transform and its own constraint graph"
-                     " go with it, and the models after it move up by one position and keep their own numbers:"
-                     " delete_model(model). Its data says what went: model, identity, bone_keys and morph_keys of the"
-                     " motion that went with it, graph, and the instances and order the scene holds afterwards";
+    remove.summary = "take one model instance out of the scene: its motion and its transform go with it, and the models"
+                     " after it move up by one position and keep their own numbers: delete_model(model). Its data says"
+                     " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
+                     " instances and order the scene holds afterwards";
     remove.params = {OperatorParam{"model", false,
                                    "which model this call takes out, by the identity the readings report (#3); left"
                                    " out means the model the selection stands on. A position is not an identity, so a"
@@ -218,14 +216,14 @@ void register_scene_family() {
                                    "", ParamType::Text, false}};
     remove.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_model_removed_data(data, 0, std::string(), 0, 0, false, EditData{});
+        write_model_removed_data(data, 0, std::string(), 0, 0, EditData{});
     };
     add_operator(remove);
 
     Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, model_moved);
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, so one"
                    " call is one step, and nothing but the order moves - every model keeps its own number, its"
-                   " motion, its transform and its own constraint graph. A move to the position the model already"
+                   " motion and its transform. A move to the position the model already"
                    " stands on moves nothing and is refused by name: move_model(identity, to). Its data says what"
                    " moved: identity, from, to, instances and the order the scene stands in afterwards";
     move.params = {
