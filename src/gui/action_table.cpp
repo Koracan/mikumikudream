@@ -23,19 +23,6 @@ void write_action_data(OperatorData data, const std::string &action, const std::
 //   the switches among them name the target, not the state, so a row is read the same way whatever the window shows.
 const std::vector<MenuAction> &table() {
     static const std::vector<MenuAction> rows = {
-        {"mmdm_action_new_project", "mmdm_menu_file", Landing::Call, "new_project", false, {}},
-        {"mmdm_action_import_pmx", "mmdm_menu_file", Landing::Script, "python_scripts/import_model.py", false, {}},
-        {"mmdm_action_import_vmd", "mmdm_menu_file", Landing::Script, "python_scripts/import_motion.py", false, {}},
-        {"mmdm_action_open_project", "mmdm_menu_file", Landing::Script, "python_scripts/open_project.py", false, {}},
-        {"mmdm_action_save_project", "mmdm_menu_file", Landing::Script, "python_scripts/save_project.py", false, {}},
-        {"mmdm_action_export_baked_vmd",
-         "mmdm_menu_file",
-         Landing::Script,
-         "python_scripts/export_baked_vmd.py",
-         false,
-         {}},
-        {"mmdm_action_quit", "mmdm_menu_file", Landing::Script, "python_scripts/close_window.py", true, {}},
-
         {"mmdm_action_undo", "mmdm_menu_edit", Landing::Call, "undo", false, {}},
         {"mmdm_action_redo", "mmdm_menu_edit", Landing::Call, "redo", false, {}},
         {"mmdm_action_keypose", "mmdm_menu_edit", Landing::Call, "keypose", false, {{"frame", ArgFrom::Frame, ""}}},

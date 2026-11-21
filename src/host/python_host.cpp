@@ -223,17 +223,50 @@ bool leave_the_interpreter() {
 
 }
 
-int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args) {
-    const PythonRuntime runtime = resolve_python_runtime();
-    if (!runtime.error.empty()) {
-        std::fprintf(stderr, "%s\n", runtime.error.c_str());
-        return operators::kRefused;
-    }
-    // python3XX.dll 住在 exe 旁 python/ 下，加载器不会去那里找；首次用 CPython 前必须把该目录登记给加载器（DELAYLOAD 为这一刻）。
+namespace {
 
-    register_python_runtime_dll_dir(runtime);
-    if (!runtime.fallback_note.empty()) {
-        std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
+//   The run's interpreter may already be up: a window imports its commands module before this script is run, so that
+//   holder is still there when the script arrives. Such a script joins that interpreter instead of initializing a
+//   second one - one run, one interpreter, one __main__ - and puts its own words in sys.argv, which the config below
+//   sets only on the path that initializes.
+bool an_interpreter_is_already_up() { return g_python_users > 0; }
+
+void set_script_arguments(const std::vector<std::string> &words) {
+    PyObject *sys = PyImport_ImportModule("sys");
+    if (sys == nullptr) {
+        PyErr_Clear();
+        return;
+    }
+    PyObject *argv = PyList_New(0);
+    for (const std::string &word : words) {
+        PyObject *one = PyUnicode_DecodeFSDefault(word.c_str());
+        if (one == nullptr || argv == nullptr || PyList_Append(argv, one) != 0)
+            PyErr_Clear();
+        Py_XDECREF(one);
+    }
+    if (argv == nullptr || PyObject_SetAttrString(sys, "argv", argv) != 0)
+        PyErr_Clear();
+    Py_XDECREF(argv);
+    Py_DECREF(sys);
+}
+
+}
+
+int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args) {
+    const bool joins_an_interpreter = an_interpreter_is_already_up();
+    PythonRuntime runtime;
+    if (!joins_an_interpreter) {
+        runtime = resolve_python_runtime();
+        if (!runtime.error.empty()) {
+            std::fprintf(stderr, "%s\n", runtime.error.c_str());
+            return operators::kRefused;
+        }
+        // python3XX.dll 住在 exe 旁 python/ 下，加载器不会去那里找；首次用 CPython 前必须把该目录登记给加载器（DELAYLOAD 为这一刻）。
+
+        register_python_runtime_dll_dir(runtime);
+        if (!runtime.fallback_note.empty()) {
+            std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
+        }
     }
 
     const bool from_stdin = script_comes_from_stdin(script_path);
@@ -261,44 +294,50 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     for (auto &s : argv_strings)
         argv.push_back(const_cast<char *>(s.c_str()));
 
-    PyConfig config;
-    PyConfig_InitPythonConfig(&config);
-    config.parse_argv = 0;
-    if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
-        std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
-        if (fp != nullptr)
-            std::fclose(fp);
-        PyConfig_Clear(&config);
-        return operators::kRefused;
-    }
-    PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
-    if (PyStatus_Exception(status)) {
-        if (fp != nullptr)
-            std::fclose(fp);
-        PyConfig_Clear(&config);
-        Py_ExitStatusException(status);
-    }
+    if (joins_an_interpreter) {
+        join_the_interpreter();
+        set_script_arguments(argv_strings);
+        program_script_directory_on_path();
+    } else {
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+        config.parse_argv = 0;
+        if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
+            std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+            if (fp != nullptr)
+                std::fclose(fp);
+            PyConfig_Clear(&config);
+            return operators::kRefused;
+        }
+        PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
+        if (PyStatus_Exception(status)) {
+            if (fp != nullptr)
+                std::fclose(fp);
+            PyConfig_Clear(&config);
+            Py_ExitStatusException(status);
+        }
 
-    if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
-        std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
-        if (fp != nullptr)
-            std::fclose(fp);
+        if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
+            std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
+            if (fp != nullptr)
+                std::fclose(fp);
+            PyConfig_Clear(&config);
+            return operators::kRefused;
+        }
+
+        status = Py_InitializeFromConfig(&config);
         PyConfig_Clear(&config);
-        return operators::kRefused;
-    }
+        if (PyStatus_Exception(status)) {
+            if (fp != nullptr)
+                std::fclose(fp);
+            Py_ExitStatusException(status);
+        }
 
-    status = Py_InitializeFromConfig(&config);
-    PyConfig_Clear(&config);
-    if (PyStatus_Exception(status)) {
-        if (fp != nullptr)
-            std::fclose(fp);
-        Py_ExitStatusException(status);
+        std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
+        std::fflush(stdout);
+        join_the_interpreter();
+        program_script_directory_on_path();
     }
-
-    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
-    std::fflush(stdout);
-    join_the_interpreter();
-    program_script_directory_on_path();
 
     int rc = 0;
     if (from_stdin) {

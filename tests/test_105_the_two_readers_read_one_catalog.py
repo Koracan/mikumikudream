@@ -35,6 +35,9 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
 import mmdm_i18n
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
 
 MARK = %r
 SAMPLED = %r
@@ -45,30 +48,40 @@ def say(**cells):
     print(MARK + json.dumps(cells))
 
 
+def labels_beside_the_table():
+    \"\"\"The rows the table still answers, and the rows the scene writes as its own Actions.\"\"\"
+    labels = dict((row["name"], row["label"]) for row in mmdm.invoke_operator("capability_table")["data"]["menu"]
+                  if row["name"].startswith("mmdm_action_"))
+    from_the_table = len(labels)
+    scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
+    for item in scene.findChildren(QObject):
+        name = item.objectName()
+        if name.startswith("mmdm_action_"):
+            labels[name] = item.property("text")
+    return labels, from_the_table, len(labels) - from_the_table
+
+
 def disagreements():
     trouble = []
-    sampled = 0
-    for row in mmdm.invoke_operator("capability_table")["data"]["menu"]:
-        name = row["name"]
-        if not name.startswith("mmdm_action_"):
-            continue
+    labels, from_the_table, from_the_scene = labels_beside_the_table()
+    for name in sorted(labels):
         key = "action." + name[len("mmdm_action_"):]
-        sampled += 1
-        if mmdm_i18n.tr(key) != row["label"]:
-            trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": row["label"]})
-    return sampled, trouble
+        if mmdm_i18n.tr(key) != labels[name]:
+            trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": labels[name]})
+    return len(labels), from_the_table, from_the_scene, trouble
 """ % (MARK, SAMPLED_KEYS)
 
 SWITCH = """
 own = mmdm.invoke_operator("set_language", language=%r)["data"]
 os.reload_environ()
-sampled, trouble = disagreements()
+sampled, from_the_table, from_the_scene, trouble = disagreements()
 titles = own["menus"].split(",")
 for key, title in zip(MENU_KEYS, titles):
     if mmdm_i18n.tr(key) != title:
         trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": title})
 say(language=own["language"], env=os.environ.get("MMDM_UI_LANG", ""), menus=titles, sampled=sampled,
-    trouble=trouble, texts={key: mmdm_i18n.tr(key) for key in SAMPLED})
+    from_the_table=from_the_table, from_the_scene=from_the_scene, trouble=trouble,
+    texts={key: mmdm_i18n.tr(key) for key in SAMPLED})
 """
 
 READ_AGAIN = """
@@ -105,13 +118,17 @@ class TheTwoReadersTest(unittest.TestCase):
             switched = self.readings[language]
             self.assertGreaterEqual(switched["sampled"], 30,
                                     "only %d key(s) were sampled in %s" % (switched["sampled"], language))
+            self.assertGreaterEqual(switched["from_the_scene"], 7,
+                                    "the File menu's rows were not read off the scene (%r came from it, %r from the"
+                                    " table)" % (switched["from_the_scene"], switched["from_the_table"]))
             self.assertEqual(switched["trouble"], [],
                              "the two readers disagree in %s: %s" % (language, json.dumps(switched["trouble"],
                                                                                           ensure_ascii=False)))
             for key, text in switched["texts"].items():
                 self.assertNotEqual(text, key, "%s came back as itself in %s: no catalog was read" % (key, language))
-        print("%s sampled %d key(s) per language; zh %r / en %r"
-              % (MARK, self.readings["zh"]["sampled"], self.readings["zh"]["texts"],
+        print("%s sampled %d key(s) per language (%d from the table, %d off the scene); zh %r / en %r"
+              % (MARK, self.readings["zh"]["sampled"], self.readings["zh"]["from_the_table"],
+                 self.readings["zh"]["from_the_scene"], self.readings["zh"]["texts"],
                  self.readings["en"]["texts"]))
 
     def test_one_language_is_not_the_other(self):

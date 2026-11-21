@@ -10,6 +10,7 @@
 #include "core/project_value.h"
 #include "gpu_render/gpu_frame.h"
 #include "io/data_sink_text.h"
+#include "io/json_writer.h"
 #include "io/text_spelling.h"
 #include "operators/registry.h"
 #include "operators/values.h"
@@ -149,6 +150,52 @@ void register_qml_types() {
 
 const char *const kDeleteModelName = "delete_model";
 const char *const kAttachRowName = "mmdm_action_view_attach";
+
+//   The two object names the scene's own menu rows and menus begin with: the words a row shows are the catalog's line
+//   for the name it declares, so a row added in QML is translated without anyone listing it a second time.
+const char *const kAnActionNamePrefix = "mmdm_action_";
+const char *const kAMenuNamePrefix = "mmdm_menu_";
+
+//   The commands module is a person's file under this run's data root: this program imports it, hands it the window it
+//   publishes on, and reads back whether it arrived. The path is put in as one literal, so the file it names and the
+//   file this text runs cannot drift apart.
+std::string commands_import_source(const std::string &path) {
+    return std::string("import importlib.util\n"
+                       "import sys\n"
+                       "from PySide6.QtGui import QGuiApplication\n"
+                       "from PySide6.QtQml import QQmlEngine\n"
+                       "from PySide6.QtQuick import QQuickWindow\n"
+                       "\n"
+                       "spec = importlib.util.spec_from_file_location('commands', ") +
+           json::quote(path) +
+           ")\n"
+           "module = importlib.util.module_from_spec(spec)\n"
+           "sys.modules['commands'] = module\n"
+           "spec.loader.exec_module(module)\n"
+           "scene = next((window for window in QGuiApplication.topLevelWindows()\n"
+           "              if isinstance(window, QQuickWindow)), None)\n"
+           "if scene is None:\n"
+           "    raise RuntimeError('the scene has no window to publish the commands object on')\n"
+           "context = QQmlEngine.contextForObject(scene)\n"
+           "context.contextProperty('backend').publish_commands(module.the_commands)\n";
+}
+
+//   The last line of a traceback is the exception's own sentence: the one line a status bar can carry, where the
+//   traceback itself goes to stderr.
+std::string the_last_line_of(const std::string &text) {
+    std::string last;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t end = text.find('\n', start);
+        const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (line.find_first_not_of(" \t\r") != std::string::npos)
+            last = line;
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return last;
+}
 
 //   A morph weight lives in [0, 1], which is the morph-key door's domain: the cell lets any number be typed and this
 //   layer names the same two ends the door does.
@@ -323,6 +370,9 @@ void MainWindow::load_scene() {
     register_qml_types();
     engine_ = std::make_unique<QQmlApplicationEngine>();
     engine_->rootContext()->setContextProperty(QString::fromUtf8("backend"), this);
+    //   The File menu's rows name the commands object before the module that answers for it has been imported: the name
+    //   stands in the context with nothing behind it, and the import below fills it.
+    engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), QVariant::fromValue<QObject *>(nullptr));
     engine_->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     if (engine_->rootObjects().isEmpty()) {
         std::fprintf(stderr,
@@ -333,6 +383,65 @@ void MainWindow::load_scene() {
     }
     if (window_ == nullptr)
         window_ = qobject_cast<QQuickWindow *>(engine_->rootObjects().front());
+    load_commands();
+    translate_scene();
+}
+
+//   One import, once per run: the module runs inside the embedded interpreter, so a broken one is a failed execution
+//   and not a crash, and the window it stands in goes on with the six rows that module answers for switched off.
+void MainWindow::load_commands() {
+    const DataDirs dirs = resolve_data_dirs();
+    const std::string path = dirs.root + "/python_scripts/commands.py";
+    ScriptReport report;
+    if (dirs.root.empty())
+        commands_problem_ = "this run has no data root, so its commands module has no path";
+    else if (!file_exists(path))
+        commands_problem_ = "no commands module is at " + path;
+    else
+        report = interpreter().run_fresh(commands_import_source(path));
+    const bool arrived = report.ran && report.exit_code == operators::kJudgedYes && commands_ != nullptr;
+    if (commands_problem_.empty() && arrived) {
+        commands_ready_ = true;
+        emit commands_changed();
+        return;
+    }
+    if (commands_problem_.empty())
+        commands_problem_ =
+            report.ran && report.exit_code == operators::kJudgedYes
+                ? "the commands module at " + path + " published no object"
+                : "the commands module at " + path + " could not be imported: " + the_last_line_of(report.traceback);
+    std::fprintf(stderr, "[FAIL] %s\n", commands_problem_.c_str());
+    if (!report.stderr_text.empty())
+        std::fprintf(stderr, "%s\n", report.stderr_text.c_str());
+    std::fflush(stderr);
+    say("failed: " + commands_problem_);
+    emit commands_changed();
+}
+
+void MainWindow::publish_commands(QObject *commands) {
+    commands_ = commands;
+    if (engine_ != nullptr)
+        engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), commands);
+}
+
+//   The scene's rows and menus carry the names the catalog is keyed by, so one walk of the tree says every word: what a
+//   row shows is its label, the sentence about it and the combination the one keymap answered for it.
+void MainWindow::translate_scene() {
+    if (window_ == nullptr)
+        return;
+    for (QObject *item : window_->findChildren<QObject *>()) {
+        const std::string name = item->objectName().toStdString();
+        if (name.rfind(kAnActionNamePrefix, 0) == 0 && item->inherits("QQuickAction")) {
+            item->setProperty("text", an_action_label(name));
+            item->setProperty("toolTip", an_action_tip(name));
+            const KeyRow *key = find_a_key_row_of_a_menu_row(name);
+            item->setProperty("shortcutText",
+                              key != nullptr ? QString::fromStdString(key_combination_text(*key)) : QString());
+            continue;
+        }
+        if (name.rfind(kAMenuNamePrefix, 0) == 0 && item->inherits("QQuickMenu"))
+            item->setProperty("title", a_menu_title(name));
+    }
 }
 
 void MainWindow::attach_window(QQuickWindow *window) {
@@ -648,7 +757,12 @@ std::string MainWindow::menu_title_lines() const {
     return titles.join(QLatin1Char(',')).toStdString();
 }
 
-int MainWindow::rows_in_menu(const std::string &menu) const { return menu_model_->rows_in_menu(menu); }
+//   How many entries a menu shows, separators included: the menu item answers that itself, so the rows the scene builds
+//   and the rows the table hands it are counted by the one thing that holds them.
+int MainWindow::rows_in_menu(const std::string &menu) const {
+    const QObject *found = widget_named(menu);
+    return found != nullptr ? found->property("count").toInt() : 0;
+}
 
 bool MainWindow::land_a_field(const std::string &component, double value, const std::string &phase,
                               std::string *problem) {

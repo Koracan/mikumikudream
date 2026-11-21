@@ -101,7 +101,11 @@ class TheImportAndOpenRowsTest(unittest.TestCase):
                 run = an_arm(row, "answered")
                 self.assertEqual(run.exit_code, 0, run.text)
                 reading = run.the_reading()
-                self.assertEqual(reading["called"], ["trigger_action", row["operator"]],
+                self.assertTrue(reading["row_found"],
+                                "the window has no row named %r" % (row["action"],))
+                self.assertTrue(reading["row_enabled"],
+                                "the row named %r is switched off" % (row["action"],))
+                self.assertEqual(reading["called"], [row["operator"]],
                                  "the answered row called %r, not %r" % (reading["called"], row["operator"]))
                 self.assertNotIn(row["sentence"], run.stdout,
                                  "the row said it left something alone although its box was answered: %r"
@@ -122,7 +126,7 @@ class TheImportAndOpenRowsTest(unittest.TestCase):
                 self.assertTrue(reading["unchanged"],
                                 "the session changed although the row's box was dismissed: %r -> %r"
                                 % (reading["before"], reading["after"]))
-                self.assertEqual(reading["called"], ["trigger_action"],
+                self.assertEqual(reading["called"], [],
                                  "a dismissed box still called %r" % (reading["called"],))
                 self.assertIn(row["sentence"], run.stdout,
                               "the row said nothing about the dismissed box: %r" % (run.sentence_lines(),))
@@ -136,7 +140,7 @@ class TheImportAndOpenRowsTest(unittest.TestCase):
         self.assertEqual(reading["asked"], [],
                          "a dialog was asked for on the offscreen platform, where nobody can answer one: %r"
                          % (reading["asked"],))
-        self.assertEqual(reading["called"], ["trigger_action"],
+        self.assertEqual(reading["called"], [],
                          "the offscreen row still called %r" % (reading["called"],))
         self.assertTrue(reading["unchanged"],
                         "the session changed although nobody was asked: %r" % (reading["after"],))

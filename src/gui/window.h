@@ -129,6 +129,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(bool playing READ playing NOTIFY playing_changed)
     Q_PROPERTY(bool canUndo READ can_undo NOTIFY history_changed)
     Q_PROPERTY(bool canRedo READ can_redo NOTIFY history_changed)
+    Q_PROPERTY(bool commandsReady READ commands_ready NOTIFY commands_changed)
+    Q_PROPERTY(QString commandsProblem READ commands_problem_q NOTIFY commands_changed)
     Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
     Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
@@ -312,6 +314,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void setPlaying(bool on);
     Q_INVOKABLE void helpUsage();
     Q_INVOKABLE void helpAbout();
+    //   The data root's commands module hands this window the object its File menu calls, once, at startup; what it
+    //   published is what the six rows that run a command are switched on for.
+    Q_INVOKABLE void publish_commands(QObject *commands);
 
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
@@ -339,6 +344,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     bool playing() const { return published_.playing; }
     bool can_undo() const { return published_.can_undo; }
     bool can_redo() const { return published_.can_redo; }
+    bool commands_ready() const { return commands_ready_; }
+    QString commands_problem_q() const { return QString::fromStdString(commands_problem_); }
 
     QColor color_window() const { return application_colour(QPalette::Window); }
     QColor color_window_text() const { return application_colour(QPalette::WindowText); }
@@ -371,10 +378,14 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void preview_changed();
     void playing_changed();
     void history_changed();
+    void commands_changed();
     void pane_requested(const QString &panel, int pixels);
 
   private:
     void load_scene();
+    void load_commands();
+    //   The one pass that puts this run's words on the scene's own menu rows and titles, read from their object names.
+    void translate_scene();
     void build_menu_rows();
     void one_row_of_table(const MenuAction &row, bool *checkable, bool *checked) const;
     void shut_panel(session::AppPanel panel);
@@ -450,6 +461,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   the session's own status line does not say (a refusal). Both are inputs of the projection, not copies of it.
     std::string help_text_;
     std::string notice_;
+    //   The commands object this run published, whether it arrived, and the sentence that says why it did not.
+    QPointer<QObject> commands_;
+    bool commands_ready_ = false;
+    std::string commands_problem_;
     std::map<session::AppPanel, long long> panel_closes_;
     bool in_beat_ = false;
     long long beats_ = 0;

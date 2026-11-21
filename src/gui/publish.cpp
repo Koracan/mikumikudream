@@ -182,6 +182,7 @@ void MainWindow::tell_help(const TheProjection &, const TheProjection &now) {
 void MainWindow::tell_language(const TheProjection &, const TheProjection &now) {
     published_.language = now.language;
     menu_model_->retranslate();
+    translate_scene();
     rows_model_->retranslate();
     structure_->retranslate();
     time_view_->retranslate();
