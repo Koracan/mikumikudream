@@ -56,6 +56,16 @@ target_link_libraries(mmdm_gui PRIVATE
   mmdm_version
 )
 
+# Vulkan 的头进仓库（third_party/vulkan-headers）：Qt 的 rhi 头用 __has_include(<vulkan/vulkan.h>) 决定要不要
+# 声明 QRhiVulkanInitParams，于是"这一版有没有 Vulkan"由这条 include 路径决定，不由构建机上装了什么决定。
+set(MMDM_VULKAN_HEADERS "${CMAKE_SOURCE_DIR}/third_party/vulkan-headers/include")
+if(NOT EXISTS "${MMDM_VULKAN_HEADERS}/vulkan/vulkan.h")
+  message(FATAL_ERROR "the vendored Vulkan headers are missing: ${MMDM_VULKAN_HEADERS}/vulkan/vulkan.h is not "
+                      "there, so this build would silently come out without Vulkan. Fetch them with"
+                      " `mise run fetch_vendor_refs`.")
+endif()
+target_include_directories(mmdm_gui PRIVATE "${MMDM_VULKAN_HEADERS}")
+
 # RHI 头文件在 Qt 的私有 include 路径。
 if(NOT TARGET Qt6::GuiPrivate)
   get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)
