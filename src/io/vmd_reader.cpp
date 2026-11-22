@@ -1,5 +1,7 @@
 #include "io/vmd_reader.h"
 
+#include "io/vmd_camera.h"
+
 #include "io/nanoem_support.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
@@ -551,10 +553,9 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
         if (look_at != nullptr) {
             keyframe.look_at = Vec3{look_at[0], look_at[1], look_at[2]};
         }
+        const float no_rotation[3] = {0.0f, 0.0f, 0.0f};
         const nanoem_f32_t *angle = nanoemMotionCameraKeyframeGetAngle(source);
-        if (angle != nullptr) {
-            keyframe.angle = Vec3{angle[0], angle[1], angle[2]};
-        }
+        keyframe.rotation = io::vmd_camera_rotation(angle != nullptr ? angle : no_rotation);
         keyframe.distance = nanoemMotionCameraKeyframeGetDistance(source);
         keyframe.fov = nanoemMotionCameraKeyframeGetFov(source);
         keyframe.perspective = nanoemMotionCameraKeyframeIsPerspectiveView(source) != 0;

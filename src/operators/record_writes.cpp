@@ -37,7 +37,7 @@ void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, 
     data.key("keys_left").integer(static_cast<long long>(keys_left));
 }
 
-//   One camera key of the scene's own track, as the six numbers a key carries - a key is the whole framing, so a call
+//   One camera key of the scene's own track, as the numbers a key carries - a key is the whole framing, so a call
 //   that named one number writes all six.
 void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
     data.key("frame").integer(static_cast<long long>(key.frame));
@@ -46,10 +46,11 @@ void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool c
     data.number(key.look_at.y);
     data.number(key.look_at.z);
     data.end_array();
-    data.key("angle").begin_array();
-    data.number(key.angle.x);
-    data.number(key.angle.y);
-    data.number(key.angle.z);
+    data.key("rotation").begin_array();
+    data.number(key.rotation.x);
+    data.number(key.rotation.y);
+    data.number(key.rotation.z);
+    data.number(key.rotation.w);
     data.end_array();
     data.key("distance").number(key.distance);
     data.key("fov").integer(static_cast<long long>(key.fov));
@@ -221,7 +222,8 @@ Params framing_as_a_key(const CameraParameters &framing) {
     Params key;
     put_param(key, op, "frame", static_cast<long long>(framing.frame));
     put_param(key, op, "look_at", Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
-    put_param(key, op, "angle", Numbers{{framing.angle.x, framing.angle.y, framing.angle.z, 0.0}, 3});
+    put_param(key, op, "rotation",
+              Numbers{{framing.rotation.x, framing.rotation.y, framing.rotation.z, framing.rotation.w}, 4});
     put_param(key, op, "distance", framing.distance);
     put_param(key, op, "fov", framing.fov_degrees);
     put_param(key, op, "perspective", framing.perspective);
@@ -239,8 +241,9 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     camera_numbers_read(params, &numbers);
     if (!std::isfinite(static_cast<float>(numbers.distance)) || !std::isfinite(static_cast<float>(numbers.fov)) ||
         !std::isfinite(numbers.look_at.x) || !std::isfinite(numbers.look_at.y) || !std::isfinite(numbers.look_at.z) ||
-        !std::isfinite(numbers.angle.x) || !std::isfinite(numbers.angle.y) || !std::isfinite(numbers.angle.z))
-        return a_refusal(edit, op + ": refusing: one of the six numbers is not a finite number: a camera key with a NaN"
+        !std::isfinite(numbers.rotation.x) || !std::isfinite(numbers.rotation.y) ||
+        !std::isfinite(numbers.rotation.z) || !std::isfinite(numbers.rotation.w))
+        return a_refusal(edit, op + ": refusing: one of the numbers is not a finite number: a camera key with a NaN"
                                     " in it would make every frame it drives unrenderable, so nothing was written");
     const std::size_t at = camera_keys_at(edit, static_cast<FrameIndex>(frame));
     if (at >= 2)
@@ -251,7 +254,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     CameraKeyframe wanted;
     wanted.frame = static_cast<FrameIndex>(frame);
     wanted.look_at = numbers.look_at;
-    wanted.angle = numbers.angle;
+    wanted.rotation = Vec4{numbers.rotation.x, numbers.rotation.y, numbers.rotation.z, numbers.rotation.w};
     wanted.distance = static_cast<float>(numbers.distance);
     wanted.fov = static_cast<int>(std::lround(numbers.fov));
     wanted.perspective = numbers.perspective;

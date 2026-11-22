@@ -75,7 +75,7 @@ struct MorphKeyframe {
 struct CameraKeyframe {
     FrameIndex frame = 0;
     Vec3 look_at;
-    Vec3 angle;
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
     float distance = 0.0f;
     int fov = 0;
     bool perspective = true;

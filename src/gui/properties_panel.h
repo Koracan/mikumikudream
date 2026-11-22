@@ -95,10 +95,6 @@ class PropertiesPanel : public QObject {
     //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
     //   handed the data layer's own spelling.
     static double as_stored(const std::string &component, double shown);
-    //   The one turn a camera angle is spelled by, in the degrees the cell shows: 200 and -160 are the same heading, so a
-    //   confirm writes the smaller spelling of the turn and the hand reads which one it landed. A weight outside [0, 1]
-    //   has no equivalent inside and is clamped instead; an angle always has one, so this folds and does not clamp.
-    static double angle_folded(double degrees);
     //   One notch of a cell, the number one press of its arrow moves it by: the pose and the weight are counts inside
     //   one unit, the camera's framing is whole degrees and whole units.
     static double notch_of(const std::string &component);

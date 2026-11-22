@@ -29,7 +29,11 @@ struct VmdDraft {
 io::VmdBezier to_vmd_curve(const InterpolationCurve &curve);
 
 //   一块镜头键落字节只有这一处拼法：写一份动作的镜头轨与只导镜头轨那一道门读的是同一个它。
-io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe &keyframe);
+io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe &keyframe, const Vec3 &hint);
+
+//   A track's keys as VMD records: each key's euler is decomposed against the one before it, so the numbers keep the
+//   branch they were read from instead of jumping when a turn crosses a half-turn.
+std::vector<io::VmdCameraKey> camera_keys_as_vmd(const std::vector<CameraKeyframe> &camera_keys);
 
 constexpr std::size_t kCurveChannelCount = 4;
 using KeyCurveBytes = std::array<std::uint8_t, 4>;

@@ -272,7 +272,8 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
     payload.flag(gesture.drags_camera);
     payload.i64(gesture.camera_drag_start.frame);
     payload.vec3(gesture.camera_drag_start.look_at);
-    payload.vec3(gesture.camera_drag_start.angle);
+    payload.vec4(Vec4{gesture.camera_drag_start.rotation.x, gesture.camera_drag_start.rotation.y,
+                      gesture.camera_drag_start.rotation.z, gesture.camera_drag_start.rotation.w});
     payload.f32(gesture.camera_drag_start.distance);
     payload.f32(gesture.camera_drag_start.fov_degrees);
     payload.flag(gesture.camera_drag_start.perspective);
@@ -292,7 +293,8 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
     payload.flag(view.candidate().camera.held);
     payload.i64(view.candidate().camera.camera.frame);
     payload.vec3(view.candidate().camera.camera.look_at);
-    payload.vec3(view.candidate().camera.camera.angle);
+    payload.vec4(Vec4{view.candidate().camera.camera.rotation.x, view.candidate().camera.camera.rotation.y,
+                      view.candidate().camera.camera.rotation.z, view.candidate().camera.camera.rotation.w});
     payload.f32(view.candidate().camera.camera.distance);
     payload.f32(view.candidate().camera.camera.fov_degrees);
     payload.flag(view.candidate().camera.camera.perspective);

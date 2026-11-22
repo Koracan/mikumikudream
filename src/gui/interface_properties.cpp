@@ -207,7 +207,7 @@ void register_properties_calls() {
              " weight of the morph the session has selected, or one of the scene camera's numbers"
              " (the values cell lists them)",
              "px,py,pz,rx,ry,rz,rw,morph,camera_look_at_x,camera_look_at_y,camera_look_at_z,"
-             "camera_angle_x,camera_angle_y,camera_angle_z,camera_distance,camera_fov,"
+             "camera_rx,camera_ry,camera_rz,camera_rw,camera_distance,camera_fov,"
              "camera_perspective",
              operators::ParamType::Text},
             {"phase", true, "which part of editing this is (the values cell lists the six)",

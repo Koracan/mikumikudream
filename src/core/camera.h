@@ -1,4 +1,4 @@
-// nanoem 的 document 相机自相矛盾；MMD 相机欧拉次序本仓没有判据（记账，未证到）。
+// nanoem 的 document 相机自相矛盾。
 
 #pragma once
 
@@ -10,14 +10,14 @@ namespace mmdm {
 struct CameraParameters {
     FrameIndex frame = 0;
     Vec3 look_at;
-    Vec3 angle;
+    Quat rotation{0.0f, 0.0f, 0.0f, 1.0f};
     float distance = 0.0f;
     float fov_degrees = 30.0f;
     bool perspective = true;
     Vec3 eye;
 };
 
-Vec3 camera_eye(const Vec3 &look_at, const Vec3 &angle, float distance);
+Vec3 camera_eye(const Vec3 &look_at, const Quat &rotation, float distance);
 
 constexpr float kCameraNearClip = 1.25f;
 constexpr float kCameraFarClip = 500.0f;

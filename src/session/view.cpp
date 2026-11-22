@@ -64,7 +64,8 @@ void write_candidate(CanonicalBytes &out, const GestureOverride &candidate) {
     out.flag(candidate.camera.held);
     out.i64(candidate.camera.camera.frame);
     out.vec3(candidate.camera.camera.look_at);
-    out.vec3(candidate.camera.camera.angle);
+    out.vec4(Vec4{candidate.camera.camera.rotation.x, candidate.camera.camera.rotation.y,
+                  candidate.camera.camera.rotation.z, candidate.camera.camera.rotation.w});
     out.f32(candidate.camera.camera.distance);
     out.f32(candidate.camera.camera.fov_degrees);
     out.flag(candidate.camera.camera.perspective);
@@ -114,7 +115,8 @@ void write_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
     out.flag(gesture.drags_camera);
     out.i64(gesture.camera_drag_start.frame);
     out.vec3(gesture.camera_drag_start.look_at);
-    out.vec3(gesture.camera_drag_start.angle);
+    out.vec4(Vec4{gesture.camera_drag_start.rotation.x, gesture.camera_drag_start.rotation.y,
+                  gesture.camera_drag_start.rotation.z, gesture.camera_drag_start.rotation.w});
     out.f32(gesture.camera_drag_start.distance);
     out.f32(gesture.camera_drag_start.fov_degrees);
     out.flag(gesture.camera_drag_start.perspective);

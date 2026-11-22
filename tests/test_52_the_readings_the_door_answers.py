@@ -197,7 +197,7 @@ refused("set_key_curve", bone=bone, frame=99, channel="rotation", curve=[10, 20,
 written("motion_set_key", bone=bone, frame=10, translation=[1, 2, 3], rotation=[0, 0, 0, 1])
 written("set_key_curve", bone=bone, frame=10, channel="rotation", curve=[10, 20, 30, 40])
 written("keypose", bone=bone, frame=11)
-written("camera_set_key", frame=30, look_at=[0, 10, 0], angle=[0, 0, 0], distance=-30, fov=30)
+written("camera_set_key", frame=30, look_at=[0, 10, 0], rotation=[0, 0, 0, 1], distance=-30, fov=30)
 written("motion_delete_camera_key", frame=30)
 before_the_switch = call("state")["data"]
 written("switch_physics", on=False)

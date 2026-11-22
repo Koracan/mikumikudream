@@ -1,5 +1,7 @@
 #include "eval/vmd_draft.h"
 
+#include "io/vmd_camera.h"
+
 #include <algorithm>
 
 namespace mmdm {
@@ -70,16 +72,29 @@ KeyCurves curves_of_key(const BoneKeyframe &key) {
     return out;
 }
 
-io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe &keyframe) {
+std::vector<io::VmdCameraKey> camera_keys_as_vmd(const std::vector<CameraKeyframe> &camera_keys) {
+    std::vector<io::VmdCameraKey> out;
+    out.reserve(camera_keys.size());
+    Vec3 euler_hint;
+    for (const CameraKeyframe &keyframe : camera_keys) {
+        io::VmdCameraKey key = to_vmd_camera_key(keyframe, euler_hint);
+        euler_hint = Vec3{key.rotation[0], key.rotation[1], key.rotation[2]};
+        out.push_back(key);
+    }
+    return out;
+}
+
+io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe &keyframe, const Vec3 &hint) {
     io::VmdCameraKey key;
     key.frame = static_cast<std::uint32_t>(keyframe.frame);
     key.distance = keyframe.distance;
     key.position[0] = keyframe.look_at.x;
     key.position[1] = keyframe.look_at.y;
     key.position[2] = keyframe.look_at.z;
-    key.rotation[0] = keyframe.angle.x;
-    key.rotation[1] = keyframe.angle.y;
-    key.rotation[2] = keyframe.angle.z;
+    const Vec3 euler = io::vmd_camera_euler(keyframe.rotation, hint);
+    key.rotation[0] = euler.x;
+    key.rotation[1] = euler.y;
+    key.rotation[2] = euler.z;
     key.curve[0] = to_vmd_curve(keyframe.ix);
     key.curve[1] = to_vmd_curve(keyframe.iy);
     key.curve[2] = to_vmd_curve(keyframe.iz);
@@ -144,8 +159,7 @@ VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_n
             draft.morph_keys.push_back(std::move(key));
         });
     });
-    for (const CameraKeyframe &keyframe : camera_keys)
-        draft.camera_keys.push_back(to_vmd_camera_key(keyframe));
+    draft.camera_keys = camera_keys_as_vmd(camera_keys);
     motion.ik_tracks().for_each([&draft](const IkTrackValue &track) {
         track.keyframes.for_each([&draft, &track](const IkKeyframe &keyframe) {
             draft.ik_frames[keyframe.frame].push_back(std::make_pair(track.bone_name, keyframe.enabled));

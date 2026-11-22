@@ -198,8 +198,7 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
         camera_forward(camera_viewport_looks_through(edit, view, frame).camera, site.aspect());
-    gesture.transform =
-        GizmoTransform{gesture.camera_drag_start.look_at, quat_from_euler_xyz(gesture.camera_drag_start.angle)};
+    gesture.transform = GizmoTransform{gesture.camera_drag_start.look_at, gesture.camera_drag_start.rotation};
     gesture.drag_start = gesture.transform;
     gesture.group.clear();
     gesture.drag_bones.clear();
@@ -526,15 +525,13 @@ bool camera_drag_moved(const EditData &edit, const View &view, GizmoGesture &ges
                        View &next, GestureStep &result) {
     CameraParameters camera = gesture.camera_drag_start;
     if (outcome.rotates) {
-        const Quat turned =
-            quat_mul(quat_from_axis_angle(outcome.axis, outcome.amount), quat_from_euler_xyz(camera.angle));
-        camera.angle = euler_xyz_from_quat(quat_normalize(turned), camera.angle);
+        camera.rotation = quat_normalize(quat_mul(quat_from_axis_angle(outcome.axis, outcome.amount), camera.rotation));
     } else {
         camera.look_at = camera.look_at + outcome.world_translate;
     }
     camera.frame = static_cast<FrameIndex>(gesture.frame);
-    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
-    gesture.transform = GizmoTransform{camera.look_at, quat_from_euler_xyz(camera.angle)};
+    camera.eye = camera_eye(camera.look_at, camera.rotation, camera.distance);
+    gesture.transform = GizmoTransform{camera.look_at, camera.rotation};
     GestureOverrideCamera entry;
     entry.held = true;
     entry.camera = camera;

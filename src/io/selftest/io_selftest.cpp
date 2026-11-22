@@ -4,6 +4,7 @@
 #include "io/data_sink_text.h"
 #include "io/json_reader.h"
 #include "io/text_encoding.h"
+#include "io/vmd_camera.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
 
@@ -669,9 +670,11 @@ int main(int argc, char **argv) {
             check(got_key.distance == want.distance, name_of(i) + " round trip: camera distance");
             check(got_key.fov == want.fov_degrees, name_of(i) + " round trip: camera fov");
             check(got_key.perspective == (want.projection == 0), name_of(i) + " round trip: camera perspective flag");
+            const mmdm::Vec4 want_rotation = mmdm::io::vmd_camera_rotation(want.rotation);
             const bool vectors_ok = got_key.look_at.x == want.position[0] && got_key.look_at.y == want.position[1] &&
-                                    got_key.look_at.z == want.position[2] && got_key.angle.x == want.rotation[0] &&
-                                    got_key.angle.y == want.rotation[1] && got_key.angle.z == want.rotation[2];
+                                    got_key.look_at.z == want.position[2] && got_key.rotation.x == want_rotation.x &&
+                                    got_key.rotation.y == want_rotation.y && got_key.rotation.z == want_rotation.z &&
+                                    got_key.rotation.w == want_rotation.w;
             check(vectors_ok, name_of(i) + " round trip: camera look_at/angle");
             const mmdm::InterpolationCurve *got_curves[6] = {&got_key.ix,        &got_key.iy,        &got_key.iz,
                                                              &got_key.irotation, &got_key.idistance, &got_key.ifov};

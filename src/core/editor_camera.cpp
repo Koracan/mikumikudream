@@ -31,7 +31,7 @@ EditorCamera editor_camera_from(const CameraParameters &camera) {
     EditorCamera editor;
     editor.active = true;
     editor.pivot = camera.look_at;
-    view_angles_of(quat_from_euler_xyz(camera.angle), &editor.yaw, &editor.pitch, &editor.roll);
+    view_angles_of(camera.rotation, &editor.yaw, &editor.pitch, &editor.roll);
     editor.distance = camera.distance;
     editor.fov_degrees = camera.fov_degrees;
     editor.perspective = camera.perspective;
@@ -42,12 +42,11 @@ CameraParameters editor_camera_parameters(const EditorCamera &editor, FrameIndex
     CameraParameters camera;
     camera.frame = frame;
     camera.look_at = editor.pivot;
-    camera.angle = euler_xyz_from_quat(view_orientation(editor.yaw, editor.pitch, editor.roll),
-                                       Vec3{editor.pitch, editor.yaw, editor.roll});
+    camera.rotation = view_orientation(editor.yaw, editor.pitch, editor.roll);
     camera.distance = editor.distance;
     camera.fov_degrees = editor.fov_degrees;
     camera.perspective = editor.perspective;
-    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
+    camera.eye = camera_eye(camera.look_at, camera.rotation, camera.distance);
     return camera;
 }
 

@@ -53,7 +53,7 @@ void VectorElementBytes<ControllerKeyframe>::write(CanonicalBytes &out, const Co
 void VectorElementBytes<CameraKeyframe>::write(CanonicalBytes &out, const CameraKeyframe &value) {
     out.i64(value.frame);
     out.vec3(value.look_at);
-    out.vec3(value.angle);
+    out.vec4(value.rotation);
     out.f32(value.distance);
     out.i64(value.fov);
     out.flag(value.perspective);

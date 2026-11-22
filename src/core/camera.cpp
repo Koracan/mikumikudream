@@ -5,9 +5,8 @@
 
 namespace mmdm {
 
-Vec3 camera_eye(const Vec3 &look_at, const Vec3 &angle, float distance) {
-    const Quat rotation = quat_from_euler_xyz(angle);
-    return look_at + quat_rotate(rotation, Vec3{0.0f, 0.0f, distance});
+Vec3 camera_eye(const Vec3 &look_at, const Quat &rotation, float distance) {
+    return look_at + quat_rotate(quat_normalize(rotation), Vec3{0.0f, 0.0f, distance});
 }
 
 static Mat4 perspective_matrix(float fov_degrees, float aspect) {
@@ -57,7 +56,7 @@ static Mat4 orthographic_matrix(float distance, float aspect) {
 
 CameraViewProjection camera_view_projection(const CameraParameters &camera, float aspect) {
     CameraViewProjection out;
-    const Mat4 world = mat4_from_trs(camera.eye, quat_from_euler_xyz(camera.angle));
+    const Mat4 world = mat4_from_trs(camera.eye, quat_normalize(camera.rotation));
     out.view = mat4_inverse_rigid(world);
     out.projection = camera.perspective ? perspective_matrix(camera.fov_degrees, aspect)
                                         : orthographic_matrix(camera.distance, aspect);

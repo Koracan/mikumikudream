@@ -17,15 +17,20 @@ float *axis_of(Vec3 *value, int axis) {
     return axes[axis];
 }
 
+float *axis_of(Quat *value, int axis) {
+    float *const axes[4] = {&value->x, &value->y, &value->z, &value->w};
+    return axes[axis];
+}
+
 }
 
 const std::vector<CameraComponentDecl> &camera_component_decls() {
     static const std::vector<CameraComponentDecl> table = {
-        {"camera_look_at_x", CameraComponent::LookAtX, 0},        {"camera_look_at_y", CameraComponent::LookAtY, 1},
-        {"camera_look_at_z", CameraComponent::LookAtZ, 2},        {"camera_angle_x", CameraComponent::AngleX, 0},
-        {"camera_angle_y", CameraComponent::AngleY, 1},           {"camera_angle_z", CameraComponent::AngleZ, 2},
-        {"camera_distance", CameraComponent::Distance, -1},       {"camera_fov", CameraComponent::Fov, -1},
-        {"camera_perspective", CameraComponent::Perspective, -1},
+        {"camera_look_at_x", CameraComponent::LookAtX, 0}, {"camera_look_at_y", CameraComponent::LookAtY, 1},
+        {"camera_look_at_z", CameraComponent::LookAtZ, 2}, {"camera_rx", CameraComponent::RotationX, 0},
+        {"camera_ry", CameraComponent::RotationY, 1},      {"camera_rz", CameraComponent::RotationZ, 2},
+        {"camera_rw", CameraComponent::RotationW, 3},      {"camera_distance", CameraComponent::Distance, -1},
+        {"camera_fov", CameraComponent::Fov, -1},          {"camera_perspective", CameraComponent::Perspective, -1},
     };
     return table;
 }
@@ -71,10 +76,11 @@ bool set_camera_component(CameraParameters *camera, int slot, double value, std:
     case CameraComponent::LookAtZ:
         *axis_of(&camera->look_at, component.axis) = static_cast<float>(value);
         break;
-    case CameraComponent::AngleX:
-    case CameraComponent::AngleY:
-    case CameraComponent::AngleZ:
-        *axis_of(&camera->angle, component.axis) = static_cast<float>(value);
+    case CameraComponent::RotationX:
+    case CameraComponent::RotationY:
+    case CameraComponent::RotationZ:
+    case CameraComponent::RotationW:
+        *axis_of(&camera->rotation, component.axis) = static_cast<float>(value);
         break;
     case CameraComponent::Distance:
         camera->distance = static_cast<float>(value);
@@ -95,7 +101,7 @@ bool set_camera_component(CameraParameters *camera, int slot, double value, std:
         camera->perspective = value != 0.0;
         break;
     }
-    camera->eye = camera_eye(camera->look_at, camera->angle, camera->distance);
+    camera->eye = camera_eye(camera->look_at, camera->rotation, camera->distance);
     return true;
 }
 

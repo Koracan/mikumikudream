@@ -92,7 +92,7 @@ std::string morph_key_taken_away(const EditData &edit, std::size_t model, const 
                                  EditData *landing);
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
-//   The six numbers of one camera key, off the framing a call read or edited: a key carries the whole framing, so the
+//   The numbers of one camera key, off the framing a call read or edited: a key carries the whole framing, so the
 //   numbers a call did not name are the ones the frame already reads. One spelling, because the calls that hand a framing
 //   to the camera-key writer agree on it.
 Params framing_as_a_key(const CameraParameters &framing);
@@ -100,7 +100,7 @@ bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right);
 
 struct CameraNumbers {
     Vec3 look_at;
-    Vec3 angle;
+    Quat rotation;
     double distance = 0.0;
     double fov = 0.0;
     bool perspective = true;

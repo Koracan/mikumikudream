@@ -855,11 +855,7 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
         show_it = !typing;
     } else if (PropertiesPanel::is_a_camera_component(component)) {
         entry = "edit_camera";
-        if (!typing) {
-            if (component.rfind("camera_angle_", 0) == 0)
-                confirmed = PropertiesPanel::angle_folded(value);
-            show_it = true;
-        }
+        show_it = !typing;
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
     } else {

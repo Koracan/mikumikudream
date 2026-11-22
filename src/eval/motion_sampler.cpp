@@ -177,10 +177,10 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
 
     if (k1 == nullptr) {
         out.camera.look_at = k0->look_at;
-        out.camera.angle = k0->angle;
+        out.camera.rotation = quat_normalize(Quat{k0->rotation.x, k0->rotation.y, k0->rotation.z, k0->rotation.w});
         out.camera.distance = k0->distance;
         out.camera.fov_degrees = static_cast<float>(k0->fov);
-        out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
+        out.camera.eye = camera_eye(out.camera.look_at, out.camera.rotation, out.camera.distance);
         return out;
     }
 
@@ -198,15 +198,13 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
         k0->look_at.y + (k1->look_at.y - k0->look_at.y) * yy,
         k0->look_at.z + (k1->look_at.z - k0->look_at.z) * yz,
     };
-    out.camera.angle = Vec3{
-        k0->angle.x + (k1->angle.x - k0->angle.x) * yr,
-        k0->angle.y + (k1->angle.y - k0->angle.y) * yr,
-        k0->angle.z + (k1->angle.z - k0->angle.z) * yr,
-    };
+    const Quat q0 = quat_normalize(Quat{k0->rotation.x, k0->rotation.y, k0->rotation.z, k0->rotation.w});
+    const Quat q1 = quat_normalize(Quat{k1->rotation.x, k1->rotation.y, k1->rotation.z, k1->rotation.w});
+    out.camera.rotation = quat_slerp(q0, q1, yr);
     out.camera.distance = k0->distance + (k1->distance - k0->distance) * yd;
     out.camera.fov_degrees =
         static_cast<float>(k0->fov) + (static_cast<float>(k1->fov) - static_cast<float>(k0->fov)) * yf;
-    out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
+    out.camera.eye = camera_eye(out.camera.look_at, out.camera.rotation, out.camera.distance);
     return out;
 }
 

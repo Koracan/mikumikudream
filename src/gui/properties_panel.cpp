@@ -18,10 +18,8 @@ namespace {
 
 const char *const kThePoseComponents[] = {"px", "py", "pz", "rx", "ry", "rz", "rw"};
 const char *const kTheCameraComponents[] = {"camera_look_at_x", "camera_look_at_y", "camera_look_at_z",
-                                            "camera_angle_x",   "camera_angle_y",   "camera_angle_z",
-                                            "camera_distance",  "camera_fov"};
-
-constexpr double kDegreesPerRadian = 180.0 / static_cast<double>(kPi);
+                                            "camera_rx",        "camera_ry",        "camera_rz",
+                                            "camera_rw",        "camera_distance",  "camera_fov"};
 
 //   Six decimals is the precision a cell shows: a bone's quaternion moves in the fourth place, so a shorter cell would
 //   print the change away and the number would look as if the edit had not landed.
@@ -35,15 +33,12 @@ double a_number(const std::string &text) {
 
 std::string number_text(double value) { return QString::number(value, 'f', kFieldDecimals).toStdString(); }
 
-//   The one conversion between the number a person reads and the number the data layer stores: an angle is stored in
-//   radians and a camera distance is stored negated, because the data layer counts that distance towards its look-at
-//   point. Nothing on the other side of the door converts anything, so this is the one place those two cells are told
-//   apart from the other numbers of the same panel.
+//   The one conversion between the number a person reads and the number the data layer stores: a camera distance is
+//   stored negated, because the data layer counts that distance towards its look-at point. Nothing on the other side of
+//   the door converts anything, so this is the one place that cell is told apart from the other numbers of the panel.
 double as_shown(const std::string &component, double stored) {
     if (component == "camera_distance")
         return -stored;
-    if (component.rfind("camera_angle_", 0) == 0)
-        return stored * kDegreesPerRadian;
     return stored;
 }
 
@@ -185,31 +180,15 @@ bool PropertiesPanel::is_a_camera_component(const std::string &component) { retu
 double PropertiesPanel::as_stored(const std::string &component, double shown) {
     if (component == "camera_distance")
         return -shown;
-    if (component.rfind("camera_angle_", 0) == 0)
-        return shown / kDegreesPerRadian;
     return shown;
-}
-
-//   A turn of 360 degrees is the same turn: the fold takes any angle to the one spelling inside [-180, 180], leaving an
-//   angle that is already spelled inside the range alone, so a hand that types 180 reads 180 back.
-double PropertiesPanel::angle_folded(double degrees) {
-    if (!(std::fabs(degrees) > 180.0))
-        return degrees;
-    double folded = std::fmod(degrees + 180.0, 360.0);
-    if (folded < 0.0)
-        folded += 360.0;
-    return folded - 180.0;
 }
 
 std::string PropertiesPanel::morph_component() { return "morph"; }
 
-//   A pose number is a count inside one unit (a translation, a quaternion component) and a framing number is a whole
-//   degree or a whole unit, so the two kinds step by different notches. The weight is the one cell whose whole range is
-//   one unit, so it steps by the hundredth.
+//   A number inside one unit (a translation, a weight, a quaternion component) is a count and steps by the hundredth; a
+//   framing number that is a whole degree or a whole unit steps by one.
 double PropertiesPanel::notch_of(const std::string &component) {
-    if (component == morph_component())
-        return 0.01;
-    if (is_a_camera_component(component))
+    if (component == "camera_distance" || component == "camera_fov")
         return 1.0;
     return 0.01;
 }
@@ -356,12 +335,16 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
     show_a_number(morph_cell, a_number(number_cell(morph, "weight")));
 
     const std::vector<double> look_at = numbers_cell(camera, "look_at");
-    const std::vector<double> angle = numbers_cell(camera, "angle");
-    const double camera_numbers[8] = {
-        look_at.size() == 3 ? look_at[0] : 0.0,    look_at.size() == 3 ? look_at[1] : 0.0,
-        look_at.size() == 3 ? look_at[2] : 0.0,    angle.size() == 3 ? angle[0] : 0.0,
-        angle.size() == 3 ? angle[1] : 0.0,        angle.size() == 3 ? angle[2] : 0.0,
-        a_number(number_cell(camera, "distance")), a_number(number_cell(camera, "fov_degrees"))};
+    const std::vector<double> camera_rotation_cells = numbers_cell(camera, "rotation");
+    const double camera_numbers[9] = {look_at.size() == 3 ? look_at[0] : 0.0,
+                                      look_at.size() == 3 ? look_at[1] : 0.0,
+                                      look_at.size() == 3 ? look_at[2] : 0.0,
+                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[0] : 0.0,
+                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[1] : 0.0,
+                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[2] : 0.0,
+                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[3] : 0.0,
+                                      a_number(number_cell(camera, "distance")),
+                                      a_number(number_cell(camera, "fov_degrees"))};
     for (std::size_t at = 0; at < std::size(kTheCameraComponents); ++at) {
         const double stored = camera_selected ? camera_numbers[at] : 0.0;
         show_a_number(kTheCameraComponents[at], as_shown(kTheCameraComponents[at], stored));

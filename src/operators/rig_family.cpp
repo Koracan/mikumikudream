@@ -151,7 +151,7 @@ CameraFramingReading camera_framing_of(const EditData &edit, const session::View
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
     out.source = scene.source;
     out.look_at = scene.camera.look_at;
-    out.angle = scene.camera.angle;
+    out.rotation = scene.camera.rotation;
     out.distance = scene.camera.distance;
     out.fov_degrees = scene.camera.fov_degrees;
     out.perspective = scene.camera.perspective;
@@ -413,7 +413,13 @@ void write_camera_framing_data(OperatorData data, const CameraFramingReading &ca
         .number(camera.look_at.y)
         .number(camera.look_at.z)
         .end_array();
-    data.key("angle").begin_array().number(camera.angle.x).number(camera.angle.y).number(camera.angle.z).end_array();
+    data.key("rotation")
+        .begin_array()
+        .number(camera.rotation.x)
+        .number(camera.rotation.y)
+        .number(camera.rotation.z)
+        .number(camera.rotation.w)
+        .end_array();
     data.key("distance").number(camera.distance);
     data.key("fov_degrees").number(camera.fov_degrees);
     data.key("perspective").truth(camera.perspective);

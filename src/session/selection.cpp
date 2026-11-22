@@ -25,6 +25,10 @@ std::string jvec3(const Vec3 &v) {
 
 std::string jvec2(const Vec2 &v) { return "[" + json::number(v.x) + "," + json::number(v.y) + "]"; }
 
+std::string jvec4(const Quat &q) {
+    return "[" + json::number(q.x) + "," + json::number(q.y) + "," + json::number(q.z) + "," + json::number(q.w) + "]";
+}
+
 }
 
 bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px, float py,
@@ -470,7 +474,7 @@ std::string pick_result_json(const PickResult &result) {
     out += ",\"aspect\":" + json::number(result.aspect);
     out += ",\"ray\":{\"origin\":" + jvec3(result.ray.origin) + ",\"direction\":" + jvec3(result.ray.direction) + "}";
     out += ",\"camera\":{\"frame\":" + json::integer(result.camera.frame) +
-           ",\"look_at\":" + jvec3(result.camera.look_at) + ",\"angle\":" + jvec3(result.camera.angle) +
+           ",\"look_at\":" + jvec3(result.camera.look_at) + ",\"rotation\":" + jvec4(result.camera.rotation) +
            ",\"distance\":" + json::number(result.camera.distance) +
            ",\"fov_degrees\":" + json::number(result.camera.fov_degrees) +
            ",\"perspective\":" + std::string(result.camera.perspective ? "true" : "false") +

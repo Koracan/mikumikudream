@@ -14,11 +14,10 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
     CameraParameters camera;
     camera.frame = frame;
     camera.look_at = Vec3{0.0f, 10.0f, 0.0f};
-    camera.angle = Vec3{0.0f, 0.0f, 0.0f};
     camera.distance = -45.0f;
     camera.fov_degrees = 30.0f;
     camera.perspective = true;
-    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
+    camera.eye = camera_eye(camera.look_at, camera.rotation, camera.distance);
     return camera;
 }
 
@@ -51,20 +50,19 @@ std::string scene_camera_matrix_sha256(const CameraParameters &camera, float asp
 namespace {
 
 void scene_camera_basis(const CameraParameters &camera, Vec3 *right, Vec3 *up) {
-    const Quat rotation = quat_from_euler_xyz(camera.angle);
-    *right = quat_rotate(rotation, Vec3{1.0f, 0.0f, 0.0f});
-    *up = quat_rotate(rotation, Vec3{0.0f, 1.0f, 0.0f});
+    *right = quat_rotate(camera.rotation, Vec3{1.0f, 0.0f, 0.0f});
+    *up = quat_rotate(camera.rotation, Vec3{0.0f, 1.0f, 0.0f});
 }
 
 void settle_eye(CameraParameters *camera) {
-    camera->eye = camera_eye(camera->look_at, camera->angle, camera->distance);
+    camera->eye = camera_eye(camera->look_at, camera->rotation, camera->distance);
 }
 
 } // namespace
 
 CameraParameters scene_camera_orbit(const CameraParameters &camera, float dx, float dy) {
     CameraParameters next = camera;
-    next.angle = euler_xyz_from_quat(view_orbited(quat_from_euler_xyz(camera.angle), dx, dy), camera.angle);
+    next.rotation = quat_normalize(view_orbited(camera.rotation, dx, dy));
     settle_eye(&next);
     return next;
 }
@@ -112,11 +110,10 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
         half_height = 0.5f * kCameraOrthoHeightPerDistance * depth;
     }
     const float half_width = half_height * aspect;
-    const Quat rotation = quat_from_euler_xyz(camera.angle);
     const Vec3 signs[4] = {{-1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 0.0f}};
     for (int at = 0; at < 4; at++) {
         const Vec3 local{signs[at].x * half_width, signs[at].y * half_height, depth};
-        out.corners[at] = out.eye + quat_rotate(rotation, local);
+        out.corners[at] = out.eye + quat_rotate(camera.rotation, local);
     }
     out.drawn = true;
     return out;

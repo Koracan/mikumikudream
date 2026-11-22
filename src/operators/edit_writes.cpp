@@ -428,8 +428,9 @@ std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) { return edit
 
 bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
-           left.look_at.z == right.look_at.z && left.angle.x == right.angle.x && left.angle.y == right.angle.y &&
-           left.angle.z == right.angle.z && left.distance == right.distance && left.fov == right.fov &&
+           left.look_at.z == right.look_at.z && left.rotation.x == right.rotation.x &&
+           left.rotation.y == right.rotation.y && left.rotation.z == right.rotation.z &&
+           left.rotation.w == right.rotation.w && left.distance == right.distance && left.fov == right.fov &&
            left.perspective == right.perspective && left.ix.x1 == right.ix.x1 && left.ix.y1 == right.ix.y1 &&
            left.ix.x2 == right.ix.x2 && left.ix.y2 == right.ix.y2 && left.iy.x1 == right.iy.x1 &&
            left.iy.y1 == right.iy.y1 && left.iy.x2 == right.iy.x2 && left.iy.y2 == right.iy.y2 &&
@@ -442,15 +443,16 @@ bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
            left.ifov.x2 == right.ifov.x2 && left.ifov.y2 == right.ifov.y2;
 }
 
-//   The six numbers a camera key is given, read off the declaration that already refused every other kind: the three
-//   of a triple and the three singles. Not naming the perspective names the perspective camera, which is this call's
-//   default.
+//   The numbers a camera key is given, read off the declaration that already refused every other kind: the three of a
+//   point, the four of a quaternion and the two singles. Not naming the perspective names the perspective camera, which
+//   is this call's default.
 void camera_numbers_read(const Params &params, CameraNumbers *numbers) {
     const NumbersView look_at = param_numbers(params, "look_at");
-    const NumbersView angle = param_numbers(params, "angle");
+    const NumbersView rotation = param_numbers(params, "rotation");
     numbers->look_at =
         Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
-    numbers->angle = Vec3{static_cast<float>(angle[0]), static_cast<float>(angle[1]), static_cast<float>(angle[2])};
+    numbers->rotation = Quat{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
+                             static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
     numbers->distance = param_number(params, "distance");
     numbers->fov = param_number(params, "fov");
     numbers->perspective = param_named(params, "perspective") ? param_switch(params, "perspective") : true;

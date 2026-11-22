@@ -313,8 +313,7 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
     io::VmdFile file;
     file.version = 2;
     file.camera_keys.reserve(track.size());
-    edit.camera_keys().for_each(
-        [&file](const CameraKeyframe &keyframe) { file.camera_keys.push_back(to_vmd_camera_key(keyframe)); });
+    file.camera_keys = camera_keys_as_vmd(track);
     std::vector<std::uint8_t> bytes;
     std::vector<std::string> warnings;
     std::string problem;

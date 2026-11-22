@@ -323,11 +323,13 @@ bool motion_is_finite(const Motion &motion, const std::string &path, std::string
             return false;
         if (!finite_or_fail(at + ".look_at.z", key.look_at.z, message))
             return false;
-        if (!finite_or_fail(at + ".angle.x", key.angle.x, message))
+        if (!finite_or_fail(at + ".rotation.x", key.rotation.x, message))
             return false;
-        if (!finite_or_fail(at + ".angle.y", key.angle.y, message))
+        if (!finite_or_fail(at + ".rotation.y", key.rotation.y, message))
             return false;
-        if (!finite_or_fail(at + ".angle.z", key.angle.z, message))
+        if (!finite_or_fail(at + ".rotation.z", key.rotation.z, message))
+            return false;
+        if (!finite_or_fail(at + ".rotation.w", key.rotation.w, message))
             return false;
         if (!finite_or_fail(at + ".distance", key.distance, message))
             return false;
@@ -429,7 +431,7 @@ JsonNode camera_key_to_json(const CameraKeyframe &key) {
     JsonNode node = j_object();
     add_member(&node, "frame", j_int(key.frame));
     add_vec3(&node, "look_at", key.look_at);
-    add_vec3(&node, "angle", key.angle);
+    add_vec4(&node, "rotation", key.rotation);
     add_member(&node, "distance", j_float(key.distance));
     add_member(&node, "fov", j_int(key.fov));
     add_member(&node, "perspective", j_bool(key.perspective));
@@ -538,8 +540,9 @@ JsonNode motion_to_json(const Motion &motion) {
 }
 
 const std::vector<std::string> &camera_key_keys() {
-    static const std::vector<std::string> keys = {"frame", "look_at", "angle", "distance",  "fov",       "perspective",
-                                                  "ix",    "iy",      "iz",    "irotation", "idistance", "ifov"};
+    static const std::vector<std::string> keys = {"frame", "look_at",     "rotation",  "distance",
+                                                  "fov",   "perspective", "ix",        "iy",
+                                                  "iz",    "irotation",   "idistance", "ifov"};
     return keys;
 }
 bool camera_key_from_json(const ObjReader &object, CameraKeyframe *out, std::string *message) {
@@ -551,7 +554,7 @@ bool camera_key_from_json(const ObjReader &object, CameraKeyframe *out, std::str
     out->frame = static_cast<FrameIndex>(number);
     if (!object.get_vec3("look_at", &out->look_at, message))
         return false;
-    if (!object.get_vec3("angle", &out->angle, message))
+    if (!object.get_vec4("rotation", &out->rotation, message))
         return false;
     if (!object.get_float("distance", &out->distance, message))
         return false;

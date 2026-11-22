@@ -48,7 +48,7 @@ struct CameraFramingReading {
     int frame = 0;
     std::string source;
     Vec3 look_at;
-    Vec3 angle;
+    Quat rotation;
     double distance = 0.0;
     double fov_degrees = 0.0;
     bool perspective = true;

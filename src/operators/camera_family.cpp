@@ -26,8 +26,9 @@ int degrees_without_fraction(float degrees) { return static_cast<int>(std::lroun
 
 bool same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
-           left.look_at.z == right.look_at.z && left.angle.x == right.angle.x && left.angle.y == right.angle.y &&
-           left.angle.z == right.angle.z && left.distance == right.distance && left.fov == right.fov &&
+           left.look_at.z == right.look_at.z && left.rotation.x == right.rotation.x &&
+           left.rotation.y == right.rotation.y && left.rotation.z == right.rotation.z &&
+           left.rotation.w == right.rotation.w && left.distance == right.distance && left.fov == right.fov &&
            left.perspective == right.perspective && left.ix.x1 == right.ix.x1 && left.ix.y1 == right.ix.y1 &&
            left.ix.x2 == right.ix.x2 && left.ix.y2 == right.ix.y2 && left.iy.x1 == right.iy.x1 &&
            left.iy.y1 == right.iy.y1 && left.iy.x2 == right.iy.x2 && left.iy.y2 == right.iy.y2 &&
@@ -40,7 +41,7 @@ bool same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
            left.ifov.x2 == right.ifov.x2 && left.ifov.y2 == right.ifov.y2;
 }
 
-//   The key this call writes, once the six numbers have been read: the gate takes the whole key, because a write that
+//   The key this call writes, once its numbers have been read: the gate takes the whole key, because a write that
 //   left one number out would rewrite that number with something nobody named.
 struct CameraKeyRequest {
     CameraKeyframe key;
@@ -63,12 +64,13 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
         return false;
     }
     const NumbersView look_at = param_numbers(params, "look_at");
-    const NumbersView angle = param_numbers(params, "angle");
+    const NumbersView rotation = param_numbers(params, "rotation");
     const double distance = param_number(params, "distance");
     const double fov = param_number(params, "fov");
     out->key.look_at =
         Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
-    out->key.angle = Vec3{static_cast<float>(angle[0]), static_cast<float>(angle[1]), static_cast<float>(angle[2])};
+    out->key.rotation = Vec4{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
+                             static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
     out->key.frame = static_cast<FrameIndex>(frame);
     out->key.distance = static_cast<float>(distance);
     out->key.fov = degrees_without_fraction(static_cast<float>(fov));
@@ -76,23 +78,30 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
     out->key.perspective = param_named(params, "perspective") ? param_switch(params, "perspective") : true;
     if (!std::isfinite(out->key.distance) || !std::isfinite(static_cast<float>(fov)) ||
         !std::isfinite(out->key.look_at.x) || !std::isfinite(out->key.look_at.y) ||
-        !std::isfinite(out->key.look_at.z) || !std::isfinite(out->key.angle.x) || !std::isfinite(out->key.angle.y) ||
-        !std::isfinite(out->key.angle.z)) {
-        *refusal = "camera_set_key: refusing: one of the six numbers is not a finite number: a camera key with a NaN in"
+        !std::isfinite(out->key.look_at.z) || !std::isfinite(out->key.rotation.x) ||
+        !std::isfinite(out->key.rotation.y) || !std::isfinite(out->key.rotation.z) ||
+        !std::isfinite(out->key.rotation.w)) {
+        *refusal = "camera_set_key: refusing: one of the numbers is not a finite number: a camera key with a NaN in"
                    " it would make every frame it drives unrenderable, so nothing was written";
         return false;
     }
     return true;
 }
 
-//   What one camera key wrote: the six numbers the key holds, whether this call wrote it at all, and the last frame
+//   What one camera key wrote: the numbers the key holds, whether this call wrote it at all, and the last frame
 //   the keys reach afterwards. A frame that already carried exactly these numbers writes no_op instead of an action,
-//   because a replace that lands the same six numbers makes no step.
+//   because a replace that lands the same numbers makes no step.
 void write_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex max_key, bool replaced,
                             bool moved) {
     data.key("frame").integer(static_cast<long long>(key.frame));
     data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
-    data.key("angle").begin_array().number(key.angle.x).number(key.angle.y).number(key.angle.z).end_array();
+    data.key("rotation")
+        .begin_array()
+        .number(key.rotation.x)
+        .number(key.rotation.y)
+        .number(key.rotation.z)
+        .number(key.rotation.w)
+        .end_array();
     data.key("distance").number(key.distance);
     data.key("fov").integer(key.fov);
     data.key("perspective").truth(key.perspective);
@@ -152,19 +161,20 @@ void register_camera_family() {
     Operator camera_set_key{"camera_set_key", OperatorVisibility::Visible};
     camera_set_key.set_implementation(camera_key_that_lands);
     camera_set_key.summary =
-        "write one camera key of the scene's own track: camera_set_key(frame, look_at, angle, distance, fov,"
-        " perspective). One key is the whole framing (six numbers), the six curves are VMD's linear ones and the field"
-        " of view lands as whole degrees; a key at that frame is replaced whole and a track that already carries two"
-        " keys at that frame is refused by name, because the evaluator would silently pick the later one. The camera"
-        " track belongs to the scene and not to any model. Its data says what happened: frame, look_at, angle,"
-        " distance, fov and perspective are the key it wrote, action is inserted or replaced, max_key_frame is the"
-        " last frame the keys reach afterwards, and no_op means the frame already carried exactly these six numbers, so"
-        " nothing was written and no step was made";
+        "write one camera key of the scene's own track: camera_set_key(frame, look_at, rotation, distance, fov,"
+        " perspective). One key is the whole framing, the six curves are VMD's linear ones and the field of view lands"
+        " as whole degrees; a key at that frame is replaced whole and a track that already carries two keys at that"
+        " frame is refused by name, because the evaluator would silently pick the later one. The camera track belongs"
+        " to the scene and not to any model. Its data says what happened: frame, look_at, rotation, distance, fov and"
+        " perspective are the key it wrote, action is inserted or replaced, max_key_frame is the last frame the keys"
+        " reach afterwards, and no_op means the frame already carried exactly these numbers, so nothing was written"
+        " and no step was made";
     camera_set_key.params = {
         OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", "", ParamType::Integer},
         OperatorParam{"look_at", true, "x,y,z: the point the camera looks at (the MMD camera's own units)", "",
                       ParamType::Numbers},
-        OperatorParam{"angle", true, "x,y,z: the camera's own rotation in radians", "", ParamType::Numbers},
+        OperatorParam{"rotation", true, "x,y,z,w quaternion in VMD order: the camera's own rotation", "",
+                      ParamType::Numbers},
         OperatorParam{"distance", true,
                       "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point", "",
                       ParamType::Number},

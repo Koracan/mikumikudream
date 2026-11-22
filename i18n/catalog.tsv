@@ -221,12 +221,6 @@ prop.camera.perspective_off	en	off
 prop.camera.perspective_off	zh	关
 prop.camera.perspective_on	en	on
 prop.camera.perspective_on	zh	开
-prop.camera_angle_x	en	angle X (degrees)
-prop.camera_angle_x	zh	角度 X（度）
-prop.camera_angle_y	en	angle Y (degrees)
-prop.camera_angle_y	zh	角度 Y（度）
-prop.camera_angle_z	en	angle Z (degrees)
-prop.camera_angle_z	zh	角度 Z（度）
 prop.camera_distance	en	distance (positive = in front of the look-at point)
 prop.camera_distance	zh	距离（正数 = 在注视点前方）
 prop.camera_fov	en	field of view (degrees)
@@ -241,6 +235,14 @@ prop.camera_look_at_z	en	look at Z
 prop.camera_look_at_z	zh	注视点 Z
 prop.camera_perspective	en	perspective
 prop.camera_perspective	zh	透视
+prop.camera_rw	en	rotation quaternion W
+prop.camera_rw	zh	旋转四元数 W
+prop.camera_rx	en	rotation quaternion X
+prop.camera_rx	zh	旋转四元数 X
+prop.camera_ry	en	rotation quaternion Y
+prop.camera_ry	zh	旋转四元数 Y
+prop.camera_rz	en	rotation quaternion Z
+prop.camera_rz	zh	旋转四元数 Z
 prop.component.morph	en	Morph weight of '%1' (0 .. 1: the number this frame's morph key carries)
 prop.component.morph	zh	形态 '%1' 的权重（0..1：这一帧的形态键带着的那个数）
 prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)

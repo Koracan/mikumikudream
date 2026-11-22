@@ -55,12 +55,12 @@ std::string morph_cell(const MorphWeightReading &morph) {
 
 std::string framing_cell(const CameraFramingReading &camera) {
     const double look_at[3] = {camera.look_at.x, camera.look_at.y, camera.look_at.z};
-    const double angle[3] = {camera.angle.x, camera.angle.y, camera.angle.z};
+    const double rotation[4] = {camera.rotation.x, camera.rotation.y, camera.rotation.z, camera.rotation.w};
     std::string body = field("selected", truth(camera.selected));
     body = joined(body, field("frame", json::integer(camera.frame)));
     body = joined(body, field("source", json::quote(camera.source)));
     body = joined(body, field("look_at", vector_text(look_at, 3)));
-    body = joined(body, field("angle", vector_text(angle, 3)));
+    body = joined(body, field("rotation", vector_text(rotation, 4)));
     body = joined(body, field("distance", json::number(camera.distance)));
     body = joined(body, field("fov_degrees", json::number(camera.fov_degrees)));
     body = joined(body, field("perspective", truth(camera.perspective)));
