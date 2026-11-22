@@ -34,6 +34,8 @@ DECLARED = {
     "camera-track": {"bone": 0, "morph": 0, "camera": 3, "light": 0, "ik": 0},
     "all-sections": {"bone": 2, "morph": 2, "camera": 0, "light": 1, "ik": 2},
     "arms-without-ik": {"bone": 5, "morph": 0, "camera": 0, "light": 0, "ik": 1},
+    "key-reads-bone": {"bone": 4, "morph": 0, "camera": 0, "light": 0, "ik": 0},
+    "key-reads-camera": {"bone": 0, "morph": 0, "camera": 4, "light": 0, "ik": 0},
 }
 
 

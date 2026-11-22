@@ -4,6 +4,7 @@
 
 #include "core/model_asset.h"
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,14 +17,26 @@ class MotionSampler;
 struct MorphKeyEdit;
 struct MorphKeyRestore;
 
-// 一条通道一条曲线：骨骼键的四条（平移 x/y/z、旋转），一次写一条。形态键本来没有插值，不在这一批；
-// 相机键的六条也不在这一批。
+// 一条通道一条曲线。骨骼键四条（平移 x/y/z、旋转），相机键六条（注视点 x/y/z、旋转、距离、视场）；
+// 形态键没有插值，不在这里。两条闭集各一份，参数表、写入点与拒绝都读同一份。
 enum class BoneCurveChannel { TranslationX, TranslationY, TranslationZ, Rotation };
+enum class CameraCurveChannel { LookAtX, LookAtY, LookAtZ, Rotation, Distance, Fov };
 
-// 通道名的闭集：参数表与写入点读同一份（"写进去的是哪一条"只有这一个来源）。
-constexpr const char *kBoneCurveChannelNames = "translation_x,translation_y,translation_z,rotation";
+constexpr std::size_t kBoneCurveChannelCount = 4;
+constexpr std::size_t kCameraCurveChannelCount = 6;
+
 const char *bone_curve_channel_name(BoneCurveChannel channel);
 bool bone_curve_channel_from_name(const std::string &name, BoneCurveChannel *out);
+const char *camera_curve_channel_name(CameraCurveChannel channel);
+bool camera_curve_channel_from_name(const std::string &name, CameraCurveChannel *out);
+std::string bone_curve_channel_names(const char *separator = ",");
+std::string camera_curve_channel_names(const char *separator = ",");
+
+// 通道与它那条曲线的那一格只有这一处映射：读键、写键与 data 声明都从这里取。
+InterpolationCurve &bone_curve_of(BoneKeyframe &key, BoneCurveChannel channel);
+const InterpolationCurve &bone_curve_of(const BoneKeyframe &key, BoneCurveChannel channel);
+InterpolationCurve &camera_curve_of(CameraKeyframe &key, CameraCurveChannel channel);
+const InterpolationCurve &camera_curve_of(const CameraKeyframe &key, CameraCurveChannel channel);
 
 enum class ControllerKind { Missing = 0, Bone, Controller };
 const char *controller_kind_name(ControllerKind kind);

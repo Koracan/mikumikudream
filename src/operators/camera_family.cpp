@@ -91,8 +91,8 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
 //   What one camera key wrote: the numbers the key holds, whether this call wrote it at all, and the last frame
 //   the keys reach afterwards. A frame that already carried exactly these numbers writes no_op instead of an action,
 //   because a replace that lands the same numbers makes no step.
-void write_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex max_key, bool replaced,
-                            bool moved) {
+void write_camera_key_write_facts(OperatorData data, const CameraKeyframe &key, FrameIndex max_key, bool replaced,
+                                  bool moved) {
     data.key("frame").integer(static_cast<long long>(key.frame));
     data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
     data.key("rotation")
@@ -131,7 +131,7 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData da
     }
     const CameraKeyframe *held = edit.camera_keys().find(request.key.frame);
     if (held != nullptr && same_key(*held, request.key)) {
-        write_camera_key_facts(data, request.key, max_key_frame(edit), true, false);
+        write_camera_key_write_facts(data, request.key, max_key_frame(edit), true, false);
         answer.edit() = edit;
         return answer;
     }
@@ -146,7 +146,7 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData da
                                  "; nothing was written and no edit was recorded");
     const bool replaced = held != nullptr;
     answer.edit() = std::move(written.value);
-    write_camera_key_facts(data, request.key, max_key_frame(answer.edit()), replaced, true);
+    write_camera_key_write_facts(data, request.key, max_key_frame(answer.edit()), replaced, true);
     return answer;
 }
 
@@ -184,8 +184,8 @@ void register_camera_family() {
                       ParamType::Switch}};
     camera_set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_camera_key_facts(data, CameraKeyframe{}, 0, false, true);
-        write_camera_key_facts(data, CameraKeyframe{}, 0, true, false);
+        write_camera_key_write_facts(data, CameraKeyframe{}, 0, false, true);
+        write_camera_key_write_facts(data, CameraKeyframe{}, 0, true, false);
     };
     add_operator(camera_set_key);
 }

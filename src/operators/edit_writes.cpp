@@ -150,6 +150,61 @@ void write_key_data(io::DataSink &sink, const std::string &bone, FrameIndex fram
     }
 }
 
+namespace {
+
+//   One channel's four numbers, in the order the VMD block carries them.
+void write_one_curve(OperatorData data, const char *channel, const InterpolationCurve &curve) {
+    data.key(channel).begin_array().integer(curve.x1).integer(curve.y1).integer(curve.x2).integer(curve.y2).end_array();
+}
+
+}
+
+void write_bone_key_facts(OperatorData &data, const std::string &bone, const BoneKeyframe &key) {
+    data.key("bone").text(bone);
+    data.key("frame").integer(static_cast<long long>(key.frame));
+    data.key("translation")
+        .begin_array()
+        .number(key.translation.x)
+        .number(key.translation.y)
+        .number(key.translation.z)
+        .end_array();
+    data.key("rotation")
+        .begin_array()
+        .number(key.rotation.x)
+        .number(key.rotation.y)
+        .number(key.rotation.z)
+        .number(key.rotation.w)
+        .end_array();
+    data.key("interpolation").begin_object();
+    for (std::size_t channel = 0; channel < kBoneCurveChannelCount; channel++) {
+        const BoneCurveChannel one = static_cast<BoneCurveChannel>(channel);
+        write_one_curve(data, bone_curve_channel_name(one), bone_curve_of(key, one));
+    }
+    data.end_object();
+    data.key("interpolation_from_file").truth(key.file_record >= 0);
+}
+
+void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
+    data.key("frame").integer(static_cast<long long>(key.frame));
+    data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
+    data.key("rotation")
+        .begin_array()
+        .number(key.rotation.x)
+        .number(key.rotation.y)
+        .number(key.rotation.z)
+        .number(key.rotation.w)
+        .end_array();
+    data.key("distance").number(key.distance);
+    data.key("fov").integer(key.fov);
+    data.key("perspective").truth(key.perspective);
+    data.key("interpolation").begin_object();
+    for (std::size_t channel = 0; channel < kCameraCurveChannelCount; channel++) {
+        const CameraCurveChannel one = static_cast<CameraCurveChannel>(channel);
+        write_one_curve(data, camera_curve_channel_name(one), camera_curve_of(key, one));
+    }
+    data.end_object();
+}
+
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
     AnswerWith<EditData> answer(edit);
     answer.refuse(why);
@@ -596,8 +651,8 @@ void register_edit_writes_family() {
                     " writing exactly the four numbers it already carries is refused whole";
     curve.params = {a_param("bone", true, "the bone whose key is rewritten", ParamType::Text),
                     a_param("frame", true, "the frame of the key whose curve is rewritten", ParamType::Integer),
-                    OperatorParam{"channel", true, "which of the key's four curves is written", kBoneCurveChannelNames,
-                                  ParamType::Text},
+                    OperatorParam{"channel", true, "which of the key's four curves is written",
+                                  bone_curve_channel_names(), ParamType::Text},
                     a_param("curve", true, "the four whole numbers x1,y1,x2,y2 of that channel's curve, each in 0..255",
                             ParamType::Numbers, 4),
                     a_param("model", false,

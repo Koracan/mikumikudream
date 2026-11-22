@@ -81,6 +81,11 @@ struct BoneKeyOutcome {
 //   wrote, and the two facts that used to be warnings. The declaring sink runs this same function.
 void write_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome);
 
+//   The fields of one bone key, and of one camera key, written once for every answer that carries them: the readings
+//   declare and answer them with this function, and the writes that carry them name the same fields through it.
+void write_bone_key_facts(OperatorData &data, const std::string &bone, const BoneKeyframe &key);
+void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key);
+
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                 BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
                                 const Vec3 &translation, bool has_rotation, const Vec4 &rotation);

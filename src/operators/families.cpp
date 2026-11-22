@@ -9,6 +9,7 @@
 #include "operators/history_family.h"
 #include "operators/ik_chains_family.h"
 #include "operators/ik_writes.h"
+#include "operators/key_reads.h"
 #include "operators/ledger_family.h"
 #include "operators/loaders_family.h"
 #include "operators/picture.h"
@@ -34,6 +35,7 @@ void register_every_family() {
     register_loaders_family();
     register_scene_family();
     register_edit_writes_family();
+    register_key_reads_family();
     register_camera_family();
     register_frame_family();
     register_view_writes();

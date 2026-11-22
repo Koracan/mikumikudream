@@ -27,20 +27,6 @@ namespace operators {
 
 namespace {
 
-InterpolationCurve *curve_slot(BoneKeyframe &key, BoneCurveChannel channel) {
-    switch (channel) {
-    case BoneCurveChannel::TranslationX:
-        return &key.ix;
-    case BoneCurveChannel::TranslationY:
-        return &key.iy;
-    case BoneCurveChannel::TranslationZ:
-        return &key.iz;
-    case BoneCurveChannel::Rotation:
-        return &key.irotation;
-    }
-    return &key.ix;
-}
-
 bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
@@ -604,7 +590,7 @@ AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data
     BoneCurveChannel channel = BoneCurveChannel::TranslationX;
     if (!bone_curve_channel_from_name(channel_name, &channel))
         return a_refusal(edit, "set_key_curve: refusing: '" + channel_name + "' is not one of the four channels (" +
-                                   std::string(kBoneCurveChannelNames) +
+                                   bone_curve_channel_names() +
                                    ") - one channel one curve, and a key has no fifth one; nothing was done");
     const NumbersView curve = param_numbers(params, "curve");
     std::uint8_t values[4] = {0, 0, 0, 0};
@@ -649,7 +635,7 @@ AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data
                                    " does that) -- nothing was written");
     }
     BoneKeyframe key = *track->keyframes.find(static_cast<FrameIndex>(frame));
-    InterpolationCurve &slot = *curve_slot(key, channel);
+    InterpolationCurve &slot = bone_curve_of(key, channel);
     if (same_curve(slot, wanted))
         return a_refusal(edit, op + ": refusing: channel " + channel_name + " of bone '" + bone + "' frame " +
                                    std::to_string(frame) + " already carries exactly these four numbers (" +
@@ -659,6 +645,8 @@ AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data
     const bool had_raw_block = !key.raw_interpolation.empty();
     slot = wanted;
     key.raw_interpolation.clear();
+    //   The key is not the file's own record any more: its interpolation is the one this call wrote.
+    key.file_record = -1;
     BoneKeyWrite write;
     write.model = cells.index;
     write.bone = bone;
