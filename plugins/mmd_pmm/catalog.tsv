@@ -1,0 +1,18 @@
+# 插件自己的文案目录：与 i18n/catalog.tsv 同一种形状（key<TAB>lang<TAB>text），由插件的 add_catalog 追加进宿主。
+# 行按 (key, lang) 排死、en 在 zh 前面；行尾恒 LF。
+plugin.mmd_pmm.cancel	en	Cancel
+plugin.mmd_pmm.cancel	zh	取消
+plugin.mmd_pmm.discard	en	Discard
+plugin.mmd_pmm.discard	zh	不保存
+plugin.mmd_pmm.filter	en	MMD project
+plugin.mmd_pmm.filter	zh	MMD 工程
+plugin.mmd_pmm.import	en	Import MMD Project…
+plugin.mmd_pmm.import	zh	导入 MMD 工程…
+plugin.mmd_pmm.open.caption	en	Import MMD Project
+plugin.mmd_pmm.open.caption	zh	导入 MMD 工程
+plugin.mmd_pmm.replace.question	en	Save the changes before an MMD project replaces this one?
+plugin.mmd_pmm.replace.question	zh	用 MMD 工程替换当前工程前要保存改动吗？
+plugin.mmd_pmm.replace.title	en	Unsaved changes
+plugin.mmd_pmm.replace.title	zh	未保存的改动
+plugin.mmd_pmm.save	en	Save
+plugin.mmd_pmm.save	zh	保存

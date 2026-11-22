@@ -64,7 +64,7 @@ Status: ready-for-agent
 **作者看到的 API。** 一个函数，一个对象：
 
     def register(host):
-        host.add_menu_row(menu='file', after='import_motion', name='import_pmm',
+        host.add_menu_row(menu='file', after='import_vmd', name='import_pmm',
                           label='plugin.mmd_pmm.import', run=import_pmm)
 
 `host` 只有四样：`api`（整数，现在是 1，破坏性改动才加一）、`add_menu_row(...)`、`add_catalog(path)`（转给 `mmdm_i18n`）、`say(text)`（写到状态行，导入结束时那一行总结走它）。`menu` 只认四个已知菜单；`after` / `before` 点名窗口自己那一行的名字（不带 `mmdm_action_` 前缀），指向不存在的行就是 `register` 失败；`separator=True` 在行前插一条分隔线。没有 `add_panel`，没有事件钩子，没有快捷键注册。
