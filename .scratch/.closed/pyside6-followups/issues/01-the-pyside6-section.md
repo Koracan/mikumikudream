@@ -5,7 +5,7 @@
 
 **Blocked by:** (none)
 
-**Status:** open
+**Status:** done
 
 - [x] 散文源加这一节；`tools/api_doc.py` 加 `API_DOC_PYSIDE6_HEADING = "## PySide6"` 并放进 `API_DOC_SECTIONS`
       （位置同上，`## Operators` 仍在最后）。

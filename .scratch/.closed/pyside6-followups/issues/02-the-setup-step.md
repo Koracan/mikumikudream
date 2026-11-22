@@ -5,7 +5,7 @@
 
 **Blocked by:** (none)
 
-**Status:** open
+**Status:** done
 
 - [x] `mise-tasks/setup.py`：加 `EXIT_PYSIDE6 = 7` 与一步
       `{"label": "the pinned PySide6 wheels", "script": "fetch_pyside6.py", "exit": EXIT_PYSIDE6}`，排在 saba harness 与
