@@ -196,6 +196,16 @@ void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
     data.end_object();
 }
 
+//   The answer of one camera key write: the key as it now reads, and either the action that wrote it or the fact that
+//   the key already read exactly these numbers and curves.
+void write_camera_key_set_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
+    write_camera_key_facts(data, key);
+    if (!changed)
+        data.key("no_op").truth(true);
+    else
+        data.key("action").text(inserted ? "inserted" : "replaced");
+}
+
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
     AnswerWith<EditData> answer(edit);
     answer.refuse(why);
@@ -499,38 +509,6 @@ EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, c
 
 //   The camera track's own two readings: how many records stand at a frame, and where the nearest ones are.
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) { return edit.camera_keys().count_at(frame); }
-
-bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
-    return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
-           left.look_at.z == right.look_at.z && left.rotation.x == right.rotation.x &&
-           left.rotation.y == right.rotation.y && left.rotation.z == right.rotation.z &&
-           left.rotation.w == right.rotation.w && left.distance == right.distance && left.fov == right.fov &&
-           left.perspective == right.perspective && left.ix.x1 == right.ix.x1 && left.ix.y1 == right.ix.y1 &&
-           left.ix.x2 == right.ix.x2 && left.ix.y2 == right.ix.y2 && left.iy.x1 == right.iy.x1 &&
-           left.iy.y1 == right.iy.y1 && left.iy.x2 == right.iy.x2 && left.iy.y2 == right.iy.y2 &&
-           left.iz.x1 == right.iz.x1 && left.iz.y1 == right.iz.y1 && left.iz.x2 == right.iz.x2 &&
-           left.iz.y2 == right.iz.y2 && left.irotation.x1 == right.irotation.x1 &&
-           left.irotation.y1 == right.irotation.y1 && left.irotation.x2 == right.irotation.x2 &&
-           left.irotation.y2 == right.irotation.y2 && left.idistance.x1 == right.idistance.x1 &&
-           left.idistance.y1 == right.idistance.y1 && left.idistance.x2 == right.idistance.x2 &&
-           left.idistance.y2 == right.idistance.y2 && left.ifov.x1 == right.ifov.x1 && left.ifov.y1 == right.ifov.y1 &&
-           left.ifov.x2 == right.ifov.x2 && left.ifov.y2 == right.ifov.y2;
-}
-
-//   The numbers a camera key is given, read off the declaration that already refused every other kind: the three of a
-//   point, the four of a quaternion and the two singles. Not naming the perspective names the perspective camera, which
-//   is this call's default.
-void camera_numbers_read(const Params &params, CameraNumbers *numbers) {
-    const NumbersView look_at = param_numbers(params, "look_at");
-    const NumbersView rotation = param_numbers(params, "rotation");
-    numbers->look_at =
-        Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
-    numbers->rotation = Quat{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
-                             static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
-    numbers->distance = param_number(params, "distance");
-    numbers->fov = param_number(params, "fov");
-    numbers->perspective = param_named(params, "perspective") ? param_switch(params, "perspective") : true;
-}
 
 namespace {
 

@@ -30,8 +30,8 @@ KEPT = {
         "data": ["scope","value","frame"],
     },
     "camera_set_key": {
-        "params": ["frame:integer:1","look_at:numbers:1","rotation:numbers:1","distance:number:1","fov:number:1","perspective:switch:0"],
-        "data": ["frame","look_at","rotation","distance","fov","perspective","written","action","max_key_frame","no_op"],
+        "params": ["frame:integer:1","look_at:numbers:0","rotation:numbers:0","distance:number:0","fov:number:0","perspective:switch:0","interpolation:curves:0"],
+        "data": ["frame","look_at","rotation","distance","fov","perspective","interpolation","action","no_op"],
     },
     "handles": {
         "params": ["width:integer:0","height:integer:0"],

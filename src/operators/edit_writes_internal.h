@@ -77,6 +77,9 @@ struct BoneKeyOutcome {
 //   it, or that it wrote nothing because the key already read exactly these numbers and curves. The declaring sink runs
 //   this same function.
 void write_bone_key_set_data(OperatorData &data, const std::string &bone, const BoneKeyOutcome &outcome);
+//   The same answer for one camera key: its own fields as they now read, and the action that wrote it or that it already
+//   read exactly these numbers and curves. One spelling, read by the answer and by the declaration.
+void write_camera_key_set_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
 
 //   The fields of one bone key, and of one camera key, written once for every answer that carries them: the readings
 //   declare and answer them with this function, and the writes that carry them name the same fields through it.
@@ -104,23 +107,13 @@ std::string morph_key_taken_away(const EditData &edit, std::size_t model, const 
                                  EditData *landing);
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
-//   The numbers of one camera key, off the framing a call read or edited: a key carries the whole framing, so the
-//   numbers a call did not name are the ones the frame already reads. One spelling, because the calls that hand a framing
-//   to the camera-key writer agree on it.
+//   One framing written as the six numbers of a camera key, one spelling: the calls that hand a framing to the
+//   camera-key writer agree on it.
 Params framing_as_a_key(const CameraParameters &framing);
-bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right);
 
-struct CameraNumbers {
-    Vec3 look_at;
-    Quat rotation;
-    double distance = 0.0;
-    double fov = 0.0;
-    bool perspective = true;
-};
-void camera_numbers_read(const Params &params, CameraNumbers *numbers);
-
-//   One camera key written into the scene's own track: the caller names itself, because the refusal it can get back is
-//   read by whoever called it and must not name another operator.
+//   One camera key written into the scene's own track: only the frame is required, and every other field the call names
+//   is the one this write replaces. The caller names itself, because the refusal it can get back is read by whoever
+//   called it and must not name another operator.
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &, OperatorData, const EditData &,
                                         const session::EditStack &);
 
@@ -172,7 +165,6 @@ void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex fr
                       const InterpolationCurve &curve, bool dropped_block);
 void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
                           bool inserted);
-void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
 void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);

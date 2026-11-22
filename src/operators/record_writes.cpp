@@ -1,6 +1,9 @@
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
+#include "eval/motion_edit.h"
+#include "eval/motion_sampler.h"
+#include "operators/scene_camera.h"
 #include "operators/values.h"
 
 #include <cmath>
@@ -35,32 +38,6 @@ void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, 
     data.key("morph").text(morph);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("keys_left").integer(static_cast<long long>(keys_left));
-}
-
-//   One camera key of the scene's own track, as the numbers a key carries - a key is the whole framing, so a call
-//   that named one number writes all six.
-void write_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
-    data.key("frame").integer(static_cast<long long>(key.frame));
-    data.key("look_at").begin_array();
-    data.number(key.look_at.x);
-    data.number(key.look_at.y);
-    data.number(key.look_at.z);
-    data.end_array();
-    data.key("rotation").begin_array();
-    data.number(key.rotation.x);
-    data.number(key.rotation.y);
-    data.number(key.rotation.z);
-    data.number(key.rotation.w);
-    data.end_array();
-    data.key("distance").number(key.distance);
-    data.key("fov").integer(static_cast<long long>(key.fov));
-    data.key("perspective").truth(key.perspective);
-    if (!changed) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("written").truth(true);
-    data.key("action").text(inserted ? "inserted" : "replaced");
 }
 
 //   One camera key taken away, and how many keys the track it left behind holds.
@@ -230,6 +207,119 @@ Params framing_as_a_key(const CameraParameters &framing) {
     return key;
 }
 
+namespace {
+
+//   The numbers one call gives one camera key: the fields it names. A field it does not name keeps what the key at that
+//   frame already reads, and a frame with no key reads the camera track's own framing there.
+struct CameraKeyNumbers {
+    bool has_look_at = false;
+    Vec3 look_at;
+    bool has_rotation = false;
+    Quat rotation;
+    bool has_distance = false;
+    double distance = 0.0;
+    bool has_fov = false;
+    double fov = 0.0;
+    bool has_perspective = false;
+    bool perspective = false;
+    ChannelCurves curves;
+};
+
+void camera_numbers_read(const Params &params, CameraKeyNumbers *numbers) {
+    const NumbersView look_at = param_numbers(params, "look_at");
+    numbers->has_look_at = !look_at.empty();
+    numbers->look_at =
+        Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
+    const NumbersView rotation = param_numbers(params, "rotation");
+    numbers->has_rotation = !rotation.empty();
+    numbers->rotation = Quat{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
+                             static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
+    numbers->has_distance = param_named(params, "distance");
+    numbers->distance = param_number(params, "distance");
+    numbers->has_fov = param_named(params, "fov");
+    numbers->fov = param_number(params, "fov");
+    numbers->has_perspective = param_named(params, "perspective");
+    numbers->perspective = param_switch(params, "perspective");
+    if (const ChannelCurves *curves = param_curves(params, "interpolation"); curves != nullptr)
+        numbers->curves = *curves;
+}
+
+//   The numbers this call gave, and no others: a field it left out is not a number this call claims.
+bool camera_numbers_are_finite(const CameraKeyNumbers &numbers) {
+    if (numbers.has_distance && !std::isfinite(static_cast<float>(numbers.distance)))
+        return false;
+    if (numbers.has_fov && !std::isfinite(static_cast<float>(numbers.fov)))
+        return false;
+    if (numbers.has_look_at &&
+        !(std::isfinite(numbers.look_at.x) && std::isfinite(numbers.look_at.y) && std::isfinite(numbers.look_at.z)))
+        return false;
+    if (numbers.has_rotation && !(std::isfinite(numbers.rotation.x) && std::isfinite(numbers.rotation.y) &&
+                                  std::isfinite(numbers.rotation.z) && std::isfinite(numbers.rotation.w)))
+        return false;
+    return true;
+}
+
+bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
+    return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
+           left.look_at.z == right.look_at.z && left.rotation.x == right.rotation.x &&
+           left.rotation.y == right.rotation.y && left.rotation.z == right.rotation.z &&
+           left.rotation.w == right.rotation.w && left.distance == right.distance && left.fov == right.fov &&
+           left.perspective == right.perspective && left.ix.x1 == right.ix.x1 && left.ix.y1 == right.ix.y1 &&
+           left.ix.x2 == right.ix.x2 && left.ix.y2 == right.ix.y2 && left.iy.x1 == right.iy.x1 &&
+           left.iy.y1 == right.iy.y1 && left.iy.x2 == right.iy.x2 && left.iy.y2 == right.iy.y2 &&
+           left.iz.x1 == right.iz.x1 && left.iz.y1 == right.iz.y1 && left.iz.x2 == right.iz.x2 &&
+           left.iz.y2 == right.iz.y2 && left.irotation.x1 == right.irotation.x1 &&
+           left.irotation.y1 == right.irotation.y1 && left.irotation.x2 == right.irotation.x2 &&
+           left.irotation.y2 == right.irotation.y2 && left.idistance.x1 == right.idistance.x1 &&
+           left.idistance.y1 == right.idistance.y1 && left.idistance.x2 == right.idistance.x2 &&
+           left.idistance.y2 == right.idistance.y2 && left.ifov.x1 == right.ifov.x1 && left.ifov.y1 == right.ifov.y1 &&
+           left.ifov.x2 == right.ifov.x2 && left.ifov.y2 == right.ifov.y2;
+}
+
+int degrees_without_fraction(float degrees) { return static_cast<int>(std::lround(degrees)); }
+
+void camera_curves_from(CameraKeyframe *key, const CameraKeyframe &from) {
+    for (std::size_t channel = 0; channel < kCameraCurveChannelCount; channel++) {
+        const CameraCurveChannel one = static_cast<CameraCurveChannel>(channel);
+        camera_curve_of(*key, one) = camera_curve_of(from, one);
+    }
+}
+
+//   The key a frame with no camera key starts from: the track's own framing there, and the curves of the key after it,
+//   else of the one before it, else the linear ones a fresh key carries.
+CameraKeyframe camera_key_of_the_track(const EditData &edit, FrameIndex frame) {
+    const CameraParameters framing = values::scene_camera_at(edit.camera_keys(), std::string(), frame).camera;
+    CameraKeyframe key;
+    key.frame = frame;
+    key.look_at = framing.look_at;
+    key.rotation = Vec4{framing.rotation.x, framing.rotation.y, framing.rotation.z, framing.rotation.w};
+    key.distance = framing.distance;
+    key.fov = degrees_without_fraction(framing.fov_degrees);
+    key.perspective = framing.perspective;
+    const KeyNeighbourhoodOf<CameraKeyframe> near = edit.camera_keys().neighbourhood_of(frame);
+    if (near.after != nullptr)
+        camera_curves_from(&key, *near.after);
+    else if (near.at_or_before != nullptr)
+        camera_curves_from(&key, *near.at_or_before);
+    return key;
+}
+
+//   The curves one call gave, landed on one key: a channel the call does not name keeps the key's own curve.
+void land_camera_curves(CameraKeyframe *key, const ChannelCurves &given) {
+    for (std::size_t slot = 0; slot < kCameraCurveChannelCount; slot++) {
+        if (!given.named(slot))
+            continue;
+        const std::array<double, kCurveNumbers> &numbers = given.value[slot];
+        camera_curve_of(*key, static_cast<CameraCurveChannel>(slot)) =
+            InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
+                               static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])};
+    }
+}
+
+}
+
+//   One camera key written into the scene's own track: only the frame is required, and every field the call leaves out
+//   keeps what the key at that frame already reads - a frame with no key reads the track's own framing there.
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &params, OperatorData data,
                                         const EditData &edit, const session::EditStack &) {
     const long long frame = param_integer(params, "frame");
@@ -237,40 +327,51 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
         return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) + " is outside [0, " +
                                    std::to_string(kTheCameraFrameBound) +
                                    "]: a camera key lands on a frame that can be walked to; nothing was written");
-    CameraNumbers numbers;
+    CameraKeyNumbers numbers;
     camera_numbers_read(params, &numbers);
-    if (!std::isfinite(static_cast<float>(numbers.distance)) || !std::isfinite(static_cast<float>(numbers.fov)) ||
-        !std::isfinite(numbers.look_at.x) || !std::isfinite(numbers.look_at.y) || !std::isfinite(numbers.look_at.z) ||
-        !std::isfinite(numbers.rotation.x) || !std::isfinite(numbers.rotation.y) ||
-        !std::isfinite(numbers.rotation.z) || !std::isfinite(numbers.rotation.w))
+    if (!camera_numbers_are_finite(numbers))
         return a_refusal(edit, op + ": refusing: one of the numbers is not a finite number: a camera key with a NaN"
                                     " in it would make every frame it drives unrenderable, so nothing was written");
-    const std::size_t at = camera_keys_at(edit, static_cast<FrameIndex>(frame));
-    if (at >= 2)
-        return a_refusal(edit, op + ": refusing: the camera track already carries " + std::to_string(at) +
+    const FrameIndex at = static_cast<FrameIndex>(frame);
+    const std::size_t records = edit.camera_keys().count_at(at);
+    if (records >= 2)
+        return a_refusal(edit, op + ": refusing: the camera track already carries " + std::to_string(records) +
                                    " keys at frame " + std::to_string(frame) +
                                    ". The key at this frame is AMBIGUOUS: the evaluator would silently pick the later"
                                    " one, so this operator refuses instead of picking for you -- nothing was written");
-    CameraKeyframe wanted;
-    wanted.frame = static_cast<FrameIndex>(frame);
-    wanted.look_at = numbers.look_at;
-    wanted.rotation = Vec4{numbers.rotation.x, numbers.rotation.y, numbers.rotation.z, numbers.rotation.w};
-    wanted.distance = static_cast<float>(numbers.distance);
-    wanted.fov = static_cast<int>(std::lround(numbers.fov));
-    wanted.perspective = numbers.perspective;
-    const CameraKeyframe *held = edit.camera_keys().find(static_cast<FrameIndex>(frame));
+    for (std::size_t slot = 0; slot < kCameraCurveChannelCount; slot++) {
+        if (!numbers.curves.named(slot))
+            continue;
+        const std::string why =
+            curve_problem(camera_curve_channel_name(static_cast<CameraCurveChannel>(slot)), numbers.curves.value[slot]);
+        if (!why.empty())
+            return a_refusal(edit, op + ": refusing: " + why + "; nothing was written");
+    }
+    const CameraKeyframe *held = records == 1 ? edit.camera_keys().find(at) : nullptr;
+    CameraKeyframe wanted = held != nullptr ? *held : camera_key_of_the_track(edit, at);
+    if (numbers.has_look_at)
+        wanted.look_at = numbers.look_at;
+    if (numbers.has_rotation)
+        wanted.rotation = Vec4{numbers.rotation.x, numbers.rotation.y, numbers.rotation.z, numbers.rotation.w};
+    if (numbers.has_distance)
+        wanted.distance = static_cast<float>(numbers.distance);
+    if (numbers.has_fov)
+        wanted.fov = degrees_without_fraction(static_cast<float>(numbers.fov));
+    if (numbers.has_perspective)
+        wanted.perspective = numbers.perspective;
+    land_camera_curves(&wanted, numbers.curves);
     if (held != nullptr && same_camera_key(*held, wanted)) {
-        write_camera_key_data(data, wanted, false, false);
+        write_camera_key_set_data(data, wanted, false, false);
         return an_answer_that_moved_nothing(edit);
     }
     CameraKeyWrite write;
-    write.frame = static_cast<FrameIndex>(frame);
+    write.frame = at;
     write.has_key = true;
     write.key = wanted;
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_camera_key_data(data, wanted, true, at == 0);
+    write_camera_key_set_data(data, wanted, true, held == nullptr);
     return an_answer(std::move(written));
 }
 
