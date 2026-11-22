@@ -304,12 +304,10 @@ void register_scene_family() {
     Operator transform = a_scene_operator("set_model_transform", OperatorVisibility::Visible, model_transform_written);
     transform.summary =
         "write where one model instance stands in the scene: its translation and its rotation become the numbers this"
-        " call gives, and the rest of the model stays as it was - its number, its action and the file it came from. A"
-        " transform is edit data, so this call writes the document and pushes no history of its own: the scope that"
-        " holds it pushes one checkpoint when it closes, and a step belongs to a scope, not to a call. Every number"
-        " has to be finite: a NaN or an Inf is refused by name before anything is written, and so is an identity no"
-        " model of this scene carries. set_model_transform(identity, translation, rotation). Its data says what"
-        " landed: identity, translation is the x,y,z it now carries and rotation the x,y,z,w quaternion";
+        " call gives, and the rest of the model stays as it was - its number, its action and the file it came from."
+        " Every number has to be finite: a NaN or an Inf is refused by name before anything is written, and so is an"
+        " identity no model of this scene carries. set_model_transform(identity, translation, rotation). Its data"
+        " says what landed: identity, translation is the x,y,z it now carries and rotation the x,y,z,w quaternion";
     transform.params = {
         OperatorParam{"identity", true,
                       "the model whose transform this call writes, by the identity the readings report (#3): a position"

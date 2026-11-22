@@ -18,7 +18,7 @@
 - 提交：本条提交（分支 `stage3/05-transform`，父提交 `7a500b92`）；rebase 之后带进算子与判据的那一条是 `7a500b92`，它的父提交是 `92dc5d8e`。
 - 纯写门：`src/session/edit_data_write.h` 的 `ModelTransformWrite{model, transform}` 与 `write_a_model_transform`。它只换静态那一半，新的 `ModelValue` 由 `(model_identity, StaticValue(transform), motion, record)` 拼回，所以模型号、动作与那条记录（连它带的未知成员）原样留着；唯一能拒的是位置指向不存在的模型，那时原值原样交回并给一句理由。
 - 算子：`src/operators/scene_family.cpp`，与 `move_model` 同族。身份走 `model_a_call_names` 的 `written=true` 那一支，所以裸位置被按"不是身份"拒；七个数按落进 `InstanceTransform` 的那个 `float` 逐个 `std::isfinite`（`1e300` 这类转 float 成 Inf 的也一并拒掉）。成功时只调一次 `a_model_transform_written`，答案的 data 读的是落地之后那一格，不是入参。
-- 撤销：编辑算子只写文档，自己不推 history；检查点是宿主在作用域收尾时推的那一次（`CheckpointOnClose`），它压的值是这一段作用域落地的那个文档。所以一段作用域里连写两次也只压一格，撤销一步回到这段作用域之前，而不是回到第一次写。摘要里写的就是这句。
+- 撤销：编辑算子只写文档，自己不推 history；检查点是宿主在作用域收尾时推的那一次（`CheckpointOnClose`），它压的值是这一段作用域落地的那个文档。所以一段作用域里连写两次也只压一格，撤销一步回到这段作用域之前，而不是回到第一次写。这套机制是全局的，摘要里不重复它，这条只记在这里。
 - 答案 data 三格：`identity`、`translation`（3 个数）、`rotation`（4 个数），由 `declares_data` 声明，包内文档那一行由它渲染。
 - `MMDM_API_VERSION`：25 → 26（05 与 06 合起来这一次加一，06 不再加）。
 - 判据：新增 `tests/test_118_the_transform_is_a_model_write.py`（14 例，一台无窗口宿主 + `--api-json`）：单写臂与双写臂各一段作用域，历史与撤销都在下一段脚本开头读；`tests/test_100_the_visibility_sweep_turns_sixteen_names.py` 的 visible 全集加进 `set_model_transform`（那张名单钉的就是全集，多一条可见算子必须跟着改）。
@@ -28,7 +28,7 @@
 读数：
 
 - `mise run build` -> `[OK] build\mmdm.exe`。
-- `build/mmdm.exe --api-json` -> `schema = "mmdm.api/26"`；`set_model_transform` 一条：`visible=true`、`writes=["document"]`、摘要末尾是 `set_model_transform(identity, translation, rotation)` 且中间那句是 "this call writes the document and pushes no history of its own: the scope that holds it pushes one checkpoint when it closes"；参数 `identity`（text, 必填）、`translation`（numbers, 必填）、`rotation`（numbers, 必填），声明里写着 3 与 4；`data.fields` 依次 `identity`、`translation`、`rotation`。
+- `build/mmdm.exe --api-json` -> `schema = "mmdm.api/26"`；`set_model_transform` 一条：`visible=true`、`writes=["document"]`、摘要末尾是 `set_model_transform(identity, translation, rotation)`；参数 `identity`（text, 必填）、`translation`（numbers, 必填）、`rotation`（numbers, 必填），声明里写着 3 与 4；`data.fields` 依次 `identity`、`translation`、`rotation`。
 - 包内文档那半：拿 `build/mmdm_gui.exe --api-json`（Qt 的 bin 在 `PATH`）交给 `tools/api_doc.py` 的 `api_doc_text` / `api_doc_problems` -> `problems []`，`### set_model_transform` 一节渲染出来，带三行参数表、`writes: {document}` 与 `data: {identity:string, translation:[], rotation:[]}`。这就是打包那趟用的同一个渲染器。`mise run api-internal` 只渲染 internal 那一半，新算子是可见条目，所以不在那一份里；它报的号同样是 `mmdm.api/26`。
 - `mise run test --tier fast -j 7 --pattern 'test_118_*|test_100*'` -> `passed 25, failed 0, errored 0, skipped 0, unknown 0 => green`（`test_118` 14 例 + 两条 `test_100`）。
 - `mise run lint` -> 源码卫生与 QML 调用两段都过（`81 backend call(s) under src/gui/qml, all of them callable`）。
