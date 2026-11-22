@@ -667,6 +667,14 @@ QVariantList MainWindow::toasts_read() const { return toasts_->reading(); }
 
 void MainWindow::attach_toast_layer(QQuickItem *layer) { toasts_->settle_on(layer); }
 
+void MainWindow::note_control_port(int port) {
+    const QString text = port > 0 ? QString::number(port) : QString();
+    if (text == port_text_)
+        return;
+    port_text_ = text;
+    emit port_text_changed();
+}
+
 std::string MainWindow::status_text() const {
     const session::Session &the = host_.session();
     const GestureOverride &candidate = the.view().candidate();

@@ -130,6 +130,12 @@ WINDOW_COLD_START_BUDGETS = {
         " row that is clicked away are rows of that same scene, and the two borders are attributes of the items it drew."
         " A second launch would be another stack with another set of rows. The no-window arm runs that program's own"
         " Python entry on a host with no window, so it starts no window at all (one launch; the number is the bound)"),
+    "test_134_the_port_cell_carries_the_number": (2, "two launches, one per port state: the open arm reads the cell"
+        " over that window's own control port (the handle and the label the scene drew are that process's own), and the"
+        " closed arm has no port to enter at all, so its script runs inside the window process on the data root whose"
+        " preference says off. One process holds one port state, so the two answers are two launches (measured"
+        " 2026-11-22); the no-window arm runs that program's own Python entry on a host with no window and costs no"
+        " window"),
     "test_132_the_first_scope_is_a_step": (1, "one control port carries the whole question: the born aspect, the"
         " one step new_project lands and both directions of the cursor are read off the same live scene. A second"
         " launch would be another session born with another document (one launch; the number is the bound)"),
@@ -275,6 +281,10 @@ WINDOW_HOST_REASONS = {
         " two borders are the colours the scene drew. A host with no window has no stack, no item tree and no clock to"
         " observe, and its own answer is the no-window arm beside it, so this row stays on the window host and pays for"
         " its one launch",
+    "test_134_the_port_cell_carries_the_number": "[window-run] what it judges is the status line's own second cell:"
+        " the number the window was handed at startup, the text that window's QML label carries, and the empty cell of"
+        " a run that opened no port are all that process's own scene, and a host with no window has no status line at"
+        " all. Two launches pay for the two port states; the no-window answer beside them costs no window",
     "test_132_the_first_scope_is_a_step": "[window-run] what it reads is the window's own history: the document"
         " it was born with, the step the first writing scope lands above it, and where undo and redo put the cursor."
         " A host with no window has no session and no history, so this row stays on the window host and pays for its"

@@ -419,10 +419,6 @@ readme.walkthrough.order	en	  the order is the menu order: install the model fir
 readme.walkthrough.order	zh	  顺序就是菜单里的顺序：先装上模型，再装上动作，然后擦洗 / 打键 / 存盘。
 selftest.label	en	mmdm_gui self-test
 selftest.label	zh	mmdm_gui 无头自检
-status.control_port	en	Control port: %1
-status.control_port	zh	控制端口：%1
-status.control_port_off	en	Control port: off (%1)
-status.control_port_off	zh	控制端口：已关（%1）
 status.language	en	Language: %1
 status.language	zh	语言：%1
 structure.column.keys	en	Keys
