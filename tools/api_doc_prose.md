@@ -154,6 +154,38 @@ leaves the export preview's readings exactly where they were.
 Editing means the same thing in both: the same edit writes the same bytes, bit for bit. Only the
 export preview reaches the product. Delivery and the bake read it, whatever the window is showing.
 
+## PySide6
+
+The Qt bindings this program is built against travel with it, so a script imports `PySide6` and gets the program's
+own Qt rather than a second copy of it. The program has one application object, and a script runs on the thread that
+draws, so a modal box it opens is answered before the script goes on.
+
+The window is the scene this program draws, a `QQuickWindow` and not a `QWidget`: the widget-side lookups find
+nothing, and a dialog stands over it by naming that window its transient parent. `mmdm_dialogs` holds the question
+shapes this program itself asks, worded through `mmdm_i18n.tr`; it stands them over the scene already and gives up
+where nobody could answer.
+
+```python
+import mmdm
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QMessageBox
+
+scene = next((window for window in QGuiApplication.topLevelWindows() if window.isVisible()), None)
+box = QMessageBox()
+box.setText("Move the playhead to the start frame?")
+box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+if scene is not None:
+    box.winId()
+    box.windowHandle().setTransientParent(scene)
+if box.exec() == QMessageBox.Yes:
+    mmdm.invoke_operator("set_frame", frame=mmdm.invoke_operator("state")["data"]["start_frame"])
+```
+
+A run on the headless platform draws the same scene and shows it to nobody, so a modal there waits for an answer that
+never comes; the window program's python gesture starts on that platform unless one was named, and the command-line
+program has no application object at all. Work a timer hands back after the script returned reaches the session
+through `{{module_entry:command}}`.
+
 ## Operators
 
 One section per visible entry. An internal entry is registered and callable, but this document does not

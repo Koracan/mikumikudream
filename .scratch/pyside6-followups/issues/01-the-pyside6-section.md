@@ -7,16 +7,16 @@
 
 **Status:** open
 
-- [ ] 散文源加这一节；`tools/api_doc.py` 加 `API_DOC_PYSIDE6_HEADING = "## PySide6"` 并放进 `API_DOC_SECTIONS`
+- [x] 散文源加这一节；`tools/api_doc.py` 加 `API_DOC_PYSIDE6_HEADING = "## PySide6"` 并放进 `API_DOC_SECTIONS`
       （位置同上，`## Operators` 仍在最后）。
-- [ ] `tools/skill_doc.py` 的 `FIXED_SECTION_SUMMARIES` 给这一节一句话。少了它 SKILL 渲染会抛 `ValueError`
+- [x] `tools/skill_doc.py` 的 `FIXED_SECTION_SUMMARIES` 给这一节一句话。少了它 SKILL 渲染会抛 `ValueError`
       （`section_summary` 没有回落）。
-- [ ] `docs/agents/operator-usage.md` 第 5 行那句「Python 侧怎么调住在 …：模块名、invoke_operator、参数值、四种拒绝、
+- [x] `docs/agents/operator-usage.md` 第 5 行那句「Python 侧怎么调住在 …：模块名、invoke_operator、参数值、四种拒绝、
       答案里的 data、两种 preview」补上窗口那一侧的 PySide6（只加几个字，不重开清单）。
-- [ ] 渲染核对：用 `build/mmdm_gui.exe --api-json` 的出口跑 `api_doc_text` / `api_doc_problems` 与
+- [x] 渲染核对：用 `build/mmdm_gui.exe --api-json` 的出口跑 `api_doc_text` / `api_doc_problems` 与
       `skill_doc_text` / `skill_doc_problems`，两份都为空；再比一眼渲染出来的那一节。
-- [ ] `mise run test --pattern 'test_34*'` 绿（它在工作树里做 portable-build + 打包，慢）。
-- [ ] 判据没改：这一节只活在散文源里，随包逐字节与 SKILL 指针都是现成的。如果哪条判据因此红了，改判据而不是
+- [x] `mise run test --pattern 'test_34*'` 绿（它在工作树里做 portable-build + 打包，慢）。
+- [x] 判据没改：这一节只活在散文源里，随包逐字节与 SKILL 指针都是现成的。如果哪条判据因此红了，改判据而不是
       改产品，并在落地里说清改了哪一条、为什么。
 
 ## 这一节要说的事实（都已核过代码与二进制，改字不改事实）
@@ -73,4 +73,28 @@ through {{module_entry:command}}.
 
 ## 落地
 
-（做完填：提交、读数、改过的字）
+提交：`pyside6-doc-section` 上一笔 —— `tools: Python API 文档补一节 PySide6`（散文源那一节、`API_DOC_PYSIDE6_HEADING` 与 `API_DOC_SECTIONS`、`FIXED_SECTION_SUMMARIES` 那一条、`docs/agents/operator-usage.md` 第 5 行，外加下面那条判据改动）。
+
+读数。出口 = 主 checkout 的 `build/mmdm_gui.exe --api-json`（`mmdm.api/25`、`0.1.0`、100 个算子、61 个可见），落在本工作树 `build/api.json`：
+
+```
+api problems: []
+skill problems: []
+```
+
+那一节渲染在 `docs/PYTHON-API.md` 第 168-198 行；SKILL 那一行是
+- `## PySide6` -> ./PYTHON-API.md:168-198, the bindings a script imports, the scene a dialog stands over, and where nobody can answer
+
+`mise run test --tier full --pattern 'test_34*' -j 7`：`[RUN] tier=pattern jobs=1 elapsed=3.5s cases=20 pass=20 fail=0 error=0 skip=0 unknown=0`、`[STAGE] name=package ran=1 rc=0`、`[OK] tests`。票面那条命令少了 `--tier full`：`--pattern` 只收集模块、不改档位，快档不建便携版，runner 当场 `[FAIL] … the portable build is not there` 退 3。
+
+改过的字（三处，事实或语法）：
+
+- `gets the program's own Qt, not a copy of its own` 改成 `… rather than a second copy of it`：`its own` 的 `its` 指不到人（program 还是 script？），改成说清是「不是第二份」。
+- 第一段原本是 `one application object and a script works on that one: it runs on the thread that draws`：`it` 最近的是 application object，改成说清落在画图线程上的是脚本；复核时又并成一句 `The program has one application object, and a script runs on the thread that draws`，去掉并排的两个 `a script`（事实同）。
+- 末段 `through {{module_entry:command}}` 改成用反引号包住这个 marker：同一份文档里行内 marker 都在反引号里（`{{module_entry:scope}}()` 那几处），不套就是裸的 `command`。
+
+另核过示例本身：钉死的 PySide6 6.11.2 上 `box.winId()` 之后 `windowHandle().setTransientParent(scene)` 成立，且 `QApplication.activeWindow()` 对不是 widget 的场景返回 None——「widget 侧什么都找不到」与这句话一致。
+
+判据改了一条（产品没有为判据让路）：`tools/prose_forms.py` 的 `prose_number_problems` 现在只数两侧都不粘字母的数字串（新增 `numbers_not_part_of_a_name`）。原因是 `## PySide6` 这个标题（票面钉的）与正文里的 `PySide6`、`mmdm_i18n.tr` 各带一个数字，而它们不是这份文档报的数，是名字的一部分；「每一个数字都来自出口」这条意思不变——散文行里手写 `5000` 照样红（实测一条 `probe-prose-number` 点名那一行与那个数）。
+
+没有推迟的东西。

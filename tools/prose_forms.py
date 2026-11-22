@@ -15,6 +15,7 @@ BLOCK_SHAPE = MARKER_PREFIX + "<name>" + MARKER_SUFFIX
 INLINE_SHAPE = MARKER_PREFIX + "<kind>" + INLINE_SEPARATOR + "<key>" + MARKER_SUFFIX
 
 DIGITS = re.compile(r"[0-9]+")
+LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 BACKTICKED = re.compile("`([^`]*)`")
 MARKER_SPAN = re.compile(re.escape(MARKER_PREFIX) + "[^{}]*" + re.escape(MARKER_SUFFIX))
 
@@ -100,13 +101,26 @@ def prose_fence_problems(prose, label):
     return problems
 
 
+def numbers_not_part_of_a_name(text):
+    """两侧粘着字母的数字串是名字的一部分（带版本号的产品名、i18n 这类），不是散文自己写的数。"""
+    written = str(text)
+    found = []
+    for match in DIGITS.finditer(written):
+        before = written[match.start() - 1:match.start()]
+        after = written[match.end():match.end() + 1]
+        if (before and before in LETTERS) or (after and after in LETTERS):
+            continue
+        found.append(match.group(0))
+    return found
+
+
 def prose_number_problems(prose, label):
     problems = []
     inside = fenced_lines(prose)
     for number, line in enumerate(_lines(prose), 1):
         if inside[number - 1]:
             continue
-        found = DIGITS.findall(_unmarked(line))
+        found = numbers_not_part_of_a_name(_unmarked(line))
         if found:
             problems.append("%s-prose-number: line %d of the prose source carries the number %s; every"
                             " number this document shows is rendered from the machine-readable export,"
