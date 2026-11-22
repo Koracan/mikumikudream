@@ -40,3 +40,4 @@
 - [0036](0036-the-frame-range-has-one-end.md)：帧范围只有一个端点，烘焙的写窗口不是它的种子
 - [0037](0037-bench-is-a-reading-system-not-a-test.md)：项只交原始样本，统计只在分析器一处，没有 FAIL
 - [0038](0038-the-shaders-are-vulkan-glsl-baked-at-build-time.md)：着色器源码住仓库，构建期烘成一份含 SPIR-V 与 HLSL 50 的包
+- [0039](0039-plugins-are-peers-of-commands-and-not-a-sandbox.md)：插件与 commands.py 同级信任，失败隔离不是沙箱

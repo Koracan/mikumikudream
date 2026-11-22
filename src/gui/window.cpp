@@ -205,6 +205,14 @@ std::string commands_import_source(const std::string &path) {
            "context.contextProperty('backend').publish_commands(module.the_commands)\n";
 }
 
+//   The plugins module ships beside the executable and is handed the two roots this run resolved, so the directories
+//   it scans are the ones this executable was built to scan.
+std::string plugins_import_source(const std::string &data_root, const std::string &exe_dir) {
+    return std::string("import mmdm_plugins\n"
+                       "mmdm_plugins.start(") +
+           json::quote(data_root) + ", " + json::quote(exe_dir) + ")\n";
+}
+
 //   The last line of a traceback is the exception's own sentence: the one line a status bar can carry, where the
 //   traceback itself goes to stderr.
 std::string the_last_line_of(const std::string &text) {
@@ -406,6 +414,7 @@ void MainWindow::load_scene() {
     if (window_ == nullptr)
         window_ = qobject_cast<QQuickWindow *>(engine_->rootObjects().front());
     load_commands();
+    load_plugins();
     translate_scene();
     check_keymap_targets();
 }
@@ -441,10 +450,54 @@ void MainWindow::load_commands() {
     emit commands_changed();
 }
 
+//   The plugin host is this program's own module beside the executable: it scans the two roots, imports every plugin and
+//   publishes the one object the scene reads. A host that does not arrive costs the plugin rows and nothing else.
+void MainWindow::load_plugins() {
+    const DataDirs dirs = resolve_data_dirs();
+    const std::string exe_dir = mmdm::executable_dir();
+    const std::string path = exe_dir + "/python_scripts/mmdm_plugins.py";
+    ScriptReport report;
+    std::string problem;
+    if (!file_exists(path))
+        problem = "no plugins module is at " + path;
+    else
+        report = interpreter().run_fresh(plugins_import_source(dirs.root, exe_dir));
+    //   What the host wrote on stderr is a reading of this run and not the answer to one question, so it is printed
+    //   whether or not the host arrived: a skipped plugin directory has nowhere else to be said.
+    if (!report.stderr_text.empty()) {
+        std::fprintf(stderr, "%s\n", report.stderr_text.c_str());
+        std::fflush(stderr);
+    }
+    const bool arrived = report.ran && report.exit_code == operators::kJudgedYes && plugins_ != nullptr;
+    if (arrived)
+        return;
+    if (problem.empty())
+        problem =
+            report.ran && report.exit_code == operators::kJudgedYes
+                ? "the plugins module at " + path + " published no object"
+                : "the plugins module at " + path + " could not be imported: " + the_last_line_of(report.traceback);
+    std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+    std::fflush(stderr);
+    say("failed: " + problem);
+}
+
 void MainWindow::publish_commands(QObject *commands) {
     commands_ = commands;
     if (engine_ != nullptr)
         engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), commands);
+}
+
+void MainWindow::publish_plugins(QObject *plugins) {
+    plugins_ = plugins;
+    if (engine_ != nullptr)
+        engine_->rootContext()->setContextProperty(QString::fromUtf8("plugins"), plugins);
+}
+
+//   The language pass ends on the plugin rows: the window's own menus are rewritten first, so a plugin row is told after
+//   the pass that would overwrite a row named like one of the window's.
+void MainWindow::retranslate_plugins() {
+    if (plugins_ != nullptr)
+        QMetaObject::invokeMethod(plugins_, "retranslate");
 }
 
 //   The scene's rows and menus carry the names the catalog is keyed by, so one walk of the tree says every word: what a
