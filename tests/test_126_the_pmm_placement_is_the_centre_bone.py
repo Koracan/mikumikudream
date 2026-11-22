@@ -183,7 +183,7 @@ class ThePlaceIsTheCentreKeyTest(unittest.TestCase):
                                           for index in (0, 1)],))
 
 
-class TheRealProjectMatchesMikuMikuDanceTest(unittest.TestCase):
+class TheRealProjectTest(unittest.TestCase):
 
     def test_the_fixtures_centre_is_a_bone_key_and_the_project_keeps_the_identity(self):
         reading = _fixture_reading()
