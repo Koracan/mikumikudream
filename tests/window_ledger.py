@@ -115,6 +115,11 @@ WINDOW_COLD_START_BUDGETS = {
         " session with no history, the combinations and the session each of them moves, and the row deliberately renamed"
         " so that its key has no target left are all cells of one window's tree; a second launch would be another scene"
         " with another history and another keymap"),
+    "test_115_the_camera_rows_menu_attaches_the_view": (1, "one control port carries the whole question: the"
+        " camera row's menu in both languages, the item it holds and the cell choosing it turns, and the bone and"
+        " model rows' menus that must not carry it are all cells of one window's structure view and one session, and"
+        " a second launch would be another view and another selection (measured 2026-11-22); the number is the"
+        " bound"),
     "test_111_a_broken_commands_module_leaves_the_window_usable": (1, "one launch carries the whole question: the data"
         " root with the broken module is that process's own, the rows it switches off, the sentence its status line"
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
@@ -239,6 +244,10 @@ WINDOW_HOST_REASONS = {
         " question and three answers are read from the catalog that program resolves, and whether the window closed is"
         " that same window's own visibility afterwards. A host with no window carries no scene and has no window to"
         " close, so this row stays on the window host and pays for its five launches",
+    "test_115_the_camera_rows_menu_attaches_the_view": "[window-run] what it judges is the structure view's own"
+        " right-click menu: the camera row it opens, the catalog-backed label of the item it holds, and the cell"
+        " choosing that item turns are all that window's own tree and session, and no host without a window builds a"
+        " structure view or a row menu. One launch pays for it",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。
