@@ -6,6 +6,7 @@
 等采集器收工并搬出 AVI -> 逐字节还原安装 -> 读回 oracle 并写摘要。
 
 导出时的两个对话框用真鼠标键盘填，真输入期间先拿桌面锁，点之前确认像素属于本进程。
+往这些框里打字之前先把目标窗口所在线程的输入切到英文（关掉 IME 的转换），打完按原样放回。
 """
 import datetime
 import json
@@ -176,6 +177,15 @@ def _dialog_open(dialog):
     return bool(W.u32.IsWindow(dialog)) and W.visible(dialog)
 
 
+def _layout_record(rec, key, info, log):
+    rec.setdefault("input_layout", {})[key] = info
+    log("the input layout at %s: before=%s english=%s typed=%s after=%s ascii=%s restored=%s"
+        % (key, info.get("layout_before"), info.get("english_layout"), info.get("layout_typed"),
+           info.get("layout_after"), info.get("ascii"), info.get("restored")))
+    if info.get("restored") is False:
+        log("* the input layout was not put back at %s: %r" % (key, info))
+
+
 def drive_open_dialog(mmd, spec, dialog, log, rec):
     """打开框的文件名是 shell 的编辑框，只能用真键盘打进去，再按回车交。"""
     rec["project_dialog"] = mmd.dialog_snapshot(dialog)
@@ -191,21 +201,24 @@ def drive_open_dialog(mmd, spec, dialog, log, rec):
             rec.setdefault("project_steps", []).append(
                 "the open dialog: could not get the foreground window")
             break
-        W.click_window(edit, pid=mmd.proc.pid)
-        time.sleep(0.3)
-        W.select_all()
-        typed = W.type_text(spec.project)
-        time.sleep(0.4)
-        written = mmd.field_length(edit)
-        gone = False
-        if written == wanted:
-            if spec.screenshots:
-                mmd.screenshot(dialog, os.path.join(spec.out_dir, "project_dialog_typed.bmp"))
-            W.key(W.VK_RETURN)
-            deadline = time.time() + 8.0
-            while time.time() < deadline and _dialog_open(dialog):
-                time.sleep(0.4)
-            gone = not _dialog_open(dialog)
+        with W.english_input(dialog) as layout:
+            W.click_window(edit, pid=mmd.proc.pid)
+            time.sleep(0.3)
+            W.select_all()
+            typed = W.type_text(spec.project)
+            time.sleep(0.4)
+            written = mmd.field_length(edit)
+            gone = False
+            if written == wanted:
+                if spec.screenshots:
+                    mmd.screenshot(dialog, os.path.join(spec.out_dir, "project_dialog_typed.bmp"))
+                W.key(W.VK_RETURN)
+                deadline = time.time() + 8.0
+                while time.time() < deadline and _dialog_open(dialog):
+                    time.sleep(0.4)
+                gone = not _dialog_open(dialog)
+        layout["attempt"] = attempt + 1
+        _layout_record(rec, "project_dialog", layout, log)
         attempts.append({"typed": typed, "field_length": written, "wanted_length": wanted,
                          "entered": written == wanted, "gone": gone})
         log("the open dialog, attempt %d: typed %r (field length %s of %d), entered=%s, gone=%s"
@@ -337,12 +350,14 @@ def drive_save_dialog(mmd, dialog, target, log, rec, out_dir):
     typed = None
     if combos and button is not None:
         if W.focus_window(dialog):
-            W.click_window(combos[0][1], pid=mmd.proc.pid)
-            W.select_all()
-            typed = W.type_text(target)
-            time.sleep(0.4)
-            if rec.get("screenshots", True):
-                mmd.screenshot(dialog, os.path.join(out_dir, "save_dialog_typed.bmp"))
+            with W.english_input(dialog) as layout:
+                W.click_window(combos[0][1], pid=mmd.proc.pid)
+                W.select_all()
+                typed = W.type_text(target)
+                time.sleep(0.4)
+                if rec.get("screenshots", True):
+                    mmd.screenshot(dialog, os.path.join(out_dir, "save_dialog_typed.bmp"))
+            _layout_record(rec, "save_dialog", layout, log)
             for _ in range(6):
                 if not stuck():
                     break
@@ -371,19 +386,21 @@ def drive_avi_settings(mmd, dialog, spec, log, rec, out_dir):
     W.focus_window(dialog)
     wanted = ((M.AVI_START, str(spec.start)), (M.AVI_END, str(spec.end)), (M.AVI_FPS, str(spec.fps)))
     lengths = {}
-    for cid, value in wanted:
-        if cid not in controls:
-            raise M.MmdError("the AVI settings dialog has no control %d (the ones it has: %s)"
-                             % (cid, sorted(c for c in controls if c > 0)))
-        for _ in range(4):
-            W.click_window(controls[cid], pid=mmd.proc.pid)
-            W.select_all()
-            W.type_digits(value)
-            time.sleep(0.35)
-            lengths[str(cid)] = mmd.field_length(controls[cid])
-            if lengths[str(cid)] == len(value):
-                break
-        log("AVI settings dialog %d = %r (field length %d)" % (cid, value, lengths[str(cid)]))
+    with W.english_input(dialog) as layout:
+        for cid, value in wanted:
+            if cid not in controls:
+                raise M.MmdError("the AVI settings dialog has no control %d (the ones it has: %s)"
+                                 % (cid, sorted(c for c in controls if c > 0)))
+            for _ in range(4):
+                W.click_window(controls[cid], pid=mmd.proc.pid)
+                W.select_all()
+                W.type_digits(value)
+                time.sleep(0.35)
+                lengths[str(cid)] = mmd.field_length(controls[cid])
+                if lengths[str(cid)] == len(value):
+                    break
+            log("AVI settings dialog %d = %r (field length %d)" % (cid, value, lengths[str(cid)]))
+    _layout_record(rec, "avi_settings", layout, log)
     rec["avi_fields"] = lengths
     if rec.get("screenshots", True):
         mmd.screenshot(dialog, os.path.join(out_dir, "avi_dialog.bmp"))

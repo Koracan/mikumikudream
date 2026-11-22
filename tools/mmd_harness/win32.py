@@ -14,6 +14,7 @@ import time
 u32 = ctypes.WinDLL("user32", use_last_error=True)
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 g32 = ctypes.WinDLL("gdi32", use_last_error=True)
+imm32 = ctypes.WinDLL("imm32", use_last_error=True)
 
 WM_SETTEXT = 0x000C
 WM_GETTEXT = 0x000D
@@ -23,8 +24,18 @@ WM_COMMAND = 0x0111
 WM_DROPFILES = 0x0233
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
+WM_INPUTLANGCHANGEREQUEST = 0x0050
+WM_IME_CONTROL = 0x0283
 BM_CLICK = 0x00F5
 CB_SETCURSEL = 0x014E
+
+IMC_GETCONVERSIONMODE = 0x0001
+IMC_SETCONVERSIONMODE = 0x0002
+IMC_GETOPENSTATUS = 0x0005
+IMC_SETOPENSTATUS = 0x0006
+IME_CMODE_NATIVE = 0x0001
+KLID_ENGLISH = "00000409"
+KLF_NOTELLSHELL = 0x00000008
 
 GW_CHILD = 5
 GW_HWNDNEXT = 2
@@ -129,6 +140,16 @@ u32.keybd_event.argtypes = [ctypes.c_ubyte] * 2 + [w.DWORD, ctypes.c_size_t]
 u32.VkKeyScanW.argtypes = [ctypes.c_wchar]
 u32.VkKeyScanW.restype = ctypes.c_short
 u32.GetSystemMetrics.argtypes = [ctypes.c_int]
+u32.GetKeyboardLayout.restype = ctypes.c_void_p
+u32.GetKeyboardLayout.argtypes = [w.DWORD]
+u32.GetKeyboardLayoutList.restype = ctypes.c_int
+u32.GetKeyboardLayoutList.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
+u32.LoadKeyboardLayoutW.restype = ctypes.c_void_p
+u32.LoadKeyboardLayoutW.argtypes = [w.LPCWSTR, w.UINT]
+u32.ActivateKeyboardLayout.restype = ctypes.c_void_p
+u32.ActivateKeyboardLayout.argtypes = [ctypes.c_void_p, w.UINT]
+imm32.ImmGetDefaultIMEWnd.restype = w.HWND
+imm32.ImmGetDefaultIMEWnd.argtypes = [w.HWND]
 k32.GetCurrentThreadId.restype = w.DWORD
 k32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
 k32.GlobalAlloc.restype = w.HGLOBAL
@@ -416,6 +437,152 @@ def type_text(s):
             u32.keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0)
         typed.append(ch)
     return "".join(typed)
+
+
+class InputLayoutError(RuntimeError):
+    """切不到英文输入就不打字；错误里点名量到的布局与 IME 状态。"""
+
+
+def layout_id(hkl):
+    """布局的 KLID：低 16 位，0409 英文、0804 中文。"""
+    return "%04X" % (int(hkl or 0) & 0xFFFF)
+
+
+def layouts():
+    """系统里已加载的键盘布局 HKL。"""
+    count = int(u32.GetKeyboardLayoutList(0, None))
+    if count <= 0:
+        return []
+    buf = (ctypes.c_void_p * count)()
+    got = int(u32.GetKeyboardLayoutList(count, buf))
+    return [int(buf[i]) for i in range(max(got, 0))]
+
+
+def english_layout():
+    """已加载的英文布局；没有就装一个，装不上返回 0。"""
+    for hkl in layouts():
+        if layout_id(hkl) == KLID_ENGLISH:
+            return hkl
+    return int(u32.LoadKeyboardLayoutW(KLID_ENGLISH, KLF_NOTELLSHELL) or 0)
+
+
+def window_thread(hwnd):
+    return int(u32.GetWindowThreadProcessId(hwnd, None))
+
+
+def thread_layout(thread):
+    return int(u32.GetKeyboardLayout(int(thread)) or 0)
+
+
+def ime_window(hwnd):
+    """目标窗口所在线程的 IME 窗口；这个线程没有 IME 时是 0。"""
+    return int(imm32.ImmGetDefaultIMEWnd(hwnd) or 0)
+
+
+def ime_state(hwnd):
+    """IME 的开关与转换模式；没有 IME 窗口时是 None。"""
+    ime = ime_window(hwnd)
+    if not ime:
+        return None
+    return {"window": ime,
+            "open": int(u32.SendMessageW(ime, WM_IME_CONTROL, IMC_GETOPENSTATUS, 0)),
+            "conversion": int(u32.SendMessageW(ime, WM_IME_CONTROL, IMC_GETCONVERSIONMODE, 0))}
+
+
+def ime_set(hwnd, state):
+    ime = ime_window(hwnd)
+    if not ime:
+        return None
+    u32.SendMessageW(ime, WM_IME_CONTROL, IMC_SETOPENSTATUS, 1 if state["open"] else 0)
+    u32.SendMessageW(ime, WM_IME_CONTROL, IMC_SETCONVERSIONMODE, int(state["conversion"]))
+    return ime_state(hwnd)
+
+
+class english_input(object):
+    """真键打字前把目标窗口的输入切到英文，退出时按原样放回。
+
+    IME 关掉才决定打出来的是 ASCII：同一线程的 IME 窗口是跨进程可达的那条路，
+    WM_INPUTLANGCHANGEREQUEST 换布局只在窗口处理它时有效，两条都试，认的是量到的状态。
+    目标窗口在打字途中被销毁时，按线程找回同一线程的另一个窗口继续还原。
+    """
+
+    def __init__(self, hwnd):
+        self.hwnd = hwnd
+        self.thread = window_thread(hwnd)
+        self.before_layout = thread_layout(self.thread)
+        self.english = english_layout()
+        self.english_id = layout_id(self.english) if self.english else None
+        self.info = {}
+
+    def _switch_layout(self, target, hkl):
+        if not hkl:
+            return 0
+        if self.thread == int(k32.GetCurrentThreadId()):
+            return int(u32.ActivateKeyboardLayout(hkl, 0) or 0)
+        return int(u32.SendMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, int(hkl)))
+
+    def _live_target(self):
+        if self.hwnd and u32.IsWindow(self.hwnd) and window_thread(self.hwnd) == self.thread:
+            return self.hwnd
+        for candidate in top_windows(visible_only=False):
+            if window_thread(candidate) == self.thread:
+                return candidate
+        return None
+
+    def _ascii_ready(self):
+        typed_ime = self.info.get("ime_typed")
+        if typed_ime is not None:
+            return typed_ime["open"] == 0
+        return self.english_id is not None and self.info.get("layout_typed") == self.english_id
+
+    def __enter__(self):
+        self.info = {"target": int(self.hwnd or 0), "thread": self.thread,
+                     "layout_before": layout_id(self.before_layout),
+                     "layout_typed": None, "layout_after": None,
+                     "english_layout": self.english_id,
+                     "ime_before": ime_state(self.hwnd),
+                     "ime_typed": None, "ime_after": None,
+                     "switched": False, "ascii": False, "restored": None}
+        self.info["layout_switch"] = self._switch_layout(self.hwnd, self.english)
+        if self.info["ime_before"] is not None:
+            self.info["ime_typed"] = ime_set(self.hwnd, {
+                "open": 0,
+                "conversion": self.info["ime_before"]["conversion"] & ~IME_CMODE_NATIVE})
+        self.info["layout_typed"] = layout_id(thread_layout(self.thread))
+        self.info["switched"] = (self.info["layout_typed"] != self.info["layout_before"]
+                                 or self.info["ime_typed"] != self.info["ime_before"])
+        self.info["ascii"] = self._ascii_ready()
+        if not self.info["ascii"]:
+            self._restore()
+            raise InputLayoutError(
+                "the input of window %s (thread %s) cannot be switched to English, so nothing is"
+                " typed: the English layout is %r, the layout measured %r, the IME before %r, the IME"
+                " after closing it %r" % (self.hwnd, self.thread, self.english_id,
+                                          self.info["layout_typed"], self.info["ime_before"],
+                                          self.info["ime_typed"]))
+        return self.info
+
+    def _restore(self):
+        target = self._live_target()
+        self.info["layout_after"] = (layout_id(thread_layout(self.thread))
+                                     if self.thread else None)
+        if target is None:
+            self.info["ime_after"] = None
+            self.info["restored"] = None
+            return
+        if thread_layout(self.thread) != self.before_layout:
+            self.info["layout_restore"] = self._switch_layout(target, self.before_layout)
+        if self.info["ime_before"] is not None:
+            self.info["ime_after"] = ime_set(target, self.info["ime_before"])
+        self.info["layout_after"] = layout_id(thread_layout(self.thread))
+        ime_ok = (self.info["ime_before"] is None
+                  or (self.info["ime_after"] or {}).get("open")
+                  == self.info["ime_before"]["open"])
+        self.info["restored"] = (self.info["layout_after"] == self.info["layout_before"] and ime_ok)
+
+    def __exit__(self, *exc):
+        self._restore()
+        return False
 
 
 def screenshot_bmp(hwnd, path):
