@@ -5,6 +5,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QRectF>
 #include <QtCore/QVariantList>
+#include <QtCore/QString>
 #include <QtGui/QFont>
 
 #include <cstddef>
@@ -31,8 +32,10 @@ class ToastStack : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY items_changed)
     //   The font the rows are measured with is the font the scene draws them with: one source, so a row is elided
-    //   exactly when the text really does not fit.
+    //   exactly when the text really does not fit. The kind's word stands a size below the sentence, and its font is
+    //   measured in the same place it is drawn.
     Q_PROPERTY(QFont font READ font CONSTANT)
+    Q_PROPERTY(QFont kindFont READ kind_font CONSTANT)
 
   public:
     explicit ToastStack(QObject *parent = nullptr);
@@ -51,6 +54,11 @@ class ToastStack : public QObject {
     QVariantList reading() const;
 
     QFont font() const { return font_; }
+    QFont kind_font() const { return kind_font_; }
+
+    //   The kind's word is read from the catalog when the rows are laid out, so a language switch only has to ask for
+    //   the rows again.
+    void retranslate();
 
     static constexpr int kInfoMilliseconds = 4000;
     static constexpr int kOnScreen = 3;
@@ -73,6 +81,8 @@ class ToastStack : public QObject {
     double width_of(const Row &row) const;
     double height_of(const Row &row) const;
     bool elided(const Row &row) const;
+    QString kind_word(ToastKind kind) const;
+    double kind_width_of(const Row &row) const;
     double place_of(std::size_t at) const;
     int index_of(int id) const;
     int live_rows() const;
@@ -87,6 +97,7 @@ class ToastStack : public QObject {
     QHash<int, QTimer *> clocks_;
     QPointer<QQuickItem> layer_;
     QFont font_;
+    QFont kind_font_;
     int last_id_ = 0;
 };
 

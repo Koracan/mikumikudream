@@ -1,5 +1,6 @@
 #include "gui/window.h"
 
+#include "gui/language.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 
@@ -30,7 +31,10 @@ std::string MainWindow::land_a_call(const std::string &name, const operators::Pa
         std::fflush(stderr);
     }
     if (status != operators::CallStatus::Ran || !answer.ok)
-        say("failed: " + said, ToastKind::Failure);
+        say(mmdm::gui::tr("toast.problem.call_failed")
+                .arg(QString::fromStdString(name), QString::fromStdString(said))
+                .toStdString(),
+            ToastKind::Failure);
     return said;
 }
 
@@ -128,7 +132,7 @@ bool MainWindow::the_quit_script_says_close() {
                              " closes without asking";
     std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
     std::fflush(stderr);
-    say("failed: " + said, ToastKind::Failure);
+    say(mmdm::gui::tr("toast.problem.quit_unanswered").toStdString(), ToastKind::Failure);
     return true;
 }
 

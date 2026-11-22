@@ -66,6 +66,9 @@ reading["visible_after_the_close_button"] = scene.isVisible()
 print(MARK + json.dumps(reading, sort_keys=True, ensure_ascii=False))
 '''
 
+#: 同一句失败在两种界面语言下各说一遍：句子随目录走，commandsProblem 与 stderr 仍是那一份英文。
+LANGUAGES = ("zh", "en")
+
 _ARM = []
 
 
@@ -86,29 +89,34 @@ def the_arm():
     if _ARM:
         return _ARM[0]
     environment = a_data_root_with_a_broken_commands_module()
-    environ = window_environment()
-    environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
-    environ["MMDM_DATA_DIR"] = DATA
-    proc = subprocess.run([environment.exe, "python", DRIVER], cwd=ROOT, env=environ, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
-    reading = None
-    for line in (proc.stdout or "").splitlines():
-        if line.startswith(MARK):
-            reading = json.loads(line[len(MARK):])
-    _ARM.append({"proc": proc, "reading": reading})
-    return _ARM[0]
+    arms = {}
+    for language in LANGUAGES:
+        environ = window_environment()
+        environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
+        environ["MMDM_DATA_DIR"] = DATA
+        environ["MMDM_UI_LANG"] = language
+        proc = subprocess.run([environment.exe, "python", DRIVER], cwd=ROOT, env=environ, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+        reading = None
+        for line in (proc.stdout or "").splitlines():
+            if line.startswith(MARK):
+                reading = json.loads(line[len(MARK):])
+        arms[language] = {"proc": proc, "reading": reading}
+    _ARM.append(arms)
+    return arms
 
 
 class ABrokenCommandsModuleTest(unittest.TestCase):
 
-    def reading(self):
-        arm = the_arm()
+    def reading(self, language="zh"):
+        arm = the_arm()[language]
         self.assertEqual(arm["proc"].returncode, 0,
-                         "the window did not end green on a broken commands module: %s"
-                         % ((arm["proc"].stderr or arm["proc"].stdout or "")[-1400:],))
+                         "the window did not end green on a broken commands module (%s): %s"
+                         % (language, (arm["proc"].stderr or arm["proc"].stdout or "")[-1400:]))
         self.assertIsNotNone(arm["reading"],
-                             "the window printed no %s line: %s"
-                             % (MARK.strip(), ((arm["proc"].stderr or "") + (arm["proc"].stdout or ""))[-1400:]))
+                             "the window printed no %s line (%s): %s"
+                             % (MARK.strip(), language,
+                                ((arm["proc"].stderr or "") + (arm["proc"].stdout or ""))[-1400:]))
         return arm["reading"], arm["proc"]
 
     def test_the_window_says_why_the_commands_module_is_not_there(self):
@@ -119,16 +127,33 @@ class ABrokenCommandsModuleTest(unittest.TestCase):
         self.assertIn("commands.py", reading["problem"],
                       "the reason does not name the file that could not be imported: %r" % (reading["problem"],))
         failures = [one for one in reading["said"] if one["kind"] == "failure"]
-        self.assertTrue([one for one in failures
-                         if one["text"].startswith("failed:") and reading["problem"] in one["text"]],
-                        "no failure row carries the reason (%r is in none of %r)"
-                        % (reading["problem"], reading["said"]))
+        self.assertTrue([one for one in failures if "commands.py" in one["text"]],
+                        "no failure row names the file that could not be imported: %r" % (reading["said"],))
+        self.assertFalse([one for one in failures if one["text"].startswith("failed: ")],
+                         "a failure row still repeats the stderr prefix: %r" % (reading["said"],))
         self.assertIn(reading["problem"], proc.stderr,
                       "the reason was not written to stderr: %r"
                       % ((proc.stderr or "")[-1400:],))
         self.assertIn("[FAIL]", proc.stderr,
                       "stderr carries no [FAIL] line: %r" % ((proc.stderr or "")[-1400:],))
         print("%s broke: %r" % (MARK, failures[-1]["text"]))
+
+    def test_the_row_and_the_english_problem_move_differently(self):
+        zh, _zh_proc = self.reading("zh")
+        en, _en_proc = self.reading("en")
+        zh_failures = [one["text"] for one in zh["said"] if one["kind"] == "failure"]
+        en_failures = [one["text"] for one in en["said"] if one["kind"] == "failure"]
+        self.assertTrue(zh_failures, "the Chinese window said no failure: %r" % (zh["said"],))
+        self.assertTrue(en_failures, "the English window said no failure: %r" % (en["said"],))
+        self.assertNotEqual(zh_failures[-1], en_failures[-1],
+                            "the failure row did not move with the language: %r / %r"
+                            % (zh_failures[-1], en_failures[-1]))
+        self.assertEqual(zh["problem"], en["problem"],
+                         "commandsProblem moved with the language: %r / %r" % (zh["problem"], en["problem"]))
+        for language, reading in (("zh", zh), ("en", en)):
+            self.assertIn("commands.py", reading["problem"],
+                          "commandsProblem does not name the file (%s): %r" % (language, reading["problem"]))
+        print("%s rows %r / %r" % (MARK, zh_failures[-1][-90:], en_failures[-1][-90:]))
 
     def test_the_status_line_is_the_five_readings_after_a_failure_too(self):
         reading, _proc = self.reading()

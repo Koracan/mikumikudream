@@ -22,19 +22,26 @@ from control_port_support import Port, run_code, wait_for_a_reading        # noq
 TMP = tmp_root.tmp_dir("t136-three-on-screen")
 MARK = "[T136] "
 
-#: 窗口一起来就有的那几句（这一跑的数据目录里没有 commands 模块）先点掉，后面的读数从空屏幕算起。
+#: 窗口一起来就有的那几句（这一跑的数据目录里没有 commands 模块）先双击点掉，后面的读数从空屏幕算起。
+#: window_pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#: 只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
+
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 
 for _ in range(6):
     rows = mmdm_ui.toasts()
     if not rows:
         break
     row = rows[-1]
-    at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
-    for phase in ("press", "release"):
-        mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+    QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
+                      QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 result = mmdm_ui.toasts()
 '''
 
@@ -85,26 +92,34 @@ import mmdm_ui
 result = mmdm_ui.toasts()
 '''
 
-#: 点掉一条：按读数里的矩形中心按下去，不读像素。
+#: 点掉一条：按读数里的矩形中心双击，不读像素。
 CLICK = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 row = [one for one in mmdm_ui.toasts() if one["id"] == __ID__][0]
-at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
-for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
+                  QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 result = mmdm_ui.toasts()
 '''
 
 CLICK_THE_LOWEST = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 row = mmdm_ui.toasts()[-1]
-at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
-for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
+                  QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 result = mmdm_ui.toasts()
 '''
 

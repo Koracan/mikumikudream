@@ -275,6 +275,9 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
     toasts_ = std::make_unique<ToastStack>();
+    //   The kind's word is the catalog's, so the rows already on the screen are laid out again on the one language
+    //   publish this window has.
+    connect(this, &MainWindow::language_changed, toasts_.get(), &ToastStack::retranslate);
     time_view_->set_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
@@ -284,7 +287,10 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("set_frame", params, answer);
     });
-    time_view_->set_problem_callback([this](const std::string &text) { say(text, ToastKind::Failure); });
+    time_view_->set_problem_callback([this](const std::string &text) {
+        say(mmdm::gui::tr("toast.problem.time_view").arg(QString::fromStdString(text)).toStdString(),
+            ToastKind::Failure);
+    });
     time_view_->set_play_pause_callback([this] { this->run_menu_row("mmdm_action_play_pause"); });
     time_view_->set_gesture_callback([this] { this->run_time_gesture(); });
     time_view_->set_delete_pressed([this] {
@@ -448,28 +454,38 @@ void MainWindow::load_commands() {
     const DataDirs dirs = resolve_data_dirs();
     const std::string path = dirs.root + "/python_scripts/commands.py";
     ScriptReport report;
-    if (dirs.root.empty())
+    //   The line stderr and commandsProblem carry is the English contract; the row this window says is the same fact
+    //   read out of the catalog in the language this run speaks.
+    QString said;
+    if (dirs.root.empty()) {
         commands_problem_ = "this run has no data root, so its commands module has no path";
-    else if (!file_exists(path))
+        said = mmdm::gui::tr("toast.problem.commands_no_data_root");
+    } else if (!file_exists(path)) {
         commands_problem_ = "no commands module is at " + path;
-    else
+        said = mmdm::gui::tr("toast.problem.commands_missing").arg(QString::fromStdString(path));
+    } else {
         report = interpreter().run_fresh(commands_import_source(path));
+    }
     const bool arrived = report.ran && report.exit_code == operators::kJudgedYes && commands_ != nullptr;
     if (commands_problem_.empty() && arrived) {
         commands_ready_ = true;
         emit commands_changed();
         return;
     }
-    if (commands_problem_.empty())
-        commands_problem_ =
-            report.ran && report.exit_code == operators::kJudgedYes
-                ? "the commands module at " + path + " published no object"
-                : "the commands module at " + path + " could not be imported: " + the_last_line_of(report.traceback);
+    if (commands_problem_.empty()) {
+        const bool published = report.ran && report.exit_code == operators::kJudgedYes;
+        const std::string reason = the_last_line_of(report.traceback);
+        commands_problem_ = published ? "the commands module at " + path + " published no object"
+                                      : "the commands module at " + path + " could not be imported: " + reason;
+        said = published ? mmdm::gui::tr("toast.problem.commands_no_object").arg(QString::fromStdString(path))
+                         : mmdm::gui::tr("toast.problem.commands_import")
+                               .arg(QString::fromStdString(path), QString::fromStdString(reason));
+    }
     std::fprintf(stderr, "[FAIL] %s\n", commands_problem_.c_str());
     if (!report.stderr_text.empty())
         std::fprintf(stderr, "%s\n", report.stderr_text.c_str());
     std::fflush(stderr);
-    say("failed: " + commands_problem_, ToastKind::Failure);
+    say(said.toStdString(), ToastKind::Failure);
     emit commands_changed();
 }
 
@@ -481,10 +497,13 @@ void MainWindow::load_plugins() {
     const std::string path = exe_dir + "/python_scripts/mmdm_plugins.py";
     ScriptReport report;
     std::string problem;
-    if (!file_exists(path))
+    QString said;
+    if (!file_exists(path)) {
         problem = "no plugins module is at " + path;
-    else
+        said = mmdm::gui::tr("toast.problem.plugins_missing").arg(QString::fromStdString(path));
+    } else {
         report = interpreter().run_fresh(plugins_import_source(dirs.root, exe_dir));
+    }
     //   What the host wrote on stderr is a reading of this run and not the answer to one question, so it is printed
     //   whether or not the host arrived: a skipped plugin directory has nowhere else to be said.
     if (!report.stderr_text.empty()) {
@@ -494,14 +513,18 @@ void MainWindow::load_plugins() {
     const bool arrived = report.ran && report.exit_code == operators::kJudgedYes && plugins_ != nullptr;
     if (arrived)
         return;
-    if (problem.empty())
-        problem =
-            report.ran && report.exit_code == operators::kJudgedYes
-                ? "the plugins module at " + path + " published no object"
-                : "the plugins module at " + path + " could not be imported: " + the_last_line_of(report.traceback);
+    if (problem.empty()) {
+        const bool published = report.ran && report.exit_code == operators::kJudgedYes;
+        const std::string reason = the_last_line_of(report.traceback);
+        problem = published ? "the plugins module at " + path + " published no object"
+                            : "the plugins module at " + path + " could not be imported: " + reason;
+        said = published ? mmdm::gui::tr("toast.problem.plugins_no_object").arg(QString::fromStdString(path))
+                         : mmdm::gui::tr("toast.problem.plugins_import")
+                               .arg(QString::fromStdString(path), QString::fromStdString(reason));
+    }
     std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
     std::fflush(stderr);
-    say("failed: " + problem, ToastKind::Failure);
+    say(said.toStdString(), ToastKind::Failure);
 }
 
 void MainWindow::publish_commands(QObject *commands) {
@@ -549,7 +572,10 @@ void MainWindow::check_keymap_targets() {
         const std::string said = a_key_with_no_row_text(target.combination, target.target);
         std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
         std::fflush(stderr);
-        say("failed: " + said, ToastKind::Failure);
+        say(mmdm::gui::tr("toast.problem.key_without_a_row")
+                .arg(QString::fromStdString(target.combination), QString::fromStdString(target.target))
+                .toStdString(),
+            ToastKind::Failure);
     }
 }
 
@@ -601,7 +627,10 @@ std::unique_ptr<operators::OperatorDoor::ScriptScope> MainWindow::open_a_command
     return host_.open_a_command_scope();
 }
 
-void MainWindow::command_failed(const std::string &line) { say(line, ToastKind::Failure); }
+void MainWindow::command_failed(const std::string &line) {
+    say(mmdm::gui::tr("toast.problem.command_line").arg(QString::fromStdString(line)).toStdString(),
+        ToastKind::Failure);
+}
 
 ScriptInterpreter &MainWindow::interpreter() {
     if (interpreter_ == nullptr)
@@ -627,7 +656,8 @@ std::string MainWindow::run_console_line(const std::string &code) {
 void MainWindow::run_time_gesture() {
     const std::string path = mmdm::executable_dir() + "/python_scripts/time_view_gesture.py";
     ScriptReport report;
-    if (!mmdm::file_exists(path)) {
+    const bool missing = !mmdm::file_exists(path);
+    if (missing) {
         report.refused = true;
         report.exit_code = operators::kRefused;
         report.refusal = "the time view's gesture script is not beside this program (" + path +
@@ -641,7 +671,12 @@ void MainWindow::run_time_gesture() {
         const std::string said = text_of_a_report(report);
         std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
         std::fflush(stderr);
-        say("failed: " + said, ToastKind::Failure);
+        //   The script's own sentence is a foreign one, so it goes inside a translated frame as data; a missing script
+        //   is this window's own sentence and says so whole.
+        say(missing
+                ? mmdm::gui::tr("toast.problem.gesture_script_missing").arg(QString::fromStdString(path)).toStdString()
+                : mmdm::gui::tr("toast.problem.gesture_failed").arg(QString::fromStdString(said)).toStdString(),
+            ToastKind::Failure);
     }
 }
 
@@ -658,7 +693,12 @@ std::string MainWindow::run_menu_row(const std::string &name, std::string *probl
         std::fflush(stderr);
         if (problem != nullptr)
             *problem = said;
-        say("failed: " + said, ToastKind::Failure);
+        say(key != nullptr
+                ? mmdm::gui::tr("toast.problem.key_without_a_row")
+                      .arg(QString::fromStdString(key_combination_text(*key)), QString::fromStdString(name))
+                      .toStdString()
+                : mmdm::gui::tr("toast.problem.menu_row_missing").arg(QString::fromStdString(name)).toStdString(),
+            ToastKind::Failure);
         return std::string();
     }
     if (row->property("enabled").toBool())

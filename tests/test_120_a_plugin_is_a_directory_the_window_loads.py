@@ -383,11 +383,12 @@ class PluginsTest(unittest.TestCase):
         arm = _arm()
         reading = arm["second"]
         failures = [text for kind, text in reading["said_after_boom"] if kind == "failure"]
-        self.assertTrue([one for one in failures if one.startswith("failed:")],
-                        "a failing plugin run left no failed row: %r" % (reading["said_after_boom"],))
+        self.assertTrue(failures, "a failing plugin run left no failed row: %r" % (reading["said_after_boom"],))
         self.assertTrue([one for one in failures if "boom" in one],
                         "the failed row does not name the plugin: %r" % (failures,))
         self.assertTrue([one for one in failures if "the run exploded" in one])
+        self.assertFalse([one for one in failures if one.startswith("failed:")],
+                         "a failed run landed as the bare command line: %r" % (failures,))
         self.assertNotIn("failed:", reading["status_after_boom"],
                          "the failed line landed on the status line: %r" % (reading["status_after_boom"],))
         self.assertIn("the run exploded", arm["stderr"], "the failing run left no traceback on stderr")
@@ -404,10 +405,12 @@ class PluginsTest(unittest.TestCase):
                          "a plugin whose module could not be imported left a row behind")
         self.assertFalse(reading["found"]["zz_broken/broken"], "a plugin whose register raised left a row behind")
         failures = [text for kind, text in reading["said_start"] if kind == "failure"]
-        self.assertTrue([one for one in failures if one.startswith("failed:")],
-                        "a plugin that could not be loaded left no failed row: %r" % (reading["said_start"],))
+        self.assertTrue(failures, "a plugin that could not be loaded left no failed row: %r"
+                        % (reading["said_start"],))
         self.assertTrue([one for one in failures if "zz_broken" in one],
                         "the failed row does not name the plugin directory: %r" % (failures,))
+        self.assertFalse([one for one in failures if one.startswith("plugin '")],
+                         "a plugin sentence landed as English prose: %r" % (failures,))
         self.assertIn("zz_a_import_broken", arm["stderr"],
                       "stderr does not name the plugin whose module could not be imported")
         self.assertIn("zz_broken", arm["stderr"], "stderr does not name the plugin whose register raised")
@@ -454,10 +457,11 @@ class PluginsTest(unittest.TestCase):
         reading, proc = self._copy_reading("broken_host")
         self.assertFalse(reading["any_plugin_row"], "plugin rows were made by a host that could not be imported")
         failures = [text for kind, text in reading["said"] if kind == "failure"]
-        self.assertTrue([one for one in failures if one.startswith("failed:")],
-                        "the broken host left no failed row: %r" % (reading["said"],))
+        self.assertTrue(failures, "the broken host left no failed row: %r" % (reading["said"],))
         self.assertTrue([one for one in failures if "mmdm_plugins.py" in one],
                         "the failed row does not name the host module")
+        self.assertFalse([one for one in failures if one.startswith("the plugins module at")],
+                         "the host's sentence landed as English prose: %r" % (failures,))
         self.assertIn("mmdm_plugins.py", proc.stderr, "stderr does not name the host module")
         print("[T120] no host %r" % (reading["status"],))
 
