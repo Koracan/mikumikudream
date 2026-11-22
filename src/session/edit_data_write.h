@@ -104,6 +104,14 @@ EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, std
 //   Putting a model back where it was: the same write as adding one, except the number it carries is its own.
 EditData restore_a_model(const EditData &old, const ModelAddWrite &write, std::string *problem = nullptr);
 
+//   Where one model instance stands: its static half replaced whole, with the number, the action and the record the
+//   model already carries left as they are.
+struct ModelTransformWrite {
+    std::size_t model = 0;
+    InstanceTransform transform;
+};
+EditData write_a_model_transform(const EditData &old, const ModelTransformWrite &write, std::string *problem = nullptr);
+
 struct CameraKeyWrite {
     FrameIndex frame = 0;
     bool has_key = true;

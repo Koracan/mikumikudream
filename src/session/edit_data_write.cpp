@@ -358,4 +358,13 @@ EditData restore_a_model(const EditData &old, const ModelAddWrite &write, std::s
     landed.identity = write.model.model_identity();
     return add_a_model(old, landed, problem);
 }
+
+EditData write_a_model_transform(const EditData &old, const ModelTransformWrite &write, std::string *problem) {
+    std::size_t slot = 0;
+    const ModelValue *model = nullptr;
+    if (!slot_of(old, write.model, &slot, &model, problem))
+        return old;
+    const ModelValue landed(model->model_identity(), StaticValue(write.transform), model->motion(), model->record());
+    return old.with_model_at(slot, landed);
+}
 }

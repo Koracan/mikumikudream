@@ -40,7 +40,7 @@ VISIBLE_NOW = (
     "open_motion", "open_project", "pick", "play_pause", "playback", "properties", "push_checkpoint",
     "redo", "refresh_widgets", "render_display", "render_frame", "reset_physics", "row_model",
     "save_project", "screenshot", "select_key", "select_row", "set_frame",
-    "set_key_curve", "set_language", "set_preview", "set_profile", "set_render_device",
+    "set_key_curve", "set_language", "set_model_transform", "set_preview", "set_profile", "set_render_device",
     "set_start_frame", "state", "step_frame", "switch_panel", "timeline", "undo", "window",
     "window_key", "window_pointer",
 )
