@@ -39,6 +39,13 @@ def _one_line(text):
     return ' '.join(str(text).split())
 
 
+def _say(say, line):
+    if say is None:
+        print(line)
+    else:
+        say(line)
+
+
 def _quaternion(one, other):
     x1, y1, z1, w1 = one
     x2, y2, z2, w2 = other
@@ -167,7 +174,7 @@ def _camera_file(project, directory):
     return path
 
 
-def _may_replace():
+def _may_replace(say):
     if not _state()['dirty']:
         return True
     import mmdm_dialogs
@@ -180,7 +187,7 @@ def _may_replace():
     return answer == 'discard'
 
 
-def _import_model(model, directory, work, index, notes):
+def _import_model(model, directory, work, index, notes, say):
     path = model.path
     if path.lower().endswith(_PMD):
         notes.append('%s (.pmd)' % (_resolved_path(path, directory) or path))
@@ -213,8 +220,8 @@ def _import_model(model, directory, work, index, notes):
     imported.identity = identity
     imported.bone_names_over = vmd.names_over(model.bone_names, vmd.NAME_BYTES)
     if imported.bone_names_over:
-        print('mmd_pmm: %s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
-              % (resolved, imported.bone_names_over, vmd.NAME_BYTES))
+        _say(say, '%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
+             % (resolved, imported.bone_names_over, vmd.NAME_BYTES))
     motion_path, bone_keys, morph_keys, ik_keys = _motion_file(model, work, index)
     if motion_path is not None:
         landed = _call('open_motion', path=motion_path)
@@ -242,10 +249,10 @@ def _not_imported(project, notes):
     return phrases + notes
 
 
-def import_project(path):
+def import_project(path, say=None):
     project = pmm.load(path)
-    if not _may_replace():
-        print('nothing was imported: the project that was open was kept as it was')
+    if not _may_replace(say):
+        _say(say, 'nothing was imported: the project that was open was kept as it was')
         return False
     aspect = project.camera_aspect
     if aspect is None:
@@ -262,7 +269,7 @@ def import_project(path):
     work = tempfile.mkdtemp(prefix='mmdm-pmm-')
     try:
         for index, model in enumerate(project.models):
-            landed = _import_model(model, directory, work, index, notes)
+            landed = _import_model(model, directory, work, index, notes, say)
             if landed is None:
                 continue
             imported += 1
@@ -278,6 +285,6 @@ def import_project(path):
         shutil.rmtree(work, ignore_errors=True)
     left_out = _not_imported(project, notes)
     if left_out:
-        print('imported %d model(s): %d bone key(s), %d morph key(s), %d ik key(s), %d camera key(s);'
-              ' not imported: %s' % (imported, bone_keys, morph_keys, ik_keys, camera_keys, ', '.join(left_out)))
+        _say(say, 'imported %d model(s): %d bone key(s), %d morph key(s), %d ik key(s), %d camera key(s);'
+                  ' not imported: %s' % (imported, bone_keys, morph_keys, ik_keys, camera_keys, ', '.join(left_out)))
     return True

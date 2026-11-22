@@ -107,7 +107,7 @@ class CameraKey:
 
 
 class LightKey:
-    __slots__ = ('frame', 'previous', 'following', 'color', 'direction', 'selected')
+    __slots__ = ('frame', 'previous', 'following', 'color', 'direction', 'selected', 'index')
 
     def __init__(self):
         self.frame = 0
@@ -116,6 +116,7 @@ class LightKey:
         self.color = (0.6, 0.6, 0.6)
         self.direction = (-0.5, -1.0, 0.5)
         self.selected = False
+        self.index = -1
 
 
 class AccessoryKey:
