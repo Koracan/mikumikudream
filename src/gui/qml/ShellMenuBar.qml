@@ -57,7 +57,7 @@ MenuBar {
         ShellAction {
             objectName: "mmdm_action_quit"
             enabled: backend.commandsReady
-            onTriggered: commands.quit()
+            onTriggered: backend.quit()
         }
     }
 

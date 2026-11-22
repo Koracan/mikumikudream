@@ -11,6 +11,13 @@ ApplicationWindow {
     title: backend.title
     color: backend.colorWindow
 
+    //   The title bar's close asks the same question the File menu's quit row asks, and the answer the row's script gives
+    //   is the one that decides: a no refuses this event and leaves the window up, a yes lets it go ahead.
+    onClosing: (close) => {
+        if (!backend.close_goes_ahead())
+            close.accepted = false
+    }
+
     menuBar: ShellMenuBar {
     }
 

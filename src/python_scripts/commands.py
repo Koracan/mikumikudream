@@ -9,8 +9,9 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 
 def _the_script(name):
     #   A script beside this module is a program: it calls its own main() on its last line, so running the file is what
-    #   calls that main() once, and the script stays the only place its behaviour is written.
-    runpy.run_path(os.path.join(_HERE, name + '.py'), run_name='__main__')
+    #   calls that main() once, and the script stays the only place its behaviour is written. What it names next to that
+    #   call is its answer, and a caller that needs one reads it from here.
+    return runpy.run_path(os.path.join(_HERE, name + '.py'), run_name='__main__')
 
 
 class Commands(QObject):
@@ -47,10 +48,10 @@ class Commands(QObject):
     def set_start_frame(self):
         _the_script('set_start_frame')
 
-    @Slot()
+    @Slot(result=bool)
     @mmdm.command
     def quit(self):
-        _the_script('close_window')
+        return _the_script('close_window')['the_window_closes']
 
 
 #   The window imports this module at startup and publishes this instance as its 'commands' object.

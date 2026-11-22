@@ -116,6 +116,10 @@ WINDOW_COLD_START_BUDGETS = {
         " model rows' menus that must not carry it are all cells of one window's structure view and one session, and"
         " a second launch would be another view and another selection (measured 2026-11-22); the number is the"
         " bound"),
+    "test_116_the_close_button_asks_before_it_closes": (5, "each answer is its own run of the same window: a session"
+        " with nothing unsaved, the three answers to the question, and the product's own offscreen guard, which can only"
+        " speak where no fake is installed. A session is unsaved once per process and the question is answered once in"
+        " it, so five answers are five launches; the number is the bound"),
     "test_111_a_broken_commands_module_leaves_the_window_usable": (1, "one launch carries the whole question: the data"
         " root with the broken module is that process's own, the rows it switches off, the sentence its status line"
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
@@ -231,6 +235,11 @@ WINDOW_HOST_REASONS = {
         " status line and its stderr carry, the C++ row that still lands and the close button that closes it are all"
         " that process's own. A host with no window imports no commands module and shows no window to judge, so this"
         " row stays on the window host and pays for its one launch",
+    "test_116_the_close_button_asks_before_it_closes": "[window-run] what it judges is that window's own close: the"
+        " close is the scene's closing handler, the question it asks and its three answers are read from the catalog that"
+        " program resolves, the save answer runs that window's own save, and whether the window closed is that same"
+        " window's visibility afterwards. A host with no window has no scene and no window to close, so this row stays"
+        " on the window host and pays for its five launches",
     "test_108_the_quit_row_asks_before_it_closes": "[window-run] what it judges is that window's own quit row and the"
         " window it closes: the row is an Action the scene writes, its command saves through the commands object, its"
         " question and three answers are read from the catalog that program resolves, and whether the window closed is"

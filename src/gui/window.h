@@ -289,6 +289,12 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void resetPhysics();
     Q_INVOKABLE void helpUsage();
     Q_INVOKABLE void helpAbout();
+    //   The one quit road: the File menu's row, the key that lands on that row and the title bar's close all enter here,
+    //   and the script at its end answers whether the window closes.
+    Q_INVOKABLE void quit();
+    //   The question the title bar's close asks of that road: false leaves the window open, and the close the road itself
+    //   asks for is the one that goes ahead, because it arrives while the road runs.
+    Q_INVOKABLE bool close_goes_ahead();
     //   The data root's commands module hands this window the object its File menu calls, once, at startup; what it
     //   published is what the six rows that run a command are switched on for.
     Q_INVOKABLE void publish_commands(QObject *commands);
@@ -357,6 +363,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
   private:
     void load_scene();
     void load_commands();
+    bool the_quit_script_says_close();
     //   The one pass that puts this run's words on the scene's own menu rows and titles, read from their object names.
     void translate_scene();
     //   The one pass that runs once the scene is up: every menu row a key lands on is asked for by name, and the ones
@@ -435,6 +442,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The commands object this run published, whether it arrived, and the sentence that says why it did not.
     QPointer<QObject> commands_;
     bool commands_ready_ = false;
+    bool quit_is_running_ = false;
     std::string commands_problem_;
     std::map<session::AppPanel, long long> panel_closes_;
     bool in_beat_ = false;

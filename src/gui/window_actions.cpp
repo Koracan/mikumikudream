@@ -113,5 +113,43 @@ void MainWindow::helpAbout() {
     land_a_call("help_about", params);
 }
 
+//   The script at the end of the quit road is the only thing that knows whether this session may close: it asks, it saves
+//   what the answer says to save, and what it answers is what the window does. A run whose module never arrived has no
+//   such script, and a module that answers no quit is broken and says so: neither leaves anything to ask, so the
+//   window closes.
+bool MainWindow::the_quit_script_says_close() {
+    if (commands_ == nullptr)
+        return true;
+    bool closes = false;
+    if (QMetaObject::invokeMethod(commands_, "quit", Qt::DirectConnection, Q_RETURN_ARG(bool, closes)))
+        return closes;
+    const std::string said = "this run's commands module answers no quit command, so a session with unsaved changes"
+                             " closes without asking";
+    std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
+    std::fflush(stderr);
+    say("failed: " + said);
+    return true;
+}
+
+void MainWindow::quit() {
+    if (quit_is_running_)
+        return;
+    quit_is_running_ = true;
+    const bool closes = the_quit_script_says_close();
+    if (closes && window_ != nullptr)
+        window_->close();
+    quit_is_running_ = false;
+}
+
+//   The title bar's X is the File menu's quit row, and the answer it gets is the one the window applies here: the
+//   window cannot be closed from inside the close event that asked (Qt drops a close asked for inside a close), so a yes
+//   is this event going ahead. The close the row itself asks for arrives with the road still running, and goes ahead for
+//   that reason.
+bool MainWindow::close_goes_ahead() {
+    if (quit_is_running_)
+        return true;
+    return the_quit_script_says_close();
+}
+
 }
 }
