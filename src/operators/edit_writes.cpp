@@ -500,7 +500,7 @@ void register_edit_writes_family() {
     set_key.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: a"
                       " component the call leaves out keeps the motion's own sampled value, and a key an existing"
                       " frame already carries is replaced whole. Its data says what happened: no_op means the key"
-                      " already carried exactly these values, so nothing was written and no step was pushed; written"
+                      " already carried exactly these values, so nothing was written; written"
                       " means the key was written, and action says whether it was inserted or replaced, or removed"
                       " when the call was a deletion; rotation_norm is the length of the quaternion the call wrote,"
                       " and a value away from 1 means it"
@@ -543,9 +543,8 @@ void register_edit_writes_family() {
     pose.summary = "write this frame's keys for every row the selection holds: keypose(bone, frame). A row the gesture"
                    " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
                    " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
-                   " the three subjects, and the candidate the keys now carry is dropped. One Return is one step;"
-                   " no_op means every row already carried exactly the numbers that Return would write, so nothing was"
-                   " written";
+                   " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
+                   " already carried exactly the numbers that Return would write, so nothing was written";
     pose.params = {
         a_param("bone", false,
                 "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
@@ -581,7 +580,7 @@ void register_edit_writes_family() {
     selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
                        " writer - a bone key through motion_delete_key, a morph key through"
                        " motion_delete_morph_key and a camera key of the scene's track through"
-                       " motion_delete_camera_key - and one call is one step. The view is not written: the selected"
+                       " motion_delete_camera_key. The view is not written: the selected"
                        " keys and the rest of the selection stay where they are: delete_key";
     selected.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -615,7 +614,7 @@ void register_edit_writes_family() {
     morph.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched: a name"
                     " this model does not carry is refused by name, because a write never creates a morph. Its data"
                     " says what happened: no_op means the key already carried exactly this weight, so nothing was"
-                    " written and no step was recorded; written means the key was written, and action says whether it"
+                    " written; written means the key was written, and action says whether it"
                     " was inserted or replaced";
     morph.params = {
         a_param("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),

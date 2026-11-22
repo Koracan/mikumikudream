@@ -770,7 +770,7 @@ void register_view_writes() {
     preview.summary =
         "set which preview this session is in: set_preview(name). Export is bit-for-bit reproducible and is what"
         " delivery and criteria read; real-time is the one you look at, it keeps going and is not reproducible. It is"
-        " one cell of the view and not an edit: no undo-stack entry, no dirty flag, and the cell does not travel with a"
+        " one cell of the view and not an edit: no dirty flag, and the cell does not travel with a"
         " project file; the world's start point is derived from this cell by the layer that walks a world. Its data is"
         " preview and whether this call moved the cell at all (written / no_op)";
     preview.params = {OperatorParam{"name", true,
@@ -791,8 +791,8 @@ void register_view_writes() {
         "attach the preview view to the scene camera, or let it go: attach_view(attached). Attached, the viewport draws"
         " what the scene camera frames at this frame and the three mouse gestures write that camera - holding a"
         " candidate until Return lands one camera key; detached, the framing is handed back to the editor camera"
-        " without a jump. Attaching itself is not an edit: not one entry of the undo stack, not one byte of a project"
-        " file; what it changes is which camera those gestures write. Its data is attached, the frame and the scene"
+        " without a jump. Attaching itself is not an edit: not one byte of a project file; what it changes is which"
+        " camera those gestures write. Its data is attached, the frame and the scene"
         " camera's source when it moved, and no_op when the view already stood where the call asks it to; written says"
         " the attachment turned";
     attach.params = {OperatorParam{"attached", true,
@@ -809,8 +809,8 @@ void register_view_writes() {
 
     Operator discard = a_view_write("discard_candidate_pose", OperatorVisibility::Visible, candidate_pose_thrown_away);
     discard.summary =
-        "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does not"
-        " move, and the frame goes back to the pose the keys put there. With no candidate pose held it changes nothing"
+        "throw away the candidate pose a drag or a numeric field is holding: no key is written and the frame goes back"
+        " to the pose the keys put there. With no candidate pose held it changes nothing"
         " and says no_op; its data counts the bones, the morph weights and the camera framing that went";
     discard.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -822,8 +822,8 @@ void register_view_writes() {
     Operator move = a_view_write("move_view", OperatorVisibility::Visible, camera_this_call_moves);
     move.summary =
         "move the camera the view is looking through by one navigation and say what it did: move_view(width, height,"
-        " gesture, dx, dy, steps). The canvas is the pair the caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of looking, immediate - not one entry of the"
-        " undo stack, not one byte of a project file; attached, that is the scene camera and the gesture is held as a"
+        " gesture, dx, dy, steps). The canvas is the pair the caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of looking, immediate - not one byte of a"
+        " project file; attached, that is the scene camera and the gesture is held as a"
         " candidate until Return lands that frame's whole camera key. Both turn the same way and neither stops at a"
         " bound; a dolly passes through the look-at. Its data is the gesture, whether the view is attached, the dx /"
         " dy / steps it was given and whether the view moved, written when it did";
@@ -859,8 +859,8 @@ void register_view_writes() {
         "put the playback cell where this call names it: play_pause(playing). The View menu row, the P key and the"
         " timeline's play button all land on this one operator, and so does a script; the row hands it the opposite of"
         " the cell the window reads, so one click still turns it. Asking for the state it already stands in changes"
-        " nothing and says no_op instead of writing. It writes no edit data, so it is not an undo entry and not one"
-        " byte of a project file; a beat is the window's own fact and is not this call. Starting is refused by name"
+        " nothing and says no_op instead of writing. It writes no edit data and not one byte of a project file; a beat"
+        " is the window's own fact and is not this call. Starting is refused by name"
         " while a gesture is still held: a beat would walk the cursor off the frame the gesture was started on and take"
         " the drag away under the pointer. Its data is playing, and the frame the cursor stood on when the cell moved";
     playback.params = {OperatorParam{"playing", true,
@@ -878,7 +878,7 @@ void register_view_writes() {
     bone.summary =
         "select a bone by index: select_bone(index, model). The selection is a set of bones in the order they were"
         " clicked, and the last one is the main selection (the one the handle is drawn over and the properties panel"
-        " shows). It is the view's own: no undo entry, not a byte of a project file, and an index the skeleton does not"
+        " shows). It is the view's own: not a byte of a project file, and an index the skeleton does not"
         " carry is refused by name instead of clamped. Its data is the bone's name and index, the mode, every cell of"
         " the selection it left behind (model, bones, main_bone, morphs, controller, camera, keys) and whether the view"
         " moved, written when the selection it leaves is not the one it came in with";
@@ -903,7 +903,7 @@ void register_view_writes() {
         " mode). A pick is one rule whichever door asks for it - what a gesture answers is what it saw, a script"
         " decides which keys that makes selected, and this is the one call that writes the decision: a click on a"
         " diamond in the time view ends here, and none of them moves the playhead, because the frame moves on the calls"
-        " that name a frame. The selected keys are the view's own (no undo entry, not a byte of a project file), and"
+        " that name a frame. The selected keys are the view's own (not a byte of a project file), and"
         " they are what the key-writing calls act on. The mode says how this one key changes the set: replace clears"
         " it and selects this key, add puts it in (an existing copy moves to the main place and is not doubled), remove"
         " takes it out. One key a call, and no block: a range of keys is the caller's own set to work out and add key"
@@ -937,7 +937,7 @@ void register_view_writes() {
         "empty the time view's key selection: clear_key_selection(). A key set is a set, so emptying it is one call and"
         " not one remove per key: the set goes and the anchor a shift click extends from goes with it. The bones, the"
         " controller, the morphs, the scene camera and the model the selection stands on do not move, and neither does"
-        " the cursor; a selection is not an edit, so no undo entry is written and not one byte of a project file. Its"
+        " the cursor; a selection is not an edit and writes not one byte of a project file. Its"
         " data is how many keys the set holds now and how many it held; no_op when the set already held nothing, so"
         " there was nothing to empty";
     clear.declares_data = [](io::DataSink &sink) {
@@ -950,8 +950,8 @@ void register_view_writes() {
     Operator model = a_view_write("select_model", OperatorVisibility::Internal, model_selection_stands_on);
     model.summary =
         "select the model itself (no bone): select_model. The bone items are cleared and the current model stays where"
-        " it is (cancelling a selection never changes the model you stand on). It is the view's own: no undo entry, not"
-        " a byte of a project file. Its data is every cell of the selection it left behind (model, bones, main_bone,"
+        " it is (cancelling a selection never changes the model you stand on). It is the view's own: not a byte of a"
+        " project file. Its data is every cell of the selection it left behind (model, bones, main_bone,"
         " morphs, controller, camera, keys) and whether the view moved, written when the selection it leaves is not"
         " the one it came in with, no_op when it already stood on the model and nothing else";
     model.declares_data = [](io::DataSink &sink) {
@@ -966,7 +966,7 @@ void register_view_writes() {
     row.summary =
         "select what one row of the row model stands for: the bone, the morph, the controller, the model or the scene"
         " camera: select_row(row, mode). The selection is a set of bones in the order they were clicked, and the last"
-        " one is the main selection. It is the view's own (no undo entry, not a byte of a project file); a row that"
+        " one is the main selection. It is the view's own (not a byte of a project file); a row that"
         " stands for no selection - a group row - is refused by name instead of clearing it. Its data is the row's"
         " identity, its kind, the mode, the name of the bone / morph / controller it selected, and every cell of the"
         " selection it left behind, written when the click left a selection that is not the one it came in with, no_op"
@@ -998,7 +998,7 @@ void register_view_writes() {
         "show or hide one panel by its name: switch_panel(panel, on). The second argument is the state the panel ends"
         " in and not a change: on shows it, off hides it, and asking for the state it already has changes nothing and"
         " is not an error; a panel name outside the closed set is refused by name instead of guessed. It changes a way"
-        " of looking and not the edit data: not one entry of the undo stack, not one byte of a project file. Its data"
+        " of looking and not the edit data: not one byte of a project file. Its data"
         " is the panel, the six panel cells as they now stand, and no_op when the panel already stood there; written"
         " is this call turning it";
     panel.params = {
@@ -1020,8 +1020,8 @@ void register_view_writes() {
         "switch the four display switches a drawn frame goes through: the handles over the selected bone, the world"
         " grid, the world axes and the overlay layer (the bone markers of the selected model and the scene camera's"
         " gizmo; the gpu renderer draws that one): render_display(gizmo, grid, axes, overlay), where naming none of"
-        " them is refused. It changes a way of looking, not the edit data: not one entry of the undo stack, not one"
-        " byte of the project file. Its data is the four switches as they now stand and whether the view moved; no_op"
+        " them is refused. It changes a way of looking, not the edit data: not one byte of the project file. Its data"
+        " is the four switches as they now stand and whether the view moved; no_op"
         " when every switch the call names already stood where it puts them, written when at least one of them turned";
     display.params = {
         OperatorParam{"gizmo", false,

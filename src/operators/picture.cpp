@@ -503,8 +503,7 @@ void register_picture_family() {
         " raster reads no material field while the gpu one draws the whole material and the bone overlay. The picture"
         " is drawn at the size of the canvas this call stands on, and its bones are the store's own evaluation of that"
         " frame at the export rule's world, so the same value at the same frame draws the same bytes however the world"
-        " got there. The picture is a product on disk: this call writes no cell of the three values and counts as no"
-        " step of the undo history";
+        " got there. The picture is a product on disk: this call writes no cell of the three values";
     frame.params = {
         OperatorParam{"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text},
         OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},

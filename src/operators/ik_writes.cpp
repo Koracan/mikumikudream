@@ -427,7 +427,7 @@ void register_ik_writes() {
         " each one's home carries - a chain the model derives keeps its goal in that bone's own key, a generated chain"
         " keeps both in their own controller tracks, and the first write brings a track that is not there yet. A cell"
         " this call does not name keeps the value this frame already shows, and asking for the state the frame already"
-        " has writes nothing (no_op); written says this call landed a cell. One call is one undo step."
+        " has writes nothing (no_op); written says this call landed a cell."
         " ik_key(chain, frame, driven=true|false, goal=x,y,z, pole=x,y,z)";
     key.params = {
         OperatorParam{"chain", true,
@@ -470,8 +470,7 @@ void register_ik_writes() {
         " chain's bones get the rotation the solver answers for, that frame's switch is written off, and the controller"
         " keys of the folded frames are dropped. A frame whose chain's switch is already off is left alone (the chain"
         " drives nothing there). Idempotent: folding twice is folding once, byte for byte, which is what no_op says;"
-        " written says the value the fold lands is a new one. One undo step puts the bone keys, the switch records and"
-        " the controller keys back together: ik_collapse(model)";
+        " written says the value the fold lands is a new one: ik_collapse(model)";
     fold.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
     fold.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

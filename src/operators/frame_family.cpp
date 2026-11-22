@@ -227,8 +227,8 @@ void register_frame_family() {
 
     Operator set_start_frame = a_frame_write("set_start_frame", OperatorVisibility::Visible, start_frame_written);
     set_start_frame.summary =
-        "move the one writable end of the timeline: set_start_frame(frame). It writes the document's own start frame (one"
-        " undo step, and the project file carries it), and a cursor that stood before the new start frame is brought to"
+        "move the one writable end of the timeline: set_start_frame(frame). It writes the document's own start frame (the"
+        " project file carries it), and a cursor that stood before the new start frame is brought to"
         " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
         " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"
         " moves. Keys before the new start frame stay in the motion (they are hidden, not deleted). Its data answers the"

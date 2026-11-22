@@ -441,8 +441,7 @@ Operator a_writing_operator(const char *name, OperatorVisibility visibility, Imp
 void register_writing_family() {
     Operator save = a_writing_operator("save_project", OperatorVisibility::Visible, save_project);
     save.summary = "write the session to a project file: save_project(path). Its data is the file it left and what that"
-                   " file says: outputs (role project, path, bytes, sha256), instances, reference, camera_keys, and the"
-                   " undo_depth / undo_cursor a save does not move";
+                   " file says: outputs (role project, path, bytes, sha256), instances, reference and camera_keys";
     save.params = {OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false}};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

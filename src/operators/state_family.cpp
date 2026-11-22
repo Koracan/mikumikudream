@@ -462,7 +462,7 @@ void register_state_family() {
     Operator device =
         a_state_reading("set_render_device", OperatorVisibility::Visible, render_device_this_run_asks_for);
     device.summary = "choose the renderer this run draws its frames with: set_render_device(device). It is not an edit"
-                     " (no undo-stack entry, no dirty flag) and it does not travel with the project file; the device"
+                     " (no dirty flag) and it does not travel with the project file; the device"
                      " itself is the front end's cell, so this call answers which one is asked for";
     device.params = {OperatorParam{"device", true,
                                    "the renderer this run draws its frames with, one of the values cell (cpu or gpu);"

@@ -280,8 +280,8 @@ void register_scene_family() {
     add_operator(remove);
 
     Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, model_moved);
-    move.summary = "move one model instance to another position in the scene's order: the order is edit data, so one"
-                   " call is one step, and nothing but the order moves - every model keeps its own number, its"
+    move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
+                   " nothing but the order moves - every model keeps its own number, its"
                    " motion and its transform. A move to the position the model already"
                    " stands on moves nothing and is refused by name: move_model(identity, to). Its data says what"
                    " moved: identity, from, to, instances and the order the scene stands in afterwards";

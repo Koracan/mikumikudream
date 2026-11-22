@@ -388,8 +388,7 @@ void register_loaders_family() {
                      " and a key that lands where an old key stands replaces that record. The models around it keep"
                      " their own actions, and the camera keys the file carries are left out and counted (a camera"
                      " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
-                     " past the highest frame a frame number holds is refused whole. One call is one step: undo takes"
-                     " the whole import back and lands on the value the model carried before it: open_motion(path)."
+                     " past the highest frame a frame number holds is refused whole: open_motion(path)."
                      " Its data says what landed: path, model, identity, bone_keys, morph_keys and ik_keys for the"
                      " keys this import brought, shift_frames for how far every one of them moved, start_frame,"
                      " max_key_frame,"
@@ -414,12 +413,11 @@ void register_loaders_family() {
                      " the track that was there: every key moves by as many frames as the cursor stands on, and a key"
                      " that lands at a frame the track already has replaces that record. An import that would carry a"
                      " key past the highest frame a frame number holds is refused whole. A file that also carries bone"
-                     " and morph keys drops them and the answer counts them - the door for those is open_motion. One"
-                     " call is one step: undo puts back the camera track the value carried before it:"
-                     " open_camera(path). Its data says what landed: path, camera_keys for the keys this import"
+                     " and morph keys drops them and the answer counts them - the door for those is open_motion. Its"
+                     " data says what landed: path, camera_keys for the keys this import"
                      " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
                      " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
-                     " not load";
+                     " not load: open_camera(path)";
     camera.params = {OperatorParam{"path", true,
                                    "the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                    " left out, and the answer names how many of each",

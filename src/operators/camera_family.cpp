@@ -167,8 +167,7 @@ void register_camera_family() {
         " frame is refused by name, because the evaluator would silently pick the later one. The camera track belongs"
         " to the scene and not to any model. Its data says what happened: frame, look_at, rotation, distance, fov and"
         " perspective are the key it wrote, action is inserted or replaced, max_key_frame is the last frame the keys"
-        " reach afterwards, and no_op means the frame already carried exactly these numbers, so nothing was written"
-        " and no step was made";
+        " reach afterwards, and no_op means the frame already carried exactly these numbers, so nothing was written";
     camera_set_key.params = {
         OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", "", ParamType::Integer},
         OperatorParam{"look_at", true, "x,y,z: the point the camera looks at (the MMD camera's own units)", "",
