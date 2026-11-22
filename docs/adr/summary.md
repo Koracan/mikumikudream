@@ -41,3 +41,4 @@
 - [0037](0037-bench-is-a-reading-system-not-a-test.md)：项只交原始样本，统计只在分析器一处，没有 FAIL
 - [0038](0038-the-shaders-are-vulkan-glsl-baked-at-build-time.md)：着色器源码住仓库，构建期烘成一份含 SPIR-V 与 HLSL 50 的包
 - [0039](0039-plugins-are-peers-of-commands-and-not-a-sandbox.md)：插件与 commands.py 同级信任，失败隔离不是沙箱
+- [0040](0040-each-thing-the-window-says-has-one-home.md)：读数住状态行，话住提示，一次操作的进展住自己的弹窗

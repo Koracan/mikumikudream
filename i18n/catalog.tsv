@@ -315,8 +315,8 @@ readme.control_port.doc	en	  the wire protocol itself is written up in the docum
 readme.control_port.doc	zh	  线协议本身写在包内那份文档里：docs/CONTROL-PORT.md（端口号在哪报出、一次对话的形状、每条请求与响应的每一个字段）。
 readme.control_port.heading	en	Control port (a host opens one at startup)
 readme.control_port.heading	zh	控制端口（宿主一启动就开一个）
-readme.control_port.note.loopback-only	en	it binds 127.0.0.1 only: nothing off this machine can reach it (a host with no window reports the port number on the startup line of stdout and in the data directory's config\control-port.json; a host with a window shows it on the status bar as well)
-readme.control_port.note.loopback-only	zh	它只绑 127.0.0.1：别的机器连不上（没有窗口的宿主把端口号报在启动那一行 stdout 与数据目录 config\control-port.json 里；有窗口的宿主还多一个状态栏那一处）
+readme.control_port.note.loopback-only	en	it binds 127.0.0.1 only: nothing off this machine can reach it (a host with no window reports the port number on the startup line of stdout and in the data directory's config\control-port.json; a host with a window prints just the port number in one cell at the bottom of the window as well)
+readme.control_port.note.loopback-only	zh	它只绑 127.0.0.1：别的机器连不上（没有窗口的宿主把端口号报在启动那一行 stdout 与数据目录 config\control-port.json 里；有窗口的宿主在窗口底部那一格也只印端口号）
 readme.control_port.note.no-authentication	en	this port has no authentication: no credential, no token and no login of any kind - any process on this machine can connect and drive this session
 readme.control_port.note.no-authentication	zh	这个端口没有鉴权：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来驱动这个会话
 readme.control_port.note.not-a-security-boundary	en	it is not a security boundary: it protects nothing, it only makes the same session scriptable from this machine - do not treat it as a layer of isolation
