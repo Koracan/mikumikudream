@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="一台新机器上的自动那一步：接上提交钩子，装好 mise 钉的工具，再取回 Qt、vendor 参考源、embeddable CPython 与 saba harness"
+#MISE description="一台新机器上的自动那一步：接上提交钩子，装好 mise 钉的工具，再取回 Qt、vendor 参考源、embeddable CPython、saba harness 与钉死的 PySide6"
 """按顺序跑完可自动安装的那几步；每一步的判据与退出码留在它自己的脚本里，这里只排队与转发。
 
 不能自动装的不在射程内：mise 本体、Windows 的 Visual Studio、Linux 的 build-essential / ICU / Qt 运行库
@@ -10,7 +10,7 @@
 --plan 只打印要跑什么，什么都不跑。
 
 退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 2 mise 的工具 / 3 vendor 参考源 /
-        4 embeddable CPython / 5 saba harness / 6 Qt。
+        4 embeddable CPython / 5 saba harness / 6 Qt / 7 PySide6。
 """
 import os
 import shutil
@@ -30,6 +30,7 @@ EXIT_VENDOR = 3
 EXIT_EMBED = 4
 EXIT_SABA = 5
 EXIT_QT = 6
+EXIT_PYSIDE6 = 7
 
 #: 仓库自带的钩子；没有它，提交前的格式化与注释卫生都得人自己记得跑。
 HOOKS_PATH = "scripts/githooks"
@@ -41,6 +42,7 @@ STEPS = (
      "exit": EXIT_VENDOR},
     {"label": "the embeddable CPython archive", "script": "fetch_python_embed.py", "exit": EXIT_EMBED},
     {"label": "the saba oracle harness", "script": "fetch_saba_harness.py", "exit": EXIT_SABA},
+    {"label": "the pinned PySide6 wheels", "script": "fetch_pyside6.py", "exit": EXIT_PYSIDE6},
     {"label": "Qt", "script": "fetch_qt.py", "exit": EXIT_QT},
 )
 

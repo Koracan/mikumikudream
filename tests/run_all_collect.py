@@ -336,6 +336,10 @@ SELF_TEST_ONLY = {
     "test_06_python_pin": "the one CPython pin series (mise.toml, cmake, the three entry points and the interpreter running the"
         " run): the interpreter this machine resolves, not a product behaviour. It judges the test machine's toolchain, so it"
         " belongs to the self-test tier and not to the fast one",
+    "test_116_the_setup_step_fetches_the_bindings": "the setup entry point's own step table and the PySide6 fetch step's skip: the order is read out of"
+        " mise-tasks/setup.py --plan's own printout (the PySide6 step before Qt, Qt last), and the fetch entry is called with no"
+        " platform record, so its loud [SKIP] and rc=0 are judged. It judges the repository's non-product half (the setup entry"
+        " points), so it belongs to the self-test tier and not to the fast one",
     "test_07_vendor_verify": "the reference sources on this machine (tools/vendor_refs.py, the vendor tree it addresses and the"
         " verifier scripts): the skip contract, the pins and the tampered tree are all facts about this checkout. It judges the"
         " test machine's assets, not the product, so it belongs to the self-test tier and not to the fast one",

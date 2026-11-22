@@ -4,8 +4,9 @@
 
 两份 wheel 解进 $MMDM_PYTHON_ROOT 的 site-packages，装完当场过校验器；版本与 Qt 的 pin 不一致就红。
 离线机器预先把 wheel 放进 $MMDM_PYSIDE6_WHEEL_DIR（默认 <repo>/.dsh/pyside6），任务只校验与解包。
+本平台没有 wheel 记录时打印 [SKIP] 并退 0：不带绑定是那个平台上的正常状态，不是安装失败。
 
-退出码：0 绿 / 1 pinned CPython 不在或不符 / 2 本平台没有记录 / 3 前缀不对 /
+退出码：0 绿 / 1 pinned CPython 不在或不符 / 3 前缀不对 /
         4 记录里的版本不是 pin / 8 下载失败 / 9 字节不符 / 10 建不了目录 / 11 解不开 / 12 装完没过校验。
 """
 import os
@@ -17,6 +18,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import pinned_python  # noqa: E402
+import pyside6_wheels  # noqa: E402
 
 TOOL = os.path.join(ROOT, "tools", "pyside6_wheels.py")
 
@@ -31,6 +33,10 @@ def fail(message):
 
 
 def main():
+    _found, why = pyside6_wheels.records()
+    if why:
+        print("[SKIP] " + why)
+        return EXIT_OK
     python, rc = pinned_python.check(exit_missing=EXIT_PYTHON, exit_no_checker=EXIT_MISSING,
                                      exit_pin=EXIT_PYTHON)
     if rc != EXIT_OK:
