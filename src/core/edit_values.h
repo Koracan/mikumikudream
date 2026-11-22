@@ -81,6 +81,7 @@ class MotionValue {
     FrameIndex max_frame() const;
     std::size_t bone_keyframe_count() const;
     std::size_t morph_keyframe_count() const;
+    std::size_t ik_keyframe_count() const;
     std::size_t controller_keyframe_count() const;
 
   private:

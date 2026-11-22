@@ -410,6 +410,12 @@ struct Motion {
             n += t.keyframes.size();
         return n;
     }
+    std::size_t ik_keyframe_count() const {
+        std::size_t n = 0;
+        for (const auto &t : ik_tracks)
+            n += t.keyframes.size();
+        return n;
+    }
     std::size_t controller_keyframe_count() const {
         std::size_t n = 0;
         for (const auto &t : controller_tracks)

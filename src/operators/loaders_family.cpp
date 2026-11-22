@@ -204,17 +204,18 @@ constexpr const char *kTheFileWasNotRead =
 constexpr const char *kNoKeyWasWritten =
     "; nothing was changed (not one key was written and the undo stack did not move)";
 
-//   A VMD's bone and morph keys, into the motion of the model the selection stands on. The asset is the one the store
+//   A VMD's bone, morph and IK keys, into the motion of the model the selection stands on. The asset is the one the store
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
 void write_loaded_motion_data(OperatorData data, const std::string &path, std::size_t model,
                               const std::string &identity, std::size_t bone_keys, std::size_t morph_keys,
-                              FrameIndex shift, std::size_t skipped_camera_keys, const EditData &landing,
-                              const std::vector<LoadWarning> &warnings) {
+                              std::size_t ik_keys, FrameIndex shift, std::size_t skipped_camera_keys,
+                              const EditData &landing, const std::vector<LoadWarning> &warnings) {
     data.key("path").text(path);
     data.key("model").integer(static_cast<long long>(model));
     data.key("identity").text(identity);
     data.key("bone_keys").integer(static_cast<long long>(bone_keys));
     data.key("morph_keys").integer(static_cast<long long>(morph_keys));
+    data.key("ik_keys").integer(static_cast<long long>(ik_keys));
     data.key("shift_frames").integer(static_cast<long long>(shift));
     data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
     data.key("warnings").begin_array();
@@ -286,8 +287,9 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     EditData landing = std::move(written.value);
     answer.edit() = landing;
     write_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index),
-                             read.motion.bone_keyframe_count(), read.motion.morph_keyframe_count(), shift,
-                             read.camera.camera_keyframes.size(), landing, read.warnings);
+                             read.motion.bone_keyframe_count(), read.motion.morph_keyframe_count(),
+                             read.motion.ik_keyframe_count(), shift, read.camera.camera_keyframes.size(), landing,
+                             read.warnings);
     return answer;
 }
 
@@ -380,25 +382,27 @@ void register_loaders_family() {
     add_operator(project);
 
     Operator motion = a_loader("open_motion", OperatorVisibility::Visible, motion_this_call_names);
-    motion.summary = "load a VMD's bone and morph keys into the current model, folded into the action it already"
-                     " carries: tracks are matched by name, every key moves by as many frames as the cursor stands on,"
+    motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
+                     " already carries: tracks are matched by name, every key moves by as many frames as the cursor"
+                     " stands on,"
                      " and a key that lands where an old key stands replaces that record. The models around it keep"
                      " their own actions, and the camera keys the file carries are left out and counted (a camera"
                      " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
                      " past the highest frame a frame number holds is refused whole. One call is one step: undo takes"
                      " the whole import back and lands on the value the model carried before it: open_motion(path)."
-                     " Its data says what landed: path, model, identity, bone_keys and morph_keys for the keys this"
-                     " import brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
+                     " Its data says what landed: path, model, identity, bone_keys, morph_keys and ik_keys for the"
+                     " keys this import brought, shift_frames for how far every one of them moved, start_frame,"
+                     " max_key_frame,"
                      " instances, skipped_camera_keys for the keys of the file this door does not load, and warnings -"
                      " the lines the reader said about the file (an empty list when it said none), such as a header"
                      " name that does not match this model or tracks this model has no bone or morph for";
     motion.params = {OperatorParam{"path", true,
-                                   "the VMD whose bone and morph keys land on the model this scene is on; the camera"
-                                   " keys it carries are left out, and the answer names how many",
+                                   "the VMD whose bone, morph and IK keys land on the model this scene is on; the"
+                                   " camera keys it carries are left out, and the answer names how many",
                                    "", ParamType::Text, false}};
     motion.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, EditData{},
+        write_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, 0, EditData{},
                                  std::vector<LoadWarning>(1));
     };
     add_operator(motion);
