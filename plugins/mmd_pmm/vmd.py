@@ -19,7 +19,7 @@ def names_over(names, limit):
     return sum(1 for name in names if byte_width(name) > limit)
 
 
-def _cut(text, limit):
+def cut(text, limit):
     out = bytearray()
     for character in text:
         piece = encoded(character)
@@ -30,7 +30,7 @@ def _cut(text, limit):
 
 
 def _field(text, size):
-    raw = _cut(text, size)
+    raw = cut(text, size)
     return raw + b'\x00' * (size - len(raw))
 
 

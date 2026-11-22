@@ -61,6 +61,22 @@ def run_import(path, use_say=False):
     return {"printed": printed.getvalue(), "said": said, "failure": failure}
 
 
+RECORDED = ("new_project", "add_model", "set_model_transform", "set_frame", "select_model", "open_motion",
+            "open_camera", "switch_physics")
+calls = []
+_invoke = mmdm.invoke_operator
+
+
+def spy(name, **params):
+    answer = _invoke(name, **params)
+    if name in RECORDED:
+        calls.append({"name": name, "params": params, "data": answer.get("data")})
+    return answer
+
+
+mmdm.invoke_operator = spy
+
+
 def report(payload):
     print(MARK + json.dumps(payload, sort_keys=True, ensure_ascii=False))
 '''
@@ -70,11 +86,12 @@ ARMS = '''
 arms = json.loads(sys.argv[2])
 reading = {"arms": []}
 for arm in arms:
+    start = len(calls)
     call("new_project")
     outcome = run_import(arm["pmm"], use_say=bool(arm.get("say")))
     after = state()
     entry = {"pmm": arm["pmm"], "printed": outcome["printed"], "said": outcome["said"],
-             "failure": outcome["failure"], "state": after}
+             "failure": outcome["failure"], "state": after, "calls": calls[start:]}
     if arm.get("project"):
         entry["saved"] = call("save_project", path=arm["project"])
     reading["arms"].append(entry)
