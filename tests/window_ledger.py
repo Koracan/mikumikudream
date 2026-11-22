@@ -125,6 +125,12 @@ WINDOW_COLD_START_BUDGETS = {
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
         " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
         " the bound"),
+    "test_120_a_plugin_is_a_directory_the_window_loads": (4, "four launches: the data root is started twice (the first"
+        " window edits the plugin file, and the same window's language pass has to show the edit is not read; the second"
+        " is the restart that does read it), and a copy of the exe directory is started twice more (the data root and the"
+        " exe directory hold the same name once, and the host module is then broken in that copy). A restart is by"
+        " definition another process, and the exe-directory root cannot be exercised without an exe directory of its own"
+        " (measured 2026-11-22); the number is the bound"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -230,6 +236,11 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_120_a_plugin_is_a_directory_the_window_loads": "[window-run] the object under test is the window's own"
+        " File menu: the rows a plugin adds, where they land, what their text is, what a click runs and what a failing"
+        " run leaves on the status line are all cells of a live scene, and the two roots exist only for the process whose"
+        " exe sits beside the second one. A host with no window has no menu and no scene, so this row stays on the window"
+        " host and pays for its four launches",
     "test_111_a_broken_commands_module_leaves_the_window_usable": "[window-run] the object under test is the window"
         " program starting on a data root whose commands module is broken: the rows it switches off, the sentence its"
         " status line and its stderr carry, the C++ row that still lands and the close button that closes it are all"

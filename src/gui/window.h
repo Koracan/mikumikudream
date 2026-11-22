@@ -298,6 +298,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The data root's commands module hands this window the object its File menu calls, once, at startup; what it
     //   published is what the six rows that run a command are switched on for.
     Q_INVOKABLE void publish_commands(QObject *commands);
+    //   The plugin host does the same with the one object it made: the window keeps it and publishes it as the scene's
+    //   'plugins' property, and asks it to rewrite its rows after each language pass.
+    Q_INVOKABLE void publish_plugins(QObject *plugins);
 
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
@@ -363,6 +366,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
   private:
     void load_scene();
     void load_commands();
+    void load_plugins();
+    void retranslate_plugins();
     bool the_quit_script_says_close();
     //   The one pass that puts this run's words on the scene's own menu rows and titles, read from their object names.
     void translate_scene();
@@ -441,6 +446,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string notice_;
     //   The commands object this run published, whether it arrived, and the sentence that says why it did not.
     QPointer<QObject> commands_;
+    QPointer<QObject> plugins_;
     bool commands_ready_ = false;
     bool quit_is_running_ = false;
     std::string commands_problem_;
