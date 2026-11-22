@@ -125,6 +125,10 @@ WINDOW_COLD_START_BUDGETS = {
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
         " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
         " the bound"),
+    "test_127_the_pmm_says_what_it_left_out": (1, "one control port carries the whole question: three imports in"
+        " the same live scene, each one a click on the plugin's row and each answer read off that window's own"
+        " status line, which is only published when a command scope closes. A second launch would be another"
+        " scene with another status line (one launch; the number is the bound)"),
     "test_124_the_pmm_row_imports_from_the_file_menu": (1, "one control port carries the whole question: the File"
         " menu's order, the row's text in the two languages the arm switches through, the caption key the click asks"
         " with and the session that click leaves are all cells of one live scene. A second launch would be another"
@@ -248,6 +252,10 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_127_the_pmm_says_what_it_left_out": "[window-run] the object under test is the line the plugin puts on"
+        " that window's status bar: the summary of a rich project, the one line for a bone name that cannot fit"
+        " and the silence of a project that landed whole are all that window's own publishing, and no host"
+        " without a window has a status bar. One launch pays for it",
     "test_124_the_pmm_row_imports_from_the_file_menu": "[window-run] what it reads is the window's own File menu"
         " and one click on the plugin's row: where that row sits, the text the language pass writes into it and the"
         " session the click's import leaves are all cells of a live scene, and no host without a window builds a menu"

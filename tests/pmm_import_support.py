@@ -183,6 +183,20 @@ def key_at(track, frame):
     return None
 
 
+def plugin_data_root(label):
+    import shutil
+    from gui_shell_support import gui_environment
+    data = os.path.join(TMP, label)
+    shutil.rmtree(data, ignore_errors=True)
+    os.makedirs(data)
+    exe_dir = os.path.dirname(os.path.abspath(gui_environment().exe))
+    shutil.copytree(os.path.join(exe_dir, "python_scripts"), os.path.join(data, "python_scripts"))
+    if os.path.isdir(os.path.join(exe_dir, "i18n")):
+        shutil.copytree(os.path.join(exe_dir, "i18n"), os.path.join(data, "i18n"))
+    shutil.copytree(PLUGIN, os.path.join(data, "plugins", "mmd_pmm"), ignore=shutil.ignore_patterns("__pycache__"))
+    return data
+
+
 def fixture_candidates():
     import dsh_root
     return dsh_root.candidates(("lamb",), anchor=ROOT)

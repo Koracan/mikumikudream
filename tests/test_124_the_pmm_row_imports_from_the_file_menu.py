@@ -22,7 +22,6 @@ from control_port_support import Port, run_code  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t124-pmm-row")
-DATA = os.path.join(TMP, "data")
 PLUGIN = os.path.join(ROOT, "plugins", "mmd_pmm")
 CATALOG = os.path.join(PLUGIN, "catalog.tsv")
 ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
@@ -120,24 +119,12 @@ def _the_project():
     return support.pmm_file("row-two-models.pmm", project)
 
 
-def _copy_scripts(destination):
-    scripts = os.path.join(os.path.dirname(os.path.abspath(gui_environment().exe)), "python_scripts")
-    shutil.copytree(scripts, os.path.join(destination, "python_scripts"))
-    exe_dir = os.path.dirname(os.path.abspath(gui_environment().exe))
-    if os.path.isdir(os.path.join(exe_dir, "i18n")):
-        shutil.copytree(os.path.join(exe_dir, "i18n"), os.path.join(destination, "i18n"))
-
-
 def the_window():
     if "port" in _CACHE:
         return _CACHE
-    shutil.rmtree(DATA, ignore_errors=True)
-    os.makedirs(DATA)
-    _copy_scripts(DATA)
-    shutil.copytree(PLUGIN, os.path.join(DATA, "plugins", "mmd_pmm"),
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    data = support.plugin_data_root("t124-data")
     pmm = _the_project()
-    port = Port(env={"MMDM_DATA_DIR": DATA}, label="pmm-row")
+    port = Port(env={"MMDM_DATA_DIR": data}, label="pmm-row")
     try:
         source = (DRIVER.replace("__PMM__", repr(pmm)).replace("__ROW__", repr(ROW))
                   .replace("__LABEL__", repr(LABEL)))
