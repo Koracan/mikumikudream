@@ -14,22 +14,16 @@
 namespace mmdm {
 namespace io {
 
-constexpr std::size_t kSignatureSize = 30;
-constexpr std::size_t kModelNameSize = 20;
-constexpr std::size_t kBoneNameSize = 15;
-constexpr std::size_t kIkNameFieldSize = 20;
-constexpr std::size_t kIkNameLimit = 15;
-
 namespace {
 
-const char kSignature[kSignatureSize] = "Vocaloid Motion Data 0002";
+const char kSignature[kVmdSignatureSize] = "Vocaloid Motion Data 0002";
 
 void put_signature(ByteSink &out, int version) {
     if (version != 2) {
-        out.bytes(kSignature, kSignatureSize);
+        out.bytes(kSignature, kVmdSignatureSize);
         return;
     }
-    out.bytes(kSignature, kSignatureSize);
+    out.bytes(kSignature, kVmdSignatureSize);
 }
 
 void put_bone_interpolation(ByteSink &out, const VmdBezier curve[4]) {
@@ -93,9 +87,9 @@ std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation
 
 std::string vmd_bone_name_bytes(const std::string &utf8_name) {
     const std::string code = utf8_to_ansi(utf8_name);
-    if (code.size() <= kBoneNameSize)
+    if (code.size() <= kVmdNameFieldSize)
         return code;
-    return code.substr(0, cp932_prefix_bytes(code, kBoneNameSize));
+    return code.substr(0, cp932_prefix_bytes(code, kVmdNameFieldSize));
 }
 
 bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std::string *err,
@@ -112,18 +106,18 @@ bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std:
     put_signature(sink, motion.version);
     {
         const std::string model_code = utf8_to_ansi(motion.model_name);
-        note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
-        put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
+        note_truncation(warnings, "model name", motion.model_name, kVmdModelNameFieldSize, model_code.size());
+        put_fixed_text(sink, motion.model_name, kVmdModelNameFieldSize, kVmdModelNameFieldSize);
     }
 
     sink.i32(static_cast<std::int32_t>(motion.bone_keys.size()));
     for (const VmdBoneKey &key : motion.bone_keys) {
         const std::string name = utf8_to_ansi(key.bone_name);
-        note_truncation(warnings, "bone name", key.bone_name, kBoneNameSize, name.size());
-        if (key.raw_name_field.size() == kBoneNameSize) {
-            sink.bytes(key.raw_name_field.data(), kBoneNameSize);
+        note_truncation(warnings, "bone name", key.bone_name, kVmdNameFieldSize, name.size());
+        if (key.raw_name_field.size() == kVmdNameFieldSize) {
+            sink.bytes(key.raw_name_field.data(), kVmdNameFieldSize);
         } else {
-            put_fixed_text(sink, key.bone_name, kBoneNameSize, kBoneNameSize);
+            put_fixed_text(sink, key.bone_name, kVmdNameFieldSize, kVmdNameFieldSize);
         }
         sink.u32(key.frame);
         sink.vec3(key.position);
@@ -138,11 +132,11 @@ bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std:
     sink.i32(static_cast<std::int32_t>(motion.morph_keys.size()));
     for (const VmdMorphKey &key : motion.morph_keys) {
         const std::string name = utf8_to_ansi(key.morph_name);
-        note_truncation(warnings, "morph name", key.morph_name, kBoneNameSize, name.size());
-        if (key.raw_name_field.size() == kBoneNameSize) {
-            sink.bytes(key.raw_name_field.data(), kBoneNameSize);
+        note_truncation(warnings, "morph name", key.morph_name, kVmdNameFieldSize, name.size());
+        if (key.raw_name_field.size() == kVmdNameFieldSize) {
+            sink.bytes(key.raw_name_field.data(), kVmdNameFieldSize);
         } else {
-            put_fixed_text(sink, key.morph_name, kBoneNameSize, kBoneNameSize);
+            put_fixed_text(sink, key.morph_name, kVmdNameFieldSize, kVmdNameFieldSize);
         }
         sink.u32(key.frame);
         sink.f32(key.weight);
@@ -180,8 +174,8 @@ bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std:
         sink.i32(static_cast<std::int32_t>(key.ik_enables.size()));
         for (const VmdIkEnable &entry : key.ik_enables) {
             const std::string name = utf8_to_ansi(entry.bone_name);
-            note_truncation(warnings, "ik name", entry.bone_name, kIkNameLimit, name.size());
-            put_fixed_text(sink, entry.bone_name, kIkNameLimit, kIkNameFieldSize);
+            note_truncation(warnings, "ik name", entry.bone_name, kVmdIkNameFieldSize, name.size());
+            put_fixed_text(sink, entry.bone_name, kVmdIkNameFieldSize, kVmdIkNameFieldSize);
             sink.u8(entry.enabled ? 1 : 0);
         }
     }
@@ -226,7 +220,6 @@ void keep_raw_fixed_name(const std::uint8_t *field, std::size_t size, std::size_
 }
 
 constexpr std::size_t kBoneKeyStride = 111;
-constexpr std::size_t kBoneInterpolationSize = 64;
 constexpr std::size_t kMorphKeyStride = 23;
 constexpr std::size_t kCameraKeyStride = 61;
 constexpr std::size_t kLightKeyStride = 28;
@@ -339,9 +332,9 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
         return false;
     };
     out = VmdFile();
-    if (data == nullptr || size < kSignatureSize + kModelNameSize) {
+    if (data == nullptr || size < kVmdSignatureSize + kVmdModelNameFieldSize) {
         return fail("file is shorter than a VMD header (" + std::to_string(size) + " bytes, need " +
-                    std::to_string(kSignatureSize + kModelNameSize) + ")");
+                    std::to_string(kVmdSignatureSize + kVmdModelNameFieldSize) + ")");
     }
     if (std::memcmp(data, "Vocaloid Motion Data", 20) != 0) {
         return fail("not a VMD file: the 30 byte signature is not 'Vocaloid Motion Data ...'");
@@ -351,10 +344,10 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     VmdCursor c;
     c.data = data;
     c.size = size;
-    c.offset = kSignatureSize;
-    if (!c.need(kModelNameSize, "the model name field"))
+    c.offset = kVmdSignatureSize;
+    if (!c.need(kVmdModelNameFieldSize, "the model name field"))
         return fail(c.error);
-    out.model_name = c.fixed(kModelNameSize);
+    out.model_name = c.fixed(kVmdModelNameFieldSize);
     if (!c.error.empty())
         return fail(c.error);
 
@@ -367,21 +360,21 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdBoneKey key;
         const std::uint8_t *record = c.data + c.offset;
-        key.bone_name = c.fixed(kBoneNameSize);
-        keep_raw_fixed_name(record, kBoneNameSize, kBoneNameSize, key.bone_name, key.raw_name_field);
+        key.bone_name = c.fixed(kVmdNameFieldSize);
+        keep_raw_fixed_name(record, kVmdNameFieldSize, kVmdNameFieldSize, key.bone_name, key.raw_name_field);
         key.frame = c.u32();
         c.vec3(key.position);
         c.vec4(key.rotation);
-        if (!c.need(kBoneInterpolationSize, "a bone interpolation block"))
+        if (!c.need(kVmdBoneInterpolationSize, "a bone interpolation block"))
             break;
         const std::uint8_t *block = c.data + c.offset;
         read_bone_interpolation(block, key.curve);
-        const std::array<std::uint8_t, kBoneInterpolationSize> canonical =
+        const std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical =
             canonical_bone_interpolation_block(key.curve);
         if (std::memcmp(canonical.data(), block, canonical.size()) != 0) {
             key.raw_interpolation.assign(block, block + canonical.size());
         }
-        c.offset += kBoneInterpolationSize;
+        c.offset += kVmdBoneInterpolationSize;
         out.bone_keys.push_back(key);
     }
     if (section_failed())
@@ -393,8 +386,8 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdMorphKey key;
         const std::uint8_t *record = c.data + c.offset;
-        key.morph_name = c.fixed(kBoneNameSize);
-        keep_raw_fixed_name(record, kBoneNameSize, kBoneNameSize, key.morph_name, key.raw_name_field);
+        key.morph_name = c.fixed(kVmdNameFieldSize);
+        keep_raw_fixed_name(record, kVmdNameFieldSize, kVmdNameFieldSize, key.morph_name, key.raw_name_field);
         key.frame = c.u32();
         key.weight = c.f32();
         out.morph_keys.push_back(key);
@@ -466,7 +459,7 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
         key.ik_enables.reserve(static_cast<std::size_t>(enables));
         for (std::int32_t k = 0; k < enables && !section_failed(); ++k) {
             VmdIkEnable entry;
-            entry.bone_name = c.fixed(20);
+            entry.bone_name = c.fixed(kVmdIkNameFieldSize);
             entry.enabled = c.u8() != 0;
             key.ik_enables.push_back(entry);
         }

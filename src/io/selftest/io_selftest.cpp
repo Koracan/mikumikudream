@@ -432,7 +432,7 @@ int main(int argc, char **argv) {
     ik.frame = 20;
     ik.visible = true;
     ik.ik_enables.push_back({"\u5de6\u8db3\uff29\uff2b", true});
-    ik.ik_enables.push_back({"leg_ik", false});
+    ik.ik_enables.push_back({"\u5de6\u8db3\uff29\uff2b\u5de6\u8db3\uff29\uff2b\u5de6\u8db3", false});
     spec.ik_keys.push_back(ik);
 
     const std::filesystem::path vmd_path = out_dir / "selftest.vmd";
@@ -560,8 +560,8 @@ int main(int argc, char **argv) {
         const std::uint32_t n = r.u32();
         check(n == key.ik_enables.size(), name_of(i) + " ik enable count");
         for (std::uint32_t k = 0; k < n && !r.bad; ++k) {
-            check(same(slice(bytes, r.o, 20), expected_fixed(key.ik_enables[k].bone_name, 15, 20)),
-                  name_of(i) + " ik name field (15 + 5 zero bytes)");
+            check(same(slice(bytes, r.o, 20), expected_fixed(key.ik_enables[k].bone_name, 20, 20)),
+                  name_of(i) + " ik name field (CP932, 20 bytes)");
             r.skip(20);
             check(r.u8() == (key.ik_enables[k].enabled ? 1u : 0u), name_of(i) + " ik enable flag");
         }

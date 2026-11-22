@@ -29,8 +29,10 @@ enum VmdCameraChannel {
     kVmdCameraFov = 5,
 };
 
+constexpr std::size_t kVmdSignatureSize = 30;
 constexpr std::size_t kVmdModelNameFieldSize = 20;
 constexpr std::size_t kVmdNameFieldSize = 15;
+constexpr std::size_t kVmdIkNameFieldSize = 20;
 constexpr std::size_t kVmdBoneInterpolationSize = 64;
 
 struct VmdBoneKey {
