@@ -275,6 +275,9 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
     toasts_ = std::make_unique<ToastStack>();
+    //   The kind's word is the catalog's, so the rows already on the screen are laid out again on the one language
+    //   publish this window has.
+    connect(this, &MainWindow::language_changed, toasts_.get(), &ToastStack::retranslate);
     time_view_->set_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });

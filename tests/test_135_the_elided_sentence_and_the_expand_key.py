@@ -3,8 +3,8 @@
 # WINDOW-MODULE: it starts the window program and judges the elided sentence and the expand key it draws through the control port.
 """A sentence that does not fit on one line is drawn elided with an expand key at its right end; opening it gives the
 row the width and height its words need, the rows above it make way, and only one row is open at a time. An open
-informational row does not run down - its clock starts again when it is put back to one line - and the body of a row
-still closes it, whether it is open or not."""
+informational row does not run down - its clock starts again when it is put back to one line - one click on the body of
+a row does nothing, and two of them close it, whether it is open or not."""
 import json
 import os
 import sys
@@ -34,18 +34,25 @@ LONG_B = ("another sentence of the same length that also needs more room than on
 LONG_NOTE = ("a note that is far too long for one line and must not run down while the reader is still looking at the"
              " rest of it, because a clock that keeps counting under an open row would take the words away mid-way")
 
+#   window_pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#   只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
+
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 
 for _ in range(6):
     rows = mmdm_ui.toasts()
     if not rows:
         break
     row = rows[-1]
-    at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
-    for phase in ("press", "release"):
-        mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+    QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
+                      QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 result = mmdm_ui.toasts()
 '''
 
@@ -91,25 +98,37 @@ for phase in ("press", "release"):
 result = mmdm_ui.toasts()
 '''
 
+#: 正文上的一次点击什么都不做，同一处再补一个完整双击才关（展开着的那条也一样）。
 CLICK_THE_BODY = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 row = [one for one in mmdm_ui.toasts() if one["id"] == __ID__][0]
-at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
+x, y = int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
-result = mmdm_ui.toasts()
+    mmdm.invoke_operator("window_pointer", at="%d,%d" % (x, y), phase=phase, button="left")
+one_click = mmdm_ui.toasts()
+QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
+result = {"one_click": one_click, "two": mmdm_ui.toasts()}
 '''
 
 CLICK_THE_LOWEST = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 row = mmdm_ui.toasts()[-1]
-at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
-for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
+                  QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 result = mmdm_ui.toasts()
 '''
 
@@ -177,9 +196,10 @@ def the_arm():
         click(CLICK_THE_KEY, long_b)
         second_open = wait_for_a_reading(reading, lambda rows: row_of(rows, long_b)["expanded"], attempts=400,
                                          what="the second long row opening")
-        click(CLICK_THE_BODY, long_b)
+        poke = click(CLICK_THE_BODY, long_b)
+        body_poked = poke["one_click"]
         body_closed = wait_for_a_reading(reading, lambda rows: long_b not in ids_of(rows), attempts=400,
-                                         what="the open row closing on a click into its body")
+                                         what="the open row closing on a double click into its body")
 
         for left in (1, 0):
             _must(run_code(port.port, CLICK_THE_LOWEST), "closing the lowest row")
@@ -212,7 +232,8 @@ def the_arm():
         _ARM.update({"placed": placed, "before_short": before_short, "before_long": before_long,
                      "open_short": open_short, "open_long": open_long, "back": back,
                      "two": two, "first_open": first_open, "second_open": second_open,
-                     "body_closed": body_closed, "noted": noted, "before_note": before_note,
+                     "body_poked": body_poked, "body_closed": body_closed,
+                     "noted": noted, "before_note": before_note,
                      "open_note": open_note, "paused_for": paused_for, "held": held,
                      "closed_note": closed_note, "ran_again_for": ran_again_for,
                      "port_lines": list(port.lines)})
@@ -294,10 +315,12 @@ class TheElidedSentenceAndItsExpandKeyTest(unittest.TestCase):
         self.assertEqual(opened, [arm["two"]["long_b"]], "the rows open at once are %r" % (opened,))
         print("%s only %r is open" % (MARK, opened))
 
-    def test_a_click_into_the_body_closes_the_open_row_too(self):
+    def test_one_click_into_the_body_leaves_the_open_row_and_a_double_click_closes_it(self):
         arm = the_arm()
+        poked = row_of(arm["body_poked"], arm["two"]["long_b"])
+        self.assertTrue(poked["expanded"], "one click into the body closed the open row: %r" % (arm["body_poked"],))
         self.assertNotIn(arm["two"]["long_b"], ids_of(arm["body_closed"]),
-                         "a click into the body of the open row did not close it: %r" % (arm["body_closed"],))
+                         "a double click into the body of the open row did not close it: %r" % (arm["body_closed"],))
         self.assertEqual(len(arm["body_closed"]), 2,
                          "the rows left after the click are %r" % (arm["body_closed"],))
         print("%s the body click closed it: %r" % (MARK, ids_of(arm["body_closed"])))

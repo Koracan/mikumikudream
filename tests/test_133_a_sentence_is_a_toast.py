@@ -2,9 +2,10 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: it starts the window program and judges the sentences it says through the control port.
 """What the window has to say stands at the lower left of the picture and is read back through the same handle a
-script writes it with: a failure keeps its row until it is closed, an informational row leaves on the window's own
-clock, a new row stands below the row before it, and the two kinds are drawn with different borders. A run with no
-window says so on stderr and answers that there is no window."""
+script writes it with: a failure keeps its row until a double click closes it, an informational row leaves on the
+window's own clock, a new row stands below the row before it, the two kinds are drawn with different borders and wear
+the catalog's own word for their kind, and one click on a sentence does nothing at all. A run with no window says so on
+stderr and answers that there is no window."""
 import json
 import os
 import sys
@@ -28,20 +29,22 @@ import json
 
 import mmdm
 import mmdm_ui
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 layer = scene.findChild(QObject, "mmdm_toasts")
 size = mmdm.invoke_operator("window")["data"]
 
 
-def click(item_id):
+#   window_pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#   只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
+def double_click(item_id):
     row = [one for one in mmdm_ui.toasts() if one["id"] == item_id][0]
-    at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
-    for phase in ("press", "release"):
-        mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+    QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
+                      QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 
 
 #   The window starts with a failure of its own on a data root that has no commands module, and a place it took is a
@@ -50,7 +53,7 @@ for _ in range(6):
     started_with = mmdm_ui.toasts()
     if not started_with:
         break
-    click(started_with[-1]["id"])
+    double_click(started_with[-1]["id"])
 
 
 def row(item_id):
@@ -66,6 +69,18 @@ def borders(node, out, depth=0):
         borders(child, out, depth + 1)
 
 
+def kind_word(node, item_id, depth=0):
+    if node.objectName() == "mmdm_toastkind_%d" % item_id:
+        return node.property("text")
+    if depth > 4:
+        return None
+    for child in node.childItems():
+        found = kind_word(child, item_id, depth + 1)
+        if found is not None:
+            return found
+    return None
+
+
 report = {"size": [size["width"], size["height"]]}
 failure = mmdm_ui.toast("the first row is a failure", "failure")
 report["failure"] = row(failure)
@@ -78,6 +93,19 @@ report["note"] = row(note)
 seen = {}
 borders(layer, seen)
 report["borders"] = seen
+
+#   同一句话换一种语言：它自己那一行读数原样不动，画在行首的那个类别词换成目录里的另一种说法。
+word_zh = kind_word(layer, note)
+note_zh = row(note)
+failure_word_zh = kind_word(layer, failure)
+mmdm.invoke_operator("set_language", language="en")
+note_en = row(note)
+word_en = kind_word(layer, note)
+failure_word_en = kind_word(layer, failure)
+mmdm.invoke_operator("set_language", language="zh")
+report["kind"] = {"zh": word_zh, "en": word_en,
+                  "failure_zh": failure_word_zh, "failure_en": failure_word_en,
+                  "note_zh": note_zh, "note_en": note_en}
 result = report
 '''
 
@@ -88,16 +116,23 @@ result = [[one["id"], one["kind"], one["x"], one["y"], one["width"], one["height
           for one in mmdm_ui.toasts()]
 '''
 
+#: 一次点击什么都不做，两次才关：中间那一次读数就是这条判据的正脸。
 CLOSE = r'''
 import mmdm
 import mmdm_ui
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
-rows = mmdm_ui.toasts()
-row = [one for one in rows if one["id"] == __ID__][0]
-at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
+scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
+row = [one for one in mmdm_ui.toasts() if one["id"] == __ID__][0]
+x, y = int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
-result = [one["id"] for one in mmdm_ui.toasts()]
+    mmdm.invoke_operator("window_pointer", at="%d,%d" % (x, y), phase=phase, button="left")
+one_click = [one["id"] for one in mmdm_ui.toasts()]
+QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
+result = {"one_click": one_click, "two": [one["id"] for one in mmdm_ui.toasts()]}
 '''
 
 NO_WINDOW = r'''
@@ -134,7 +169,7 @@ def the_arm():
                                   attempts=200, what="the informational row leaving")
         failure = (said_here.get("failure") or {}).get("id")
         closed = run_code(port.port, CLOSE.replace("__ID__", str(failure)))
-        _ARM.update({"say": said_here, "left": left, "closed": closed.get("result") or [],
+        _ARM.update({"say": said_here, "left": left, "closed": closed.get("result") or {},
                      "no_window": said, "port_lines": list(port.lines)})
     return _ARM
 
@@ -178,9 +213,34 @@ class TheSentencesAtTheLowerLeftTest(unittest.TestCase):
         left = [one[0] for one in arm["left"]]
         self.assertNotIn(note, left, "the window still reports the informational row %r" % (note,))
         self.assertIn(failure, left, "the failure row %r left without being closed: %r" % (failure, left))
-        self.assertNotIn(failure, arm["closed"],
-                         "closing the row did not take it off the screen: %r" % (arm["closed"],))
+        self.assertNotIn(failure, arm["closed"]["two"],
+                         "a double click did not take the row off the screen: %r" % (arm["closed"],))
         print("%s left %r, closed %r" % (MARK, left, arm["closed"]))
+
+    def test_one_click_on_a_sentence_leaves_it_where_it_is(self):
+        arm = the_arm()
+        failure = arm["say"]["failure"]["id"]
+        self.assertIn(failure, arm["closed"]["one_click"],
+                      "one click took the row off the screen: %r" % (arm["closed"],))
+        print("%s one click left %r" % (MARK, arm["closed"]["one_click"]))
+
+    def test_the_kind_wears_the_catalog_word_for_it_and_the_language_moves_it_alone(self):
+        reading = the_arm()["say"]
+        kind = reading["kind"]
+        self.assertEqual(kind["note_zh"], kind["note_en"],
+                         "the same sentence reads differently in the two languages: %r -> %r"
+                         % (kind["note_zh"], kind["note_en"]))
+        for name in ("zh", "en"):
+            self.assertTrue(kind[name], "the note wears no kind word in %s: %r" % (name, kind))
+            self.assertTrue(kind["failure_" + name], "the failure wears no kind word in %s: %r" % (name, kind))
+            self.assertNotEqual(kind[name], "toast.kind.info",
+                                "the kind word in %s is the catalog's key, not the catalog's line" % name)
+            self.assertNotEqual(kind["failure_" + name], kind[name],
+                                "both kinds wear the same word in %s: %r" % (name, kind))
+        self.assertNotEqual(kind["zh"], kind["en"],
+                            "the kind word did not move with the language: %r" % (kind,))
+        print("%s kind words %r / %r, the failure's %r / %r"
+              % (MARK, kind["zh"], kind["en"], kind["failure_zh"], kind["failure_en"]))
 
     def test_the_two_kinds_are_drawn_with_different_borders(self):
         reading = the_arm()["say"]

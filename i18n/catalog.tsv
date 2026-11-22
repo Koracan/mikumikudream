@@ -473,5 +473,9 @@ time_view.range	en	[%1..%2]
 time_view.range	zh	[%1..%2]
 time_view.time	en	t = %1 s (%2 fps)
 time_view.time	zh	t = %1 s（%2 fps）
+toast.kind.failure	en	Failure
+toast.kind.failure	zh	失败
+toast.kind.info	en	Info
+toast.kind.info	zh	信息
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

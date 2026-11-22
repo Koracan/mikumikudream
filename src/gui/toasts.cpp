@@ -1,5 +1,7 @@
 #include "gui/toasts.h"
 
+#include "gui/language.h"
+
 #include <QtCore/QTimer>
 #include <QtCore/QVariantMap>
 #include <QtGui/QFontMetricsF>
@@ -20,7 +22,8 @@ constexpr double kRowHeight = 34.0;
 constexpr double kGap = 6.0;
 constexpr double kTextInset = 10.0;
 constexpr double kTextPadding = 8.0;
-constexpr double kKeySize = 18.0;
+constexpr double kKindGap = 6.0;
+constexpr double kKeySize = 12.0;
 constexpr double kKeyInset = 10.0;
 constexpr double kKeyGap = 6.0;
 //   Long enough for a person to catch a row arriving and read it, short enough for a judgement to wait it out.
@@ -28,6 +31,19 @@ constexpr int kFadeMilliseconds = 160;
 
 const char *const kInfo = "info";
 const char *const kFailure = "failure";
+const char *const kKindInfoKey = "toast.kind.info";
+const char *const kKindFailureKey = "toast.kind.failure";
+
+//   One point below the sentence's font, or one pixel when the font is told in pixels: the kind is a small word, not a
+//   second sentence, and it is measured with exactly the font the scene draws it with.
+QFont one_size_below(const QFont &font) {
+    QFont small = font;
+    if (font.pointSizeF() > 1.0)
+        small.setPointSizeF(font.pointSizeF() - 1.0);
+    else if (font.pixelSize() > 1)
+        small.setPixelSize(font.pixelSize() - 1);
+    return small;
+}
 
 }
 
@@ -35,7 +51,12 @@ const char *toast_kind_name(ToastKind kind) { return kind == ToastKind::Failure 
 
 ToastKind toast_kind_named(const std::string &name) { return name == kFailure ? ToastKind::Failure : ToastKind::Info; }
 
-ToastStack::ToastStack(QObject *parent) : QObject(parent), font_(QGuiApplication::font()) {}
+ToastStack::ToastStack(QObject *parent)
+    : QObject(parent), font_(QGuiApplication::font()), kind_font_(one_size_below(font_)) {}
+
+//   The rows carry a word the catalog owns, so a language switch is answered by laying the same rows out again: the word
+//   and the room the sentence gets are both read at that moment.
+void ToastStack::retranslate() { emit items_changed(); }
 
 void ToastStack::settle_on(QQuickItem *layer) {
     if (layer_ == layer)
@@ -69,18 +90,29 @@ double ToastStack::height_of(const Row &row) const {
     if (!row.expanded)
         return kRowHeight;
     const QFontMetricsF metrics(font_);
-    const double room = std::max(0.0, width_of(row) - 2 * kTextInset - kKeySize - kKeyGap);
+    const double room =
+        std::max(0.0, width_of(row) - 2 * kTextInset - kind_width_of(row) - kKindGap - kKeySize - kKeyGap);
     const QRectF box =
         metrics.boundingRect(QRectF(0.0, 0.0, room, 0.0), Qt::TextWrapAnywhere, QString::fromStdString(row.text));
     return std::max(kRowHeight, box.height() + 2 * kTextPadding);
 }
 
+//   The sentence is the only part that is ever cut: the kind's word always stands whole at the row's head, and what is
+//   left of the row is what the sentence is measured against.
 bool ToastStack::elided(const Row &row) const {
     if (row.expanded)
         return false;
     const QFontMetricsF metrics(font_);
-    const double room = std::max(0.0, width_of(row) - 2 * kTextInset);
+    const double room = std::max(0.0, width_of(row) - 2 * kTextInset - kind_width_of(row) - kKindGap);
     return metrics.horizontalAdvance(QString::fromStdString(row.text)) > room;
+}
+
+QString ToastStack::kind_word(ToastKind kind) const {
+    return mmdm::gui::tr(kind == ToastKind::Failure ? kKindFailureKey : kKindInfoKey);
+}
+
+double ToastStack::kind_width_of(const Row &row) const {
+    return QFontMetricsF(kind_font_).horizontalAdvance(kind_word(row.kind));
 }
 
 double ToastStack::place_of(std::size_t at) const {
@@ -180,6 +212,25 @@ QVariantList ToastStack::listed(bool for_the_scene) const {
                 one.insert("keyX", 0.0);
                 one.insert("keyY", 0.0);
             }
+            //   The row is two words side by side: the kind stands whole at the head and the sentence takes the rest. The
+            //   word is measured with the font the scene draws it with, so the room handed to the sentence here is the
+            //   room the row was elided against.
+            const QFontMetricsF kind_metrics(kind_font_);
+            const QFontMetricsF body_metrics(font_);
+            const double kind_line = kind_metrics.height();
+            const double kind_width = kind_metrics.horizontalAdvance(kind_word(row.kind));
+            const double line = std::min(heights[at], kRowHeight);
+            //   An open row keeps the word on its first line; a closed one centres it on the single line it is.
+            const double kind_y =
+                shown_expanded ? kTextPadding + (body_metrics.height() - kind_line) / 2.0 : (line - kind_line) / 2.0;
+            one.insert("kindText", kind_word(row.kind));
+            one.insert("kindX", kTextInset);
+            one.insert("kindY", kind_y);
+            one.insert("kindWidth", kind_width);
+            one.insert("kindHeight", kind_line);
+            one.insert("textX", kTextInset + kind_width + kKindGap);
+            one.insert("textRight", kTextInset + (keyed ? kKeySize + kKeyGap : 0.0));
+            one.insert("textPad", kTextPadding);
         }
         list.append(one);
     }

@@ -92,10 +92,27 @@ Item {
 
                 Component.onCompleted: theArrival.start()
 
+                //   The kind's word is the catalog's and always stands whole; it is what the row is, the sentence below
+                //   is what the caller had to say.
                 Label {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10 + (oneRow.keyed ? 24 : 0)
+                    objectName: "mmdm_toastkind_" + oneRow.modelData.id
+                    x: oneRow.modelData.kindX
+                    y: oneRow.modelData.kindY
+                    width: oneRow.modelData.kindWidth
+                    height: oneRow.modelData.kindHeight
+                    font: backend.toasts.kindFont
+                    text: oneRow.modelData.kindText
+                    color: backend.colorWindowText
+                    elide: Text.ElideNone
+                    horizontalAlignment: Text.AlignLeft
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                Label {
+                    x: oneRow.modelData.textX
+                    width: Math.max(0, oneRow.width - oneRow.modelData.textX - oneRow.modelData.textRight)
+                    y: oneRow.expanded ? oneRow.modelData.textPad : 0
+                    height: Math.max(0, oneRow.height - (oneRow.expanded ? 2 * oneRow.modelData.textPad : 0))
                     //   The row is measured with this same font on the stack's side, so "too long to fit" means one
                     //   thing in both places.
                     font: backend.toasts.font
@@ -104,13 +121,15 @@ Item {
                     elide: oneRow.expanded ? Text.ElideNone : Text.ElideRight
                     wrapMode: oneRow.expanded ? Text.WrapAnywhere : Text.NoWrap
                     maximumLineCount: oneRow.expanded ? -1 : 1
-                    verticalAlignment: Text.AlignVCenter
+                    verticalAlignment: oneRow.expanded ? Text.AlignTop : Text.AlignVCenter
                 }
 
+                //   One click says nothing and two say it: the person who missed the expand key is the one who would
+                //   have closed the row instead of reading it.
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: backend.toasts.dismiss(oneRow.modelData.id)
+                    onDoubleClicked: backend.toasts.dismiss(oneRow.modelData.id)
                 }
             }
 
