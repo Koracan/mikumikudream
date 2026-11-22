@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: it starts the window program on a data root that holds the shipped plugin and judges what its run says.
-"""What the shipped plugin says when it is done: nothing at all when the whole project landed, one line for a bone
-name the VMD cannot hold, and one summary line naming what was left out and how many keys came in."""
+"""What the shipped plugin says when it is done: nothing at all when the whole project landed, the summary that names
+and counts what was left out, each family of left-out things with its own count, and only the families the file has."""
 import json
 import os
 import sys
@@ -31,6 +31,7 @@ VIDEO = "bg/clip.avi"
 IMAGE = "bg/plate.png"
 LONG = "とても長い名前の骨"
 ANSWER = os.path.join(TMP, "answer.txt")
+STATE_FILE = os.path.join(TMP, "plan.json")
 
 PRELUDE = r'''
 import json
@@ -45,10 +46,13 @@ from PySide6.QtQuick import QQuickWindow
 
 ROW = __ROW__
 ANSWER = __ANSWER__
+STATE_FILE = __STATE_FILE__
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
 row = scene.findChild(QObject, ROW)
+with open(STATE_FILE, encoding="utf-8") as handle:
+    plan = json.load(handle)
 
 
 def chosen(caption, kind, patterns):
@@ -63,7 +67,10 @@ CLICK = '''
 
 mmdm.invoke_operator("new_project")
 row.click()
-print("[CLICK] " + json.dumps({"done": True}))
+saved_to = plan.get("save_to")
+if saved_to:
+    mmdm.invoke_operator("save_project", path=saved_to)
+print("[CLICK] " + json.dumps({"done": True, "saved_to": saved_to}))
 '''
 
 STATUS = '''
@@ -107,20 +114,25 @@ def _paths():
     bare.model(pmm_bytes.Model(SECOND, name="bare", bone_names=["全ての親", "アンカー", "ブロック"],
                                morph_names=[]))
 
+    sparse = pmm_bytes.Project()
+    sparse.model(pmm_bytes.Model(SECOND, name="sparse", bone_names=["全ての親", "アンカー", "ブロック"],
+                                 morph_names=[]))
+    sparse.model(pmm_bytes.Model(MISSING, name="gone", bone_names=["全ての親"]))
+
     with open(os.path.join(support.TMP, PMD), "wb") as handle:
         handle.write(b"not a model")
     return [support.pmm_file("rich.pmm", rich), support.pmm_file("long.pmm", long_model),
-            support.pmm_file("bare.pmm", bare)]
+            support.pmm_file("bare.pmm", bare), support.pmm_file("sparse.pmm", sparse)]
 
 
 def _line(port, code, mark):
     first = len(port.lines)
-    answer = run_code(port.port, code)
+    run_code(port.port, code)
     for line in reversed(list(port.lines[first:])):
         if line.startswith(mark + " "):
             return json.loads(line[len(mark) + 1:])
-    raise AssertionError("%r printed no %s line: %s"
-                         % (port.label, mark, support.fold("\n".join(port.lines[first:]))))
+    raise AssertionError("the driver printed no %s line: %s"
+                         % (mark, support.fold("\n".join(port.lines[first:]))))
 
 
 def the_window():
@@ -129,18 +141,24 @@ def the_window():
     os.makedirs(TMP, exist_ok=True)
     data = support.plugin_data_root("t127-data")
     paths = _paths()
-    prelude = PRELUDE.replace("__ROW__", repr(ROW)).replace("__ANSWER__", repr(ANSWER))
+    prelude = (PRELUDE.replace("__ROW__", repr(ROW)).replace("__ANSWER__", repr(ANSWER))
+               .replace("__STATE_FILE__", repr(STATE_FILE)))
     port = Port(env={"MMDM_DATA_DIR": data}, label="pmm-say")
     try:
         arms = []
-        for path in paths:
+        for index, path in enumerate(paths):
             with open(ANSWER, "w", encoding="utf-8") as handle:
                 handle.write(path)
+            plan = {"pmm": path}
+            if index == 0:
+                plan["save_to"] = os.path.join(TMP, "rich.project.json")
+            with open(STATE_FILE, "w", encoding="utf-8") as handle:
+                json.dump(plan, handle)
             before = _line(port, prelude + STATUS, "[STATUS]")["status"]
             _line(port, prelude + CLICK, "[CLICK]")
             after = _line(port, prelude + STATUS, "[STATUS]")["status"]
             state = _line(port, prelude + STATE, "[STATE]")
-            arms.append({"pmm": path, "before": before, "after": after,
+            arms.append({"pmm": path, "before": before, "after": after, "save_to": plan.get("save_to"),
                          "instances": state["instances"], "dirty": state["dirty"]})
         _CACHE.update({"port": port, "reading": {"arms": arms}, "paths": paths})
     except BaseException:
@@ -158,11 +176,16 @@ def _phrases(line):
     return head, tail.split(", ") if tail else []
 
 
+def empty_phrase_problems(line):
+    problems = []
+    for phrase in ("accessory", "light keys", "background video", "background image", "display keyframes"):
+        if phrase in (line or ""):
+            problems.append("a project without %s carries the phrase anyway: %r" % (phrase, line))
+    return problems
+
+
 def summary_problems(cache):
     problems = []
-    reading = cache["reading"]
-    if reading is None:
-        return ["the driver printed no reading"]
     arm = _arm(cache, 0)
     head, phrases = _phrases(arm["after"] or "")
     document = pmm.load(cache["paths"][0])
@@ -184,6 +207,19 @@ def summary_problems(cache):
         problems.append("two models landed and the scene holds %d" % (arm["instances"],))
     if arm["after"] == arm["before"]:
         problems.append("the status line did not change")
+    if arm["save_to"]:
+        session = support.read_project(arm["save_to"])
+        models = session["scene"]["models"]
+        keys = sum(len(track["keys"]) for track in models[0]["motion"]["bone_tracks"]) + \
+            sum(len(track["keys"]) for track in models[1]["motion"]["bone_tracks"])
+        morphs = sum(len(track["keys"]) for track in models[0]["motion"]["morph_tracks"]) + \
+            sum(len(track["keys"]) for track in models[1]["motion"]["morph_tracks"])
+        if len(models) != arm["instances"]:
+            problems.append("the summary counts %d model(s) and the session holds %d"
+                            % (arm["instances"], len(models)))
+        if "%d bone key(s)" % keys not in head or "%d morph key(s)" % morphs not in head:
+            problems.append("the session holds %d bone and %d morph key(s) while the summary says %r"
+                            % (keys, morphs, head))
     return problems
 
 
@@ -213,10 +249,25 @@ def quiet_problems(cache):
     return problems
 
 
+def sparse_problems(cache):
+    problems = []
+    arm = _arm(cache, 3)
+    head, phrases = _phrases(arm["after"] or "")
+    if not head.startswith("imported 1 model(s): "):
+        problems.append("the sparse project's summary starts %r" % (head,))
+    if phrases != ["%s (no such file)" % MISSING]:
+        problems.append("the sparse project's summary leaves out %r" % (phrases,))
+    problems.extend(empty_phrase_problems(arm["after"]))
+    if arm["instances"] != 1:
+        problems.append("one model landed and the scene holds %d" % (arm["instances"],))
+    return problems
+
+
 def all_problems(cache):
     if cache["reading"] is None:
         return ["the driver printed no reading"]
-    return summary_problems(cache) + long_name_problems(cache) + quiet_problems(cache)
+    return (summary_problems(cache) + long_name_problems(cache) + quiet_problems(cache)
+            + sparse_problems(cache))
 
 
 def doctored(changes):
@@ -242,6 +293,11 @@ class TheSummaryOnTheStatusLineTest(unittest.TestCase):
         problems = summary_problems(self.cache)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[PMM] summary: %r" % (self.cache["reading"]["arms"][0]["after"],))
+
+    def test_each_family_is_reported_only_when_the_file_has_it(self):
+        problems = sparse_problems(self.cache)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[PMM] sparse: %r" % (self.cache["reading"]["arms"][3]["after"],))
 
     def test_a_name_that_cannot_fit_is_one_line_of_its_own(self):
         problems = long_name_problems(self.cache)
@@ -274,14 +330,24 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertIn("leaves out", " ".join(problems))
         print("[PMM] counter-proof (phrase dropped): %s" % problems[0][:160])
 
-    def test_a_count_that_disagrees_with_the_file_is_red(self):
+    def test_a_count_that_disagrees_with_the_session_is_red(self):
         def miscount(cache):
             cache["reading"]["arms"][0]["after"] = cache["reading"]["arms"][0]["after"].replace(": ", ": 99 ", 1)
 
         problems = summary_problems(doctored(miscount))
         self.assertTrue(problems, "a summary with a wrong key count was accepted")
-        self.assertIn("instead of", " ".join(problems))
+        self.assertIn("the summary says", " ".join(problems))
         print("[PMM] counter-proof (count wrong): %s" % problems[0][:160])
+
+    def test_a_family_that_is_not_in_the_file_must_not_be_named(self):
+        def named(cache):
+            cache["reading"]["arms"][3]["after"] = (cache["reading"]["arms"][3]["after"]
+                                                    + ", light keys 0")
+
+        problems = sparse_problems(doctored(named))
+        self.assertTrue(problems, "a summary naming a family the file does not have was accepted")
+        self.assertIn("without light keys", " ".join(problems))
+        print("[PMM] counter-proof (absent family named): %s" % problems[0][:160])
 
     def test_a_quiet_import_that_says_something_is_red(self):
         def noisy(cache):

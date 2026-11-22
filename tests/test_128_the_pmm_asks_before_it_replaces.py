@@ -73,11 +73,15 @@ CLICK = '''
 mmdm.invoke_operator("new_project")
 if plan.get("dirty"):
     mmdm.invoke_operator("add_model", path=plan["model"])
-row.click()
+if plan.get("click", True):
+    row.click()
 state = mmdm.invoke_operator("state")["data"]
+saved_to = plan.get("save_to")
+if saved_to:
+    mmdm.invoke_operator("save_project", path=saved_to)
 print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state["instances"],
                              "model_path": state["model_path"], "dirty": state["dirty"],
-                             "project_path": state["project_path"]}, sort_keys=True))
+                             "project_path": state["project_path"], "save_to": saved_to}, sort_keys=True))
 '''
 
 STATUS = '''
@@ -86,7 +90,7 @@ print("[STATUS] " + json.dumps({"status": str(backend.property("statusText"))}, 
 '''
 
 _CACHE = {}
-ARMS = ("clean", "cancel", "save-fail", "save-ok", "discard")
+ARMS = ("clean", "cancel", "same-setup", "save-fail", "save-ok", "discard")
 
 
 def _pmm():
@@ -97,14 +101,16 @@ def _pmm():
     return support.pmm_file("replace.pmm", project)
 
 
-def _line(port, code, mark):
+def _line(port, code, mark, output=None):
     first = len(port.lines)
     run_code(port.port, code)
+    if output is not None:
+        output.extend(list(port.lines[first:]))
     for line in reversed(list(port.lines[first:])):
         if line.startswith(mark + " "):
             return json.loads(line[len(mark) + 1:])
-    raise AssertionError("%r printed no %s line: %s"
-                         % (port.label, mark, support.fold("\n".join(port.lines[first:]))))
+    raise AssertionError("the driver printed no %s line: %s"
+                         % (mark, support.fold("\n".join(port.lines[first:]))))
 
 
 def the_window():
@@ -117,7 +123,10 @@ def the_window():
         handle.write("a file, not a directory")
     plans = {
         "clean": {"pmm": pmm, "answer": None, "dirty": False, "save": ""},
-        "cancel": {"pmm": pmm, "answer": "cancel", "dirty": True, "save": ""},
+        "cancel": {"pmm": pmm, "answer": "cancel", "dirty": True, "save": "",
+                   "save_to": os.path.join(TMP, "cancel-after.project.json")},
+        "same-setup": {"pmm": pmm, "answer": None, "dirty": True, "save": "", "click": False,
+                       "save_to": os.path.join(TMP, "same-setup.project.json")},
         "save-fail": {"pmm": pmm, "answer": "save", "dirty": True,
                       "save": os.path.join(TMP, "a-file.txt", "project.json")},
         "save-ok": {"pmm": pmm, "answer": "save", "dirty": True,
@@ -133,7 +142,8 @@ def the_window():
             plan["model"] = PENDULUM
             with open(STATE_FILE, "w", encoding="utf-8") as handle:
                 json.dump(plan, handle)
-            reading = _line(port, prelude + CLICK, "[ARM]")
+            reading = {"output": []}
+            reading.update(_line(port, prelude + CLICK, "[ARM]", reading["output"]))
             with open(STATE_FILE, "w", encoding="utf-8") as handle:
                 json.dump(plan, handle)
             reading["status"] = _line(port, prelude + STATUS, "[STATUS]")["status"]
@@ -189,6 +199,29 @@ def cancel_problems(cache):
         problems.append("cancel said %r" % (arm["status"],))
     if arm["saved"]:
         problems.append("cancel wrote a file: %r" % (arm["saved"],))
+    after = arm.get("save_to")
+    control = cache["arms"]["same-setup"].get("save_to")
+    if not after or not control:
+        problems.append("the cancelled session was never written out")
+    elif not (os.path.isfile(after) and os.path.isfile(control)):
+        problems.append("a session file is missing: %r / %r" % (after, control))
+    else:
+        with open(after, "rb") as one, open(control, "rb") as other:
+            if one.read() != other.read():
+                problems.append("the cancelled session is not the session built the same way without an import")
+    return problems
+
+
+def same_setup_problems(cache):
+    problems = []
+    arm = cache["arms"]["same-setup"]
+    if arm["asked"]:
+        problems.append("the control arm asked a question it has no click for: %r" % (arm["asked"],))
+    if arm["instances"] != 1 or os.path.normcase(arm["model_path"]) != os.path.normcase(PENDULUM):
+        problems.append("the control session is not the one the cancel arm kept: instances=%r model=%r"
+                        % (arm["instances"], arm["model_path"]))
+    if not arm["dirty"]:
+        problems.append("the control session is not dirty")
     return problems
 
 
@@ -204,6 +237,9 @@ def save_failure_problems(cache):
         problems.append("the save dialog was never offered")
     if "nothing was imported" not in (arm["status"] or ""):
         problems.append("a failed save said %r" % (arm["status"],))
+    reason = [line for line in arm.get("output", []) if "a-file.txt" in line]
+    if not reason:
+        problems.append("the run names no reason for the failed save: %r" % (arm.get("output", [])[-3:],))
     return problems
 
 
@@ -244,8 +280,9 @@ def clean_problems(cache):
 
 
 def all_problems(cache):
-    return (question_problems(cache) + cancel_problems(cache) + save_failure_problems(cache)
-            + save_success_problems(cache) + discard_problems(cache) + clean_problems(cache))
+    return (question_problems(cache) + cancel_problems(cache) + same_setup_problems(cache)
+            + save_failure_problems(cache) + save_success_problems(cache) + discard_problems(cache)
+            + clean_problems(cache))
 
 
 def doctored(changes):
@@ -279,7 +316,7 @@ class TheReplaceQuestionTest(unittest.TestCase):
         print("[PMM] cancel: %r" % (self.cache["arms"]["cancel"],))
 
     def test_a_save_that_fails_replaces_nothing(self):
-        problems = save_failure_problems(self.cache)
+        problems = save_failure_problems(self.cache) + same_setup_problems(self.cache)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[PMM] save-fail: %r" % (self.cache["arms"]["save-fail"],))
 
