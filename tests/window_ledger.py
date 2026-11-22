@@ -133,6 +133,11 @@ WINDOW_COLD_START_BUDGETS = {
         " sentences and the two duplicates, the click that frees a place and the informational row's own clock that"
         " frees another are all rows of one live stack, and a second launch would be another stack with another set"
         " of rows and another clock (one launch; the number is the bound)"),
+    "test_137_the_export_gets_its_popup": (1, "one control port carries the whole question: the menu row that starts"
+        " the export, the popup's numbers while the bake runs, the click and the key the modal popup has to keep out of"
+        " the main window, the cancel, the successful and failing ends, and the reading a script gets back are all cells"
+        " of one live scene and one session. A second launch would be another scene, another session and another stack"
+        " of sentences, so it cannot stand in for this one (one launch; the number is the bound)"),
     "test_133_a_sentence_is_a_toast": (1, "one control port carries the whole question: the sentence the script says"
         " and the reading it reads back are one live scene's own rows, the row that leaves on the window's clock and the"
         " row that is clicked away are rows of that same scene, and the two borders are attributes of the items it drew."
@@ -292,6 +297,11 @@ WINDOW_HOST_REASONS = {
         " click into that window's item tree, and an informational row's own clock is that window's timer. A host"
         " with no window has no stack, no item tree and no clock to observe, so this row stays on the window host"
         " and pays for its one launch",
+    "test_137_the_export_gets_its_popup": "[window-run] what it judges is the window's own export: the menu row that"
+        " starts it, the popup the scene draws in the middle of the window, the modal shield that keeps a click and a"
+        " key out of the main window, the progress reading the popup is filled from, and the cancel and close keys are"
+        " all cells of one live scene. A host with no window has no menu row, no scene, no shield and no progress popup,"
+        " and its own answer is the no-window arm beside it (one launch; the number is the bound)",
     "test_133_a_sentence_is_a_toast": "[window-run] what it judges is the window's own sentences: the stack lives on"
         " the window rather than on the interpreter, the rows are placed at the lower left of that window's picture, one"
         " of them leaves on that window's own clock and one is closed by a click into that window's item tree, and the"

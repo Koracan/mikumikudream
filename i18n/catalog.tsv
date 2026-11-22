@@ -9,9 +9,9 @@
 #
 # 这一份管的是窗口这一层的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
 # 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 结构视图自己印在控件上的那几句。
-# 导出那一格的文案是独立的两条 key：export.progress.cancel 是进度条那一句里的尾注、export.cancel
-# 与 export.cancel_tooltip 是进度旁边那个取消控件自己那两句 —— 判据（tests/test_68_export_progress.py）
-# 从目录读它们，不手抄（控件文案随语言变，判据不许跟机器区域走）。
+# 导出弹窗那一组的文案：export.title 是标题；export.progress.format 跑着时用（帧 / 总数 / 百分比），
+# export.progress.format_done 结束时用（帧数 / 字节 / 摘要）；export.cancel 与 export.cancel_tooltip 是
+# 跑着时那个键自己那两句，export.close 是结束后的关闭键。
 # 帮助 / 诊断 / 报告 / 端口结论那些接口文本永远不进目录：它们本来就是英文契约。
 action.edit_start_frame	en	Set Start Frame…
 action.edit_start_frame	zh	设置起始帧…
@@ -193,18 +193,14 @@ export.cancel	en	Cancel
 export.cancel	zh	取消
 export.cancel_tooltip	en	Cancel this export: it stops at the next frame boundary, nothing half-written is left on disk, and the file that was already there is untouched byte for byte
 export.cancel_tooltip	zh	取消这一次导出：它在下一个帧边界上停下，盘上不留半个产物，原有那个文件一个字节都不动
-export.progress.cancel	en	you can cancel
-export.progress.cancel	zh	可以取消
-export.progress.format	en	Export baked VMD: %v/%m frames (%1)
-export.progress.format	zh	导出烘焙 VMD：%v/%m 帧（%1）
-export.progress.format_done	en	Export baked VMD: %1/%2 frames baked · %3 (%4)
-export.progress.format_done	zh	导出烘焙 VMD：%1/%2 帧已烘完 · %3（%4）
-export.progress.tooltip	en	Export baked VMD progress: the number and the bar both count FRAMES; after the frames are baked there is one more step - deriving the interpolation curves of the per-frame dense bones and encoding the product - and it is ONE step that names itself and says which of its steps it is at (1/1), not a percentage of the frames: what it costs is not proportional to the frame count, so spreading it over the frames would be an invented percentage. CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
-export.progress.tooltip	zh	导出烘焙 VMD 的进度：数字与进度条量的都是帧；帧烘完之后还有一步 —— 给逐帧稠密的骨派生插值曲线并编码产物 —— 那一步报的是它自己的阶段名 + 第几步（1/1），不是帧的百分比：它的花销与帧数不成比例，摊到帧上就是编一个假百分比。可取消 —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
-export.stage.finalize	en	Finalize the product
-export.stage.finalize	zh	收尾落盘
-export.stage.round	en	 round %1/%2
-export.stage.round	zh	 第 %1/%2 轮
+export.close	en	Close
+export.close	zh	关闭
+export.progress.format	en	Export baked VMD: %1/%2 frames (%3%)
+export.progress.format	zh	导出烘焙 VMD：%1/%2 帧（%3%）
+export.progress.format_done	en	Export baked VMD: %1 frames baked · %2 bytes · sha256 %3
+export.progress.format_done	zh	导出烘焙 VMD：%1 帧已烘完 · %2 字节 · 摘要 %3
+export.title	en	Export baked VMD
+export.title	zh	导出烘焙 VMD
 language.en	en	English
 language.en	zh	English
 language.zh	en	Simplified Chinese
