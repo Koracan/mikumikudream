@@ -120,11 +120,11 @@ WINDOW_COLD_START_BUDGETS = {
         " with nothing unsaved, the three answers to the question, and the product's own offscreen guard, which can only"
         " speak where no fake is installed. A session is unsaved once per process and the question is answered once in"
         " it, so five answers are five launches; the number is the bound"),
-    "test_111_a_broken_commands_module_leaves_the_window_usable": (1, "one launch carries the whole question: the data"
-        " root with the broken module is that process's own, the rows it switches off, the sentence its status line"
-        " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
-        " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
-        " the bound"),
+    "test_111_a_broken_commands_module_leaves_the_window_usable": (2, "one launch per interface language: the same"
+        " broken data root is started once in Chinese and once in English, because the failure row is the catalog's"
+        " sentence in each while commandsProblem and stderr stay the same English line, and one process speaks one"
+        " language. Each launch reads that process's own rows, its own commandsProblem and its own close button"
+        " (measured 2026-11-22); the number is the bound"),
     "test_135_the_elided_sentence_and_the_expand_key": (1, "one control port carries the whole question: the"
         " elided row, the key a click opens it with, the rows that make way, the second row that takes the place of"
         " the first and the informational row's own clock are all rows of one live stack, and a second launch would"

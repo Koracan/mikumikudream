@@ -8,6 +8,28 @@ plugin.mmd_pmm.filter	en	MMD project
 plugin.mmd_pmm.filter	zh	MMD 工程
 plugin.mmd_pmm.import	en	Import MMD Project…
 plugin.mmd_pmm.import	zh	导入 MMD 工程…
+plugin.mmd_pmm.note.accessories	en	%d accessory(ies)
+plugin.mmd_pmm.note.accessories	zh	%d 个饰品
+plugin.mmd_pmm.note.background_image	en	background image %s (%s)
+plugin.mmd_pmm.note.background_image	zh	背景图 %s（%s）
+plugin.mmd_pmm.note.background_video	en	background video %s (%s)
+plugin.mmd_pmm.note.background_video	zh	背景视频 %s（%s）
+plugin.mmd_pmm.note.bone_names_over	en	%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD
+plugin.mmd_pmm.note.bone_names_over	zh	%s：%d 个骨头名超过 %d 个 CP932 字节，在 VMD 里被截断
+plugin.mmd_pmm.note.disabled	en	disabled
+plugin.mmd_pmm.note.disabled	zh	关
+plugin.mmd_pmm.note.display_keys	en	model display keyframes %d
+plugin.mmd_pmm.note.display_keys	zh	模型显示关键帧 %d
+plugin.mmd_pmm.note.enabled	en	enabled
+plugin.mmd_pmm.note.enabled	zh	开
+plugin.mmd_pmm.note.light_keys	en	light keys %d
+plugin.mmd_pmm.note.light_keys	zh	灯光关键帧 %d
+plugin.mmd_pmm.note.missing	en	%s (no such file)
+plugin.mmd_pmm.note.missing	zh	%s（没有这个文件）
+plugin.mmd_pmm.note.pmd	en	%s (.pmd)
+plugin.mmd_pmm.note.pmd	zh	%s（.pmd）
+plugin.mmd_pmm.note.unreadable	en	%s (cannot be read: %s)
+plugin.mmd_pmm.note.unreadable	zh	%s（读不出：%s）
 plugin.mmd_pmm.open.caption	en	Import MMD Project
 plugin.mmd_pmm.open.caption	zh	导入 MMD 工程
 plugin.mmd_pmm.replace.question	en	Save the changes before an MMD project replaces this one?
@@ -16,3 +38,5 @@ plugin.mmd_pmm.replace.title	en	Unsaved changes
 plugin.mmd_pmm.replace.title	zh	未保存的改动
 plugin.mmd_pmm.save	en	Save
 plugin.mmd_pmm.save	zh	保存
+plugin.mmd_pmm.summary	en	imported %d model(s): %d bone key(s), %d morph key(s), %d ik key(s), %d camera key(s); not imported: %s
+plugin.mmd_pmm.summary	zh	导入了 %d 个模型：%d 个骨头关键帧、%d 个形态关键帧、%d 个 IK 关键帧、%d 个镜头关键帧；没导入：%s

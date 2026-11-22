@@ -4,6 +4,8 @@
 # 值里不许有 TAB / 换行 / 双引号：目录是逐行的文本，探针读数也是逐行的。
 # 每条 key 都必须有一行 en：tr() 的回落链是「这一种语言 -> 英文默认 -> key 本身」，
 # 所以 en 行就是「目录读到了但这一种语言没翻」时用户会看到的那一句。
+# 占位符：Qt 读者（tr + QString::arg）填的那几条用 %1/%2，Python 读者（mmdm_i18n.tr + %）填的那几条用 %s；
+# 一条 key 只有一种读者。
 # 行按 (key, lang) 排死、en 在 zh 前面；例外只有 readme.walkthrough.note.* 那一段，它按菜单顺序排（README 的条目照这个顺序写）。这份文件逐字节可复现，行尾恒 LF
 #（行尾规则在本目录的.gitattributes 里）。
 #
@@ -477,5 +479,40 @@ toast.kind.failure	en	Failure
 toast.kind.failure	zh	失败
 toast.kind.info	en	Info
 toast.kind.info	zh	信息
+toast.problem.call_failed	en	the call %1 failed: %2
+toast.problem.call_failed	zh	调用 %1 失败：%2
+toast.problem.command_line	en	a command failed: %1
+toast.problem.command_line	zh	一条命令失败：%1
+toast.problem.commands_import	en	the commands module at %1 could not be imported: %2
+toast.problem.commands_import	zh	%1 那个 commands 模块导入失败：%2
+toast.problem.commands_missing	en	no commands module is at %1
+toast.problem.commands_missing	zh	没有 commands 模块在 %1
+toast.problem.commands_no_data_root	en	this run has no data root, so its commands module has no path
+toast.problem.commands_no_data_root	zh	这一跑没有数据根，所以它的 commands 模块没有路径
+toast.problem.commands_no_object	en	the commands module at %1 published no object
+toast.problem.commands_no_object	zh	%1 那个 commands 模块没有交出对象
+toast.problem.gesture_script_missing	en	the time view's gesture script is not beside this program (%1), so the gesture was answered and nothing acted on it
+toast.problem.gesture_script_missing	zh	时间视图的动作脚本不在这个程序旁边（%1），所以动作被答复了、什么都没发生
+toast.problem.key_without_a_row	en	the keymap sends %1 to '%2', which this scene writes no row named: that key does nothing
+toast.problem.key_without_a_row	zh	键 %1 指向 %2，这一份场景没有那一行，所以那个键什么也不做
+toast.problem.menu_row_missing	en	this scene writes no row named '%1'; nothing was done
+toast.problem.menu_row_missing	zh	这一份场景没有名为 %1 的行；什么都没做
+toast.problem.plugin_not_loaded	en	plugin '%s' at %s: could not be loaded: %s
+toast.problem.plugin_not_loaded	zh	插件 %s（在 %s）没能加载：%s
+toast.problem.plugin_row_not_added	en	plugin '%s' at %s: could not add a row: %s
+toast.problem.plugin_row_not_added	zh	插件 %s（在 %s）没能加一行：%s
+toast.problem.plugin_status	en	the plugin says: %1
+toast.problem.plugin_status	zh	插件说：%1
+toast.problem.plugins_import	en	the plugins module at %1 could not be imported: %2
+toast.problem.plugins_import	zh	%1 那个 plugins 模块导入失败：%2
+toast.problem.plugins_missing	en	no plugins module is at %1
+toast.problem.plugins_missing	zh	没有 plugins 模块在 %1
+toast.problem.plugins_no_object	en	the plugins module at %1 published no object
+toast.problem.plugins_no_object	zh	%1 那个 plugins 模块没有交出对象
+toast.problem.quit_unanswered	en	this run's commands module answers no quit command, so a session with unsaved changes closes without asking
+toast.problem.quit_unanswered	zh	这个跑次里的 commands 模块不答 quit，所以有未存盘改动的会话会不问就关
+
+toast.problem.time_view	en	the time view could not read a number: %1
+toast.problem.time_view	zh	时间视图读不出一个数字：%1
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

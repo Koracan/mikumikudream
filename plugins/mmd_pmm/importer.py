@@ -3,6 +3,7 @@ import shutil
 import tempfile
 
 import mmdm
+import mmdm_i18n
 
 import pmm
 import tracks
@@ -38,10 +39,23 @@ def _one_line(text):
     return ' '.join(str(text).split())
 
 
-def _say(say, line):
+def _say(say, line, told):
+    #   The stdout copy is the log a driver reads and stays English; the row is the sentence this plugin's own
+    #   catalog gives, translated here because this importer is one of the speakers.
     print(line)
     if say is not None:
-        say(line)
+        say(told)
+
+
+def _told(key, english, *values):
+    #   A run with no host registered this plugin's catalog (the importer alone, as the harness runs it): then the plugin
+    #   has no translated line to hand over and speaks its English one.
+    template = mmdm_i18n.tr(key)
+    return english if template == key else template % values
+
+
+def _note(notes, english, key, *values):
+    notes.append((english, _told(key, english, *values)))
 
 
 def _resolved_path(raw, directory):
@@ -92,16 +106,19 @@ def _may_replace(say):
 def _import_model(model, directory, work, index, notes, say):
     path = model.path
     if path.lower().endswith(_PMD):
-        notes.append('%s (.pmd)' % (_resolved_path(path, directory) or path))
+        shown = _resolved_path(path, directory) or path
+        _note(notes, '%s (.pmd)' % shown, 'plugin.mmd_pmm.note.pmd', shown)
         return None
     resolved = _resolved_path(path, directory)
     if resolved is None:
-        notes.append('%s (no such file)' % path)
+        _note(notes, '%s (no such file)' % path, 'plugin.mmd_pmm.note.missing', path)
         return None
     try:
         added = _call('add_model', path=resolved)
     except Exception as failure:
-        notes.append('%s (cannot be read: %s)' % (resolved, _one_line(failure)))
+        reason = _one_line(failure)
+        _note(notes, '%s (cannot be read: %s)' % (resolved, reason), 'plugin.mmd_pmm.note.unreadable', resolved,
+              reason)
         return None
     imported = Imported()
     imported.identity = added['identity']
@@ -109,8 +126,10 @@ def _import_model(model, directory, work, index, notes, say):
     _call('select_model')
     imported.bone_names_over = tracks.names_over(model)
     if imported.bone_names_over:
-        _say(say, '%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
-             % (resolved, imported.bone_names_over, vmd.NAME_BYTES))
+        english = ('%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
+                   % (resolved, imported.bone_names_over, vmd.NAME_BYTES))
+        _say(say, english, _told('plugin.mmd_pmm.note.bone_names_over', english, resolved,
+                                 imported.bone_names_over, vmd.NAME_BYTES))
     motion_path, bone_keys, morph_keys, ik_keys = _motion_file(model, work, index)
     if motion_path is not None:
         landed = _call('open_motion', path=motion_path)
@@ -120,22 +139,40 @@ def _import_model(model, directory, work, index, notes, say):
     return imported
 
 
+def _state_word(enabled):
+    english = 'enabled' if enabled else 'disabled'
+    return english, _told('plugin.mmd_pmm.note.enabled' if enabled else 'plugin.mmd_pmm.note.disabled', english)
+
+
 def _not_imported(project, notes):
     phrases = []
+    told = []
+
+    def note(english, key, *values):
+        phrases.append(english)
+        told.append(_told(key, english, *values))
+
     if project.accessories:
-        phrases.append('%d accessory(ies)' % len(project.accessories))
+        count = len(project.accessories)
+        note('%d accessory(ies)' % count, 'plugin.mmd_pmm.note.accessories', count)
     if project.light_keys:
-        phrases.append('light keys %d' % len(project.light_keys))
+        count = len(project.light_keys)
+        note('light keys %d' % count, 'plugin.mmd_pmm.note.light_keys', count)
     if project.background_video_path or project.background_video_enabled:
-        phrases.append('background video %s (%s)' % (project.background_video_path or '-',
-                                                     'enabled' if project.background_video_enabled else 'disabled'))
+        state, told_state = _state_word(project.background_video_enabled)
+        note('background video %s (%s)' % (project.background_video_path or '-', state),
+             'plugin.mmd_pmm.note.background_video', project.background_video_path or '-', told_state)
     if project.background_image_path or project.background_image_enabled:
-        phrases.append('background image %s (%s)' % (project.background_image_path or '-',
-                                                     'enabled' if project.background_image_enabled else 'disabled'))
+        state, told_state = _state_word(project.background_image_enabled)
+        note('background image %s (%s)' % (project.background_image_path or '-', state),
+             'plugin.mmd_pmm.note.background_image', project.background_image_path or '-', told_state)
     display = sum(len(model.model_keys) for model in project.models)
     if display:
-        phrases.append('model display keyframes %d' % display)
-    return phrases + notes
+        note('model display keyframes %d' % display, 'plugin.mmd_pmm.note.display_keys', display)
+    for english, sentence in notes:
+        phrases.append(english)
+        told.append(sentence)
+    return phrases, told
 
 
 def import_project(path, say=None):
@@ -171,8 +208,11 @@ def import_project(path, say=None):
         _call('set_frame', frame=0)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    left_out = _not_imported(project, notes)
+    left_out, left_out_told = _not_imported(project, notes)
     if left_out:
-        _say(say, 'imported %d model(s): %d bone key(s), %d morph key(s), %d ik key(s), %d camera key(s);'
-                  ' not imported: %s' % (imported, bone_keys, morph_keys, ik_keys, camera_keys, ', '.join(left_out)))
+        english = ('imported %d model(s): %d bone key(s), %d morph key(s), %d ik key(s), %d camera key(s);'
+                   ' not imported: %s' % (imported, bone_keys, morph_keys, ik_keys, camera_keys, ', '.join(left_out)))
+        _say(say, english,
+             _told('plugin.mmd_pmm.summary', english, imported, bone_keys, morph_keys, ik_keys, camera_keys,
+                   ', '.join(left_out_told)))
     return True

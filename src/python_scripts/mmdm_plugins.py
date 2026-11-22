@@ -1,9 +1,11 @@
 import importlib.util
 import os
 import sys
+import traceback
 
 import mmdm
 import mmdm_i18n
+import mmdm_ui
 from PySide6.QtCore import QObject, QUrl, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlContext, QQmlEngine, QQmlExpression
@@ -34,14 +36,20 @@ def _last_line(failure):
     return lines[-1] if lines else failure.__class__.__name__
 
 
-def _report(plugin, directory, what, failure):
-    #   One failure of a plugin is said the way every command failure is said: one line where this
-    #   window shows it, and the traceback on stderr with the plugin named above it.
-    def say_it():
-        message = "plugin '%s' at %s: %s: %s" % (plugin, directory, what, _last_line(failure))
-        raise RuntimeError(message) from failure
+def _told(key, english, *values):
+    #   A run with no catalog read (no window) has no translated line: this speaker then hands over its English one.
+    template = mmdm_i18n.tr(key)
+    return english if template == key else template % values
 
-    mmdm.command(say_it)()
+
+def _report(plugin, directory, what, key, failure):
+    #   The traceback is the log and stays English; the row is the sentence a person reads, so this speaker
+    #   translates it before handing it over.
+    reason = _last_line(failure)
+    english = "plugin '%s' at %s: %s: %s" % (plugin, directory, what, reason)
+    _stderr(english)
+    _stderr(''.join(traceback.format_exception(failure)).rstrip('\n'))
+    mmdm_ui.toast(_told(key, english, plugin, directory, reason), 'failure')
 
 
 def _the_scene():
@@ -178,7 +186,8 @@ class PluginHost(QObject):
                 item.triggered.connect(self._command(plugin, name, run))
                 self._rows.append((item, label))
             except Exception as failure:
-                _report(plugin, directory, 'could not add a row', failure)
+                _report(plugin, directory, 'could not add a row', 'toast.problem.plugin_row_not_added',
+                        failure)
                 return
 
     def _command(self, plugin, row, run):
@@ -258,7 +267,7 @@ def _load_one(host, name, directory):
             sys.path.remove(directory)
         for handle in api._catalogs:
             mmdm_i18n.drop_catalog(handle)
-        _report(name, directory, 'could not be loaded', failure)
+        _report(name, directory, 'could not be loaded', 'toast.problem.plugin_not_loaded', failure)
         return
     host.add_rows(name, directory, api._rows)
 

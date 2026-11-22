@@ -182,7 +182,9 @@ class AtomicRegisterTest(unittest.TestCase):
         directory = os.path.join(DATA, "plugins", "atomic")
         failed = reading["said"][-1] if reading["said"] else ""
         normalized_status = failed.replace("\\", "/")
-        self.assertIn("failed:", failed, "the broken register left no failed row: %r" % (reading["said"],))
+        self.assertTrue(failed, "the broken register left no failed row")
+        self.assertFalse(failed.startswith("failed: "),
+                         "the failed row still repeats the stderr prefix: %r" % (failed,))
         self.assertIn(directory.replace("\\", "/"), normalized_status,
                       "the failed row does not name the plugin directory: %r" % (failed,))
         self.assertIn(EXPLODED, failed,

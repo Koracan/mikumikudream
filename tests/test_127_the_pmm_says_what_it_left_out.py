@@ -19,9 +19,12 @@ import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
 import tmp_root  # noqa: E402
 import tracks  # noqa: E402
-from control_port_support import Port, run_code  # noqa: E402
+import vmd  # noqa: E402
+from control_port_support import Port, run_code, WINDOW_LANGUAGE  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t127-pmm-say")
+PMM_CATALOG = os.path.join(ROOT, "plugins", "mmd_pmm", "catalog.tsv")
+MAIN_CATALOG = os.path.join(ROOT, "i18n", "catalog.tsv")
 ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 SECOND = os.path.join(ROOT, "assets", "fixtures", "collision-pair.pmx")
@@ -182,38 +185,69 @@ def _last_said(reading):
     return said[-1] if said else ""
 
 
-def _phrases(line):
-    head, _, tail = line.partition("; not imported: ")
-    return head, tail.split(", ") if tail else []
+_CATALOGS = {}
 
 
-def empty_phrase_problems(line):
-    problems = []
-    for phrase in ("accessory", "light keys", "background video", "background image", "display keyframes"):
-        if phrase in (line or ""):
-            problems.append("a project without %s carries the phrase anyway: %r" % (phrase, line))
-    return problems
+def _catalog(path):
+    if path not in _CATALOGS:
+        lines = {}
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("#") or not line.strip():
+                    continue
+                key, language, value = line.rstrip("\n").split("\t", 2)
+                lines[(key, language)] = value
+        _CATALOGS[path] = lines
+    return _CATALOGS[path]
+
+
+def _told(path, key, *values):
+    #   判据按同一份目录拼出该有的那句：目录改措辞，这里跟着改；少一族、数错了，才红。
+    return _catalog(path)[(key, WINDOW_LANGUAGE)] % values
+
+
+def _framed(sentence):
+    #   插件那句话经窗口自己那一行框进来，框也是目录里的（界面目录那一侧用 %1）。
+    frame = _catalog(MAIN_CATALOG)[("toast.problem.plugin_status", WINDOW_LANGUAGE)]
+    return frame.replace("%1", sentence)
+
+
+def _summary(imported, bone_keys, morph_keys, phrases):
+    return _framed(_told(PMM_CATALOG, "plugin.mmd_pmm.summary", imported, bone_keys, morph_keys, 0, 0,
+                         ", ".join(phrases)))
+
+
+def _rich_phrases():
+    return [_told(PMM_CATALOG, "plugin.mmd_pmm.note.accessories", 2),
+            _told(PMM_CATALOG, "plugin.mmd_pmm.note.light_keys", 2),
+            _told(PMM_CATALOG, "plugin.mmd_pmm.note.background_video", VIDEO,
+                  _told(PMM_CATALOG, "plugin.mmd_pmm.note.enabled")),
+            _told(PMM_CATALOG, "plugin.mmd_pmm.note.background_image", IMAGE,
+                  _told(PMM_CATALOG, "plugin.mmd_pmm.note.disabled")),
+            _told(PMM_CATALOG, "plugin.mmd_pmm.note.display_keys", 1),
+            _told(PMM_CATALOG, "plugin.mmd_pmm.note.missing", MISSING),
+            _told(PMM_CATALOG, "plugin.mmd_pmm.note.pmd", os.path.normpath(os.path.join(support.TMP, PMD)))]
+
+
+def _counts(cache, index, models):
+    document = pmm.load(cache["paths"][index])
+    landed = document.models[:models]
+    return (sum(len(tracks.bone_key_rows(model)) for model in landed),
+            sum(len(tracks.morph_key_rows(model)) for model in landed))
+
+
+def _rich_counts(cache):
+    return _counts(cache, 0, 2)
 
 
 def summary_problems(cache):
     problems = []
     arm = _arm(cache, 0)
-    head, phrases = _phrases(arm["after"] or "")
-    document = pmm.load(cache["paths"][0])
-    landed = [document.models[0], document.models[1]]
-    bone_total = sum(len(tracks.bone_key_rows(model)) for model in landed)
-    morph_total = sum(len(tracks.morph_key_rows(model)) for model in landed)
-    wanted_head = ("imported 2 model(s): %d bone key(s), %d morph key(s), 0 ik key(s), 0 camera key(s)"
-                   % (bone_total, morph_total))
-    if head != wanted_head:
-        problems.append("the summary says %r instead of %r" % (head, wanted_head))
-    wanted = ["2 accessory(ies)", "light keys 2", "background video %s (enabled)" % VIDEO,
-              "background image %s (disabled)" % IMAGE, "model display keyframes 1",
-              "%s (no such file)" % MISSING,
-              "%s (.pmd)" % os.path.normpath(os.path.join(support.TMP, PMD))]
-    if len(phrases) != len(wanted) or [os.path.normcase(one) for one in phrases] != \
-            [os.path.normcase(one) for one in wanted]:
-        problems.append("the summary leaves out %r instead of %r" % (phrases, wanted))
+    line = arm["after"] or ""
+    bone_total, morph_total = _rich_counts(cache)
+    wanted = _summary(2, bone_total, morph_total, _rich_phrases())
+    if line != wanted:
+        problems.append("the summary says %r instead of %r" % (line, wanted))
     if arm["instances"] != 2:
         problems.append("two models landed and the scene holds %d" % (arm["instances"],))
     if arm["after"] == arm["before"]:
@@ -230,9 +264,9 @@ def summary_problems(cache):
         if len(models) != arm["instances"]:
             problems.append("the summary counts %d model(s) and the session holds %d"
                             % (arm["instances"], len(models)))
-        if "%d bone key(s)" % keys not in head or "%d morph key(s)" % morphs not in head:
+        if keys != bone_total or morphs != morph_total:
             problems.append("the session holds %d bone and %d morph key(s) while the summary says %r"
-                            % (keys, morphs, head))
+                            % (keys, morphs, line))
     return problems
 
 
@@ -240,12 +274,9 @@ def long_name_problems(cache):
     problems = []
     arm = _arm(cache, 1)
     line = arm["after"] or ""
-    if "1 bone name(s) are over 15 CP932 bytes" not in line:
-        problems.append("the line does not count the name that cannot fit: %r" % (line,))
-    if SECOND not in line:
-        problems.append("the line does not name the model: %r" % (line,))
-    if "not imported" in line:
-        problems.append("a project with nothing left out carries a summary anyway: %r" % (line,))
+    wanted = _framed(_told(PMM_CATALOG, "plugin.mmd_pmm.note.bone_names_over", SECOND, 1, vmd.NAME_BYTES))
+    if line != wanted:
+        problems.append("the line says %r instead of %r" % (line, wanted))
     if arm["instances"] != 1:
         problems.append("the model landed and the scene holds %d" % (arm["instances"],))
     return problems
@@ -265,12 +296,11 @@ def quiet_problems(cache):
 def sparse_problems(cache):
     problems = []
     arm = _arm(cache, 3)
-    head, phrases = _phrases(arm["after"] or "")
-    if not head.startswith("imported 1 model(s): "):
-        problems.append("the sparse project's summary starts %r" % (head,))
-    if phrases != ["%s (no such file)" % MISSING]:
-        problems.append("the sparse project's summary leaves out %r" % (phrases,))
-    problems.extend(empty_phrase_problems(arm["after"]))
+    line = arm["after"] or ""
+    bone_total, morph_total = _counts(cache, 3, 1)
+    wanted = _summary(1, bone_total, morph_total, [_told(PMM_CATALOG, "plugin.mmd_pmm.note.missing", MISSING)])
+    if line != wanted:
+        problems.append("the sparse project's summary says %r instead of %r" % (line, wanted))
     if arm["instances"] != 1:
         problems.append("one model landed and the scene holds %d" % (arm["instances"],))
     return problems
@@ -335,17 +365,18 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_summary_that_leaves_a_phrase_out_is_red(self):
         def drop(cache):
-            cache["reading"]["arms"][0]["after"] = (cache["reading"]["arms"][0]["after"]
-                                                    .replace("; not imported: 2 accessory(ies),", "; not imported:"))
+            bone_total, morph_total = _rich_counts(cache)
+            cache["reading"]["arms"][0]["after"] = _summary(2, bone_total, morph_total, _rich_phrases()[1:])
 
         problems = summary_problems(doctored(drop))
         self.assertTrue(problems, "a summary that forgot the accessories was accepted")
-        self.assertIn("leaves out", " ".join(problems))
+        self.assertIn("the summary says", " ".join(problems))
         print("[PMM] counter-proof (phrase dropped): %s" % problems[0][:160])
 
     def test_a_count_that_disagrees_with_the_session_is_red(self):
         def miscount(cache):
-            cache["reading"]["arms"][0]["after"] = cache["reading"]["arms"][0]["after"].replace(": ", ": 99 ", 1)
+            bone_total, morph_total = _rich_counts(cache)
+            cache["reading"]["arms"][0]["after"] = _summary(99, bone_total, morph_total, _rich_phrases())
 
         problems = summary_problems(doctored(miscount))
         self.assertTrue(problems, "a summary with a wrong key count was accepted")
@@ -354,12 +385,12 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_family_that_is_not_in_the_file_must_not_be_named(self):
         def named(cache):
-            cache["reading"]["arms"][3]["after"] = (cache["reading"]["arms"][3]["after"]
-                                                    + ", light keys 0")
+            light = _told(PMM_CATALOG, "plugin.mmd_pmm.note.light_keys", 0)
+            cache["reading"]["arms"][3]["after"] = cache["reading"]["arms"][3]["after"] + ", " + light
 
         problems = sparse_problems(doctored(named))
         self.assertTrue(problems, "a summary naming a family the file does not have was accepted")
-        self.assertIn("without light keys", " ".join(problems))
+        self.assertIn("the sparse project's summary says", " ".join(problems))
         print("[PMM] counter-proof (absent family named): %s" % problems[0][:160])
 
     def test_a_quiet_import_that_says_something_is_red(self):

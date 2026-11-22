@@ -88,7 +88,7 @@ print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state[
 STATUS = '''
 
 print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
-                                  "said": [str(one["text"]) for one in mmdm_ui.toasts()]},
+                                  "said": [[str(one["kind"]), str(one["text"])] for one in mmdm_ui.toasts()]},
                                  ensure_ascii=False))
 '''
 
@@ -200,7 +200,7 @@ def cancel_problems(cache):
                         % (arm["instances"], arm["model_path"]))
     if not arm["dirty"]:
         problems.append("the session was dirty and is now clean")
-    if [one for one in arm["said"] if one.startswith("failed:")]:
+    if [one for kind, one in arm["said"] if kind == "failure"]:
         problems.append("cancel said the import failed: %r" % (arm["said"],))
     if arm["saved"]:
         problems.append("cancel wrote a file: %r" % (arm["saved"],))
@@ -240,11 +240,13 @@ def save_failure_problems(cache):
         problems.append("a failed save left the session clean")
     if not arm["saved"]:
         problems.append("the save dialog was never offered")
-    failures = [one for one in arm["said"] if one.startswith("failed:")]
+    failures = [one for kind, one in arm["said"] if kind == "failure"]
     if not failures:
         problems.append("a failed save said %r" % (arm["said"],))
     elif not [one for one in failures if "a-file.txt" in one]:
         problems.append("the failed save's row names no reason: %r" % (failures,))
+    elif [one for one in failures if one.startswith("failed: ")]:
+        problems.append("the failed save's row still repeats the stderr prefix: %r" % (failures,))
     reason = [line for line in arm.get("output", []) if "a-file.txt" in line]
     if not reason:
         problems.append("the run names no reason for the failed save: %r" % (arm.get("output", [])[-3:],))
