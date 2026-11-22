@@ -37,6 +37,22 @@ layer = scene.findChild(QObject, "mmdm_toasts")
 size = mmdm.invoke_operator("window")["data"]
 
 
+def click(item_id):
+    row = [one for one in mmdm_ui.toasts() if one["id"] == item_id][0]
+    at = "%d,%d" % (row["x"] + row["width"] // 2, row["y"] + row["height"] // 2)
+    for phase in ("press", "release"):
+        mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+
+
+#   The window starts with a failure of its own on a data root that has no commands module, and a place it took is a
+#   place these three sentences would not get.
+for _ in range(6):
+    started_with = mmdm_ui.toasts()
+    if not started_with:
+        break
+    click(started_with[-1]["id"])
+
+
 def row(item_id):
     return [one for one in mmdm_ui.toasts() if one["id"] == item_id][0]
 

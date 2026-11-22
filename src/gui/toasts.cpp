@@ -61,6 +61,13 @@ int ToastStack::index_of(int id) const {
     return -1;
 }
 
+int ToastStack::live_rows() const {
+    int live = 0;
+    for (const Row &row : rows_)
+        live += row.leaving ? 0 : 1;
+    return live;
+}
+
 int ToastStack::rows_below(std::size_t at) const {
     int below = 0;
     for (std::size_t one = at + 1; one < rows_.size(); ++one)
@@ -71,9 +78,7 @@ int ToastStack::rows_below(std::size_t at) const {
 QVariantList ToastStack::listed(bool for_the_scene) const {
     const QRectF box = frame();
     const double width = std::min(kRowWidth, std::max(0.0, box.width() - 2 * kInset));
-    int live = 0;
-    for (const Row &row : rows_)
-        live += row.leaving ? 0 : 1;
+    const int live = live_rows();
     QVariantList list;
     //   The newest row sits on the bottom edge and every row before it is one place higher, so a new row pushes the
     //   ones already there up instead of the whole stack jumping somewhere else.
@@ -109,21 +114,36 @@ QVariantList ToastStack::items() const { return listed(true); }
 
 QVariantList ToastStack::reading() const { return listed(false); }
 
+//   A sentence the window already has, on the screen or still waiting, is not a second sentence: the caller is handed
+//   the number of the one that is there, which is also the number it would hand back to dismiss.
 int ToastStack::raise(const std::string &text, ToastKind kind) {
     if (text.empty())
         return 0;
+    for (const Row &row : rows_) {
+        if (!row.leaving && row.kind == kind && row.text == text)
+            return row.id;
+    }
+    for (const Row &row : waiting_) {
+        if (row.kind == kind && row.text == text)
+            return row.id;
+    }
     Row row;
     row.id = ++last_id_;
     row.text = text;
     row.kind = kind;
-    rows_.push_back(row);
-    if (kind == ToastKind::Info)
-        arm_clock(row.id);
-    emit items_changed();
+    if (live_rows() < kOnScreen) {
+        rows_.push_back(row);
+        if (kind == ToastKind::Info)
+            arm_clock(row.id);
+        emit items_changed();
+    } else {
+        waiting_.push_back(row);
+    }
     return row.id;
 }
 
 void ToastStack::arm_clock(int id) {
+    stop_clock(id);
     QTimer *clock = new QTimer(this);
     clock->setSingleShot(true);
     connect(clock, &QTimer::timeout, this, [this, id] { dismiss(id); });
@@ -131,7 +151,32 @@ void ToastStack::arm_clock(int id) {
     clocks_.insert(id, clock);
 }
 
+void ToastStack::stop_clock(int id) {
+    if (QTimer *clock = clocks_.take(id)) {
+        clock->stop();
+        clock->deleteLater();
+    }
+}
+
+//   A place is freed the same way whether a person closed the row or its clock ran out, so the head of the queue takes
+//   it there and then: it arrives as any new row does, and the rows around it are laid out again on the next reading.
+void ToastStack::fill_a_slot() {
+    if (waiting_.empty() || live_rows() >= kOnScreen)
+        return;
+    const Row row = waiting_.front();
+    waiting_.pop_front();
+    rows_.push_back(row);
+    if (row.kind == ToastKind::Info)
+        arm_clock(row.id);
+}
+
 void ToastStack::dismiss(int id) {
+    for (auto at = waiting_.begin(); at != waiting_.end(); ++at) {
+        if (at->id == id) {
+            waiting_.erase(at);
+            return;
+        }
+    }
     const int at = index_of(id);
     if (at < 0)
         return;
@@ -140,10 +185,8 @@ void ToastStack::dismiss(int id) {
         return;
     row.y = y_above_the_bottom_edge(frame(), rows_below(static_cast<std::size_t>(at)));
     row.leaving = true;
-    if (QTimer *clock = clocks_.take(id)) {
-        clock->stop();
-        clock->deleteLater();
-    }
+    stop_clock(id);
+    fill_a_slot();
     emit items_changed();
     //   The row stays one fade long so the scene can draw it going away; the reading a script gets never lists it again.
     QTimer::singleShot(kFadeMilliseconds, this, [this, id] { forget(id); });

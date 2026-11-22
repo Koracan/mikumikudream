@@ -7,6 +7,7 @@
 #include <QtCore/QVariantList>
 
 #include <cstddef>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,7 @@ ToastKind toast_kind_named(const std::string &name);
 //   What this window has to say right now. It stands on the window and not on the interpreter, because the run whose
 //   commands module or plugin host did not arrive is exactly the run that most needs to say so. A row carries its
 //   stable number, its text and its kind; an informational row also carries a clock that fades it out, and a failure
-//   stays until a person closes it.
+//   stays until a person closes it. Only kOnScreen rows are on the screen; the rest wait in the order they came.
 class ToastStack : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY items_changed)
@@ -40,11 +41,12 @@ class ToastStack : public QObject {
     Q_INVOKABLE void dismiss(int id);
 
     //   The rows as the scene draws them (a row on its way out is still one), and the reading a script gets, which
-    //   lists only the rows that are on the screen now.
+    //   lists only the rows that are on the screen now, never a row still waiting for a place.
     QVariantList items() const;
     QVariantList reading() const;
 
     static constexpr int kInfoMilliseconds = 4000;
+    static constexpr int kOnScreen = 3;
 
   signals:
     void items_changed();
@@ -61,12 +63,16 @@ class ToastStack : public QObject {
     QRectF frame() const;
     double y_above_the_bottom_edge(const QRectF &box, int above_the_bottom) const;
     int index_of(int id) const;
+    int live_rows() const;
     int rows_below(std::size_t at) const;
+    void fill_a_slot();
     void arm_clock(int id);
+    void stop_clock(int id);
     void forget(int id);
     QVariantList listed(bool for_the_scene) const;
 
     std::vector<Row> rows_;
+    std::deque<Row> waiting_;
     QHash<int, QTimer *> clocks_;
     QPointer<QQuickItem> layer_;
     int last_id_ = 0;

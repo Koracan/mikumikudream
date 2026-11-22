@@ -26,6 +26,9 @@ Item {
             width: modelData.width
             height: modelData.height
             opacity: modelData.leaving ? 0 : 1
+            //   A row on its way out is still drawn over the place it left, so it must not take the click that row's
+            //   replacement is owed.
+            enabled: !modelData.leaving
 
             Behavior on y {
                 NumberAnimation {
