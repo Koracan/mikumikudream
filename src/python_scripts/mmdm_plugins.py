@@ -115,6 +115,12 @@ class PluginHost(QObject):
                                % ', '.join(error.toString() for error in self._separator.errors()))
         self._rows = []
         self._menus = {}
+        self._backend = self._context.contextProperty('backend')
+
+    def say(self, text):
+        if self._backend is None:
+            raise RuntimeError('the scene has no backend to say a plugin sentence on')
+        self._backend.plugin_status(str(text))
 
     @Slot()
     def retranslate(self):
@@ -211,6 +217,11 @@ class PluginApi:
             if anchor is not None and self._host.index_of(menu_object, anchor) is None:
                 raise ValueError("add_menu_row: the %s menu has no row named '%s'" % (menu, anchor))
         self._rows.append((menu, before, after, name, label, run, separator))
+
+    def say(self, text):
+        if not isinstance(text, str):
+            raise TypeError('say: text must be a str')
+        self._host.say(text)
 
     def add_catalog(self, path):
         if not isinstance(path, str) or not path:

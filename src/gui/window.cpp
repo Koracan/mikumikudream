@@ -487,6 +487,8 @@ void MainWindow::publish_commands(QObject *commands) {
         engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), commands);
 }
 
+void MainWindow::plugin_status(const QString &text) { say(text.toStdString()); }
+
 void MainWindow::publish_plugins(QObject *plugins) {
     plugins_ = plugins;
     if (engine_ != nullptr)
