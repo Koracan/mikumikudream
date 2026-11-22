@@ -6,8 +6,9 @@
 # 所以 en 行就是「目录读到了但这一种语言没翻」时用户会看到的那一句。
 # 占位符：Qt 读者（tr + QString::arg）填的那几条用 %1/%2，Python 读者（mmdm_i18n.tr + %）填的那几条用 %s；
 # 一条 key 只有一种读者。
-# 行按 (key, lang) 排列、en 在 zh 前面；例外只有 readme.walkthrough.note.* 那一段，它按菜单顺序排
+# 行按 (key, lang) 排列、en 在 zh 前面
 #
+# 包内 README 的散文不在这里：它按语言放在本目录的 readme_prose.txt 与 readme_prose.<lang>.txt
 # 帮助 / 诊断 / 报告 / 端口结论那些接口文本不进目录：它们本来就是英文契约
 action.edit_start_frame	en	Set Start Frame…
 action.edit_start_frame	zh	设置起始帧…
@@ -271,148 +272,6 @@ prop.state.model	en	model: %1
 prop.state.model	zh	模型：%1
 prop.state.undo	en	undo %1/%2; %3
 prop.state.undo	zh	撤销 %1/%2；%3
-readme.agent.heading	en	Using the package from an agent (the client folder and the skill)
-readme.agent.heading	zh	让 agent 用上这个包（客户端目录与 skill）
-readme.agent.path	en	  put the mcp/ folder on PATH: it holds the wrapper program (mmdm-mcp.py) and the two shims (mmdm-mcp, mmdm-mcp.ps1) that let an agent drive this session.
-readme.agent.path	zh	  把 mcp/ 这个目录放进 PATH：里面是那个包装程序（mmdm-mcp.py）与两个 shim（mmdm-mcp、mmdm-mcp.ps1），agent 靠它们驱动眼前这个会话。
-readme.agent.skill	en	  copy the two documents that ship in the package into the place your harness reads skills from: docs/SKILL.md and docs/PYTHON-API.md.
-readme.agent.skill	zh	  把包里那两份文档复制到你 harness 读 skill 的位置：docs/SKILL.md 与 docs/PYTHON-API.md。
-readme.agent.where	en	  the usual place for a skill is .agents/skills/ under your home directory, or .agents/skills/ under the working directory - follow whatever your harness actually does.
-readme.agent.where	zh	  那个位置常见是用户目录下的 .agents/skills/，或者工作目录下的 .agents/skills/ —— 以你 harness 的实际约定为准。
-readme.cli.data_dir	en	    %cli --data-dir         (where the data directory is and why; it creates it)
-readme.cli.data_dir	zh	    %cli --data-dir         （数据目录在哪、为什么；会把它建出来）
-readme.cli.help	en	    %cli --help
-readme.cli.help	zh	    %cli --help
-readme.cli.lead	en	The command line is %cli, for example:
-readme.cli.lead	zh	命令行用 %cli，例如：
-readme.cli.python_info	en	    %cli --python-info      (which CPython runtime it uses, and why)
-readme.cli.python_info	zh	    %cli --python-info      （会拿哪一份 CPython 运行时、为什么）
-readme.cli.version	en	    %cli --version
-readme.cli.version	zh	    %cli --version
-readme.contents.crt	en	  C/C++ runtime                  app-local wherever it is not part of the system; on Linux it is the distribution's (glibc / libstdc++), and nothing has to be installed on either
-readme.contents.crt	zh	  C/C++ 运行库                   系统里没有的那一部分随包（app-local）；Linux 上它属于发行版（glibc / libstdc++）—— 两个平台都不需要另装
-readme.contents.docs	en	  docs/                           the documents that ship with the package: SKILL.md and PYTHON-API.md and CONTROL-PORT.md
-readme.contents.docs	zh	  docs/                           随包的文档：SKILL.md 与 PYTHON-API.md、以及 CONTROL-PORT.md
-readme.contents.entry_points	en	  %gui / %cli   the two entry points (GUI and CLI; the CLI does not link Qt)
-readme.contents.entry_points	zh	  %gui / %cli   两个入口（GUI 与 CLI；CLI 不链 Qt）
-readme.contents.heading	en	What is in the package
-readme.contents.heading	zh	包里有什么
-readme.contents.licenses	en	  licenses/                       licences and third-party notices; how to get the Qt sources: licenses/Qt-SOURCE-OFFER.txt
-readme.contents.licenses	zh	  licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
-readme.contents.manifest	en	  manifest.json                   the manifest inside the package: the relative path and the sha256 of every file
-readme.contents.manifest	zh	  manifest.json                   包内清单：每个文件的相对路径与 sha256
-readme.contents.mcp	en	  mcp/                            the agent front end that ships with the package (the wrapper program and its two shims): put this folder on PATH, see the section below
-readme.contents.mcp	zh	  mcp/                            随包的 agent 前端（包装程序 + 两个 shim）：把这个目录放进 PATH，见下面那一节
-readme.contents.plugins	en	  plugins/                        the plugins that ship with the package: one directory per plugin, read when the window starts (see the section below)
-readme.contents.plugins	zh	  plugins/                        随包的插件：一个插件一个目录，窗口启动时读（见下面那一节）
-readme.contents.python	en	  CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
-readme.contents.python	zh	  CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
-readme.contents.python_scripts	en	  python_scripts/                 the built-in scripts that ship with the package: the menu rows point at them by file
-readme.contents.python_scripts	zh	  python_scripts/                 随包的内置脚本：菜单行按文件指向它们
-readme.contents.qt	en	  Qt %qt                      the runtime is in the root, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
-readme.contents.qt	zh	  Qt %qt                     运行库在根目录，插件在 platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
-readme.control_port.doc	en	  the wire protocol itself is written up in the document that ships inside the package: docs/CONTROL-PORT.md (how to find the port number, the shape of one exchange, every request and response field).
-readme.control_port.doc	zh	  线协议本身写在包内那份文档里：docs/CONTROL-PORT.md（端口号在哪报出、一次对话的形状、每条请求与响应的每一个字段）。
-readme.control_port.heading	en	Control port (a host opens one at startup)
-readme.control_port.heading	zh	控制端口（宿主一启动就开一个）
-readme.control_port.note.loopback-only	en	it binds 127.0.0.1 only: nothing off this machine can reach it (a host with no window reports the port number on the startup line of stdout and in the data directory's config\control-port.json; a host with a window prints just the port number in one cell at the bottom of the window as well)
-readme.control_port.note.loopback-only	zh	它只绑 127.0.0.1：别的机器连不上（没有窗口的宿主把端口号报在启动那一行 stdout 与数据目录 config\control-port.json 里；有窗口的宿主在窗口底部那一格也只印端口号）
-readme.control_port.note.no-authentication	en	this port has no authentication: no credential, no token and no login of any kind - any process on this machine can connect and drive this session
-readme.control_port.note.no-authentication	zh	这个端口没有鉴权：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来驱动这个会话
-readme.control_port.note.not-a-security-boundary	en	it is not a security boundary: it protects nothing, it only makes the same session scriptable from this machine - do not treat it as a layer of isolation
-readme.control_port.note.not-a-security-boundary	zh	它不是安全边界：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— 别拿它当隔离层
-readme.data.heading	en	Where the data lives (config / projects / cache)
-readme.data.heading	zh	数据放在哪（配置 / 工程 / 缓存）
-readme.data.readonly	en	  unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
-readme.data.readonly	zh	  解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
-readme.data.which	en	  in both cases %cli --data-dir tells you which one is in effect.
-readme.data.which	zh	  两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
-readme.data.writable	en	  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
-readme.data.writable	zh	  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
-readme.intro	en	Double-click %gui to open the window, or run it from a terminal (it is an editor: the window holds a session of its own).
-readme.intro	zh	双击 %gui 打开界面，或者在终端里起它（它是一个编辑器：窗口自己持有一个会话）
-readme.no_install	en	Nothing has to be installed: Qt and CPython are both in the package.
-readme.no_install	zh	不需要安装任何东西：Qt 与 CPython 都在包里。
-readme.plugins.heading	en	Plugins (the plugins/ directory next to the exe)
-readme.plugins.heading	zh	插件（exe 旁的 plugins/）
-readme.plugins.where	en	  a plugin is a directory under plugins/ that holds plugin.py, and the one that ships is plugins/mmd_pmm: it adds Import MMD Project… to the File menu. In user mode, where the data lives in your own directory, the plugin is still read from plugins/ next to the exe; a plugin of the same name under the data root wins, and the window says on stderr that it skipped the other one.
-readme.plugins.where	zh	  一个插件是 plugins/ 下带 plugin.py 的目录，随包的是 plugins/mmd_pmm：它在 File 菜单里加一行 Import MMD Project…。user 模式下数据根在自己的目录里，插件仍从 exe 旁的 plugins/ 读；数据根下有同名插件时以数据根那份为准，窗口会在 stderr 上说它跳过了另一份。
-readme.plugins.add	en	  to add one: make plugins/<name>/ with plugin.py in it (the name holds lowercase letters, digits and underscores only) and define register(host) there; host.add_menu_row(menu='file', name='…', label='…', run=…) adds a row. A plugin is ordinary Python with the trust of the program's own scripts (it reads the whole disk and calls every operator): there is no sandbox here, only failure isolation.
-readme.plugins.add	zh	  加一个：建 plugins/<名字>/，放进 plugin.py（名字只许小写字母、数字与下划线），在里面写 register(host)；host.add_menu_row(menu='file', name='…', label='…', run=…) 加一行。插件是与程序自己的脚本同级的普通 Python（能读整个盘、调所有算子）：这里没有沙箱，只有失败隔离。
-readme.plugins.restart	en	  editing a plugin takes a restart: the window imports each plugin once at start-up and does not watch the directory, so a change is read by the next start and not by this one.
-readme.plugins.restart	zh	  改插件要重启：窗口在启动时把每个插件导入一次，不监视目录 —— 改动由下一次启动读到，这一次不会。
-readme.title	en	MikuMikuDream %version portable (%platform)
-readme.title	zh	MikuMikuDream %version 便携版（%platform）
-readme.walkthrough.heading	en	Installing a model and a motion (follow along)
-readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
-readme.walkthrough.lead	en	  the name on each line below is the menu item itself; this list is written out of the text catalog the window reads its own words from, one entry per key of it.
-readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项；这一份名单与窗口读字用的是同一份文案目录，目录里每一键一行。
-readme.walkthrough.note.new_project	en	clear the session
-readme.walkthrough.note.new_project	zh	清空会话
-readme.walkthrough.note.import_pmx	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the structure view)
-readme.walkthrough.note.import_pmx	zh	选一个 .pmx 装上模型（视口里画出来、结构视图里列出骨头）
-readme.walkthrough.note.import_vmd	en	pick a .vmd to load its motion into the current model (there are frames to scrub on the timeline at the bottom)
-readme.walkthrough.note.import_vmd	zh	选一个 .vmd 把动作装进当前模型（底部时间轴上有帧可擦了）
-readme.walkthrough.note.open_project	en	open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
-readme.walkthrough.note.open_project	zh	打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
-readme.walkthrough.note.save_project	en	write the current session out as a project file (the model is referenced by a relative path, the motion is embedded) - pick it up again next time
-readme.walkthrough.note.save_project	zh	把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
-readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line %cli bake writes)
-readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 %cli bake 的产物逐字节相同）
-readme.walkthrough.note.quit	en	close the window
-readme.walkthrough.note.quit	zh	关掉窗口
-readme.walkthrough.note.undo	en	undo the last edit (one outermost scope = one step: a call, or a script; scrubbing does not enter the undo stack)
-readme.walkthrough.note.undo	zh	退掉上一次编辑（一层最外层作用域 = 一步：一次调用，或一段脚本；擦洗不进撤销栈）
-readme.walkthrough.note.redo	en	put back the step that was undone
-readme.walkthrough.note.redo	zh	把撤销掉的那一步再做回来
-readme.walkthrough.note.keypose	en	click a bone in the structure view on the left first, then write the pose you see at this frame as a key
-readme.walkthrough.note.keypose	zh	先在左边结构视图里点一根骨，再把这一帧看见的姿态写成键
-readme.walkthrough.note.edit_start_frame	en	ask for the frame this timeline begins at and write it (one undo step; a cursor that stood before it is brought along, and keys before it stay in the motion, hidden)
-readme.walkthrough.note.edit_start_frame	zh	问一个帧号，把时间轴的起点改成它（一次撤销；站在它之前的游标会被一起带过来，它之前的键仍留在动作里，只是藏起来）
-readme.walkthrough.note.view_viewport	en	show / hide the viewport
-readme.walkthrough.note.view_viewport	zh	显示 / 隐藏视口
-readme.walkthrough.note.view_timeline	en	show / hide the time view (its columns are whole frames and its diamonds are the keys)
-readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间视图（列是整数帧，菱形是有键的格子）
-readme.walkthrough.note.view_structure	en	show / hide the structure dock on the left (the rows of this session: the scene camera, the model, its bones and its morph groups; clicking a row selects it)
-readme.walkthrough.note.view_structure	zh	显示 / 隐藏左边结构 dock（这一场会话的行：场景相机、模型、它的骨与变形组；点一行就是选中它）
-readme.walkthrough.note.view_properties	en	show / hide the properties dock on the right (the numbers of the selected bone, or the weight of the selected morph; a field commits on Enter and is previewed while typing)
-readme.walkthrough.note.view_properties	zh	显示 / 隐藏右边的属性 dock（选中骨的那些数字，或选中变形的权重；回车落值，打字时预览）
-readme.walkthrough.note.view_attach	en	attach the viewport to the scene camera: the picture then follows the camera track's own framing, the three mouse gestures write that camera instead of the editor camera, and Return lands this frame's framing as one camera key
-readme.walkthrough.note.view_attach	zh	把视口附着到场景相机上：画面改用镜头轨在这一帧自己的取景，三格鼠标手势写的就是那台相机（不是编辑器相机），回车把这一帧的取景落成一个镜头键
-readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it switches the profile in place (the models, their motions, the undo stack and the selection stay exactly as they were)
-readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 就地换 profile（模型、它们的动作、撤销栈与选择都原样不动）
-readme.walkthrough.note.view_preview_export	en	switch this session to the export preview: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
-readme.walkthrough.note.view_preview_export	zh	把这个会话切到导出预览：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.view_preview_real_time	en	switch this session to the real-time preview: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
-readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到实时预览：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected bone, or leave them out
-readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
-readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
-readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
-readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
-readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
-readme.walkthrough.note.view_reset_physics	en	discard the physics world's history and reseed it on the frame you are standing on, then carry on (the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
-readme.walkthrough.note.view_reset_physics	zh	丢弃物理世界的历史，在你此刻站的那一帧上重新播种，然后接着往下走（帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.play_pause	en	start or stop the resident playback beat (the same thing the play button on the timeline does)
-readme.walkthrough.note.play_pause	zh	开始或停下常驻的那一拍播放（与时间轴上那个播放按钮做的是同一件事）
-readme.walkthrough.note.view_bones	en	draw the overlay layer with the gpu renderer - the selected model's bone markers (one marker per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled, and the scene camera's gizmo (its frustum and its gaze dot) - or leave it out: it is off by default
-readme.walkthrough.note.view_bones	zh	用 gpu 渲染器画那层叠加层（选中模型的骨标记：每根骨一个，不能平移的骨是圆、能平移的是方；朝子骨连线，IK 骨的空隙填上；加上场景相机的图形：视锥与注视点上的圆点），或者不画 —— 这一层默认关
-readme.walkthrough.note.step_back_one	en	move the cursor back one frame (it stops at the first frame); the world is not run
-readme.walkthrough.note.step_back_one	zh	游标后退一帧（到头就停在首帧）；不推进物理世界
-readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (only the first frame clamps a step); the world is not run
-readme.walkthrough.note.step_forward_one	zh	游标前进一帧（只有首帧会钳住单步）；不推进物理世界
-readme.walkthrough.note.step_back_ten	en	move the cursor back ten frames (it stops at the first frame); the world is not run
-readme.walkthrough.note.step_back_ten	zh	游标后退十帧（到头就停在首帧）；不推进物理世界
-readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (only the first frame clamps a step); the world is not run
-readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（只有首帧会钳住单步）；不推进物理世界
-readme.walkthrough.note.view_console	en	show / hide the Python console at the bottom of the window (it starts hidden): one line at a time, on this window's session, its namespace kept between lines
-readme.walkthrough.note.view_console	zh	显示 / 隐藏窗口底部的 Python 控制台（一开始是收起的）：一次一行，跑在这个窗口的会话上，命名空间在多行之间保持
-readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
-readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
-readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources
-readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
-readme.walkthrough.order	en	  the order is the menu order: install the model first, then the motion, then scrub / key / save.
-readme.walkthrough.order	zh	  顺序就是菜单里的顺序：先装上模型，再装上动作，然后擦洗 / 打键 / 存盘。
 selftest.label	en	mmdm_gui self-test
 selftest.label	zh	mmdm_gui 无头自检
 status.language	en	Language: %1

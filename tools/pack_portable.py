@@ -30,6 +30,7 @@ import deploy_qt             # noqa: E402
 import portable_common as common   # noqa: E402
 import pyside6_wheels        # noqa: E402
 import python_embed          # noqa: E402
+import readme_doc            # noqa: E402
 import skill_doc             # noqa: E402
 import verify_pyside6        # noqa: E402
 import verify_qt             # noqa: E402
@@ -107,46 +108,6 @@ def check_portable_build(exe_dir, cli_path, library_dirs=()):
                    "[FAIL]   (it sets MMDM_BUILD_DIR=build\\portable-build and MMDM_PORTABLE_BUILD=ON)"]
     return 0, ["[OK] portable build confirmed: the baked MMDM_PYTHON_HOME of %s is empty (no absolute path is baked in)"
                % os.path.basename(cli_path)]
-
-
-README_HEAD_KEYS = ("readme.intro", "readme.cli.lead", "readme.cli.help", "readme.cli.version",
-                    "readme.cli.python_info", "readme.cli.data_dir")
-README_CONTENTS_KEYS = ("readme.contents.heading", "readme.contents.entry_points", "readme.contents.qt",
-                        "readme.contents.python", "readme.contents.python_scripts", "readme.contents.plugins",
-                        "readme.contents.crt", "readme.contents.licenses", "readme.contents.docs",
-                        "readme.contents.mcp", "readme.contents.manifest")
-README_AGENT_KEYS = ("readme.agent.heading", "readme.agent.path", "readme.agent.skill", "readme.agent.where")
-README_PLUGIN_KEYS = ("readme.plugins.heading", "readme.plugins.where", "readme.plugins.add",
-                      "readme.plugins.restart")
-README_DATA_KEYS = ("readme.data.heading", "readme.data.writable", "readme.data.readonly",
-                    "readme.data.which")
-
-
-def readme_text(language, control_port_ids):
-    def line(key):
-        return common.catalog_text(key, language)
-
-    title = line("readme.title")
-    parts = [title,
-             "=" * len(title),
-             "",
-             "\n".join(line(key) for key in README_HEAD_KEYS),
-             "",
-             common.walkthrough_section(language),
-             "",
-             "\n".join(line(key) for key in README_CONTENTS_KEYS),
-             "",
-             "\n".join(line(key) for key in README_AGENT_KEYS),
-             "",
-             "\n".join(line(key) for key in README_DATA_KEYS),
-             "",
-             "\n".join(line(key) for key in README_PLUGIN_KEYS),
-             "",
-             line("readme.no_install")]
-    section = common.control_port_section(control_port_ids, language)
-    if section:
-        parts += ["", section]
-    return "\n".join(parts) + "\n"
 
 
 def qt_source_offer_text(qt_version, whitelist):
@@ -524,32 +485,31 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     offer_path = os.path.join(stage, "licenses", "Qt-SOURCE-OFFER.txt")
     with io.open(offer_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(offer)
-    problems = common.readme_language_problems()
+    problems = readme_doc.readme_problems()
     if problems:
         return 2, lines + problems, None
-    control_port_ids = common.control_port_note_ids()
-    if not control_port_ids:
-        return 2, lines + ["[FAIL] %s declares not a single %s key: the README of the package would not say the three facts "
-                           "about the control port (no authentication / loopback only / not a security boundary)"
-                           % (common.I18N_CATALOG_REL, common.CONTROL_PORT_NOTE_PREFIX)], None
-    lines.append("[INFO] the control-port section of the README comes out of %s (one sentence per language, the same catalog the "
-                 "window reads): %s" % (common.I18N_CATALOG_REL, ", ".join(control_port_ids)))
-    problems = common.walkthrough_problems()
-    if problems:
-        return 2, lines + problems, None
-    lines.append("[INFO] the walkthrough section of the README comes out of %s too (one %s key per entry, in the order the "
-                 "catalog keeps them): %s"
-                 % (common.I18N_CATALOG_REL, common.WALKTHROUGH_NOTE_PREFIX,
-                    ", ".join(common.walkthrough_ids())))
-    for language in common.package_languages():
-        readme = readme_text(language, control_port_ids)
-        readme_name = common.readme_name(language)
+    languages = common.package_languages()
+    lines.append("[INFO] the prose of the README comes out of %s/%s (one source per language, the first language's"
+                 " has no suffix): %s"
+                 % (readme_doc.PROSE_DIR_REL, readme_doc.PROSE_NAME,
+                    ", ".join(readme_doc.prose_name(language, languages) for language in languages)))
+    lines.append("[INFO] its walkthrough section walks these menu rows, in the order that source keeps them: %s"
+                 % ", ".join(readme_doc.action_ids(languages[0], languages=languages)))
+    lines.append("[INFO] its control-port section names these notices, in that order: %s"
+                 % ", ".join(readme_doc.control_port_note_ids(languages[0], languages=languages)))
+    for language in languages:
+        try:
+            readme = readme_doc.readme_text(language)
+        except ValueError as exc:
+            return 2, lines + ["[FAIL] %s" % exc], None
+        readme_name = common.readme_name(language, languages)
         with io.open(os.path.join(stage, readme_name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(readme)
         lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt and %s are generated by the script"
-                     "(language %s; the prose of every section comes from that language's column of %s, and it names the "
-                     "language when reading it and does not follow the build machine region)"
-                     % (readme_name, language, common.I18N_CATALOG_REL))
+                     "(language %s; every sentence comes from %s/%s, the menu names in it from the %s column of"
+                     " %s, and it names the language when reading it and does not follow the build machine region)"
+                     % (readme_name, language, readme_doc.PROSE_DIR_REL,
+                        readme_doc.prose_name(language, languages), language, common.I18N_CATALOG_REL))
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
                                            exes[common.GUI_PACKAGE_NAME], lines,
                                            library_dirs=run_library_dirs(qt_root))

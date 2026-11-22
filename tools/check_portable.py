@@ -54,7 +54,7 @@ from check_portable_host import (
     collect_the_host, check_the_windowless_host_in_a_purified_env
 )
 from check_portable_readme import (
-    package_catalog, catalog_row, README_PREFIX,
+    package_catalog, README_PREFIX,
     README_SUFFIX, check_readmes, check_readme_language_scope
 )
 from check_portable_docs import (
@@ -68,7 +68,7 @@ __all__ = [
     "PORT_PREFERENCE_FILE", "PORT_PROBE_TIMEOUT", "PORT_PUBLISHED_FILE", "PORT_TIMEOUT",
     "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
     "WINDOW_PATH_ENTRY", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
-    "WINDOW_PATH_STRAY_ARGUMENT", "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at", "catalog_row",
+    "WINDOW_PATH_STRAY_ARGUMENT", "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at",
     "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_keys",
     "check_control_port_doc",
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",

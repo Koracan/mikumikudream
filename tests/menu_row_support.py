@@ -138,7 +138,7 @@ def _fold(text, limit=1600):
 _COUNT = [0]
 
 
-def _driver_source(action, dialog, answer, before, probe):
+def _driver_source(action, dialog, answer, probe="", before=""):
     source = DRIVER
     source = source.replace("__ACTION__", repr(action))
     source = source.replace("__FUNCTION__", repr(dialog))
@@ -182,7 +182,7 @@ def run_row(action, dialog=None, answer=None, probe="", before=""):
         raise AssertionError("no dialog function is named %r (the helper has %s)" % (dialog, ", ".join(DIALOGS)))
     environment = gui_environment()
     exe_dir = os.path.dirname(os.path.abspath(environment.exe))
-    path = _write_driver(_driver_source(action, dialog, answer, before, probe))
+    path = _write_driver(_driver_source(action, dialog, answer, probe, before))
     environ = window_environment()
     environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
     environ["MMDM_DATA_DIR"] = exe_dir
