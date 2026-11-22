@@ -12,10 +12,6 @@ class HostView {
   public:
     virtual ~HostView() = default;
 
-    //  Whether a native modal dialog stands on this window: the keyboard's gate asks it before a press becomes a key.
-
-    virtual bool modal_is_up() = 0;
-
     //  The pixel pair this request would draw into: a host with a window asks the window, a host without one hands over
     //  the canvas it was given.
     virtual mmdm::ViewportSite viewport_site() const = 0;

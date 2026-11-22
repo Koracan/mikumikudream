@@ -174,11 +174,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() override;
     void command_failed(const std::string &line) override;
 
-    //   Whether a native modal dialog stands on this window (Qt's modal stack), which the keyboard's gate asks before
-    //   a press becomes a key; and the pixel pair one request would draw into. That pair is the viewport's own canvas
-    //   and not a second reading of the item's geometry: the host still declares the question, so this window answers
-    //   it from the one canvas.
-    bool modal_is_up() override;
+    //   Whether a native modal dialog stands on this window (Qt's modal stack): the keyboard's gate asks it before a
+    //   press becomes a key.
+    bool modal_is_up();
+    //   The pixel pair one request would draw into: the viewport's own canvas and not a second reading of the item's
+    //   geometry, so the host declares the question and this window answers it from the one canvas.
     ViewportSite viewport_site() const override;
     const session::Session &session() const { return host_.session(); }
 
