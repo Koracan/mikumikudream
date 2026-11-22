@@ -354,7 +354,7 @@ def inline_text(payload, kind, key):
     if is_number:
         raise ValueError("the prose source writes the inline marker %s%s%s%s%s and the machine-readable"
                          " export reports no %s by that key; a marker that renders a number has nothing"
-                         " the prose could carry instead (the prose writes no digit at all), so it"
+                         " the prose could carry instead (the prose writes no number of its own), so it"
                          " cannot be rendered"
                          % (MARKER_PREFIX, kind, INLINE_SEPARATOR, key, MARKER_SUFFIX, kind))
     return key
