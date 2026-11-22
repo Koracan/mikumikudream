@@ -9,6 +9,7 @@
 
 #include "gui/palette.h"
 #include "gui/selection_paint.h"
+#include "gui/toasts.h"
 #include "gui/window_gesture.h"
 #include "gpu_render/offscreen_frame.h"
 #include "host/host_hooks.h"
@@ -20,6 +21,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QString>
+#include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtGui/QColor>
 #include <QtGui/QPalette>
@@ -32,6 +34,7 @@
 #include <vector>
 
 class QQmlApplicationEngine;
+class QQuickItem;
 class QQuickWindow;
 class QTimer;
 
@@ -39,8 +42,8 @@ namespace mmdm {
 namespace gui {
 
 //   Every fact this window shows as one value: a pure function of the session, its history, the language this run speaks
-//   and the few cells the window owns itself (the help text a call handed it, the sentence it last said). A publish
-//   recomputes it, compares it whole with the one it published last, and tells the scene only about the cells that moved.
+//   and the one cell the window owns itself (the help text a call handed it). A publish recomputes it, compares it whole
+//   with the one it published last, and tells the scene only about the cells that moved.
 struct TheProjection {
     //   One row of the table as both panels draw it.
     struct Row {
@@ -120,6 +123,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
     Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
+    Q_PROPERTY(QObject *toasts READ toasts CONSTANT)
     Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
@@ -142,6 +146,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(QColor colorSelectionText READ color_selection_text CONSTANT)
     Q_PROPERTY(QColor colorCheckFill READ color_check_fill CONSTANT)
     Q_PROPERTY(QColor colorCheckText READ color_check_text CONSTANT)
+    Q_PROPERTY(QColor colorToastFailure READ color_toast_failure CONSTANT)
 
   public:
     explicit MainWindow(QObject *parent = nullptr);
@@ -217,7 +222,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::vector<long long> publish_samples_us() const;
 
     std::string status_text() const;
-    void say(const std::string &text);
+    //   What this window has to say: one row of its own stack, with the kind the place that says it knows it by. A
+    //   failure is a failure wherever it was said, so no row here works a kind out of the words.
+    void say(const std::string &text, ToastKind kind);
     const std::string &last_answer_text() const { return last_answer_text_; }
     const std::string &last_answer_command() const { return last_answer_command_; }
 
@@ -301,9 +308,17 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The plugin host does the same with the one object it made: the window keeps it and publishes it as the scene's
     //   'plugins' property, and asks it to rewrite its rows after each language pass.
     Q_INVOKABLE void publish_plugins(QObject *plugins);
-    //   The one line a plugin has to say to the person: the same status cell every failed command and every menu row
-    //   writes, so a plugin's summary lands where the window's own sentences land.
+    //   The one line a plugin has to say to the person: a row of the same stack every failed command and every menu row
+    //   writes, and an informational one, because a plugin reporting how it stands is not a failure.
     Q_INVOKABLE void plugin_status(const QString &text);
+
+    //   The one handle a script has on those sentences: it raises one and reads back the ones on the screen. Both take
+    //   and answer Qt's own types, because the caller is on the other side of a language boundary.
+    Q_INVOKABLE int raise_toast(const QString &text, const QString &kind);
+    Q_INVOKABLE QVariantList toasts_read() const;
+    //   The scene hands over the item the rows are drawn in: the stack reads every row's geometry from it and from
+    //   nothing else.
+    Q_INVOKABLE void attach_toast_layer(QQuickItem *layer);
 
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
@@ -311,6 +326,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     QVariantMap dock_titles() const;
     QString help_text_q() const { return QString::fromStdString(published_.help); }
     QObject *rows_model_object() { return rows_model_.get(); }
+    QObject *toasts() const { return toasts_.get(); }
 
     bool viewport_is_shown() const { return published_.viewport_shown; }
     bool timeline_is_shown() const { return published_.timeline_shown; }
@@ -350,6 +366,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     QColor color_selection_text() const { return selection_text(); }
     QColor color_check_fill() const { return check_paint().fill; }
     QColor color_check_text() const { return check_paint().text; }
+    QColor color_toast_failure() const { return toast_failure_border(); }
 
   signals:
     void title_text_changed();
@@ -430,6 +447,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
+    std::unique_ptr<ToastStack> toasts_;
 
     QHash<QString, QPointer<QObject>> named_;
     QPointer<QQuickWindow> window_;
@@ -443,10 +461,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
 
     std::string last_answer_text_;
     std::string last_answer_command_;
-    //   The two cells this window owns rather than reads: the help text a call handed it, and the sentence it said that
-    //   the session's own status line does not say (a refusal). Both are inputs of the projection, not copies of it.
+    //   The one cell this window owns rather than reads: the help text a call handed it, an input of the projection and
+    //   not a copy of it.
     std::string help_text_;
-    std::string notice_;
     //   The commands object this run published, whether it arrived, and the sentence that says why it did not.
     QPointer<QObject> commands_;
     QPointer<QObject> plugins_;

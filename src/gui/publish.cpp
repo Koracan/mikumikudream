@@ -131,7 +131,8 @@ TheProjection MainWindow::projection_now() {
 
     now.language = language_code(language());
     now.help = help_text_;
-    now.status = notice_.empty() ? status_text() : notice_;
+    //   The status line is the session's readings and nothing else: what this window has to say is a row of its own stack.
+    now.status = status_text();
 
     operators::OperatorResult state;
     operators::OperatorResult selection;

@@ -125,6 +125,11 @@ WINDOW_COLD_START_BUDGETS = {
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
         " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
         " the bound"),
+    "test_133_a_sentence_is_a_toast": (1, "one control port carries the whole question: the sentence the script says"
+        " and the reading it reads back are one live scene's own rows, the row that leaves on the window's clock and the"
+        " row that is clicked away are rows of that same scene, and the two borders are attributes of the items it drew."
+        " A second launch would be another stack with another set of rows. The no-window arm runs that program's own"
+        " Python entry on a host with no window, so it starts no window at all (one launch; the number is the bound)"),
     "test_132_the_first_scope_is_a_step": (1, "one control port carries the whole question: the born aspect, the"
         " one step new_project lands and both directions of the cursor are read off the same live scene. A second"
         " launch would be another session born with another document (one launch; the number is the bound)"),
@@ -264,6 +269,12 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_133_a_sentence_is_a_toast": "[window-run] what it judges is the window's own sentences: the stack lives on"
+        " the window rather than on the interpreter, the rows are placed at the lower left of that window's picture, one"
+        " of them leaves on that window's own clock and one is closed by a click into that window's item tree, and the"
+        " two borders are the colours the scene drew. A host with no window has no stack, no item tree and no clock to"
+        " observe, and its own answer is the no-window arm beside it, so this row stays on the window host and pays for"
+        " its one launch",
     "test_132_the_first_scope_is_a_step": "[window-run] what it reads is the window's own history: the document"
         " it was born with, the step the first writing scope lands above it, and where undo and redo put the cursor."
         " A host with no window has no session and no history, so this row stays on the window host and pays for its"

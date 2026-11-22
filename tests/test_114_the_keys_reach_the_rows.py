@@ -39,6 +39,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -172,12 +173,13 @@ REQUESTS = (
      'after = cells()\n'
      'invoke("refresh_widgets")\n'
      'status = backend.property("statusText")\n'
+     'said = [one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"]\n'
      'invoke("set_frame", frame=20)\n'
      'other = press(RIGHT)\n'
      'moved = invoke("state")["frame"]\n'
      'mine.setObjectName(__BONES__)\n'
      'back = press(C_KEY)\n'
-     'say(arm="renamed", target=target, before=before, after=after, status=status,\n'
+     'say(arm="renamed", target=target, before=before, after=after, status=status, said=said,\n'
      '    landed=answer["landed"], other_key={"lands_on": other["lands_on"], "frame": moved},\n'
      '    back={"lands_on": back["lands_on"], "display": invoke("display_switches")})\n'),
 )
@@ -357,10 +359,12 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
         self.assertEqual(arm["after"], arm["before"],
                          "the key of a row that moved moved the session: %r -> %r" % (arm["before"], arm["after"]))
         self.assertEqual(arm["landed"], "", "the key of a row that moved ran %r" % (arm["landed"],))
-        self.assertIn(BONES_ROW, arm["status"],
-                      "the status line does not name the row that moved: %r" % (arm["status"],))
+        self.assertTrue([one for one in arm["said"] if BONES_ROW in one],
+                        "no failure row names the row that moved: %r" % (arm["said"],))
+        self.assertNotIn(BONES_ROW, arm["status"],
+                         "the status line names the row that moved: %r" % (arm["status"],))
         self.assertTrue(reading["stderr_arrived"],
-                        "the row that moved was said on the status line and nowhere on stderr: %r"
+                        "the row that moved was said in a row and nowhere on stderr: %r"
                         % (reading["said_on_stderr"],))
         self.assertEqual(arm["other_key"]["lands_on"], STEP_ROW,
                          "another key landed on %r" % (arm["other_key"]["lands_on"],))
@@ -371,7 +375,7 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
                          "the row put back is not reached by its key: %r" % (arm["back"],))
         self.assertNotEqual(arm["back"]["display"]["overlay"], arm["after"]["display"]["overlay"],
                             "the key of the row put back moved nothing")
-        print("%s renamed %r / %r" % (MARK, arm["status"], reading["said_on_stderr"]))
+        print("%s renamed %r / %r" % (MARK, arm["said"], reading["said_on_stderr"]))
 
 
 if __name__ == "__main__":
