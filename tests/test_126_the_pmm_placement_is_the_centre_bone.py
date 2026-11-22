@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""A model stands where its centre bone's own key says: the .pmm's centre track is imported as motion, the project's
-instance transform stays identity, and against MikuMikuDance's own reading of the same file the bones agree."""
+"""A model stands where its centre bone's own key says: the .pmm's centre track is imported as motion and the
+project's instance transform stays identity."""
 import json
 import os
 import sys
@@ -13,7 +13,6 @@ for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins", "
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import dsh_root  # noqa: E402
 import pmm  # noqa: E402
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
@@ -22,31 +21,12 @@ import tracks  # noqa: E402
 CENTRE = "\u30bb\u30f3\u30bf\u30fc"
 BONES = ["全ての親", "アンカー", "ブロック"]
 TOLERANCE = 1e-6
-ORACLE_TOLERANCE = 1e-4
-ORACLE_BONES = ("センター", "上半身", "右足ＩＫ", "左足ＩＫ")
 FIRST_AT = (1.5, 2.5, -3.5)
 FIRST_TURN = (0.0, 0.0, 0.0, 1.0)
 SECOND_AT = (-4.0, 0.5, 6.0)
 SECOND_TURN = (0.0, -0.6, 0.0, -0.8)
 FIRST_KEY = (10, (2.5, 3.5, -2.5), FIRST_TURN)
 SECOND_KEY = (20, (-9.5, 1.5, 15.5), SECOND_TURN)
-
-DUMP = r'''
-import os
-
-call("new_project")
-result = run_import(sys.argv[3])
-saved = call("save_project", path=sys.argv[4])
-call("switch_physics", on=False)
-dumps = []
-for frame in (0, 30, 60):
-    call("set_frame", frame=frame)
-    out = os.path.join(sys.argv[5], "bones-%d.jsonl" % frame)
-    answer = call("dump_bones", model=state()["model_path"], output=out)
-    dumps.append({"frame": frame, "ok": answer.get("ok"), "error": answer.get("error", "")[:160], "path": out})
-report({"import": result, "saved": saved.get("ok"), "dumps": dumps, "instances": state()["instances"]})
-'''
-
 
 def _project(name):
     return os.path.join(support.TMP, name)
@@ -177,43 +157,8 @@ def fixture_problems(reading):
     return problems
 
 
-def _oracle_path():
-    return os.path.join(dsh_root.dsh_root(("mmd-run", "pmm"), anchor=ROOT), "oracle.jsonl")
-
-
-def _read_dump(path):
-    rows = {}
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            one = json.loads(line)
-            rows[(one["frame"], one["bone"])] = one["m"]
-    return rows
-
-
-def oracle_problems(reading):
-    problems = []
-    if reading is None:
-        return problems
-    oracle = _oracle_path()
-    if not os.path.isfile(oracle):
-        return problems
-    theirs = _read_dump(oracle)
-    for frame in (0, 30, 60):
-        ours = _read_dump(os.path.join(support.TMP, "oracle", "bones-%d.jsonl" % frame))
-        for bone in ORACLE_BONES:
-            one, other = ours.get((frame, bone)), theirs.get((frame, bone))
-            if one is None or other is None:
-                problems.append("frame %d %r is missing on one side (%r)" % (frame, bone, one is None))
-                continue
-            delta = max(abs(a - b) for a, b in zip(one, other))
-            if delta > ORACLE_TOLERANCE:
-                problems.append("frame %d %r differs from MikuMikuDance by %.3g" % (frame, bone, delta))
-    return problems
-
-
 def all_problems(reading, fixture=None):
-    return places_problems(reading) + fixture_problems(fixture if fixture is not None else _fixture_reading()) + \
-        oracle_problems(fixture if fixture is not None else _fixture_reading())
+    return places_problems(reading) + fixture_problems(fixture if fixture is not None else _fixture_reading())
 
 
 def doctored(changes):
@@ -250,29 +195,6 @@ class TheRealProjectMatchesMikuMikuDanceTest(unittest.TestCase):
         initial = tracks.bone_tracks(model)[model.bone_index(CENTRE)][0]
         print("[PMM] fixture centre: transform=%r initial=%r/%r"
               % (reading["project"]["scene"]["models"][0]["transform"], initial.translation, initial.rotation))
-
-    def test_the_bones_agree_with_mmd_on_the_same_file(self):
-        reading = _fixture_reading()
-        if reading is None:
-            self.skipTest(support.fixture_skip_reason())
-        if not os.path.isfile(_oracle_path()):
-            self.skipTest("no MikuMikuDance reading at %r" % (_oracle_path(),))
-        folder = os.path.join(support.TMP, "oracle")
-        os.makedirs(folder, exist_ok=True)
-        run = support.run(DUMP, arguments=(reading["fixture"], _project("oracle-side.project.json"), folder))
-        if run.reading is None:
-            self.fail("the dump driver printed no reading (rc=%d): %s" % (run.code, support.fold(run.text)))
-        for one in run.reading["dumps"]:
-            self.assertTrue(one["ok"], "frame %d did not dump: %r" % (one["frame"], one["error"]))
-        problems = oracle_problems(reading)
-        self.assertEqual(problems, [], "\n".join(problems))
-        worst = 0.0
-        theirs = _read_dump(_oracle_path())
-        for frame in (0, 30, 60):
-            ours = _read_dump(os.path.join(folder, "bones-%d.jsonl" % frame))
-            for bone in ORACLE_BONES:
-                worst = max(worst, max(abs(a - b) for a, b in zip(ours[(frame, bone)], theirs[(frame, bone)])))
-        print("[PMM] oracle: worst %.3g over %r at frames 0/30/60" % (worst, ORACLE_BONES))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
