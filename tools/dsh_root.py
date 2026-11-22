@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-""".dsh/<子路径> 定位的唯一实现：六类第三方资源的候选与查找顺序只写在这里。
+""".dsh/<子路径> 定位的唯一实现：七类第三方资源的候选与查找顺序只写在这里。
 
 第三方资源不能入库，只能放在 .dsh/ 下（各机器一份）。本文件只回答候选在哪、按什么顺序找；
 缺了是红还是 skip 由各定位器判，这里不抛。
@@ -9,7 +9,7 @@
 显式覆盖不回落到自动候选。主检出排在 anchor 前，是因为工作树可能在仓库外，anchor 及其祖先都碰不到主检出。
 
 用法：
-    <python> tools/dsh_root.py [--anchor <目录>] [--sub tda|vendor|qt|ground|lamb|embed]
+    <python> tools/dsh_root.py [--anchor <目录>] [--sub tda|vendor|qt|ground|lamb|embed|pyside6]
 """
 import argparse
 import os
@@ -26,7 +26,8 @@ SUB_QT = "qt"
 SUB_GROUND = "ground"
 SUB_LAMB = "lamb"
 SUB_EMBED = "embed"
-SUBS = (SUB_TDA, SUB_VENDOR, SUB_QT, SUB_GROUND, SUB_LAMB, SUB_EMBED)
+SUB_PYSIDE6 = "pyside6"
+SUBS = (SUB_TDA, SUB_VENDOR, SUB_QT, SUB_GROUND, SUB_LAMB, SUB_EMBED, SUB_PYSIDE6)
 
 #: 目录级覆盖变量；文件级的 miku / lamb 覆盖在别处。
 #: 显式覆盖永远高于自动候选，指定了就不回落。
@@ -37,6 +38,7 @@ OVERRIDE_ENVS = {
     SUB_GROUND: "MMDM_GROUND_DIR",
     SUB_LAMB: "MMDM_LAMB_DIR",
     SUB_EMBED: "MMDM_EMBED_DIR",
+    SUB_PYSIDE6: "MMDM_PYSIDE6_WHEEL_DIR",
 }
 
 #: 仅供测试注入主检出根；不是资源覆盖。

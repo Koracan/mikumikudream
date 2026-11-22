@@ -51,7 +51,7 @@ USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
   -h | --help | /?       this text
 
 whitelist (everything else under <repo>/.dsh and <repo>/build is deleted):
-  .dsh/{tda,lamb,vendor,qt,embed,ground}                (the list comes from tools/dsh_root.py)
+  .dsh/{tda,lamb,vendor,qt,embed,ground,pyside6}        (the list comes from tools/dsh_root.py)
   .dsh/{wt,skills}
   build/{CMakeCache.txt,build.ninja,rules.ninja,cmake_install.cmake,CPackConfig.cmake,
          CPackSourceConfig.cmake,compile_commands.json,.ninja_deps,.ninja_log}
@@ -71,7 +71,7 @@ orphan windows of this tree (printed in both modes; collected only with --apply)
 """
 
 
-#: .dsh/ 下整棵保留的六类资源 -> 为什么不能删。
+#: .dsh/ 下整棵保留的七类资源 -> 为什么不能删。
 DSH_RESOURCE_REASONS = {
     dsh_root.SUB_TDA:
         "the policy asset <repo>/.dsh/tda/miku.pmx: cases that need the full character go RED without"
@@ -93,9 +93,13 @@ DSH_RESOURCE_REASONS = {
     dsh_root.SUB_GROUND:
         "the collection scene (class (c) buffer): no criterion reads it, but it is the raw material of"
         " the ingests and cannot be rebuilt from the repo -- ingest it, then `--purge` it",
+    dsh_root.SUB_PYSIDE6:
+        "the offline stage of the pinned PySide6-Essentials / shiboken6 wheels (~78 MB, sha256 in"
+        " tools/pyside6_wheels.py, $MMDM_PYSIDE6_WHEEL_DIR): a machine with the network gets them"
+        " back with `mise run fetch_pyside6`, a machine without one has no other way to get them",
 }
 
-#: 不在六类里但删了会疼的几条 -> 理由。
+#: 不在七类里但删了会疼的几条 -> 理由。
 DSH_EXTRA_REASONS = {
     "wt":
         "the parallel worktrees live here (<repo>/.dsh/wt/<name>): deleting one throws away that tree's"

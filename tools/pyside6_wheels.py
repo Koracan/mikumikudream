@@ -32,8 +32,7 @@ import hashing               # noqa: E402
 import verify_pyside6        # noqa: E402
 
 PIN = verify_pyside6.PIN
-WHEEL_DIR_ENV = "MMDM_PYSIDE6_WHEEL_DIR"
-DEFAULT_DIR = os.path.join(".dsh", "pyside6")
+WHEEL_DIR_ENV = dsh_root.OVERRIDE_ENVS[dsh_root.SUB_PYSIDE6]
 PYPI_JSON = "https://pypi.org/pypi/%s/%s/json"
 
 #: 记录的是字节：文件名带版本（与 pin 对账），sha256 与大小是这份 wheel 的身份。
@@ -212,10 +211,13 @@ def install(prefix, wheels_dir):
 
 
 def wheel_dir():
-    declared = os.environ.get(WHEEL_DIR_ENV)
-    if declared:
-        return os.path.abspath(declared)
-    return os.path.join(dsh_root.REPO_ROOT, DEFAULT_DIR.replace("/", os.sep))
+    """-> 放 wheel 的目录；覆盖点名的位置即使还不存在也用它（下载要去那里建）。"""
+    resolved = dsh_root.site(dsh_root.SUB_PYSIDE6)
+    if resolved.found:
+        return resolved.root
+    if resolved.override:
+        return resolved.override
+    return os.path.join(dsh_root.REPO_ROOT, *dsh_root.sub_parts(dsh_root.SUB_PYSIDE6))
 
 
 def main(argv=None):
