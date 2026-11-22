@@ -81,6 +81,7 @@ def trigger_the_row():
     row.trigger(None)
 
 
+__BEFORE__
 out = {'asked': asked, 'called': called, 'modules': [mmdm_dialogs.__file__, mmdm_i18n.__file__],
        'row_found': row is not None,
        'row_text': None if row is None else row.property('text'),
@@ -137,12 +138,13 @@ def _fold(text, limit=1600):
 _COUNT = [0]
 
 
-def _driver_source(action, dialog, answer, probe):
+def _driver_source(action, dialog, answer, before, probe):
     source = DRIVER
     source = source.replace("__ACTION__", repr(action))
     source = source.replace("__FUNCTION__", repr(dialog))
     source = source.replace("__ANSWER__", repr(json.dumps(answer, ensure_ascii=False)))
     source = source.replace("__MARK__", repr(MARK))
+    source = source.replace("__BEFORE__", before or "")
     source = source.replace("__PROBE__", probe or "")
     return source
 
@@ -164,7 +166,7 @@ def _reading_of(stdout):
     return None
 
 
-def run_row(action, dialog=None, answer=None, probe=""):
+def run_row(action, dialog=None, answer=None, probe="", before=""):
     """Trigger one menu row of a real window (the offscreen platform) and read what it did.
 
     action: the menu row's name, e.g. 'mmdm_action_edit_start_frame'.
@@ -174,12 +176,13 @@ def run_row(action, dialog=None, answer=None, probe=""):
     probe: Python source that runs after the row in the driver's own namespace, where 'out', 'before',
            'after', 'asked', 'called', 'row', 'win' and 'trigger_the_row' are in reach; what it puts in 'out' is
            in the reading.
+    before: Python source that runs before the row is triggered, in the same namespace.
     """
     if dialog is not None and dialog not in DIALOGS:
         raise AssertionError("no dialog function is named %r (the helper has %s)" % (dialog, ", ".join(DIALOGS)))
     environment = gui_environment()
     exe_dir = os.path.dirname(os.path.abspath(environment.exe))
-    path = _write_driver(_driver_source(action, dialog, answer, probe))
+    path = _write_driver(_driver_source(action, dialog, answer, before, probe))
     environ = window_environment()
     environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
     environ["MMDM_DATA_DIR"] = exe_dir

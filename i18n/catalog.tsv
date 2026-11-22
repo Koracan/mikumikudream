@@ -23,8 +23,8 @@ action.help_usage	en	Usage
 action.help_usage	zh	用法
 action.import_pmx	en	Import PMX Model
 action.import_pmx	zh	导入 PMX 模型
-action.import_vmd	en	Import VMD Motion
-action.import_vmd	zh	导入 VMD 动作
+action.import_vmd	en	Import VMD
+action.import_vmd	zh	导入 VMD
 action.keypose	en	Key Pose
 action.keypose	zh	打关键帧
 action.new_project	en	New Project
@@ -87,8 +87,8 @@ action_tip.help_usage	en	Help: usage
 action_tip.help_usage	zh	Help：用法
 action_tip.import_pmx	en	File: import a PMX model (one dialog whose filter takes *.pmx only; this entry asks for a model, and which entry you click decides what runs - the path that came back does not)
 action_tip.import_pmx	zh	File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；这一项要的就是一个模型 —— 结论由点的是哪一项决定，不由对话框返回的路径决定）
-action_tip.import_vmd	en	File: import a VMD motion (one dialog whose filter takes *.vmd only; this entry asks for a motion and loads its bone and morph keys into the current model - the camera keys it carries stay out, their door is open_camera - and which entry you click decides what runs)
-action_tip.import_vmd	zh	File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；这一项要的是一个动作，骨键与形态键装进当前模型 —— 文件里的镜头键不进来，它们的门是 open_camera —— 结论由点的是哪一项决定）
+action_tip.import_vmd	en	File: import a VMD (one dialog whose filter takes *.vmd only; the selected row decides the door - with the scene camera selected its camera track lands on the scene, otherwise its bone and morph keys land on the current model, and each import leaves out and counts the half it does not take)
+action_tip.import_vmd	zh	File：导入 VMD（一个对话框，过滤器只要 *.vmd；选中哪一行决定走哪道门 —— 选中场景相机时镜头轨落到场景上，否则骨键与形态键装进当前模型；每次导入都留下并点名它不取的那一半）
 action_tip.keypose	en	Edit: key (write what the selection holds at this frame into one key; on the scene camera it writes this frame's whole framing as one camera key, curves included)
 action_tip.keypose	zh	Edit：打关键帧（把选择此刻握着的那一份写成这一帧的一条键；选中的是场景相机时把这一帧整份取景写成一条镜头键）
 action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
@@ -159,14 +159,16 @@ dialog.filter.motion	en	VMD motion
 dialog.filter.motion	zh	VMD 动作
 dialog.filter.project	en	Project file
 dialog.filter.project	zh	工程文件
+dialog.filter.vmd	en	VMD file
+dialog.filter.vmd	zh	VMD 文件
 dialog.number_accept	en	OK
 dialog.number_accept	zh	确定
 dialog.number_dismiss	en	Cancel
 dialog.number_dismiss	zh	取消
 dialog.open-model.caption	en	Import PMX model
 dialog.open-model.caption	zh	打开 PMX 模型
-dialog.open-motion.caption	en	Import VMD motion
-dialog.open-motion.caption	zh	打开 VMD 动作
+dialog.open-vmd.caption	en	Import VMD
+dialog.open-vmd.caption	zh	打开 VMD
 dialog.open-project.caption	en	Open project file
 dialog.open-project.caption	zh	打开工程文件
 dialog.quit.cancel	en	Cancel

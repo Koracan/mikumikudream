@@ -3,11 +3,12 @@ import mmdm_dialogs
 
 
 def main():
-    path = mmdm_dialogs.open_path('dialog.open-motion.caption', 'dialog.filter.motion', '*.vmd')
+    path = mmdm_dialogs.open_path('dialog.open-vmd.caption', 'dialog.filter.vmd', '*.vmd')
     if path is None:
-        print('no motion was imported: nobody answered')
+        print('no VMD was imported: nobody answered')
         return
-    answer = mmdm.invoke_operator('open_motion', path=path)
+    camera = mmdm.invoke_operator('state')['data']['selected_camera']
+    answer = mmdm.invoke_operator('open_camera' if camera else 'open_motion', path=path)
     if answer['error']:
         print(answer['error'])
 

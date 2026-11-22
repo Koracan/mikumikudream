@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: every arm starts the window program, because the menu rows it triggers are that window's own.
-"""The import and open rows ask for one path through the shared dialog helper and hand it to their own operator."""
+"""The import and open rows ask for one path through the shared dialog helper and hand it to their own
+operator; the VMD row sends it to open_camera while the scene camera is the selection."""
 import os
 import sys
 import unittest
@@ -19,7 +20,7 @@ from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
-MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 TMP = tmp_root.tmp_dir("t05-the-import-and-open-rows")
 PROJECT = os.path.join(TMP, "one-model.project.json")
 GUARD_SENTENCE = "nobody could answer it"
@@ -33,14 +34,15 @@ out['after'] = dict((cell, after.get(cell)) for cell in __CELLS__)
 """.replace("__CELLS__", repr(CELLS))
 
 ROWS = (
-    {"action": "mmdm_action_import_pmx", "operator": "add_model",
+    {"action": "mmdm_action_import_pmx", "calls": ("add_model",),
      "dialog": ("dialog.open-model.caption", "dialog.filter.model", "*.pmx"),
      "answer": "model", "sentence": "no model was imported", "cell": "model_path"},
-    {"action": "mmdm_action_import_vmd", "operator": "open_motion",
-     "dialog": ("dialog.open-motion.caption", "dialog.filter.motion", "*.vmd"),
-     # a scene with no model holds no keys, so this row's answer lands on no cell the session names
-     "answer": "motion", "sentence": "no motion was imported", "cell": None},
-    {"action": "mmdm_action_open_project", "operator": "open_project",
+    {"action": "mmdm_action_import_vmd", "calls": ("state", "open_camera"),
+     "dialog": ("dialog.open-vmd.caption", "dialog.filter.vmd", "*.vmd"),
+     # the selected scene camera takes the camera half, and no model cell changes
+     "answer": "camera", "sentence": "no VMD was imported", "cell": None,
+     "before": "_invoke('structure_row', row='camera:0')"},
+    {"action": "mmdm_action_open_project", "calls": ("open_project",),
      "dialog": ("dialog.open-project.caption", "dialog.filter.project", "*.project.json *.json"),
      "answer": "project", "sentence": "no project was opened", "cell": "project_path"},
 )
@@ -61,7 +63,7 @@ def the_project_file():
     return PROJECT
 
 
-ANSWERS = {"model": lambda: MODEL, "motion": lambda: MOTION, "project": the_project_file}
+ANSWERS = {"model": lambda: MODEL, "camera": lambda: CAMERA, "project": the_project_file}
 
 _ARMS = {}
 
@@ -74,7 +76,8 @@ def an_arm(row, kind):
             _ARMS[(row["action"], kind)] = menu_row_support.run_row(row["action"], "open_path", None, PROBE)
         else:
             _ARMS[(row["action"], kind)] = menu_row_support.run_row(row["action"], "open_path",
-                                                                    ANSWERS[row["answer"]](), PROBE)
+                                                                    ANSWERS[row["answer"]](), PROBE,
+                                                                    row.get("before", ""))
     return _ARMS[(row["action"], kind)]
 
 
@@ -105,8 +108,8 @@ class TheImportAndOpenRowsTest(unittest.TestCase):
                                 "the window has no row named %r" % (row["action"],))
                 self.assertTrue(reading["row_enabled"],
                                 "the row named %r is switched off" % (row["action"],))
-                self.assertEqual(reading["called"], [row["operator"]],
-                                 "the answered row called %r, not %r" % (reading["called"], row["operator"]))
+                self.assertEqual(reading["called"], list(row["calls"]),
+                                 "the answered row called %r, not %r" % (reading["called"], row["calls"]))
                 self.assertNotIn(row["sentence"], run.stdout,
                                  "the row said it left something alone although its box was answered: %r"
                                  % (run.sentence_lines(),))
