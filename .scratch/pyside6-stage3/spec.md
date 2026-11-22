@@ -67,7 +67,7 @@ Status: ready-for-agent
         host.add_menu_row(menu='file', after='import_motion', name='import_pmm',
                           label='plugin.mmd_pmm.import', run=import_pmm)
 
-`host` 只有三样：`api`（整数，现在是 1，破坏性改动才加一）、`add_menu_row(...)`、`add_catalog(path)`（转给 `mmdm_i18n`）。`menu` 只认四个已知菜单；`after` / `before` 点名窗口自己那一行的名字（不带 `mmdm_action_` 前缀），指向不存在的行就是 `register` 失败。没有 `add_panel`，没有事件钩子，没有快捷键注册。
+`host` 只有三样：`api`（整数，现在是 1，破坏性改动才加一）、`add_menu_row(...)`、`add_catalog(path)`（转给 `mmdm_i18n`）。`menu` 只认四个已知菜单；`after` / `before` 点名窗口自己那一行的名字（不带 `mmdm_action_` 前缀），指向不存在的行就是 `register` 失败；`separator=True` 在行前插一条分隔线。没有 `add_panel`，没有事件钩子，没有快捷键注册。
 
 **行。** 行是 `MenuItem`，由宿主用 `QQmlComponent` 造、`setParent` 到菜单、`menu.insertItem` 插到位置。不用 `Action`：名字带 `mmdm_action_` 的 `QQuickAction` 会被启动与切语言那两次翻译 pass 用 app catalog 覆盖掉 text、toolTip 与 shortcutText，实测。插件行的 objectName 是 `mmdm_plugin_row_<插件名>_<name>`，插件行不进 keymap，也没有 `shortcutText`。
 

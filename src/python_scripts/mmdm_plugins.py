@@ -17,6 +17,7 @@ _ROW_PREFIX = 'mmdm_plugin_row_'
 _ACTION_PREFIX = 'mmdm_action_'
 _NAME_CHARACTERS = frozenset('abcdefghijklmnopqrstuvwxyz0123456789_')
 _ROW_QML = b'import QtQuick\nimport QtQuick.Controls\nMenuItem {}\n'
+_SEPARATOR_QML = b'import QtQuick\nimport QtQuick.Controls\nMenuSeparator {}\n'
 _FIND_ROW = "mmdm_menu.itemAt(%d).action ? mmdm_menu.itemAt(%d).action.objectName : ''"
 
 
@@ -101,6 +102,11 @@ class PluginHost(QObject):
         if not self._component.isReady():
             raise RuntimeError('the plugin row component is not valid: %s'
                                % ', '.join(error.toString() for error in self._component.errors()))
+        self._separator = QQmlComponent(self._engine)
+        self._separator.setData(_SEPARATOR_QML, QUrl())
+        if not self._separator.isReady():
+            raise RuntimeError('the plugin separator component is not valid: %s'
+                               % ', '.join(error.toString() for error in self._separator.errors()))
         self._rows = []
         self._menus = {}
 
@@ -130,7 +136,7 @@ class PluginHost(QObject):
         return None
 
     def add_rows(self, plugin, rows):
-        for menu_name, before, after, name, label, run in rows:
+        for menu_name, before, after, name, label, run, separator in rows:
             try:
                 menu = self.menu(menu_name)
                 anchor = after if after is not None else before
@@ -138,6 +144,15 @@ class PluginHost(QObject):
                 if position is None:
                     raise RuntimeError("the window has no row named '%s' in the %s menu" % (anchor, menu_name))
                 if after is not None:
+                    position += 1
+                line = None
+                if separator:
+                    line = self._separator.create(self._context)
+                    if line is None:
+                        raise RuntimeError('the plugin separator component made nothing: %s'
+                                           % ', '.join(error.toString() for error in self._separator.errors()))
+                    line.setParent(menu)
+                    menu.insertItem(position, line)
                     position += 1
                 item = self._component.create(self._context)
                 if item is None:
@@ -171,7 +186,7 @@ class PluginApi:
         self._rows = []
         self._catalogs = []
 
-    def add_menu_row(self, *, menu, name, label, run, after=None, before=None):
+    def add_menu_row(self, *, menu, name, label, run, after=None, before=None, separator=False):
         if menu not in _MENUS:
             raise ValueError("add_menu_row: menu must be one of %s" % ', '.join(_MENUS))
         if not isinstance(name, str) or not name:
@@ -182,11 +197,13 @@ class PluginApi:
             raise TypeError('add_menu_row: run must be callable')
         if after is not None and before is not None:
             raise ValueError('add_menu_row: after and before cannot both name a row')
+        if not isinstance(separator, bool):
+            raise TypeError('add_menu_row: separator must be a bool')
         menu_object = self._host.menu(menu)
         for anchor in (after, before):
             if anchor is not None and self._host.index_of(menu_object, anchor) is None:
                 raise ValueError("add_menu_row: the %s menu has no row named '%s'" % (menu, anchor))
-        self._rows.append((menu, before, after, name, label, run))
+        self._rows.append((menu, before, after, name, label, run, separator))
 
     def add_catalog(self, path):
         if not isinstance(path, str) or not path:
