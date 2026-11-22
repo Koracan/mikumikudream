@@ -533,9 +533,7 @@ void MainWindow::publish_commands(QObject *commands) {
         engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), commands);
 }
 
-void MainWindow::plugin_status(const QString &text) {
-    say(mmdm::gui::tr("toast.problem.plugin_status").arg(text).toStdString(), ToastKind::Info);
-}
+void MainWindow::plugin_status(const QString &text) { say(text.toStdString(), ToastKind::Info); }
 
 void MainWindow::publish_plugins(QObject *plugins) {
     plugins_ = plugins;
@@ -673,10 +671,11 @@ void MainWindow::run_time_gesture() {
         const std::string said = text_of_a_report(report);
         std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
         std::fflush(stderr);
-        //   A script that ran and failed hands over a sentence of its own; only the missing script is this window's.
+        //   The script's own sentence is a foreign one, so it goes inside a translated frame as data; a missing script
+        //   is this window's own sentence and says so whole.
         say(missing
                 ? mmdm::gui::tr("toast.problem.gesture_script_missing").arg(QString::fromStdString(path)).toStdString()
-                : said,
+                : mmdm::gui::tr("toast.problem.gesture_failed").arg(QString::fromStdString(said)).toStdString(),
             ToastKind::Failure);
     }
 }

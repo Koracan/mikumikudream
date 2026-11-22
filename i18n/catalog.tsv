@@ -491,6 +491,8 @@ toast.problem.commands_no_data_root	en	this run has no data root, so its command
 toast.problem.commands_no_data_root	zh	这一跑没有数据根，所以它的 commands 模块没有路径
 toast.problem.commands_no_object	en	the commands module at %1 published no object
 toast.problem.commands_no_object	zh	%1 那个 commands 模块没有交出对象
+toast.problem.gesture_failed	en	the time view's gesture failed: %1
+toast.problem.gesture_failed	zh	时间视图的动作失败：%1
 toast.problem.gesture_script_missing	en	the time view's gesture script is not beside this program (%1), so the gesture was answered and nothing acted on it
 toast.problem.gesture_script_missing	zh	时间视图的动作脚本不在这个程序旁边（%1），所以动作被答复了、什么都没发生
 toast.problem.key_without_a_row	en	the keymap sends %1 to '%2', which this scene writes no row named: that key does nothing
@@ -501,8 +503,6 @@ toast.problem.plugin_not_loaded	en	plugin '%s' at %s: could not be loaded: %s
 toast.problem.plugin_not_loaded	zh	插件 %s（在 %s）没能加载：%s
 toast.problem.plugin_row_not_added	en	plugin '%s' at %s: could not add a row: %s
 toast.problem.plugin_row_not_added	zh	插件 %s（在 %s）没能加一行：%s
-toast.problem.plugin_status	en	the plugin says: %1
-toast.problem.plugin_status	zh	插件说：%1
 toast.problem.plugins_import	en	the plugins module at %1 could not be imported: %2
 toast.problem.plugins_import	zh	%1 那个 plugins 模块导入失败：%2
 toast.problem.plugins_missing	en	no plugins module is at %1

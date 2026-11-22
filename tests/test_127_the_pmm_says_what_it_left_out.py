@@ -24,7 +24,6 @@ from control_port_support import Port, run_code, WINDOW_LANGUAGE  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t127-pmm-say")
 PMM_CATALOG = os.path.join(ROOT, "plugins", "mmd_pmm", "catalog.tsv")
-MAIN_CATALOG = os.path.join(ROOT, "i18n", "catalog.tsv")
 ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 SECOND = os.path.join(ROOT, "assets", "fixtures", "collision-pair.pmx")
@@ -206,15 +205,9 @@ def _told(path, key, *values):
     return _catalog(path)[(key, WINDOW_LANGUAGE)] % values
 
 
-def _framed(sentence):
-    #   插件那句话经窗口自己那一行框进来，框也是目录里的（界面目录那一侧用 %1）。
-    frame = _catalog(MAIN_CATALOG)[("toast.problem.plugin_status", WINDOW_LANGUAGE)]
-    return frame.replace("%1", sentence)
-
-
 def _summary(imported, bone_keys, morph_keys, phrases):
-    return _framed(_told(PMM_CATALOG, "plugin.mmd_pmm.summary", imported, bone_keys, morph_keys, 0, 0,
-                         ", ".join(phrases)))
+    #   插件自己译好再交，窗口与宿主都不给框：该有的那一句就是插件目录里那一句。
+    return _told(PMM_CATALOG, "plugin.mmd_pmm.summary", imported, bone_keys, morph_keys, 0, 0, ", ".join(phrases))
 
 
 def _rich_phrases():
@@ -274,7 +267,7 @@ def long_name_problems(cache):
     problems = []
     arm = _arm(cache, 1)
     line = arm["after"] or ""
-    wanted = _framed(_told(PMM_CATALOG, "plugin.mmd_pmm.note.bone_names_over", SECOND, 1, vmd.NAME_BYTES))
+    wanted = _told(PMM_CATALOG, "plugin.mmd_pmm.note.bone_names_over", SECOND, 1, vmd.NAME_BYTES)
     if line != wanted:
         problems.append("the line says %r instead of %r" % (line, wanted))
     if arm["instances"] != 1:
