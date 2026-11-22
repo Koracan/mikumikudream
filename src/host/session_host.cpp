@@ -54,7 +54,11 @@ session::Session a_session_born_here(bool a_real_window) {
     //   A session is born saved: the save point is the identity of the edit data it was born with, so a window nobody
     //   has touched yet is not dirty and its title wears no star.
     operators::state().save_point.identity = edit.identity();
-    return session::Session(std::move(edit), std::move(birth), session::EditStack());
+    //   The value the session is born with is a cell of its history: the first scope that writes lands a step above
+    //   it, so undoing that step comes back to the document the window opened with instead of to itself.
+    session::EditStack history;
+    history.start_history_over(edit);
+    return session::Session(std::move(edit), std::move(birth), std::move(history));
 }
 
 }
