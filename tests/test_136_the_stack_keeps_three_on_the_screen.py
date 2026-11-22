@@ -19,8 +19,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import tmp_root                                                            # noqa: E402
 from control_port_support import Port, run_code, wait_for_a_reading        # noqa: E402
 
-TMP = tmp_root.tmp_dir("t134-three-on-screen")
-MARK = "[T134] "
+TMP = tmp_root.tmp_dir("t136-three-on-screen")
+MARK = "[T136] "
 
 #: 窗口一起来就有的那几句（这一跑的数据目录里没有 commands 模块）先点掉，后面的读数从空屏幕算起。
 CLEAR = r'''
@@ -120,7 +120,7 @@ def _must(answer, what):
 def the_arm():
     if _ARM:
         return _ARM
-    with Port(label="t134-three-on-screen") as port:
+    with Port(label="t136-three-on-screen") as port:
         def reading():
             return _must(run_code(port.port, READ), "a reading of the rows") or []
 

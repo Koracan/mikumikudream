@@ -129,7 +129,7 @@ WINDOW_COLD_START_BUDGETS = {
         " elided row, the key a click opens it with, the rows that make way, the second row that takes the place of"
         " the first and the informational row's own clock are all rows of one live stack, and a second launch would"
         " be another stack with another set of rows and another clock (one launch; the number is the bound)"),
-    "test_134_the_stack_keeps_three_on_the_screen": (1, "one control port carries the whole question: the four"
+    "test_136_the_stack_keeps_three_on_the_screen": (1, "one control port carries the whole question: the four"
         " sentences and the two duplicates, the click that frees a place and the informational row's own clock that"
         " frees another are all rows of one live stack, and a second launch would be another stack with another set"
         " of rows and another clock (one launch; the number is the bound)"),
@@ -287,7 +287,7 @@ WINDOW_HOST_REASONS = {
         " own rows: the elision is measured with the font the scene draws with, the key is an item of that scene's tree,"
         " and the informational row's clock is that window's timer. A host with no window has no stack, no item tree and"
         " no clock to observe, so this row stays on the window host and pays for its one launch",
-    "test_134_the_stack_keeps_three_on_the_screen": "[window-run] what it judges is how many rows that window keeps"
+    "test_136_the_stack_keeps_three_on_the_screen": "[window-run] what it judges is how many rows that window keeps"
         " on its own screen: the queue lives on the window rather than on the interpreter, a place is freed by a"
         " click into that window's item tree, and an informational row's own clock is that window's timer. A host"
         " with no window has no stack, no item tree and no clock to observe, so this row stays on the window host"
