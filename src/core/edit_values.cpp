@@ -169,6 +169,8 @@ std::size_t MotionValue::bone_keyframe_count() const { return key_count_of(bone_
 
 std::size_t MotionValue::morph_keyframe_count() const { return key_count_of(morph_tracks_); }
 
+std::size_t MotionValue::ik_keyframe_count() const { return key_count_of(ik_tracks_); }
+
 std::size_t MotionValue::controller_keyframe_count() const { return key_count_of(controller_tracks_); }
 
 namespace {
