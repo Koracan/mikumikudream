@@ -125,6 +125,9 @@ WINDOW_COLD_START_BUDGETS = {
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
         " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
         " the bound"),
+    "test_132_the_first_scope_is_a_step": (1, "one control port carries the whole question: the born aspect, the"
+        " one step new_project lands and both directions of the cursor are read off the same live scene. A second"
+        " launch would be another session born with another document (one launch; the number is the bound)"),
     "test_128_the_pmm_asks_before_it_replaces": (1, "one control port carries the whole question: five answers to"
         " the same question, each one a click on the plugin's row in the same live scene, and what each answer"
         " left behind is read off that scene and that window's status line. A second launch would be another"
@@ -261,6 +264,10 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_132_the_first_scope_is_a_step": "[window-run] what it reads is the window's own history: the document"
+        " it was born with, the step the first writing scope lands above it, and where undo and redo put the cursor."
+        " A host with no window has no session and no history, so this row stays on the window host and pays for its"
+        " one launch",
     "test_128_the_pmm_asks_before_it_replaces": "[window-run] what it judges is the question a dirty session"
         " gets and what each of its answers leaves in that window's session, and the question itself is a dialog"
         " the window would show; a host without a window has no scene to keep or replace. One launch pays for it",
