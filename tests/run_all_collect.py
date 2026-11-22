@@ -382,7 +382,7 @@ SELF_TEST_ONLY = {
         " tests/fixture_bytes.py): it judges the sample a case needs to exist, not the product",
     "test_53_c3c5_collect_assets": "the samples collected for the append-translate, deform-after-physics, sdef and pendulum"
         " cases (assets/fixtures): an independent PMX/VMD walker reads each one to the end, so it judges the shipped bytes",
-    "test_129_the_typing_switches_to_english": "the input switch the harness puts around real-key typing"
+    "test_131_the_typing_switches_to_english": "the input switch the harness puts around real-key typing"
         " (win32.english_input): it really moves this thread's layout to English (or closes its IME and verifies"
         " that) and puts the layout and the IME back on the way out, a second and a nested call leave the thread"
         " where the first one found it, and a thread whose input cannot be made English raises by name instead of"
