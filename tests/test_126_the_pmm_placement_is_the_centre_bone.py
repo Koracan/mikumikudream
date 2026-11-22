@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""A model keeps the place the .pmm gives it: the centre bone's initial key becomes the instance transform verbatim,
-the centre track is written relative to it, and a model whose transform is refused is named and left out."""
+"""A model stands where its centre bone's own key says: the .pmm's centre track is imported as motion, the project's
+instance transform stays identity, and against MikuMikuDance's own reading of the same file the bones agree."""
+import json
 import os
-import struct
 import sys
 import unittest
 
@@ -13,48 +13,59 @@ for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins", "
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import dsh_root  # noqa: E402
 import pmm  # noqa: E402
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
 import tracks  # noqa: E402
 
-SECOND = os.path.join(ROOT, "assets", "fixtures", "collision-pair.pmx")
+CENTRE = "\u30bb\u30f3\u30bf\u30fc"
 BONES = ["全ての親", "アンカー", "ブロック"]
 TOLERANCE = 1e-6
+ORACLE_TOLERANCE = 1e-4
+ORACLE_BONES = ("センター", "上半身", "右足ＩＫ", "左足ＩＫ")
 FIRST_AT = (1.5, 2.5, -3.5)
 FIRST_TURN = (0.0, 0.0, 0.0, 1.0)
 SECOND_AT = (-4.0, 0.5, 6.0)
 SECOND_TURN = (0.0, -0.6, 0.0, -0.8)
-SPIN = (0.70710678, 0.0, 0.0, 0.70710678)
+FIRST_KEY = (10, (2.5, 3.5, -2.5), FIRST_TURN)
+SECOND_KEY = (20, (-9.5, 1.5, 15.5), SECOND_TURN)
+
+DUMP = r'''
+import os
+
+call("new_project")
+result = run_import(sys.argv[3])
+saved = call("save_project", path=sys.argv[4])
+call("switch_physics", on=False)
+dumps = []
+for frame in (0, 30, 60):
+    call("set_frame", frame=frame)
+    out = os.path.join(sys.argv[5], "bones-%d.jsonl" % frame)
+    answer = call("dump_bones", model=state()["model_path"], output=out)
+    dumps.append({"frame": frame, "ok": answer.get("ok"), "error": answer.get("error", "")[:160], "path": out})
+report({"import": result, "saved": saved.get("ok"), "dumps": dumps, "instances": state()["instances"]})
+'''
 
 
 def _project(name):
     return os.path.join(support.TMP, name)
 
 
-def _placed(name, at, turn, keys=()):
-    model = pmm_bytes.Model(os.path.join(ROOT, "assets", "fixtures", name), name=name, bone_names=BONES + ["センター"])
-    model.bone_initial("センター", translation=at, rotation=turn)
-    for frame, translation, rotation in keys:
-        model.bone("センター", frame, translation=translation, rotation=rotation)
+def _model(name, at, turn, key=None):
+    model = pmm_bytes.Model(os.path.join(ROOT, "assets", "fixtures", name), name=name,
+                            bone_names=BONES + [CENTRE], morph_names=[])
+    model.bone_initial(CENTRE, translation=at, rotation=turn)
+    if key is not None:
+        model.bone(CENTRE, key[0], translation=key[1], rotation=key[2])
     return model
 
 
 def _arms():
-    placed = pmm_bytes.Project()
-    placed.model(_placed("single-joint-pendulum.pmx", FIRST_AT, FIRST_TURN,
-                         [(10, (2.5, 3.5, -2.5), FIRST_TURN)]))
-    placed.model(_placed("collision-pair.pmx", SECOND_AT, SECOND_TURN,
-                         [(20, (-9.5, 1.5, 15.5), tracks._quaternion(SECOND_TURN, SPIN))]))
-
-    refused = pmm_bytes.Project()
-    refused.model(_placed("single-joint-pendulum.pmx", (10.0, 0.0, 0.0), FIRST_TURN))
-    refused.model(_placed("collision-pair.pmx", (float("nan"), 0.0, 0.0), FIRST_TURN))
-
-    arms = [{"pmm": support.pmm_file("placed.pmm", placed), "project": _project("placed.project.json")},
-            {"pmm": support.pmm_file("refused.pmm", refused), "project": _project("refused.project.json")}]
-    return arms, {"placed": support.relative_model(os.path.join(ROOT, "assets", "fixtures",
-                                                                "single-joint-pendulum.pmx"))}
+    places = pmm_bytes.Project()
+    places.model(_model("single-joint-pendulum.pmx", FIRST_AT, FIRST_TURN, FIRST_KEY))
+    places.model(_model("collision-pair.pmx", SECOND_AT, SECOND_TURN, SECOND_KEY))
+    return [{"pmm": support.pmm_file("places.pmm", places), "project": _project("places.project.json")}]
 
 
 _CACHE = {}
@@ -62,15 +73,12 @@ _CACHE = {}
 
 def the_run():
     if "reading" not in _CACHE:
-        arms, extra = _arms()
+        arms = _arms()
         run = support.import_arms(arms)
         if run.reading is None:
             raise AssertionError("the driver printed no reading (rc=%d): %s" % (run.code, support.fold(run.text)))
-        _CACHE["reading"] = {
-            "arms": run.reading["arms"],
-            "projects": {name: support.read_project(_project(name + ".project.json")) for name in ("placed", "refused")},
-            "files": {"placed": arms[0]["pmm"], "refused": arms[1]["pmm"]},
-        }
+        _CACHE["reading"] = {"arms": run.reading["arms"], "project": support.read_project(arms[0]["project"]),
+                             "file": arms[0]["pmm"]}
     return _CACHE["reading"]
 
 
@@ -78,204 +86,230 @@ def _close(one, other, tolerance=TOLERANCE):
     return len(one) == len(other) and all(abs(a - b) <= tolerance for a, b in zip(one, other))
 
 
-def placement_problems(reading):
+def _identity(transform):
+    return _close(transform["translation"], (0.0, 0.0, 0.0), 1e-9) and \
+        _close(transform["rotation"], (0.0, 0.0, 0.0, 1.0), 1e-9)
+
+
+def _rows(model):
+    return {row[1]: (row[2], row[3]) for row in tracks.bone_key_rows(model) if row[0] == CENTRE}
+
+
+def places_problems(reading):
     problems = []
-    arm = reading["arms"][0]
-    project = reading["projects"]["placed"]
+    project = reading["project"]
     models = project["scene"]["models"]
     if len(models) != 2:
         problems.append("the file names two models and the project holds %d" % len(models))
         return problems
-    wanted = [(FIRST_AT, FIRST_TURN), (SECOND_AT, SECOND_TURN)]
-    for index, (translation, rotation) in enumerate(wanted):
-        transform = models[index]["transform"]
-        if not _close(transform["translation"], translation):
-            problems.append("model %d stands at %r while the file puts it at %r"
-                            % (index, transform["translation"], translation))
-        if not _close(transform["rotation"], rotation):
-            problems.append("model %d turns by %r while the file says %r"
-                            % (index, transform["rotation"], rotation))
+    for index, model in enumerate(models):
+        if not _identity(model["transform"]):
+            problems.append("model %d carries the instance transform %r; a .pmm's place is its centre bone key"
+                            % (index, model["transform"]))
     references = [os.path.basename(model["reference"]) for model in models]
     if references != ["single-joint-pendulum.pmx", "collision-pair.pmx"]:
         problems.append("the models are %r, not the file's own order" % (references,))
-    if arm["state"]["instances"] != 2:
-        problems.append("two models landed and the scene counts %d" % (arm["state"]["instances"],))
+    if reading["arms"][0]["state"]["instances"] != 2:
+        problems.append("two models landed and the scene counts %d"
+                        % (reading["arms"][0]["state"]["instances"],))
+    document = reading.get("document") or pmm.load(reading["file"])
+    wanted = ([(0, FIRST_AT, FIRST_TURN), (FIRST_KEY[0], FIRST_KEY[1], FIRST_KEY[2])],
+              [(0, SECOND_AT, SECOND_TURN), (SECOND_KEY[0], SECOND_KEY[1], SECOND_KEY[2])])
+    for index, rows in enumerate(wanted):
+        got = _rows(document.models[index])
+        for frame, translation, rotation in rows:
+            if frame not in got:
+                problems.append("model %d writes no centre key at frame %d" % (index, frame))
+                continue
+            if not _close(got[frame][0], translation):
+                problems.append("model %d writes the centre key at frame %d at %r instead of the file's %r"
+                                % (index, frame, got[frame][0], translation))
+            if not _close(got[frame][1], rotation):
+                problems.append("model %d writes the centre key at frame %d as %r instead of the file's %r"
+                                % (index, frame, got[frame][1], rotation))
     return problems
 
 
-def _rows(model):
-    rows = [row for row in tracks.bone_key_rows(model) if row[0] == "センター"]
-    return {row[1]: (row[2], row[3]) for row in rows}
+def _fixture_reading():
+    if "fixture" in _CACHE:
+        return _CACHE["fixture"]
+    fixture = support.real_fixture()
+    if fixture is None:
+        return None
+    run = support.import_arms([{"pmm": fixture, "project": _project("fixture.project.json")}])
+    reading = {"arm": run.arm(0), "project": support.read_project(_project("fixture.project.json")),
+               "document": pmm.load(fixture), "fixture": fixture}
+    _CACHE["fixture"] = reading
+    return reading
 
 
-def relative_problems(reading):
+def fixture_problems(reading):
     problems = []
-    document = reading.get("documents", {}).get("placed")
-    if document is None:
-        document = pmm.load(reading["files"]["placed"])
-    rows = _rows(document.models[1])
-    if sorted(rows) != [0, 20]:
-        problems.append("the centre track carries frames %r instead of 0 and 20" % (sorted(rows),))
+    arm = reading["arm"]
+    if arm["failure"]:
+        problems.append("the fixture import failed: %s" % (arm["failure"],))
+    models = reading["project"]["scene"]["models"]
+    if len(models) != 1:
+        problems.append("the fixture holds one model and the project holds %d" % len(models))
         return problems
-    expected = {0: ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
-                20: ((-5.5, 1.0, 9.5), SPIN)}
-    for frame, (translation, rotation) in expected.items():
-        if not _close(rows[frame][0], translation):
-            problems.append("the centre key at frame %d is written at %r instead of %r"
-                            % (frame, rows[frame][0], translation))
-        if not _close(rows[frame][1], rotation):
-            problems.append("the centre key at frame %d is written as %r instead of %r"
-                            % (frame, rows[frame][1], rotation))
-    first = _rows(document.models[0])
-    if not _close(first[10][0], (1.0, 1.0, 1.0)):
-        problems.append("a model whose centre stands at frame 0 keeps a key written %r" % (first[10][0],))
+    if not _identity(models[0]["transform"]):
+        problems.append("the fixture's instance carries the transform %r instead of the identity"
+                        % (models[0]["transform"],))
+    document = reading["document"]
+    model = document.models[0]
+    initial, regular = tracks.bone_tracks(model)[model.bone_index(CENTRE)]
+    track = [one for one in models[0]["motion"]["bone_tracks"] if one["name"] == CENTRE]
+    if not track:
+        problems.append("the project holds no %r track" % (CENTRE,))
+        return problems
+    zero = support.key_at(track[0], initial.frame)
+    if zero is None or not _close(zero["translation"], initial.translation) or \
+            not _close(zero["rotation"], initial.rotation):
+        problems.append("the centre key at frame %d is %r, not the file's %r / %r"
+                        % (initial.frame, zero, initial.translation, initial.rotation))
+    if regular:
+        sample = sorted(regular, key=lambda one: one.frame)[0]
+        landed = support.key_at(track[0], sample.frame)
+        if landed is None or not _close(landed["translation"], sample.translation) or \
+                not _close(landed["rotation"], sample.rotation):
+            problems.append("the centre key at frame %d is %r, not the file's %r / %r"
+                            % (sample.frame, landed, sample.translation, sample.rotation))
     return problems
 
 
-def refusal_problems(reading):
+def _oracle_path():
+    return os.path.join(dsh_root.dsh_root(("mmd-run", "pmm"), anchor=ROOT), "oracle.jsonl")
+
+
+def _read_dump(path):
+    rows = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            one = json.loads(line)
+            rows[(one["frame"], one["bone"])] = one["m"]
+    return rows
+
+
+def oracle_problems(reading):
     problems = []
-    arm = reading["arms"][1]
-    project = reading["projects"]["refused"]
-    models = project["scene"]["models"]
-    if arm["state"]["instances"] != 1 or len(models) != 1:
-        problems.append("one of two placements is refused and the scene holds %d model(s)" % (len(models),))
-    elif os.path.basename(models[0]["reference"]) != "single-joint-pendulum.pmx":
-        problems.append("the model that survived is %r" % (models[0]["reference"],))
-    said = arm["printed"] + "".join(arm["said"])
-    if "its transform was refused" not in said:
-        problems.append("nothing says the transform was refused: %r" % (said,))
-    if "collision-pair.pmx" not in said:
-        problems.append("the refused model is not named: %r" % (said,))
-    if "single-joint-pendulum.pmx" in said:
-        problems.append("the model that landed is reported as left out: %r" % (said,))
+    if reading is None:
+        return problems
+    oracle = _oracle_path()
+    if not os.path.isfile(oracle):
+        return problems
+    theirs = _read_dump(oracle)
+    for frame in (0, 30, 60):
+        ours = _read_dump(os.path.join(support.TMP, "oracle", "bones-%d.jsonl" % frame))
+        for bone in ORACLE_BONES:
+            one, other = ours.get((frame, bone)), theirs.get((frame, bone))
+            if one is None or other is None:
+                problems.append("frame %d %r is missing on one side (%r)" % (frame, bone, one is None))
+                continue
+            delta = max(abs(a - b) for a, b in zip(one, other))
+            if delta > ORACLE_TOLERANCE:
+                problems.append("frame %d %r differs from MikuMikuDance by %.3g" % (frame, bone, delta))
     return problems
 
 
-def all_problems(reading):
-    return placement_problems(reading) + relative_problems(reading) + refusal_problems(reading)
+def all_problems(reading, fixture=None):
+    return places_problems(reading) + fixture_problems(fixture if fixture is not None else _fixture_reading()) + \
+        oracle_problems(fixture if fixture is not None else _fixture_reading())
 
 
 def doctored(changes):
     import copy
-    reading = copy.deepcopy({key: value for key, value in the_run().items() if key != "files"})
-    reading["files"] = the_run()["files"]
+    reading = copy.deepcopy(the_run())
     changes(reading)
     return reading
 
 
-class ThePlacementLandsTest(unittest.TestCase):
+class ThePlaceIsTheCentreKeyTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.reading = the_run()
 
-    def test_each_model_keeps_the_place_the_file_gives_it(self):
-        problems = placement_problems(self.reading)
+    def test_two_models_keep_their_own_places(self):
+        problems = places_problems(self.reading)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[PMM] placed: %r" % ([(model["reference"], model["transform"])
-                                      for model in self.reading["projects"]["placed"]["scene"]["models"]],))
-
-    def test_the_centre_track_is_written_relative_to_the_placement(self):
-        problems = relative_problems(self.reading)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[PMM] centre rows: %r" % (_rows(pmm.load(self.reading["files"]["placed"]).models[1]),))
-
-    def test_a_refused_transform_leaves_the_model_out_by_name(self):
-        problems = refusal_problems(self.reading)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[PMM] refused: %r" % ((self.reading["arms"][1]["printed"]
-                                      + "".join(self.reading["arms"][1]["said"])).strip(),))
+        print("[PMM] places: %r" % ([(model["reference"], model["transform"])
+                                      for model in self.reading["project"]["scene"]["models"]],))
+        print("[PMM] centre rows: %r" % ([_rows(pmm.load(self.reading["file"]).models[index])
+                                          for index in (0, 1)],))
 
 
-class TheRealProjectStandsWhereItsCentreSaysTest(unittest.TestCase):
+class TheRealProjectMatchesMikuMikuDanceTest(unittest.TestCase):
 
-    def test_the_fixtures_centre_becomes_the_transform_and_a_relative_track(self):
-        fixture = support.real_fixture()
-        if fixture is None:
+    def test_the_fixtures_centre_is_a_bone_key_and_the_project_keeps_the_identity(self):
+        reading = _fixture_reading()
+        if reading is None:
             self.skipTest(support.fixture_skip_reason())
-        run = support.import_arms([{"pmm": fixture, "project": _project("fixture.project.json")}])
-        arm = run.arm(0)
-        self.assertIsNone(arm["failure"], arm["failure"])
-        document = pmm.load(fixture)
-        model = document.models[0]
-        centre = model.initial_bone_keys[model.bone_index(tracks.CENTRE)]
-        project = support.read_project(_project("fixture.project.json"))
-        problems = []
-        transform = project["scene"]["models"][0]["transform"]
-        if not _close(transform["translation"], centre.translation):
-            problems.append("the instance stands at %r while the file's centre sits at %r"
-                            % (transform["translation"], centre.translation))
-        if not _close(transform["rotation"], centre.rotation):
-            problems.append("the instance turns by %r while the file's centre turns by %r"
-                            % (transform["rotation"], centre.rotation))
-        motion = project["scene"]["models"][0]["motion"]
-        track = [one for one in motion["bone_tracks"] if one["name"] == tracks.CENTRE]
-        if not track:
-            problems.append("the project holds no %r track" % (tracks.CENTRE,))
-        else:
-            keys = track[0]["keys"]
-            zero = support.key_at(track[0], 0)
-            if not _close(zero["translation"], (0.0, 0.0, 0.0)) or not _close(zero["rotation"], (0.0, 0.0, 0.0, 1.0)):
-                problems.append("the centre key at frame 0 is %r/%r, not the identity the transform carries"
-                                % (zero["translation"], zero["rotation"]))
-            initial, regular = tracks.bone_tracks(model)[model.bone_index(tracks.CENTRE)]
-            regular = sorted(regular, key=lambda one: one.frame)
-            if not regular:
-                problems.append("the file carries no regular centre key")
-            else:
-                sample = regular[0]
-                landed = support.key_at(track[0], sample.frame)
-                if landed is None:
-                    problems.append("the project carries no centre key at frame %d" % (sample.frame,))
-                else:
-                    wanted = tuple(value - anchor for value, anchor in zip(sample.translation, centre.translation))
-                    if not _close(landed["translation"], wanted):
-                        problems.append("the centre key at frame %d is written at %r instead of %r"
-                                        % (sample.frame, landed["translation"], wanted))
-                    wanted_turn = tracks._quaternion(tracks._conjugate(centre.rotation), sample.rotation)
-                    if not _close(landed["rotation"], wanted_turn, 1e-5):
-                        problems.append("the centre key at frame %d is written as %r instead of %r"
-                                        % (sample.frame, landed["rotation"], wanted_turn))
-                print("[PMM] fixture centre: transform=%r keys=%d first=%d"
-                      % (transform, len(keys), sample.frame))
+        problems = fixture_problems(reading)
         self.assertEqual(problems, [], "\n".join(problems))
+        model = reading["document"].models[0]
+        initial = tracks.bone_tracks(model)[model.bone_index(CENTRE)][0]
+        print("[PMM] fixture centre: transform=%r initial=%r/%r"
+              % (reading["project"]["scene"]["models"][0]["transform"], initial.translation, initial.rotation))
+
+    def test_the_bones_agree_with_mmd_on_the_same_file(self):
+        reading = _fixture_reading()
+        if reading is None:
+            self.skipTest(support.fixture_skip_reason())
+        if not os.path.isfile(_oracle_path()):
+            self.skipTest("no MikuMikuDance reading at %r" % (_oracle_path(),))
+        folder = os.path.join(support.TMP, "oracle")
+        os.makedirs(folder, exist_ok=True)
+        run = support.run(DUMP, arguments=(reading["fixture"], _project("oracle-side.project.json"), folder))
+        if run.reading is None:
+            self.fail("the dump driver printed no reading (rc=%d): %s" % (run.code, support.fold(run.text)))
+        for one in run.reading["dumps"]:
+            self.assertTrue(one["ok"], "frame %d did not dump: %r" % (one["frame"], one["error"]))
+        problems = oracle_problems(reading)
+        self.assertEqual(problems, [], "\n".join(problems))
+        worst = 0.0
+        theirs = _read_dump(_oracle_path())
+        for frame in (0, 30, 60):
+            ours = _read_dump(os.path.join(folder, "bones-%d.jsonl" % frame))
+            for bone in ORACLE_BONES:
+                worst = max(worst, max(abs(a - b) for a, b in zip(ours[(frame, bone)], theirs[(frame, bone)])))
+        print("[PMM] oracle: worst %.3g over %r at frames 0/30/60" % (worst, ORACLE_BONES))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def setUp(self):
-        self.assertEqual(all_problems(the_run()), [], "the control reading is not green")
+        self.assertEqual(places_problems(the_run()), [], "the control reading is not green")
 
-    def test_a_transform_that_lost_its_translation_is_red(self):
-        def flatten(reading):
-            reading["projects"]["placed"]["scene"]["models"][1]["transform"]["translation"] = [0, 0, 0]
+    def test_an_instance_transform_that_carries_the_place_is_red(self):
+        def carry(reading):
+            reading["project"]["scene"]["models"][1]["transform"] = {"translation": list(SECOND_AT),
+                                                                   "rotation": list(SECOND_TURN)}
 
-        problems = placement_problems(doctored(flatten))
-        self.assertTrue(problems, "a model that lost its place was accepted")
-        self.assertIn("stands at", " ".join(problems))
-        print("[PMM] counter-proof (place lost): %s" % problems[0][:200])
+        problems = places_problems(doctored(carry))
+        self.assertTrue(problems, "a project that places a model through its instance transform was accepted")
+        self.assertIn("instance transform", " ".join(problems))
+        print("[PMM] counter-proof (instance transform): %s" % problems[0][:200])
 
-    def test_a_centre_track_that_keeps_the_absolute_key_is_red(self):
-        def absolute(reading):
-            document = pmm.load(reading["files"]["placed"])
+    def test_a_centre_key_rebased_onto_the_first_one_is_red(self):
+        def rebase(reading):
+            document = pmm.load(reading["file"])
             for key in document.models[1].bone_keys:
-                key.translation = tuple(value + anchor for value, anchor in zip(key.translation, SECOND_AT))
-                key.rotation = tracks._quaternion(SECOND_TURN, key.rotation)
-            reading["documents"] = {"placed": document}
+                key.translation = tuple(value - anchor for value, anchor in zip(key.translation, SECOND_AT))
+            reading["document"] = document
 
-        problems = relative_problems(doctored(absolute))
-        self.assertTrue(problems, "a centre track written in absolute coordinates was accepted")
-        self.assertIn("centre key", " ".join(problems))
-        print("[PMM] counter-proof (absolute centre key): %s" % problems[0][:200])
+        problems = places_problems(doctored(rebase))
+        self.assertTrue(problems, "a centre track rebased onto the first key was accepted")
+        self.assertIn("instead of the file", " ".join(problems))
+        print("[PMM] counter-proof (rebased centre key): %s" % problems[0][:200])
 
-    def test_a_refusal_nobody_reports_is_red(self):
-        def quiet(reading):
-            reading["arms"][1]["printed"] = ""
+    def test_two_models_in_the_wrong_order_are_red(self):
+        def swap(reading):
+            reading["project"]["scene"]["models"].reverse()
 
-        problems = refusal_problems(doctored(quiet))
-        self.assertTrue(problems, "a refused transform nobody named was accepted")
-        self.assertIn("refused", " ".join(problems))
-        print("[PMM] counter-proof (silent refusal): %s" % problems[0][:200])
+        problems = places_problems(doctored(swap))
+        self.assertTrue(problems, "a project whose models stand in another order was accepted")
+        self.assertIn("order", " ".join(problems))
+        print("[PMM] counter-proof (models swapped): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":

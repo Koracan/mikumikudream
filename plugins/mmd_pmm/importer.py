@@ -103,23 +103,10 @@ def _import_model(model, directory, work, index, notes, say):
     except Exception as failure:
         notes.append('%s (cannot be read: %s)' % (resolved, _one_line(failure)))
         return None
-    identity = added['identity']
-    placement = tracks.placement(model)
-    if placement is not None:
-        try:
-            _call('set_model_transform', identity=identity, translation=list(placement[1]),
-                  rotation=list(placement[2]))
-        except Exception as failure:
-            notes.append('%s (its transform was refused: %s)' % (resolved, _one_line(failure)))
-            try:
-                _call('delete_model', model=identity)
-            except Exception:
-                pass
-            return None
+    imported = Imported()
+    imported.identity = added['identity']
     _call('set_frame', frame=0)
     _call('select_model')
-    imported = Imported()
-    imported.identity = identity
     imported.bone_names_over = tracks.names_over(model)
     if imported.bone_names_over:
         _say(say, '%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
@@ -154,7 +141,6 @@ def _not_imported(project, notes):
 def import_project(path, say=None):
     project = pmm.load(path)
     if not _may_replace(say):
-        _say(say, 'nothing was imported: the project that was open was kept as it was')
         return False
     aspect = project.camera_aspect
     if aspect is None:
