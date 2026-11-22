@@ -62,7 +62,10 @@ def _main():
 
 
 def add_catalog(path):
-    _added_tables.append(_table(path))
+    table = _table(path)
+    if not table:
+        raise ValueError("the catalog at %s has no usable row" % path)
+    _added_tables.append(table)
 
 
 def tr(key):

@@ -3,7 +3,7 @@ import os
 import sys
 
 import mmdm
-from mmdm_i18n import add_catalog
+import mmdm_i18n
 from PySide6.QtCore import QObject, QUrl, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlContext, QQmlEngine, QQmlExpression
@@ -113,7 +113,7 @@ class PluginHost(QObject):
     @Slot()
     def retranslate(self):
         for item, label in self._rows:
-            item.setProperty('text', label)
+            item.setProperty('text', mmdm_i18n.tr(label))
 
     def menu(self, name):
         found = self._menus.get(name)
@@ -160,7 +160,7 @@ class PluginHost(QObject):
                                        % ', '.join(error.toString() for error in self._component.errors()))
                 QQmlEngine.setObjectOwnership(item, QQmlEngine.ObjectOwnership.CppOwnership)
                 item.setObjectName(_ROW_PREFIX + plugin + '_' + name)
-                item.setProperty('text', label)
+                item.setProperty('text', mmdm_i18n.tr(label))
                 item.setParent(menu)
                 menu.insertItem(position, item)
                 item.triggered.connect(self._command(plugin, name, run))
@@ -180,9 +180,10 @@ class PluginHost(QObject):
 
 
 class PluginApi:
-    def __init__(self, host):
+    def __init__(self, host, name):
         self.api = API
         self._host = host
+        self._name = name
         self._rows = []
         self._catalogs = []
 
@@ -208,14 +209,18 @@ class PluginApi:
     def add_catalog(self, path):
         if not isinstance(path, str) or not path:
             raise ValueError('add_catalog: path must be a non-empty str')
-        add_catalog(path)
+        try:
+            mmdm_i18n.add_catalog(path)
+        except Exception as failure:
+            _stderr("plugin '%s': catalog '%s' was not read: %s" % (self._name, path, failure))
+            return
         self._catalogs.append(path)
 
 
 def _load_one(host, name, directory):
     path = os.path.join(directory, _ENTRY)
     module_name = 'mmdm_plugin_' + name
-    api = PluginApi(host)
+    api = PluginApi(host, name)
     added = directory not in sys.path
     if added:
         sys.path.insert(0, directory)
