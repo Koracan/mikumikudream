@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 05：一条写模型变换的算子。读数是存下来的工程文件与算子表本身；算子表的号只判形状，接口换号不该让这条变红。"""
+"""票 05：一条写模型变换的算子。读数是存下来的工程文件与算子表本身；撤销步与脚本作用域对应，不与调用对应，所以算子表那一号只判形状。"""
 import json
 import os
 import re
@@ -84,7 +84,7 @@ report["after"] = depth()
 call("save_project", path=__REFUSED__)
 """
 
-WRITE = CALLS + """
+SINGLE = CALLS + """
 report = {}
 report["before"] = depth()
 report["write"] = call("set_model_transform", identity=__IDENTITY__,
@@ -92,12 +92,30 @@ report["write"] = call("set_model_transform", identity=__IDENTITY__,
 call("save_project", path=__WRITTEN__)
 """
 
-UNDO = CALLS + """
+SINGLE_UNDO = CALLS + """
 report = {}
 report["before"] = depth()
 report["undo"] = call("undo")
 report["after"] = depth()
 call("save_project", path=__UNDONE__)
+"""
+
+DOUBLE = CALLS + """
+report = {}
+report["before"] = depth()
+report["first"] = call("set_model_transform", identity=__IDENTITY__,
+                       translation=__TRANSLATION__, rotation=__ROTATION__)
+report["second"] = call("set_model_transform", identity=__IDENTITY__,
+                        translation=__OTHER_TRANSLATION__, rotation=__OTHER_ROTATION__)
+call("save_project", path=__DOUBLE__)
+"""
+
+DOUBLE_UNDO = CALLS + """
+report = {}
+report["before"] = depth()
+report["undo"] = call("undo")
+report["after"] = depth()
+call("save_project", path=__DOUBLE_UNDONE__)
 """
 
 REOPEN = CALLS + """
@@ -179,9 +197,15 @@ def the_arm():
         identity = arm["build"]["identity"]
         arm["refuse"] = ran(host, script_of(REFUSE, REFUSED=path_of("refused.json"), IDENTITY=identity),
                             "the refusal arm")
-        arm["write"] = ran(host, script_of(WRITE, WRITTEN=path_of("written.json"), IDENTITY=identity),
-                           "the write arm")
-        arm["undo"] = ran(host, script_of(UNDO, UNDONE=path_of("undone.json")), "the undo arm")
+        # 一段作用域里只写一次：收尾的检查点把这一步压成一格。
+        arm["single"] = ran(host, script_of(SINGLE, WRITTEN=path_of("written.json"), IDENTITY=identity),
+                            "the single-write arm")
+        arm["single_undo"] = ran(host, script_of(SINGLE_UNDO, UNDONE=path_of("undone.json")), "the single undo arm")
+        # 同一段作用域里连写两次：收尾只压一格，撤销一步回到这段作用域之前。
+        arm["double"] = ran(host, script_of(DOUBLE, DOUBLE=path_of("double.json"), IDENTITY=identity),
+                            "the double-write arm")
+        arm["double_undo"] = ran(host, script_of(DOUBLE_UNDO, DOUBLE_UNDONE=path_of("double-undone.json")),
+                                 "the double undo arm")
         arm["reopen"] = ran(host, script_of(REOPEN, WRITTEN=path_of("written.json"),
                                             REOPENED=path_of("reopened.json")), "the reopen arm")
         # 一份还带着别的成员的工程：写变换只换静态那一半，别的成员原样留在文件里。
@@ -195,7 +219,8 @@ def the_arm():
     finally:
         host.close()
     arm["documents"] = dict((name, read_json(path_of(name + ".json")))
-                            for name in ("before", "refused", "written", "undone", "reopened", "kept"))
+                            for name in ("before", "refused", "written", "undone", "double", "double-undone",
+                                         "reopened", "kept"))
     answer = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                             errors="replace")
     if answer.returncode != 0:
@@ -213,10 +238,10 @@ def declared(table, name):
 
 def written_problems(arm):
     problems = []
-    if (arm["write"]["write"] or {}).get("ok") is not True:
-        problems.append("写变换被拒绝了：%r" % (fold(str(arm["write"]["write"])),))
+    if (arm["single"]["write"] or {}).get("ok") is not True:
+        problems.append("写变换被拒绝了：%r" % (fold(str(arm["single"]["write"])),))
         return problems
-    data = arm["write"]["write"].get("data") or {}
+    data = arm["single"]["write"].get("data") or {}
     expected = {"identity": arm["build"]["identity"], "translation": TRANSLATION, "rotation": ROTATION}
     if data != expected:
         problems.append("答案里落地的变换是 %r，而写进去的是 %r" % (data, expected))
@@ -247,9 +272,9 @@ def refusal_problems(arm):
     if refusals["after"] != refusals["before"]:
         problems.append("被拒绝之后读数从 %r 变成了 %r：拒绝时一个值都不该写"
                         % (refusals["before"], refusals["after"]))
-    if arm["write"]["before"] != arm["refuse"]["before"]:
-        problems.append("四次拒绝之后历史从 %r 变成了 %r：一次拒绝不是一个撤销步"
-                        % (arm["refuse"]["before"], arm["write"]["before"]))
+    if arm["single"]["before"] != arm["refuse"]["before"]:
+        problems.append("四次拒绝之后历史从 %r 变成了 %r：拒绝不动文档，也就不该压出一格"
+                        % (arm["refuse"]["before"], arm["single"]["before"]))
     held = transform_of(arm["documents"]["refused"])
     if held["translation"] != DEFAULT_TRANSLATION or held["rotation"] != DEFAULT_ROTATION:
         problems.append("被拒绝之后存下来的变换是 %r，而它该还是 %r"
@@ -257,27 +282,82 @@ def refusal_problems(arm):
     return problems
 
 
-def undo_problems(arm):
+#: 一段作用域收尾时压的那一格，与撤销那一步的读法：harness 把两段脚本各算一个作用域，所以一段写之后的历史要在下一段开头读。
+#  一段作用域收尾时压一格：新的一格落在旧游标之上，历史不比它更长。撤销之后新起的那条尾巴会先丢掉，
+#  所以这里判的是「旧游标 + 1 = 新的深度 = 新的游标」，而不是「深度加一」。
+def one_step_added(built, after, what):
     problems = []
-    # 一次写是在那一段脚本收尾时压成一格的，所以写之后的历史要下一段脚本开头去读。
+    wanted = (built.get("cursor") or 0) + 1
+    if after.get("cursor") != wanted:
+        problems.append("%s：历史游标从 %r 走到了 %r，而这一段作用域该只往前走一格"
+                        % (what, built.get("cursor"), after.get("cursor")))
+    if after.get("depth") != wanted:
+        problems.append("%s：历史从 %r 变成了 %r，而这一段作用域收尾只该压一格（深度该是 %d）"
+                        % (what, built, after, wanted))
+    return problems
+
+
+def one_step_taken_back(before, after, label, what):
+    problems = []
+    if after.get("depth") != before.get("depth"):
+        problems.append("%s：撤销之后历史深度是 %r，而它该还是 %r（撤销只挪游标）"
+                        % (what, after.get("depth"), before.get("depth")))
+    if after.get("cursor") != (before.get("cursor") or 0) - 1:
+        problems.append("%s：撤销之后游标在 %r，而它该从 %r 退回一格" % (what, after.get("cursor"),
+                                                                 before.get("cursor")))
+    if label != "set_model_transform":
+        problems.append("%s：撤销退掉的那一格叫 %r，而这一段作用域最后一次写文档的调用是 set_model_transform"
+                        % (what, label))
+    return problems
+
+
+def undo_answer(answer):
+    return {"ok": (answer or {}).get("ok"), "data": (answer or {}).get("data") or {}}
+
+
+def single_write_problems(arm):
+    problems = []
     built = arm["refuse"]["before"]
-    written = arm["undo"]["before"]
-    undone = arm["undo"]["after"]
-    if written.get("depth") != (built.get("depth") or 0) + 1:
-        problems.append("一次写变换把历史从 %r 带到了 %r，而一个调用只该多一格" % (built, written))
-    if written.get("cursor") != (built.get("cursor") or 0) + 1:
-        problems.append("写完之后历史游标在 %r，而它该从 %r 往前一步" % (written.get("cursor"), built.get("cursor")))
-    if (arm["undo"]["undo"] or {}).get("ok") is not True:
-        problems.append("撤销这一步被拒绝了：%r" % (fold(str(arm["undo"]["undo"])),))
+    written = arm["single_undo"]["before"]
+    undone = arm["single_undo"]["after"]
+    problems += one_step_added(built, written, "一段作用域里写一次")
+    undo = undo_answer(arm["single_undo"]["undo"])
+    if undo["ok"] is not True:
+        problems.append("撤销这一步被拒绝了：%r" % (fold(str(arm["single_undo"]["undo"])),))
         return problems
-    if (arm["undo"]["undo"].get("data") or {}).get("label") != "set_model_transform":
-        problems.append("撤销退掉的那一步叫 %r，而不是写变换这一次调用"
-                        % ((arm["undo"]["undo"].get("data") or {}).get("label"),))
-    if undone.get("depth") != written.get("depth") or undone.get("cursor") != built.get("cursor"):
-        problems.append("撤销之后历史是 %r，而它该退回到 %r（写之前那一格）" % (undone, built))
+    problems += one_step_taken_back(written, undone, undo["data"].get("label"), "一段作用域里写一次")
     held = transform_of(arm["documents"]["undone"])
     if held["translation"] != DEFAULT_TRANSLATION or held["rotation"] != DEFAULT_ROTATION:
-        problems.append("撤销一次之后模型站在 %r，而写之前它是 %r"
+        problems.append("撤销一次之后模型站在 %r，而这段作用域之前它是 %r"
+                        % (held, {"translation": DEFAULT_TRANSLATION, "rotation": DEFAULT_ROTATION}))
+    return problems
+
+
+def double_write_problems(arm):
+    problems = []
+    opened = arm["double"]["before"]
+    written = arm["double_undo"]["before"]
+    undone = arm["double_undo"]["after"]
+    for name in ("first", "second"):
+        if (arm["double"][name] or {}).get("ok") is not True:
+            problems.append("同一段作用域里的第 %s 次写被拒绝了：%r" % (name, fold(str(arm["double"][name]))))
+            return problems
+    problems += one_step_added(opened, written, "一段作用域里连写两次")
+    landed = transform_of(arm["documents"]["double"])
+    if landed["translation"] != OTHER_TRANSLATION or landed["rotation"] != OTHER_ROTATION:
+        problems.append("连写两次之后存下来的是 %r，而这段作用域最后写的是 %r"
+                        % (landed, {"translation": OTHER_TRANSLATION, "rotation": OTHER_ROTATION}))
+    undo = undo_answer(arm["double_undo"]["undo"])
+    if undo["ok"] is not True:
+        problems.append("撤销这一步被拒绝了：%r" % (fold(str(arm["double_undo"]["undo"])),))
+        return problems
+    problems += one_step_taken_back(written, undone, undo["data"].get("label"), "一段作用域里连写两次")
+    held = transform_of(arm["documents"]["double-undone"])
+    if held["translation"] == TRANSLATION and held["rotation"] == ROTATION:
+        problems.append("撤销一次之后模型站在这段作用域第一次写的 %r：撤销步与作用域对应，不是每次调用一步"
+                        % (held,))
+    elif held["translation"] != DEFAULT_TRANSLATION or held["rotation"] != DEFAULT_ROTATION:
+        problems.append("撤销一次之后模型站在 %r，而这段作用域之前它是 %r"
                         % (held, {"translation": DEFAULT_TRANSLATION, "rotation": DEFAULT_ROTATION}))
     return problems
 
@@ -341,6 +421,11 @@ def table_problems(arm):
     return problems
 
 
+def all_problems(arm):
+    return (written_problems(arm) + refusal_problems(arm) + single_write_problems(arm)
+            + double_write_problems(arm) + reopen_problems(arm) + kept_problems(arm) + table_problems(arm))
+
+
 class TheTransformIsAModelWriteTest(unittest.TestCase):
 
     @classmethod
@@ -357,11 +442,19 @@ class TheTransformIsAModelWriteTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T505] refused: %r" % (fold(str(self.arm["refuse"]["nan"].get("error")))[:160],))
 
-    def test_one_call_is_one_undo_step(self):
-        problems = undo_problems(self.arm)
+    def test_one_write_in_one_scope_is_one_step(self):
+        problems = single_write_problems(self.arm)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T505] history: built=%r written=%r undone=%r"
-              % (self.arm["refuse"]["before"], self.arm["undo"]["before"], self.arm["undo"]["after"]))
+        print("[T505] one write: before=%r after_scope=%r undone=%r"
+              % (self.arm["refuse"]["before"], self.arm["single_undo"]["before"],
+                 self.arm["single_undo"]["after"]))
+
+    def test_two_writes_in_one_scope_are_one_step(self):
+        problems = double_write_problems(self.arm)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T505] two writes: before=%r after_scope=%r undone=%r landed=%r"
+              % (self.arm["double"]["before"], self.arm["double_undo"]["before"],
+                 self.arm["double_undo"]["after"], transform_of(self.arm["documents"]["double-undone"])))
 
     def test_the_transform_survives_a_save_and_a_reopen(self):
         problems = reopen_problems(self.arm)
@@ -386,9 +479,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def setUp(self):
         self.arm = json.loads(json.dumps(the_arm()))
-        self.assertEqual(written_problems(self.arm) + refusal_problems(self.arm) + undo_problems(self.arm)
-                         + reopen_problems(self.arm) + kept_problems(self.arm) + table_problems(self.arm), [],
-                         "the control arm is not green")
+        self.assertEqual(all_problems(self.arm), [], "the control arm is not green")
 
     def test_a_transform_that_did_not_land_is_red(self):
         arm = json.loads(json.dumps(self.arm))
@@ -409,10 +500,29 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     def test_an_undo_that_leaves_the_transform_is_red(self):
         arm = json.loads(json.dumps(self.arm))
         arm["documents"]["undone"]["scene"]["models"][0]["transform"]["translation"] = TRANSLATION
-        problems = undo_problems(arm)
+        problems = single_write_problems(arm)
         self.assertTrue(problems, "撤销之后变换还在的读数被接受了")
         self.assertIn("撤销一次之后", " ".join(problems))
         print("[T505] counter-proof (an undo that leaves the transform): %s" % problems[0][:220])
+
+    def test_two_steps_for_one_scope_is_red(self):
+        arm = json.loads(json.dumps(self.arm))
+        arm["double_undo"]["before"]["depth"] += 1
+        arm["double_undo"]["before"]["cursor"] += 1
+        problems = double_write_problems(arm)
+        self.assertTrue(problems, "一段作用域连写两次却压了两格的历史被接受了")
+        self.assertIn("一格", " ".join(problems))
+        print("[T505] counter-proof (two steps for one scope): %s" % problems[0][:220])
+
+    def test_an_undo_that_lands_on_the_first_write_is_red(self):
+        arm = json.loads(json.dumps(self.arm))
+        held = arm["documents"]["double-undone"]["scene"]["models"][0]["transform"]
+        held["translation"] = TRANSLATION
+        held["rotation"] = ROTATION
+        problems = double_write_problems(arm)
+        self.assertTrue(problems, "撤销一步落在这段作用域第一次写的读数被接受了")
+        self.assertIn("第一次写", " ".join(problems))
+        print("[T505] counter-proof (an undo landing inside the scope): %s" % problems[0][:220])
 
     def test_a_write_that_drops_an_unknown_member_is_red(self):
         arm = json.loads(json.dumps(self.arm))
