@@ -1,6 +1,6 @@
 # Spec：菜单改成 QML，窗口自己的命令交给 Python（Stage 2）
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 
@@ -95,8 +95,18 @@ Status: ready-for-agent
 
 ## Further Notes
 
-- 上一份 `.scratch/.closed/pyside6-stage1/spec.md` 是 Stage 1；`.scratch/pyside6-ui/spec-draft.md` 是整条路线的可行性评估。这一份只覆盖 Stage 2，且以 Stage 1 落地为前提。
+- 上一份 `.scratch/.closed/pyside6-stage1/spec.md` 是 Stage 1；`.scratch/.closed/pyside6-stage2/spec-draft.md` 是整条路线的可行性评估。这一份只覆盖 Stage 2，且以 Stage 1 落地为前提。
 - 菜单 QML 是编进 exe 的资源，不是包里的可编辑文件；这是插件行必须走动态模型、不能靠“改一行 QML”的原因。
 - `commands` 模块在 data root，用户可改；改完重启生效，控制端口与 Stage 1 脚本仍是运行时改 UI 的路。
 - 删 table 会牵动 `capability_table`/`window` 的读数、keymap、结构视图右键菜单与 docs；这些都在票里分开做，避免一次改太多。
+
+## 落地（收口）
+
+- 九张票全部落地。主干读数：全量档 368/368、自检档 387/387、`mise run pack` 123 条 `[OK]`、0 `[FAIL]`（354 项）。
+- 菜单的源只剩下 QML：32 行（File 7、Edit 4、View 19、Help 2）各有稳定 `objectName`，文字与四个标题由一次翻译 pass 写，勾选与可用性绑到后端的格，keymap 的十个组合按 `objectName` 找到同一个 `Action`。C++ 的 action table、`Landing`、`ArgFrom`、`MenuModel`、`trigger_action`、`menu_row_triggered`、`window.trigger`、`close_window` 全部消失；`MMDM_API_VERSION` 24 → 25，`--api-json` 100 条算子。
+- 七条窗口命令是一个 data root 的 `commands` 对象，七个 `@Slot` 各包在 `@mmdm.command` 里、各跑 Stage 1 那条脚本；模块坏掉时窗口照常启动、七行变灰、C++ 行可用、失败写状态行与 stderr。
+- 与整条路线基线 `040a86e4` 的对照：307 例 → 365 例（补 `test_115` 之后 368），基线每一例仍在且绿，58 例新增全部落在本路线新模块。`bf60f36f` 那张对照表量的是 Stage 2 的 04–08（那个提交已经包含 01–03）。
+- 用户在这一批中途定了一条：`capability_table` 的菜单行删掉、为它写的一致性判据随之删除。于是产品里再没有第二份菜单清单，README 的导览改成只由 catalog 生成（`readme.walkthrough.note.*` 决定条目与顺序），打包闸里那些读清单的判据一并消失。
+- 票面各自的读数、决定与已知遗留写在 `issues/*.md` 的「落地」一节；验收票报的九条发现里两条当场修掉，其余如实记录（`new_project` 不清撤销栈、redo 行只显示两个组合中的一个、同一次请求里读勾是上一次发布的、Stage 2 动了打包脚本是删清单的后果）。
+
 - `last_answer_command` 仍由 `MainWindow::call` 维护，结构/时间/窗口的控件读数还在用；它不是 table 的一部分，不删。
