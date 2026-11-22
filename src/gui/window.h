@@ -100,6 +100,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_OBJECT
     Q_PROPERTY(QString title READ title_text NOTIFY title_text_changed)
     Q_PROPERTY(QString statusText READ status_text_q NOTIFY status_text_changed)
+    Q_PROPERTY(QString portText READ port_text_q NOTIFY port_text_changed)
     Q_PROPERTY(QString languageText READ language_text_q NOTIFY language_changed)
     Q_PROPERTY(QVariantMap dockTitles READ dock_titles NOTIFY language_changed)
     Q_PROPERTY(bool viewportVisible READ viewport_is_shown NOTIFY panels_changed)
@@ -162,6 +163,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     static void print_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);
 
     host::SessionHost &host() { return host_; }
+
+    //   The port the control wire listens on, said to the window once, when it starts. Zero is a run that opened no port,
+    //   and that run's cell is empty: the cell carries a number and nothing else, so the number is all it is handed.
+    void note_control_port(int port);
 
     //   A command of this window opens the door a script opens, and what it failed with goes onto the one line every other
     //   failure of this window goes to.
@@ -322,6 +327,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
 
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
+    QString port_text_q() const { return port_text_; }
     QString language_text_q() const;
     QVariantMap dock_titles() const;
     QString help_text_q() const { return QString::fromStdString(published_.help); }
@@ -371,6 +377,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
   signals:
     void title_text_changed();
     void status_text_changed();
+    void port_text_changed();
     void language_changed();
     void panels_changed();
     void help_text_changed();
@@ -464,6 +471,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The one cell this window owns rather than reads: the help text a call handed it, an input of the projection and
     //   not a copy of it.
     std::string help_text_;
+    //   The port cell is written once and read by the scene and by a script, so it is kept as the text both of them get.
+    QString port_text_;
     //   The commands object this run published, whether it arrived, and the sentence that says why it did not.
     QPointer<QObject> commands_;
     QPointer<QObject> plugins_;

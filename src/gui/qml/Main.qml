@@ -150,7 +150,7 @@ ApplicationWindow {
 
             Label {
                 objectName: "mmdm_statusbar_port"
-                text: ""
+                text: backend.portText
                 color: backend.colorWindowText
                 Component.onCompleted: backend.register_named("mmdm_statusbar_port", this)
             }

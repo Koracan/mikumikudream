@@ -31,6 +31,13 @@ def toast(text, kind='info'):
     return int(window.raise_toast(str(text), kind))
 
 
+def port_text():
+    window = _window()
+    if window is None:
+        return _no_window('port_text')
+    return window.property('portText') or ''
+
+
 def toasts():
     window = _window()
     if window is None:

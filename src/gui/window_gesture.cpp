@@ -258,6 +258,7 @@ int window_runs(int argc, char **argv) {
             std::fflush(stderr);
         }
     }
+    window.note_control_port(wire.port);
     std::fputs((port_line(port_on, wire, file, source, reason) + "\n").c_str(), stdout);
     std::fflush(stdout);
 
