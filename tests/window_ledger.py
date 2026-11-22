@@ -125,6 +125,14 @@ WINDOW_COLD_START_BUDGETS = {
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
         " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
         " the bound"),
+    "test_122_a_broken_register_leaves_nothing": (1, "one control port carries the whole question: the row the"
+        " broken register did not leave, the key its catalog no longer answers, the row and run of the plugin loaded"
+        " after it, the failed line and the window's own seven rows are all cells of one live scene. A second launch"
+        " would be another set of plugins (one launch; the number is the bound)"),
+    "test_121_a_plugin_row_reads_its_own_catalog": (1, "one control port carries the whole question: the rows four"
+        " plugins add, the text they carry in the three languages the arm switches through, the fallback an unknown"
+        " language gets and the labels the two unreadable catalogs leave are all cells of one live scene. A second"
+        " launch would be another scene with another set of plugin rows (one launch; the number is the bound)"),
     "test_120_a_plugin_is_a_directory_the_window_loads": (4, "four launches: the data root is started twice (the first"
         " window edits the plugin file, and the same window's language pass has to show the edit is not read; the second"
         " is the restart that does read it), and a copy of the exe directory is started twice more (the data root and the"
@@ -236,6 +244,14 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_122_a_broken_register_leaves_nothing": "[window-run] what it reads is the window's own File menu and its"
+        " own commands: the row the broken register did not leave, the row of the plugin after it and what a click on"
+        " it runs, the failed line and the seven rows the window's own commands walk are all cells of a live scene,"
+        " and no host without a window builds a menu or a plugin row. One launch pays for it",
+    "test_121_a_plugin_row_reads_its_own_catalog": "[window-run] what it reads is the window's own File menu: the"
+        " rows four plugins add, the text the language pass writes into them and the labels the plugins without a"
+        " readable catalog keep are all cells of a live scene, and no host without a window builds a menu or a plugin"
+        " row. One launch pays for it",
     "test_120_a_plugin_is_a_directory_the_window_loads": "[window-run] the object under test is the window's own"
         " File menu: the rows a plugin adds, where they land, what their text is, what a click runs and what a failing"
         " run leaves on the status line are all cells of a live scene, and the two roots exist only for the process whose"

@@ -62,7 +62,18 @@ def _main():
 
 
 def add_catalog(path):
-    _added_tables.append(_table(path))
+    table = _table(path)
+    if not table:
+        raise ValueError("the catalog at %s has no usable row" % path)
+    _added_tables.append(table)
+    return table
+
+
+def drop_catalog(handle):
+    for index, table in enumerate(_added_tables):
+        if table is handle:
+            del _added_tables[index]
+            return
 
 
 def tr(key):

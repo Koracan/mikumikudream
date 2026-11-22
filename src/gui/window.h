@@ -301,6 +301,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The plugin host does the same with the one object it made: the window keeps it and publishes it as the scene's
     //   'plugins' property, and asks it to rewrite its rows after each language pass.
     Q_INVOKABLE void publish_plugins(QObject *plugins);
+    //   The one line a plugin has to say to the person: the same status cell every failed command and every menu row
+    //   writes, so a plugin's summary lands where the window's own sentences land.
+    Q_INVOKABLE void plugin_status(const QString &text);
 
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
