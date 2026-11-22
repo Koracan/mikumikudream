@@ -21,7 +21,7 @@
 
 - 算子的拒绝（`MainWindow::land_a_call`；时间视图那条 `set_problem_callback` 收到的 `problem`）：框里带上是哪个动作（能用动作名/标签就用，拿不到就用算子名当数据）与那句英文详情。
 - `MainWindow::command_failed`（commands 模块交来的行）：框 + 那一行。
-- `MainWindow::plugin_status`（插件交来的一句）：框 + 那一句。仓库里那个插件（`plugins/mmd_pmm`）自己的句子按下一节处理，不走这条兜底。
+- `MainWindow::plugin_status`（插件交来的一句）：框 + 那一句。插件那句自己的译文也照样被这个框包住（`say` 只有一条门，窗口分不出谁是仓库里那个插件、谁是第三方；这是这条口径的直接后果，不是缺陷）。
 
 ## Python 调用点（仓库里会走到提示的）
 
