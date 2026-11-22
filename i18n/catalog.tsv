@@ -6,15 +6,9 @@
 # 所以 en 行就是「目录读到了但这一种语言没翻」时用户会看到的那一句。
 # 占位符：Qt 读者（tr + QString::arg）填的那几条用 %1/%2，Python 读者（mmdm_i18n.tr + %）填的那几条用 %s；
 # 一条 key 只有一种读者。
-# 行按 (key, lang) 排死、en 在 zh 前面；例外只有 readme.walkthrough.note.* 那一段，它按菜单顺序排（README 的条目照这个顺序写）。这份文件逐字节可复现，行尾恒 LF
-#（行尾规则在本目录的.gitattributes 里）。
+# 行按 (key, lang) 排列、en 在 zh 前面；例外只有 readme.walkthrough.note.* 那一段，它按菜单顺序排
 #
-# 这一份管的是窗口这一层的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
-# 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 结构视图自己印在控件上的那几句。
-# 导出弹窗那一组的文案：export.title 是标题；export.progress.format 跑着时用（帧 / 总数 / 百分比），
-# export.progress.format_done 结束时用（帧数 / 字节 / 摘要）；export.cancel 与 export.cancel_tooltip 是
-# 跑着时那个键自己那两句，export.close 是结束后的关闭键。
-# 帮助 / 诊断 / 报告 / 端口结论那些接口文本永远不进目录：它们本来就是英文契约。
+# 帮助 / 诊断 / 报告 / 端口结论那些接口文本不进目录：它们本来就是英文契约
 action.edit_start_frame	en	Set Start Frame…
 action.edit_start_frame	zh	设置起始帧…
 action.export_baked_vmd	en	Export Baked VMD
@@ -79,80 +73,80 @@ action.view_timeline	en	Time view
 action.view_timeline	zh	时间视图
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
-action_tip.edit_start_frame	en	Edit: ask for the frame this timeline begins at and write it (one undo step, and the project file carries it). A cursor that stood before the new start frame is brought to it in the same write; keys before it stay in the motion and are hidden, not deleted
-action_tip.edit_start_frame	zh	Edit：问一个帧号，把时间轴的起点改成它（一次撤销，工程文件会带它）。原来站在新起始帧之前的游标在同一次写入里被带到那里；它之前的键仍留在动作里，只是藏起来，不删除
-action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the current model's motion collapses into pure FK; the product is byte-identical to the CLI command)
-action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把当前模型那一份动作经算子入口跑 bake 塌陷成纯 FK；产物与 CLI 那条命令逐字节相同）
+action_tip.edit_start_frame	en	Edit: ask for the frame this timeline begins at and write it
+action_tip.edit_start_frame	zh	Edit：问一个帧号，把时间轴的起点改成它
+action_tip.export_baked_vmd	en	File: export a baked VMD
+action_tip.export_baked_vmd	zh	File：导出烘焙 VMD
 action_tip.help_about	en	Help: about (version and platform)
 action_tip.help_about	zh	Help：关于（版本与平台）
 action_tip.help_usage	en	Help: usage
 action_tip.help_usage	zh	Help：用法
-action_tip.import_pmx	en	File: import a PMX model (one dialog whose filter takes *.pmx only; this entry asks for a model, and which entry you click decides what runs - the path that came back does not)
-action_tip.import_pmx	zh	File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；这一项要的就是一个模型 —— 结论由点的是哪一项决定，不由对话框返回的路径决定）
-action_tip.import_vmd	en	File: import a VMD (one dialog whose filter takes *.vmd only; the selected row decides the door - with the scene camera selected its camera track lands on the scene, otherwise its bone and morph keys land on the current model, and each import leaves out and counts the half it does not take)
-action_tip.import_vmd	zh	File：导入 VMD（一个对话框，过滤器只要 *.vmd；选中哪一行决定走哪道门 —— 选中场景相机时镜头轨落到场景上，否则骨键与形态键装进当前模型；每次导入都留下并点名它不取的那一半）
-action_tip.keypose	en	Edit: key (write what the selection holds at this frame into one key; on the scene camera it writes this frame's whole framing as one camera key, curves included)
-action_tip.keypose	zh	Edit：打关键帧（把选择此刻握着的那一份写成这一帧的一条键；选中的是场景相机时把这一帧整份取景写成一条镜头键）
-action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
-action_tip.new_project	zh	File：新建工程（把会话、撤销栈、选择都清回空）
-action_tip.open_project	en	File: open a project file (goes through the existing project file implementation; model references resolve relative to the project file and the motion is embedded in it)
-action_tip.open_project	zh	File：打开工程（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）
-action_tip.play_pause	en	View: start or stop the resident playback beat (the same thing the timeline's play button does; it changes nothing in the edit data, so it is not an undo entry)
-action_tip.play_pause	zh	View：开始或停下常驻的那一拍播放（与时间轴上那个播放按钮做的是同一件事；它不改编辑数据，所以不是一条撤销项）
-action_tip.quit	en	File: quit (when there are unsaved changes it asks once first: save / discard / cancel)
-action_tip.quit	zh	File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）
+action_tip.import_pmx	en	File: import a PMX model
+action_tip.import_pmx	zh	File：导入 PMX 模型
+action_tip.import_vmd	en	File: import a VMD
+action_tip.import_vmd	zh	File：导入 VMD
+action_tip.keypose	en	Edit: key
+action_tip.keypose	zh	Edit：打关键帧
+action_tip.new_project	en	File: new project
+action_tip.new_project	zh	File：新建工程
+action_tip.open_project	en	File: open a project file
+action_tip.open_project	zh	File：打开工程
+action_tip.play_pause	en	View: start or stop playback
+action_tip.play_pause	zh	View：播放或停止
+action_tip.quit	en	File: quit
+action_tip.quit	zh	File：退出
 action_tip.redo	en	Edit: redo
 action_tip.redo	zh	Edit：重做
-action_tip.save_project	en	File: save the project file (goes through the existing project file implementation; saving is not an undoable action)
-action_tip.save_project	zh	File：保存工程（走既有的工程文件实现；存盘不是可撤销动作）
-action_tip.step_back_one	en	View: move the cursor back one frame (clamped to the first frame); the world is not run
-action_tip.step_back_one	zh	View：游标后退一帧（到头就停在首帧）；不推进物理世界
-action_tip.step_back_ten	en	View: move the cursor back ten frames (clamped to the first frame); the world is not run
-action_tip.step_back_ten	zh	View：游标后退十帧（到头就停在首帧）；不推进物理世界
-action_tip.step_forward_one	en	View: move the cursor forward one frame (only the first frame clamps a step); the world is not run
-action_tip.step_forward_one	zh	View：游标前进一帧（只有首帧会钳住单步）；不推进物理世界
-action_tip.step_forward_ten	en	View: move the cursor forward ten frames (only the first frame clamps a step); the world is not run
-action_tip.step_forward_ten	zh	View：游标前进十帧（只有首帧会钳住单步）；不推进物理世界
-action_tip.undo	en	Edit: undo (one outermost scope = one step: a call, or a script)
-action_tip.undo	zh	Edit：撤销（一层最外层作用域 = 一步：一次调用，或一段脚本）
-action_tip.view_attach	en	View: look through the scene camera's own framing of this frame and let the middle button, Shift+middle button and the wheel write that camera - its angle, its look-at and its distance - holding a candidate until Return lands one camera key; turning it off hands the framing back to the editor camera without a jump
-action_tip.view_attach	zh	View：视口改看场景相机这一帧的取景，中键、Shift 加中键与滚轮直接写那台相机 —— 角度、注视点与距离 —— 持候选、回车落一条镜头键；关掉就把取景交回编辑器相机，画面不跳
-action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
-action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
-action_tip.view_bones	en	View: the overlay layer - the selected model's bone markers (one per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red, together with the scene camera's gizmo (the frustum at its eye and the gaze dot at its look-at) - turn it on / off; the gpu renderer draws it, and the camera gizmo stays out while the viewport looks through that camera (it is off by default)
-action_tip.view_bones	zh	View：视口里那层叠加层的显隐（开 / 关）：选中模型的骨标记（不能平移的骨画圆、能平移的画方），朝子骨连线，IK 骨的空隙填上，选中的骨是红的，加上场景相机的图形（眼点处的视锥与注视点上的圆点）；这一层由 gpu 渲染器画，视口正看着那台相机时其中的相机图形不画，默认关
-action_tip.view_console	en	View: show/hide the Python console panel (hidden by default). It runs on the session in this window, shares one executor with the script entry, and keeps its namespace between executions.
-action_tip.view_console	zh	View：显示 / 隐藏 Python 控制台面板（默认隐藏）。它跑在这个窗口的会话上，与脚本入口共用同一个执行器，命名空间在多次执行之间保持。
-action_tip.view_gizmo	en	View: the three handles over the selected bone in the viewport - turn them on / off
-action_tip.view_gizmo	zh	View：视口里选中骨骼上那三个手柄的显隐（开 / 关）
-action_tip.view_grid	en	View: the world grid on the ground in the viewport - turn it on / off
-action_tip.view_grid	zh	View：视口里地面上那张世界网格的显隐（开 / 关）
-action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
-action_tip.view_physics	zh	View：物理预览（开/关）。切的是会话的 profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
-action_tip.view_preview_export	en	View: export preview (the world runs continuously from the start frame to the frame you stand on, bit-for-bit reproducible; delivery and criteria read this one). The current state is in the preview= cell of the status bar line.
-action_tip.view_preview_export	zh	View：导出预览（世界从起始帧连续跑到你站的那一帧，逐位可复现；交付与判据读的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
-action_tip.view_preview_real_time	en	View: real-time preview (the world keeps going with the state it has and is not reproducible; editing is what looks at this one). The current state is in the preview= cell of the status bar line.
-action_tip.view_preview_real_time	zh	View：实时预览（世界带着此刻的状态继续走，不可复现；编辑时看的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
-action_tip.view_properties	en	View: show / hide the properties dock on the right (the four pages of the selection: bone, transform, morph, camera) - turn it on / off
-action_tip.view_properties	zh	View：右边属性 dock（选中项的四页：骨、变换、变形、相机）的显隐（开 / 关）
-action_tip.view_reset_physics	en	View: reset physics (discard the world's history and reseed it on the frame the session stands on: the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
-action_tip.view_reset_physics	zh	View：重置物理（丢弃世界的历史，在会话此刻站的那一帧上重新播种：帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。当前这一格见状态栏那一行的 preview= 一格。
-action_tip.view_structure	en	View: show / hide the structure dock on the left (the rows of this session: the scene camera, the models, their bones and their morph groups) - turn it on / off
-action_tip.view_structure	zh	View：左边结构 dock（这一场会话的行：场景相机、模型、它们的骨与变形组）的显隐（开 / 关）
+action_tip.save_project	en	File: save the project file
+action_tip.save_project	zh	File：保存工程
+action_tip.step_back_one	en	View: move the cursor back one frame
+action_tip.step_back_one	zh	View：游标后退一帧
+action_tip.step_back_ten	en	View: move the cursor back ten frames
+action_tip.step_back_ten	zh	View：游标后退十帧
+action_tip.step_forward_one	en	View: move the cursor forward one frame
+action_tip.step_forward_one	zh	View：游标前进一帧
+action_tip.step_forward_ten	en	View: move the cursor forward ten frames
+action_tip.step_forward_ten	zh	View：游标前进十帧
+action_tip.undo	en	Edit: undo
+action_tip.undo	zh	Edit：撤销
+action_tip.view_attach	en	View: viewport attaches the scene camera
+action_tip.view_attach	zh	View：视口附着场景相机
+action_tip.view_axes	en	View: turn on / off the three world axes
+action_tip.view_axes	zh	View：开关坐标轴
+action_tip.view_bones	en	View: turn on / off the overlay layer
+action_tip.view_bones	zh	View：开关叠加层
+action_tip.view_console	en	View: show/hide the Python console panel
+action_tip.view_console	zh	View：Python 控制台面板的显隐
+action_tip.view_gizmo	en	View: turn on / off the three handles over the selected bone
+action_tip.view_gizmo	zh	View：开关选中骨骼上的三个手柄
+action_tip.view_grid	en	View: turn on / off the world grid on the ground
+action_tip.view_grid	zh	View：开关地面上那张世界网格
+action_tip.view_physics	en	View: turn on / off the physics preview
+action_tip.view_physics	zh	View：开关物理预览
+action_tip.view_preview_export	en	View: turn on / off the export preview
+action_tip.view_preview_export	zh	View：开关导出预览
+action_tip.view_preview_real_time	en	View: turn on / off the real-time preview
+action_tip.view_preview_real_time	zh	View：开关实时预览
+action_tip.view_properties	en	View: show/hide the properties dock on the right
+action_tip.view_properties	zh	View：右边属性 dock 的显隐
+action_tip.view_reset_physics	en	View: reset physics
+action_tip.view_reset_physics	zh	View：重置物理
+action_tip.view_structure	en	View: show/hide the structure dock on the left
+action_tip.view_structure	zh	View：左边结构 dock 的显隐
 action_tip.view_timeline	en	View: show/hide the time view
 action_tip.view_timeline	zh	View：时间视图的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
 action_tip.view_viewport	zh	View：视口的显隐
-console.hint	en	Python: one line at a time; it runs on the session in this window (print and the value of a bare expression come back here)
-console.hint	zh	Python：一行一行地写；它跑在这个窗口的会话上（print 与裸表达式的值会回到这里）
+console.hint	en	Python: one line at a time
+console.hint	zh	Python：一行一行地写
 console.run	en	Run
 console.run	zh	运行
 dialog.edit-start-frame.label	en	Start frame
 dialog.edit-start-frame.label	zh	起始帧
 dialog.edit-start-frame.title	en	Set Start Frame
 dialog.edit-start-frame.title	zh	设置起始帧
-dialog.export-baked-vmd.caption	en	Export baked VMD (the product is a .vmd)
-dialog.export-baked-vmd.caption	zh	导出烘焙 VMD（产物是一个 .vmd）
+dialog.export-baked-vmd.caption	en	Export baked VMD
+dialog.export-baked-vmd.caption	zh	导出烘焙 VMD
 dialog.filter.all	en	All files
 dialog.filter.all	zh	全部文件
 dialog.filter.model	en	PMX model
@@ -195,8 +189,8 @@ dock.structure	en	Structure
 dock.structure	zh	结构
 export.cancel	en	Cancel
 export.cancel	zh	取消
-export.cancel_tooltip	en	Cancel this export: it stops at the next frame boundary, nothing half-written is left on disk, and the file that was already there is untouched byte for byte
-export.cancel_tooltip	zh	取消这一次导出：它在下一个帧边界上停下，盘上不留半个产物，原有那个文件一个字节都不动
+export.cancel_tooltip	en	Cancel this export
+export.cancel_tooltip	zh	取消这一次导出
 export.close	en	Close
 export.close	zh	关闭
 export.progress.format	en	Export baked VMD: %1/%2 frames (%3%)
@@ -221,8 +215,8 @@ prop.camera.perspective_off	en	off
 prop.camera.perspective_off	zh	关
 prop.camera.perspective_on	en	on
 prop.camera.perspective_on	zh	开
-prop.camera_distance	en	distance (positive = in front of the look-at point)
-prop.camera_distance	zh	距离（正数 = 在注视点前方）
+prop.camera_distance	en	distance
+prop.camera_distance	zh	距离
 prop.camera_fov	en	field of view (degrees)
 prop.camera_fov	zh	视场角（度）
 prop.camera_line	en	the scene camera at frame %1 (camera %2; perspective %3)
@@ -243,9 +237,9 @@ prop.camera_ry	en	rotation quaternion Y
 prop.camera_ry	zh	旋转四元数 Y
 prop.camera_rz	en	rotation quaternion Z
 prop.camera_rz	zh	旋转四元数 Z
-prop.component.morph	en	Morph weight of '%1' (0 .. 1: the number this frame's morph key carries)
-prop.component.morph	zh	形态 '%1' 的权重（0..1：这一帧的形态键带着的那个数）
-prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)
+prop.component.morph	en	Morph weight of '%1'
+prop.component.morph	zh	形态 '%1' 的权重
+prop.component.px	en	Position X
 prop.component.px	zh	位置 X
 prop.component.py	en	Position Y
 prop.component.py	zh	位置 Y
@@ -263,7 +257,7 @@ prop.no_bone	en	No bone selected
 prop.no_bone	zh	未选中骨
 prop.none	en	none
 prop.none	zh	没有
-prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3 (key space: these are the numbers that get written back)
+prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3
 prop.pose_line	zh	骨 #%1 '%2' 第 %3 帧的位置 / 旋转
 prop.pose_unreadable	en	the pose cannot be read
 prop.pose_unreadable	zh	位姿读不出来
@@ -457,16 +451,16 @@ structure.menu.delete_model	en	Delete Model
 structure.menu.delete_model	zh	删除模型
 time_view.filter_all	en	All rows
 time_view.filter_all	zh	全部行
-time_view.filter_all_tooltip	en	Which rows the time view shows: Selected rows = the rows selected in the structure view together with their groups and the model row, With keys = the rows that have a key, All rows = every row of the row model
-time_view.filter_all_tooltip	zh	时间视图显示哪些行：选中的行 = 结构视图里选中的那几行连同它们的组与模型行，有键的行 = 有键的那几行，全部行 = 行模型的每一行
+time_view.filter_all_tooltip	en	Which rows the time view shows
+time_view.filter_all_tooltip	zh	时间视图显示哪些行
 time_view.filter_selected	en	Selected rows
 time_view.filter_selected	zh	选中的行
 time_view.filter_with_keys	en	With keys
 time_view.filter_with_keys	zh	有键的行
-time_view.frame_tooltip	en	Frame number: type a whole frame number and press Enter to move the cursor there
-time_view.frame_tooltip	zh	帧号：键入整数帧号并回车，把游标移到那里
-time_view.keys_tooltip	en	Click a diamond to select that one key and move the cursor onto its frame; the Delete key deletes exactly that key (a bone key, a morph key or a camera key) as one undo step
-time_view.keys_tooltip	zh	点菱形选中那一条键并把游标移到它那一帧；按 Delete 只删那一条键（骨键、形态键或镜头键），一次撤销
+time_view.frame_tooltip	en	Frame number: type a whole frame number and press Enter
+time_view.frame_tooltip	zh	帧号：键入整数帧号并回车
+time_view.keys_tooltip	en	Click a diamond to select that key; Delete deletes it
+time_view.keys_tooltip	zh	点菱形选中那一条键；Delete 删掉它
 time_view.pause	en	Pause
 time_view.pause	zh	暂停
 time_view.play	en	Play
@@ -489,18 +483,18 @@ toast.problem.commands_import	en	the commands module at %1 could not be imported
 toast.problem.commands_import	zh	%1 那个 commands 模块导入失败：%2
 toast.problem.commands_missing	en	no commands module is at %1
 toast.problem.commands_missing	zh	没有 commands 模块在 %1
-toast.problem.commands_no_data_root	en	this run has no data root, so its commands module has no path
-toast.problem.commands_no_data_root	zh	这一跑没有数据根，所以它的 commands 模块没有路径
+toast.problem.commands_no_data_root	en	this run has no data root
+toast.problem.commands_no_data_root	zh	这一跑没有数据根
 toast.problem.commands_no_object	en	the commands module at %1 published no object
 toast.problem.commands_no_object	zh	%1 那个 commands 模块没有交出对象
 toast.problem.gesture_failed	en	the time view's gesture failed: %1
 toast.problem.gesture_failed	zh	时间视图的动作失败：%1
-toast.problem.gesture_script_missing	en	the time view's gesture script is not beside this program (%1), so the gesture was answered and nothing acted on it
-toast.problem.gesture_script_missing	zh	时间视图的动作脚本不在这个程序旁边（%1），所以动作被答复了、什么都没发生
-toast.problem.key_without_a_row	en	the keymap sends %1 to '%2', which this scene writes no row named: that key does nothing
-toast.problem.key_without_a_row	zh	键 %1 指向 %2，这一份场景没有那一行，所以那个键什么也不做
-toast.problem.menu_row_missing	en	this scene writes no row named '%1'; nothing was done
-toast.problem.menu_row_missing	zh	这一份场景没有名为 %1 的行；什么都没做
+toast.problem.gesture_script_missing	en	the time view's gesture script is not beside this program (%1)
+toast.problem.gesture_script_missing	zh	时间视图的动作脚本不在这个程序旁边（%1）
+toast.problem.key_without_a_row	en	the keymap sends %1 to '%2', which this scene writes no row named
+toast.problem.key_without_a_row	zh	键 %1 指向 %2，这一份场景没有那一行
+toast.problem.menu_row_missing	en	this scene writes no row named '%1'
+toast.problem.menu_row_missing	zh	这一份场景没有名为 %1 的行
 toast.problem.plugin_not_loaded	en	plugin '%s' at %s: could not be loaded: %s
 toast.problem.plugin_not_loaded	zh	插件 %s（在 %s）没能加载：%s
 toast.problem.plugin_row_not_added	en	plugin '%s' at %s: could not add a row: %s
@@ -511,8 +505,8 @@ toast.problem.plugins_missing	en	no plugins module is at %1
 toast.problem.plugins_missing	zh	没有 plugins 模块在 %1
 toast.problem.plugins_no_object	en	the plugins module at %1 published no object
 toast.problem.plugins_no_object	zh	%1 那个 plugins 模块没有交出对象
-toast.problem.quit_unanswered	en	this run's commands module answers no quit command, so a session with unsaved changes closes without asking
-toast.problem.quit_unanswered	zh	这个跑次里的 commands 模块不答 quit，所以有未存盘改动的会话会不问就关
+toast.problem.quit_unanswered	en	this run's commands module answers no quit command
+toast.problem.quit_unanswered	zh	这一跑里的 commands 模块不答 quit
 
 toast.problem.time_view	en	the time view could not read a number: %1
 toast.problem.time_view	zh	时间视图读不出一个数字：%1
