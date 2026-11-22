@@ -19,6 +19,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("pmm-import")
+os.makedirs(TMP, exist_ok=True)
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PLUGIN = os.path.join(ROOT, "plugins", "mmd_pmm")
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
@@ -102,7 +103,6 @@ _COUNT = [0]
 
 
 def _write(source):
-    os.makedirs(TMP, exist_ok=True)
     _COUNT[0] += 1
     path = os.path.join(TMP, "driver-%d-%d.py" % (os.getpid(), _COUNT[0]))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
@@ -152,7 +152,6 @@ def import_arms(arms):
 
 
 def pmm_file(name, project):
-    os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name)
     with open(path, "wb") as handle:
         handle.write(project.bytes())
