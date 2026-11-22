@@ -147,7 +147,8 @@ class TheSentencesAtTheLowerLeftTest(unittest.TestCase):
         self.assertEqual(row["kind"], "failure", "a failure was recorded as %r" % (row["kind"],))
         self.assertEqual(row["text"], "the first row is a failure",
                          "the sentence read back is not the one the script said: %r" % (row["text"],))
-        self.assertEqual(reading["failure_keys"], ["height", "id", "kind", "text", "width", "x", "y"],
+        self.assertEqual(reading["failure_keys"],
+                         ["elided", "expanded", "height", "id", "kind", "text", "width", "x", "y"],
                          "a row carries %r" % (reading["failure_keys"],))
         width, height = reading["size"]
         for cell, value in (("x", row["x"]), ("y", row["y"]), ("width", row["width"]),

@@ -5,6 +5,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QRectF>
 #include <QtCore/QVariantList>
+#include <QtGui/QFont>
 
 #include <cstddef>
 #include <deque>
@@ -29,6 +30,9 @@ ToastKind toast_kind_named(const std::string &name);
 class ToastStack : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY items_changed)
+    //   The font the rows are measured with is the font the scene draws them with: one source, so a row is elided
+    //   exactly when the text really does not fit.
+    Q_PROPERTY(QFont font READ font CONSTANT)
 
   public:
     explicit ToastStack(QObject *parent = nullptr);
@@ -39,11 +43,14 @@ class ToastStack : public QObject {
 
     int raise(const std::string &text, ToastKind kind);
     Q_INVOKABLE void dismiss(int id);
+    Q_INVOKABLE void toggle_expanded(int id);
 
     //   The rows as the scene draws them (a row on its way out is still one), and the reading a script gets, which
     //   lists only the rows that are on the screen now, never a row still waiting for a place.
     QVariantList items() const;
     QVariantList reading() const;
+
+    QFont font() const { return font_; }
 
     static constexpr int kInfoMilliseconds = 4000;
     static constexpr int kOnScreen = 3;
@@ -57,14 +64,18 @@ class ToastStack : public QObject {
         std::string text;
         ToastKind kind = ToastKind::Info;
         bool leaving = false;
+        bool expanded = false;
         double y = 0.0;
+        double height = 0.0;
     };
 
     QRectF frame() const;
-    double y_above_the_bottom_edge(const QRectF &box, int above_the_bottom) const;
+    double width_of(const Row &row) const;
+    double height_of(const Row &row) const;
+    bool elided(const Row &row) const;
+    double place_of(std::size_t at) const;
     int index_of(int id) const;
     int live_rows() const;
-    int rows_below(std::size_t at) const;
     void fill_a_slot();
     void arm_clock(int id);
     void stop_clock(int id);
@@ -75,6 +86,7 @@ class ToastStack : public QObject {
     std::deque<Row> waiting_;
     QHash<int, QTimer *> clocks_;
     QPointer<QQuickItem> layer_;
+    QFont font_;
     int last_id_ = 0;
 };
 

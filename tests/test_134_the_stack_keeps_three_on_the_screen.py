@@ -52,10 +52,10 @@ result = {"info": info, "failure": failure, "rows": mmdm_ui.toasts()}
 FOUR = r'''
 import mmdm_ui
 
-names = ["the first row stands on the screen",
-         "the second row stands on the screen",
-         "the third row stands on the screen",
-         "the fourth row waits its turn"]
+names = ["the first row",
+         "the second row",
+         "the third row",
+         "the fourth row"]
 ids = [mmdm_ui.toast(text, "failure") for text in names]
 rows = mmdm_ui.toasts()
 result = {
@@ -179,7 +179,8 @@ class TheStackKeepsThreeOnTheScreenTest(unittest.TestCase):
                          "the fourth sentence is on the screen: %r" % (rows,))
         self.assertNotIn(four["names"][3], [one["text"] for one in rows],
                          "the fourth sentence is drawn: %r" % (rows,))
-        self.assertEqual(four["keys"], ["height", "id", "kind", "text", "width", "x", "y"],
+        self.assertEqual(four["keys"],
+                         ["elided", "expanded", "height", "id", "kind", "text", "width", "x", "y"],
                          "a row carries %r" % (four["keys"],))
         print("%s three on the screen %r, waiting %r"
               % (MARK, [one["text"] for one in rows], four["names"][3]))

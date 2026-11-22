@@ -125,6 +125,10 @@ WINDOW_COLD_START_BUDGETS = {
         " carries, the C++ row that still lands and the close button that closes it are all read off that one window."
         " A second launch would be another copy of the data root and another window (measured 2026-11-22); the number is"
         " the bound"),
+    "test_135_the_elided_sentence_and_the_expand_key": (1, "one control port carries the whole question: the"
+        " elided row, the key a click opens it with, the rows that make way, the second row that takes the place of"
+        " the first and the informational row's own clock are all rows of one live stack, and a second launch would"
+        " be another stack with another set of rows and another clock (one launch; the number is the bound)"),
     "test_134_the_stack_keeps_three_on_the_screen": (1, "one control port carries the whole question: the four"
         " sentences and the two duplicates, the click that frees a place and the informational row's own clock that"
         " frees another are all rows of one live stack, and a second launch would be another stack with another set"
@@ -273,6 +277,10 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_135_the_elided_sentence_and_the_expand_key": "[window-run] what it judges is the shape of that window's"
+        " own rows: the elision is measured with the font the scene draws with, the key is an item of that scene's tree,"
+        " and the informational row's clock is that window's timer. A host with no window has no stack, no item tree and"
+        " no clock to observe, so this row stays on the window host and pays for its one launch",
     "test_134_the_stack_keeps_three_on_the_screen": "[window-run] what it judges is how many rows that window keeps"
         " on its own screen: the queue lives on the window rather than on the interpreter, a place is freed by a"
         " click into that window's item tree, and an informational row's own clock is that window's timer. A host"
