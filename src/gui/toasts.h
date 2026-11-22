@@ -5,8 +5,10 @@
 #include <QtCore/QPointer>
 #include <QtCore/QRectF>
 #include <QtCore/QVariantList>
+#include <QtGui/QFont>
 
 #include <cstddef>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -24,10 +26,13 @@ ToastKind toast_kind_named(const std::string &name);
 //   What this window has to say right now. It stands on the window and not on the interpreter, because the run whose
 //   commands module or plugin host did not arrive is exactly the run that most needs to say so. A row carries its
 //   stable number, its text and its kind; an informational row also carries a clock that fades it out, and a failure
-//   stays until a person closes it.
+//   stays until a person closes it. Only kOnScreen rows are on the screen; the rest wait in the order they came.
 class ToastStack : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY items_changed)
+    //   The font the rows are measured with is the font the scene draws them with: one source, so a row is elided
+    //   exactly when the text really does not fit.
+    Q_PROPERTY(QFont font READ font CONSTANT)
 
   public:
     explicit ToastStack(QObject *parent = nullptr);
@@ -38,13 +43,17 @@ class ToastStack : public QObject {
 
     int raise(const std::string &text, ToastKind kind);
     Q_INVOKABLE void dismiss(int id);
+    Q_INVOKABLE void toggle_expanded(int id);
 
     //   The rows as the scene draws them (a row on its way out is still one), and the reading a script gets, which
-    //   lists only the rows that are on the screen now.
+    //   lists only the rows that are on the screen now, never a row still waiting for a place.
     QVariantList items() const;
     QVariantList reading() const;
 
+    QFont font() const { return font_; }
+
     static constexpr int kInfoMilliseconds = 4000;
+    static constexpr int kOnScreen = 3;
 
   signals:
     void items_changed();
@@ -55,20 +64,29 @@ class ToastStack : public QObject {
         std::string text;
         ToastKind kind = ToastKind::Info;
         bool leaving = false;
+        bool expanded = false;
         double y = 0.0;
+        double height = 0.0;
     };
 
     QRectF frame() const;
-    double y_above_the_bottom_edge(const QRectF &box, int above_the_bottom) const;
+    double width_of(const Row &row) const;
+    double height_of(const Row &row) const;
+    bool elided(const Row &row) const;
+    double place_of(std::size_t at) const;
     int index_of(int id) const;
-    int rows_below(std::size_t at) const;
+    int live_rows() const;
+    void fill_a_slot();
     void arm_clock(int id);
+    void stop_clock(int id);
     void forget(int id);
     QVariantList listed(bool for_the_scene) const;
 
     std::vector<Row> rows_;
+    std::deque<Row> waiting_;
     QHash<int, QTimer *> clocks_;
     QPointer<QQuickItem> layer_;
+    QFont font_;
     int last_id_ = 0;
 };
 
