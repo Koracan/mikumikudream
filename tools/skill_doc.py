@@ -54,6 +54,8 @@ FIXED_SECTION_SUMMARIES = (
      " an object, a list and the answer that carries no such cell"),
     (api_doc.API_DOC_PREVIEWS_HEADING,
      "the copy you look at and the copy delivery reads, how the mode is set and what a switch waits for"),
+    (api_doc.API_DOC_PYSIDE6_HEADING,
+     "the bindings a script imports, the scene a dialog stands over, and where nobody can answer"),
     (api_doc.API_DOC_CODES_HEADING,
      "the one exit-code table every front end shares, from judged yes to no such entry"),
     (api_doc.API_DOC_REFUSALS_HEADING,
