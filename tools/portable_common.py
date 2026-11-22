@@ -362,6 +362,71 @@ def built_in_scripts():
     return sorted(name for name in os.listdir(root) if name.endswith(".py"))
 
 
+PLUGIN_DIR = "plugins"
+
+#   A plugin is a directory: the entry and the modules it imports by ordinary import. Only the reason is written by
+#   name; a file this table does not know still gets the reason of the directory as a whole.
+PLUGIN_REASONS = {
+    "mmd_pmm/plugin.py":
+        "the entry of the first plugin that ships: its register(host) adds the File menu's Import MMD Project… row"
+        " (after the import-motion row, behind a separator) and hands the host the catalog beside it; the row runs"
+        " the importer in the window's own command scope",
+    "mmd_pmm/catalog.tsv":
+        "the plugin's own text catalog, in the shape of i18n/catalog.tsv: the row's label, the dialog's caption and"
+        " filter and the three answers to the question the import asks, one sentence per language",
+    "mmd_pmm/importer.py":
+        "the plugin's conversion route: it walks the parsed project through the session (new_project, add_model,"
+        " set_model_transform, the per-model VMD and open_motion, open_camera, switch_physics) and writes the line"
+        " that says what it left out",
+    "mmd_pmm/pmm.py":
+        "the .pmm reader: the project's signature and version, the model paths with their placement, the motion"
+        " tracks, the camera track and the physics switch, decoded out of the bytes the person picked",
+    "mmd_pmm/tracks.py":
+        "the bone, morph and camera tracks the importer hands to the VMD writer: it is where a key's VMD name,"
+        " interpolation block and the model's centre bone land",
+    "mmd_pmm/vmd.py":
+        "the VMD writer the plugin bakes with: the header, the bone, morph, camera and IK sections, so the motion"
+        " lands with the curves the project carried instead of linear keys",
+}
+
+PLUGIN_REASON = ("a module of a plugin that ships with this tree: the window loads every directory under plugins/ that"
+                 " holds plugin.py at start-up and puts that directory on sys.path, so the plugin's sibling modules"
+                 " travel with it and are imported by ordinary import")
+
+
+def shipped_plugin_files(root=REPO_ROOT):
+    """plugins/ 下随包的那批文件：宿主会跳过的东西（点开头、__pycache__、.pyc）不随包。"""
+    base = os.path.join(root, PLUGIN_DIR)
+    found = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [name for name in dirnames
+                       if not name.startswith(".") and name != "__pycache__"]
+        for name in filenames:
+            if name.startswith(".") or name.endswith(".pyc"):
+                continue
+            full = os.path.join(dirpath, name)
+            found.append(os.path.relpath(full, base).replace("\\", "/"))
+    return sorted(found)
+
+
+def shipped_plugin_directories(root=REPO_ROOT):
+    return tuple(sorted({name.split("/", 1)[0] for name in shipped_plugin_files(root)}))
+
+
+def qt_plugin_directory_names():
+    """Qt 在包内用的插件目录名（Windows 在包根，Linux 在 plugins/ 下）。"""
+    return frozenset(entry.rsplit("/", 1)[-1] for entry, _names in QT_PLUGIN_WHITELIST)
+
+
+def plugin_directory_problems(root=REPO_ROOT):
+    """插件目录与 Qt 的插件目录同名就会在包里合并；打包拒绝它，改个名就行。"""
+    taken = qt_plugin_directory_names()
+    return ["the plugin directory '%s' is also a Qt plugin directory (%s): in the package the two would merge into one"
+            " directory, so the plugin would be partly Qt's -- rename the plugin directory"
+            % (name, name)
+            for name in shipped_plugin_directories(root) if name in taken]
+
+
 PACKAGE_TEXT_FILES = (
     dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
          component="docs",
@@ -396,6 +461,11 @@ PACKAGE_TEXT_FILES = (
          component="app",
          why=SCRIPT_REASONS.get(name, SCRIPT_REASON))
     for name in built_in_scripts()
+) + tuple(
+    dict(path="%s/%s" % (PLUGIN_DIR, name), origin="repo:%s/%s" % (PLUGIN_DIR, name),
+         component="app",
+         why=PLUGIN_REASONS.get(name, PLUGIN_REASON))
+    for name in shipped_plugin_files()
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
          why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"

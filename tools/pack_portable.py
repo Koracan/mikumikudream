@@ -112,10 +112,12 @@ def check_portable_build(exe_dir, cli_path, library_dirs=()):
 README_HEAD_KEYS = ("readme.intro", "readme.cli.lead", "readme.cli.help", "readme.cli.version",
                     "readme.cli.python_info", "readme.cli.data_dir")
 README_CONTENTS_KEYS = ("readme.contents.heading", "readme.contents.entry_points", "readme.contents.qt",
-                        "readme.contents.python", "readme.contents.python_scripts", "readme.contents.crt",
-                        "readme.contents.licenses", "readme.contents.docs", "readme.contents.mcp",
-                        "readme.contents.manifest")
+                        "readme.contents.python", "readme.contents.python_scripts", "readme.contents.plugins",
+                        "readme.contents.crt", "readme.contents.licenses", "readme.contents.docs",
+                        "readme.contents.mcp", "readme.contents.manifest")
 README_AGENT_KEYS = ("readme.agent.heading", "readme.agent.path", "readme.agent.skill", "readme.agent.where")
+README_PLUGIN_KEYS = ("readme.plugins.heading", "readme.plugins.where", "readme.plugins.add",
+                      "readme.plugins.restart")
 README_DATA_KEYS = ("readme.data.heading", "readme.data.writable", "readme.data.readonly",
                     "readme.data.which")
 
@@ -137,6 +139,8 @@ def readme_text(language, control_port_ids):
              "\n".join(line(key) for key in README_AGENT_KEYS),
              "",
              "\n".join(line(key) for key in README_DATA_KEYS),
+             "",
+             "\n".join(line(key) for key in README_PLUGIN_KEYS),
              "",
              line("readme.no_install")]
     section = common.control_port_section(control_port_ids, language)
@@ -498,6 +502,17 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     lines += more
     if rc != 0:
         return rc, lines, None
+    plugin_problems = common.plugin_directory_problems()
+    if plugin_problems:
+        return 2, lines + ["[FAIL] " + problem for problem in plugin_problems], None
+    plugin_files = common.shipped_plugin_files()
+    if not plugin_files:
+        return 2, lines + ["[FAIL] there is no plugin to ship: %s holds not one file, so the package would carry the"
+                           " plugin host and not a single plugin -- the people who receive it would see no row"
+                           % os.path.join(common.REPO_ROOT, common.PLUGIN_DIR)], None
+    lines.append("[INFO] the plugins that ship with the package (they go into %s/ next to the exe, one directory per"
+                 " plugin, and the window loads them at start-up): %s, %d file(s)"
+                 % (common.PLUGIN_DIR, ", ".join(common.shipped_plugin_directories()), len(plugin_files)))
     rc = copy_shipped_text_files(stage, lines)
     if rc != 0:
         return rc, lines, None
