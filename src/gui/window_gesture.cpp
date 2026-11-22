@@ -52,8 +52,7 @@ class TheWindowErrands final : public PortErrands {
     host::SessionHost &host_;
 };
 
-//   The port is drained on this window's own turn: one timer, one tick, one drain. A modal that is up holds the queue
-//   (a request waits for the person, exactly as a click does), so the same tick reads the window's dialog state.
+//   The port is drained on this window's own turn: one timer, one tick, one drain.
 class TheDrain final {
   public:
     TheDrain(ControlPort &port, host::HostView &view) : port_(port), view_(view) {
@@ -67,10 +66,7 @@ class TheDrain final {
     void stop() { timer_.stop(); }
 
   private:
-    void tick() {
-        port_.refresh_modal();
-        port_.drain_once();
-    }
+    void tick() { port_.drain_once(); }
 
     ControlPort &port_;
     host::HostView &view_;
