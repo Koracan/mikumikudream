@@ -31,6 +31,7 @@ import os
 
 import mmdm
 import mmdm_dialogs
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -86,7 +87,9 @@ print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state[
 
 STATUS = '''
 
-print("[STATUS] " + json.dumps({"status": str(backend.property("statusText"))}, ensure_ascii=False))
+print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
+                                  "said": [str(one["text"]) for one in mmdm_ui.toasts()]},
+                                 ensure_ascii=False))
 '''
 
 _CACHE = {}
@@ -146,7 +149,9 @@ def the_window():
             reading.update(_line(port, prelude + CLICK, "[ARM]", reading["output"]))
             with open(STATE_FILE, "w", encoding="utf-8") as handle:
                 json.dump(plan, handle)
-            reading["status"] = _line(port, prelude + STATUS, "[STATUS]")["status"]
+            answer = _line(port, prelude + STATUS, "[STATUS]")
+            reading["status"] = answer["status"]
+            reading["said"] = answer["said"]
             arms[name] = reading
         _CACHE.update({"port": port, "arms": arms, "pmm": pmm, "saved": os.path.join(TMP, "saved.project.json")})
     except BaseException:
@@ -195,9 +200,8 @@ def cancel_problems(cache):
                         % (arm["instances"], arm["model_path"]))
     if not arm["dirty"]:
         problems.append("the session was dirty and is now clean")
-    status = arm["status"] or ""
-    if "nothing was imported" not in status and not status.startswith("session:"):
-        problems.append("cancel said %r" % (status,))
+    if [one for one in arm["said"] if one.startswith("failed:")]:
+        problems.append("cancel said the import failed: %r" % (arm["said"],))
     if arm["saved"]:
         problems.append("cancel wrote a file: %r" % (arm["saved"],))
     after = arm.get("save_to")
@@ -236,11 +240,11 @@ def save_failure_problems(cache):
         problems.append("a failed save left the session clean")
     if not arm["saved"]:
         problems.append("the save dialog was never offered")
-    status = arm["status"] or ""
-    if "nothing was imported" not in status and "failed:" not in status:
-        problems.append("a failed save said %r" % (status,))
-    if "failed:" in status and "a-file.txt" not in status:
-        problems.append("the failed save's line names no reason: %r" % (status,))
+    failures = [one for one in arm["said"] if one.startswith("failed:")]
+    if not failures:
+        problems.append("a failed save said %r" % (arm["said"],))
+    elif not [one for one in failures if "a-file.txt" in one]:
+        problems.append("the failed save's row names no reason: %r" % (failures,))
     reason = [line for line in arm.get("output", []) if "a-file.txt" in line]
     if not reason:
         problems.append("the run names no reason for the failed save: %r" % (arm.get("output", [])[-3:],))

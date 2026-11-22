@@ -124,6 +124,10 @@ ApplicationWindow {
         }
     }
 
+    Toasts {
+        id: theToasts
+    }
+
     footer: Rectangle {
         id: theStatusBar
         objectName: "mmdm_statusbar"

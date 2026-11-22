@@ -22,6 +22,8 @@ QColor selection_text() { return selection_style(SelectionPaint::Member).text; }
 
 QColor row_band_colour() { return application_colour(QPalette::Base).lighter(125); }
 
+QColor toast_failure_border() { return QColor(0xC8, 0x45, 0x3A); }
+
 CheckPaint check_paint() {
     CheckPaint paint;
     paint.fill = application_colour(QPalette::Accent);

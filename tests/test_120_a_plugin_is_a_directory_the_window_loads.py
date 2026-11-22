@@ -74,6 +74,7 @@ import json
 import os
 
 import mmdm
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlContext, QQmlEngine, QQmlExpression
@@ -112,6 +113,11 @@ def text_of(plugin, name):
     return None if found is None else found.property("text")
 
 
+def said():
+    #   Every sentence this window has said, in the order it said it: a plugin reporting how it stands is one row.
+    return [[one["kind"], one["text"]] for one in mmdm_ui.toasts()]
+
+
 def ran_path():
     return os.path.join(DATA, "plugins", "probe", RAN)
 
@@ -130,6 +136,7 @@ def ran_text():
 PHASE_ONE = PRELUDE + r'''
 reading = {
     "status_start": backend.property("statusText"),
+    "said_start": said(),
     "found": {key: row(*key.split("/")) is not None
               for key in ("probe/probe", "boom/boom", "alpha/alpha", "beta/beta",
                         "zz_a_import_broken/broken", "zz_broken/broken")},
@@ -150,17 +157,19 @@ row("probe", "probe").click()
 reading["ran_after"] = ran()
 reading["ran_text"] = ran_text()
 reading["status_after_probe"] = backend.property("statusText")
+reading["said_after_probe"] = said()
 row("boom", "boom").click()
 result = reading
 '''
 
 PHASE_TWO = PRELUDE + r'''
-reading = {"status_after_boom": backend.property("statusText")}
+reading = {"status_after_boom": backend.property("statusText"), "said_after_boom": said()}
 if ran():
     os.remove(ran_path())
 row("probe", "probe").click()
 reading["ran_again"] = ran()
 reading["status_after_probe_again"] = backend.property("statusText")
+reading["said_after_probe_again"] = said()
 path = os.path.join(DATA, "plugins", "probe", "plugin.py")
 with open(path, encoding="utf-8") as handle:
     source = handle.read()
@@ -181,6 +190,7 @@ result = {"text": text_of("probe", "probe"), "found": row("probe", "probe") is n
 COPY_DRIVER = r'''
 import json
 
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -199,6 +209,7 @@ def text_of(name):
 
 print(MARK + json.dumps({
     "status": backend.property("statusText"),
+    "said": [[one["kind"], one["text"]] for one in mmdm_ui.toasts()],
     "probe": text_of("mmdm_plugin_row_probe_probe"),
     "shipped": text_of("mmdm_plugin_row_shipped_shipped"),
     "desk": text_of("mmdm_plugin_row_desk_desk"),
@@ -360,6 +371,9 @@ class PluginsTest(unittest.TestCase):
         self.assertTrue(reading["ran_after"], "clicking the plugin row did not run its function")
         self.assertEqual(reading["ran_text"], "the sibling was imported",
                          "the plugin's sibling module was not the one its function read: %r" % (reading["ran_text"],))
+        self.assertEqual(reading["said_after_probe"], reading["said_start"],
+                         "a successful plugin run said something: %r -> %r"
+                         % (reading["said_start"], reading["said_after_probe"]))
         self.assertEqual(reading["status_after_probe"], reading["status_start"],
                          "a successful plugin run moved the status line: %r -> %r"
                          % (reading["status_start"], reading["status_after_probe"]))
@@ -368,17 +382,20 @@ class PluginsTest(unittest.TestCase):
     def test_a_failing_run_says_failed_and_the_window_goes_on(self):
         arm = _arm()
         reading = arm["second"]
-        self.assertIn("failed:", reading["status_after_boom"],
-                      "a failing plugin run left no failed line: %r" % (reading["status_after_boom"],))
-        self.assertIn("boom", reading["status_after_boom"],
-                      "the failed line does not name the plugin: %r" % (reading["status_after_boom"],))
-        self.assertIn("the run exploded", reading["status_after_boom"])
+        failures = [text for kind, text in reading["said_after_boom"] if kind == "failure"]
+        self.assertTrue([one for one in failures if one.startswith("failed:")],
+                        "a failing plugin run left no failed row: %r" % (reading["said_after_boom"],))
+        self.assertTrue([one for one in failures if "boom" in one],
+                        "the failed row does not name the plugin: %r" % (failures,))
+        self.assertTrue([one for one in failures if "the run exploded" in one])
+        self.assertNotIn("failed:", reading["status_after_boom"],
+                         "the failed line landed on the status line: %r" % (reading["status_after_boom"],))
         self.assertIn("the run exploded", arm["stderr"], "the failing run left no traceback on stderr")
         self.assertIn("Traceback", arm["stderr"], "the failing run left no traceback on stderr")
         self.assertTrue(reading["ran_again"], "the window stopped running plugin rows after one failed run")
-        self.assertEqual(reading["status_after_probe_again"], reading["status_after_boom"],
-                         "a successful run after a failure cleared the failed line")
-        print("[T120] failed %r" % (reading["status_after_boom"],))
+        self.assertEqual(reading["said_after_probe_again"], reading["said_after_boom"],
+                         "a successful run after a failure said something new")
+        print("[T120] failed %r" % (failures,))
 
     def test_an_import_or_register_that_raises_leaves_no_row_and_names_the_plugin(self):
         arm = _arm()
@@ -386,14 +403,16 @@ class PluginsTest(unittest.TestCase):
         self.assertFalse(reading["found"]["zz_a_import_broken/broken"],
                          "a plugin whose module could not be imported left a row behind")
         self.assertFalse(reading["found"]["zz_broken/broken"], "a plugin whose register raised left a row behind")
-        self.assertIn("failed:", reading["status_start"])
-        self.assertIn("zz_broken", reading["status_start"],
-                      "the failed line does not name the plugin directory: %r" % (reading["status_start"],))
+        failures = [text for kind, text in reading["said_start"] if kind == "failure"]
+        self.assertTrue([one for one in failures if one.startswith("failed:")],
+                        "a plugin that could not be loaded left no failed row: %r" % (reading["said_start"],))
+        self.assertTrue([one for one in failures if "zz_broken" in one],
+                        "the failed row does not name the plugin directory: %r" % (failures,))
         self.assertIn("zz_a_import_broken", arm["stderr"],
                       "stderr does not name the plugin whose module could not be imported")
         self.assertIn("zz_broken", arm["stderr"], "stderr does not name the plugin whose register raised")
         self.assertIn("the register exploded", arm["stderr"])
-        print("[T120] broken %r" % (reading["status_start"],))
+        print("[T120] broken %r" % (failures,))
 
     def test_skipped_directories_do_not_stop_the_window(self):
         arm = _arm()
@@ -434,8 +453,11 @@ class PluginsTest(unittest.TestCase):
     def test_a_host_that_cannot_be_imported_leaves_a_window_with_no_plugin_rows(self):
         reading, proc = self._copy_reading("broken_host")
         self.assertFalse(reading["any_plugin_row"], "plugin rows were made by a host that could not be imported")
-        self.assertIn("failed:", reading["status"], "the broken host left no failed line: %r" % (reading["status"],))
-        self.assertIn("mmdm_plugins.py", reading["status"], "the failed line does not name the host module")
+        failures = [text for kind, text in reading["said"] if kind == "failure"]
+        self.assertTrue([one for one in failures if one.startswith("failed:")],
+                        "the broken host left no failed row: %r" % (reading["said"],))
+        self.assertTrue([one for one in failures if "mmdm_plugins.py" in one],
+                        "the failed row does not name the host module")
         self.assertIn("mmdm_plugins.py", proc.stderr, "stderr does not name the host module")
         print("[T120] no host %r" % (reading["status"],))
 

@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: it starts the window program on a data root whose commands module is broken, and judges that window.
 """A commands module that cannot be imported leaves a window that opens: every row that runs one of its commands off,
-the reason on the status line, a C++ row still working and the window's own close button still closing it."""
+the reason in a failure row at the lower left while the status line keeps the session's five readings, a C++ row still
+working and the window's own close button still closing it."""
 import json
 import os
 import shutil
@@ -39,6 +40,7 @@ from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
 
 import mmdm
+import mmdm_ui
 
 MARK = __MARK__
 DATA_ROWS = __DATA_ROWS__
@@ -49,6 +51,8 @@ reading = {"windows": len(QGuiApplication.topLevelWindows()),
            "ready": backend.property("commandsReady"),
            "problem": backend.property("commandsProblem"),
            "status": backend.property("statusText"),
+           "refreshed_status": mmdm.invoke_operator("refresh_widgets")["data"]["status"],
+           "said": [{"text": one["text"], "kind": one["kind"]} for one in mmdm_ui.toasts()],
            "enabled": {},
            "visible_before": scene.isVisible()}
 for name in DATA_ROWS + ("mmdm_action_new_project",):
@@ -107,22 +111,35 @@ class ABrokenCommandsModuleTest(unittest.TestCase):
                              % (MARK.strip(), ((arm["proc"].stderr or "") + (arm["proc"].stdout or ""))[-1400:]))
         return arm["reading"], arm["proc"]
 
-    def test_the_window_opens_and_says_why_the_commands_module_is_not_there(self):
+    def test_the_window_says_why_the_commands_module_is_not_there(self):
         reading, proc = self.reading()
         self.assertEqual(reading["windows"], 1, "the window did not open: %r" % (reading["windows"],))
         self.assertIs(reading["ready"], False, "the broken commands module was published anyway")
         self.assertTrue(reading["problem"], "commandsProblem is empty although the module could not be imported")
         self.assertIn("commands.py", reading["problem"],
                       "the reason does not name the file that could not be imported: %r" % (reading["problem"],))
-        self.assertIn(reading["problem"], reading["status"],
-                      "the status line does not carry the reason (%r is not in %r)"
-                      % (reading["problem"], reading["status"]))
-        self.assertIn("failed:", reading["status"],
-                      "the status line does not say the window failed at something: %r" % (reading["status"],))
+        failures = [one for one in reading["said"] if one["kind"] == "failure"]
+        self.assertTrue([one for one in failures
+                         if one["text"].startswith("failed:") and reading["problem"] in one["text"]],
+                        "no failure row carries the reason (%r is in none of %r)"
+                        % (reading["problem"], reading["said"]))
         self.assertIn(reading["problem"], proc.stderr,
                       "the reason was not written to stderr: %r"
                       % ((proc.stderr or "")[-1400:],))
-        print("%s broke: %r" % (MARK, reading["status"]))
+        self.assertIn("[FAIL]", proc.stderr,
+                      "stderr carries no [FAIL] line: %r" % ((proc.stderr or "")[-1400:],))
+        print("%s broke: %r" % (MARK, failures[-1]["text"]))
+
+    def test_the_status_line_is_the_five_readings_after_a_failure_too(self):
+        reading, _proc = self.reading()
+        self.assertNotIn(reading["problem"], reading["status"],
+                         "the status line carries the reason again: %r" % (reading["status"],))
+        for cell in ("session: undo_depth=", " undo_cursor=", " physics=", " preview=", " candidate_poses="):
+            self.assertIn(cell, reading["status"],
+                          "the status line has no %r cell: %r" % (cell.strip(), reading["status"]))
+        self.assertEqual(reading["refreshed_status"], reading["status"],
+                         "refresh_widgets answers a status of its own: %r" % (reading["refreshed_status"],))
+        print("%s status %r" % (MARK, reading["status"]))
 
     def test_the_data_rows_are_off_and_a_cpp_row_still_works(self):
         reading, _proc = self.reading()

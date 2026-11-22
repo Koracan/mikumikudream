@@ -39,6 +39,7 @@ import os
 
 import mmdm
 import mmdm_dialogs
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -75,7 +76,9 @@ print("[CLICK] " + json.dumps({"done": True, "saved_to": saved_to}))
 
 STATUS = '''
 
-print("[STATUS] " + json.dumps({"status": str(backend.property("statusText"))}, ensure_ascii=False))
+print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
+                                  "said": [str(one["text"]) for one in mmdm_ui.toasts()]},
+                                 ensure_ascii=False))
 '''
 
 STATE = '''
@@ -154,11 +157,12 @@ def the_window():
                 plan["save_to"] = os.path.join(TMP, "rich.project.json")
             with open(STATE_FILE, "w", encoding="utf-8") as handle:
                 json.dump(plan, handle)
-            before = _line(port, prelude + STATUS, "[STATUS]")["status"]
+            before = _line(port, prelude + STATUS, "[STATUS]")
             _line(port, prelude + CLICK, "[CLICK]")
-            after = _line(port, prelude + STATUS, "[STATUS]")["status"]
+            after = _line(port, prelude + STATUS, "[STATUS]")
             state = _line(port, prelude + STATE, "[STATE]")
-            arms.append({"pmm": path, "before": before, "after": after, "save_to": plan.get("save_to"),
+            arms.append({"pmm": path, "before": _last_said(before), "after": _last_said(after),
+                         "status": after["status"], "save_to": plan.get("save_to"),
                          "instances": state["instances"], "dirty": state["dirty"]})
         _CACHE.update({"port": port, "reading": {"arms": arms}, "paths": paths})
     except BaseException:
@@ -169,6 +173,13 @@ def the_window():
 
 def _arm(cache, index):
     return cache["reading"]["arms"][index]
+
+
+def _last_said(reading):
+    #   What the window said last, which is the one sentence a plugin's run leaves: an import that announces nothing
+    #   leaves the reading as it was.
+    said = reading.get("said") or []
+    return said[-1] if said else ""
 
 
 def _phrases(line):
@@ -206,7 +217,9 @@ def summary_problems(cache):
     if arm["instances"] != 2:
         problems.append("two models landed and the scene holds %d" % (arm["instances"],))
     if arm["after"] == arm["before"]:
-        problems.append("the status line did not change")
+        problems.append("the window said nothing about the import")
+    if "imported" in (arm["status"] or "") or not (arm["status"] or "").startswith("session:"):
+        problems.append("the summary landed on the status line: %r" % (arm["status"],))
     if arm["save_to"]:
         session = support.read_project(arm["save_to"])
         models = session["scene"]["models"]
@@ -244,8 +257,8 @@ def quiet_problems(cache):
     if arm["instances"] != 1:
         problems.append("the model landed and the scene holds %d" % (arm["instances"],))
     if arm["after"] != arm["before"]:
-        problems.append("a project that landed whole changed the status line from %r to %r"
-                        % (arm["before"], arm["after"]))
+        problems.append("a project that landed whole made the window say %r where it had said %r"
+                        % (arm["after"], arm["before"]))
     return problems
 
 
@@ -277,7 +290,7 @@ def doctored(changes):
     return cache
 
 
-class TheSummaryOnTheStatusLineTest(unittest.TestCase):
+class TheSummaryTheWindowSaysTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -355,7 +368,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
         problems = quiet_problems(doctored(noisy))
         self.assertTrue(problems, "a whole import that still announced itself was accepted")
-        self.assertIn("changed the status line", " ".join(problems))
+        self.assertIn("made the window say", " ".join(problems))
         print("[PMM] counter-proof (quiet import speaks): %s" % problems[0][:160])
 
 

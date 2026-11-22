@@ -74,6 +74,7 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
 import mmdm_i18n
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -89,6 +90,7 @@ later = scene.findChild(QObject, "mmdm_plugin_row_later_later")
 reading = {
     "ready": backend.property("commandsReady"),
     "status": backend.property("statusText"),
+    "said": [one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"],
     "atomic_row": scene.findChild(QObject, "mmdm_plugin_row_atomic_atomic") is not None,
     "later_row": later is not None,
     "later_text": None if later is None else later.property("text"),
@@ -101,6 +103,7 @@ if later is not None:
     later.click()
 reading["ran"] = os.path.isfile(os.path.join(DATA, "plugins", "later", "ran.txt"))
 reading["status_after"] = backend.property("statusText")
+reading["said_after"] = [one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"]
 print(MARK + json.dumps(reading, sort_keys=True, ensure_ascii=False))
 '''
 
@@ -168,28 +171,28 @@ class AtomicRegisterTest(unittest.TestCase):
                          % (arm["later_text"],))
         self.assertIs(arm["later_enabled"], True, "the row of the plugin after the broken one is disabled")
         self.assertTrue(arm["ran"], "clicking the row of the plugin after the broken one did not run its function")
-        self.assertEqual(arm["status_after"], arm["status"],
-                         "a successful plugin run moved the failed line: %r -> %r"
-                         % (arm["status"], arm["status_after"]))
+        self.assertEqual(arm["said_after"], arm["said"],
+                         "a successful plugin run said something: %r -> %r"
+                         % (arm["said"], arm["said_after"]))
         print("%s later %r" % (MARK, arm["later_text"]))
 
     def test_the_failure_names_the_plugin_directory_and_the_last_line(self):
         arm = _arm()
         reading = arm["reading"]
         directory = os.path.join(DATA, "plugins", "atomic")
-        normalized_status = reading["status"].replace("\\", "/")
-        self.assertIn("failed:", reading["status"], "the broken register left no failed line: %r"
-                      % (reading["status"],))
+        failed = reading["said"][-1] if reading["said"] else ""
+        normalized_status = failed.replace("\\", "/")
+        self.assertIn("failed:", failed, "the broken register left no failed row: %r" % (reading["said"],))
         self.assertIn(directory.replace("\\", "/"), normalized_status,
-                      "the failed line does not name the plugin directory: %r" % (reading["status"],))
-        self.assertIn(EXPLODED, reading["status"],
-                      "the failed line does not carry the last exception line: %r" % (reading["status"],))
+                      "the failed row does not name the plugin directory: %r" % (failed,))
+        self.assertIn(EXPLODED, failed,
+                      "the failed row does not carry the last exception line: %r" % (failed,))
         normalized_stderr = arm["lines"].replace("\\", "/")
         self.assertIn("Traceback", arm["lines"], "the broken register left no traceback on stderr")
         self.assertIn(directory.replace("\\", "/"), normalized_stderr,
                       "stderr does not name the plugin directory")
         self.assertIn(EXPLODED, arm["lines"], "stderr does not carry the exception")
-        print("%s failed %r" % (MARK, reading["status"]))
+        print("%s failed %r" % (MARK, failed))
 
     def test_the_window_keeps_its_own_seven_rows(self):
         arm = _arm()["reading"]

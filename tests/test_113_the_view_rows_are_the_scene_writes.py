@@ -52,6 +52,7 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
 import mmdm_i18n
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -223,7 +224,8 @@ REQUESTS = (
                   tuple(STEPS),)),
     ("reset physics", 'row("mmdm_action_view_reset_physics").trigger(None)\n'
                       'mmdm.invoke_operator("refresh_widgets")\n'
-                      'say(arm="reset", status=backend.property("statusText"), preview=state()["preview"])\n'),
+                      'say(arm="reset", said=[one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"],\n'
+                      '    preview=state()["preview"])\n'),
     ("keys", 'mmdm.invoke_operator("set_frame", frame=20)\n'
              'out = {}\n'
              'for name, key in (("mmdm_action_step_back_one", "left"), ("mmdm_action_step_forward_one", "right"),\n'
@@ -438,9 +440,10 @@ class TheViewRowsTest(unittest.TestCase):
         reading = the_reading()
         self.assertEqual(reading["reset"]["preview"], "export",
                          "this reading expected the export preview, where reset_physics refuses: %r" % (reading["reset"],))
-        self.assertIn("reset_physics", reading["reset"]["status"],
-                      "the reset row said %r, so it did not reach reset_physics" % (reading["reset"]["status"],))
-        print("%s reset: %r" % (MARK, reading["reset"]["status"][:120]))
+        self.assertTrue([one for one in reading["reset"]["said"] if "reset_physics" in one],
+                        "the reset row said %r, so it did not reach reset_physics"
+                        % (reading["reset"]["said"],))
+        print("%s reset: %r" % (MARK, reading["reset"]["said"]))
 
     def test_every_combination_reaches_the_very_row_a_click_reaches(self):
         reading = the_reading()

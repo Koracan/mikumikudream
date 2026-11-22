@@ -1,0 +1,38 @@
+import sys
+
+from PySide6.QtCore import QCoreApplication
+
+#   The key the window hangs itself on when it starts, and the one answer a run without one gives back.
+WINDOW_KEY = 'mmdm_backend'
+NO_WINDOW = 'no window'
+
+_KEYS = ('info', 'failure')
+
+
+def _window():
+    application = QCoreApplication.instance()
+    return None if application is None else application.property(WINDOW_KEY)
+
+
+def _no_window(entry):
+    #   A run with no window is a normal run: a script that says something to a window the run does not have is told so
+    #   on stderr and goes on, because the sentence is not what the script was for.
+    print("mmdm_ui.%s: this run has no window, so there is nothing to say it on and nothing to read back" % entry,
+          file=sys.stderr, flush=True)
+    return NO_WINDOW
+
+
+def toast(text, kind='info'):
+    if kind not in _KEYS:
+        raise ValueError("toast: kind must be one of %s" % ', '.join(_KEYS))
+    window = _window()
+    if window is None:
+        return _no_window('toast')
+    return int(window.raise_toast(str(text), kind))
+
+
+def toasts():
+    window = _window()
+    if window is None:
+        return _no_window('toasts')
+    return [dict(one) for one in window.toasts_read()]

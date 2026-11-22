@@ -29,7 +29,8 @@ std::string MainWindow::land_a_call(const std::string &name, const operators::Pa
         std::fprintf(stderr, "[FAIL] %s: %s\n", name.c_str(), said.c_str());
         std::fflush(stderr);
     }
-    say(status == operators::CallStatus::Ran && answer.ok ? status_text() : "failed: " + said);
+    if (status != operators::CallStatus::Ran || !answer.ok)
+        say("failed: " + said, ToastKind::Failure);
     return said;
 }
 
@@ -127,7 +128,7 @@ bool MainWindow::the_quit_script_says_close() {
                              " closes without asking";
     std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
     std::fflush(stderr);
-    say("failed: " + said);
+    say("failed: " + said, ToastKind::Failure);
     return true;
 }
 

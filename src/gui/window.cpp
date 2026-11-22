@@ -68,6 +68,9 @@ constexpr int kTheCalibrationTries = 3;
 //   The one call the clock makes, and the one name it asks the table for before it makes it.
 const char *const kThePictureCallName = "beat_viewport";
 
+//   The application property this window hangs itself on, for the module a script reaches the window through.
+const char *const kTheBackendProperty = "mmdm_backend";
+
 std::int64_t time_now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
@@ -250,6 +253,10 @@ void forget_window(MainWindow &window) {
 
 MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_window()) {
     note_window(*this);
+    //   A script that has not seen this run start finds the window through the application object, so the window hangs
+    //   itself there before the scene exists: a run whose scene never loads still has to be able to say so.
+    if (QCoreApplication *application = QCoreApplication::instance())
+        application->setProperty(kTheBackendProperty, QVariant::fromValue<QObject *>(this));
 
     //   The palette the platform handed this run is the one the controls are drawn with: the style is chosen before a
     //   single control is made, and every colour this window paints is read from that same palette.
@@ -260,6 +267,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
+    toasts_ = std::make_unique<ToastStack>();
     time_view_->set_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
@@ -269,7 +277,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("set_frame", params, answer);
     });
-    time_view_->set_problem_callback([this](const std::string &text) { say(text); });
+    time_view_->set_problem_callback([this](const std::string &text) { say(text, ToastKind::Failure); });
     time_view_->set_play_pause_callback([this] { this->run_menu_row("mmdm_action_play_pause"); });
     time_view_->set_gesture_callback([this] { this->run_time_gesture(); });
     time_view_->set_delete_pressed([this] {
@@ -342,6 +350,10 @@ MainWindow::~MainWindow() {
                      timing.p95_us);
         std::fflush(stdout);
     }
+    //   A window that goes away leaves no handle behind: a script running while this one closes would otherwise read a
+    //   pointer to an object that is not there any more.
+    if (QCoreApplication *application = QCoreApplication::instance())
+        application->setProperty(kTheBackendProperty, QVariant());
     if (beat_ != nullptr)
         stop_beat();
     operators::OperatorDoor::instance().stop_listening(*this);
@@ -446,7 +458,7 @@ void MainWindow::load_commands() {
     if (!report.stderr_text.empty())
         std::fprintf(stderr, "%s\n", report.stderr_text.c_str());
     std::fflush(stderr);
-    say("failed: " + commands_problem_);
+    say("failed: " + commands_problem_, ToastKind::Failure);
     emit commands_changed();
 }
 
@@ -478,7 +490,7 @@ void MainWindow::load_plugins() {
                 : "the plugins module at " + path + " could not be imported: " + the_last_line_of(report.traceback);
     std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
     std::fflush(stderr);
-    say("failed: " + problem);
+    say("failed: " + problem, ToastKind::Failure);
 }
 
 void MainWindow::publish_commands(QObject *commands) {
@@ -487,7 +499,7 @@ void MainWindow::publish_commands(QObject *commands) {
         engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), commands);
 }
 
-void MainWindow::plugin_status(const QString &text) { say(text.toStdString()); }
+void MainWindow::plugin_status(const QString &text) { say(text.toStdString(), ToastKind::Info); }
 
 void MainWindow::publish_plugins(QObject *plugins) {
     plugins_ = plugins;
@@ -526,7 +538,7 @@ void MainWindow::check_keymap_targets() {
         const std::string said = a_key_with_no_row_text(target.combination, target.target);
         std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
         std::fflush(stderr);
-        say("failed: " + said);
+        say("failed: " + said, ToastKind::Failure);
     }
 }
 
@@ -578,7 +590,7 @@ std::unique_ptr<operators::OperatorDoor::ScriptScope> MainWindow::open_a_command
     return host_.open_a_command_scope();
 }
 
-void MainWindow::command_failed(const std::string &line) { say(line); }
+void MainWindow::command_failed(const std::string &line) { say(line, ToastKind::Failure); }
 
 ScriptInterpreter &MainWindow::interpreter() {
     if (interpreter_ == nullptr)
@@ -618,7 +630,7 @@ void MainWindow::run_time_gesture() {
         const std::string said = text_of_a_report(report);
         std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
         std::fflush(stderr);
-        say("failed: " + said);
+        say("failed: " + said, ToastKind::Failure);
     }
 }
 
@@ -635,7 +647,7 @@ std::string MainWindow::run_menu_row(const std::string &name, std::string *probl
         std::fflush(stderr);
         if (problem != nullptr)
             *problem = said;
-        say("failed: " + said);
+        say("failed: " + said, ToastKind::Failure);
         return std::string();
     }
     if (row->property("enabled").toBool())
@@ -643,15 +655,17 @@ std::string MainWindow::run_menu_row(const std::string &name, std::string *probl
     return last_answer_text();
 }
 
-//   What this window says: the one sentence the session's own status line cannot say, which is a refusal's. A click that
-//   ran no call is a scope of this window's own, so what it said is published at once; a call that is still open closes
-//   afterwards and that publish carries it.
-void MainWindow::say(const std::string &text) {
-    const std::string line = status_text();
-    notice_ = text == line ? std::string() : text;
-    if (operators::OperatorDoor::instance().depth() == 0)
-        publish_projection();
+//   What this window says: one row of its own stack. It writes no cell of the session, so it publishes nothing and asks
+//   no scope; the readings the status line carries are where they were.
+void MainWindow::say(const std::string &text, ToastKind kind) { toasts_->raise(text, kind); }
+
+int MainWindow::raise_toast(const QString &text, const QString &kind) {
+    return toasts_->raise(text.toStdString(), toast_kind_named(kind.toStdString()));
 }
+
+QVariantList MainWindow::toasts_read() const { return toasts_->reading(); }
+
+void MainWindow::attach_toast_layer(QQuickItem *layer) { toasts_->settle_on(layer); }
 
 std::string MainWindow::status_text() const {
     const session::Session &the = host_.session();

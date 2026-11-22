@@ -31,5 +31,10 @@ struct CheckPaint {
 
 CheckPaint check_paint();
 
+//   The border a sentence about a failure is drawn with. No palette role means 'this went wrong', so the colour is a
+//   constant here rather than a QML file's own; the border of an informational sentence is the palette's Mid role, and
+//   the two cannot be the same one.
+QColor toast_failure_border();
+
 }
 }

@@ -33,6 +33,7 @@ import os
 
 import mmdm
 import mmdm_dialogs
+import mmdm_ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlContext, QQmlEngine, QQmlExpression
@@ -88,6 +89,7 @@ mmdm_dialogs.open_path = answered
 reading["status_before"] = backend.property("statusText")
 row.click()
 reading["status_after"] = backend.property("statusText")
+reading["failed_after"] = [one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"]
 mmdm_dialogs.open_path = original
 state = mmdm.invoke_operator("state")["data"]
 reading["state"] = {key: state[key] for key in ("instances", "dirty", "project_path", "physics", "frame",
@@ -181,6 +183,8 @@ def row_problems(cache):
         problems.append("the row left the project path %r" % (state["project_path"],))
     if not state["dirty"]:
         problems.append("the row left the session clean")
+    if reading["failed_after"]:
+        problems.append("a failure row says the row failed: %r" % (reading["failed_after"],))
     if "failed" in (reading["status_after"] or ""):
         problems.append("the status line says the row failed: %r" % (reading["status_after"],))
     return problems
