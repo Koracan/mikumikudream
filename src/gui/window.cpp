@@ -411,7 +411,7 @@ void MainWindow::load_scene() {
 }
 
 //   One import, once per run: the module runs inside the embedded interpreter, so a broken one is a failed execution
-//   and not a crash, and the window it stands in goes on with the six rows that module answers for switched off.
+//   and not a crash, and the window it stands in goes on with the seven rows that module answers for switched off.
 void MainWindow::load_commands() {
     const DataDirs dirs = resolve_data_dirs();
     const std::string path = dirs.root + "/python_scripts/commands.py";

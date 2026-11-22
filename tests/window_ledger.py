@@ -43,10 +43,6 @@ WINDOW_COLD_START_BUDGETS = {
         " hover moves and the escape are all presses and moves on the same viewport item of the same window, and the"
         " bone dumps before, during and after them are that window's own publish. A second window would be another"
         " item and another picture, so the three dumps would not be about one drag"),
-    "test_102_a_drag_follows_the_pointer": (1, "ONE launch carries the whole question: the g key, the six"
-        " hover moves and the escape are all presses and moves on the same viewport item of the same window, and the"
-        " bone dumps before, during and after them are that window's own publish. A second window would be another"
-        " item and another picture, so the three dumps would not be about one drag"),
     "test_100_the_visibility_sweep_turns_sixteen_names": (1, "one launch of the window program prints the --api-json"
         " export the package documents are rendered from, and that export is the only place the question (which names"
         " are visible, and what the two documents hold) is answered; the calls arm runs on a host with no window and"
@@ -142,10 +138,6 @@ WINDOW_HOST_REASONS = {
         " own --api-json, and the two documents are rendered from that same export: a host with no window registers"
         " fewer names and none of the widget doors, so it cannot stand in for the table this row is about. One launch"
         " pays for it; the seven doors' calls run on a host with no window",
-    "test_102_a_drag_follows_the_pointer": "[window-run] what it judges is a window's own hand: a key that"
-        " lands on the viewport, the hover moves a keyboard drag lives on (no button is held, so they reach the item"
-        " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
-        " and no keyboard, so this row stays on the window host and pays for its one launch",
     "test_102_a_drag_follows_the_pointer": "[window-run] what it judges is a window's own hand: a key that"
         " lands on the viewport, the hover moves a keyboard drag lives on (no button is held, so they reach the item"
         " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
