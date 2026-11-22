@@ -45,9 +45,10 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "  Runs one operator on the session this front end holds (a script run by\n"
                           "  'mmdm python' gets a session of its own). A parameter takes the real type its\n"
                           "  declaration names (--api-json reports it per parameter: text / integer /\n"
-                          "  number / switch / integers / numbers): a str for text, an int for integer,\n"
-                          "  an int or a float for number, a bool for switch, and a list or a tuple of\n"
-                          "  numbers for integers / numbers. None means the parameter is not given at all,\n"
+                          "  number / switch / integers / numbers / curves): a str for text, an int for\n"
+                          "  integer, an int or a float for number, a bool for switch, a list or a tuple\n"
+                          "  of numbers for integers / numbers, and a dict of channel name to four\n"
+                          "  numbers for curves. None means the parameter is not given at all,\n"
                           "  and a value of any other kind is REFUSED by name (InvalidParamsError, rc=2)\n"
                           "  instead of being converted or str()ed into the parameter. Raises\n"
                           "  TypeError/KeyError for a bad call, RuntimeError when the operator reports\n"
@@ -209,6 +210,8 @@ operators::NativeValueKind kind_of(PyObject *value) {
         return operators::NativeValueKind::Number;
     if (PyList_Check(value) || PyTuple_Check(value))
         return operators::NativeValueKind::NumberList;
+    if (PyDict_Check(value))
+        return operators::NativeValueKind::ChannelMap;
     return operators::NativeValueKind::Other;
 }
 
@@ -296,6 +299,76 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
             numbers.count = static_cast<std::uint8_t>(at + 1);
         }
         operators::put_param(out, op, spec.name, numbers);
+        return true;
+    }
+    case operators::ParamType::ChannelCurves: {
+        const std::vector<std::string> channels = operators::split_csv(spec.values);
+        std::string names;
+        for (const std::string &one : channels)
+            names += (names.empty() ? "" : ", ") + one;
+        operators::ChannelCurves curves;
+        PyObject *channel_key = nullptr;
+        PyObject *numbers = nullptr;
+        Py_ssize_t budget = 0;
+        while (PyDict_Next(value, &budget, &channel_key, &numbers)) {
+            if (!PyUnicode_Check(channel_key)) {
+                refuse_call(g_invalid_params_error, operator_name,
+                            "operator '" + operator_name + "': refusing: --" + spec.name +
+                                " is a map whose channel names are str (got " + kind_name(channel_key) +
+                                "); nothing was done");
+                return false;
+            }
+            Py_ssize_t name_size = 0;
+            const char *body = PyUnicode_AsUTF8AndSize(channel_key, &name_size);
+            if (body == nullptr)
+                return false;
+            const std::string channel(body, static_cast<std::size_t>(name_size));
+            std::size_t slot = operators::kChannelCurvesAtMost;
+            for (std::size_t candidate = 0; candidate < channels.size() && candidate < operators::kChannelCurvesAtMost;
+                 ++candidate) {
+                if (channels[candidate] == channel) {
+                    slot = candidate;
+                    break;
+                }
+            }
+            if (slot >= operators::kChannelCurvesAtMost) {
+                refuse_call(g_invalid_params_error, operator_name,
+                            "operator '" + operator_name + "': refusing: --" + spec.name + " has no channel '" +
+                                channel + "' (its channels are " + names + "); nothing was done");
+                return false;
+            }
+            const bool a_sequence = PyList_Check(numbers) || PyTuple_Check(numbers);
+            const Py_ssize_t count = a_sequence ? PySequence_Size(numbers) : -1;
+            const std::string wanted =
+                " must be a list of " + std::to_string(operators::kCurveNumbers) + " numbers (got ";
+            if (count != static_cast<Py_ssize_t>(operators::kCurveNumbers)) {
+                refuse_call(
+                    g_invalid_params_error, operator_name,
+                    "operator '" + operator_name + "': refusing: --" + spec.name + " channel '" + channel + "'" +
+                        wanted +
+                        (a_sequence ? kind_name(numbers) + " of " + std::to_string(count) : kind_name(numbers)) +
+                        "); nothing was done");
+                return false;
+            }
+            for (Py_ssize_t at = 0; at < count; ++at) {
+                PyObject *item = PySequence_GetItem(numbers, at);
+                if (item == nullptr)
+                    return false;
+                const bool usable = is_a_number_value(item);
+                const double number = usable ? a_number(item) : 0.0;
+                Py_DECREF(item);
+                if (!usable || PyErr_Occurred() != nullptr) {
+                    refuse_call(g_invalid_params_error, operator_name,
+                                "operator '" + operator_name + "': refusing: --" + spec.name + " channel '" + channel +
+                                    "'" + wanted + "a " + kind_name(numbers) + " that is not all numbers" +
+                                    "); nothing was done");
+                    return false;
+                }
+                curves.value[slot][static_cast<std::size_t>(at)] = number;
+            }
+            curves.given = static_cast<std::uint8_t>(curves.given | (1u << slot));
+        }
+        operators::put_param(out, op, spec.name, curves);
         return true;
     }
     }

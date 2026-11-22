@@ -10,6 +10,7 @@
 #include "operators/write_gates.h"
 #include "session/view.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -35,6 +36,11 @@ std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16);
 std::string controller_name_list(const MotionValue &motion, std::size_t cap = 16);
 std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8);
 std::string curve_text(const InterpolationCurve &curve);
+//   Whether two curves carry the same four numbers, and the sentence that refuses numbers a curve cannot carry: the VMD
+//   format quantises a curve to whole numbers in 0..255, so a number that is not one of them is named with the channel
+//   it was given for and the place it stands in.
+bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right);
+std::string curve_problem(const std::string &channel, const std::array<double, kCurveNumbers> &numbers);
 std::string frame_refused(const std::string &op, FrameIndex frame);
 Vec4 vec4(const Quat &rotation);
 
@@ -63,32 +69,33 @@ struct BoneKeyOutcome {
     bool changed = false;
     bool inserted = false;
     bool removed = false;
-    bool replaced = false;
-    bool had_key = false;
-    //   What the call wrote, as the names and numbers the answer hands on: no sentence is made of them here.
-    Vec3 translation;
-    Vec4 rotation;
-    bool wrote_translation = false;
-    bool wrote_rotation = false;
-    //   The model's own IK produces this bone's rotation at this frame, so a rotation key here could not carry the pose
-    //   and the write is translation-only: the bone whose IK drives it is the reason.
-    bool ik_link_translation_only = false;
-    std::string ik_driver;
-    //   The norm of the rotation the call wrote, and 0 when it wrote none.
-    double rotation_norm = 0.0;
+    //   The key the call leaves standing, as it now reads: the answer hands these fields on, and a call that changed
+    //   nothing hands on the key it found where it found it.
+    BoneKeyframe key;
 };
-//   The typed answer of one bone key: which bone at which frame, whether the call moved anything, the numbers it
-//   wrote, and the two facts that used to be warnings. The declaring sink runs this same function.
-void write_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome);
+//   One bone key written or found: its own fields as they now read, and what the call did to it - the action that wrote
+//   it, or that it wrote nothing because the key already read exactly these numbers and curves. The declaring sink runs
+//   this same function.
+void write_bone_key_set_data(OperatorData &data, const std::string &bone, const BoneKeyOutcome &outcome);
 
 //   The fields of one bone key, and of one camera key, written once for every answer that carries them: the readings
 //   declare and answer them with this function, and the writes that carry them name the same fields through it.
 void write_bone_key_facts(OperatorData &data, const std::string &bone, const BoneKeyframe &key);
 void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key);
 
+//   The numbers one call gives one bone key: the halves it names. A half it does not name keeps what the key already
+//   reads, and a frame with no key reads the motion's own sampling there.
+struct BoneKeyNumbers {
+    bool has_translation = false;
+    Vec3 translation;
+    bool has_rotation = false;
+    Vec4 rotation;
+    ChannelCurves curves;
+};
+
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
-                                const Vec3 &translation, bool has_rotation, const Vec4 &rotation);
+                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame,
+                                const BoneKeyNumbers &numbers);
 //   A track that loses its last key leaves the action: this makes that write when there is one.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
 //   The one morph-key deletion, and the only thing the door and delete_key's morph row both call: the key at that frame

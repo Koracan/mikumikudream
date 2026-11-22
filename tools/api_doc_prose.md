@@ -27,9 +27,11 @@ The operator name is the only positional argument; parameters are keyword argume
 operator's own section below spells them, without the leading dashes. A name that carries a dash
 therefore goes through a dictionary: `**{"output-dir": "build/fixtures"}`. A parameter takes the real
 type its declaration names: a str for text, an int for integer, an int or a float for number, a bool
-for switch, and a list or a tuple of numbers for integers / numbers. Text is not a spelling of another
+for switch, a list or a tuple of numbers for integers / numbers, and a dict from channel name to four
+numbers for curves. Text is not a spelling of another
 type: a switch is True or False and never the word for one, and a list parameter takes a list of
-numbers and never one comma separated string. None means the parameter is not given at all, which is
+numbers and never one comma separated string. A channel map takes only the channels its parameter
+declares, and each of them exactly four numbers. None means the parameter is not given at all, which is
 allowed for an optional one, and a value of any other kind is refused by name (InvalidParamsError)
 instead of being converted or str()ed into the parameter. The answer is the result dict: ok, data,
 and error (empty when ok).

@@ -98,6 +98,21 @@ std::string curve_text(const InterpolationCurve &curve) {
     return buffer;
 }
 
+bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
+    return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
+}
+
+std::string curve_problem(const std::string &channel, const std::array<double, kCurveNumbers> &numbers) {
+    for (std::size_t at = 0; at < numbers.size(); at++) {
+        const double number = numbers[at];
+        if (number >= 0.0 && number <= 255.0 && number == static_cast<double>(static_cast<long long>(number)))
+            continue;
+        return "channel '" + channel + "' is four whole numbers in 0..255 (the VMD format's quantisation), and " +
+               io::number_text(number) + " (number " + std::to_string(at + 1) + " of its four) is not one of them";
+    }
+    return {};
+}
+
 std::string frame_refused(const std::string &op, FrameIndex frame) {
     if (frame < 0)
         return op + ": refusing: frame " + std::to_string(frame) +
@@ -117,38 +132,6 @@ AnswerWith<EditData> an_answer(WrittenEdit written) { return an_answer(std::move
 //   A call that ran and left the value where it stood: the identity it hands back is the one it was given, so the scope
 //   that runs it pushes no step. That nothing moved is the operator's own no_op fact, written before this.
 AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit) { return AnswerWith<EditData>(edit); }
-
-void write_key_data(io::DataSink &sink, const std::string &bone, FrameIndex frame, const BoneKeyOutcome &outcome) {
-    const OperatorData data(sink);
-    data.key("bone").text(bone);
-    data.key("frame").integer(static_cast<long long>(frame));
-    if (!outcome.changed) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("written").truth(true);
-    data.key("action").text(outcome.removed ? "removed" : (outcome.inserted ? "inserted" : "replaced"));
-    if (outcome.wrote_translation) {
-        data.key("translation").begin_array();
-        data.number(outcome.translation.x);
-        data.number(outcome.translation.y);
-        data.number(outcome.translation.z);
-        data.end_array();
-    }
-    if (outcome.wrote_rotation) {
-        data.key("rotation").begin_array();
-        data.number(outcome.rotation.x);
-        data.number(outcome.rotation.y);
-        data.number(outcome.rotation.z);
-        data.number(outcome.rotation.w);
-        data.end_array();
-        data.key("rotation_norm").number(outcome.rotation_norm);
-    }
-    if (outcome.ik_link_translation_only) {
-        data.key("ik_link_translation_only").truth(true);
-        data.key("ik_driver").text(outcome.ik_driver);
-    }
-}
 
 namespace {
 
@@ -182,6 +165,14 @@ void write_bone_key_facts(OperatorData &data, const std::string &bone, const Bon
     }
     data.end_object();
     data.key("interpolation_from_file").truth(key.file_record >= 0);
+}
+
+void write_bone_key_set_data(OperatorData &data, const std::string &bone, const BoneKeyOutcome &outcome) {
+    write_bone_key_facts(data, bone, outcome.key);
+    if (!outcome.changed)
+        data.key("no_op").truth(true);
+    else
+        data.key("action").text(outcome.inserted ? "inserted" : "replaced");
 }
 
 void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
@@ -259,9 +250,36 @@ BoneKeyframe key_from_neighbours(const BoneTrackValue *track, FrameIndex frame) 
 
 Vec4 vec4(const Quat &rotation) { return Vec4{rotation.x, rotation.y, rotation.z, rotation.w}; }
 
+namespace {
+
+//   The curves one call gave, landed on one key: a channel whose four numbers are exactly the ones the key already
+//   carries is not a write, and a key drops the VMD block it was read with only when one of them really moves.
+bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
+    bool moved = false;
+    for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
+        if (!given.named(slot))
+            continue;
+        InterpolationCurve &slot_curve = bone_curve_of(*key, static_cast<BoneCurveChannel>(slot));
+        const std::array<double, kCurveNumbers> &numbers = given.value[slot];
+        const InterpolationCurve wanted{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
+                                        static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])};
+        if (same_curve(slot_curve, wanted))
+            continue;
+        slot_curve = wanted;
+        moved = true;
+    }
+    if (moved) {
+        key->raw_interpolation.clear();
+        key->file_record = -1;
+    }
+    return moved;
+}
+
+}
+
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
-                                const Vec3 &translation, bool has_rotation, const Vec4 &rotation) {
+                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame,
+                                const BoneKeyNumbers &numbers) {
     BoneKeyOutcome out;
     const DeformSkeleton &skeleton = cells.asset->skeleton;
     const BoneIndex bone_index = skeleton.find(bone);
@@ -296,53 +314,64 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         return out;
     }
 
-    //   A replace that would land the values the key already carries is answered before the IK links are judged: there
+    if (kind == BoneKeyEditKind::Set) {
+        for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
+            if (!numbers.curves.named(slot))
+                continue;
+            const std::string why =
+                curve_problem(bone_curve_channel_name(static_cast<BoneCurveChannel>(slot)), numbers.curves.value[slot]);
+            if (!why.empty()) {
+                out.refusal = op + ": refusing: " + why + "; nothing was written";
+                return out;
+            }
+        }
+    }
+
+    //   A replace that would land the numbers the key already carries is answered before the IK links are judged: there
     //   is no write for that judgement to refuse, so the links are never sampled for it.
     BoneKeyframe key;
     if (kind == BoneKeyEditKind::Set && at != 0) {
         key = *track->keyframes.find(frame);
         const BoneKeyframe before = key;
-        if (has_translation)
-            key.translation = translation;
-        if (has_rotation)
-            key.rotation = rotation;
-        out.had_key = true;
-        out.replaced = true;
+        if (numbers.has_translation)
+            key.translation = numbers.translation;
+        if (numbers.has_rotation)
+            key.rotation = numbers.rotation;
+        const bool curves_moved = land_curves(&key, numbers.curves);
         const bool moved =
-            (has_translation &&
+            (numbers.has_translation &&
              (before.translation.x != key.translation.x || before.translation.y != key.translation.y ||
               before.translation.z != key.translation.z)) ||
-            (has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
-                              before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w));
+            (numbers.has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
+                                      before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w)) ||
+            curves_moved;
         if (!moved) {
-            //   The write that lands the values the key already carries is answered with the value it came in with: a
-            //   replace that changed nothing is not a refusal, and every ok answer carries the value it stands on.
+            //   The write that lands what the key already carries is answered with the value it came in with: a replace
+            //   that changed nothing is not a refusal, and every ok answer carries the value it stands on.
             out.value = edit;
             out.ok = true;
             out.changed = false;
+            out.key = key;
             return out;
         }
     }
 
-    //   The model's own IK decides this frame's local rotation on the links it drives: a key written there could not
-    //   carry the pose a reader sees, so the write is refused and the IK bone's own handle is named instead.
+    //   The model's own IK decides this frame's local rotation on the links it drives: a rotation written there could
+    //   not carry the pose a reader sees, so the write is refused and the IK bone's own handle is named instead. A key
+    //   written without a rotation - a translation, or only curves - lands, because it claims nothing about that
+    //   rotation.
     const BoneIndex driver = ik_bone_driving_at(*cells.asset, *cells.motion, frame, bone_index);
-    if (driver >= 0) {
+    if (driver >= 0 && (kind != BoneKeyEditKind::Set || numbers.has_rotation)) {
         const Bone &ik_bone = skeleton.bones[static_cast<std::size_t>(driver)];
-        if (kind == BoneKeyEditKind::Set && !has_rotation) {
-            out.ik_link_translation_only = true;
-            out.ik_driver = ik_bone.name;
-        } else {
-            out.refusal = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") +
-                          " a key on '" + bone + "' at frame " + std::to_string(frame) +
-                          ": its local rotation at this frame is produced by the model's own IK '" + ik_bone.name +
-                          "' (target '" + skeleton.bones[static_cast<std::size_t>(ik_bone.ik.target)].name +
-                          "'), which this"
-                          " motion has switched on at this frame. Key the IK bone's own translate handle instead, or"
-                          " switch that chain's IK off at this frame with ik_key(chain, frame, driven=false) and then"
-                          " write this key; nothing was written";
-            return out;
-        }
+        out.refusal = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") + " a key on '" +
+                      bone + "' at frame " + std::to_string(frame) +
+                      ": its local rotation at this frame is produced by the model's own IK '" + ik_bone.name +
+                      "' (target '" + skeleton.bones[static_cast<std::size_t>(ik_bone.ik.target)].name +
+                      "'), which this"
+                      " motion has switched on at this frame. Key the IK bone's own translate handle instead, or"
+                      " switch that chain's IK off at this frame with ik_key(chain, frame, driven=false) and then"
+                      " write this key; nothing was written";
+        return out;
     }
 
     if (kind == BoneKeyEditKind::Delete) {
@@ -384,11 +413,11 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         out.ok = true;
         out.changed = true;
         out.removed = true;
-        out.had_key = true;
         return out;
     }
 
-    if (has_rotation && rotation_is_degenerate(rotation)) {
+    const Vec4 &rotation = numbers.rotation;
+    if (numbers.has_rotation && rotation_is_degenerate(rotation)) {
         char buffer[512];
         std::snprintf(
             buffer, sizeof(buffer),
@@ -400,11 +429,6 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
             kRotationDegenerateNorm);
         out.refusal = buffer;
         return out;
-    }
-    if (has_rotation) {
-        out.rotation_norm =
-            std::sqrt(static_cast<double>(rotation.x) * rotation.x + static_cast<double>(rotation.y) * rotation.y +
-                      static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w);
     }
 
     if (at != 0) {
@@ -423,18 +447,16 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         out.value = std::move(written.value);
         out.ok = true;
         out.changed = true;
-        out.translation = key.translation;
-        out.rotation = key.rotation;
-        out.wrote_translation = has_translation;
-        out.wrote_rotation = has_rotation;
+        out.key = key;
         return out;
     }
 
     key = key_from_neighbours(track, frame);
     //   A half the call left out keeps the motion's own value at that frame, which is the pose the insert is pinning.
     const SampledBoneMotion sample = MotionSampler(*cells.asset, *cells.motion).bone_at(frame, bone_index);
-    key.translation = has_translation ? translation : sample.translate;
-    key.rotation = has_rotation ? rotation : vec4(sample.rotate);
+    key.translation = numbers.has_translation ? numbers.translation : sample.translate;
+    key.rotation = numbers.has_rotation ? numbers.rotation : vec4(sample.rotate);
+    land_curves(&key, numbers.curves);
     BoneKeyWrite write;
     write.model = cells.index;
     write.bone = bone;
@@ -451,10 +473,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     out.ok = true;
     out.changed = true;
     out.inserted = true;
-    out.translation = key.translation;
-    out.rotation = key.rotation;
-    out.wrote_translation = has_translation;
-    out.wrote_rotation = has_rotation;
+    out.key = key;
     return out;
 }
 
@@ -525,15 +544,6 @@ std::string flag_scope_refusal(const std::string &op, const Params &params, cons
     return {};
 }
 
-std::string motion_set_key_rules(const Params &params) {
-    if (!param_numbers(params, "translation").empty() || !param_numbers(params, "rotation").empty())
-        return {};
-    return "motion_set_key: refusing to run because --translation and --rotation were both omitted (or given with an"
-           " empty value): the operator would rewrite the key at (--bone, --frame) with no new value at all, and the"
-           " green exit code would then be read as an edit that never happened. Pass --translation x,y,z and/or"
-           " --rotation x,y,z,w. The CLI exits 2: rc is the judgement, not 'the run finished'.";
-}
-
 std::string motion_set_morph_key_rules(const Params &params) {
     return flag_scope_refusal("motion_set_morph_key", params, "morph");
 }
@@ -552,17 +562,13 @@ template <class Implementation> Operator a_write(const char *name, Implementatio
 
 void register_edit_writes_family() {
     Operator set_key = a_write("motion_set_key", bone_key_set);
-    set_key.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: a"
-                      " component the call leaves out keeps the motion's own sampled value, and a key an existing"
-                      " frame already carries is replaced whole. Its data says what happened: no_op means the key"
-                      " already carried exactly these values, so nothing was written; written"
-                      " means the key was written, and action says whether it was inserted or replaced, or removed"
-                      " when the call was a deletion; rotation_norm is the length of the quaternion the call wrote,"
-                      " and a value away from 1 means it"
-                      " was written verbatim and a consumer that expects a unit quaternion may show another"
-                      " orientation; ik_link_translation_only means this bone's rotation is produced by the model's"
-                      " own IK at this frame (ik_driver names that bone), so a rotation alone could not be carried and"
-                      " the translation was";
+    set_key.summary =
+        "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: this call writes that"
+        " key's translation, its rotation and any number of its channel curves, and a part it leaves out keeps what the"
+        " key already reads - a frame with no key reads the motion's own sampling there, curves included. A curve that"
+        " really differs from the key's own drops the VMD interpolation block the file gave it. Its data is the key as"
+        " it now reads, plus action (inserted or replaced); no_op means the key already read exactly these numbers and"
+        " curves, so nothing was written: motion_set_key(bone, frame, translation, rotation, interpolation, model)";
     set_key.params = {
         a_param("bone", true, "the bone name, matched the way MMD matches it", ParamType::Text),
         a_param("frame", true,
@@ -570,16 +576,20 @@ void register_edit_writes_family() {
                 " extends the motion there",
                 ParamType::Integer),
         a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
-        a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4)};
-    set_key.rules_of_call = motion_set_key_rules;
+        a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4),
+        OperatorParam{"interpolation", false,
+                      "the curves this call writes, one per channel it names: four whole numbers in 0..255, in the VMD"
+                      " order x1,y1,x2,y2. A channel it does not name keeps the key's own curve",
+                      bone_curve_channel_names(), ParamType::ChannelCurves},
+        a_param("model", false, "which model this call writes into, by the identity the readings report (#3)",
+                ParamType::Text)};
     set_key.declares_data = [](io::DataSink &sink) {
-        BoneKeyOutcome moved;
-        moved.changed = true;
-        moved.inserted = true;
-        moved.wrote_translation = true;
-        moved.wrote_rotation = true;
-        write_key_data(sink, std::string(), 0, moved);
-        write_key_data(sink, std::string(), 0, BoneKeyOutcome{});
+        OperatorData data(sink);
+        BoneKeyOutcome written;
+        written.changed = true;
+        written.inserted = true;
+        write_bone_key_set_data(data, std::string(), written);
+        write_bone_key_set_data(data, std::string(), BoneKeyOutcome{});
     };
     add_operator(set_key);
 

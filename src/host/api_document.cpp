@@ -35,19 +35,6 @@ std::string writes_json(const operators::Writes &writes) {
     return out + "]";
 }
 
-std::vector<std::string> split_csv(const std::string &declared) {
-    std::vector<std::string> values;
-    std::string text = declared;
-    while (!text.empty()) {
-        const std::size_t comma = text.find(',');
-        values.push_back(text.substr(0, comma));
-        if (comma == std::string::npos)
-            break;
-        text = text.substr(comma + 1);
-    }
-    return values;
-}
-
 std::string string_array(const std::vector<std::string> &values) {
     std::string out = "[";
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -62,7 +49,7 @@ std::string a_param(const operators::OperatorParam &param) {
     std::string out = "{\"name\": " + quoted(param.name);
     out += ", \"required\": " + boolean(param.required);
     out += ", \"help\": " + quoted(param.help);
-    out += ", \"values\": " + string_array(split_csv(param.values));
+    out += ", \"values\": " + string_array(operators::split_csv(param.values));
     out += ", \"type\": " + quoted(operators::param_type_name(param.type)) + "}";
     return out;
 }
@@ -264,8 +251,8 @@ void append_rows(std::string &out, const std::vector<std::string> &rows, int ind
 std::string a_request(const ControlPortRequestDecl &request) {
     std::string out = "{\"type\": " + quoted(request.type);
     out += ", \"summary\": " + quoted(request.summary);
-    out += ", \"required\": " + string_array(split_csv(request.required));
-    out += ", \"optional\": " + string_array(split_csv(request.optional));
+    out += ", \"required\": " + string_array(operators::split_csv(request.required));
+    out += ", \"optional\": " + string_array(operators::split_csv(request.optional));
     out += ", \"skips_the_queue\": " + boolean(request.skips_queue);
     out += ", \"why\": " + quoted(request.why) + "}";
     return out;

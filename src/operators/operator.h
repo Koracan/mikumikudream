@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/key_types.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/history_family.h"
@@ -26,6 +27,7 @@ enum class ParamType {
     Switch,
     Integers,
     Numbers,
+    ChannelCurves,
 };
 
 const char *param_type_name(ParamType type);
@@ -42,10 +44,25 @@ struct Numbers {
 static_assert(sizeof(Numbers) == 40);
 static_assert(std::is_trivially_copyable_v<Numbers>);
 
+//   A channel map's value: the four numbers the call gave for each channel of the parameter's declared closed set, one
+//   slot per channel in the order that set names them, and which of those slots it named. Six is the widest set a
+//   parameter declares, so the value is a fixed field and a copied call still allocates nothing.
+constexpr std::size_t kChannelCurvesAtMost = 6;
+constexpr std::size_t kCurveNumbers = 4;
+
+struct ChannelCurves {
+    std::array<std::array<double, kCurveNumbers>, kChannelCurvesAtMost> value{};
+    std::uint8_t given = 0;
+
+    bool named(std::size_t slot) const { return slot < kChannelCurvesAtMost && (given & (1u << slot)) != 0; }
+};
+
+static_assert(std::is_trivially_copyable_v<ChannelCurves>);
+
 //   One parameter's value, in the alternative its declaration names: monostate is "not given". Text is a view into what
 //   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
 //   door says inside that call; a reader that keeps it past the call copies it into a std::string.
-using ParamValue = std::variant<std::monostate, std::string_view, long long, double, bool, Numbers>;
+using ParamValue = std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves>;
 
 //   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
 //   lives for the process) and the value the declaration says it is.
@@ -85,11 +102,14 @@ long long param_integer(const Params &params, std::string_view param_name);
 double param_number(const Params &params, std::string_view param_name);
 bool param_switch(const Params &params, std::string_view param_name);
 NumbersView param_numbers(const Params &params, std::string_view param_name);
+//   The channel map a call gave, or nullptr when it named no such parameter. What one slot's channel is lives in the
+//   declaration's values cell, which names the whole closed set in slot order.
+const ChannelCurves *param_curves(const Params &params, std::string_view param_name);
 bool param_named(const Params &params, std::string_view param_name);
 
 //   The kind of value a caller has in hand before the boundary converts it (a script's value, say): only the kind the
 //   declared type takes is carried, and any other is refused by name instead of being stringified into the parameter.
-enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, Other };
+enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, ChannelMap, Other };
 
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what);
@@ -115,6 +135,7 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 void put_param(Params &params, const Operator &op, std::string_view param_name, double value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, bool value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
 
 //   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table
 //   does not carry fills nothing, so the door refuses the unknown call it always refused.
@@ -137,6 +158,11 @@ struct OperatorParam {
     //   How many numbers a list parameter is; 0 for every other type.
     std::uint8_t count = 0;
 };
+
+//   One comma separated declaration read as its own entries: every cell that names a closed set is written this way, and
+//   this is the one reading of it - the parameter table, the published document and the fronts that fill a call against
+//   it all count the same entries in the same order.
+std::vector<std::string> split_csv(const std::string &declared);
 
 enum class OperatorVisibility { Visible, Internal };
 

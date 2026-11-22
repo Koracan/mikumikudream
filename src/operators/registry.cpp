@@ -22,6 +22,8 @@ std::string type_expectation(ParamType type, std::uint8_t count) {
     case ParamType::Integers:
     case ParamType::Numbers:
         return count == 0 ? std::string("a list of numbers") : "a list of " + std::to_string(count) + " numbers";
+    case ParamType::ChannelCurves:
+        return "a map of channel name to four numbers";
     }
     return "text";
 }
@@ -83,6 +85,16 @@ void store_flag(Params &params, const Operator &op, std::string_view name, bool 
         *slot = value;
 }
 
+void store_channel_curves(Params &params, const Operator &op, std::string_view name, const ChannelCurves &value) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    if (spec->type != ParamType::ChannelCurves)
+        return;
+    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
+        *slot = value;
+}
+
 void store_list(Params &params, const Operator &op, std::string_view name, const Numbers &value) {
     const OperatorParam *spec = declared_param(op, name);
     if (spec == nullptr)
@@ -104,9 +116,14 @@ Registry &Registry::instance() {
 
 bool Registry::add(const Operator &op) {
     //   A call carries twelve parameters and no more, so a declaration that outgrows that is refused here rather than
-    //   losing a value at the door.
+    //   losing a value at the door. A channel map carries as many channels as its closed set names, so a set wider than
+    //   the value is refused in the same place.
     if (op.params.size() > kParamsAtMost)
         return false;
+    for (const OperatorParam &param : op.params) {
+        if (param.type == ParamType::ChannelCurves && split_csv(param.values).size() > kChannelCurvesAtMost)
+            return false;
+    }
     return ops_.emplace(op.name, op).second;
 }
 
@@ -140,6 +157,8 @@ const char *param_type_name(ParamType type) {
         return "integers";
     case ParamType::Numbers:
         return "numbers";
+    case ParamType::ChannelCurves:
+        return "curves";
     }
     return "text";
 }
@@ -164,6 +183,9 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
     case ParamType::Integers:
     case ParamType::Numbers:
         fits = kind == NativeValueKind::NumberList;
+        break;
+    case ParamType::ChannelCurves:
+        fits = kind == NativeValueKind::ChannelMap;
         break;
     }
     if (fits)
@@ -234,6 +256,15 @@ NumbersView param_numbers(const Params &params, std::string_view param_name) {
     return NumbersView();
 }
 
+const ChannelCurves *param_curves(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        return std::get_if<ChannelCurves>(&params.entries[at].value);
+    }
+    return nullptr;
+}
+
 bool param_named(const Params &params, std::string_view param_name) {
     for (std::uint8_t at = 0; at < params.count; at++) {
         if (params.entries[at].name == param_name)
@@ -272,6 +303,23 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value) {
     store_list(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value) {
+    store_channel_curves(params, op, param_name, value);
+}
+
+std::vector<std::string> split_csv(const std::string &declared) {
+    std::vector<std::string> values;
+    std::string text = declared;
+    while (!text.empty()) {
+        const std::size_t comma = text.find(',');
+        values.push_back(text.substr(0, comma));
+        if (comma == std::string::npos)
+            break;
+        text = text.substr(comma + 1);
+    }
+    return values;
 }
 
 std::string validate_params(const Operator &op, const Params &params) {

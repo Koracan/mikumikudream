@@ -25,14 +25,6 @@
 namespace mmdm {
 namespace operators {
 
-namespace {
-
-bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
-    return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
-}
-
-}
-
 //   The key one delete took away: the bone it belonged to, the frame, and how many keys the track it left behind holds.
 void write_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame, std::size_t keys_left) {
     data.key("bone").text(bone);
@@ -98,20 +90,23 @@ AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const
         return a_refusal(edit, model_refused(op, why));
     const NumbersView translation_numbers = param_numbers(params, "translation");
     const NumbersView rotation_numbers = param_numbers(params, "rotation");
-    const bool has_translation = !translation_numbers.empty();
-    const bool has_rotation = !rotation_numbers.empty();
-    const Vec3 translation{static_cast<float>(translation_numbers[0]), static_cast<float>(translation_numbers[1]),
-                           static_cast<float>(translation_numbers[2])};
-    const Vec4 rotation{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
-                        static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
+    BoneKeyNumbers numbers;
+    numbers.has_translation = !translation_numbers.empty();
+    numbers.has_rotation = !rotation_numbers.empty();
+    numbers.translation = Vec3{static_cast<float>(translation_numbers[0]), static_cast<float>(translation_numbers[1]),
+                               static_cast<float>(translation_numbers[2])};
+    numbers.rotation = Vec4{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
+                            static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
+    if (const ChannelCurves *curves = param_curves(params, "interpolation"); curves != nullptr)
+        numbers.curves = *curves;
     const long long frame = param_integer(params, "frame");
+    const std::string bone{param_text(params, "bone")};
     const BoneKeyOutcome outcome =
-        bone_key_written(edit, cells, op, BoneKeyEditKind::Set, std::string(param_text(params, "bone")),
-                         static_cast<FrameIndex>(frame), has_translation, translation, has_rotation, rotation);
+        bone_key_written(edit, cells, op, BoneKeyEditKind::Set, bone, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     if (data.writing())
-        write_key_data(*data.sink, std::string(param_text(params, "bone")), static_cast<FrameIndex>(frame), outcome);
+        write_bone_key_set_data(data, bone, outcome);
     return an_answer(std::move(*outcome.value));
 }
 
@@ -125,7 +120,7 @@ AnswerWith<EditData> bone_key_deleted(const Params &params, OperatorData data, c
     const long long frame = param_integer(params, "frame");
     const std::string bone{param_text(params, "bone")};
     BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone,
-                                              static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
+                                              static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     const MotionValue *after = outcome.value->motion_of(cells.index);
@@ -272,8 +267,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 sample.rotate = read.anim_rotate;
                 held = true;
             }
-            BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, true,
-                                                      sample.translate, true, vec4(sample.rotate));
+            BoneKeyNumbers numbers;
+            numbers.has_translation = true;
+            numbers.translation = sample.translate;
+            numbers.has_rotation = true;
+            numbers.rotation = vec4(sample.rotate);
+            BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, numbers);
             if (!outcome.ok)
                 return refused(outcome.refusal);
             changed = changed || outcome.changed;
@@ -566,7 +565,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         BoneKeyOutcome outcome =
             bone_key_written(landing, cells, op, BoneKeyEditKind::Delete,
                              one.writer == PlannedKey::Writer::ChainGoalBone ? one.chain.ik_chain.goal : one.name,
-                             one.key.frame, false, Vec3{}, false, Vec4{});
+                             one.key.frame, BoneKeyNumbers{});
         if (!outcome.ok)
             return refused(outcome.refusal);
         landing = std::move(*outcome.value);

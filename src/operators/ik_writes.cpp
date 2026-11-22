@@ -147,8 +147,11 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
         cells.model = held;
         cells.motion = &held->motion();
         cells.asset = &asset;
-        const BoneKeyOutcome outcome = bone_key_written(current, cells, "ik_key", BoneKeyEditKind::Set, place.name,
-                                                        frame, true, value, false, Vec4{});
+        BoneKeyNumbers numbers;
+        numbers.has_translation = true;
+        numbers.translation = value;
+        const BoneKeyOutcome outcome =
+            bone_key_written(current, cells, "ik_key", BoneKeyEditKind::Set, place.name, frame, numbers);
         if (!outcome.ok) {
             out.ok = false;
             out.problem = outcome.refusal;
