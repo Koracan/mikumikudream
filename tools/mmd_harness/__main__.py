@@ -127,28 +127,36 @@ def cmd_install_check(args):
 
 
 def cmd_run(args):
+    if args.project and (args.model or args.motion or args.generate_fixture):
+        print("[RED] --project opens one project file that carries its own model and motion, so it cannot come with --model / --motion / --generate-fixture: give either the project, or the model and motion pair")
+        return EXIT_FAIL
     if args.generate_fixture:
         info = F.write_fixture(os.path.join(args.out, "fixture"), name="mmd-harness-fixture",
                                bone=args.bone or "faller", frames=args.end + 1)
         args.model, args.motion = info["pmx"], info["path"]
         _log("the fixtures were generated: %s / %s" % (args.model, args.motion))
-    if not args.model or not args.motion:
-        print("[RED] either give --model and --motion, or give --generate-fixture (build the sample model on the spot)")
+    if not args.project and (not args.model or not args.motion):
+        print("[RED] either give --model and --motion, or give --project, or give --generate-fixture (build the sample model on the spot)")
         return EXIT_FAIL
     spec = R.CaseSpec(case=args.case, model=args.model, motion=args.motion, out_dir=args.out,
                       install=args.install, physics=args.physics, start=args.start, end=args.end,
                       fps=args.fps, hard_reset=args.hard_reset, reset_bodies=args.reset_bodies,
                       play=args.play, bone=args.bone, note=args.note, operator=args.operator,
                       export_timeout=args.export_timeout, collector_timeout=args.collector_timeout,
-                      lock_timeout=args.lock_timeout, screenshots=not args.no_screenshots)
-    for path in (spec.model, spec.motion):
+                      lock_timeout=args.lock_timeout, screenshots=not args.no_screenshots,
+                      project=args.project)
+    given = [spec.project] if spec.project else [spec.model, spec.motion]
+    for path in given:
         if not os.path.isfile(path):
-            print("[RED] there is no %s (--model/--motion must be real files; use --generate-fixture for the self-proof)" % path)
+            print("[RED] there is no %s (--model / --motion / --project must be real files; use --generate-fixture for the self-proof)" % path)
             return EXIT_FAIL
     os.makedirs(spec.out_dir, exist_ok=True)
     log = R.make_log(os.path.join(spec.out_dir, "run.log"))
-    log("=== case %s model=%s motion=%s physics=%s ==="
-        % (spec.case, spec.model, spec.motion, spec.physics))
+    if spec.project:
+        log("=== case %s project=%s physics=%s ===" % (spec.case, spec.project, spec.physics))
+    else:
+        log("=== case %s model=%s motion=%s physics=%s ==="
+            % (spec.case, spec.model, spec.motion, spec.physics))
     try:
         rec = R.run_case(spec, log)
     except I.InstallError as exc:
@@ -282,6 +290,8 @@ def build_parser():
     p.add_argument("--case", required=True)
     p.add_argument("--model", default=None)
     p.add_argument("--motion", default=None)
+    p.add_argument("--project", default=None,
+                   help="open this .pmm with MMD's own open-project command (menu 205) instead of dropping a model and a motion")
     p.add_argument("--generate-fixture", action="store_true",
                    help="without --model/--motion, generate the synthetic fixtures on the spot (written into <out>/fixture)")
     p.add_argument("--out", required=True)

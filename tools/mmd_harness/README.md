@@ -57,6 +57,10 @@ export PYTHONPATH=tools
 "$P" -m mmd_harness run --install <MMD> --case selfproof --generate-fixture \
     --out .dsh/mmd-run/selfproof --physics on --bone faller
 
+# 3c) 工程 case：按菜单 205 打开一份 .pmm，之后的物理 / 帧区间 / 导出 AVI 与 3) 同一条路
+"$P" -m mmd_harness run --install <MMD> --case pmm \
+    --project <一份 .pmm> --out .dsh/mmd-run/pmm --physics off --start 0 --end 60 --fps 30
+
 # 4) 读 oracle.jsonl（不需要 MMD）
 "$P" -m mmd_harness oracle .dsh/mmd-run/dense-on/oracle.jsonl --bone 落下物 --axis y
 "$P" -m mmd_harness oracle .dsh/mmd-run/dense-on/oracle.jsonl --bone 落下物 --summary
@@ -115,6 +119,8 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
 5. **205 是工程文件（.pmm）打开**，不是载入模型：拿它开 .pmx 会被 MMD 以「このファイルはPolygon
    Movie Maker用ファイルではありません」拒掉。`mmd.MMD.open_project()` 先判扩展名；
    模型 / 动作一律走 `drop()`（WM_DROPFILES，主窗口带 WS_EX_ACCEPTFILES）。
+   205 之后是 shell 的「打开文件」框：文件名框（cid 1148）只能用真键盘打进去再回车，
+   所以这一段也要先拿桌面锁；认的是「带文件名编辑框的那个 #32770」，不看标题的语言。
 6. **269「物理开/关」发 WM_COMMAND 没有效果**（状态位不动、轨迹与物理打开逐位同类）；真正切世界的是
    **265（常开）** 与 **272（关闭）**。
 7. **采集器只在 AVI 导出期间被调用**：`RecWindow` 存在期间 MMDBridge 才逐帧跑脚本。

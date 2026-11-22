@@ -2,7 +2,7 @@
 """跑一个 case，全过程写进 run.json；每次调用起一个新的 MMD 进程，物理状态不跨 case 继承。
 
 步骤：解析安装 -> 部署采集器并改写插件 ini -> 起 MMD 并找本进程的窗口 ->
-拖放载入模型与动作 -> 设物理开关 -> 帧号框设到起始帧 -> 导出 AVI ->
+拖放载入模型与动作（或按 205 打开一份工程文件）-> 设物理开关 -> 帧号框设到起始帧 -> 导出 AVI ->
 等采集器收工并搬出 AVI -> 逐字节还原安装 -> 读回 oracle 并写摘要。
 
 导出时的两个对话框用真鼠标键盘填，真输入期间先拿桌面锁，点之前确认像素属于本进程。
@@ -30,6 +30,9 @@ OVERWRITE_TITLE = "确认另存为"         # shell 的「要不要覆盖」框
 #: 采集器收工框里会出现的词。
 COLLECTOR_HINTS = ("oracle", "采集")
 
+#: 菜单 205 到打开框出现之间的等待。
+OPEN_DIALOG_TIMEOUT = 20.0
+
 
 class CaseAborted(RuntimeError):
     """没做成任何真输入就退出，与采到坏数据不同。"""
@@ -41,10 +44,11 @@ class CaseSpec(object):
                  start=0, end=30, fps=30, hard_reset=False, reset_bodies=False,
                  play=False, play_seconds=1.5, export_timeout=45.0, collector_timeout=420.0,
                  lock_timeout=900.0, bone=None, operator="mmd_harness", note="",
-                 repo=I.REPO_ROOT, screenshots=True):
+                 repo=I.REPO_ROOT, screenshots=True, project=None):
         self.case = case
-        self.model = os.path.abspath(model)
-        self.motion = os.path.abspath(motion)
+        self.model = os.path.abspath(model) if model else None
+        self.motion = os.path.abspath(motion) if motion else None
+        self.project = os.path.abspath(project) if project else None
         self.out_dir = os.path.abspath(out_dir)
         self.install = install
         self.physics = physics
@@ -93,6 +97,14 @@ def _sha(path):
         return None
 
 
+def inputs_of(spec):
+    """输入文件的 provenance：工程 case 只有一份工程文件，其余是模型加动作。"""
+    if spec.project:
+        return {"project": {"path": spec.project, "sha256": _sha(spec.project)}}
+    return {"model": {"path": spec.model, "sha256": _sha(spec.model)},
+            "motion": {"path": spec.motion, "sha256": _sha(spec.motion)}}
+
+
 def install_out(mmd):
     return os.path.join(os.path.dirname(mmd.exe), "out")
 
@@ -110,8 +122,9 @@ def deploy(spec, install, log, rec):
                                           collector_src)
     deployed_hashing = dep.replace_file(os.path.join(install.scripts, I.HASHING_FILENAME),
                                         hashing_src)
+    # 采集器只认模型与动作两格；工程 case 唯一的那份输入就记在这两格里。
     config = I.collector_config(
-        spec.out_dir, spec.case, spec.model, spec.motion,
+        spec.out_dir, spec.case, spec.model or spec.project, spec.motion or spec.project,
         switches={"physics_enabled": spec.physics == "on", "morph_weights": 0,
                   "ik_tracks": "untouched"},
         operator=spec.operator,
@@ -147,9 +160,98 @@ def deploy(spec, install, log, rec):
     return dep
 
 
-def load_inputs(mmd, spec, log, rec):
+def open_dialog(mmd, timeout=OPEN_DIALOG_TIMEOUT):
+    """205 弹的是 shell 的打开框：认「带文件名编辑框的那个 #32770」，不看标题的语言。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for h in mmd.dialogs(timeout=0.3):
+            if any(W.ctrl_id(k) == M.SAVE_EDIT and W.class_name(k) == "Edit"
+                   for k in W.descendants(h)):
+                return h
+        time.sleep(0.3)
+    return None
+
+
+def _dialog_open(dialog):
+    return bool(W.u32.IsWindow(dialog)) and W.visible(dialog)
+
+
+def drive_open_dialog(mmd, spec, dialog, log, rec):
+    """打开框的文件名是 shell 的编辑框，只能用真键盘打进去，再按回车交。"""
+    rec["project_dialog"] = mmd.dialog_snapshot(dialog)
+    edit = next((k for k in W.descendants(dialog)
+                 if W.ctrl_id(k) == M.SAVE_EDIT and W.class_name(k) == "Edit" and W.visible(k)), None)
+    if edit is None:
+        raise M.MmdError("the open dialog has no file name box (cid %d); its controls are %r"
+                         % (M.SAVE_EDIT, sorted(set(W.ctrl_id(k) for k in W.descendants(dialog)))))
+    wanted = len(spec.project)
+    attempts = []
+    for attempt in range(4):
+        if not W.focus_window(dialog):
+            rec.setdefault("project_steps", []).append(
+                "the open dialog: could not get the foreground window")
+            break
+        W.click_window(edit, pid=mmd.proc.pid)
+        time.sleep(0.3)
+        W.select_all()
+        typed = W.type_text(spec.project)
+        time.sleep(0.4)
+        written = mmd.field_length(edit)
+        gone = False
+        if written == wanted:
+            if spec.screenshots:
+                mmd.screenshot(dialog, os.path.join(spec.out_dir, "project_dialog_typed.bmp"))
+            W.key(W.VK_RETURN)
+            deadline = time.time() + 8.0
+            while time.time() < deadline and _dialog_open(dialog):
+                time.sleep(0.4)
+            gone = not _dialog_open(dialog)
+        attempts.append({"typed": typed, "field_length": written, "wanted_length": wanted,
+                         "entered": written == wanted, "gone": gone})
+        log("the open dialog, attempt %d: typed %r (field length %s of %d), entered=%s, gone=%s"
+            % (attempt + 1, typed, written, wanted, attempts[-1]["entered"], gone))
+        if gone:
+            break
+    rec["project_dialog_attempts"] = attempts
+    rec["project_dialog_gone"] = not _dialog_open(dialog)
+    if not rec["project_dialog_gone"] and spec.screenshots:
+        mmd.screenshot(dialog, os.path.join(spec.out_dir, "project_dialog_stuck.bmp"))
+    return rec["project_dialog_gone"]
+
+
+def load_project(mmd, spec, log, rec, lock):
+    """205 打开工程：打开框要真键盘，所以这一段也要先拿桌面锁。"""
+    mmd.open_project(spec.project)
+    dialog = open_dialog(mmd)
+    if dialog is None:
+        raise M.MmdError("the open dialog of the project command did not appear within %.0fs"
+                         % OPEN_DIALOG_TIMEOUT)
+    if not lock.acquire(timeout=spec.lock_timeout):
+        rec["project_load"] = {"path": spec.project, "lock": lock.report()}
+        raise CaseAborted("the desktop lock is not available (owner=%s): the open dialog needs real keys,"
+                          " so not a single one was typed" % (lock.holder,))
+    rec["project_load"] = {"path": spec.project, "lock": lock.report()}
+    try:
+        rec["project_load"]["dialog_closed"] = drive_open_dialog(mmd, spec, dialog, log, rec)
+    finally:
+        rec["project_load"]["lock_released"] = lock.release(log)
+    if not rec["project_load"]["dialog_closed"]:
+        raise M.MmdError("the open dialog would not take the project path %r (the typed text is in"
+                         " project_dialog_attempts): MMD is still waiting for a file name"
+                         % spec.project)
+    time.sleep(3.0)
+    body = mmd.dismiss_messagebox(timeout=12)
+    rec["drops"].append({"path": spec.project, "dialog": body})
+    log("project load = %r" % (body[:60] if body else None))
+    time.sleep(1.0)
+    return body
+
+
+def load_inputs(mmd, spec, log, rec, lock):
     rec["drops"] = []
     rec.setdefault("cross_process_alloc", {})
+    if spec.project:
+        return load_project(mmd, spec, log, rec, lock)
     mmd.drop([spec.model])
     time.sleep(3.0)
     rec["cross_process_alloc"]["with_model_dialog_open"] = W.try_cross_process_alloc(mmd.proc.pid)
@@ -415,8 +517,7 @@ def run_case(spec, log):
         "repo": spec.repo,
         "dpi": W.dpi_report(),
     }
-    rec["inputs"] = {"model": {"path": spec.model, "sha256": _sha(spec.model)},
-                     "motion": {"path": spec.motion, "sha256": _sha(spec.motion)}}
+    rec["inputs"] = inputs_of(spec)
     lock = DL.DesktopLock(log=log)
     dep = None
     mmd = None
@@ -429,7 +530,7 @@ def run_case(spec, log):
                       "window_class": W.class_name(mmd.hwnd), "window_title": W.text(mmd.hwnd)}
         log("MMD came up pid=%d hwnd=%s" % (mmd.proc.pid, mmd.hwnd))
         rec["cross_process_alloc"] = {"after_launch": W.try_cross_process_alloc(mmd.proc.pid)}
-        load_inputs(mmd, spec, log, rec)
+        load_inputs(mmd, spec, log, rec, lock)
         rec["cross_process_alloc"]["after_model_dialog"] = W.try_cross_process_alloc(mmd.proc.pid)
         set_physics(mmd, spec, log, rec)
 
@@ -469,6 +570,10 @@ def run_case(spec, log):
         mmd.close()
         if mmd.proc is not None:
             rec["mmd_exit_code"] = mmd.proc.returncode
+    except CaseAborted as exc:
+        aborted = str(exc)
+        rec["aborted"] = aborted
+        log("aborted: %s" % aborted)
     except Exception as exc:
         rec["error"] = "%s: %s" % (type(exc).__name__, exc)
         rec["traceback"] = traceback.format_exc()

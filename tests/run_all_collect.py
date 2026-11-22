@@ -379,6 +379,12 @@ SELF_TEST_ONLY = {
         " tests/fixture_bytes.py): it judges the sample a case needs to exist, not the product",
     "test_53_c3c5_collect_assets": "the samples collected for the append-translate, deform-after-physics, sdef and pendulum"
         " cases (assets/fixtures): an independent PMX/VMD walker reads each one to the end, so it judges the shipped bytes",
+    "test_123_the_project_case_records_the_project": "the harness's project case, judged where no MMD is needed: the"
+        " argument gate of the run entry (a project beside a model pair or a generated fixture is refused by name and leaves"
+        " no run behind, a project alone passes that gate) and the input record a project spec hands to run.json and to the"
+        " collector config (the project path and its sha256 in place of a model and a motion, on a fake install that is"
+        " deployed to and restored byte for byte). It judges the repository's non-product half (the MMD driver of the test"
+        " machine), so it belongs to the self-test tier and not to the fast one",
 }
 
 
