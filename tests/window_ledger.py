@@ -145,6 +145,11 @@ WINDOW_COLD_START_BUDGETS = {
         " plugins add, the text they carry in the three languages the arm switches through, the fallback an unknown"
         " language gets and the labels the two unreadable catalogs leave are all cells of one live scene. A second"
         " launch would be another scene with another set of plugin rows (one launch; the number is the bound)"),
+    "test_130_the_plugins_reach_the_package": (3, "three launches, one per root the packaged window has to read: the"
+        " package's own copy beside its exe, the user-mode data root (which is another directory, so the plugin beside"
+        " the exe is the only one it can load), and a data root that holds a plugin of the same name (the shadowing is"
+        " that process's own choice and its own stderr line). One process holds one of those roots, so the three answers"
+        " are three launches; the number is the bound"),
     "test_120_a_plugin_is_a_directory_the_window_loads": (4, "four launches: the data root is started twice (the first"
         " window edits the plugin file, and the same window's language pass has to show the edit is not read; the second"
         " is the restart that does read it), and a copy of the exe directory is started twice more (the data root and the"
@@ -275,6 +280,11 @@ WINDOW_HOST_REASONS = {
         " rows four plugins add, the text the language pass writes into them and the labels the plugins without a"
         " readable catalog keep are all cells of a live scene, and no host without a window builds a menu or a plugin"
         " row. One launch pays for it",
+    "test_130_the_plugins_reach_the_package": "[window-run] the object under test is the plugin row of the window"
+        " program inside the package: the rows its plugin host adds, the text the plugin's own catalog gives them, and"
+        " which root that program read them from (beside its exe, or the data root) are all cells of a live scene. A host"
+        " with no window loads no plugin and builds no menu, so this row stays on the window host and pays for its three"
+        " launches",
     "test_120_a_plugin_is_a_directory_the_window_loads": "[window-run] the object under test is the window's own"
         " File menu: the rows a plugin adds, where they land, what their text is, what a click runs and what a failing"
         " run leaves on the status line are all cells of a live scene, and the two roots exist only for the process whose"

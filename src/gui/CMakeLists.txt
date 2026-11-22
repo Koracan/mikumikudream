@@ -112,6 +112,19 @@ add_custom_target(mmdm_gui_python_scripts ALL
   COMMENT "copy src/python_scripts next to mmdm_gui.exe")
 add_dependencies(mmdm_gui mmdm_gui_python_scripts)
 
+# plugins 目录整份摆到 exe 旁：先删再拷，改过名的插件目录才不会留在构建产物里。
+set(MMDM_PLUGINS_SOURCE "${CMAKE_SOURCE_DIR}/plugins")
+if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+  set(MMDM_PLUGINS_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/plugins")
+else()
+  set(MMDM_PLUGINS_DEPLOYED "${CMAKE_BINARY_DIR}/plugins")
+endif()
+add_custom_target(mmdm_gui_plugins ALL
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "${MMDM_PLUGINS_DEPLOYED}"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${MMDM_PLUGINS_SOURCE}" "${MMDM_PLUGINS_DEPLOYED}"
+  COMMENT "copy plugins next to mmdm_gui.exe")
+add_dependencies(mmdm_gui mmdm_gui_plugins)
+
 if(WIN32)
   file(GLOB MMDM_GUI_PYTHON_DLLS "${MMDM_PYTHON_ROOT}/python3*.dll" "${MMDM_PYTHON_ROOT}/DLLs/python3*.dll")
   if(NOT MMDM_GUI_PYTHON_DLLS)

@@ -44,9 +44,11 @@ def packaged_api_exit(root, timeout=300):
 
 def check_text_files(root):
     listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES}
+    #   Qt's own plugins are deploy_qt's business; on Linux they sit under plugins/ as well, beside the app's.
+    qt_files = {"%s/%s" % (directory, name) for directory, names in common.QT_PLUGIN_WHITELIST for name in names}
     present = set()
     for rel in common.walk_files(root):
-        if common.text_file_top(rel) in common.TEXT_FILE_TOPS:
+        if common.text_file_top(rel) in common.TEXT_FILE_TOPS and rel not in qt_files:
             present.add(rel)
     lines = []
     for entry in common.PACKAGE_TEXT_FILES:

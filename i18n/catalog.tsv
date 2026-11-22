@@ -307,6 +307,8 @@ readme.contents.manifest	en	  manifest.json                   the manifest insid
 readme.contents.manifest	zh	  manifest.json                   包内清单：每个文件的相对路径与 sha256
 readme.contents.mcp	en	  mcp/                            the agent front end that ships with the package (the wrapper program and its two shims): put this folder on PATH, see the section below
 readme.contents.mcp	zh	  mcp/                            随包的 agent 前端（包装程序 + 两个 shim）：把这个目录放进 PATH，见下面那一节
+readme.contents.plugins	en	  plugins/                        the plugins that ship with the package: one directory per plugin, read when the window starts (see the section below)
+readme.contents.plugins	zh	  plugins/                        随包的插件：一个插件一个目录，窗口启动时读（见下面那一节）
 readme.contents.python	en	  CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
 readme.contents.python	zh	  CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
 readme.contents.python_scripts	en	  python_scripts/                 the built-in scripts that ship with the package: the menu rows point at them by file
@@ -335,6 +337,14 @@ readme.intro	en	Double-click %gui to open the window, or run it from a terminal 
 readme.intro	zh	双击 %gui 打开界面，或者在终端里起它（它是一个编辑器：窗口自己持有一个会话）
 readme.no_install	en	Nothing has to be installed: Qt and CPython are both in the package.
 readme.no_install	zh	不需要安装任何东西：Qt 与 CPython 都在包里。
+readme.plugins.heading	en	Plugins (the plugins/ directory next to the exe)
+readme.plugins.heading	zh	插件（exe 旁的 plugins/）
+readme.plugins.where	en	  a plugin is a directory under plugins/ that holds plugin.py, and the one that ships is plugins/mmd_pmm: it adds Import MMD Project… to the File menu. In user mode, where the data lives in your own directory, the plugin is still read from plugins/ next to the exe; a plugin of the same name under the data root wins, and the window says on stderr that it skipped the other one.
+readme.plugins.where	zh	  一个插件是 plugins/ 下带 plugin.py 的目录，随包的是 plugins/mmd_pmm：它在 File 菜单里加一行 Import MMD Project…。user 模式下数据根在自己的目录里，插件仍从 exe 旁的 plugins/ 读；数据根下有同名插件时以数据根那份为准，窗口会在 stderr 上说它跳过了另一份。
+readme.plugins.add	en	  to add one: make plugins/<name>/ with plugin.py in it (the name holds lowercase letters, digits and underscores only) and define register(host) there; host.add_menu_row(menu='file', name='…', label='…', run=…) adds a row. A plugin is ordinary Python with the trust of the program's own scripts (it reads the whole disk and calls every operator): there is no sandbox here, only failure isolation.
+readme.plugins.add	zh	  加一个：建 plugins/<名字>/，放进 plugin.py（名字只许小写字母、数字与下划线），在里面写 register(host)；host.add_menu_row(menu='file', name='…', label='…', run=…) 加一行。插件是与程序自己的脚本同级的普通 Python（能读整个盘、调所有算子）：这里没有沙箱，只有失败隔离。
+readme.plugins.restart	en	  editing a plugin takes a restart: the window imports each plugin once at start-up and does not watch the directory, so a change is read by the next start and not by this one.
+readme.plugins.restart	zh	  改插件要重启：窗口在启动时把每个插件导入一次，不监视目录 —— 改动由下一次启动读到，这一次不会。
 readme.title	en	MikuMikuDream %version portable (%platform)
 readme.title	zh	MikuMikuDream %version 便携版（%platform）
 readme.walkthrough.heading	en	Installing a model and a motion (follow along)

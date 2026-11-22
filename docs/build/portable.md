@@ -32,10 +32,13 @@
     python/sitecustomize.py     site 阶段把包根加进 DLL 目录：stub 的 app 目录是 python/，包根在上一级
     python/Lib/site-packages/   PySide6 与 shiboken6（._pth 里那一行指这里；wheel 自带的 Qt 副本剪掉）
     python_scripts/             mmdm_i18n 这些内建脚本（._pth 末行指这里，包内解释器 import 得到）
+    plugins/                    随包的应用插件：一个插件一个目录，宿主按目录名读（与 Qt 的 platforms/ 等目录并列）
     licenses/ manifest.json     manifest 记每个文件的相对路径 + 大小 + sha256 + 组件
     README.txt                  面向用户；其余每种语言一份 README.<lang>.txt
     i18n/catalog.tsv            按字节搬，落在 <exe 目录>/i18n/
     docs/PYTHON-API.md PYTHON-API-INTERNAL.md SKILL.md CONTROL-PORT.md   打包时生成
+
+随包的应用插件与 Qt 的插件目录在同一个 `plugins/` 下并列：插件目录名与 Qt 的插件目录名（`platforms`、`styles`、`imageformats`、`generic`、`tls`、`networkinformation`）重名时打包红并点名，因为两棵目录在包里会合并成一份。
 
 ## 2. 包内布局（必需项，Linux）
 
@@ -48,6 +51,7 @@
     python/lib/libpython3.14.so.1.0
     python/lib/python3.14/              标准库（<exe 目录>/python 就是 home）
     qt.conf                             告诉 Qt 这个包的 plugins/ 与 qml/ 在哪
+    plugins/mmd_pmm/                    随包的应用插件：与 Qt 的 plugins/platforms/ 等目录并列
     licenses/ manifest.json README*.txt i18n/ docs/ mcp/ python_scripts/
 
 这一份里没有 VC++ 运行库，也没有 PySide6 与 shiboken6（绑定的 pin、wheel 记录与剪裁只在 Windows 上验收，两套 Qt 共存另开一次 spike）：那个平台的 C/C++ 运行库属于发行版，包里再塞一份是更坏的承诺。它要求发行版底线 —— Ubuntu 24.04 / Debian 13 一档：libc、libstdc++、libxcb-*、libxkbcommon-x11-0、libxcb-cursor0、fontconfig/freetype、libGL，以及 ICU 74（nanoem 用系统那份；Qt 自带 ICU 73 随包走，两条 ABI 互不相干）。
