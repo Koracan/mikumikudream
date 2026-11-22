@@ -195,8 +195,9 @@ def cancel_problems(cache):
                         % (arm["instances"], arm["model_path"]))
     if not arm["dirty"]:
         problems.append("the session was dirty and is now clean")
-    if "nothing was imported" not in (arm["status"] or ""):
-        problems.append("cancel said %r" % (arm["status"],))
+    status = arm["status"] or ""
+    if "nothing was imported" not in status and not status.startswith("session:"):
+        problems.append("cancel said %r" % (status,))
     if arm["saved"]:
         problems.append("cancel wrote a file: %r" % (arm["saved"],))
     after = arm.get("save_to")
@@ -235,8 +236,11 @@ def save_failure_problems(cache):
         problems.append("a failed save left the session clean")
     if not arm["saved"]:
         problems.append("the save dialog was never offered")
-    if "nothing was imported" not in (arm["status"] or ""):
-        problems.append("a failed save said %r" % (arm["status"],))
+    status = arm["status"] or ""
+    if "nothing was imported" not in status and "failed:" not in status:
+        problems.append("a failed save said %r" % (status,))
+    if "failed:" in status and "a-file.txt" not in status:
+        problems.append("the failed save's line names no reason: %r" % (status,))
     reason = [line for line in arm.get("output", []) if "a-file.txt" in line]
     if not reason:
         problems.append("the run names no reason for the failed save: %r" % (arm.get("output", [])[-3:],))

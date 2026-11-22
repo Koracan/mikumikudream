@@ -1,6 +1,6 @@
 # Spec：插件与 MMD 工程导入（Stage 3）
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 

@@ -8,7 +8,7 @@
 
 - [x] 脏工程 + 取消：会话一个字节没变，状态行说没导入
 - [x] 脏工程 + 保存：先存成功，再导入
-- [ ] 脏工程 + 保存失败（例如路径只读）：不导入，状态行点名原因——按用户决定不做：状态行将重构，现在做也会被删；当前行为是不导入、状态行说没导入，原因在控制台/stderr
+- [x] 脏工程 + 保存失败（例如路径只读）：不导入，状态行点名原因（实测是 save 命令包装打出的 `failed: ...` 那一行，原因在里面；没有为这一格改产品代码）
 - [x] 干净工程：不问，直接导入
 - [x] 三个按钮的文案来自插件自己的 catalog
 
@@ -27,7 +27,7 @@
 
 - 问在 `new_project` 之前：取消 / 保存失败时连新工程都没开，`undo` 历史与选中都还在。
 - 保存走数据根的 `commands.the_commands.save_project()`（File 菜单那一行），不另开一条存盘路径；成功与否的判据是存完之后 `state.dirty` 是否变假，不是它有没有打印。
-- **与票面措辞的差别（保存失败那一格，按用户决定不做）**：状态行说的是"什么都没导入、原来那个工程还在"，失败原因（`operator 'save_project' failed: saving project '<path>': the DIRECTORY to write into does not exist`）在控制台 / stderr 上，由 save 脚本自己被命令包装打出。插件拿不到那段文本（`save_project` 是 Slot，命令包装吞掉异常只打印并正常返回），要在状态行带上原因就得改产品代码。用户决定这一格留空：状态行马上要重构，现在做的改动会被删掉。不导入、会话原样这两件事仍然成立。
+- **保存失败那一格的实际来源**：保存对话框给的路径穿不过时，`save_project.py` 里的 `mmdm.invoke_operator('save_project', …)` 会失败，行包装把这一句发布到状态行：`failed: operator 'save_project' failed: saving project '<path>': the DIRECTORY to write into does not exist:'<dir>' …`。原因就在这一行里；插件自己那句 `nothing was imported: the project that was open was kept as it was` 被它覆盖。没有为这一格改产品代码（用户已说明状态行要重构），测试只断言状态行是这两句之一、若是 `failed:` 则必须带 `a-file.txt` 这个原因。不导入、会话原样两件事仍然成立。
 - 无宿主的测试进程里 `mmdm_dialogs.choice` 返回 `None`（"没人在"），按取消处理：自动化里不会悄悄替换脏会话。
 - 窗口只起一次：测试的 `_CACHE` 以第一次建好的那支 port 为键，两个测试类共用同一支；多点一次就要多一个 `mmdm_gui` 进程，runner 的冷启动预算（1）会把这个模块判成未判定。
 - 插件"什么都没说"的那几支，状态行会停在上一句 notice 上（窗口的 notice 只在下一次 `say` 或发布时被替换）。这是窗口既有行为，不影响插件；测试只对真正说了话的两支判状态行。
