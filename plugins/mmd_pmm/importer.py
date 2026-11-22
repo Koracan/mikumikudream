@@ -82,11 +82,18 @@ def _may_replace(say):
     import mmdm_dialogs
     answer = mmdm_dialogs.choice('plugin.mmd_pmm.replace.title', 'plugin.mmd_pmm.replace.question',
                                  REPLACE_BUTTONS)
+    if answer == 'discard':
+        return True
     if answer == 'save':
-        import commands
-        commands.the_commands.save_project()
-        return not _state()['dirty']
-    return answer == 'discard'
+        import save_project
+        problem = save_project.save_project()
+        if problem is None and not _state()['dirty']:
+            return True
+        _say(say, 'nothing was imported: the project was not saved: %s'
+             % _one_line(problem or 'the session is still unsaved'))
+        return False
+    _say(say, 'nothing was imported: the project that was open was kept as it was')
+    return False
 
 
 def _import_model(model, directory, work, index, notes, say):

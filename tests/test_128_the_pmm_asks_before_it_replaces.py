@@ -128,7 +128,8 @@ def the_window():
         "same-setup": {"pmm": pmm, "answer": None, "dirty": True, "save": "", "click": False,
                        "save_to": os.path.join(TMP, "same-setup.project.json")},
         "save-fail": {"pmm": pmm, "answer": "save", "dirty": True,
-                      "save": os.path.join(TMP, "a-file.txt", "project.json")},
+                      "save": os.path.join(TMP, "a-file.txt", "project.json"),
+                      "save_to": os.path.join(TMP, "save-fail-after.project.json")},
         "save-ok": {"pmm": pmm, "answer": "save", "dirty": True,
                     "save": os.path.join(TMP, "saved.project.json")},
         "discard": {"pmm": pmm, "answer": "discard", "dirty": True, "save": ""},
@@ -237,9 +238,25 @@ def save_failure_problems(cache):
         problems.append("the save dialog was never offered")
     if "nothing was imported" not in (arm["status"] or ""):
         problems.append("a failed save said %r" % (arm["status"],))
-    reason = [line for line in arm.get("output", []) if "a-file.txt" in line]
-    if not reason:
-        problems.append("the run names no reason for the failed save: %r" % (arm.get("output", [])[-3:],))
+    status = arm["status"] or ""
+    if "the project was not saved" not in status:
+        problems.append("the status line does not say the save failed: %r" % (status,))
+    if "the DIRECTORY to write into does not exist" not in status:
+        problems.append("the status line names no reason for the failed save: %r" % (status,))
+    if "a-file.txt" not in status:
+        problems.append("the status line does not name the path that could not be written: %r" % (status,))
+    if "Traceback" in "\n".join(arm.get("output", [])):
+        problems.append("the failed save left a traceback in the run")
+    after = arm.get("save_to")
+    control = cache["arms"]["same-setup"].get("save_to")
+    if not after or not control:
+        problems.append("the session after a failed save was never written out")
+    elif not (os.path.isfile(after) and os.path.isfile(control)):
+        problems.append("a session file is missing: %r / %r" % (after, control))
+    else:
+        with open(after, "rb") as one, open(control, "rb") as other:
+            if one.read() != other.read():
+                problems.append("a failed save left a session that is not the one the cancel arm kept")
     return problems
 
 
