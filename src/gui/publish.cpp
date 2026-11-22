@@ -179,6 +179,7 @@ void MainWindow::tell_language(const TheProjection &, const TheProjection &now) 
     console_->retranslate();
     retranslate_plugins();
     emit language_changed();
+    emit export_popup_changed();
 }
 
 void MainWindow::tell_panels(const TheProjection &, const TheProjection &now) {

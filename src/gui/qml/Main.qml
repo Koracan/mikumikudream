@@ -128,6 +128,10 @@ ApplicationWindow {
         id: theToasts
     }
 
+    ExportPopup {
+        id: theExportPopup
+    }
+
     footer: Rectangle {
         id: theStatusBar
         objectName: "mmdm_statusbar"
@@ -161,24 +165,6 @@ ApplicationWindow {
                 flat: true
                 onClicked: backend.language_pressed()
                 Component.onCompleted: backend.register_named("mmdm_statusbar_language", this)
-            }
-
-            ProgressBar {
-                objectName: "mmdm_progress"
-                visible: false
-                from: 0
-                to: 1
-                value: 0
-                Layout.preferredWidth: 240
-                Component.onCompleted: backend.register_named("mmdm_progress", this)
-            }
-
-            Button {
-                objectName: "mmdm_progress_cancel"
-                visible: false
-                text: "Cancel"
-                onClicked: backend.progress_cancel_pressed()
-                Component.onCompleted: backend.register_named("mmdm_progress_cancel", this)
             }
         }
     }

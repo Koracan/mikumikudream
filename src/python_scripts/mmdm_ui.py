@@ -36,3 +36,10 @@ def toasts():
     if window is None:
         return _no_window('toasts')
     return [dict(one) for one in window.toasts_read()]
+
+
+def export_popup():
+    window = _window()
+    if window is None:
+        return _no_window('export_popup')
+    return dict(window.export_popup())

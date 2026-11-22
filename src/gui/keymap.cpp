@@ -125,9 +125,11 @@ const KeyRow *row_of_a_press(int key, Qt::KeyboardModifiers modifiers) {
 }
 
 //   Whether this key is a press of this window at all, and whether the table may answer it: a dialog of this window is
-//   up, a menu of it stands open, or the keyboard is inside a text input, and the press belongs to somebody else.
+//   up, a menu of it stands open, the export popup is up, or the keyboard is inside a text input, and the press belongs
+//   to somebody else.
 bool table_keeps_out(MainWindow &window, const QQuickWindow *quick_window) {
-    return window.modal_is_up() || a_menu_of_this_window_is_open(window) || keyboard_is_in_a_text_input(quick_window);
+    return window.modal_is_up() || window.export_popup_is_up() || a_menu_of_this_window_is_open(window) ||
+           keyboard_is_in_a_text_input(quick_window);
 }
 
 }

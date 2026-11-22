@@ -124,6 +124,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
     Q_PROPERTY(QObject *toasts READ toasts CONSTANT)
+    Q_PROPERTY(QVariantMap exportPopup READ export_popup NOTIFY export_popup_changed)
     Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
@@ -263,6 +264,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string focus_name() const;
     session::View show_help(const std::string &payload);
 
+    bool reads_call(const std::string &name, const operators::Writes &writes, operators::CallStatus status,
+                    int depth) const override;
     void note_call(const operators::OperatorCallEvent &call) override;
     void note_scope_closed(const operators::OperatorScopeReport &scope) override;
 
@@ -319,6 +322,14 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The scene hands over the item the rows are drawn in: the stack reads every row's geometry from it and from
     //   nothing else.
     Q_INVOKABLE void attach_toast_layer(QQuickItem *layer);
+
+    //   One export's progress as the popup draws it and as a script reads it: whether it is up, whether the bake still
+    //   runs, the frames it has delivered and the frames it is for, the sentence the popup shows, and which key it
+    //   carries. The sentence is built when it is read, so a language change rewrites it without a second record.
+    Q_INVOKABLE QVariantMap export_popup() const;
+    //   The popup's one key: while the bake runs it asks the export to stop, and once the bake has ended it closes.
+    Q_INVOKABLE void export_popup_pressed();
+    bool export_popup_is_up() const { return export_visible_; }
 
     QString title_text() const { return QString::fromStdString(published_.title); }
     QString status_text_q() const { return QString::fromStdString(published_.status); }
@@ -381,9 +392,14 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void playing_changed();
     void history_changed();
     void commands_changed();
+    void export_popup_changed();
     void pane_requested(const QString &panel, int pixels);
 
   private:
+    //   One read of the export's own progress, the one source both the popup's numbers and a script's reading come
+    //   from: the first read decides whether the popup is shown at all, and the timer's reads carry it to the end.
+    void read_export_progress();
+    QString export_popup_text() const;
     void load_scene();
     void load_commands();
     void load_plugins();
@@ -454,6 +470,15 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<QQmlApplicationEngine> engine_;
 
     QTimer *beat_ = nullptr;
+    QTimer *export_poll_ = nullptr;
+    bool export_visible_ = false;
+    bool export_running_ = false;
+    long long export_frames_ = 0;
+    long long export_total_ = 0;
+    long long export_bytes_ = 0;
+    std::string export_problem_;
+    std::string export_sha256_;
+    bool reading_export_progress_ = false;
     std::int64_t beat_anchor_ns_ = 0;
     long long beat_ordinal_ = 0;
     int beat_lag_ms_ = 0;

@@ -589,7 +589,7 @@ void register_export_family() {
                        " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
                        " it is inside, whether it has finished, was cancelled or failed, the product path with its"
                        " byte count and sha256 once one landed, the temporary directory, and the problem when it did"
-                       " not. It writes nothing, and the window's progress row is written from this one answer. With"
+                       " not. It writes nothing, and the window's export popup is written from this one answer. With"
                        " no export started in this run it is refused by name";
     progress.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
