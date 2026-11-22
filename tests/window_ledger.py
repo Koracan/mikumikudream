@@ -130,6 +130,9 @@ WINDOW_COLD_START_BUDGETS = {
         " row that is clicked away are rows of that same scene, and the two borders are attributes of the items it drew."
         " A second launch would be another stack with another set of rows. The no-window arm runs that program's own"
         " Python entry on a host with no window, so it starts no window at all (one launch; the number is the bound)"),
+    "test_138_the_port_serves_beside_a_dialog": (1, "ONE launch carries both halves: the box is raised on that"
+        " window and the request that answers beside it is served by that same window's own turn, so a second launch"
+        " would be another window with another dialog stack (one launch; the number is the bound)"),
     "test_134_the_port_cell_carries_the_number": (2, "two launches, one per port state: the open arm reads the cell"
         " over that window's own control port (the handle and the label the scene drew are that process's own), and the"
         " closed arm has no port to enter at all, so its script runs inside the window process on the data root whose"
@@ -281,6 +284,10 @@ WINDOW_HOST_REASONS = {
         " two borders are the colours the scene drew. A host with no window has no stack, no item tree and no clock to"
         " observe, and its own answer is the no-window arm beside it, so this row stays on the window host and pays for"
         " its one launch",
+    "test_138_the_port_serves_beside_a_dialog": "[window-run] what it judges is a dialog standing on that window and"
+        " a request served beside it: the box is a widget of the window program's own process (its modal stack, its"
+        " event loop and its own turn), and a host with no window has no dialog stack and no turn to serve in. One"
+        " launch pays for it",
     "test_134_the_port_cell_carries_the_number": "[window-run] what it judges is the status line's own second cell:"
         " the number the window was handed at startup, the text that window's QML label carries, and the empty cell of"
         " a run that opened no port are all that process's own scene, and a host with no window has no status line at"

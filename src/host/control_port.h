@@ -36,12 +36,9 @@ class ControlPort final : public host::QueueDrainer {
 
     void drain_once() override;
 
-    void refresh_modal();
-
     bool listening() const;
     int port() const;
     std::string address() const;
-    bool modal_up() const;
 
   private:
     struct Impl;

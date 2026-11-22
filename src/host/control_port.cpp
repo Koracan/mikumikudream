@@ -65,14 +65,10 @@ void ControlPort::Impl::cancel_once() {
 }
 
 void ControlPort::Impl::drain_once() {
-    const bool modal_now = window != nullptr && window->modal_is_up();
-    modal.store(modal_now);
     if (busy)
         return;
     //  A kill's cancel is older than anything waiting in the queue, and it is this turn that owes it.
     cancel_once();
-    if (modal_now)
-        return;
     answer_one_request();
 }
 
@@ -98,15 +94,11 @@ std::string ControlPort::address() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return impl_->address;
 }
-bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.load(); }
-
 void ControlPort::use_errands(PortErrands &errands) { impl_->errands = &errands; }
 
 void ControlPort::attach_view(host::HostView *view) { impl_->window = view; }
 
 void ControlPort::drain_once() { impl_->drain_once(); }
-
-void ControlPort::refresh_modal() { impl_->modal.store(impl_->window != nullptr && impl_->window->modal_is_up()); }
 
 PortWireStart ControlPort::start_wire(int wanted_port) {
     PortWireStart started;

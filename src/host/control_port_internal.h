@@ -440,7 +440,6 @@ struct ControlPort::Impl {
     PortErrands *errands = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
     bool busy = false;
-    std::atomic<bool> modal{false};
     std::atomic<bool> script_running{false};
     enum class SendFault { Error, Zero };
     std::vector<SendFault> send_faults;

@@ -5,14 +5,14 @@
 namespace mmdm {
 namespace host {
 
-//   The two questions the port asks the window it serves, and the clock it runs on: those live with the host because a
-//   port is a run's own, not a window's.
+//   What a window answers about itself, and the clock its port runs on: those live with the host because a port is a
+//   run's own, not a window's.
 
 class HostView {
   public:
     virtual ~HostView() = default;
 
-    //  Whether a modal is up: the window's own QML dialogs plus any native dialog on Qt's modal stack.
+    //  Whether a native modal dialog stands on this window: the keyboard's gate asks it before a press becomes a key.
 
     virtual bool modal_is_up() = 0;
 
