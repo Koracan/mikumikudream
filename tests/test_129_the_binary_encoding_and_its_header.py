@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """票 03：二进制编码与它的头部。两条编码走同一份表，同一个会话存成哪一种，读回来都是同一份会话。"""
 import json
+import re
 import os
 import struct
 import subprocess
@@ -366,8 +367,13 @@ class TheBinaryEncodingTest(unittest.TestCase):
         problems = non_finite_problems(self.reading)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_table_is_29_and_the_encoding_is_a_closed_set(self):
-        self.assertEqual(self.table.get("schema"), "mmdm.api/29")
+    def test_the_table_carries_the_version_its_one_source_declares(self):
+        # 版本号的唯一来源是顶层 CMakeLists 的那个数；这里读它，而不是把某个号抄第二遍。
+        with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as handle:
+            declared = re.search(r"set\(MMDM_API_VERSION\s+(\d+)\)", handle.read())
+        self.assertIsNotNone(declared, "CMakeLists.txt declares no MMDM_API_VERSION")
+        self.assertEqual(self.table.get("schema"), "mmdm.api/" + declared.group(1),
+                         "the binary's schema does not carry the version CMakeLists declares")
         found = [one for one in self.table["operators"] if one["name"] == "save_project"]
         self.assertEqual(len(found), 1)
         params = {one["name"]: one for one in found[0]["params"]}
