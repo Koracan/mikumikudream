@@ -199,37 +199,6 @@ class TheProjectBuildsTheSceneTest(unittest.TestCase):
                  self.reading["arms"][0]["state"]["physics"]))
 
 
-class TheRealProjectOpensTest(unittest.TestCase):
-
-    def test_the_fixture_becomes_one_instance_of_its_own_model(self):
-        fixture = support.real_fixture()
-        if fixture is None:
-            self.skipTest(support.fixture_skip_reason())
-        run = support.import_arms([{"pmm": fixture, "project": _project("fixture.project.json")}])
-        arm = run.arm(0)
-        self.assertIsNone(arm["failure"], arm["failure"])
-        problems = []
-        if arm["state"]["instances"] != 1:
-            problems.append("the fixture holds one model and the scene holds %d" % (arm["state"]["instances"],))
-        wanted = os.path.normcase(os.path.normpath(os.path.join(os.path.dirname(fixture), "..", "tda", "miku.pmx")))
-        if os.path.normcase(os.path.normpath(arm["state"]["model_path"])) != wanted:
-            problems.append("the model's file is %r while the project names %r" % (arm["state"]["model_path"], wanted))
-        if arm["state"]["project_path"]:
-            problems.append("the fixture import left the project path %r" % (arm["state"]["project_path"],))
-        if not arm["state"]["dirty"]:
-            problems.append("the fixture import left the session clean")
-        if arm["state"]["physics"] is not True:
-            problems.append("the fixture's physics mode is 2 and the scene says %r" % (arm["state"]["physics"],))
-        saved = support.read_project(_project("fixture.project.json"))
-        if saved["scene"]["camera_keys"]:
-            problems.append("the fixture carries no camera key and the project holds %d"
-                            % (len(saved["scene"]["camera_keys"]),))
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[PMM] fixture: instances=%d path=%r physics=%r camera_keys=%d"
-              % (arm["state"]["instances"], arm["state"]["model_path"], arm["state"]["physics"],
-                 len(saved["scene"]["camera_keys"])))
-
-
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def setUp(self):

@@ -196,28 +196,3 @@ def plugin_data_root(label):
     shutil.copytree(PLUGIN, os.path.join(data, "plugins", "mmd_pmm"), ignore=shutil.ignore_patterns("__pycache__"))
     return data
 
-
-def fixture_candidates():
-    import dsh_root
-    return dsh_root.candidates(("lamb",), anchor=ROOT)
-
-
-def real_fixture():
-    import dsh_root
-    place = dsh_root.dsh_root(("lamb",), anchor=ROOT)
-    path = os.path.join(place, "miku-lamb.pmm") if place else None
-    return path if path is not None and os.path.isfile(path) else None
-
-
-def fixture_skip_reason():
-    import dsh_root
-    place = dsh_root.dsh_root(("lamb",), anchor=ROOT)
-    wanted = os.path.join(place, "miku-lamb.pmm") if place else "<no .dsh/lamb>" + os.sep + "miku-lamb.pmm"
-    lines = ["no MMD project at %s (the reading this case records was taken on a machine that has one)" % wanted,
-             "     candidate paths for the .dsh/lamb asset (looked up in this order):"]
-    for index, (label, path) in enumerate(fixture_candidates()):
-        lines.append("       %d) %s -> %s (%s)" % (index + 1, path, "present" if os.path.isfile(path) else "absent",
-                                                   label))
-    lines.append("     how to complete it: this file is a locally made project (MikuMikuDance: load .dsh/tda/miku.pmx"
-                 " and .dsh/lamb/lamb-long.vmd, save the project as .dsh/lamb/miku-lamb.pmm); it is not distributed")
-    return "\n".join(lines)

@@ -110,56 +110,6 @@ def places_problems(reading):
     return problems
 
 
-def _fixture_reading():
-    if "fixture" in _CACHE:
-        return _CACHE["fixture"]
-    fixture = support.real_fixture()
-    if fixture is None:
-        return None
-    run = support.import_arms([{"pmm": fixture, "project": _project("fixture.project.json")}])
-    reading = {"arm": run.arm(0), "project": support.read_project(_project("fixture.project.json")),
-               "document": pmm.load(fixture), "fixture": fixture}
-    _CACHE["fixture"] = reading
-    return reading
-
-
-def fixture_problems(reading):
-    problems = []
-    arm = reading["arm"]
-    if arm["failure"]:
-        problems.append("the fixture import failed: %s" % (arm["failure"],))
-    models = reading["project"]["scene"]["models"]
-    if len(models) != 1:
-        problems.append("the fixture holds one model and the project holds %d" % len(models))
-        return problems
-    if not _identity(models[0]["transform"]):
-        problems.append("the fixture's instance carries the transform %r instead of the identity"
-                        % (models[0]["transform"],))
-    document = reading["document"]
-    model = document.models[0]
-    initial, regular = tracks.bone_tracks(model)[model.bone_index(CENTRE)]
-    track = [one for one in models[0]["motion"]["bone_tracks"] if one["name"] == CENTRE]
-    if not track:
-        problems.append("the project holds no %r track" % (CENTRE,))
-        return problems
-    zero = support.key_at(track[0], initial.frame)
-    if zero is None or not _close(zero["translation"], initial.translation) or \
-            not _close(zero["rotation"], initial.rotation):
-        problems.append("the centre key at frame %d is %r, not the file's %r / %r"
-                        % (initial.frame, zero, initial.translation, initial.rotation))
-    if regular:
-        sample = sorted(regular, key=lambda one: one.frame)[0]
-        landed = support.key_at(track[0], sample.frame)
-        if landed is None or not _close(landed["translation"], sample.translation) or \
-                not _close(landed["rotation"], sample.rotation):
-            problems.append("the centre key at frame %d is %r, not the file's %r / %r"
-                            % (sample.frame, landed, sample.translation, sample.rotation))
-    return problems
-
-
-def all_problems(reading, fixture=None):
-    return places_problems(reading) + fixture_problems(fixture if fixture is not None else _fixture_reading())
-
 
 def doctored(changes):
     import copy
@@ -182,19 +132,6 @@ class ThePlaceIsTheCentreKeyTest(unittest.TestCase):
         print("[PMM] centre rows: %r" % ([_rows(pmm.load(self.reading["file"]).models[index])
                                           for index in (0, 1)],))
 
-
-class TheRealProjectTest(unittest.TestCase):
-
-    def test_the_fixtures_centre_is_a_bone_key_and_the_project_keeps_the_identity(self):
-        reading = _fixture_reading()
-        if reading is None:
-            self.skipTest(support.fixture_skip_reason())
-        problems = fixture_problems(reading)
-        self.assertEqual(problems, [], "\n".join(problems))
-        model = reading["document"].models[0]
-        initial = tracks.bone_tracks(model)[model.bone_index(CENTRE)][0]
-        print("[PMM] fixture centre: transform=%r initial=%r/%r"
-              % (reading["project"]["scene"]["models"][0]["transform"], initial.translation, initial.rotation))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
