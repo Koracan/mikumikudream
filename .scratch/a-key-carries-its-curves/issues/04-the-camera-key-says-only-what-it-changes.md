@@ -4,11 +4,11 @@
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 一条带非线性 `rotation` 曲线与正交投影的相机键，只给 `distance`：读回曲线仍是文件那条、投影仍是正交
-- [ ] 帧上没有相机键时只给 `fov`：读回 `look_at`、`rotation`、`distance` 等于镜头轨在这一帧的采样
-- [ ] `interpolation` 给一条通道：其余五条保持
-- [ ] 同帧两条记录仍被拒
-- [ ] 导出的相机 VMD 里六条曲线与读数一致
-- [ ] `keypose` 写相机行的结果与 `camera_set_key` 给全六个数时的结果相同
+- [x] 一条带非线性 `rotation` 曲线与正交投影的相机键，只给 `distance`：读回曲线仍是文件那条、投影仍是正交
+- [x] 帧上没有相机键时只给 `fov`：读回 `look_at`、`rotation`、`distance` 等于镜头轨在这一帧的采样
+- [x] `interpolation` 给一条通道：其余五条保持
+- [x] 同帧两条记录仍被拒
+- [x] 导出的相机 VMD 里六条曲线与读数一致
+- [x] `keypose` 写相机行的结果与 `camera_set_key` 给全六个数时的结果相同

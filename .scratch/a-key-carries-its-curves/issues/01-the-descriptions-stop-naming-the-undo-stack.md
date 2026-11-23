@@ -4,8 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 读一遍 `--api-json`：除历史那三条之外，没有任何一条 summary 或参数说明还在讲撤销、历史、格、步、作用域
-- [ ] `motion_set_key`、`camera_set_key`、`delete_key`、`keypose` 这几条在新口径下仍然说清自己做什么、`no_op` 是什么意思
-- [ ] 没有为这件事新增判据（文字由人读一遍确认）
+- [x] 读一遍 `--api-json`：除历史那三条之外，没有任何一条 summary 或参数说明还在讲撤销、历史、格、步、作用域
+- [x] `motion_set_key`、`camera_set_key`、`delete_key`、`keypose` 这几条在新口径下仍然说清自己做什么、`no_op` 是什么意思
+- [x] 没有为这件事新增判据（文字由人读一遍确认）
+
+## Comments
+
+这张票在批次开始前就由 main 上的 ed22d46d 做完了：68 条算子里只剩 undo、redo、push_checkpoint 自己的描述还提历史。基线二进制与收口二进制两份 --api-json 都核过。

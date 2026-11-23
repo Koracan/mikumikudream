@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 夹具 VMD 里骨键 `rotation` 一条 `(30,10,200,90)`，导入后读回同样四个数
-- [ ] 相机键的六条曲线与投影开关读得出来
-- [ ] `motion_keys` / `camera_keys` 不给范围时给出整条轨，按帧升序，每条带那一帧的记录数
-- [ ] 帧上没有键时 `found` 为假、没有值字段；同一帧两条记录时 `records` 为 2、没有值字段
-- [ ] 曲线被写过的键 `interpolation_from_file` 为假，只改过值的键仍为真
-- [ ] `--api-json` 里这四个名字带着这份 data 声明
+- [x] 夹具 VMD 里骨键 `rotation` 一条 `(30,10,200,90)`，导入后读回同样四个数
+- [x] 相机键的六条曲线与投影开关读得出来
+- [x] `motion_keys` / `camera_keys` 不给范围时给出整条轨，按帧升序，每条带那一帧的记录数
+- [x] 帧上没有键时 `found` 为假、没有值字段；同一帧两条记录时 `records` 为 2、没有值字段
+- [x] 曲线被写过的键 `interpolation_from_file` 为假，只改过值的键仍为真
+- [x] `--api-json` 里这四个名字带着这份 data 声明

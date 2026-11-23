@@ -4,10 +4,10 @@
 
 **Blocked by:** 03, 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `--api-json` 里没有 `set_key_curve` 与 `motion_delete_camera_key`，有 `camera_delete_key`，`schema` 是新的号
-- [ ] 包内文档与散文源里不再出现这两个旧名字
-- [ ] 删一条相机键在改名之后照旧工作
-- [ ] 表里再没有第二个能改曲线的名字
-- [ ] 三档测试绿
+- [x] `--api-json` 里没有 `set_key_curve` 与 `motion_delete_camera_key`，有 `camera_delete_key`，`schema` 是新的号
+- [x] 包内文档与散文源里不再出现这两个旧名字
+- [x] 删一条相机键在改名之后照旧工作
+- [x] 表里再没有第二个能改曲线的名字
+- [x] 三档测试绿
