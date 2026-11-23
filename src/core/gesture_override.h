@@ -4,7 +4,9 @@
 #include "core/camera.h"
 #include "core/math.h"
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -44,6 +46,30 @@ struct GestureOverrideMorph {
     bool holds() const { return !name.empty(); }
 };
 
+//   一条键的候选曲线：窗口在拖动与数值输入期间把草稿放在这里，求值在「上一条键 -> 这条键」这一段里
+//   用给出的通道替换那一条键的曲线，键本身一个字节也不动。槽位就是 eval/motion_edit.h 那份闭集的顺序：
+//   骨键四条（平移 x/y/z、旋转），相机键六条（注视点 x/y/z、旋转、距离、视场）。
+constexpr std::size_t kCurveCandidateAtMost = 6;
+
+struct GestureOverrideCurve {
+    bool held = false;
+    bool on_camera = false;
+    std::string bone;
+    FrameIndex frame = 0;
+    std::array<InterpolationCurve, kCurveCandidateAtMost> curves{};
+    std::uint8_t given = 0;
+
+    bool holds() const { return held; }
+    bool gives(std::size_t slot) const { return held && slot < kCurveCandidateAtMost && (given & (1u << slot)) != 0; }
+    const InterpolationCurve &curve(std::size_t slot) const { return curves[slot]; }
+    void put(std::size_t slot, const InterpolationCurve &one) {
+        if (slot >= kCurveCandidateAtMost)
+            return;
+        curves[slot] = one;
+        given = static_cast<std::uint8_t>(given | (1u << slot));
+    }
+};
+
 //   一条手势在场景相机上的候选取景：整台 MMD 相机（注视点、角度、距离、视场角、透视），与键同义。
 //   装配、拾取与叠加层读的是它盖在镜头轨上的那一份，所以画面上没有第二处相机。
 struct GestureOverrideCamera {
@@ -64,6 +90,7 @@ struct GestureOverride {
     std::vector<GestureOverrideController> controllers;
     std::vector<GestureOverrideMorph> morphs;
     GestureOverrideCamera camera;
+    GestureOverrideCurve curve;
 
     //   The one place that answers "is this candidate this model's": the evaluator and every reading ask here.
     bool belongs_to(int identity) const { return identity == model_identity; }
@@ -79,7 +106,7 @@ struct GestureOverride {
     bool belongs_to_frame(FrameIndex at) const { return frame == at; }
 
     bool holds() const {
-        if (camera.holds())
+        if (camera.holds() || curve.holds())
             return true;
         for (const GestureOverrideBone &entry : bones) {
             if (entry.holds())
@@ -141,6 +168,11 @@ struct GestureOverride {
     }
 
     const GestureOverrideCamera *camera_at() const { return camera.held ? &camera : nullptr; }
+
+    //   The curves this candidate gives this model: a camera key's curves are the scene camera's, so no model reads them.
+    GestureOverrideCurve curves_for(int identity) const {
+        return curve.holds() && !curve.on_camera && belongs_to(identity) ? curve : GestureOverrideCurve{};
+    }
 
     void put_camera(const GestureOverrideCamera &entry) { camera = entry; }
 

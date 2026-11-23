@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/gesture_override.h"
 #include "core/model_asset.h"
 #include "core/persistent_key_map.h"
 #include "cpu_render/renderer.h"
@@ -20,8 +21,10 @@ struct SceneCamera {
     std::string source;
 };
 
+//   The framing this frame reads off the track, with the curves a candidate camera key gives put in their place: the
+//   pose candidate still wins over it, and a channel the candidate does not name stays the key's own.
 SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const std::string &source_label,
-                            FrameIndex frame);
+                            FrameIndex frame, const GestureOverrideCurve *curves = nullptr);
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 

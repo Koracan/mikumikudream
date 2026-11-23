@@ -172,6 +172,11 @@ WINDOW_COLD_START_BUDGETS = {
         " broken register did not leave, the key its catalog no longer answers, the row and run of the plugin loaded"
         " after it, the failed line and the window's own seven rows are all cells of one live scene. A second launch"
         " would be another set of plugins (one launch; the number is the bound)"),
+    "test_121_a_camera_key_previews_its_candidate_curve": (1, "one control port carries the whole question: the"
+        " camera keys the arm writes, the candidate the window's own internal call puts into the view, the framing"
+        " readings on either side of the section, the held framing that outranks it and the edit identity and undo depth"
+        " around them are all cells of one live scene, and a second launch would be another scene whose history and"
+        " candidate the next reading would inherit (one launch; the number is the bound)"),
     "test_121_a_plugin_row_reads_its_own_catalog": (1, "one control port carries the whole question: the rows four"
         " plugins add, the text they carry in the three languages the arm switches through, the fallback an unknown"
         " language gets and the labels the two unreadable catalogs leave are all cells of one live scene. A second"
@@ -181,6 +186,10 @@ WINDOW_COLD_START_BUDGETS = {
         " the exe is the only one it can load), and a data root that holds a plugin of the same name (the shadowing is"
         " that process's own choice and its own stderr line). One process holds one of those roots, so the three answers"
         " are three launches; the number is the bound"),
+    "test_120_a_bone_key_previews_its_candidate_curve": (1, "one control port carries the whole question: the keys the"
+        " arm writes, the candidate the window's own internal call puts into the view, the pose readings on either side of"
+        " the section and the edit identity and undo depth around them are all cells of one live scene, and a second"
+        " launch would be another scene whose history the next reading would inherit (one launch; the number is the bound)"),
     "test_120_a_plugin_is_a_directory_the_window_loads": (4, "four launches: the data root is started twice (the first"
         " window edits the plugin file, and the same window's language pass has to show the edit is not read; the second"
         " is the restart that does read it), and a copy of the exe directory is started twice more (the data root and the"
@@ -339,6 +348,11 @@ WINDOW_HOST_REASONS = {
         " own commands: the row the broken register did not leave, the row of the plugin after it and what a click on"
         " it runs, the failed line and the seven rows the window's own commands walk are all cells of a live scene,"
         " and no host without a window builds a menu or a plugin row. One launch pays for it",
+    "test_121_a_camera_key_previews_its_candidate_curve": "[window-run] what it judges is the window's own preview:"
+        " the candidate curve is held by an internal call the window program registers, the framing that follows it is"
+        " that process's own scene camera, and the key's six curves, the held framing that outranks it and the undo"
+        " depth are read off the same session. A host with no window registers neither the call nor the scene camera, so"
+        " this row stays on the window host and pays for its one launch",
     "test_121_a_plugin_row_reads_its_own_catalog": "[window-run] what it reads is the window's own File menu: the"
         " rows four plugins add, the text the language pass writes into them and the labels the plugins without a"
         " readable catalog keep are all cells of a live scene, and no host without a window builds a menu or a plugin"
@@ -348,6 +362,11 @@ WINDOW_HOST_REASONS = {
         " which root that program read them from (beside its exe, or the data root) are all cells of a live scene. A host"
         " with no window loads no plugin and builds no menu, so this row stays on the window host and pays for its three"
         " launches",
+    "test_120_a_bone_key_previews_its_candidate_curve": "[window-run] what it judges is the window's own preview:"
+        " the candidate curve is held by an internal call the window program registers, the pose reading that follows it"
+        " is that process's own evaluation of one frame, and the key's four numbers and the undo depth are read off the"
+        " same session. A host with no window registers neither the call nor the beat, so this row stays on the window"
+        " host and pays for its one launch",
     "test_120_a_plugin_is_a_directory_the_window_loads": "[window-run] the object under test is the window's own"
         " File menu: the rows a plugin adds, where they land, what their text is, what a click runs and what a failing"
         " run leaves on the status line are all cells of a live scene, and the two roots exist only for the process whose"

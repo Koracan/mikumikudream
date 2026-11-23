@@ -61,6 +61,17 @@ void write_candidate(CanonicalBytes &out, const GestureOverride &candidate) {
         out.text(morph.name);
         out.f32(morph.weight);
     }
+    out.flag(candidate.curve.held);
+    out.flag(candidate.curve.on_camera);
+    out.text(candidate.curve.bone);
+    out.i64(candidate.curve.frame);
+    out.u64(candidate.curve.given);
+    for (const InterpolationCurve &curve : candidate.curve.curves) {
+        out.i64(curve.x1);
+        out.i64(curve.y1);
+        out.i64(curve.x2);
+        out.i64(curve.y2);
+    }
     out.flag(candidate.camera.held);
     out.i64(candidate.camera.camera.frame);
     out.vec3(candidate.camera.camera.look_at);

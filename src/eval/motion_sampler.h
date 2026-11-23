@@ -2,6 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/camera.h"
+#include "core/gesture_override.h"
 #include "core/math.h"
 
 #include <cstddef>
@@ -90,9 +91,18 @@ class MotionSampler {
     //   One bone: only the track that carries that bone is sampled.
     SampledBoneMotion bone_at(FrameIndex frame, BoneIndex bone) const;
 
+    //   The curves one candidate key gives, taken as a copy for the samples this sampler hands out. It is not part of
+    //   what a sampler is built from, so a candidate that moves reads through the sampler the beat already has.
+    void hold_curves(const GestureOverrideCurve &curves) { curves_ = curves; }
+
   private:
+    const GestureOverrideCurve *curves_of(const std::string &bone) const {
+        return curves_.holds() && !curves_.on_camera && curves_.bone == bone ? &curves_ : nullptr;
+    }
+
     const ModelAsset &asset_;
     const MotionValue &motion_;
+    GestureOverrideCurve curves_;
     std::vector<int> bone_track_bone_;
     std::vector<int> morph_track_morph_;
 };
@@ -102,6 +112,8 @@ struct SampledCamera {
     CameraParameters camera;
 };
 
-SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame);
+//   The camera key pair's own six curves, with the channels a candidate key gives put in their place.
+SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame,
+                            const GestureOverrideCurve *curves = nullptr);
 
 }

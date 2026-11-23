@@ -245,6 +245,7 @@ struct Runtime {
     }
 
     void prepare_frame(FrameIndex frame, const GestureOverride &candidate, int model_identity) {
+        sampler.hold_curves(candidate.curves_for(model_identity));
         sampler.sample(frame, sampled);
         morph_weights = sampled.morph_weights;
         //   形态的候选权重与骨那条同义：它压在采样的权重上、组形态传播之前，所以拖滑块看到的画面就是那一帧
@@ -680,6 +681,8 @@ struct Slot {
 bool gesture_reaches_fk_pass(const GestureOverride &gesture, int model_identity) {
     if (!gesture.belongs_to(model_identity))
         return false;
+    if (gesture.curve.holds() && !gesture.curve.on_camera)
+        return true;
     for (const GestureOverrideBone &entry : gesture.bones) {
         if (entry.holds())
             return true;

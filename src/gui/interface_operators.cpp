@@ -1,5 +1,6 @@
 #include "gui/interface_operators.h"
 
+#include "gui/interface_curve.h"
 #include "gui/interface_help.h"
 #include "gui/interface_panels.h"
 #include "gui/interface_properties.h"
@@ -15,6 +16,7 @@ void register_interface_operators() {
     register_time_calls();
     register_viewport_calls();
     register_properties_calls();
+    register_curve_calls();
     register_panel_calls();
     register_help_calls();
     register_keymap_calls();

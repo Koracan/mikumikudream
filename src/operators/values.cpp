@@ -60,7 +60,9 @@ values::SceneCamera scene_camera_at(const EditData &edit, const session::View &v
     if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
         candidate != nullptr && candidate->camera.frame == frame)
         return values::SceneCamera{candidate->camera, false, "candidate"};
-    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
+    const GestureOverrideCurve &curves = view.candidate().curve;
+    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame,
+                                   curves.holds() && curves.on_camera ? &curves : nullptr);
 }
 
 values::SceneCamera camera_viewport_looks_through(const EditData &edit, const session::View &view, FrameIndex frame) {
