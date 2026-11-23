@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] hold 一条相机候选曲线后，段内某帧的相机取景（注视点/距离等）变，而 `camera_key` 的六条曲线不变
 - [ ] drop 之后取景回到 hold 之前的数

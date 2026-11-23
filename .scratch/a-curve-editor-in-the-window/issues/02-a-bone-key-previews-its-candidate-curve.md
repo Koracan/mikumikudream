@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] hold 一条与键不同的强非线性曲线后，段内某帧的位姿读数变，而 `motion_key` 读回的四个数不变
 - [ ] drop 之后位姿回到 hold 之前的数

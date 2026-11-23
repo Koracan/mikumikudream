@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 选中骨/相机键时段落出现，标题与通道/四个数和读数一致；换主键时跟着换
 - [ ] 通道按钮可切换；非线性通道带点；`All` 开关可见但不写
