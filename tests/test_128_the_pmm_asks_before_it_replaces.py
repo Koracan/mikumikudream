@@ -79,7 +79,7 @@ if plan.get("click", True):
 state = mmdm.invoke_operator("state")["data"]
 saved_to = plan.get("save_to")
 if saved_to:
-    mmdm.invoke_operator("save_project", path=saved_to)
+    mmdm.invoke_operator("save_project", path=saved_to, encoding="text")
 print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state["instances"],
                              "model_path": state["model_path"], "dirty": state["dirty"],
                              "project_path": state["project_path"], "save_to": saved_to}, sort_keys=True))

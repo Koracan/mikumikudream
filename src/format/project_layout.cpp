@@ -156,13 +156,87 @@ template <class T> void canonical_rows(io::TextBuilder &out) {
 
 }
 
+//   The defaults an encoding that leaves them out compares against, and the bounds both decoders refuse by: one
+//   sentence per value, so a file that says an impossible number is refused the same way whichever encoding it is in.
+bool holds_default(float value, float def) {
+    std::uint32_t mine = 0;
+    std::uint32_t theirs = 0;
+    std::memcpy(&mine, &value, sizeof(mine));
+    std::memcpy(&theirs, &def, sizeof(theirs));
+    return mine == theirs;
+}
+
+bool holds_default(int value, int def) { return value == def; }
+bool holds_default(std::size_t value, std::size_t def) { return value == def; }
+bool holds_default(bool value, bool def) { return value == def; }
+bool holds_default(const std::string &value, const std::string &def) { return value == def; }
+bool holds_default(const RawRun &value, const RawRun &def) { return bytes_view(value) == bytes_view(def); }
+
+bool holds_default(const std::vector<std::uint8_t> &value, const std::vector<std::uint8_t> &def) {
+    return bytes_view(value) == bytes_view(def);
+}
+
+bool holds_default(const Vec3 &value, const Vec3 &def) {
+    return holds_default(value.x, def.x) && holds_default(value.y, def.y) && holds_default(value.z, def.z);
+}
+
+bool holds_default(const Vec4 &value, const Vec4 &def) {
+    return holds_default(value.x, def.x) && holds_default(value.y, def.y) && holds_default(value.z, def.z) &&
+           holds_default(value.w, def.w);
+}
+
+bool holds_default(const InterpolationCurve &value, const InterpolationCurve &def) {
+    return value.x1 == def.x1 && value.y1 == def.y1 && value.x2 == def.x2 && value.y2 == def.y2;
+}
+
+bool holds_default(SceneObject::Kind value, SceneObject::Kind def) { return value == def; }
+
+bool check_integer(const Path &at, long long value, const Rules &rules, std::string *error) {
+    if (rules.bounded && (value < rules.minimum || value > rules.maximum)) {
+        *error = "the field '" + at.text() + "' is " + std::to_string(value) + ", and this format allows " +
+                 std::to_string(rules.minimum) + ".." + std::to_string(rules.maximum);
+        return false;
+    }
+    if (rules.positive && !(value > 0)) {
+        *error = "the field '" + at.text() + "' is " + std::to_string(value) + ", and it must be greater than 0";
+        return false;
+    }
+    return true;
+}
+
+//   The one answer both encodings give to a float: a value a float can hold. It sits on the funnels every float row
+//   passes, so neither encoding can write what the other refuses to read.
+bool finite_real(const Path &at, float value, std::string *error) {
+    if (std::isfinite(value))
+        return true;
+    *error = "the field '" + at.text() +
+             "' is not a finite float (NaN or infinity): a number no float can hold is"
+             " refused rather than written or read as a stand-in";
+    return false;
+}
+
+bool check_real(const Path &at, float value, const Rules &rules, std::string *error) {
+    if (rules.positive && !(value > 0.0f)) {
+        *error = "the field '" + at.text() + "' is " + json::number(value) + ", and it must be greater than 0";
+        return false;
+    }
+    return true;
+}
+
 bool encode_value(Encoder &out, const Path &at, int value, const Rules &) { return out.integer(at, value); }
 
 bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &) {
     return out.integer(at, static_cast<long long>(value));
 }
 
-bool encode_value(Encoder &out, const Path &at, float value, const Rules &) { return out.real(at, value); }
+bool encode_value(Encoder &out, const Path &at, float value, const Rules &) {
+    std::string why;
+    if (!finite_real(at, value, &why)) {
+        out.refuse(std::move(why));
+        return false;
+    }
+    return out.real(at, value);
+}
 
 bool encode_value(Encoder &out, const Path &at, bool value, const Rules &) { return out.flag(at, value); }
 
@@ -186,6 +260,11 @@ bool encode_value(Encoder &out, const Path &at, const Vec3 &value, const Rules &
     const float parts[3] = {value.x, value.y, value.z};
     for (std::size_t i = 0; i < 3; i++) {
         const Path element = at.element(i);
+        std::string why;
+        if (!finite_real(element, parts[i], &why)) {
+            out.refuse(std::move(why));
+            return false;
+        }
         if (!out.real(element, parts[i]))
             return false;
     }
@@ -198,6 +277,11 @@ bool encode_value(Encoder &out, const Path &at, const Vec4 &value, const Rules &
     const float parts[4] = {value.x, value.y, value.z, value.w};
     for (std::size_t i = 0; i < 4; i++) {
         const Path element = at.element(i);
+        std::string why;
+        if (!finite_real(element, parts[i], &why)) {
+            out.refuse(std::move(why));
+            return false;
+        }
         if (!out.real(element, parts[i]))
             return false;
     }
@@ -232,7 +316,18 @@ bool decode_value(Decoder &in, const Path &at, std::size_t *out, const Rules &ru
     return true;
 }
 
-bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules) { return in.real(at, rules, out); }
+bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules) {
+    float value = 0.0f;
+    if (!in.real(at, rules, &value))
+        return false;
+    std::string why;
+    if (!finite_real(at, value, &why)) {
+        in.refuse(std::move(why));
+        return false;
+    }
+    *out = value;
+    return true;
+}
 
 bool decode_value(Decoder &in, const Path &at, bool *out, const Rules &) { return in.flag(at, out); }
 
@@ -269,8 +364,15 @@ bool decode_value(Decoder &in, const Path &at, Vec3 *out, const Rules &) {
     float *const parts[3] = {&out->x, &out->y, &out->z};
     for (std::size_t i = 0; i < 3; i++) {
         const Path element = at.element(i);
-        if (!in.real(element, Rules{}, parts[i]))
+        float value = 0.0f;
+        if (!in.real(element, Rules{}, &value))
             return false;
+        std::string why;
+        if (!finite_real(element, value, &why)) {
+            in.refuse(std::move(why));
+            return false;
+        }
+        *parts[i] = value;
     }
     return in.end_inline_array();
 }
@@ -281,8 +383,15 @@ bool decode_value(Decoder &in, const Path &at, Vec4 *out, const Rules &) {
     float *const parts[4] = {&out->x, &out->y, &out->z, &out->w};
     for (std::size_t i = 0; i < 4; i++) {
         const Path element = at.element(i);
-        if (!in.real(element, Rules{}, parts[i]))
+        float value = 0.0f;
+        if (!in.real(element, Rules{}, &value))
             return false;
+        std::string why;
+        if (!finite_real(element, value, &why)) {
+            in.refuse(std::move(why));
+            return false;
+        }
+        *parts[i] = value;
     }
     return in.end_inline_array();
 }

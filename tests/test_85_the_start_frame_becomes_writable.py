@@ -86,7 +86,7 @@ out["before"] = readings()
 out["raise"] = call("set_start_frame", frame=__START__)
 call("push_checkpoint", label="start")
 out["raised"] = readings()
-out["save"] = call("save_project", path=__P_SAVED__)
+out["save"] = call("save_project", path=__P_SAVED__, encoding="text")
 document = saved(__P_SAVED__)
 out["saved_start"] = document["project"]["scene"]["timeline"].get("start")
 track = document["project"]["scene"]["models"][0]["motion"]["bone_tracks"][0]
@@ -104,7 +104,7 @@ out["refusals_before"] = before_refusals
 
 out["raise_again"] = call("set_start_frame", frame=__START__)
 out["again"] = readings()
-out["save_again"] = call("save_project", path=__P_AGAIN__)
+out["save_again"] = call("save_project", path=__P_AGAIN__, encoding="text")
 out["reopen"] = call("open_project", path=__P_AGAIN__)
 out["reopened"] = readings()
 out["reopened_saved_start"] = saved(__P_AGAIN__)["project"]["scene"]["timeline"].get("start")

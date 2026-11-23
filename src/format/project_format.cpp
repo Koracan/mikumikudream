@@ -4,6 +4,8 @@
 #include "format/project_codec.h"
 #include "format/project_layout.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace mmdm {
@@ -91,16 +93,23 @@ std::string_view format_number() {
 bool write_project(const ProjectDocument &doc, Encoding encoding, std::vector<std::uint8_t> *out, std::string *error) {
     if (out == nullptr)
         return fail(error, writing_failed("internal error: no receiving buffer"));
-    if (encoding != Encoding::Text) {
-        return fail(error, writing_failed(std::string("the '") + encoding_name(encoding) +
-                                          "' encoding is not in this build: it writes the text encoding only"));
-    }
     std::string problem;
-    std::string text;
-    if (!write_text(doc, &text, &problem))
+    std::string written;
+    const bool ok =
+        encoding == Encoding::Binary ? write_binary(doc, &written, &problem) : write_text(doc, &written, &problem);
+    if (!ok)
         return fail(error, writing_failed(problem));
-    out->assign(text.begin(), text.end());
+    out->assign(written.begin(), written.end());
     return true;
+}
+
+//   Which encoding a file is in is its own first eight bytes and nothing else: a name on disk, an extension or the
+//   call that wrote it are not part of the file, so a text file renamed to a binary name still reads as text.
+bool held_as_binary(const std::vector<std::uint8_t> &bytes) {
+    static constexpr std::uint8_t magic[8] = {0x4D, 0x4D, 0x44, 0x4D, 0x50, 0x52, 0x4A, 0x00};
+    if (bytes.size() < sizeof(magic))
+        return false;
+    return std::equal(std::begin(magic), std::end(magic), bytes.begin());
 }
 
 bool read_project(const std::vector<std::uint8_t> &bytes, ProjectDocument *out, std::string *error) {
@@ -108,7 +117,9 @@ bool read_project(const std::vector<std::uint8_t> &bytes, ProjectDocument *out, 
         return fail(error, reading_failed("internal error: no receiving buffer"));
     ProjectDocument doc;
     std::string problem;
-    if (!read_text(std::string(bytes.begin(), bytes.end()), &doc, &problem))
+    const std::string raw(bytes.begin(), bytes.end());
+    const bool ok = held_as_binary(bytes) ? read_binary(raw, &doc, &problem) : read_text(raw, &doc, &problem);
+    if (!ok)
         return fail(error, reading_failed(problem));
     if (!check_document(doc, &problem))
         return fail(error, reading_failed(problem));

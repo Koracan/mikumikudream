@@ -92,7 +92,7 @@ def save_one_model_project(project, report, exe, model, motion, profile="none", 
         if not host.port:
             raise AssertionError("the background host published no control port, so the one-model project"
                                  " this setup needs cannot be saved")
-        code = door_script(model, motion) + "mmdm.invoke_operator('save_project', path=%r)\n" % project
+        code = door_script(model, motion) + "mmdm.invoke_operator('save_project', path=%r, encoding='text')\n" % project
         answer = run_code(host.port, "import mmdm\n" + code)
         if answer.get("status") != "ok" or not os.path.isfile(project):
             raise AssertionError("the product would not save the one-model project this setup needs: %s"

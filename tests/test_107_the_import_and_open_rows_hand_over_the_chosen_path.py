@@ -55,7 +55,7 @@ def the_project_file():
     try:
         answer = run_code(port.port, "import mmdm\n"
                           "mmdm.invoke_operator('add_model', path=%r)\n"
-                          "mmdm.invoke_operator('save_project', path=%r)\n" % (MODEL, PROJECT))
+                          "mmdm.invoke_operator('save_project', path=%r, encoding='text')\n" % (MODEL, PROJECT))
     finally:
         port.close()
     if answer.get("status") != "ok":

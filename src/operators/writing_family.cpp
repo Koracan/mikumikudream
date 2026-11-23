@@ -266,11 +266,20 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
         return refused_answer(answer, unusable_target("saving project", path, parent));
     if (std::filesystem::is_directory(target, error))
         return refused_answer(answer, target_is_a_directory("saving project", path));
+    format::Encoding encoding = format::Encoding::Binary;
+    const std::string encoding_name{param_text(params, "encoding")};
+    if (!encoding_name.empty() && !format::encoding_from_name(encoding_name, &encoding))
+        return refused_answer(answer, "saving project " + io::quote(path) + ": '" + encoding_name +
+                                          "' is not one of the two encodings this build writes (" +
+                                          format::encoding_name(format::Encoding::Binary) + ", " +
+                                          format::encoding_name(format::Encoding::Text) +
+                                          "): an unknown name is refused by name rather than falling back to one"
+                                          " - nothing was written");
     const std::size_t written_model = current_model(edit, view).index;
     format::ProjectDocument doc = project_document(edit, view, path);
     std::vector<std::uint8_t> bytes;
     std::string problem;
-    if (!format::write_project(doc, format::Encoding::Text, &bytes, &problem))
+    if (!format::write_project(doc, encoding, &bytes, &problem))
         return refused_answer(answer, "saving project " + io::quote(path) + " failed:" + problem +
                                           " (nothing at all was touched before the write: the project file is"
                                           " written in one go)");
@@ -433,9 +442,15 @@ Operator a_writing_operator(const char *name, OperatorVisibility visibility, Imp
 
 void register_writing_family() {
     Operator save = a_writing_operator("save_project", OperatorVisibility::Visible, save_project);
-    save.summary = "write the session to a project file: save_project(path). Its data is the file it left and what that"
-                   " file says: outputs (role project, path, bytes, sha256), instances, reference and camera_keys";
-    save.params = {OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false}};
+    save.summary = "write the session to a project file: save_project(path, encoding). Its data is the file it left"
+                   " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
+                   " camera_keys. The encoding is binary (the default) or text";
+    save.params = {
+        OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false},
+        OperatorParam{"encoding", false,
+                      "which of the two encodings to write: binary is the compressed one, text is the indented one"
+                      " the same document is written in under the same format number",
+                      "binary,text", ParamType::Text, false}};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),

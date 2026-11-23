@@ -94,7 +94,7 @@ for arm in arms:
     entry = {"pmm": arm["pmm"], "printed": outcome["printed"], "said": outcome["said"],
              "failure": outcome["failure"], "state": after, "calls": calls[start:]}
     if arm.get("project"):
-        entry["saved"] = call("save_project", path=arm["project"])
+        entry["saved"] = call("save_project", path=arm["project"], encoding="text")
     reading["arms"].append(entry)
 report(reading)
 '''

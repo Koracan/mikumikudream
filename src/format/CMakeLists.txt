@@ -6,4 +6,4 @@ mmdm_apply_common_settings(mmdm_format)
 
 target_include_directories(mmdm_format PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(mmdm_format PUBLIC mmdm_io)
+target_link_libraries(mmdm_format PUBLIC mmdm_io zlib)

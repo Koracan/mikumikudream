@@ -90,7 +90,7 @@ result = {"shapes": []}
 for label, slug, model, motion, camera, project in __SHAPES__:
     build(model, motion, camera)
     before = look("built-" + slug)
-    call("save_project", path=project)
+    call("save_project", path=project, encoding="text")
     after = look("saved-" + slug)
     result["shapes"].append({"shape": label, "project": project, "built": before, "saved": after})
 '''

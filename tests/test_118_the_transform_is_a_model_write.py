@@ -66,7 +66,7 @@ call("new_project")
 call("new_project")
 added = call("add_model", path=__MODEL__)
 report["identity"] = (added.get("data") or {}).get("identity")
-call("save_project", path=__BEFORE__)
+call("save_project", path=__BEFORE__, encoding="text")
 """
 
 REFUSE = CALLS + """
@@ -81,7 +81,7 @@ report["unknown"] = call("set_model_transform", identity=__UNKNOWN__,
 report["position"] = call("set_model_transform", identity=__POSITION__,
                           translation=__TRANSLATION__, rotation=__ROTATION__)
 report["after"] = depth()
-call("save_project", path=__REFUSED__)
+call("save_project", path=__REFUSED__, encoding="text")
 """
 
 SINGLE = CALLS + """
@@ -89,7 +89,7 @@ report = {}
 report["before"] = depth()
 report["write"] = call("set_model_transform", identity=__IDENTITY__,
                        translation=__TRANSLATION__, rotation=__ROTATION__)
-call("save_project", path=__WRITTEN__)
+call("save_project", path=__WRITTEN__, encoding="text")
 """
 
 SINGLE_UNDO = CALLS + """
@@ -97,7 +97,7 @@ report = {}
 report["before"] = depth()
 report["undo"] = call("undo")
 report["after"] = depth()
-call("save_project", path=__UNDONE__)
+call("save_project", path=__UNDONE__, encoding="text")
 """
 
 DOUBLE = CALLS + """
@@ -107,7 +107,7 @@ report["first"] = call("set_model_transform", identity=__IDENTITY__,
                        translation=__TRANSLATION__, rotation=__ROTATION__)
 report["second"] = call("set_model_transform", identity=__IDENTITY__,
                         translation=__OTHER_TRANSLATION__, rotation=__OTHER_ROTATION__)
-call("save_project", path=__DOUBLE__)
+call("save_project", path=__DOUBLE__, encoding="text")
 """
 
 DOUBLE_UNDO = CALLS + """
@@ -115,13 +115,13 @@ report = {}
 report["before"] = depth()
 report["undo"] = call("undo")
 report["after"] = depth()
-call("save_project", path=__DOUBLE_UNDONE__)
+call("save_project", path=__DOUBLE_UNDONE__, encoding="text")
 """
 
 REOPEN = CALLS + """
 report = {}
 report["open"] = call("open_project", path=__WRITTEN__)
-call("save_project", path=__REOPENED__)
+call("save_project", path=__REOPENED__, encoding="text")
 """
 
 
