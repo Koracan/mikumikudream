@@ -6,6 +6,7 @@
 #include "io/json_writer.h"
 
 #include <QtCore/QSizeF>
+#include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
 #include <string>
@@ -29,6 +30,20 @@ operators::AnswerWith<session::View> a_view_refusal(const session::View &view, c
     answer.view() = view;
     answer.refuse(why);
     return answer;
+}
+
+void polish_a_tree(QQuickItem *item) {
+    for (QQuickItem *child : item->childItems())
+        polish_a_tree(child);
+    item->polish();
+    item->ensurePolished();
+}
+
+void polish_the_chain_above(QQuickItem *item) {
+    for (QQuickItem *one = item; one != nullptr; one = one->parentItem()) {
+        one->polish();
+        one->ensurePolished();
+    }
 }
 
 MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &answer) {

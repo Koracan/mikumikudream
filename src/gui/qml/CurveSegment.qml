@@ -13,7 +13,12 @@ Column {
 
     readonly property var curve: backend.curveSection
     readonly property int inset: backend.panelInset
-    readonly property int plotSide: Math.min(Math.max(0, width - 2 * inset), 240)
+    //   The square the plot is drawn at, and the one column every row of this section stands on: the channel row, the
+    //   four numbers, the buttons and the reading line keep the plot's two edges, so the section reads as one block and
+    //   the last control of a row ends where the plot ends.
+    readonly property int plotSide: Math.max(0, Math.min(width - 2 * inset, 240))
+    readonly property int gridSpacing: 6
+    readonly property int cellWidth: Math.max(0, (plotSide - gridSpacing) / 2)
 
     objectName: "mmdm_curve_page"
     width: parent ? parent.width : 0
@@ -26,7 +31,7 @@ Column {
     Label {
         objectName: "mmdm_curve_heading"
         x: page.inset
-        width: parent.width - 2 * page.inset
+        width: page.plotSide
         text: page.curve.heading
         font.bold: true
         color: backend.colorWindowText
@@ -35,7 +40,7 @@ Column {
     Label {
         objectName: "mmdm_curve_title"
         x: page.inset
-        width: parent.width - 2 * page.inset
+        width: page.plotSide
         wrapMode: Text.Wrap
         color: backend.colorWindowText
         text: page.curve.title + (page.curve.stateLine.length > 0 ? "    " + page.curve.stateLine : "")
@@ -46,16 +51,20 @@ Column {
     Label {
         objectName: "mmdm_curve_note"
         x: page.inset
-        width: parent.width - 2 * page.inset
+        width: page.plotSide
         wrapMode: Text.Wrap
         visible: text.length > 0
         color: backend.colorWindowText
         text: page.curve.note
     }
 
-    Row {
+    //   The channels the key carries and the All switch at the far end of the same row: the buttons share what the plot
+    //   leaves and the switch keeps the plot's right edge, so six channels and the switch still stand inside the panel.
+    RowLayout {
+        id: theChannels
+
         x: page.inset
-        width: parent.width - 2 * page.inset
+        width: page.plotSide
         spacing: 4
         visible: page.curve.plotShown
 
@@ -75,6 +84,11 @@ Column {
                 onClicked: page.curve.choose_channel(theChannel.modelData.name)
                 Component.onCompleted: backend.register_named(theChannel.objectName, theChannel)
 
+                Layout.fillWidth: true
+                Layout.preferredWidth: 34
+                Layout.minimumWidth: 14
+                Layout.maximumWidth: 40
+
                 ToolTip.visible: theChannel.hovered
                 ToolTip.text: theChannel.modelData.full
                 ToolTip.delay: 400
@@ -93,6 +107,7 @@ Column {
                     font: theChannel.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
                     color: theChannel.checked ? backend.colorCheckText : backend.colorText
                 }
 
@@ -112,12 +127,21 @@ Column {
             }
         }
 
+        //   What the buttons leave of the row: it takes the room so the switch ends on the plot's right edge whichever
+        //   count of channels the key carries.
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+        }
+
         CheckBox {
             id: theAll
 
             objectName: "mmdm_curve_all"
             text: page.curve.allLabel
             padding: 4
+            spacing: 4
             checked: page.curve.all
             onClicked: page.curve.set_all(checked)
             Component.onCompleted: backend.register_named("mmdm_curve_all", theAll)
@@ -281,11 +305,13 @@ Column {
         }
     }
 
+    //   The four numbers as two rows of two: a cell keeps its two arrows, its box and room for three digits at the
+    //   panel's own floor, which four cells in one row could not do.
     Grid {
         x: page.inset
-        width: parent.width - 2 * page.inset
-        columns: 4
-        spacing: 6
+        width: page.plotSide
+        columns: 2
+        spacing: page.gridSpacing
         visible: page.curve.plotShown
 
         Repeater {
@@ -298,7 +324,9 @@ Column {
 
                 view: page.view
                 component: aCell.modelData
-                width: (page.width - 2 * page.inset - 3 * 6) / 4
+                rowLabel: page.view ? page.view.curve_cell_label(aCell.modelData) : ""
+                inset: 0
+                width: page.cellWidth
                 canType: true
                 steppable: true
                 inputValidator: RegularExpressionValidator {
@@ -308,8 +336,11 @@ Column {
         }
     }
 
-    Row {
+    RowLayout {
+        id: theActions
+
         x: page.inset
+        width: page.plotSide
         spacing: 6
         visible: page.curve.plotShown
 
@@ -322,6 +353,8 @@ Column {
             enabled: page.curve.plotShown
             onClicked: page.curve.make_linear()
             Component.onCompleted: backend.register_named(objectName, this)
+
+            Layout.fillWidth: true
         }
 
         Button {
@@ -331,6 +364,8 @@ Column {
             enabled: page.curve.plotShown
             onClicked: page.curve.copy_curve()
             Component.onCompleted: backend.register_named(objectName, this)
+
+            Layout.fillWidth: true
         }
 
         Button {
@@ -340,13 +375,15 @@ Column {
             enabled: page.curve.plotShown && page.curve.pasteEnabled
             onClicked: page.curve.paste_curve()
             Component.onCompleted: backend.register_named(objectName, this)
+
+            Layout.fillWidth: true
         }
     }
 
     Label {
         objectName: "mmdm_curve_reading"
         x: page.inset
-        width: parent.width - 2 * page.inset
+        width: page.plotSide
         wrapMode: Text.Wrap
         visible: text.length > 0
         color: backend.colorWindowText

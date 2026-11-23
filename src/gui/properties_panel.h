@@ -81,6 +81,7 @@ class PropertiesPanel : public QObject {
 
   public:
     static const char *body_object_name() { return "mmdm_properties_body"; }
+    static const char *scroll_bar_name() { return "mmdm_properties_scrollbar"; }
     static const char *state_label_name() { return "mmdm_properties_state"; }
     static const char *pose_label_name() { return "mmdm_prop_pose_line"; }
     static const char *bone_page_name() { return "mmdm_prop_bone_page"; }
@@ -182,6 +183,9 @@ class PropertiesPanel : public QObject {
     Q_INVOKABLE void cell_confirmed(const QString &component);
     Q_INVOKABLE void cell_left(const QString &component);
     Q_INVOKABLE void cell_stepped(const QString &component, double notches);
+    //   The word one of the curve's four cells carries, from the catalog by the component's own name: the notation the
+    //   plot's two axes are read in, so no language shows that name.
+    Q_INVOKABLE QString curve_cell_label(const QString &component) const;
     Q_INVOKABLE void perspective_toggled(bool checked);
 
     QObject *model() { return model_; }

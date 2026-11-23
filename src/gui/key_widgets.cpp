@@ -22,6 +22,7 @@ const std::vector<KeyWidget> &key_widgets() {
         {"mmdm_structure_tree", "panel content: the structure view tree"},
         {"mmdm_dock_properties", "panel: properties (dock)"},
         {"mmdm_properties_body", "panel content: the properties body"},
+        {"mmdm_properties_scrollbar", "panel content: the bar that scrolls the properties body"},
         {"mmdm_curve_page", "panel content: the interpolation curve of the main selected key"},
         {"mmdm_curve_plot", "panel content: that key's curve drawn as a bezier (the four numbers as a plot)"},
         {"mmdm_statusbar", "status bar"},

@@ -219,6 +219,115 @@ PropertiesPanel::LiveFields live_fields_with_a_row() {
     return live;
 }
 
+//   One cell of the properties panel as the window draws it: the component it belongs to and the box it stands on. The
+//   panel's own reading says what a cell holds; this says where a hand has to go to reach it.
+struct CellBox {
+    std::string component;
+    bool visible = false;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+};
+
+//   Where the properties panel stands and how far it is scrolled: its viewport, the content inside it, the bar that
+//   scrolls it and the cells that content carries. A wheel or a press is aimed with these pixels, so they are read off
+//   the items the scene built and never worked out a second time here.
+struct PropertiesScroll {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    int content_y = 0;
+    int content_height = 0;
+    bool bar_visible = false;
+    int bar_x = 0;
+    int bar_y = 0;
+    int bar_width = 0;
+    int bar_height = 0;
+    double bar_size = 0.0;
+    double bar_position = 0.0;
+    std::vector<CellBox> cells;
+};
+
+CellBox a_cell_box(const std::string &component, const QQuickItem &item) {
+    CellBox box;
+    box.component = component;
+    box.visible = item.isVisible();
+    const QPointF corner = item.mapToScene(QPointF(0.0, 0.0));
+    box.x = static_cast<int>(corner.x());
+    box.y = static_cast<int>(corner.y());
+    box.width = static_cast<int>(item.width());
+    box.height = static_cast<int>(item.height());
+    return box;
+}
+
+PropertiesScroll properties_scroll_of(const MainWindow &window) {
+    PropertiesScroll scroll;
+    QQuickItem *body = qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::body_object_name()));
+    if (body == nullptr)
+        return scroll;
+    polish_a_tree(body);
+    polish_the_chain_above(body);
+    const QPointF corner = body->mapToScene(QPointF(0.0, 0.0));
+    scroll.x = static_cast<int>(corner.x());
+    scroll.y = static_cast<int>(corner.y());
+    scroll.width = static_cast<int>(body->width());
+    scroll.height = static_cast<int>(body->height());
+    if (QQuickItem *content = body->property("contentItem").value<QQuickItem *>()) {
+        scroll.content_y = static_cast<int>(std::lround(content->property("contentY").toDouble()));
+        scroll.content_height = static_cast<int>(std::lround(content->property("contentHeight").toDouble()));
+    }
+    const QQuickItem *bar = qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::scroll_bar_name()));
+    if (bar != nullptr) {
+        scroll.bar_visible = bar->isVisible();
+        const QPointF bar_corner = bar->mapToScene(QPointF(0.0, 0.0));
+        scroll.bar_x = static_cast<int>(bar_corner.x());
+        scroll.bar_y = static_cast<int>(bar_corner.y());
+        scroll.bar_width = static_cast<int>(bar->width());
+        scroll.bar_height = static_cast<int>(bar->height());
+        scroll.bar_size = bar->property("size").toDouble();
+        scroll.bar_position = bar->property("position").toDouble();
+    }
+    for (const std::string &component : PropertiesPanel::components()) {
+        const QQuickItem *cell =
+            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component)));
+        if (cell != nullptr)
+            scroll.cells.push_back(a_cell_box(component, *cell));
+    }
+    return scroll;
+}
+
+void write_properties_scroll(OperatorData &data, const PropertiesScroll &scroll) {
+    data.key("x").integer(scroll.x);
+    data.key("y").integer(scroll.y);
+    data.key("width").integer(scroll.width);
+    data.key("height").integer(scroll.height);
+    data.key("content_y").integer(scroll.content_y);
+    data.key("content_height").integer(scroll.content_height);
+    data.key("bar").begin_object();
+    data.key("visible").truth(scroll.bar_visible);
+    data.key("x").integer(scroll.bar_x);
+    data.key("y").integer(scroll.bar_y);
+    data.key("width").integer(scroll.bar_width);
+    data.key("height").integer(scroll.bar_height);
+    data.key("size").number(scroll.bar_size);
+    data.key("position").number(scroll.bar_position);
+    data.end_object();
+    data.key("cells").begin_array();
+    for (const CellBox &cell : scroll.cells) {
+        data.begin_object();
+        data.key("component").text(cell.component);
+        data.key("visible").truth(cell.visible);
+        data.key("x").integer(cell.x);
+        data.key("y").integer(cell.y);
+        data.key("width").integer(cell.width);
+        data.key("height").integer(cell.height);
+        data.end_object();
+    }
+    data.end_array();
+}
+
 //   The time view's own cells: the frames it spans, the rows it shows, and the three window-private cells it is scrolled
 //   and zoomed by.
 struct TimeViewCells {
@@ -560,7 +669,8 @@ void register_window_calls() {
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
         " it can be typed into, the two lines it prints, its camera's numbers and the sentence its last field call"
-        " refused with, the curve of the main selected key (its channels, its four numbers, where its page, plot and"
+        " refused with, where that panel stands and how far it is scrolled (its viewport, its content, the bar and every"
+        " cell's box), the curve of the main selected key (its channels, its four numbers, where its page, plot and"
         " cells stand in the window, its handles and its cursor point), the time view's frame, zoom, scroll and row"
         " filter, the console panel's output and how many lines it let through, and the roster of the key widgets the"
         " window carries. It reads no picture and walks no beat",
@@ -572,6 +682,9 @@ void register_window_calls() {
             data.key("main_key_frame").integer(0);
             data.key("properties").begin_object();
             write_properties_panel(data, live_fields_with_a_row());
+            data.end_object();
+            data.key("properties_scroll").begin_object();
+            write_properties_scroll(data, PropertiesScroll{});
             data.end_object();
             CurveSection sample;
             CurveReading reading;
@@ -613,6 +726,9 @@ void register_window_calls() {
             } else {
                 data.null();
             }
+            data.key("properties_scroll").begin_object();
+            write_properties_scroll(data, properties_scroll_of(*window));
+            data.end_object();
             data.key("time_view");
             if (window->time_view() != nullptr) {
                 data.begin_object();

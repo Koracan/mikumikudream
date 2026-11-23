@@ -2,6 +2,7 @@
 
 #include "gui/curve_calls.h"
 #include "gui/curve_section.h"
+#include "gui/interface_support.h"
 #include "gui/language.h"
 #include "gui/properties_panel.h"
 #include "gui/reading_text.h"
@@ -260,15 +261,6 @@ void MainWindow::drop_the_curve_draft_if_its_key_left() {
 
 namespace {
 
-//   The scene lays a column out on the polish step of a frame, so an item read before that step answers with the
-//   geometry it had while the section was still hidden: the subtree and the chain above it are polished here.
-void polish_a_tree(QQuickItem *item) {
-    for (QQuickItem *child : item->childItems())
-        polish_a_tree(child);
-    item->polish();
-    item->ensurePolished();
-}
-
 CurveBox a_curve_box(const QQuickItem *item) {
     CurveBox box;
     if (item == nullptr)
@@ -292,10 +284,7 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
     QQuickItem *page = qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_page"));
     if (page != nullptr) {
         polish_a_tree(page);
-        for (QQuickItem *one = page->parentItem(); one != nullptr; one = one->parentItem()) {
-            one->polish();
-            one->ensurePolished();
-        }
+        polish_the_chain_above(page->parentItem());
     }
     geometry.page = a_curve_box(page);
     const QQuickItem *plot = qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_plot"));

@@ -23,6 +23,10 @@ Column {
     //   The pixels one notch of a drag is worth.
     readonly property int pixels_of_a_notch: 4
 
+    //   The margin this cell keeps from its own column. The panel's pages keep the panel's inset; a cell standing in a
+    //   section that already stands on that inset passes 0, so its box keeps the section's edge and the whole width.
+    property int inset: backend.panelInset
+
     //   Whether this cell holds the keyboard: the item the window hands keys to, not the focus intent (which survives
     //   the window losing the foreground) and not the activation (which a window behind another one does not have).
     readonly property bool keyboard_is_here: field.Window.activeFocusItem === field
@@ -32,8 +36,8 @@ Column {
     spacing: 4
 
     Label {
-        x: backend.panelInset
-        width: parent.width - 2 * backend.panelInset
+        x: cell.inset
+        width: parent.width - 2 * cell.inset
         text: cell.rowLabel
         visible: cell.rowLabel.length > 0
         wrapMode: Text.Wrap
@@ -41,8 +45,8 @@ Column {
     }
 
     RowLayout {
-        x: backend.panelInset
-        width: parent.width - 2 * backend.panelInset
+        x: cell.inset
+        width: parent.width - 2 * cell.inset
         spacing: 2
 
         StepArrow {
