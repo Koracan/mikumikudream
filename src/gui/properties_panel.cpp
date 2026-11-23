@@ -1,5 +1,6 @@
 #include "gui/properties_panel.h"
 
+#include "gui/curve_section.h"
 #include "gui/language.h"
 #include "gui/reading_text.h"
 
@@ -20,6 +21,7 @@ const char *const kThePoseComponents[] = {"px", "py", "pz", "rx", "ry", "rz", "r
 const char *const kTheCameraComponents[] = {"camera_look_at_x", "camera_look_at_y", "camera_look_at_z",
                                             "camera_rx",        "camera_ry",        "camera_rz",
                                             "camera_rw",        "camera_distance",  "camera_fov"};
+const char *const kTheCurveComponents[] = {"curve_x1", "curve_y1", "curve_x2", "curve_y2"};
 
 //   Six decimals is the precision a cell shows: a bone's quaternion moves in the fourth place, so a shorter cell would
 //   print the change away and the number would look as if the edit had not landed.
@@ -42,6 +44,14 @@ double as_shown(const std::string &component, double stored) {
     return stored;
 }
 
+bool is_a_curve_component(const std::string &component) {
+    for (const char *one : kTheCurveComponents) {
+        if (component == one)
+            return true;
+    }
+    return false;
+}
+
 bool is_a_pose_component(const std::string &component) {
     for (const char *one : kThePoseComponents) {
         if (component == one)
@@ -59,6 +69,8 @@ const char *page_of(const std::string &component) {
         return "transform";
     if (component == "morph")
         return "morph";
+    if (is_a_curve_component(component))
+        return "curve";
     return "camera";
 }
 
@@ -173,6 +185,20 @@ const std::vector<std::string> &PropertiesPanel::components() {
     return names;
 }
 
+const std::vector<std::string> &PropertiesPanel::curve_components() {
+    static const std::vector<std::string> names = [] {
+        std::vector<std::string> out;
+        for (const char *one : kTheCurveComponents)
+            out.push_back(one);
+        return out;
+    }();
+    return names;
+}
+
+bool PropertiesPanel::is_a_curve_component(const std::string &component) {
+    return ::mmdm::gui::is_a_curve_component(component);
+}
+
 std::string PropertiesPanel::field_object_name(const std::string &component) { return "mmdm_prop_" + component; }
 
 bool PropertiesPanel::is_a_camera_component(const std::string &component) { return component.rfind("camera_", 0) == 0; }
@@ -208,7 +234,15 @@ PropertiesPanel::PropertiesPanel(QObject *parent) : QObject(parent) {
         rows.push_back(
             PropertiesModel::Row{component, page_of(component), 0.0, number_text(0.0), true, label_of(component)});
     }
+    for (const char *one : kTheCurveComponents) {
+        const std::string component = one;
+        rows.push_back(
+            PropertiesModel::Row{component, page_of(component), 0.0, number_text(0.0), false, label_of(component)});
+    }
     model_->show_rows(std::move(rows));
+
+    curve_ = new CurveSection(this);
+    connect(curve_, &CurveSection::changed, this, [this] { show_curve_numbers(); });
 
     const auto a_page = [this](const char *page) {
         QSortFilterProxyModel *filtered = new QSortFilterProxyModel(this);
@@ -366,6 +400,8 @@ void PropertiesPanel::refresh(const std::string &state_reading, const std::strin
 }
 
 void PropertiesPanel::retranslate() {
+    if (curve_ != nullptr)
+        curve_->retranslate();
     for (int row = 0; row < model_->rows(); ++row) {
         const PropertiesModel::Row *one = model_->row(row);
         if (one != nullptr)
@@ -434,6 +470,42 @@ void PropertiesPanel::show_a_number(const std::string &component, double value) 
     if (cell_holds_keyboard(component))
         return;
     put_text(model_->row_of(component), number_text(value), true);
+}
+
+//   One of the four numbers the curve's active channel carries. A refresh leaves a cell that holds the keyboard alone;
+//   the confirm is the one write that goes past that gate, because it is the hand closing the cell and not a refresh.
+void PropertiesPanel::put_curve_number(const std::string &component, bool past_the_keyboard) {
+    const CurveChannel *active = curve_ != nullptr ? curve_->active() : nullptr;
+    if (active == nullptr)
+        return;
+    const InterpolationCurve &curve = active->curve;
+    double value = curve.y2;
+    if (component == kTheCurveComponents[0])
+        value = curve.x1;
+    else if (component == kTheCurveComponents[1])
+        value = curve.y1;
+    else if (component == kTheCurveComponents[2])
+        value = curve.x2;
+    if (past_the_keyboard)
+        put_text(model_->row_of(component), number_text(value), true);
+    else
+        show_a_number(component, value);
+}
+
+void PropertiesPanel::show_curve_numbers() {
+    const bool a_curve_stands = curve_ != nullptr && curve_->reading().editable;
+    for (const char *one : kTheCurveComponents) {
+        model_->put_enabled(model_->row_of(one), a_curve_stands);
+        if (a_curve_stands)
+            put_curve_number(one, false);
+    }
+}
+
+void PropertiesPanel::show_curve(const CurveReading &reading) {
+    if (curve_ == nullptr)
+        return;
+    curve_->show_reading(reading);
+    show_curve_numbers();
 }
 
 void PropertiesPanel::type_into(const std::string &component, const std::string &text) {
@@ -523,6 +595,13 @@ bool PropertiesPanel::a_rotation_cell_holds_keyboard() const { return is_a_rotat
 //   candidate could not hold leaves the picture standing where it was.
 bool PropertiesPanel::commit(const std::string &component, double value, const std::string &phase,
                              std::string *problem) {
+    if (is_a_curve_component(component)) {
+        if (curve_ == nullptr)
+            return false;
+        curve_->drop_draft();
+        put_curve_number(component, true);
+        return true;
+    }
     std::string refused;
     const bool landed = commit_ ? commit_(component, value, phase, problem != nullptr ? problem : &refused) : false;
     say_problem(landed ? std::string() : (problem != nullptr ? *problem : refused));
@@ -530,6 +609,12 @@ bool PropertiesPanel::commit(const std::string &component, double value, const s
 }
 
 bool PropertiesPanel::preview(const std::string &component, double value, std::string *problem) {
+    if (is_a_curve_component(component)) {
+        if (curve_ == nullptr)
+            return false;
+        curve_->hold_draft(component);
+        return true;
+    }
     std::string refused;
     const bool held = preview_ ? preview_(component, value, problem != nullptr ? problem : &refused) : false;
     say_problem(held ? std::string() : (problem != nullptr ? *problem : refused));

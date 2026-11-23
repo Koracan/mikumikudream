@@ -156,6 +156,7 @@ void register_qml_types() {
     qmlRegisterUncreatableType<StructureView>("Mmdm", 1, 0, "StructureView", "the window owns this panel");
     qmlRegisterUncreatableType<TimeView>("Mmdm", 1, 0, "TimeView", "the window owns this panel");
     qmlRegisterUncreatableType<PropertiesPanel>("Mmdm", 1, 0, "PropertiesPanel", "the window owns this panel");
+    qmlRegisterUncreatableType<CurveSection>("Mmdm", 1, 0, "CurveSection", "the properties panel owns this section");
     qmlRegisterUncreatableType<ConsolePanel>("Mmdm", 1, 0, "ConsolePanel", "the window owns this panel");
 }
 
@@ -275,7 +276,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
-    curve_ = std::make_unique<CurveSection>();
     toasts_ = std::make_unique<ToastStack>();
     //   The kind's word is the catalog's, so the rows already on the screen are laid out again on the one language
     //   publish this window has.
@@ -1039,7 +1039,7 @@ bool MainWindow::put_pane_at(session::AppPanel panel, int pixels) {
 std::vector<std::string> MainWindow::focusable_names() const {
     std::vector<std::string> names;
     for (const char *one : {"mmdm_viewport", "mmdm_time_view_grid", "mmdm_time_view_frame", "mmdm_structure_tree",
-                            "mmdm_properties_body", "mmdm_console_input"}) {
+                            "mmdm_properties_body", "mmdm_console_input", "mmdm_curve_plot"}) {
         if (widget_named(one) != nullptr)
             names.push_back(one);
     }
@@ -1226,7 +1226,8 @@ void MainWindow::beat_once() {
     //   publish that found the old one there would call a cell it already drew a leak.
     const int playhead = static_cast<int>(host_.session().view().cursor());
     time_view_->show_frame(playhead);
-    curve_->show_cursor(playhead);
+    if (CurveSection *section = curve())
+        section->show_cursor(playhead);
     published_.playhead = playhead;
     //   The last key stops the playback inside this beat, so the switch is the one cell besides the playhead the beat
     //   moves. The button that draws it and the menu row that ticks it both read a publish, and this is the publish that

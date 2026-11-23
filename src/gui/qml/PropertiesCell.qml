@@ -15,6 +15,10 @@ Column {
     property string rowLabel: ""
     property string cellText: ""
     property bool canType: true
+    //   The validator a cell's box takes, and whether its arrows move the number at all. A cell that shows a number no
+    //   gesture of the panel writes yet keeps its arrows to itself.
+    property var inputValidator: null
+    property bool steppable: true
 
     //   The pixels one notch of a drag is worth.
     readonly property int pixels_of_a_notch: 4
@@ -43,8 +47,9 @@ Column {
 
         StepArrow {
             pointsLeft: true
+            visible: cell.steppable
             name: "mmdm_prop_" + cell.component + "_left"
-            cell_takes_it: cell.canType
+            cell_takes_it: cell.canType && cell.steppable
             Layout.preferredWidth: implicitWidth
             Layout.fillHeight: true
             onStepped: cell.view.cell_stepped(cell.component, -1)
@@ -63,6 +68,7 @@ Column {
                 objectName: "mmdm_prop_" + cell.component
                 text: cell.cellText
                 enabled: cell.canType
+                validator: cell.inputValidator
                 selectByMouse: true
                 leftPadding: 6
                 rightPadding: 6
@@ -134,8 +140,9 @@ Column {
 
         StepArrow {
             pointsLeft: false
+            visible: cell.steppable
             name: "mmdm_prop_" + cell.component + "_right"
-            cell_takes_it: cell.canType
+            cell_takes_it: cell.canType && cell.steppable
             Layout.preferredWidth: implicitWidth
             Layout.fillHeight: true
             onStepped: cell.view.cell_stepped(cell.component, 1)

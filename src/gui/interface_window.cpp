@@ -560,9 +560,10 @@ void register_window_calls() {
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
         " it can be typed into, the two lines it prints, its camera's numbers and the sentence its last field call"
-        " refused with, the time view's frame, zoom, scroll and row filter, the console panel's output and how many"
-        " lines it let through, and the roster of the key widgets the window carries. It reads no picture and walks no"
-        " beat",
+        " refused with, the curve of the main selected key (its channels, its four numbers, where its page, plot and"
+        " cells stand in the window, its handles and its cursor point), the time view's frame, zoom, scroll and row"
+        " filter, the console panel's output and how many lines it let through, and the roster of the key widgets the"
+        " window carries. It reads no picture and walks no beat",
         {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
@@ -579,8 +580,11 @@ void register_window_calls() {
             reading.channels = 1;
             reading.curves[0].name = "translation_x";
             sample.show_reading(reading);
+            CurveGeometry geometry;
+            geometry.channels.push_back(CurveBox{});
+            geometry.cells.push_back(CurveCellBox{"curve_x1", CurveBox{}});
             data.key("curve").begin_object();
-            write_curve_data(data, sample);
+            write_curve_data(data, sample, geometry);
             data.end_object();
             data.key("time_view").begin_object();
             write_time_view_cells(data, TimeViewCells{});
@@ -630,10 +634,10 @@ void register_window_calls() {
             }
             data.key("curve").begin_object();
             if (window->curve() != nullptr) {
-                write_curve_data(data, *window->curve());
+                write_curve_data(data, *window->curve(), curve_geometry_of(*window, *window->curve()));
             } else {
                 const CurveSection none;
-                write_curve_data(data, none);
+                write_curve_data(data, none, CurveGeometry{});
             }
             data.end_object();
             data.key("roster").begin_array();

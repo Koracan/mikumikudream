@@ -15,9 +15,23 @@ void write_four(operators::OperatorData &data, const InterpolationCurve &curve) 
     data.key("y2").integer(curve.y2);
 }
 
+void write_box(operators::OperatorData &data, const CurveBox &box) {
+    data.key("visible").truth(box.present);
+    data.key("x").integer(box.x);
+    data.key("y").integer(box.y);
+    data.key("width").integer(box.width);
+    data.key("height").integer(box.height);
 }
 
-void write_curve_data(operators::OperatorData &data, const CurveSection &section) {
+void write_cell_box(operators::OperatorData &data, const char *name, const CurveBox &box) {
+    data.key(name).begin_object();
+    write_box(data, box);
+    data.end_object();
+}
+
+}
+
+void write_curve_data(operators::OperatorData &data, const CurveSection &section, const CurveGeometry &geometry) {
     const CurveReading &reading = section.reading();
     const CurveChannel *active = section.active();
     data.key("visible").truth(reading.visible);
@@ -42,15 +56,44 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
         const CurveChannel &channel = reading.curves[static_cast<std::size_t>(at)];
         data.begin_object();
         data.key("name").text(channel.name);
+        data.key("label").text(CurveSection::channel_label(channel.name).toStdString());
+        data.key("full").text(CurveSection::channel_full_label(channel.name).toStdString());
         write_four(data, channel.curve);
         data.key("linear").truth(channel.curve.linear());
         data.key("active").truth(active == &channel);
+        write_box(data, static_cast<std::size_t>(at) < geometry.channels.size() ? geometry.channels[at] : CurveBox{});
         data.end_object();
     }
     data.end_array();
     data.key("title").text(reading.title);
+    data.key("state_line").text(section.state_line_q().toStdString());
     data.key("problem").text(reading.problem);
     data.key("reading").text(section.reading_line());
+    data.key("all").truth(section.all());
+    write_cell_box(data, "page", geometry.page);
+    write_cell_box(data, "plot", geometry.plot);
+    write_cell_box(data, "switch", geometry.all_switch);
+    data.key("point1").begin_object();
+    data.key("x").number(geometry.point1_x);
+    data.key("y").number(geometry.point1_y);
+    data.end_object();
+    data.key("point2").begin_object();
+    data.key("x").number(geometry.point2_x);
+    data.key("y").number(geometry.point2_y);
+    data.end_object();
+    data.key("cursor").begin_object();
+    data.key("shown").truth(section.cursor_shown());
+    data.key("x").number(geometry.cursor_x);
+    data.key("y").number(geometry.cursor_y);
+    data.end_object();
+    data.key("cells").begin_array();
+    for (const CurveCellBox &cell : geometry.cells) {
+        data.begin_object();
+        data.key("component").text(cell.component);
+        write_box(data, cell.box);
+        data.end_object();
+    }
+    data.end_array();
 }
 
 }

@@ -133,6 +133,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
+    Q_PROPERTY(CurveSection *curveSection READ curve CONSTANT)
     Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
@@ -188,9 +189,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
 
     Viewport *viewport() const;
     TimeView *time_view() const { return time_view_.get(); }
-    CurveSection *curve() const { return curve_.get(); }
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
+    //   The curve the properties panel shows belongs to that panel: the window hands the reading over and asks for it
+    //   back when a script reads the curve object of the widgets answer.
+    CurveSection *curve() const;
     ConsolePanel *console() const { return console_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
@@ -478,7 +481,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
-    std::unique_ptr<CurveSection> curve_;
     std::unique_ptr<ToastStack> toasts_;
 
     QHash<QString, QPointer<QObject>> named_;

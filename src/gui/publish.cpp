@@ -244,7 +244,8 @@ void MainWindow::tell_timeline(const TheProjection &was, const TheProjection &no
     const bool played = was.playing;
     time_view_->set_marked(now.marked, now.main);
     time_view_->show_rows(now.start_frame, now.max_key_frame, now.playhead, now.playing, now.fps);
-    curve_->show_cursor(now.playhead);
+    if (CurveSection *section = curve())
+        section->show_cursor(now.playhead);
     published_.start_frame = now.start_frame;
     published_.max_key_frame = now.max_key_frame;
     published_.fps = now.fps;
