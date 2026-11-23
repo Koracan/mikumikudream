@@ -41,6 +41,8 @@ BENT = "translation_y"
 BYTES = 127
 #: 四条数都在那一档之内，且首端与末端各有自己的切线。
 KNOWN = [25, 125, 40, 125]
+#: MMD 的线性曲线：两个控制点都落在对角线上。
+LINEAR = [20, 20, 107, 107]
 MARK = "[T491] "
 CHANNEL_KEYS = ("translation_x", "translation_y", "translation_z", "rotation", "look_at_x", "look_at_y",
                 "look_at_z", "distance", "fov")
@@ -173,6 +175,13 @@ out["known_channel_click"] = a_click(a_channel_box(out["known_before"], "transla
 out["known_curve"] = a_curve()
 out["known_drawn"] = the_drawn_plot()
 
+# ---- 一条线性曲线：四个数落在对角线上，画出来的折线也就落在对角线上 ----------------------------------
+out["linear_write"] = call("motion_set_key", bone=__BONE__, frame=__SECOND__,
+                           interpolation={"translation_x": __LINEAR__})
+call("refresh_widgets")
+out["linear_curve"] = a_curve()
+out["linear_drawn"] = the_drawn_plot()
+
 a_session(__MODEL__, __TWICE_PATH__)
 out["twice_select"] = call("select_key", row=__BONE_ROW__, frame=__TWICE__)
 out["twice"] = a_curve()
@@ -211,7 +220,8 @@ def script_of():
             .replace("__CAMERA_FIRST__", str(CAMERA_FIRST)).replace("__CAMERA_SECOND__", str(CAMERA_SECOND))
             .replace("__TWICE__", str(TWICE)).replace("__TWICE_PATH__", repr(twice_a_record()))
             .replace("__BENT__", repr(BENT)).replace("__MARK__", repr(MARK))
-            .replace("__KNOWN__", repr(KNOWN)).replace("__BYTES__", repr(BYTES)))
+            .replace("__KNOWN__", repr(KNOWN)).replace("__BYTES__", repr(BYTES))
+            .replace("__LINEAR__", repr(LINEAR)))
     return body
 
 
@@ -249,6 +259,12 @@ _READING = {}
 
 def numbers_of(channel):
     return [channel.get(one) for one in ("x1", "y1", "x2", "y2")]
+
+
+def a_cubic(first, second, t):
+    """VMD 那一条三次曲线在一根轴上的读数：端点 0 与 1，两个控制点是 first 与 second。"""
+    rest = 1.0 - t
+    return 3 * t * rest * rest * first + 3 * t * t * rest * second + t * t * t
 
 
 def a_time_map(curve):
@@ -462,20 +478,49 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         last = (points[-1][1] - points[-2][1]) / (points[-1][0] - points[-2][0])
         wanted_first = float(KNOWN[1]) / KNOWN[0]
         wanted_last = float(BYTES - KNOWN[3]) / (BYTES - KNOWN[2])
-        self.assertAlmostEqual(first, wanted_first, delta=abs(wanted_first) * 0.05,
+        #   折线的每一段都是四个数定义的那条参数曲线的割线，所以两端那两段几乎是切线本身（残差是曲率）。
+        self.assertAlmostEqual(first, wanted_first, delta=abs(wanted_first) * 0.02,
                                msg="第一段的斜率是 %.4f，而 y1/x1 = %.4f：曲线起点不在左手柄那条线上"
                                    % (first, wanted_first))
-        self.assertAlmostEqual(last, wanted_last, delta=abs(wanted_last) * 0.05,
+        self.assertAlmostEqual(last, wanted_last, delta=abs(wanted_last) * 0.02,
                                msg="最后一段的斜率是 %.4f，而 (127-y2)/(127-x2) = %.4f：曲线末端不在右手柄那条线上"
                                    % (last, wanted_last))
-        self.assertAlmostEqual(one[1] / one[0], first, delta=abs(first) * 0.05,
+        self.assertAlmostEqual(one[1] / one[0], first, delta=abs(first) * 0.02,
                                msg="左手柄那条线的斜率是 %.4f，曲线起点是 %.4f" % (one[1] / one[0], first))
-        self.assertAlmostEqual((BYTES - two[1]) / (BYTES - two[0]), last, delta=abs(last) * 0.05,
+        self.assertAlmostEqual((BYTES - two[1]) / (BYTES - two[0]), last, delta=abs(last) * 0.02,
                                msg="右手柄那条线的斜率是 %.4f，曲线末端是 %.4f"
                                    % ((BYTES - two[1]) / (BYTES - two[0]), last))
-        print("[T491] known: bytes %r/%r first=%.4f (want %.4f) last=%.4f (want %.4f) rect=%r"
+        #   横轴是曲线自己的 x，不是参数 t：中间那一点的横坐标是 x(1/2)，而不是时间的一半。
+        middle = points[len(points) // 2]
+        wanted_middle = [a_cubic(KNOWN[0] / float(BYTES), KNOWN[2] / float(BYTES), 0.5) * BYTES,
+                         a_cubic(KNOWN[1] / float(BYTES), KNOWN[3] / float(BYTES), 0.5) * BYTES]
+        self.assertAlmostEqual(middle[0], wanted_middle[0], delta=0.5,
+                               msg="折线中间的横坐标是 %.3f 个字节，而 x(1/2) = %.3f：横轴不是曲线自己的 x"
+                                   % (middle[0], wanted_middle[0]))
+        self.assertAlmostEqual(middle[1], wanted_middle[1], delta=0.5,
+                               msg="折线中间的纵坐标是 %.3f 个字节，而 y(1/2) = %.3f"
+                                   % (middle[1], wanted_middle[1]))
+        self.assertGreater(abs(middle[0] - BYTES / 2.0), 5.0,
+                           "中间那一点落在时间的一半（%.1f）上：折线的横轴还是参数 t，而不是曲线的 x"
+                           % (BYTES / 2.0,))
+        print("[T491] known: bytes %r/%r first=%.4f (want %.4f) last=%.4f (want %.4f) middle=%.3f/%.3f rect=%r"
               % ([int(round(one[0])), int(round(one[1]))], [int(round(two[0])), int(round(two[1]))],
-                 first, wanted_first, last, wanted_last, rect))
+                 first, wanted_first, last, wanted_last, middle[0], middle[1], rect))
+
+    def test_a_linear_key_is_drawn_on_the_diagonal(self):
+        """MMD 的线性曲线 (20,20,107,107) 两个控制点都在对角线上，所以画出来就是那条对角线。"""
+        reading = self.reading
+        self.assertTrue((reading.get("linear_write") or {}).get("ok"), fold(reading.get("linear_write")))
+        curve = (reading.get("linear_curve") or {}).get("curve") or {}
+        self.assertIs(curve.get("linear"), True, "这一条键的四个数不是 MMD 的线性曲线：%s" % fold(curve))
+        self.assertEqual([curve.get("x1"), curve.get("y1"), curve.get("x2"), curve.get("y2")], LINEAR, fold(curve))
+        drawn = reading.get("linear_drawn") or {}
+        points = drawn.get("points") or []
+        self.assertGreater(len(points), 8, "没有读到画出来的折线：%r" % (drawn,))
+        off = [(at, point) for at, point in enumerate(points) if abs(point[0] - point[1]) > BYTES * 1e-3]
+        self.assertEqual(off, [], "linear 的折线有 %d 个点不在对角线上，头一个是第 %r 个 %r"
+                         % (len(off), off[0][0] if off else None, off[0][1] if off else None))
+        print("[T491] linear: %r points on the diagonal, last=%r" % (len(points), points[-1]))
 
     def test_the_camera_key_reads_its_six_channels(self):
         reading = self.reading

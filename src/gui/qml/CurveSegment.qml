@@ -213,8 +213,8 @@ Column {
                 ctx.stroke();
                 ctx.strokeRect(left + 0.5, top + 0.5, area.width - 1, area.height - 1);
 
-                //   The diagonal is the "same speed" reference and not MMD's linear curve: linear is the four numbers,
-                //   and the curve of a linear channel is drawn wherever those land.
+                //   The diagonal is MMD's own linear curve: (20,20,107,107) has both control points on it, so a
+                //   linear channel is drawn on top of this line. The dashes are what makes it a reference.
                 ctx.setLineDash([3, 3]);
                 ctx.beginPath();
                 ctx.moveTo(left, bottom);

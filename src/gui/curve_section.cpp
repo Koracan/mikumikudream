@@ -486,18 +486,21 @@ bool CurveSection::cursor_shown() const {
            frame_ > reading_.previous_key_frame && frame_ <= reading_.key_frame;
 }
 
-//   The curve itself, sampled once here: the Canvas walks these points and evaluates nothing of its own.
+//   The curve itself, sampled once here: the Canvas walks these points and evaluates nothing of its own. The points
+//   are the parametric curve the four numbers define - its own x against its own y - so the two handles are that
+//   curve's control points and MMD's linear curve is the diagonal.
 QVariantList CurveSection::curve_points() const {
     QVariantList out;
     const CurveChannel *channel = active();
     if (channel == nullptr || !plot_shown())
         return out;
     const QRectF rect = a_plot_rect();
+    const InterpolationCurve curve = shown_curve();
     for (int at = 0; at <= kThePolylineSamples; ++at) {
-        const double time = static_cast<double>(at) / kThePolylineSamples;
-        const double value = vmd_bezier_eval(shown_curve(), static_cast<float>(time));
-        out.push_back(
-            QPointF(rect.x() + time * rect.width(), rect.bottom() - std::clamp(value, 0.0, 1.0) * rect.height()));
+        const float t = static_cast<float>(at) / static_cast<float>(kThePolylineSamples);
+        const double across = std::clamp(static_cast<double>(vmd_bezier_eval_x(curve, t)), 0.0, 1.0);
+        const double up = std::clamp(static_cast<double>(vmd_bezier_eval_y(curve, t)), 0.0, 1.0);
+        out.push_back(QPointF(rect.x() + across * rect.width(), rect.bottom() - up * rect.height()));
     }
     return out;
 }
