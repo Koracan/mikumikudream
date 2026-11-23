@@ -36,10 +36,12 @@ std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16);
 std::string controller_name_list(const MotionValue &motion, std::size_t cap = 16);
 std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8);
 //   Whether two curves carry the same four numbers, and the sentence that refuses numbers a curve cannot carry: the VMD
-//   format quantises a curve to whole numbers in 0..255, so a number that is not one of them is named with the channel
-//   it was given for and the place it stands in.
+//   format quantises a curve to whole numbers in kCurveByteMaximum, so a number that is not one of them is named with
+//   the channel it was given for and the place it stands in.
 bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right);
 std::string curve_problem(const std::string &channel, const std::array<double, kCurveNumbers> &numbers);
+//   That range as the calls that take curves spell it in their help, so the two never say different bounds.
+std::string curve_range_text();
 std::string frame_refused(const std::string &op, FrameIndex frame);
 Vec4 vec4(const Quat &rotation);
 

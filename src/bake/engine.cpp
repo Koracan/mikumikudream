@@ -397,15 +397,16 @@ float axis_value(const Vec3 &value, int axis) {
 }
 
 std::uint8_t quantize_unit(float value) {
+    const long long highest = kCurveByteMaximum;
     if (!(value > 0.0f))
         return 0;
     if (value >= 1.0f)
-        return 127;
-    const long long rounded = std::lround(static_cast<double>(value) * 127.0);
-    return static_cast<std::uint8_t>(rounded < 0 ? 0 : (rounded > 127 ? 127 : rounded));
+        return static_cast<std::uint8_t>(highest);
+    const long long rounded = std::lround(static_cast<double>(value) * static_cast<double>(highest));
+    return static_cast<std::uint8_t>(rounded < 0 ? 0 : (rounded > highest ? highest : rounded));
 }
 
-// VMD 旋转按 8 位量化落字节：x/127、y/127，与读侧（motion_sampler、mmd_tools）同一套。
+// VMD 的曲线字节与读侧（motion_sampler、mmd_tools）是同一档量化。
 
 io::VmdBezier curve_from_tangents(float t0, float t1) {
     const float y1 = std::fmax(0.0f, std::fmin(1.0f, t0 / 3.0f));

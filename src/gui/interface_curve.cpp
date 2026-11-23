@@ -215,8 +215,8 @@ std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
                         "", operators::ParamType::Text});
     }
     face.push_back({"interpolation", false,
-                    "the draft curves this call gives, one per channel it names: four whole numbers in 0..255, in the"
-                    " VMD order x1,y1,x2,y2",
+                    "the draft curves this call gives, one per channel it names: four whole numbers in " +
+                        operators::curve_range_text() + ", in the VMD order x1,y1,x2,y2",
                     on_camera ? camera_curve_channel_names() : bone_curve_channel_names(),
                     operators::ParamType::ChannelCurves});
     return face;

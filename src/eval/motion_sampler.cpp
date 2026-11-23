@@ -20,7 +20,7 @@ float cubic_x(float x1, float x2, float t) {
     return 3.0f * t * it * it * x1 + 3.0f * t * t * it * x2 + t * t * t;
 }
 
-float quantized(std::uint8_t v) { return static_cast<float>(v) / 127.0f; }
+float quantized(std::uint8_t v) { return static_cast<float>(v) / static_cast<float>(kCurveByteMaximum); }
 
 }
 

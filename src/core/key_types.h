@@ -22,6 +22,9 @@ struct Vec4 {
 using FrameIndex = std::int32_t;
 using BoneIndex = int;
 
+// VMD 把一条曲线的控制点压成 7 位，端点就是 127：求值、界面几何与写校验都按它读，工程文件仍按字节存 0..255。
+constexpr int kCurveByteMaximum = 127;
+
 // VMD 插值曲线每条 4 组 8 位量化参数；(20,20,107,107) 是 MMD 线性曲线。
 
 struct InterpolationCurve {
