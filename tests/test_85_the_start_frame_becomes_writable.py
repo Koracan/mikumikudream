@@ -86,6 +86,11 @@ out["before"] = readings()
 out["raise"] = call("set_start_frame", frame=__START__)
 call("push_checkpoint", label="start")
 out["raised"] = readings()
+out["save"] = call("save_project", path=__P_SAVED__)
+document = saved(__P_SAVED__)
+out["saved_start"] = document["project"]["scene"]["timeline"].get("start")
+track = document["project"]["scene"]["models"][0]["motion"]["bone_tracks"][0]
+out["saved_keys"] = [key.get("frame") for key in track["keys"]]
 
 out["undo"] = call("undo")
 out["undone"] = readings()
@@ -99,11 +104,6 @@ out["refusals_before"] = before_refusals
 
 out["raise_again"] = call("set_start_frame", frame=__START__)
 out["again"] = readings()
-
-# 存下去再读回来的是同一份起始帧：这一臂不带键，含键的工程这一版还写不出文件。
-call("new_project")
-call("add_model", path=__MODEL__)
-call("set_start_frame", frame=__START__)
 out["save_again"] = call("save_project", path=__P_AGAIN__)
 out["reopen"] = call("open_project", path=__P_AGAIN__)
 out["reopened"] = readings()
@@ -116,6 +116,7 @@ def script_of(text, saved_name):
     body = text.replace("__MODEL__", repr(MODEL)).replace("__BONE__", repr(BONE))
     body = body.replace("__KEYS__", repr(list(KEYS))).replace("__START__", str(START))
     body = body.replace("__BEYOND__", str(BEYOND)).replace("__MARK__", repr(MARK))
+    body = body.replace("__P_SAVED__", repr(os.path.join(TMP, saved_name)))
     body = body.replace("__P_AGAIN__", repr(os.path.join(TMP, "again-" + saved_name)))
     return body
 
@@ -166,6 +167,13 @@ def raise_problems(door):
     if raised.get("max") != KEYS[-1]:
         problems.append("改完之后最大有键帧读作 %r，而键没有动过（最大的键仍在第 %d 帧）"
                         % (raised.get("max"), KEYS[-1]))
+    if (door.get("save") or {}).get("ok") is not True:
+        problems.append("存盘被拒绝了：%r" % (fold(str(door.get("save"))),))
+    elif door.get("saved_start") != START:
+        problems.append("存下来的工程里时间轴起始帧是 %r，而它改的就是第 %d 帧" % (door.get("saved_start"), START))
+    if list(door.get("saved_keys") or []) != list(KEYS):
+        problems.append("存下来的工程里那根骨的键是 %r，而改起始帧不该删掉任何键（原先是 %r）"
+                        % (door.get("saved_keys"), list(KEYS)))
     return problems
 
 
@@ -204,9 +212,6 @@ def reopen_problems(door):
     reopened = door.get("reopened") or {}
     if (door.get("raise_again") or {}).get("ok") is not True:
         problems.append("第二次把起始帧改到第 %d 帧被拒绝了" % START)
-    if (door.get("save_again") or {}).get("ok") is not True:
-        problems.append("存盘被拒绝了：%r" % (fold(str(door.get("save_again"))),))
-        return problems
     if (door.get("reopen") or {}).get("ok") is not True:
         problems.append("存回去的工程读不回来：%r" % (fold(str(door.get("reopen"))),))
         return problems
@@ -226,7 +231,7 @@ class TheStartFrameIsWritableTest(unittest.TestCase):
     def test_raising_the_start_frame_brings_the_cursor_along(self):
         problems = raise_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] raised: %r keys=%r" % (self.door["raised"], list(KEYS)))
+        print("[T483] raised: %r keys=%r" % (self.door["raised"], self.door["saved_keys"]))
 
     def test_one_undo_takes_back_the_start_frame_and_leaves_the_cursor(self):
         problems = undo_problems(self.door)

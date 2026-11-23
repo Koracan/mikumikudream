@@ -19,7 +19,7 @@ namespace format {
 
 //   The tag a row's seam is chosen by. The member's type says which one it is, so a table never spells a tag and a
 //   type without a tag is a compile error at the row that names it.
-enum class Tag { Integer, Real, Flag, Text, Kind, Vec3, Vec4, Curve, Object, Array };
+enum class Tag { Integer, Real, Flag, Text, Bytes, Kind, Vec3, Vec4, Curve, Object, Array };
 
 template <class T> struct TagOf;
 
@@ -42,6 +42,14 @@ template <> struct TagOf<bool> {
 template <> struct TagOf<std::string> {
     static constexpr Tag tag = Tag::Text;
     static constexpr std::string_view name = "text";
+};
+template <> struct TagOf<RawRun> {
+    static constexpr Tag tag = Tag::Bytes;
+    static constexpr std::string_view name = "run";
+};
+template <> struct TagOf<std::vector<std::uint8_t>> {
+    static constexpr Tag tag = Tag::Bytes;
+    static constexpr std::string_view name = "bytes";
 };
 template <> struct TagOf<SceneObject::Kind> {
     static constexpr Tag tag = Tag::Kind;
@@ -99,10 +107,57 @@ template <> struct TagOf<CameraKeyframe> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "camera-key";
 };
+template <> struct TagOf<BoneKeyframe> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "bone-key";
+};
+template <> struct TagOf<BoneTrack> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "bone-track";
+};
+template <> struct TagOf<MorphKeyframe> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "morph-key";
+};
+template <> struct TagOf<MorphTrack> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "morph-track";
+};
+template <> struct TagOf<IkKeyframe> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "ik-key";
+};
+template <> struct TagOf<IkTrack> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "ik-track";
+};
+template <> struct TagOf<ControllerKeyframe> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "controller-key";
+};
+template <> struct TagOf<ControllerTrack> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "controller-track";
+};
+template <> struct TagOf<Motion> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "motion";
+};
 template <class T> struct TagOf<std::vector<T>> {
     static constexpr Tag tag = Tag::Array;
     static constexpr std::string_view name = TagOf<T>::name;
 };
+
+//   A run of bytes a key carries is not text, but a text file still has to spell it as one: this is the view the
+//   text encoding's one mapping rule reads, whatever holds the run.
+inline std::string_view bytes_view(const RawRun &run) {
+    const std::span<const std::uint8_t> held = run.view();
+    return std::string_view(reinterpret_cast<const char *>(held.data()), held.size());
+}
+
+inline std::string_view bytes_view(const std::vector<std::uint8_t> &bytes) {
+    return std::string_view(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+}
 
 //   The names a scene object's kind spells, in the order its ordinals run.
 inline constexpr const char *kSceneObjectKinds[] = {"model-instance", "accessory"};
@@ -134,12 +189,75 @@ struct RulesFor {
 //   The tables. One row per member, in the order the file writes them; a member's default lives in its own
 //   initializer and nowhere else, so no row repeats it.
 //
-//   ProjectModel::motion has no row: a document that carries keys is refused by name rather than written without
-//   them, so this table and the reader that fills it agree on a model of identity, reference and transform.
 template <class Visitor> void describe(const ProjectModel &v, Visitor &f) {
     f.field("identity", &ProjectModel::identity, f.refuse(1, 2147483647));
     f.field("reference", &ProjectModel::reference, f.text());
     f.field("transform", &ProjectModel::transform);
+    f.field("motion", &ProjectModel::motion);
+}
+
+//   A model's motion writes its five track lists and nothing else: the last frame and the model a file was made for
+//   are facts about the keys, so they are read off the tracks rather than stored beside them.
+template <class Visitor> void describe(const Motion &v, Visitor &f) {
+    f.field("bone_tracks", &Motion::bone_tracks);
+    f.field("morph_tracks", &Motion::morph_tracks);
+    f.field("ik_tracks", &Motion::ik_tracks);
+    f.field("controller_tracks", &Motion::controller_tracks);
+    f.field("camera_keys", &Motion::camera_keyframes);
+}
+
+template <class Visitor> void describe(const BoneTrack &v, Visitor &f) {
+    f.field("name", &BoneTrack::bone_name, f.text());
+    f.field("keys", &BoneTrack::keyframes);
+}
+
+template <class Visitor> void describe(const BoneKeyframe &v, Visitor &f) {
+    f.field("frame", &BoneKeyframe::frame);
+    f.field("translation", &BoneKeyframe::translation);
+    f.field("rotation", &BoneKeyframe::rotation);
+    f.field("ix", &BoneKeyframe::ix);
+    f.field("iy", &BoneKeyframe::iy);
+    f.field("iz", &BoneKeyframe::iz);
+    f.field("irotation", &BoneKeyframe::irotation);
+    f.field("physics", &BoneKeyframe::physics_simulation_enabled);
+    f.field("file_record", &BoneKeyframe::file_record);
+    f.field("raw_name_field", &BoneKeyframe::raw_name_field);
+    f.field("raw_interpolation", &BoneKeyframe::raw_interpolation);
+}
+
+template <class Visitor> void describe(const MorphTrack &v, Visitor &f) {
+    f.field("name", &MorphTrack::morph_name, f.text());
+    f.field("keys", &MorphTrack::keyframes);
+}
+
+template <class Visitor> void describe(const MorphKeyframe &v, Visitor &f) {
+    f.field("frame", &MorphKeyframe::frame);
+    f.field("weight", &MorphKeyframe::weight);
+    f.field("file_record", &MorphKeyframe::file_record);
+    f.field("raw_name_field", &MorphKeyframe::raw_name_field);
+}
+
+template <class Visitor> void describe(const IkTrack &v, Visitor &f) {
+    f.field("name", &IkTrack::bone_name, f.text());
+    f.field("keys", &IkTrack::keyframes);
+}
+
+template <class Visitor> void describe(const IkKeyframe &v, Visitor &f) {
+    f.field("frame", &IkKeyframe::frame);
+    f.field("enabled", &IkKeyframe::enabled);
+}
+
+template <class Visitor> void describe(const ControllerTrack &v, Visitor &f) {
+    f.field("name", &ControllerTrack::name, f.text());
+    f.field("parent_bone", &ControllerTrack::parent_bone, f.text());
+    f.field("rest", &ControllerTrack::rest);
+    f.field("keys", &ControllerTrack::keyframes);
+}
+
+template <class Visitor> void describe(const ControllerKeyframe &v, Visitor &f) {
+    f.field("frame", &ControllerKeyframe::frame);
+    f.field("position", &ControllerKeyframe::position);
+    f.field("rotation", &ControllerKeyframe::rotation);
 }
 
 template <class Visitor> void describe(const ProjectTimeline &v, Visitor &f) {
@@ -231,6 +349,8 @@ bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &
 bool encode_value(Encoder &out, const Path &at, float value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, bool value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const std::string &value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, const RawRun &value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, const std::vector<std::uint8_t> &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const Vec3 &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const Vec4 &value, const Rules &rules);
@@ -241,6 +361,8 @@ bool decode_value(Decoder &in, const Path &at, std::size_t *out, const Rules &ru
 bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, bool *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, std::string *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, RawRun *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, std::vector<std::uint8_t> *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, Vec3 *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, Vec4 *out, const Rules &rules);

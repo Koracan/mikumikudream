@@ -53,30 +53,6 @@ bool check_document(const ProjectDocument &doc, std::string *why) {
     return true;
 }
 
-std::size_t key_count(const Motion &motion) {
-    std::size_t keys = motion.camera_keyframes.size();
-    keys += motion.bone_keyframe_count();
-    keys += motion.morph_keyframe_count();
-    keys += motion.ik_keyframe_count();
-    keys += motion.controller_keyframe_count();
-    return keys;
-}
-
-//   The table has no row for a motion yet, so a model that carries keys would be written without them. Refused by name
-//   until the motion has rows: the one gap this shape has, and it closes rather than widens.
-bool refuse_keys(const ProjectDocument &doc, std::string *why) {
-    for (std::size_t index = 0; index < doc.scene.models.size(); index++) {
-        const ProjectModel &model = doc.scene.models[index];
-        if (model.motion.empty())
-            continue;
-        *why = "the model at '" + model_path(index) + "' carries " + std::to_string(key_count(model.motion)) +
-               " key(s), and this build's layout has no row for a motion yet: it would write the scene without them,"
-               " so the project is refused instead of saved without its keys";
-        return false;
-    }
-    return true;
-}
-
 }
 
 const char *encoding_name(Encoding encoding) { return encoding == Encoding::Text ? "text" : "binary"; }
@@ -120,8 +96,6 @@ bool write_project(const ProjectDocument &doc, Encoding encoding, std::vector<st
                                           "' encoding is not in this build: it writes the text encoding only"));
     }
     std::string problem;
-    if (!refuse_keys(doc, &problem))
-        return fail(error, writing_failed(problem));
     std::string text;
     if (!write_text(doc, &text, &problem))
         return fail(error, writing_failed(problem));

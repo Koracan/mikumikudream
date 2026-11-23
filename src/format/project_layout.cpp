@@ -63,6 +63,8 @@ template <class M> void append_default(io::TextBuilder &out, const M &value, con
         out.literal(value ? "true" : "false");
     } else if constexpr (tag == Tag::Text) {
         json::append_quoted(out, value);
+    } else if constexpr (tag == Tag::Bytes) {
+        json::append_quoted(out, bytes_view(value));
     } else if constexpr (tag == Tag::Kind) {
         const int ordinal = static_cast<int>(value);
         if (ordinal >= 0 && static_cast<std::size_t>(ordinal) < rules.closed.count)
@@ -166,6 +168,14 @@ bool encode_value(Encoder &out, const Path &at, bool value, const Rules &) { ret
 
 bool encode_value(Encoder &out, const Path &at, const std::string &value, const Rules &) { return out.text(at, value); }
 
+bool encode_value(Encoder &out, const Path &at, const RawRun &value, const Rules &) {
+    return out.bytes(at, bytes_view(value));
+}
+
+bool encode_value(Encoder &out, const Path &at, const std::vector<std::uint8_t> &value, const Rules &) {
+    return out.bytes(at, bytes_view(value));
+}
+
 bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules) {
     return out.named(at, rules.closed, static_cast<int>(value));
 }
@@ -227,6 +237,23 @@ bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules) {
 bool decode_value(Decoder &in, const Path &at, bool *out, const Rules &) { return in.flag(at, out); }
 
 bool decode_value(Decoder &in, const Path &at, std::string *out, const Rules &) { return in.text(at, out); }
+
+bool decode_value(Decoder &in, const Path &at, RawRun *out, const Rules &) {
+    std::string bytes;
+    if (!in.bytes(at, &bytes))
+        return false;
+    const auto *data = reinterpret_cast<const std::uint8_t *>(bytes.data());
+    out->assign(std::span<const std::uint8_t>(data, bytes.size()));
+    return true;
+}
+
+bool decode_value(Decoder &in, const Path &at, std::vector<std::uint8_t> *out, const Rules &) {
+    std::string bytes;
+    if (!in.bytes(at, &bytes))
+        return false;
+    out->assign(bytes.begin(), bytes.end());
+    return true;
+}
 
 bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rules &rules) {
     int ordinal = 0;

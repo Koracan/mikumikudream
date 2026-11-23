@@ -28,7 +28,7 @@ int hex_value(char c) {
     return -1;
 }
 
-void append_hex(io::TextBuilder &out, const std::string &bytes) {
+void append_hex(io::TextBuilder &out, std::string_view bytes) {
     for (char raw : bytes) {
         const unsigned char byte = static_cast<unsigned char>(raw);
         out.push(kHexDigits[byte >> 4]);
@@ -55,7 +55,7 @@ bool decode_hex(std::string_view text, std::string *out, std::string *error) {
     return true;
 }
 
-bool utf8_is_valid(const std::string &bytes) {
+bool utf8_is_valid(std::string_view bytes) {
     const auto *p = reinterpret_cast<const unsigned char *>(bytes.data());
     const std::size_t size = bytes.size();
     std::size_t i = 0;
@@ -173,19 +173,9 @@ class TextEncoder : public Encoder {
         return true;
     }
 
-    bool text(const Path &at, const std::string &bytes) override {
-        const bool plain = utf8_is_valid(bytes);
-        if (!open(at, plain ? nullptr : "_hex"))
-            return false;
-        if (plain) {
-            json::append_quoted(out_, bytes);
-            return true;
-        }
-        out_.push('"');
-        append_hex(out_, bytes);
-        out_.push('"');
-        return true;
-    }
+    bool text(const Path &at, const std::string &bytes) override { return spell(at, bytes); }
+
+    bool bytes(const Path &at, std::string_view bytes) override { return spell(at, bytes); }
 
     bool named(const Path &at, const ClosedSet &names, int ordinal) override {
         if (ordinal < 0 || static_cast<std::size_t>(ordinal) >= names.count) {
@@ -209,6 +199,20 @@ class TextEncoder : public Encoder {
         bool first = true;
         bool inline_array = false;
     };
+
+    bool spell(const Path &at, std::string_view bytes) {
+        const bool plain = utf8_is_valid(bytes);
+        if (!open(at, plain ? nullptr : "_hex"))
+            return false;
+        if (plain) {
+            json::append_quoted(out_, bytes);
+            return true;
+        }
+        out_.push('"');
+        append_hex(out_, bytes);
+        out_.push('"');
+        return true;
+    }
 
     bool open(const Path &at, const char *suffix) {
         Scope &scope = scopes_.back();
@@ -433,7 +437,12 @@ class TextDecoder : public Decoder {
         return true;
     }
 
-    bool text(const Path &at, std::string *out) override {
+    bool text(const Path &at, std::string *out) override { return spell(at, out); }
+
+    bool bytes(const Path &at, std::string *out) override { return spell(at, out); }
+
+  private:
+    bool spell(const Path &at, std::string *out) {
         Scope &scope = scopes_.back();
         if (!scope.object) {
             error_ = "internal error: '" + at.text() + "' is not a member of an object";
@@ -477,6 +486,7 @@ class TextDecoder : public Decoder {
         return true;
     }
 
+  public:
     bool named(const Path &at, const ClosedSet &names, int *ordinal) override {
         const json::Value *node = locate(at);
         if (node == nullptr)

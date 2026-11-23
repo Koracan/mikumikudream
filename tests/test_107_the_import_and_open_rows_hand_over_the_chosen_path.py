@@ -49,17 +49,17 @@ ROWS = (
 
 
 def the_project_file():
-    if not os.path.isfile(PROJECT):
-        os.makedirs(TMP, exist_ok=True)
-        port = PortOnAHostWithNoWindow(label="t05-a-project-to-open")
-        try:
-            answer = run_code(port.port, "import mmdm\n"
-                              "mmdm.invoke_operator('add_model', path=%r)\n"
-                              "mmdm.invoke_operator('save_project', path=%r)\n" % (MODEL, PROJECT))
-        finally:
-            port.close()
-        if answer.get("status") != "ok":
-            raise AssertionError("the project file this module opens could not be written: %r" % (answer,))
+    # 每次都重写：上一次运行留下的文件可能是另一个格式号写的，拿它当答案就是把两个构建混在一起。
+    os.makedirs(TMP, exist_ok=True)
+    port = PortOnAHostWithNoWindow(label="t05-a-project-to-open")
+    try:
+        answer = run_code(port.port, "import mmdm\n"
+                          "mmdm.invoke_operator('add_model', path=%r)\n"
+                          "mmdm.invoke_operator('save_project', path=%r)\n" % (MODEL, PROJECT))
+    finally:
+        port.close()
+    if answer.get("status") != "ok":
+        raise AssertionError("the project file this module opens could not be written: %r" % (answer,))
     return PROJECT
 
 

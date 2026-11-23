@@ -76,6 +76,7 @@ class Encoder {
     virtual bool real(const Path &at, float value) = 0;
     virtual bool flag(const Path &at, bool value) = 0;
     virtual bool text(const Path &at, const std::string &bytes) = 0;
+    virtual bool bytes(const Path &at, std::string_view bytes) = 0;
     virtual bool named(const Path &at, const ClosedSet &names, int ordinal) = 0;
 
     virtual const std::string &error() const = 0;
@@ -101,6 +102,7 @@ class Decoder {
     virtual bool real(const Path &at, const Rules &rules, float *out) = 0;
     virtual bool flag(const Path &at, bool *out) = 0;
     virtual bool text(const Path &at, std::string *out) = 0;
+    virtual bool bytes(const Path &at, std::string *out) = 0;
     virtual bool named(const Path &at, const ClosedSet &names, int *ordinal) = 0;
 
     virtual const std::string &error() const = 0;

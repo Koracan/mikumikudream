@@ -30,6 +30,9 @@ ARMS_MOTION = os.path.join(FIXTURES, "arms-without-ik.vmd")
 LEG = os.path.join(FIXTURES, "single-leg-ik.pmx")
 #: 同一份动作的 IK 段：这份在 0/15/30 上都关着。
 OFF = os.path.join(FIXTURES, "ik-toggle-off.vmd")
+SAVED_BEFORE = os.path.join(TMP, "before.mmdm.json")
+SAVED_AFTER = os.path.join(TMP, "after.mmdm.json")
+SAVED_AGAIN = os.path.join(TMP, "again.mmdm.json")
 MARK = "[T492] "
 NEVER = "a_name_no_build_ever_had"
 
@@ -72,6 +75,11 @@ def a_session(model, motion):
     call("set_frame", frame=0)
 
 
+def saved(where):
+    with open(where, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def bone_row(name):
     found = []
 
@@ -90,6 +98,14 @@ def bone_row(name):
     return found[0] if found else ""
 
 
+def bone_keys(where):
+    return saved(where)["project"]["scene"]["models"][0]["motion"]["bone_tracks"]
+
+
+def ik_keys(where):
+    return saved(where)["project"]["scene"]["models"][0]["motion"]["ik_tracks"]
+
+
 out = {}
 
 # A：模型自带的一条腿 IK，这份动作在帧 0 上把它关着。
@@ -97,13 +113,22 @@ a_session(__LEG__, __OFF__)
 out["a_before"] = chain_at(0)
 out["a_step_setup"] = call("push_checkpoint", label="setup")
 out["a_state_before"] = state()
+out["a_saved_before"] = call("save_project", path=__SAVED_BEFORE__)
 out["a_key_on"] = call("ik_key", chain=out["a_before"].get("name"), frame=0, driven=True)
 out["a_step_written"] = call("push_checkpoint", label="switch")
 out["a_state_written"] = state()
 out["a_after"] = chain_at(0)
+out["a_saved_after"] = call("save_project", path=__SAVED_AFTER__)
+out["a_bones_before"] = bone_keys(__SAVED_BEFORE__)
+out["a_bones_after"] = bone_keys(__SAVED_AFTER__)
+out["a_ik_before"] = ik_keys(__SAVED_BEFORE__)
+out["a_ik_after"] = ik_keys(__SAVED_AFTER__)
 out["a_key_again"] = call("ik_key", chain=out["a_before"].get("name"), frame=0, driven=True)
 out["a_step_again"] = call("push_checkpoint", label="again")
 out["a_state_noop"] = state()
+out["a_saved_again"] = call("save_project", path=__SAVED_AGAIN__)
+out["a_bones_again"] = bone_keys(__SAVED_AGAIN__)
+out["a_ik_again"] = ik_keys(__SAVED_AGAIN__)
 out["a_undo"] = call("undo")
 out["a_undone"] = chain_at(0)
 out["a_state_undone"] = state()
@@ -151,7 +176,8 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
         cls.host = PortOnAHostWithNoWindow(label="t492-ik-key")
         script = (SCRIPT.replace("__LEG__", repr(LEG)).replace("__OFF__", repr(OFF))
                   .replace("__ARMS__", repr(ARMS)).replace("__ARMS_MOTION__", repr(ARMS_MOTION))
-                  .replace("__NEVER__", repr(NEVER))
+                  .replace("__SAVED_BEFORE__", repr(SAVED_BEFORE)).replace("__SAVED_AFTER__", repr(SAVED_AFTER))
+                  .replace("__SAVED_AGAIN__", repr(SAVED_AGAIN)).replace("__NEVER__", repr(NEVER))
                   .replace("__MARK__", repr(MARK)))
         cls.answer = run_code(cls.host.port, script)
         cls.reading = None
@@ -203,6 +229,10 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
         step = reading["a_step_again"]
         self.assertIs((step.get("data") or {}).get("checkpoint"), False,
                       "no_op 之后压不出一格: %s" % fold(step))
+        self.assertEqual(reading["a_bones_again"], reading["a_bones_after"],
+                         "no_op 之后骨键还是那一份")
+        self.assertEqual(reading["a_ik_again"], reading["a_ik_after"],
+                         "no_op 之后 IK 段还是那一份")
 
     def test_switching_the_switch_off_stops_the_solve_in_both_previews(self):
         reading = self.read()
@@ -246,6 +276,15 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
                          "撤销把编辑数据放回写之前那一格")
         self.assertEqual(reading["a_state_undone"].get("undo_cursor"),
                          (reading["a_undo"].get("data") or {}).get("undo_cursor"), "游标站在撤销之后那一格")
+
+    def test_only_the_switch_moved_not_one_bone_key(self):
+        reading = self.read()
+        self.assertTrue(reading["a_saved_before"].get("ok"), fold(reading["a_saved_before"]))
+        self.assertTrue(reading["a_saved_after"].get("ok"), fold(reading["a_saved_after"]))
+        self.assertEqual(reading["a_bones_after"], reading["a_bones_before"],
+                         "写开关之后那几根骨的键逐字节相同")
+        self.assertNotEqual(reading["a_ik_after"], reading["a_ik_before"],
+                            "变的是动作里那条 IK 段")
 
     def test_the_takeover_name_is_gone(self):
         reading = self.read()
