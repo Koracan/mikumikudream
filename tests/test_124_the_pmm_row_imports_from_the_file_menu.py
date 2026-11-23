@@ -80,8 +80,8 @@ reading["texts"]["back"] = row.property("text")
 original = mmdm_dialogs.open_path
 
 
-def answered(caption, kind, patterns):
-    reading["ask"].append([caption, kind, patterns])
+def answered(caption, filters):
+    reading["ask"].append([caption, filters])
     return PMM
 
 

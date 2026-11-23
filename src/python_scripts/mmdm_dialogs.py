@@ -36,17 +36,18 @@ def _stand_over_the_main_window(dialog):
         handle.setTransientParent(main)
 
 
-def _filters(filter_key, globs):
-    return ['%s (%s)' % (mmdm_i18n.tr(filter_key), globs), '%s (*)' % mmdm_i18n.tr('dialog.filter.all')]
+def _filters(filters):
+    named = ['%s (%s)' % (mmdm_i18n.tr(key), globs) for key, globs in filters]
+    return named + ['%s (*)' % mmdm_i18n.tr('dialog.filter.all')]
 
 
-def _path(caption_key, filter_key, globs, accept_mode):
+def _path(caption_key, filters, accept_mode):
     if _nobody_can_answer('file'):
         return None
     dialog = QFileDialog(_parent(), mmdm_i18n.tr(caption_key))
     dialog.setAcceptMode(accept_mode)
     dialog.setFileMode(QFileDialog.ExistingFile if accept_mode == QFileDialog.AcceptOpen else QFileDialog.AnyFile)
-    dialog.setNameFilters(_filters(filter_key, globs))
+    dialog.setNameFilters(_filters(filters))
     _stand_over_the_main_window(dialog)
     if dialog.exec() != QFileDialog.Accepted:
         return None
@@ -54,12 +55,12 @@ def _path(caption_key, filter_key, globs, accept_mode):
     return chosen[0] if chosen else None
 
 
-def open_path(caption_key, filter_key, globs):
-    return _path(caption_key, filter_key, globs, QFileDialog.AcceptOpen)
+def open_path(caption_key, filters):
+    return _path(caption_key, filters, QFileDialog.AcceptOpen)
 
 
-def save_path(caption_key, filter_key, globs):
-    return _path(caption_key, filter_key, globs, QFileDialog.AcceptSave)
+def save_path(caption_key, filters):
+    return _path(caption_key, filters, QFileDialog.AcceptSave)
 
 
 def integer(title_key, label_key, value, minimum, maximum):

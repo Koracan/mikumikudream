@@ -49,7 +49,7 @@ asked = []
 saved = []
 
 
-def open_path(caption, kind, patterns):
+def open_path(caption, filters):
     return plan["pmm"]
 
 
@@ -59,8 +59,8 @@ def choice(title_key, question_key, buttons):
     return plan["answer"]
 
 
-def save_path(caption, kind, patterns):
-    saved.append([caption, kind, patterns])
+def save_path(caption, filters):
+    saved.append([caption, filters])
     return plan["save"]
 
 

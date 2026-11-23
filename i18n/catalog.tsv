@@ -154,8 +154,10 @@ dialog.filter.model	en	PMX model
 dialog.filter.model	zh	PMX 模型
 dialog.filter.motion	en	VMD motion
 dialog.filter.motion	zh	VMD 动作
-dialog.filter.project	en	Project file
-dialog.filter.project	zh	工程文件
+dialog.filter.project-binary	en	Project file
+dialog.filter.project-binary	zh	工程文件
+dialog.filter.project-text	en	Project text
+dialog.filter.project-text	zh	工程文本
 dialog.filter.vmd	en	VMD file
 dialog.filter.vmd	zh	VMD 文件
 dialog.number_accept	en	OK

@@ -61,7 +61,7 @@ def unexpected(*args, **kwargs):
     raise RuntimeError('the close road asked for a dialog this arm does not answer')
 
 
-def save_path(caption, filter_key, globs):
+def save_path(caption, filters):
     asked.append({'save_path': caption})
     return SAVE_TO
 

@@ -18,6 +18,8 @@ import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("the-save-and-export-rows")
 SAVED = os.path.join(TMP, "the-save-row.project.json")
+BARE = os.path.join(TMP, "the-save-row")
+SAVED_BARE = BARE + ".mmdm"
 BAKED = os.path.join(TMP, "the-export-row.vmd")
 MANIFEST = os.path.splitext(BAKED)[0] + ".manifest.json"
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
@@ -25,8 +27,9 @@ MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
 SAVE_ROW = "mmdm_action_save_project"
 EXPORT_ROW = "mmdm_action_export_baked_vmd"
-SAVE_ASKS = ["dialog.save-project.caption", "dialog.filter.project", "*.project.json *.json"]
-EXPORT_ASKS = ["dialog.export-baked-vmd.caption", "dialog.filter.motion", "*.vmd"]
+SAVE_ASKS = ["dialog.save-project.caption", [["dialog.filter.project-binary", "*.mmdm"],
+                                              ["dialog.filter.project-text", "*.json"]]]
+EXPORT_ASKS = ["dialog.export-baked-vmd.caption", [["dialog.filter.motion", "*.vmd"]]]
 SAVE_SENTENCE = "nothing was saved"
 EXPORT_SENTENCE = "nothing was exported"
 GUARD_SENTENCE = "nobody could answer it"
@@ -43,16 +46,45 @@ out['product_there'] = os.path.isfile(%s)
 
 SAVE_ANSWERED_PROBE = """
 import os
+BINARY_HEADER = b'MMDMPRJ'
+
+
+def the_encoding(path):
+    with open(path, 'rb') as handle:
+        return 'binary' if handle.read(len(BINARY_HEADER)) == BINARY_HEADER else 'text'
+
+
 out['project_path_before'] = before['project_path']
 out['project_path_after'] = after['project_path']
+out['asked_by_the_first_save'] = asked[:]
+out['product_there'] = os.path.isfile(%(bare)s)
+out['encoding_of_the_bare_save'] = the_encoding(%(bare)s)
 asked_before = len(asked)
 called_before = len(called)
 trigger_the_row()
 out['asked_by_the_second_save'] = asked[asked_before:]
 out['called_by_the_second_save'] = called[called_before:]
-out['reopened'] = _invoke('open_project', path=%s)
-out['reopened_project_path'] = _invoke('state')['data']['project_path']
-out['product_there'] = os.path.isfile(%s)
+out['reopened_bare'] = _invoke('open_project', path=%(bare)s)
+out['reopened_bare_project_path'] = _invoke('state')['data']['project_path']
+
+
+def a_named_answer(*args, **kwargs):
+    asked.append({'args': json.loads(json.dumps(args)), 'kwargs': json.loads(json.dumps(kwargs))})
+    return %(named)s
+
+
+mmdm_dialogs.save_path = a_named_answer
+_invoke('new_project')
+asked_named = len(asked)
+called_named = len(called)
+trigger_the_row()
+out['asked_by_the_named_save'] = asked[asked_named:]
+out['called_by_the_named_save'] = called[called_named:]
+out['project_path_after_the_named_save'] = _invoke('state')['data']['project_path']
+out['named_product_there'] = os.path.isfile(%(named)s)
+out['encoding_of_the_named_save'] = the_encoding(%(named)s)
+out['reopened_named'] = _invoke('open_project', path=%(named)s)
+out['reopened_named_project_path'] = _invoke('state')['data']['project_path']
 """
 
 EXPORT_ANSWERED_PROBE = """
@@ -111,16 +143,19 @@ def an_arm(name, *arguments):
 
 
 def the_save_answer():
-    return an_arm("save-answer", SAVE_ROW, "save_path", SAVED, SAVE_ANSWERED_PROBE % (repr(SAVED), repr(SAVED)))
+    if "save-answer" not in _ARMS:
+        _clear(SAVED, SAVED_BARE)
+    return an_arm("save-answer", SAVE_ROW, "save_path", BARE,
+                  SAVE_ANSWERED_PROBE % {"bare": repr(SAVED_BARE), "named": repr(SAVED)})
 
 
 def the_save_dismissal():
-    _clear(SAVED)
+    _clear(SAVED, SAVED_BARE)
     return an_arm("save-dismissal", SAVE_ROW, "save_path", None, UNCHANGED_PROBE % repr(SAVED))
 
 
 def the_save_offscreen():
-    _clear(SAVED)
+    _clear(SAVED, SAVED_BARE)
     return an_arm("save-offscreen", SAVE_ROW, None, None, UNCHANGED_PROBE % repr(SAVED))
 
 
@@ -142,28 +177,51 @@ def the_export_offscreen():
 
 class TheSaveRowTest(unittest.TestCase):
 
-    def test_a_session_with_no_path_saves_to_the_answered_one(self):
+    def test_a_name_with_no_extension_lands_a_binary_mmdm(self):
         run = the_save_answer()
         self.assertEqual(run.exit_code, 0, run.text)
         reading = run.the_reading()
-        self.assertEqual(reading["asked"], _asked("save"),
-                         "the row asked for %r, not one save dialog with the project's filter" % (reading["asked"],))
+        self.assertEqual(reading["asked_by_the_first_save"], _asked("save"),
+                         "the row asked for %r, not one save dialog with the project's two filters"
+                         % (reading["asked_by_the_first_save"],))
         self.assertEqual(reading["project_path_before"], "",
                          "the session already carried a project path (%r): this arm is about the empty one"
                          % (reading["project_path_before"],))
-        self.assertEqual(reading["project_path_after"], SAVED,
-                         "the session carries %r after the dialog answered %r"
-                         % (reading["project_path_after"], SAVED))
-        self.assertIn("save_project", reading["called"],
-                      "the answered path never reached save_project: %r" % (reading["called"],))
-        self.assertTrue(reading["product_there"], "the row left no file at %r" % (SAVED,))
-        self.assertTrue(reading["reopened"].get("ok"),
-                        "the written project did not read back: %r" % (reading["reopened"],))
-        self.assertEqual(reading["reopened_project_path"], SAVED,
+        self.assertEqual(reading["project_path_after"], SAVED_BARE,
+                         "the session carries %r after the dialog answered the extensionless %r"
+                         % (reading["project_path_after"], BARE))
+        self.assertTrue(reading["product_there"], "the row left no file at %r" % (SAVED_BARE,))
+        self.assertEqual(reading["encoding_of_the_bare_save"], "binary",
+                         "%r is not the binary encoding its name picked" % (SAVED_BARE,))
+        self.assertTrue(reading["reopened_bare"].get("ok"),
+                        "the binary project the row wrote did not read back: %r" % (reading["reopened_bare"],))
+        self.assertEqual(reading["reopened_bare_project_path"], SAVED_BARE,
                          "the project opened from %r left the session on %r"
-                         % (SAVED, reading["reopened_project_path"]))
-        print("%s saved: %r" % (MARK, {"asked": reading["asked"], "called": reading["called"],
-                                       "reopened": reading["reopened"].get("ok")}))
+                         % (SAVED_BARE, reading["reopened_bare_project_path"]))
+        print("%s saved an extensionless answer as %r (%s)"
+              % (MARK, SAVED_BARE, reading["encoding_of_the_bare_save"]))
+
+    def test_a_name_ending_in_json_lands_text(self):
+        run = the_save_answer()
+        reading = run.the_reading()
+        self.assertEqual(reading["asked_by_the_named_save"], _asked("save"),
+                         "the named save asked for %r, not one save dialog"
+                         % (reading["asked_by_the_named_save"],))
+        self.assertEqual(reading["called_by_the_named_save"], ["state", "save_project"],
+                         "the named save ran %r" % (reading["called_by_the_named_save"],))
+        self.assertEqual(reading["project_path_after_the_named_save"], SAVED,
+                         "the session carries %r after the dialog answered %r"
+                         % (reading["project_path_after_the_named_save"], SAVED))
+        self.assertTrue(reading["named_product_there"], "the row left no file at %r" % (SAVED,))
+        self.assertEqual(reading["encoding_of_the_named_save"], "text",
+                         "%r is not the text encoding its name picked" % (SAVED,))
+        self.assertTrue(reading["reopened_named"].get("ok"),
+                        "the text project the row wrote did not read back: %r" % (reading["reopened_named"],))
+        self.assertEqual(reading["reopened_named_project_path"], SAVED,
+                         "the project opened from %r left the session on %r"
+                         % (SAVED, reading["reopened_named_project_path"]))
+        print("%s saved the named answer as %r (%s)"
+              % (MARK, SAVED, reading["encoding_of_the_named_save"]))
 
     def test_a_session_that_already_has_a_path_saves_without_a_dialog(self):
         run = the_save_answer()

@@ -3,7 +3,7 @@ import mmdm_dialogs
 
 
 def main():
-    path = mmdm_dialogs.save_path('dialog.export-baked-vmd.caption', 'dialog.filter.motion', '*.vmd')
+    path = mmdm_dialogs.save_path('dialog.export-baked-vmd.caption', [('dialog.filter.motion', '*.vmd')])
     if path is None:
         print('nothing was exported: nobody answered the save dialog')
         return

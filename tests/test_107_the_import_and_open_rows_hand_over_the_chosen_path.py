@@ -22,7 +22,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 TMP = tmp_root.tmp_dir("t05-the-import-and-open-rows")
-PROJECT = os.path.join(TMP, "one-model.project.json")
+PROJECT = os.path.join(TMP, "one-model.project.mmdm")
 GUARD_SENTENCE = "nobody could answer it"
 MARK = "[T4107] "
 
@@ -35,15 +35,16 @@ out['after'] = dict((cell, after.get(cell)) for cell in __CELLS__)
 
 ROWS = (
     {"action": "mmdm_action_import_pmx", "calls": ("add_model",),
-     "dialog": ("dialog.open-model.caption", "dialog.filter.model", "*.pmx"),
+     "dialog": ["dialog.open-model.caption", [["dialog.filter.model", "*.pmx"]]],
      "answer": "model", "sentence": "no model was imported", "cell": "model_path"},
     {"action": "mmdm_action_import_vmd", "calls": ("state", "open_camera"),
-     "dialog": ("dialog.open-vmd.caption", "dialog.filter.vmd", "*.vmd"),
+     "dialog": ["dialog.open-vmd.caption", [["dialog.filter.vmd", "*.vmd"]]],
      # the selected scene camera takes the camera half, and no model cell changes
      "answer": "camera", "sentence": "no VMD was imported", "cell": None,
      "before": "_invoke('structure_row', row='camera:0')"},
     {"action": "mmdm_action_open_project", "calls": ("open_project",),
-     "dialog": ("dialog.open-project.caption", "dialog.filter.project", "*.project.json *.json"),
+     "dialog": ["dialog.open-project.caption", [["dialog.filter.project-binary", "*.mmdm"],
+                                                ["dialog.filter.project-text", "*.json"]]],
      "answer": "project", "sentence": "no project was opened", "cell": "project_path"},
 )
 
@@ -92,7 +93,7 @@ class TheImportAndOpenRowsTest(unittest.TestCase):
                 self.assertEqual(len(reading["asked"]), 1,
                                  "the row asked for %d dialogs, not one: %r" % (len(reading["asked"]),
                                                                                reading["asked"]))
-                asked = tuple(reading["asked"][0]["args"])
+                asked = reading["asked"][0]["args"]
                 self.assertEqual(asked, row["dialog"],
                                  "the row opened its box as %r, while its own words are %r"
                                  % (asked, row["dialog"]))
@@ -119,6 +120,18 @@ class TheImportAndOpenRowsTest(unittest.TestCase):
                                      % (row["cell"], reading["after"][row["cell"]], ANSWERS[row["answer"]]()))
                 print("%s answered %r: called %r, read %r" % (MARK, row["action"], reading["called"],
                                                              reading["after"]))
+
+    def test_the_open_row_took_a_text_project_under_a_binary_name(self):
+        path = ANSWERS["project"]()
+        with open(path, "rb") as handle:
+            self.assertEqual(handle.read(1), b"{",
+                             "%r is not a text project under a name that says binary" % (path,))
+        row = [one for one in ROWS if one["action"] == "mmdm_action_open_project"][0]
+        reading = an_arm(row, "answered").the_reading()
+        self.assertEqual(reading["after"]["project_path"], path,
+                         "the project whose name and content disagree did not open: the row read %r"
+                         % (reading["after"]["project_path"],))
+        print("%s opened %r, a text project under a binary name" % (MARK, path))
 
     def test_a_dismissed_row_leaves_the_session_alone_and_calls_no_operator(self):
         for row in ROWS:
