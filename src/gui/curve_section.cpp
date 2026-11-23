@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace mmdm {
 namespace gui {
@@ -19,13 +20,44 @@ constexpr int kThePolylineSamples = 64;
 constexpr double kTheByteScale = 255.0;
 //   The room the drawing rectangle keeps inside its square, so a handle on either end still stands on the plot.
 constexpr double kThePlotMargin = 10.0;
+//   MMD's own linear curve: the four numbers a channel carries when it moves at one speed.
+constexpr InterpolationCurve kTheLinearCurve{};
 
 QString a_share(double fraction) { return QString::number(std::lround(fraction * 100.0)); }
+
+bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
+    return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
+}
+
+//   One cell's words as a number this section takes: whole digits and at most 255, and nothing else.
+bool a_curve_number(const std::string &text, int *value) {
+    if (text.empty() || text.size() > 3)
+        return false;
+    int read = 0;
+    for (char c : text) {
+        if (c < '0' || c > '9')
+            return false;
+        read = read * 10 + (c - '0');
+    }
+    if (read > 255)
+        return false;
+    *value = read;
+    return true;
+}
+
+int a_byte(int value) { return std::clamp(value, 0, 255); }
 
 }
 
 CurveSection::CurveSection(QObject *parent) : QObject(parent) {}
 
+void CurveSection::set_candidate_callback(CandidateCallback callback) { candidate_ = std::move(callback); }
+
+void CurveSection::set_write_callback(WriteCallback callback) { write_ = std::move(callback); }
+
+//   A refresh of the same key leaves the hand alone: the four numbers it shows are the key's until a gesture drafts
+//   something, and a draft is not a cell of this reading. A key of another address is a new paragraph, so the hand
+//   lets go of it; the candidate itself is dropped by the window before the publish that brought this reading.
 void CurveSection::show_reading(const CurveReading &reading) {
     const bool was_showing = reading_.visible;
     const std::string was_row = reading_.row;
@@ -36,11 +68,13 @@ void CurveSection::show_reading(const CurveReading &reading) {
     if (active_ >= reading_.channels)
         active_ = 0;
     hovered_ = 0;
-    if (!reading_.visible)
-        drop_draft();
-    const bool a_new_address = !was_showing || was_row != reading_.row || was_frame != reading_.key_frame;
+    if (!was_showing || was_row != reading_.row || was_frame != reading_.key_frame) {
+        drop_the_hand();
+        candidate_held_ = false;
+        refusal_.clear();
+    }
     emit changed();
-    if (a_new_address)
+    if (!was_showing || was_row != reading_.row || was_frame != reading_.key_frame)
         emit address_changed();
 }
 
@@ -53,6 +87,84 @@ void CurveSection::show_cursor(int frame) {
 
 void CurveSection::retranslate() { emit changed(); }
 
+bool CurveSection::can_edit() const { return plot_shown() && active() != nullptr; }
+
+const InterpolationCurve &CurveSection::key_curve() const {
+    const CurveChannel *channel = active();
+    return channel != nullptr ? channel->curve : kTheLinearCurve;
+}
+
+const InterpolationCurve &CurveSection::shown_curve() const { return draft_shown_ ? draft_curve_ : key_curve(); }
+
+bool CurveSection::gesture_held() const { return dragging_ || typing_ || draft_shown_ || candidate_held_; }
+
+std::string CurveSection::draft_text() const {
+    if (!draft_shown_ && !candidate_held_)
+        return std::string();
+    if (dragging_)
+        return "drag";
+    if (!typing_component_.empty())
+        return typing_component_;
+    return "draft";
+}
+
+void CurveSection::drop_the_hand() {
+    dragging_ = false;
+    drag_outside_ = false;
+    typing_ = false;
+    typing_component_.clear();
+    draft_shown_ = false;
+}
+
+bool CurveSection::hold_the_candidate() {
+    const CurveChannel *channel = active();
+    if (!candidate_ || channel == nullptr)
+        return false;
+    std::string why;
+    if (!candidate_(channel->name, draft_curve_, all_, true, &why)) {
+        candidate_held_ = false;
+        draft_shown_ = false;
+        refusal_ = why;
+        return false;
+    }
+    candidate_held_ = true;
+    return true;
+}
+
+void CurveSection::drop_the_candidate() {
+    if (!candidate_held_)
+        return;
+    candidate_held_ = false;
+    if (!candidate_)
+        return;
+    std::string why;
+    (void)candidate_(std::string(), kTheLinearCurve, false, false, &why);
+}
+
+//   The one key write a gesture lands: the numbers it drafted, on the channel it is looking at or on every channel the
+//   key carries. The candidate goes in the same breath, because the key now says what the picture showed.
+void CurveSection::land(const InterpolationCurve &numbers, std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
+    const CurveChannel *channel = active();
+    bool wrote = false;
+    if (write_ && channel != nullptr)
+        wrote = write_(channel->name, numbers, all_, problem);
+    draft_shown_ = false;
+    drop_the_candidate();
+    if (wrote)
+        refusal_.clear();
+}
+
+void CurveSection::abandon_draft() {
+    const bool held = gesture_held();
+    drop_the_hand();
+    drop_the_candidate();
+    refusal_.clear();
+    if (held)
+        emit changed();
+}
+
 void CurveSection::choose_channel(const QString &name) {
     const std::string wanted = name.toStdString();
     for (int at = 0; at < reading_.channels; ++at) {
@@ -61,7 +173,8 @@ void CurveSection::choose_channel(const QString &name) {
         if (active_ == at)
             return;
         active_ = at;
-        drop_draft();
+        drop_the_hand();
+        drop_the_candidate();
         emit changed();
         return;
     }
@@ -75,14 +188,89 @@ void CurveSection::set_all(bool on) {
     emit changed();
 }
 
-void CurveSection::hold_draft(const std::string &component) {
-    draft_held_ = true;
-    draft_component_ = component;
+bool CurveSection::a_slot_of(const std::string &component, int *slot) const {
+    if (component == "curve_x1")
+        *slot = 0;
+    else if (component == "curve_y1")
+        *slot = 1;
+    else if (component == "curve_x2")
+        *slot = 2;
+    else if (component == "curve_y2")
+        *slot = 3;
+    else
+        return false;
+    return true;
 }
 
-void CurveSection::drop_draft() {
-    draft_held_ = false;
-    draft_component_.clear();
+InterpolationCurve CurveSection::numbers_with(int slot, int value) const {
+    InterpolationCurve next = shown_curve();
+    const std::uint8_t byte = static_cast<std::uint8_t>(a_byte(value));
+    switch (slot) {
+    case 0:
+        next.x1 = byte;
+        break;
+    case 1:
+        next.y1 = byte;
+        break;
+    case 2:
+        next.x2 = byte;
+        break;
+    default:
+        next.y2 = byte;
+        break;
+    }
+    return next;
+}
+
+//   A typed number is a draft like a dragged one: the candidate carries it, so the picture moves while the cell is
+//   still holding the keyboard, and nothing of the key changes.
+bool CurveSection::type_into(const std::string &component, const std::string &text) {
+    int slot = 0;
+    int value = 0;
+    if (!can_edit() || !a_slot_of(component, &slot) || !a_curve_number(text, &value))
+        return false;
+    typing_ = true;
+    typing_component_ = component;
+    const InterpolationCurve next = numbers_with(slot, value);
+    if (same_curve(next, key_curve())) {
+        const bool was = draft_shown_;
+        draft_shown_ = false;
+        drop_the_candidate();
+        if (was)
+            emit changed();
+        return true;
+    }
+    if (draft_shown_ && same_curve(next, draft_curve_))
+        return true;
+    draft_curve_ = next;
+    draft_shown_ = true;
+    const bool held = hold_the_candidate();
+    emit changed();
+    return held;
+}
+
+//   The cell closes: a number it takes is one key write, a number it does not take leaves the key's own numbers in
+//   place, and both leave no candidate behind.
+bool CurveSection::land_cell(const std::string &component, const std::string &text, std::string *problem) {
+    int slot = 0;
+    if (!a_slot_of(component, &slot))
+        return false;
+    int value = 0;
+    const bool a_number = a_curve_number(text, &value);
+    typing_ = false;
+    typing_component_.clear();
+    const InterpolationCurve next = numbers_with(slot, value);
+    if (!can_edit() || !a_number || same_curve(next, key_curve())) {
+        const bool was = gesture_held();
+        draft_shown_ = false;
+        drop_the_candidate();
+        if (was)
+            emit changed();
+        return true;
+    }
+    land(next, problem);
+    emit changed();
+    return problem == nullptr || problem->empty();
 }
 
 const CurveChannel *CurveSection::active() const {
@@ -95,7 +283,7 @@ int CurveSection::a_number(int slot) const {
     const CurveChannel *channel = active();
     if (channel == nullptr)
         return 0;
-    const InterpolationCurve &curve = channel->curve;
+    const InterpolationCurve &curve = shown_curve();
     switch (slot) {
     case 0:
         return curve.x1;
@@ -111,7 +299,7 @@ int CurveSection::a_number(int slot) const {
 
 bool CurveSection::linear() const {
     const CurveChannel *channel = active();
-    return channel != nullptr && channel->curve.linear();
+    return channel != nullptr && shown_curve().linear();
 }
 
 bool CurveSection::plot_shown() const {
@@ -166,6 +354,8 @@ QString CurveSection::channel_full_label(const std::string &name) {
 }
 
 std::string CurveSection::note() const {
+    if (!refusal_.empty())
+        return refusal_;
     if (!reading_.visible)
         return std::string();
     return reading_.problem;
@@ -183,7 +373,7 @@ std::string CurveSection::reading_line() const {
         return std::string();
     const double span = static_cast<double>(reading_.key_frame - reading_.previous_key_frame);
     const double time = static_cast<double>(frame_ - reading_.previous_key_frame) / span;
-    const double value = vmd_bezier_eval(channel->curve, static_cast<float>(time));
+    const double value = vmd_bezier_eval(shown_curve(), static_cast<float>(time));
     return mmdm::gui::tr("curve.reading")
         .arg(frame_)
         .arg(a_share(time))
@@ -223,7 +413,7 @@ QPointF CurveSection::cursor_point() const {
         return QPointF();
     const double span = static_cast<double>(reading_.key_frame - reading_.previous_key_frame);
     const double time = static_cast<double>(frame_ - reading_.previous_key_frame) / span;
-    const double value = vmd_bezier_eval(channel->curve, static_cast<float>(time));
+    const double value = vmd_bezier_eval(shown_curve(), static_cast<float>(time));
     const QRectF rect = a_plot_rect();
     return QPointF(rect.x() + std::clamp(time, 0.0, 1.0) * rect.width(),
                    rect.bottom() - std::clamp(value, 0.0, 1.0) * rect.height());
@@ -243,7 +433,7 @@ QVariantList CurveSection::curve_points() const {
     const QRectF rect = a_plot_rect();
     for (int at = 0; at <= kThePolylineSamples; ++at) {
         const double time = static_cast<double>(at) / kThePolylineSamples;
-        const double value = vmd_bezier_eval(channel->curve, static_cast<float>(time));
+        const double value = vmd_bezier_eval(shown_curve(), static_cast<float>(time));
         out.push_back(
             QPointF(rect.x() + time * rect.width(), rect.bottom() - std::clamp(value, 0.0, 1.0) * rect.height()));
     }
@@ -271,20 +461,82 @@ void CurveSection::hover_at(double x, double y) {
 }
 
 //   A press on a handle is the handle being held: the plot draws the ring a hand needs to see that it has one, and
-//   nothing of the key moves until a gesture of this section writes one.
+//   nothing of the key moves until the release writes the numbers the drag drafted.
 void CurveSection::press_at(double x, double y) {
     const int was = hovered_handle();
     held_handle_ = plot_shown() ? handle_at(x, y) : 0;
+    dragging_ = false;
+    drag_outside_ = false;
     if (hovered_handle() != was)
         emit changed();
 }
 
-void CurveSection::release_at(double x, double y) {
-    const int was = hovered_handle();
-    held_handle_ = 0;
-    hovered_ = plot_shown() ? handle_at(x, y) : 0;
-    if (hovered_handle() != was)
+//   The pointer moves with a handle held: every move drafts the handle's two numbers, hands them to the view as the
+//   candidate and lets the next beat draw them. A pointer past the plot's own square drafts nothing and holds nothing,
+//   so a release out there writes no key.
+void CurveSection::drag_at(double x, double y) {
+    if (held_handle_ == 0) {
+        hover_at(x, y);
+        return;
+    }
+    if (!can_edit())
+        return;
+    const QRectF rect = a_plot_rect();
+    if (rect.width() <= 0.0 || rect.height() <= 0.0)
+        return;
+    const bool inside = rect.adjusted(-kHitRadius, -kHitRadius, kHitRadius, kHitRadius).contains(QPointF(x, y));
+    if (!inside) {
+        if (drag_outside_)
+            return;
+        drag_outside_ = true;
+        dragging_ = true;
+        draft_shown_ = false;
+        drop_the_candidate();
         emit changed();
+        return;
+    }
+    drag_outside_ = false;
+    const int across =
+        static_cast<int>(std::lround(std::clamp((x - rect.x()) / rect.width(), 0.0, 1.0) * kTheByteScale));
+    const int up =
+        static_cast<int>(std::lround(std::clamp((rect.bottom() - y) / rect.height(), 0.0, 1.0) * kTheByteScale));
+    const InterpolationCurve at = shown_curve();
+    InterpolationCurve next = at;
+    if (held_handle_ == 1) {
+        next.x1 = static_cast<std::uint8_t>(std::min(across, static_cast<int>(at.x2)));
+        next.y1 = static_cast<std::uint8_t>(a_byte(up));
+    } else {
+        next.x2 = static_cast<std::uint8_t>(std::max(across, static_cast<int>(at.x1)));
+        next.y2 = static_cast<std::uint8_t>(a_byte(up));
+    }
+    dragging_ = true;
+    if (draft_shown_ && same_curve(next, draft_curve_))
+        return;
+    draft_curve_ = next;
+    draft_shown_ = true;
+    hold_the_candidate();
+    emit changed();
+}
+
+//   The release is the one moment a drag writes: the numbers it drafted become one key write, and the candidate goes
+//   whether that write landed or was refused. A drag that ended where it started writes nothing.
+void CurveSection::release_at(double x, double y) {
+    const int handle = held_handle_;
+    const bool a_drag_lands =
+        handle != 0 && dragging_ && !drag_outside_ && draft_shown_ && !same_curve(draft_curve_, key_curve());
+    held_handle_ = 0;
+    dragging_ = false;
+    drag_outside_ = false;
+    if (a_drag_lands) {
+        std::string why;
+        land(draft_curve_, &why);
+        refusal_ = why;
+    } else {
+        drop_the_hand();
+        drop_the_candidate();
+    }
+    hovered_ = plot_shown() ? handle_at(x, y) : 0;
+    emit changed();
 }
 
 }

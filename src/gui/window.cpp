@@ -328,6 +328,14 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
+    properties_->curve()->set_candidate_callback(
+        [this](const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *problem) {
+            return this->hold_the_candidate_curve(hold, channel, curve, all, problem);
+        });
+    properties_->curve()->set_write_callback(
+        [this](const std::string &channel, InterpolationCurve curve, bool all, std::string *problem) {
+            return this->write_the_curve(channel, curve, all, problem);
+        });
 
     offscreen_ = make_offscreen_frame();
     set_offscreen_frame_provider([this] { return offscreen_.get(); });
@@ -1105,6 +1113,7 @@ void MainWindow::record_publish(long long micros) {
 void MainWindow::publish_projection() {
     if (publishing_)
         return;
+    drop_the_curve_draft_if_its_key_left();
     publishing_ = true;
     const unsigned long long cycles_at_start = cycles_this_thread_has_run();
     const TheProjection now = projection_now();

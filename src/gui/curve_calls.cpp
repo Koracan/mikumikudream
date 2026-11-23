@@ -49,8 +49,9 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     data.key("from_file").truth(reading.from_file);
     data.key("channels").integer(reading.channels);
     data.key("active").text(active != nullptr ? active->name : std::string());
-    data.key("linear").truth(active != nullptr && active->curve.linear());
-    write_four(data, active != nullptr ? active->curve : InterpolationCurve{});
+    data.key("linear").truth(active != nullptr && section.shown_curve().linear());
+    write_four(data, active != nullptr ? section.shown_curve() : InterpolationCurve{});
+    data.key("draft").text(section.draft_text());
     data.key("curves").begin_array();
     for (int at = 0; at < reading.channels; ++at) {
         const CurveChannel &channel = reading.curves[static_cast<std::size_t>(at)];
@@ -67,7 +68,7 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     data.end_array();
     data.key("title").text(reading.title);
     data.key("state_line").text(section.state_line_q().toStdString());
-    data.key("problem").text(reading.problem);
+    data.key("problem").text(section.note());
     data.key("reading").text(section.reading_line());
     data.key("all").truth(section.all());
     write_cell_box(data, "page", geometry.page);
@@ -90,6 +91,7 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     for (const CurveCellBox &cell : geometry.cells) {
         data.begin_object();
         data.key("component").text(cell.component);
+        data.key("text").text(cell.text);
         write_box(data, cell.box);
         data.end_object();
     }

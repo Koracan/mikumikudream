@@ -6,6 +6,7 @@
 #include "gui/properties_panel.h"
 #include "gui/reading_text.h"
 
+#include "core/key_types.h"
 #include "eval/motion_edit.h"
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
@@ -34,6 +35,31 @@ int the_key_before(const std::vector<FrameIndex> &frames, int key_frame) {
             found = at;
     }
     return found;
+}
+
+//   The slot a channel's name stands on in the key's own closed set: the one place a name becomes a position, so the
+//   candidate and the write name their channels exactly as the read does.
+int the_channel_slot(const CurveReading &reading, const std::string &channel) {
+    for (int at = 0; at < reading.channels; ++at) {
+        if (reading.curves[static_cast<std::size_t>(at)].name == channel)
+            return at;
+    }
+    return -1;
+}
+
+//   The channel map one gesture gives: the channel it is on, or every channel the key carries when All is on.
+void put_the_curves(operators::Params &params, const char *entry, const CurveReading &reading,
+                    const std::string &channel, const InterpolationCurve &curve, bool all) {
+    const int only = the_channel_slot(reading, channel);
+    operators::ChannelCurves given;
+    for (int at = 0; at < reading.channels; ++at) {
+        if (!all && at != only)
+            continue;
+        given.value[static_cast<std::size_t>(at)] = {static_cast<double>(curve.x1), static_cast<double>(curve.y1),
+                                                     static_cast<double>(curve.x2), static_cast<double>(curve.y2)};
+        given.given = static_cast<std::uint8_t>(given.given | (1u << at));
+    }
+    operators::put_param(params, entry, "interpolation", given);
 }
 
 void read_the_channels(CurveReading *reading, const std::string &interpolation, bool bone) {
@@ -142,6 +168,96 @@ CurveReading MainWindow::curve_reading_now() {
 
 CurveSection *MainWindow::curve() const { return properties_ != nullptr ? properties_->curve() : nullptr; }
 
+//   One curve gesture's candidate: the key's own subject decides which of the two calls carries it, and the section
+//   hands the channel (or All) and the four numbers. It writes the view and nothing else, so a drag that never lets go
+//   leaves the key where it was.
+bool MainWindow::hold_the_candidate_curve(bool hold, const std::string &channel, InterpolationCurve numbers, bool all,
+                                          std::string *problem) {
+    const CurveSection *section = curve();
+    if (section == nullptr) {
+        if (problem != nullptr)
+            *problem = "this window carries no curve section, so no candidate could be held";
+        return false;
+    }
+    const CurveReading &reading = section->reading();
+    const bool bone = reading.subject == CurveSubject::Bone;
+    if (!bone && reading.subject != CurveSubject::Camera) {
+        if (problem != nullptr)
+            *problem = "no key stands on this row, so there is no curve to hold";
+        return false;
+    }
+    const char *entry = bone ? "hold_bone_curve" : "hold_camera_curve";
+    operators::Params params;
+    operators::put_param(params, entry, "phase", hold ? "hold" : "drop");
+    operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
+    if (bone) {
+        operators::put_param(params, entry, "bone", reading.name);
+        if (!reading.model_identity.empty())
+            operators::put_param(params, entry, "model", reading.model_identity);
+    }
+    if (hold)
+        put_the_curves(params, entry, reading, channel, numbers, all);
+    operators::OperatorResult answer;
+    const operators::CallStatus status = call(entry, params, answer);
+    if (status != operators::CallStatus::Ran || !answer.ok) {
+        if (problem != nullptr)
+            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
+        return false;
+    }
+    return true;
+}
+
+//   The one key write a curve takes: the key's own two numbers beside the four it writes, and nothing else. A field
+//   this call leaves out keeps what the key reads, so the pose and the framing stay exactly where they were.
+bool MainWindow::write_the_curve(const std::string &channel, InterpolationCurve numbers, bool all,
+                                 std::string *problem) {
+    const CurveSection *section = curve();
+    if (section == nullptr) {
+        if (problem != nullptr)
+            *problem = "this window carries no curve section, so nothing was written";
+        return false;
+    }
+    const CurveReading &reading = section->reading();
+    const bool bone = reading.subject == CurveSubject::Bone;
+    if (!bone && reading.subject != CurveSubject::Camera) {
+        if (problem != nullptr)
+            *problem = "no key stands on this row, so nothing was written";
+        return false;
+    }
+    const char *entry = bone ? "motion_set_key" : "camera_set_key";
+    operators::Params params;
+    operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
+    if (bone) {
+        operators::put_param(params, entry, "bone", reading.name);
+        if (!reading.model_identity.empty())
+            operators::put_param(params, entry, "model", reading.model_identity);
+    }
+    put_the_curves(params, entry, reading, channel, numbers, all);
+    operators::OperatorResult answer;
+    const operators::CallStatus status = call(entry, params, answer);
+    if (status != operators::CallStatus::Ran || !answer.ok) {
+        if (problem != nullptr)
+            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
+        return false;
+    }
+    return true;
+}
+
+//   A draft belongs to the key it was drafted on. The main key moving on is the moment to let it go, and the window
+//   asks this before a publish opens: a candidate dropped from inside a publish would leave the picture the publish
+//   just compared against standing in the view, with no cell naming it.
+void MainWindow::drop_the_curve_draft_if_its_key_left() {
+    CurveSection *section = curve();
+    if (section == nullptr || !section->gesture_held())
+        return;
+    const session::KeySelection &keys = host_.session().view().selection().keys;
+    const session::SelectedKey main = keys.main();
+    const CurveReading &shown = section->reading();
+    if (keys.present() && keys.holds(main) && main.row == shown.row && static_cast<int>(main.frame) == shown.key_frame)
+        return;
+    section->abandon_draft();
+}
+
 namespace {
 
 //   The scene lays a column out on the polish step of a frame, so an item read before that step answers with the
@@ -203,6 +319,8 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
         cell.component = component;
         cell.box =
             a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component))));
+        if (window.properties() != nullptr)
+            cell.text = window.properties()->field_text(component);
         geometry.cells.push_back(std::move(cell));
     }
     return geometry;

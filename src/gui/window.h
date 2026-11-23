@@ -445,6 +445,12 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     TheProjection projection_now();
     //   The one read of the main selected key's curve, and the one write that hands it to its section.
     CurveReading curve_reading_now();
+    //   What a curve gesture makes: the candidate the picture follows (a view write) and the one key write that lands
+    //   the numbers. The third drops a draft whose key is not the main key any more, before a publish and outside it.
+    bool hold_the_candidate_curve(bool hold, const std::string &channel, InterpolationCurve numbers, bool all,
+                                  std::string *problem);
+    bool write_the_curve(const std::string &channel, InterpolationCurve numbers, bool all, std::string *problem);
+    void drop_the_curve_draft_if_its_key_left();
     void publish_projection();
     void record_publish(long long micros);
 

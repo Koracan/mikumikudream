@@ -266,7 +266,12 @@ Column {
             cursorShape: page.curve.hoveredHandle > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
             acceptedButtons: Qt.LeftButton
 
-            onPositionChanged: page.curve.hover_at(mouse.x, mouse.y)
+            onPositionChanged: (mouse) => {
+                if (pressed)
+                    page.curve.drag_at(mouse.x, mouse.y);
+                else
+                    page.curve.hover_at(mouse.x, mouse.y);
+            }
             onExited: page.curve.hover_at(-1, -1)
             onPressed: (mouse) => {
                 thePlot.forceActiveFocus();
@@ -296,9 +301,8 @@ Column {
                 width: (page.width - 2 * page.inset - 3 * 6) / 4
                 canType: true
                 steppable: false
-                inputValidator: IntValidator {
-                    bottom: 0
-                    top: 255
+                inputValidator: RegularExpressionValidator {
+                    regularExpression: /^(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])$/
                 }
             }
         }
@@ -309,8 +313,8 @@ Column {
         spacing: 6
         visible: page.curve.plotShown
 
-        //   The three buttons of the curve's own edits stand here and write nothing: no gesture of this section writes
-        //   a key yet.
+        //   The three buttons of the curve's own edits stand here and write nothing yet: the linear curve, the four
+        //   numbers into the section's own clipboard and those numbers back onto a key are the next ticket's.
         Button {
             objectName: "mmdm_curve_linear"
             text: page.curve.linearLabel

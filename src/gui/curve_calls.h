@@ -24,6 +24,8 @@ struct CurveBox {
 struct CurveCellBox {
     std::string component;
     CurveBox box;
+    //   The words the cell holds: a hand types there, and a reading says what it holds now.
+    std::string text;
 };
 
 //   The pixels the scene's own items add to the section's: the plot's place in the window, and the two handles and the

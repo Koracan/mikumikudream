@@ -8,6 +8,7 @@
 #include <QtCore/QRectF>
 #include <QtCore/QVariantList>
 
+#include <functional>
 #include <string>
 
 namespace mmdm {
@@ -60,20 +61,37 @@ class CurveSection : public QObject {
 
     explicit CurveSection(QObject *parent = nullptr);
 
+    //   The two calls a gesture of this section makes: the candidate the picture follows while the hand moves (a view
+    //   write that changes no value) and the one key write that lands the numbers. Both answer false with the operator's
+    //   own sentence when it refused.
+    using CandidateCallback =
+        std::function<bool(const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *)>;
+    using WriteCallback =
+        std::function<bool(const std::string &channel, InterpolationCurve curve, bool all, std::string *)>;
+    void set_candidate_callback(CandidateCallback callback);
+    void set_write_callback(WriteCallback callback);
+
     void show_reading(const CurveReading &reading);
     void show_cursor(int frame);
+    //   The key this section drafted on is not the main key any more: the draft and the candidate go, and nothing is
+    //   written. The window calls this before a publish, outside the publish's own gate.
+    void abandon_draft();
 
     const CurveReading &reading() const { return reading_; }
     int frame() const { return frame_; }
     int active_channel() const { return active_; }
     const CurveChannel *active() const;
-    bool draft_held() const { return draft_held_; }
-    const std::string &draft_component() const { return draft_component_; }
+    //   Whether a hand is on this section right now: a held handle, a typed cell or a draft the picture follows.
+    bool gesture_held() const;
+    //   What the four numbers are while the hand is on them, and the key's own when it is not.
+    const InterpolationCurve &shown_curve() const;
+    //   Which gesture holds the numbers, for a reading of the section: empty when nothing is drafted.
+    std::string draft_text() const;
 
-    //   What a hand does to a cell of this section: the number it typed stands as a draft that writes nothing, and a
-    //   confirm drops it, because this section writes no key.
-    void hold_draft(const std::string &component);
-    void drop_draft();
+    //   What a cell of this section does: a typed number stands as a draft and a candidate, and a confirm or a blur
+    //   lands the numbers as one key write.
+    bool type_into(const std::string &component, const std::string &text);
+    bool land_cell(const std::string &component, const std::string &text, std::string *problem);
 
     Q_INVOKABLE void choose_channel(const QString &name);
     Q_INVOKABLE void set_all(bool on);
@@ -82,6 +100,7 @@ class CurveSection : public QObject {
     Q_INVOKABLE void set_plot_extent(int width, int height);
     Q_INVOKABLE void hover_at(double x, double y);
     Q_INVOKABLE void press_at(double x, double y);
+    Q_INVOKABLE void drag_at(double x, double y);
     Q_INVOKABLE void release_at(double x, double y);
     Q_INVOKABLE void retranslate();
 
@@ -139,6 +158,16 @@ class CurveSection : public QObject {
     QPointF a_handle(int handle) const;
     int handle_at(double x, double y) const;
     QRectF a_plot_rect() const;
+    bool can_edit() const;
+    const InterpolationCurve &key_curve() const;
+    InterpolationCurve numbers_with(int slot, int value) const;
+    bool a_slot_of(const std::string &component, int *slot) const;
+    //   The candidate goes into the view and comes out again: hold writes nothing but the view, and drop is the one
+    //   place that takes it out.
+    bool hold_the_candidate();
+    void drop_the_candidate();
+    void land(const InterpolationCurve &numbers, std::string *problem);
+    void drop_the_hand();
 
     CurveReading reading_;
     int frame_ = 0;
@@ -147,8 +176,18 @@ class CurveSection : public QObject {
     int hovered_ = 0;
     int held_handle_ = 0;
     bool all_ = false;
-    bool draft_held_ = false;
-    std::string draft_component_;
+    //   The numbers the hand drafted, and whether the picture is following them rather than the key's own.
+    bool draft_shown_ = false;
+    InterpolationCurve draft_curve_;
+    bool candidate_held_ = false;
+    bool dragging_ = false;
+    bool drag_outside_ = false;
+    bool typing_ = false;
+    std::string typing_component_;
+    //   The operator's own sentence about the last gesture it refused; it stands until a gesture lands or the key moves.
+    std::string refusal_;
+    CandidateCallback candidate_;
+    WriteCallback write_;
 };
 
 }
