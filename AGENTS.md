@@ -27,7 +27,7 @@ mise run pack               # 便携构建 + 归档（Windows: .zip / Linux: .ta
 - 禁止在非 `.md` 文件中使用 MarkDown 语法。在 `.md` 文件中对 MarkDown 语法保持克制，不要每个专有名词都用粗体。
 - 禁止在 `src/` 实现功能前读 `tests/` 的内容。不以现存测试为理由约束更改。测试红了，优先考虑把测试适配到产品。如果测试的主语已不存在，则直接删除。
 - 保持 docs 整洁且极简，不要在其中记录历史
-- 验收读数只进脚本，不进产物：截图、JSON、日志一律留在本地并被 .gitignore 挡住；票面写数的值，不贴图
+- 验收读数不进产物：截图、JSON、日志被 .gitignore
 
 ### 按需查看
 
@@ -35,7 +35,7 @@ mise run pack               # 便携构建 + 归档（Windows: .zip / Linux: .ta
 - 写测试的准则 `docs/agents/test-disciplines.md`.
 - 需要了解构建系统: `docs/build/`.
 - 架构决策记录的目录 `docs/adr/summary.md`.
-- 本机目录（`.local/`、`.agents/`、`.tmp/`、`.worktree/`）的用法：`docs/agents/workspace-layout.md`
+- 本机目录（`.local/`、`.tmp/`、`.worktree/`）的用法：`docs/agents/workspace-layout.md`
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 调算子、取某个可执行文件的算子表、`--api-json` 的格式：`docs/agents/operator-usage.md`
 - 写性能敏感的实现、拼文本、改不可变值：`docs/agents/performance.md`
