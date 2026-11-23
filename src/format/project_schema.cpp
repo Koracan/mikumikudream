@@ -23,9 +23,9 @@ constexpr const char *kDocumentDescription =
     " encoding: the text encoding writes it as the project member of a wrapper that also holds format, the binary"
     " encoding writes the same format number in its header, and a string or byte run that is not valid UTF-8 is"
     " written in the text encoding as the same member name with the _hex suffix and lower case hex digits (that"
-    " suffix is a mapping of the text encoding, not a member of this document). Each default is the value an absent"
-    " member reads as in the binary encoding, so a default can lie below the minimum a present value holds (an absent"
-    " identity reads as 0). The reader"
+    " suffix is a mapping of the text encoding, not a member of this document). A member whose absent-member value in"
+    " the binary encoding falls outside the values it allows carries no default: its description says what an absent"
+    " member reads as and that a document must state a value. The reader"
     " enforces rules that no keyword here states: model identities are unique within scene.models; scene.timeline.fps"
     " must be 30; a model's reference must name a file that can be found from the project's directory; ik_graph does"
     " not exist in this format and is refused by name. Passing validation therefore does not mean a file opens.";
@@ -76,20 +76,84 @@ IntegerRange integer_range(const Rules &rules, long long low, long long high) {
     return range;
 }
 
+template <class M> IntegerRange integer_range_of(const Rules &rules) {
+    if constexpr (std::is_same_v<M, std::size_t>)
+        return integer_range(rules, 0, std::numeric_limits<long long>::max());
+    else
+        return integer_range(rules, std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
+}
+
 template <class M> void append_shape_body(io::TextBuilder &out, int depth, const Rules &rules, bool &first);
 template <class M> void append_schema(io::TextBuilder &out, int depth, const M &value, const Rules &rules);
 template <class M> void append_item_schema(io::TextBuilder &out, int depth);
 template <class M> void append_properties(io::TextBuilder &out, int depth, std::vector<const char *> *names);
 template <class M> void append_instance(io::TextBuilder &out, const M &value, const Rules &rules, int depth);
 
-//   One member of a described object as a schema keyword group: its shape, then the value a decoder fills in when the
-//   member is absent.
+//   Whether the value a decoder fills in for an absent member is itself a value this row allows. A default outside
+//   the row's own bounds would be an annotation no validator can accept, so it is spelled as a description instead.
+template <class M> bool default_allowed(const M &value, const Rules &rules) {
+    constexpr Tag tag = TagOf<M>::tag;
+    if constexpr (tag == Tag::Integer) {
+        const IntegerRange range = integer_range_of<M>(rules);
+        const long long number = static_cast<long long>(value);
+        return number >= range.minimum && number <= range.maximum;
+    } else if constexpr (tag == Tag::Real) {
+        return !rules.positive || value > 0.0f;
+    } else if constexpr (tag == Tag::Kind) {
+        const int ordinal = static_cast<int>(value);
+        return ordinal >= 0 && static_cast<std::size_t>(ordinal) < rules.closed.count;
+    } else {
+        return true;
+    }
+}
+
+template <class M> std::string constraint_text(const Rules &rules) {
+    io::TextBuilder text;
+    constexpr Tag tag = TagOf<M>::tag;
+    if constexpr (tag == Tag::Integer) {
+        const IntegerRange range = integer_range_of<M>(rules);
+        json::append_integer(text, range.minimum);
+        text.literal("..");
+        json::append_integer(text, range.maximum);
+    } else if constexpr (tag == Tag::Real) {
+        text.literal("greater than 0");
+    } else if constexpr (tag == Tag::Kind) {
+        text.literal("one of ");
+        for (std::size_t i = 0; i < rules.closed.count; i++) {
+            if (i != 0)
+                text.literal(" / ");
+            text.literal(rules.closed.names[i]);
+        }
+    } else {
+        text.literal("the values its type allows");
+    }
+    return text.take();
+}
+
+template <class M> void append_default_note(io::TextBuilder &out, const M &value, const Rules &rules) {
+    io::TextBuilder rendered;
+    append_instance<M>(rendered, value, rules, 0);
+    std::string note = "An absent member reads as ";
+    note += rendered.take();
+    note += " in the binary encoding, and that is outside the values this member allows (";
+    note += constraint_text<M>(rules);
+    note += "): a document must state a value.";
+    json::append_quoted(out, note);
+}
+
+//   One member of a described object as a schema keyword group: its shape, then either the value a decoder fills in
+//   when the member is absent or the reason that value cannot be written as a default.
 template <class M> void append_schema(io::TextBuilder &out, int depth, const M &value, const Rules &rules) {
     out.literal("{\n");
     bool first = true;
     append_shape_body<M>(out, depth + 1, rules, first);
-    key_prefix(out, depth + 1, first, "default");
-    append_instance<M>(out, value, rules, depth + 1);
+    if (default_allowed(value, rules)) {
+        key_prefix(out, depth + 1, first, "default");
+        append_instance<M>(out, value, rules, depth + 1);
+    } else {
+        key_prefix(out, depth + 1, first, "description");
+        append_default_note<M>(out, value, rules);
+    }
     out.push('\n');
     indent(out, depth);
     out.push('}');
@@ -143,10 +207,7 @@ template <class M> void append_shape_body(io::TextBuilder &out, int depth, const
     if constexpr (tag == Tag::Integer) {
         key_prefix(out, depth, first, "type");
         out.literal("\"integer\"");
-        constexpr bool counting = std::is_same_v<M, std::size_t>;
-        const IntegerRange range =
-            counting ? integer_range(rules, 0, std::numeric_limits<long long>::max())
-                     : integer_range(rules, std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
+        const IntegerRange range = integer_range_of<M>(rules);
         key_prefix(out, depth, first, "minimum");
         json::append_integer(out, range.minimum);
         key_prefix(out, depth, first, "maximum");

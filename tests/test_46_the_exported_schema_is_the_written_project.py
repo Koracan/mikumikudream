@@ -72,8 +72,8 @@ def shape_problems(node, path, problems):
         if node.get("additionalProperties") is not False:
             problems.append("%s: additionalProperties is %r, not false" % (where, node.get("additionalProperties")))
         for name, child in properties.items():
-            if "default" not in child:
-                problems.append("%s.%s: no default" % (where, name))
+            if "default" not in child and not child.get("description"):
+                problems.append("%s.%s: no default and no description" % (where, name))
             shape_problems(child, path + (name,), problems)
     elif kind == "array":
         items = node.get("items")
@@ -102,6 +102,68 @@ def shape_problems(node, path, problems):
         pass
     else:
         problems.append("%s: type is %r" % (where, kind))
+
+
+def value_problems(value, schema, path):
+    """A default must be an instance this same schema accepts: its own row's bounds included."""
+    problems = []
+    kind = schema.get("type")
+    if kind == "object":
+        properties = schema.get("properties") or {}
+        if not isinstance(value, dict) or list(value) != list(properties):
+            return ["%s: the default is not this object" % path_text(path)]
+        for name in value:
+            problems += value_problems(value[name], properties[name], path + (name,))
+    elif kind == "array":
+        least = schema.get("minItems", 0)
+        most = schema.get("maxItems")
+        if not isinstance(value, list) or len(value) < least or (most is not None and len(value) > most):
+            return ["%s: the default is not an array of %r..%r items" % (path_text(path), least, most)]
+        for number, item in enumerate(value):
+            problems += value_problems(item, schema.get("items") or {}, path + (number,))
+    elif kind == "integer":
+        if not isinstance(value, int) or isinstance(value, bool):
+            problems.append("%s: the default is not an integer" % path_text(path))
+        elif not schema.get("minimum", value) <= value <= schema.get("maximum", value):
+            problems.append("%s: the default %r is outside %r..%r"
+                            % (path_text(path), value, schema.get("minimum"), schema.get("maximum")))
+    elif kind == "number":
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            problems.append("%s: the default is not a number" % path_text(path))
+        elif "exclusiveMinimum" in schema and not value > schema["exclusiveMinimum"]:
+            problems.append("%s: the default %r is not above %r"
+                            % (path_text(path), value, schema["exclusiveMinimum"]))
+    elif kind == "string":
+        if not isinstance(value, str):
+            problems.append("%s: the default is not a string" % path_text(path))
+        elif "enum" in schema and value not in schema["enum"]:
+            problems.append("%s: the default %r is none of %r" % (path_text(path), value, schema["enum"]))
+    elif kind == "boolean":
+        if not isinstance(value, bool):
+            problems.append("%s: the default is not true or false" % path_text(path))
+    return problems
+
+
+def default_scan(node, path, problems, counts):
+    """Every row either carries a default this schema accepts, or says why an absent member's value cannot be one."""
+    if node.get("type") == "object":
+        for name, child in (node.get("properties") or {}).items():
+            counts["rows"] += 1
+            at = path + (name,)
+            if "default" in child:
+                counts["defaults"] += 1
+                problems += value_problems(child["default"], child, at)
+            else:
+                counts["without"] += 1
+                stated = child.get("description") or ""
+                if not stated:
+                    problems.append("%s: no default and no description" % path_text(at))
+                for token in ("absent", "outside", "must state a value"):
+                    if token not in stated:
+                        problems.append("%s: its description never says %r" % (path_text(at), token))
+            default_scan(child, at, problems, counts)
+    elif node.get("type") == "array":
+        default_scan(node.get("items") or {}, path + ("[]",), problems, counts)
 
 
 def keyword_problems(doc):
@@ -243,10 +305,14 @@ class TheExportedSchemaIsTheWrittenProjectTest(unittest.TestCase):
     def test_the_export_is_a_schema(self):
         problems = keyword_problems(self.schema)
         shape_problems(self.schema, (), problems)
+        counts = {"rows": 0, "defaults": 0, "without": 0}
+        default_scan(self.schema, (), problems, counts)
         self.assertEqual(problems, [], "\n".join(problems))
         objects, properties = marks(self.schema)
         print(MARK + "schema %d bytes, %d object schemas, %d members, id=%s"
               % (len(self.first), objects, properties, self.schema["$id"]))
+        print(MARK + "defaults: %d rows, %d carry a default, %d carry the absent-value description"
+              % (counts["rows"], counts["defaults"], counts["without"]))
 
     def test_two_exports_are_the_same_bytes(self):
         self.assertEqual(self.first, self.second,
@@ -318,6 +384,25 @@ class TheDoctoredSchemaGoesRedTest(unittest.TestCase):
         shape_problems(schema, (), problems)
         self.assertTrue(problems, "a schema that requires only some of its members was accepted")
         self.assertIn("required", " ".join(problems))
+
+    def test_a_default_that_breaks_its_own_bounds_is_red(self):
+        schema = copy.deepcopy(self.schema)
+        identity = schema["properties"]["scene"]["properties"]["models"]["items"]["properties"]["identity"]
+        identity["default"] = 0
+        problems = []
+        default_scan(schema, (), problems, {"rows": 0, "defaults": 0, "without": 0})
+        self.assertTrue(problems, "an identity default of 0, below its minimum of 1, was accepted")
+        self.assertIn("identity", " ".join(problems))
+
+    def test_a_missing_default_without_a_reason_is_red(self):
+        schema = copy.deepcopy(self.schema)
+        identity = schema["properties"]["scene"]["properties"]["models"]["items"]["properties"]["identity"]
+        identity.pop("default", None)
+        identity.pop("description", None)
+        problems = []
+        default_scan(schema, (), problems, {"rows": 0, "defaults": 0, "without": 0})
+        self.assertTrue(problems, "a row with no default and no description was accepted")
+        self.assertIn("identity", " ".join(problems))
 
     def test_another_default_is_red(self):
         schema = copy.deepcopy(self.schema)
