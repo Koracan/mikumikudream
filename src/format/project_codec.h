@@ -88,6 +88,10 @@ class Encoder {
     //   Whether this encoding leaves out a member that holds exactly what a default-constructed structure holds.
     virtual bool leaves_defaults_out() const = 0;
 
+    //   The walk itself refuses a value no encoding may carry, so the rule that refuses it lives in one place rather
+    //   than once per encoding.
+    virtual void refuse(std::string why) = 0;
+
     virtual const std::string &error() const = 0;
 };
 
@@ -117,6 +121,10 @@ class Decoder {
     //   Whether this file wrote the member at "at": an encoding that leaves default members out says no, and the
     //   reader then keeps the default the member already holds instead of reading bytes that are not there.
     virtual bool present(const Path &at) = 0;
+
+    //   The walk itself refuses a value no encoding may carry, so the rule that refuses it lives in one place rather
+    //   than once per encoding.
+    virtual void refuse(std::string why) = 0;
 
     virtual const std::string &error() const = 0;
 };

@@ -154,12 +154,6 @@ class TextEncoder : public Encoder {
     }
 
     bool real(const Path &at, float value) override {
-        if (!std::isfinite(value)) {
-            error_ = "the field '" + at.text() +
-                     "' is not a finite float (NaN or infinity): a text file cannot hold one, so the project is"
-                     " refused rather than written with a 0 in its place";
-            return false;
-        }
         if (!open(at, nullptr))
             return false;
         json::append_number(out_, static_cast<double>(value));
@@ -178,6 +172,8 @@ class TextEncoder : public Encoder {
     bool bytes(const Path &at, std::string_view bytes) override { return spell(at, bytes); }
 
     bool leaves_defaults_out() const override { return false; }
+
+    void refuse(std::string why) override { error_ = std::move(why); }
 
     bool named(const Path &at, const ClosedSet &names, int ordinal) override {
         if (ordinal < 0 || static_cast<std::size_t>(ordinal) >= names.count) {
@@ -480,6 +476,8 @@ class TextDecoder : public Decoder {
     }
 
   public:
+    void refuse(std::string why) override { error_ = std::move(why); }
+
     bool present(const Path &) override { return true; }
 
     bool named(const Path &at, const ClosedSet &names, int *ordinal) override {

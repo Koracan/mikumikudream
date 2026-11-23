@@ -138,6 +138,8 @@ class BinaryEncoder : public Encoder {
 
     bool leaves_defaults_out() const override { return true; }
 
+    void refuse(std::string why) override { error_ = std::move(why); }
+
     const std::string &error() const override { return error_; }
 
     //   What the walk left: the whole body, with every object's presence bits in front of its rows.
@@ -338,6 +340,8 @@ class BinaryDecoder : public Decoder {
         }
         return present[at.row()] != 0;
     }
+
+    void refuse(std::string why) override { error_ = std::move(why); }
 
     const std::string &error() const override { return error_; }
 

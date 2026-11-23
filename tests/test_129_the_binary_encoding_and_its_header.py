@@ -33,6 +33,10 @@ THIRD = 1.0 / 3.0
 TINY = 1.1754944e-38
 HUGE = 3.4028235e38
 START = 10
+#: 不有限的浮点在会话里的那个成员：两条编码、写与读都点名同一格。
+NON_FINITE_PATH = "project.scene.models[0].motion.bone_tracks[0].keys[0].translation[0]"
+#: 一个 float 装不下、但 double 装得下的数：算子的参数收得下，落盘时它已经是无穷。
+OVERFLOWING = 1e40
 
 SCRIPT = """
 import json
@@ -159,6 +163,34 @@ out["kept_after_failures"] = {"project_path": (call("state")["data"] or {}).get(
                               "digest": call("digest", scope="edit_data")["data"]["value"]}
 out["kept"] = kept
 
+# 不有限的浮点：两条编码在写的时候都拒绝，句子点名同一格。
+call("new_project")
+call("add_model", path=__PENDULUM__)
+call("select_row", row="model:0")
+call("motion_set_key", bone=__BONE__, frame=0, translation=[__OVERFLOWING__, 0.0, 0.0])
+out["non_finite"] = {
+    "text": call("save_project", path=__NON_FINITE_TEXT__, encoding="text"),
+    "binary": call("save_project", path=__NON_FINITE_BINARY__, encoding="binary")}
+out["non_finite_answers"] = {name: mmdm.invoke_operator("motion_keys", bone=__BONE__)["data"]["keys"][0]["translation"]
+                             for name in ("text",)}
+
+# 读的时候也拒绝：一份存好的二进制，正文里那一格换成 NaN 的位型，压回去。
+call("new_project")
+call("add_model", path=__PENDULUM__)
+call("select_row", row="model:0")
+call("motion_set_key", bone=__BONE__, frame=0, translation=[__PLAIN_X__, 0.25, 0.125])
+out["plain_save"] = call("save_project", path=__PLAIN__, encoding="binary")
+with open(__PLAIN__, "rb") as handle:
+    whole = handle.read()
+header, body = whole[:__HEADER__], zlib.decompress(whole[__HEADER__:])
+wanted = __PLAIN_BYTES__
+out["plain_pattern_found"] = wanted in body
+doctored = body.replace(wanted, __NAN_BITS__ + wanted[4:], 1)
+with open(__NAN_FILE__, "wb") as handle:
+    handle.write(header)
+    handle.write(zlib.compress(doctored))
+out["nan_file"] = call("open_project", path=__NAN_FILE__)
+
 # 保存仍然全有或全无：目录不在时连目录都不建。
 out["all_or_none"] = call("save_project", path=__NOWHERE__, encoding="binary")
 out["all_or_none_kept_nothing"] = not __os_path_exists__(__NOWHERE__)
@@ -173,6 +205,13 @@ def script_of():
                         ("__PENDULUM__", repr(PENDULUM)), ("__PENDULUM_MOTION__", repr(PENDULUM_MOTION)),
                         ("__CAMERA__", repr(CAMERA)), ("__BONE__", repr("支点")),
                         ("__HEADER__", str(HEADER)), ("__START__", str(START)),
+                        ("__OVERFLOWING__", repr(OVERFLOWING)),
+                        ("__PLAIN_X__", repr(0.5)), ("__PLAIN_BYTES__", repr(struct.pack("<fff", 0.5, 0.25, 0.125))),
+                        ("__NAN_BITS__", repr(struct.pack("<f", float("nan")))),
+                        ("__NON_FINITE_TEXT__", repr(os.path.join(TMP, "non-finite.json"))),
+                        ("__NON_FINITE_BINARY__", repr(os.path.join(TMP, "non-finite.mmdm"))),
+                        ("__PLAIN__", repr(os.path.join(TMP, "plain.mmdm"))),
+                        ("__NAN_FILE__", repr(os.path.join(TMP, "a-float-that-is-nan.mmdm"))),
                         ("__THIRD__", repr(THIRD)), ("__TINY__", repr(TINY)), ("__HUGE__", repr(HUGE)),
                         ("__THIRD_BITS__", repr(struct.pack("<f", THIRD))),
                         ("__NEGATIVE_ZERO_BITS__", repr(struct.pack("<f", -0.0))),
@@ -225,6 +264,27 @@ def api_table():
     if done.returncode != 0:
         raise AssertionError("--api-json failed: %s" % (done.stderr or done.stdout)[-800:])
     return json.loads(done.stdout)
+
+
+def non_finite_problems(reading):
+    problems = []
+    for name in ("text", "binary"):
+        arm = reading["non_finite"][name]
+        if arm["ok"]:
+            problems.append("存成 %s 时接受了一个不有限的浮点" % name)
+            continue
+        if "not a finite float" not in arm["error"]:
+            problems.append("存成 %s 的拒绝语没有说不有限：%r" % (name, arm["error"][:160]))
+        if NON_FINITE_PATH not in arm["error"]:
+            problems.append("存成 %s 的拒绝语没有点名那一格：%r" % (name, arm["error"][:160]))
+    if not reading["plain_pattern_found"]:
+        problems.append("那份干净的二进制正文里找不到要改的那三个数，判据什么也没测到")
+    arm = reading["nan_file"]
+    if arm["ok"]:
+        problems.append("正文里带 NaN 的二进制被打开了：不有限的浮点进了会话")
+    elif NON_FINITE_PATH not in arm["error"]:
+        problems.append("读进来的拒绝语没有点名那一格：%r" % (arm["error"][:160],))
+    return problems
 
 
 def same_reading(left, right):
@@ -302,6 +362,10 @@ class TheBinaryEncodingTest(unittest.TestCase):
                          "打开失败动了当前打开的那份工程")
         self.assertIn("format", reading["broken"]["number"]["error"], "格式号不同的拒绝语没有点名")
 
+    def test_a_float_that_is_not_finite_is_refused_by_both_encodings(self):
+        problems = non_finite_problems(self.reading)
+        self.assertEqual(problems, [], "\n".join(problems))
+
     def test_the_table_is_29_and_the_encoding_is_a_closed_set(self):
         self.assertEqual(self.table.get("schema"), "mmdm.api/29")
         found = [one for one in self.table["operators"] if one["name"] == "save_project"]
@@ -332,6 +396,14 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     def test_a_float_that_lost_its_bits_is_red(self):
         reading = self.doctored(lambda held: held["float_bits_in_body"].update({"negative_zero": False}))
         self.assertTrue([name for name, found in reading["float_bits_in_body"].items() if not found])
+
+    def test_a_binary_that_swallowed_a_nan_is_red(self):
+        reading = self.doctored(lambda held: held["nan_file"].update({"ok": True, "error": ""}))
+        self.assertTrue(non_finite_problems(reading), "读进一个 NaN 的读数被接受了")
+
+    def test_a_save_that_writes_a_nan_is_red(self):
+        reading = self.doctored(lambda held: held["non_finite"]["binary"].update({"ok": True, "error": ""}))
+        self.assertTrue(non_finite_problems(reading), "把 NaN 写下去的读数被接受了")
 
     def test_a_header_that_names_another_format_is_red(self):
         reading = self.doctored(lambda held: held["header"].__setitem__(11, (held["header"][11] + 1) % 256))
