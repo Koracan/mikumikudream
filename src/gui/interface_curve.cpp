@@ -30,7 +30,7 @@ using session::View;
 constexpr const char *kTheCurvePhases = "hold,drop";
 
 //   The facts of one candidate curve: whether the view holds one now, the phase that was asked, the key frame it names,
-//   the bone it belongs to and the channels it gives.
+//   the bone it belongs to (empty for the scene camera) and the channels it gives.
 struct CurveHeld {
     bool held = false;
     std::string phase;
@@ -144,13 +144,58 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     return a_view_write(session::write_candidate(view, candidate));
 }
 
+//   One camera key's candidate curve: the same draft, one subject over. A camera framing a gesture holds stays the
+//   framing the picture looks through, so this never replaces it.
+AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
+                                   const session::EditStack &) {
+    const std::string op = "hold_camera_curve";
+    CurveHeld held;
+    held.phase = std::string(operators::param_text(params, "phase"));
+    held.frame = static_cast<FrameIndex>(operators::param_integer(params, "frame"));
+    bool hold = false;
+    if (!phase_is_known(held.phase, &hold))
+        return a_view_refusal(view, op + ": refusing: phase '" + held.phase + "' is not a phase this call has (" +
+                                        kTheCurvePhases + "): nothing was held");
+    if (held.frame < 0 || held.frame > operators::kTheAbsurdFrameBound)
+        return a_view_refusal(view, op + ": refusing: frame " + std::to_string(held.frame) +
+                                        " is not a frame a key stands on (0.." +
+                                        std::to_string(operators::kTheAbsurdFrameBound) + "): nothing was held");
+    if (!hold) {
+        write_curve_held_data(data, held);
+        return a_view_write(without_a_candidate_curve(view));
+    }
+    const ChannelCurves *given = operators::param_curves(params, "interpolation");
+    if (given == nullptr)
+        return a_view_refusal(view, op + ": refusing: this call gave no channel of the key's interpolation, so the"
+                                         " candidate would hold nothing: nothing was held");
+    GestureOverrideCurve curve;
+    curve.held = true;
+    curve.on_camera = true;
+    curve.frame = held.frame;
+    const std::string problem = land_the_curves<CameraCurveChannel>(op, *given, kCameraCurveChannelCount,
+                                                                    camera_curve_channel_name, &curve, &held.channels);
+    if (!problem.empty())
+        return a_view_refusal(view, problem);
+    GestureOverride candidate = view.candidate().placed_on(operators::frame_this_session_stands_on(edit, view),
+                                                           view.selection().model_identity);
+    candidate.curve = curve;
+    held.held = true;
+    write_curve_held_data(data, held);
+    return a_view_write(session::write_candidate(view, candidate));
+}
+
 using BoneCurveHold = decltype(&bone_curve_held);
+using CameraCurveHold = decltype(&camera_curve_held);
 
+static_assert(kBoneCurveChannelCount <= operators::kChannelCurvesAtMost);
+static_assert(kCameraCurveChannelCount <= operators::kChannelCurvesAtMost);
 static_assert(operators::writes_of_implementation<BoneCurveHold> == operators::Writes{false, true, false});
+static_assert(operators::writes_of_implementation<CameraCurveHold> == operators::Writes{false, true, false});
 static_assert(!operators::touches_state_of_implementation<BoneCurveHold>);
+static_assert(!operators::touches_state_of_implementation<CameraCurveHold>);
 
-std::vector<operators::OperatorParam> the_curve_face() {
-    return {
+std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
+    std::vector<operators::OperatorParam> face = {
         {"phase", true,
          "hold puts this draft curve into the view, drop takes it out again and leaves every other"
          " candidate where it is",
@@ -159,30 +204,34 @@ std::vector<operators::OperatorParam> the_curve_face() {
          "the frame of the key this draft belongs to: a curve is a field of the key that follows it, so this is the"
          " end of the section the draft covers",
          "", operators::ParamType::Integer},
-        {"bone", true, "the bone whose key this draft belongs to, matched the way MMD matches it", "",
-         operators::ParamType::Text},
-        {"model", false,
-         "which model this call is about, by the identity the readings report (#3); left out (or None) means the model"
-         " this session is on",
-         "", operators::ParamType::Text},
-        {"interpolation", false,
-         "the draft curves this call gives, one per channel it names: four whole numbers in 0..255, in the VMD order"
-         " x1,y1,x2,y2",
-         bone_curve_channel_names(), operators::ParamType::ChannelCurves},
     };
+    if (!on_camera) {
+        face.push_back({"bone", true, "the bone whose key this draft belongs to, matched the way MMD matches it", "",
+                        operators::ParamType::Text});
+        face.push_back({"model", false,
+                        "which model this call is about, by the identity the readings report (#3); left out (or None)"
+                        " means the model this session is on",
+                        "", operators::ParamType::Text});
+    }
+    face.push_back({"interpolation", false,
+                    "the draft curves this call gives, one per channel it names: four whole numbers in 0..255, in the"
+                    " VMD order x1,y1,x2,y2",
+                    on_camera ? camera_curve_channel_names() : bone_curve_channel_names(),
+                    operators::ParamType::ChannelCurves});
+    return face;
 }
 
 }
 
-//   One internal call. It writes the view and nothing else: the curve a caller sees while the draft moves is a
-//   candidate, and the key's own numbers are written by the one door that owns them.
+//   Two internal calls, one per subject. They write the view and nothing else: the curve a caller sees while the draft
+//   moves is a candidate, and the key's own numbers are written by the one door that owns them.
 void register_curve_calls() {
     add_operator(a_call_with_data(
         "hold_bone_curve",
         "hold or drop the candidate curve of one bone key: hold_bone_curve(phase, frame, bone, model, interpolation)."
         " The evaluation reads the channels it names on that key's own section, so the picture follows the draft while"
         " the key keeps its numbers; drop clears the draft curve and leaves the pose, camera and morph candidates alone",
-        the_curve_face(),
+        a_curve_face(false),
         [](io::DataSink &sink) {
             OperatorData data(sink);
             CurveHeld held;
@@ -190,6 +239,20 @@ void register_curve_calls() {
             write_curve_held_data(data, held);
         },
         bone_curve_held));
+
+    add_operator(a_call_with_data(
+        "hold_camera_curve",
+        "hold or drop the candidate curve of one camera key: hold_camera_curve(phase, frame, interpolation). The scene"
+        " camera reads it for that key's own section, a framing a gesture holds still wins over it, and drop clears the"
+        " draft curve and nothing else",
+        a_curve_face(true),
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            CurveHeld held;
+            held.phase = "hold";
+            write_curve_held_data(data, held);
+        },
+        camera_curve_held));
 }
 
 }

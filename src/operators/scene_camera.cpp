@@ -22,9 +22,9 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
 }
 
 SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const std::string &source_label,
-                            FrameIndex frame) {
+                            FrameIndex frame, const GestureOverrideCurve *curves) {
     SceneCamera out;
-    const SampledCamera sampled = sample_camera(keys, frame);
+    const SampledCamera sampled = sample_camera(keys, frame, curves);
     if (sampled.has_keys) {
         out.camera = sampled.camera;
         out.from_track = true;

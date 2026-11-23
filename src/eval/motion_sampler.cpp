@@ -71,6 +71,14 @@ InterpolationCurve bone_curve_read(const BoneKeyframe &key, BoneCurveChannel cha
     return bone_curve_of(key, channel);
 }
 
+InterpolationCurve camera_curve_read(const CameraKeyframe &key, CameraCurveChannel channel,
+                                     const GestureOverrideCurve *candidate) {
+    const std::size_t slot = static_cast<std::size_t>(channel);
+    if (candidate != nullptr && candidate->frame == key.frame && candidate->gives(slot))
+        return candidate->curve(slot);
+    return camera_curve_of(key, channel);
+}
+
 //   The interpolation a bone key pair carries: one bone's value at one frame, read off that bone's own track.
 //   Both the one-bone query and the whole-pose sample call this, so the curves and the slerp live in one place.
 SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame,
@@ -179,7 +187,8 @@ SampledBoneMotion MotionSampler::bone_at(FrameIndex frame, BoneIndex bone) const
     return SampledBoneMotion{};
 }
 
-SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame) {
+SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame,
+                            const GestureOverrideCurve *candidate) {
     SampledCamera out;
     out.camera.frame = frame;
     const KeyNeighbourhoodOf<CameraKeyframe> near = keys.neighbourhood_of(frame);
@@ -204,12 +213,12 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
 
     const float range = static_cast<float>(k1->frame - k0->frame);
     const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0->frame)) / range : 0.0f;
-    const float yx = vmd_bezier_eval(k1->ix, time);
-    const float yy = vmd_bezier_eval(k1->iy, time);
-    const float yz = vmd_bezier_eval(k1->iz, time);
-    const float yr = vmd_bezier_eval(k1->irotation, time);
-    const float yd = vmd_bezier_eval(k1->idistance, time);
-    const float yf = vmd_bezier_eval(k1->ifov, time);
+    const float yx = vmd_bezier_eval(camera_curve_read(*k1, CameraCurveChannel::LookAtX, candidate), time);
+    const float yy = vmd_bezier_eval(camera_curve_read(*k1, CameraCurveChannel::LookAtY, candidate), time);
+    const float yz = vmd_bezier_eval(camera_curve_read(*k1, CameraCurveChannel::LookAtZ, candidate), time);
+    const float yr = vmd_bezier_eval(camera_curve_read(*k1, CameraCurveChannel::Rotation, candidate), time);
+    const float yd = vmd_bezier_eval(camera_curve_read(*k1, CameraCurveChannel::Distance, candidate), time);
+    const float yf = vmd_bezier_eval(camera_curve_read(*k1, CameraCurveChannel::Fov, candidate), time);
 
     out.camera.look_at = Vec3{
         k0->look_at.x + (k1->look_at.x - k0->look_at.x) * yx,

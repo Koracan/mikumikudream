@@ -112,6 +112,8 @@ struct SampledCamera {
     CameraParameters camera;
 };
 
-SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame);
+//   The camera key pair's own six curves, with the channels a candidate key gives put in their place.
+SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame,
+                            const GestureOverrideCurve *curves = nullptr);
 
 }
