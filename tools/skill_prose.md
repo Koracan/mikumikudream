@@ -35,4 +35,4 @@ Neither exists in a host with no window, and such a host publishes no beat: its 
 
 ## Where the interfaces are written down
 
-`./PYTHON-API.md`, next to this file, is the one place the Python side is written down. The index below is one line per section of it, in document order: the heading, the line range, and one sentence saying what it is. Read only the range you need.
+`./PYTHON-API.md`, next to this SKILL file, is the one place the Python side is written down. The index below is one line per section of it, in document order: the heading, the line range, and one sentence saying what it is. Read only the range you need.
