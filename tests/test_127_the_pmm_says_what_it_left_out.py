@@ -128,13 +128,16 @@ def _paths():
 
 
 def _line(port, code, mark):
-    first = len(port.lines)
-    run_code(port.port, code)
-    for line in reversed(list(port.lines[first:])):
+    # 脚本自己的输出随答复同步回来；进程 stdout 由另一个线程搬运，刚发完就读它会跑在搬运前面。
+    answer = run_code(port.port, code)
+    printed = (answer.get("stdout") or "").splitlines()
+    if answer.get("status") != "ok":
+        raise AssertionError("the driver did not run: %s" % support.fold(json.dumps(answer)))
+    for line in reversed(printed):
         if line.startswith(mark + " "):
             return json.loads(line[len(mark) + 1:])
     raise AssertionError("the driver printed no %s line: %s"
-                         % (mark, support.fold("\n".join(port.lines[first:]))))
+                         % (mark, support.fold("\n".join(printed + list(port.lines[-20:])))))
 
 
 def the_window():
