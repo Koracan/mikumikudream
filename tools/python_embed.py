@@ -32,7 +32,7 @@ import zipfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import dsh_root                  # noqa: E402
+import local_root                # noqa: E402
 import verify_python_pin as pin  # noqa: E402
 
 import hashing  # noqa: E402
@@ -107,7 +107,7 @@ PUBLISHED_SIZE = 12570832
 #: 成员数只做提示，判据是必需成员在不在。
 MEASURED_MEMBERS = 36
 
-SUB = dsh_root.SUB_EMBED
+SUB = local_root.SUB_EMBED
 FILE_ENV = "MMDM_PYTHON_EMBED_ZIP"
 
 series_of = pin.series_of
@@ -237,7 +237,7 @@ STDLIB_DROPPED = (
 )
 
 
-def locate_prefix(anchor=dsh_root.REPO_ROOT):
+def locate_prefix(anchor=local_root.REPO_ROOT):
     """（前缀 或 None, 为什么, 候选表）；不抛。"""
     cands = candidate_prefixes()
     explicit = os.environ.get(PREFIX_ENV)
@@ -285,13 +285,13 @@ class PythonEmbedBroken(AssertionError):
     """显式指定了却不在或坏了就红，不回落到候选。"""
 
 
-def archive_candidates(anchor=dsh_root.REPO_ROOT):
+def archive_candidates(anchor=local_root.REPO_ROOT):
     """归档候选按查找顺序；文件级显式覆盖是权威。"""
     found = []
     explicit = os.environ.get(FILE_ENV)
     if explicit:
         found.append(("$%s (given explicitly)" % FILE_ENV, os.path.abspath(explicit)))
-    for label, path in dsh_root.candidates(SUB, anchor=anchor):
+    for label, path in local_root.candidates(SUB, repo=anchor):
         found.append((label + " (directory)", os.path.join(path, ARCHIVE_NAME)))
     return found
 
@@ -306,7 +306,7 @@ def fetch_command():
     return 'mise run fetch_python_embed'
 
 
-def locate(anchor=dsh_root.REPO_ROOT):
+def locate(anchor=local_root.REPO_ROOT):
     """（归档路径 或 None, 为什么, 候选表）；不抛。"""
     cands = archive_candidates(anchor)
     explicit = os.environ.get(FILE_ENV)
@@ -322,7 +322,7 @@ def locate(anchor=dsh_root.REPO_ROOT):
     return None, "this machine does not have the archive", cands
 
 
-def require(anchor=dsh_root.REPO_ROOT):
+def require(anchor=local_root.REPO_ROOT):
     """定位并判在不在；本平台返回前缀，Windows 返回归档。"""
     if not IS_WINDOWS:
         prefix, why, cands = locate_prefix(anchor)
@@ -701,15 +701,10 @@ def fetch(archive, timeout=900):
 
 
 def default_archive():
-    """--fetch 的落点：第一自动候选。"""
-    explicit_dir = os.environ.get("MMDM_EMBED_DIR")
-    if explicit_dir:
-        return os.path.join(os.path.abspath(explicit_dir), ARCHIVE_NAME)
-    for label, path in archive_candidates():
-        if label.startswith("$"):
-            continue
-        return path
-    return os.path.join(dsh_root.REPO_ROOT, ".dsh", SUB, ARCHIVE_NAME)
+    """--fetch 的落点：目录级显式覆盖优先，否则仓库根目录的 .local/embed。"""
+    resolved = local_root.site(SUB)
+    directory = resolved.root or resolved.override or local_root.default_path(SUB)
+    return os.path.join(directory, ARCHIVE_NAME)
 
 
 def prefix_self_test(archive=None):
@@ -857,8 +852,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="locating and checking the official embeddable CPython package (the copy we ship is %s, the pinned series is %s)"
                     % (SHIPPED_VERSION, SERIES))
-    parser.add_argument("--archive", default=None, help="the archive to check (default: found through the .dsh/embed candidates)")
-    parser.add_argument("--fetch", action="store_true", help="download into .dsh/embed/ and check it")
+    parser.add_argument("--archive", default=None, help="the archive to check (default: found through the .local/embed candidates)")
+    parser.add_argument("--fetch", action="store_true", help="download into .local/embed/ and check it")
     parser.add_argument("--print-pin", action="store_true",
                         help="only print the version of the copy we ship (a fact) and exit")
     parser.add_argument("--print-info", action="store_true", help="print the candidate table and the verdict (never goes red)")

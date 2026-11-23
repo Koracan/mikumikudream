@@ -27,12 +27,12 @@ import zipfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import dsh_root              # noqa: E402
+import local_root            # noqa: E402
 import hashing               # noqa: E402
 import verify_pyside6        # noqa: E402
 
 PIN = verify_pyside6.PIN
-WHEEL_DIR_ENV = dsh_root.OVERRIDE_ENVS[dsh_root.SUB_PYSIDE6]
+WHEEL_DIR_ENV = local_root.OVERRIDE_ENVS[local_root.SUB_PYSIDE6]
 PYPI_JSON = "https://pypi.org/pypi/%s/%s/json"
 
 #: 记录的是字节：文件名带版本（与 pin 对账），sha256 与大小是这份 wheel 的身份。
@@ -212,12 +212,12 @@ def install(prefix, wheels_dir):
 
 def wheel_dir():
     """-> 放 wheel 的目录；覆盖点名的位置即使还不存在也用它（下载要去那里建）。"""
-    resolved = dsh_root.site(dsh_root.SUB_PYSIDE6)
+    resolved = local_root.site(local_root.SUB_PYSIDE6)
     if resolved.found:
         return resolved.root
     if resolved.override:
         return resolved.override
-    return os.path.join(dsh_root.REPO_ROOT, *dsh_root.sub_parts(dsh_root.SUB_PYSIDE6))
+    return local_root.default_path(local_root.SUB_PYSIDE6)
 
 
 def main(argv=None):

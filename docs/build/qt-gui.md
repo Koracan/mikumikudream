@@ -7,7 +7,7 @@
 | 项 | 值 | 唯一来源 |
 |---|---|---|
 | Qt | 6.11.2；Windows `win64_msvc2022_64`、Linux `linux_gcc_64`。Windows 取 qtbase + qtdeclarative，Linux 多一份 icu（那一份 Qt 链 ICU 73，发行版给的是更高的 soname）；两边都装 `qtshadertools` 模块。模块走 aqt 的 `--modules`，写进 `--archives` 会被静默丢掉（aqt 照旧 rc=0）；它带来的是构建期的 qsb，运行期不需要 | `mise run fetch_qt` 装、`tools/verify_qt.py` 收 |
-| 安装位置 | `<repo>/.dsh/qt/6.11.2/<arch>` | `mise run fetch_qt` |
+| 安装位置 | `<repo>/.local/qt/6.11.2/<arch>` | `mise run fetch_qt` |
 | 安装器 | aqtinstall（commit 与 tarball 的 sha256 钉死） | `tools/verify_qt.py` |
 | 运行时库 | Windows 上 /MD，Debug 同样 | `cmake/mmdm_common.cmake` |
 | PySide6 / shiboken6 | 版本 = Qt 的 pin（6.11.2），wheel 必须 abi3；装进 `$MMDM_PYTHON_ROOT` 的 site-packages | `mise run fetch_pyside6` 装、`tools/verify_pyside6.py` 收 |
@@ -19,18 +19,18 @@
     mise run fetch_qt                       # 首装约 200 MB，几分钟
     mise run fetch_pyside6                  # 装钉死的 Python 绑定（版本 = Qt 的 pin）
     export MMDM_QT_FORCE=1                  # 已装且通过校验之后要重装
-    export MMDM_QT_OUT=<目录>               # 装到别处（默认 <repo>/.dsh/qt）
+    export MMDM_QT_OUT=<目录>               # 装到别处（默认 <repo>/.local/qt）
 
 已装且通过校验就打印 already installed 且 rc 0；任何一步失败都不写 stamp。Linux 上装完用 `ldd` 核平台插件的依赖，缺哪一枚它点名。
 
 ## 2. 构建
 
-    export MMDM_QT_ROOT=<repo>/.dsh/qt/6.11.2/msvc2022_64      # Linux 上是 .../gcc_64
+    export MMDM_QT_ROOT=<repo>/.local/qt/6.11.2/msvc2022_64      # Linux 上是 .../gcc_64
     mise run build        # -> build/mmdm_gui.exe；QML 源编在它自己的 Qt 资源里
     mise run test         # 构建 + 快档（档位见 docs/agents/test-running.md）
 
 - `MMDM_QT_ROOT` 未设或空串 = 整体跳过 GUI、rc 0：没有 GUI 的构建是合法的。指到不存在的目录、或存在但校验不过，都是 configure 红。
-- `MMDM_QT_AUTO=1`（`mise.toml` 默认）在没显式给 root 时按 `.dsh` 的候选自找，一个都没有就按「这次没有 GUI」继续。显式给的优先，`MMDM_GUI_OFF=1` 表示这次就是要没有 GUI。
+- `MMDM_QT_AUTO=1`（`mise.toml` 默认）在没显式给 root 时按仓库根目录的 `.local` 自找，没有就按「这次没有 GUI」继续。显式给的优先，`MMDM_GUI_OFF=1` 表示这次就是要没有 GUI。
 - 开发构建与便携构建建的是同一扇窗 `build/mmdm_gui.exe`，包里因此只有一份 GUI。
 - `build/mmdm_gui.exe` 受陈旧守卫管：改过源码要先 `mise run build` 再跑测试，否则 rc 2。
 
@@ -42,7 +42,7 @@
 
 ## 4. 跑
 
-    export PATH=<repo>/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH   # Windows：Qt 的 DLL 从这里来（Linux 不需要）
+    export PATH=<repo>/.local/qt/6.11.2/msvc2022_64/bin:$PATH   # Windows：Qt 的 DLL 从这里来（Linux 不需要）
     build/mmdm_gui --version       # 版本串，不建窗口
     build/mmdm_gui --api-json      # 算子表等，JSON，不建窗口
     build/mmdm_gui                 # 不带参数 = 产品窗口
@@ -66,7 +66,7 @@
 
 ## 6. 校验
 
-    python tools/verify_qt.py --root <repo>/.dsh/qt/6.11.2/msvc2022_64
+    python tools/verify_qt.py --root <repo>/.local/qt/6.11.2/msvc2022_64
     python tools/verify_qt.py --self-test      # 正控 + 每条反证
     python tools/verify_pyside6.py --root $MMDM_PYTHON_ROOT     # 绑定与 Qt 同一个版本、abi3
     python tools/verify_pyside6.py --self-test --root $MMDM_PYTHON_ROOT

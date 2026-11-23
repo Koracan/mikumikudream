@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 get_filename_component(HARNESS_DIR "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
 get_filename_component(REPO_ROOT "${HARNESS_DIR}/../../.." ABSOLUTE)
-set(SABA_DIR "${REPO_ROOT}/.dsh/vendor/saba" CACHE PATH "saba source tree (read-only upstream copy)")
+set(SABA_DIR "${REPO_ROOT}/.local/vendor/saba" CACHE PATH "saba source tree (read-only upstream copy)")
 set(BULLET_ROOT "${REPO_ROOT}/third_party/bullet-2.76" CACHE PATH "vendored Bullet 2.76 root")
 
 set(SABA_BASE_SOURCES

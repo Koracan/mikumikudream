@@ -57,7 +57,7 @@ def mmd_authored(*relparts):
         raise AssertionError(
             "the real MMD product is not in the repository: %s -- it ships with the repository"
             " (assets/mmd-authored/, landed in by ticket 48; since ticket 52 the consumers read it from"
-            " here instead of .dsh/ground/collect2/). Missing it = this tree is incomplete => **red**"
+            " here instead of .local/ground/collect2/). Missing it = this tree is incomplete => **red**"
             " (not a skip)." % path)
     return path
 

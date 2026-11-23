@@ -21,13 +21,12 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _TOOLS = os.path.join(REPO_ROOT, "tools")
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
-import dsh_root  # noqa: E402
+import local_root  # noqa: E402
 
 import hashing  # noqa: E402
 
 # 显式覆盖指向 vendor 根而不是某个参考源；指定了就是权威，不回落。
 VENDOR_DIR_ENV = "MMDM_VENDOR_DIR"
-ANCESTOR_LOOKUPS = 6
 
 FETCH_COMMAND = "mise run fetch_vendor_refs"
 FETCH_COMMANDS = {
@@ -71,14 +70,12 @@ class VendorRefFetchError(RuntimeError):
 class VendorSite(object):
     """解析结果：vendor 根（或 None）、找过的全部候选、是否显式指定。"""
 
-    __slots__ = ("root", "candidates", "override", "main_root", "main_why")
+    __slots__ = ("root", "candidates", "override")
 
-    def __init__(self, root, candidates, override=None, main_root=None, main_why=None):
+    def __init__(self, root, candidates, override=None):
         self.root = root
         self.candidates = list(candidates)
         self.override = override
-        self.main_root = main_root
-        self.main_why = main_why
 
     @property
     def found(self):
@@ -88,58 +85,28 @@ class VendorSite(object):
         head = ("vendor root = %s" % self.root) if self.found else "vendor root **not found**"
         if self.override is not None and not self.found:
             head = "$%s=%s is not a directory" % (VENDOR_DIR_ENV, self.override)
-        return (head + "; candidates searched (in lookup order): " + dsh_root.render(self.candidates)
-                + dsh_root.main_note(self.main_why))
+        return head + "; candidates searched (in lookup order): " + local_root.render(self.candidates)
 
 
-def vendor_candidates(anchor=REPO_ROOT, main=None):
+def vendor_candidates(anchor=REPO_ROOT):
     """按查找顺序给出全部候选；每条都要出现在跳过理由里。"""
-    return dsh_root.candidates(("vendor",), anchor=anchor, lookups=ANCESTOR_LOOKUPS, main=main)
+    return local_root.candidates(("vendor",), repo=anchor)
 
 
 def vendor_site(anchor=REPO_ROOT):
     """解析 vendor 根；找不到返回 root=None 而不抛，由 require 决定红还是跳过。"""
-    anchor = os.path.abspath(anchor)
-    main = dsh_root.main_checkout(anchor)
-    all_candidates = vendor_candidates(anchor, main)
-    override = os.environ.get(VENDOR_DIR_ENV)
-    if override:
-        root = os.path.abspath(override)
-        return VendorSite(root if os.path.isdir(root) else None, all_candidates, override=root,
-                          main_root=main[0], main_why=main[1])
-    for _label, path in all_candidates:
-        if os.path.isdir(path):
-            return VendorSite(path, all_candidates, main_root=main[0], main_why=main[1])
-    return VendorSite(None, all_candidates, main_root=main[0], main_why=main[1])
-
-
-def nearest_dsh(anchor=REPO_ROOT):
-    """祖先链上最近的 .dsh/ 目录（本机工作区，不是版本库内容），没有就 None。"""
-    directory = os.path.abspath(anchor)
-    for _ in range(ANCESTOR_LOOKUPS + 1):
-        candidate = os.path.join(directory, ".dsh")
-        if os.path.isdir(candidate):
-            return candidate
-        parent = os.path.dirname(directory)
-        if parent == directory:
-            break
-        directory = parent
-    return None
+    resolved = local_root.site(("vendor",), repo=anchor)
+    return VendorSite(resolved.root, resolved.candidates, override=resolved.override)
 
 
 def target_root(site=None, anchor=REPO_ROOT):
-    """参考源的落点：没有解析到时用主检出的 .dsh，让各工作树共用一份。"""
+    """参考源的落点：解析到的 vendor 根或显式覆盖，否则仓库根目录的 .local/vendor。"""
     resolved = site or vendor_site(anchor)
     if resolved.root:
         return resolved.root
     if resolved.override:
         return resolved.override
-    if resolved.main_root:
-        return os.path.join(resolved.main_root, ".dsh", "vendor")
-    dsh = nearest_dsh(anchor)
-    if dsh:
-        return os.path.join(dsh, "vendor")
-    return os.path.join(os.path.abspath(anchor), ".dsh", "vendor")
+    return local_root.default_path(("vendor",), repo=anchor)
 
 
 def path_of(ref, site=None, anchor=REPO_ROOT):
@@ -318,10 +285,7 @@ def fetch_vulkan_headers(vendor_root, url, expect_sha256, log=print):
 
 def status(anchor=REPO_ROOT):
     resolved = vendor_site(anchor)
-    print("[INFO] anchor = %s" % os.path.abspath(anchor))
-    print("[INFO] main checkout = %s%s"
-          % (resolved.main_root or "(unavailable)",
-             "" if resolved.main_why is None else " (%s)" % resolved.main_why))
+    print("[INFO] repository root = %s" % local_root.repo_dir(anchor))
     print("[INFO] %s" % resolved.describe())
     print("[INFO] fetch command: %s" % FETCH_COMMAND)
     for _ref in sorted(FETCH_COMMANDS):

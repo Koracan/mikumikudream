@@ -194,7 +194,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
     def test_the_environment_really_is_clean(self):
         env = support.purified_env()
         self.assertEqual([name for name in env if name.startswith("MMDM_")], [])
-        for needle in ("qt", "Python", ".dsh"):
+        for needle in ("qt", "Python", ".local"):
             self.assertNotIn(needle, env["PATH"], "the purified PATH must not hold %r: %s" % (needle, env["PATH"]))
         self.assertFalse(os.path.normcase(self.clean).startswith(os.path.normcase(ROOT)),
                          "the acceptance must run **outside the repository**: %s" % self.clean)

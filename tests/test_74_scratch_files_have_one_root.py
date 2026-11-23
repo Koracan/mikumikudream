@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: tests/run_all.py -- the test tree's temp root (build/test-tmp) has exactly one implementation
+# SELF-TEST-MODULE: tests/run_all.py -- the test tree's temp root (.tmp/test-tmp) has exactly one implementation
 import ast
 import importlib.util
 import os
@@ -31,13 +31,13 @@ BUILD_TREE_PROBES = {"link-probe": "tests/test_36_deterministic_relink.py"}
 
 EXEMPTIONS = {
     "tests/test_62_run_all_lock.py":
-        "整跑锁的锁文件路径是**期望值**本身（票面说的就是 <repo>/build/test-tmp/run-all.lock），而且它"
+        "整跑锁的锁文件路径是**期望值**本身（票面说的就是 <repo>/.tmp/test-tmp/run-all.lock），而且它"
         "写成相对路径按**假仓库**解析（harness.make_repo 造的那棵树）；同一文件里两个夹具模块"
         "（HOLDER_MODULE / NESTING_MODULE，写进假仓库的 tests/ 里）也按那个仓库拼自己的临时目录。"
         "这些都不是本 checkout 的那一份。",
     "tests/test_77_tools_mise_clean.py":
         "`build/...` 那几条是**假仓库**的现场清单（夹具照它造一棵树，好让 mise run clean 判白名单），"
-        "包括 `build/test-tmp/t03/out.txt` 这条要被删掉的现场垃圾；判据读的是那棵树，不是这一个。",
+        "包括 `build/test-tmp/t03/out.txt` 这条旧落点留下的现场垃圾；判据读的是那棵树，不是这一个。",
 }
 
 RELATIVE_PATH_RE = r"^%s[\\/][^\s]*$"
@@ -182,7 +182,7 @@ VICTIM_MODULE = "tests/test_12_oracle.py"
 COPY_FILES = (
     "tests/tmp_root.py",
     "mise-tasks/clean.py",
-    "tools/dsh_root.py",
+    "tools/local_root.py",
     VICTIM_MODULE,
     "tests/test_62_run_all_lock.py",
     "tests/test_77_tools_mise_clean.py",

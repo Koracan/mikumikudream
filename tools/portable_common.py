@@ -21,14 +21,14 @@ if _HERE not in sys.path:
 import api_doc       # noqa: E402
 import api_doc_internal  # noqa: E402
 import control_port_doc  # noqa: E402
-import dsh_root  # noqa: E402
+import local_root  # noqa: E402
 import skill_doc     # noqa: E402
 
 import package_names  # noqa: E402
 import python_embed  # noqa: E402
 import hashing  # noqa: E402
 
-REPO_ROOT = dsh_root.REPO_ROOT
+REPO_ROOT = local_root.REPO_ROOT
 
 
 IS_WINDOWS = os.name == "nt"

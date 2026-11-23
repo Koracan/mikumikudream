@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: mise run clean -- it judges the entry point that deletes things, not the product
-import importlib.util
 import os
 import shutil
 import stat
@@ -16,7 +15,6 @@ for _path in (TOOLS, HERE):
         sys.path.insert(0, _path)
 
 import build_dir_holders as holders  # noqa: E402
-import dsh_root  # noqa: E402
 import process_identity  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root  # noqa: E402
@@ -24,18 +22,10 @@ import tmp_root  # noqa: E402
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-clean")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
 MISE = "mise"
 
-COPIED_TOOLS = ("dsh_root.py", "build_dir_holders.py", "build_dir_orphans.py", "process_identity.py")
+COPIED_TOOLS = ("build_dir_holders.py", "build_dir_orphans.py", "process_identity.py")
 COPIED_TESTS = tuple(harness.RUNNER_PARTS)
 
 KEEP_FILES = (
-    ".dsh/tda/miku.pmx",
-    ".dsh/lamb/lamb-long.vmd",
-    ".dsh/vendor/nanoem/README.md",
-    ".dsh/qt/6.11.2/msvc2022_64/bin/Qt6Core.dll",
-    ".dsh/embed/python-embed.zip",
-    ".dsh/ground/collect/scene.vmd",
-    ".dsh/wt/w1/keep.txt",
-    ".dsh/skills/skill.md",
     "build/CMakeCache.txt",
     "build/build.ninja",
     "build/.ninja_deps",
@@ -68,13 +58,13 @@ KEEP_FILES = (
 )
 
 SCENE_FILES = (
-    ".dsh/probe.py",
-    ".dsh/raw.json",
-    ".dsh/t17/dump.jsonl",
-    ".dsh/tmp/bow.vmd",
-    ".dsh/tmp/scratch/out.txt",
-    ".dsh/evidence/t27.log",
-    ".dsh/__pycache__/x.pyc",
+    ".tmp/probe.py",
+    ".tmp/raw.json",
+    ".tmp/t17/dump.jsonl",
+    ".tmp/archive/bow.vmd",
+    ".tmp/scratch/out.txt",
+    ".tmp/evidence/t27.log",
+    ".tmp/__pycache__/x.pyc",
     "build/_probe_facts/big.jsonl",
     "build/tmp-probe/x.py",
     "build/loose.py",
@@ -127,7 +117,7 @@ def make_fake_repo(name, with_trees=True):
 
 def clean_env(repo, extra=None):
     env = dict(os.environ)
-    for key in ("MMDM_BUILD_DIR", "MMDM_PACK_EXE_DIR", "MMDM_DSH_ROOT",
+    for key in ("MMDM_BUILD_DIR", "MMDM_PACK_EXE_DIR",
                 "MMDM_TDA_DIR", "MMDM_TDA_MIKU", "MMDM_LAMB_DIR", "MMDM_LAMB_FILE",
                 "MMDM_VENDOR_DIR", "MMDM_QT_ROOT", "MMDM_GROUND_DIR", "MMDM_EMBED_DIR",
                 "MMDM_PYTHON_EMBED_ZIP"):
@@ -189,8 +179,8 @@ class CleanPlanTest(unittest.TestCase):
         repo = make_fake_repo("plan-only")
         rc, out = run_clean(repo)
         self.assertEqual(rc, 0, out)
-        self.assertIn("[DEL ] .dsh/probe.py", out)
-        self.assertIn("[KEEP] .dsh/tda", out)
+        self.assertIn("[DEL ] .tmp/probe.py", out)
+        self.assertIn("[KEEP] build/CMakeCache.txt", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "the dry run deleted %s:\n%s" % (rel, out))
 
@@ -202,6 +192,8 @@ class CleanPlanTest(unittest.TestCase):
             self.assertFalse(exists(repo, rel), "the scene path %s survived:\n%s" % (rel, out))
         for rel in KEEP_FILES:
             self.assertTrue(exists(repo, rel), "the whitelisted path %s was deleted:\n%s" % (rel, out))
+        self.assertTrue(os.path.isdir(os.path.join(repo, ".tmp")), "clean has to keep .tmp/ itself:\n%s" % out)
+        self.assertEqual(os.listdir(os.path.join(repo, ".tmp")), [], "clean has to empty .tmp/ whole:\n%s" % out)
 
     def test_a_look_alike_build_tree_under_a_scene_dir_goes_whole(self):
         repo = make_fake_repo("look-alike")
@@ -211,10 +203,12 @@ class CleanPlanTest(unittest.TestCase):
                          "a scene directory holding a fake build/ tree has to go whole:\n%s" % out)
         self.assertTrue(exists(repo, "build/CMakeCache.txt"))
 
-    def test_a_tree_without_dsh_or_build_is_green(self):
+    def test_a_tree_without_tmp_or_build_is_green(self):
         repo = make_fake_repo("empty", with_trees=False)
+        os.makedirs(os.path.join(repo, ".tmp"))
         rc, out = run_clean(repo)
         self.assertEqual(rc, 0, out)
+        self.assertTrue(os.path.isdir(os.path.join(repo, ".tmp")))
 
 
 class CleanArgumentsTest(unittest.TestCase):
@@ -232,6 +226,13 @@ class CleanArgumentsTest(unittest.TestCase):
         self.assertTrue(exists(repo, "build/_probe_facts/big.jsonl"), out)
         self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
 
+    def test_keep_protects_a_temp_path(self):
+        repo = make_fake_repo("keep-tmp")
+        rc, out = run_clean(repo, ("--apply", "--keep", ".tmp/probe.py"))
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(exists(repo, ".tmp/probe.py"), out)
+        self.assertFalse(exists(repo, ".tmp/raw.json"), out)
+
 
     def test_purge_deletes_a_whitelisted_path(self):
         repo = make_fake_repo("purge")
@@ -239,7 +240,6 @@ class CleanArgumentsTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertFalse(exists(repo, "build/test-results/20261008T000000Z-fast-j8.txt"), out)
         self.assertTrue(exists(repo, "build/dist/pkg.zip"), out)
-        self.assertTrue(exists(repo, ".dsh/tda/miku.pmx"), out)
 
     def test_purge_that_matches_nothing_is_refused_and_deletes_nothing(self):
         repo = make_fake_repo("purge-miss")
@@ -311,28 +311,12 @@ class CleanSafetyGateTest(unittest.TestCase):
         self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
 
 
-class CleanWhitelistTableTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("mmdm_clean_entry",
-                                                      os.path.join(ROOT, "mise-tasks", "clean.py"))
-        cls.clean = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.clean)
-
-    def test_every_resource_dsh_root_knows_is_on_the_whitelist_with_a_reason(self):
-        self.assertEqual(set(self.clean.DSH_RESOURCE_REASONS), set(dsh_root.SUBS),
-                         "the resource whitelist and tools/dsh_root.py's SUBS drifted apart")
-        for name, reason in self.clean.DSH_RESOURCE_REASONS.items():
-            self.assertTrue(str(reason).strip(), "the reason for .dsh/%s is empty" % name)
-
-
 class CleanMiseWiringTest(unittest.TestCase):
     def test_mise_run_clean_runs_the_entry_point(self):
         repo = make_fake_repo("mise-wiring")
         rc, out = run_mise_clean(repo)
         self.assertEqual(rc, 0, out)
-        self.assertIn("[KEEP] .dsh/tda", out)
+        self.assertIn("[KEEP] build/CMakeCache.txt", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "mise run clean deleted %s without --apply" % rel)
 

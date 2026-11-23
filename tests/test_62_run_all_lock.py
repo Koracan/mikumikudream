@@ -14,8 +14,8 @@ if HERE not in sys.path:
 
 import run_all_harness as harness  # noqa: E402
 
-LOCK_RELATIVE = os.path.join("build", "test-tmp", "run-all.lock")
-PRODUCTS_RELATIVE = os.path.join("build", "test-tmp", "lock-holder")
+LOCK_RELATIVE = os.path.join(".tmp", "test-tmp", "run-all.lock")
+PRODUCTS_RELATIVE = os.path.join(".tmp", "test-tmp", "lock-holder")
 
 # 三份探头共用这一半：读自己的锁、写下读数，经继承的句柄 0 自报。
 _PROBE = r'''import json
@@ -25,10 +25,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-PRODUCTS = os.path.join(REPO, "build", "test-tmp", "lock-holder")
+PRODUCTS = os.path.join(REPO, ".tmp", "test-tmp", "lock-holder")
 SEEN = os.path.join(PRODUCTS, "lock-seen.json")
 STAMP = os.path.join(PRODUCTS, "stamp")
-LOCK = os.path.join(REPO, "build", "test-tmp", "run-all.lock")
+LOCK = os.path.join(REPO, ".tmp", "test-tmp", "run-all.lock")
 
 
 def report(line):
@@ -98,7 +98,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-PRODUCTS = os.path.join(REPO, "build", "test-tmp", "lock-holder")
+PRODUCTS = os.path.join(REPO, ".tmp", "test-tmp", "lock-holder")
 
 
 class CanaryTest(unittest.TestCase):
@@ -126,7 +126,7 @@ REPO = os.path.dirname(HERE)
 RUNNER = os.path.join(HERE, "run_all.py")
 EXE = os.path.join(REPO, "build", "mmdm.exe")
 LOCK_ENV = "MMDM_TEST_RUN_LOCK"
-REPORT = os.path.join(REPO, "build", "test-tmp", "nested-transcript.json")
+REPORT = os.path.join(REPO, ".tmp", "test-tmp", "nested-transcript.json")
 
 
 def nested(drop_marker):
@@ -296,7 +296,7 @@ class TheHoldersDescendantsAreLetThroughTest(unittest.TestCase):
             "test_zzz_nesting.py": NESTING_MODULE,
         })
         proc = harness.run(repo, "--pattern", "test_zzz_nesting.py", "-j", "2")
-        report = os.path.join(repo, "build", "test-tmp", "nested-transcript.json")
+        report = os.path.join(repo, ".tmp", "test-tmp", "nested-transcript.json")
         transcript = read_text(report) if os.path.isfile(report) else ""
         self.assertEqual(proc.returncode, 0,
                          "the module that runs a nested whole run has to stay green:\n%s\n%s\n"

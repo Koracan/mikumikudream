@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import local_root  # noqa: E402
 import pinned_python  # noqa: E402
 
 TOOL = os.path.join(ROOT, "tools", "python_embed.py")
@@ -54,7 +55,7 @@ def main():
         if subprocess.run([python, TOOL, "--archive", local]).returncode != EXIT_OK:
             fail("the embeddable CPython package is NOT pinned/verified; nothing usable was placed")
             return EXIT_FAILED
-        dest = os.path.abspath(os.environ.get(ENV_EMBED_DIR) or os.path.join(ROOT, ".dsh", "embed"))
+        dest = os.path.abspath(os.environ.get(ENV_EMBED_DIR) or local_root.default_path(("embed",), repo=ROOT))
         try:
             os.makedirs(dest, exist_ok=True)
         except OSError:
@@ -68,7 +69,7 @@ def main():
         print("[OK] verified and placed into %s" % dest)
         return EXIT_OK
 
-    print("[INFO] download + verify into .dsh\\embed")
+    print("[INFO] download + verify into .local\\embed")
     if subprocess.run([python, TOOL, "--fetch"]).returncode != EXIT_OK:
         fail("the embeddable CPython package is NOT pinned/verified; nothing usable was placed")
         return EXIT_FAILED

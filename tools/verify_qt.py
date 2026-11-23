@@ -27,7 +27,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import dsh_root  # noqa: E402
+import local_root  # noqa: E402
 
 import hashing  # noqa: E402
 
@@ -207,7 +207,7 @@ REPO_ROOT = os.path.dirname(_HERE)
 
 def qt_candidates(anchor=None):
     """按查找顺序给出候选安装根；显式覆盖是权威。"""
-    return dsh_root.candidates(QT_SUB, anchor=anchor or REPO_ROOT)
+    return local_root.candidates(QT_SUB, repo=anchor or REPO_ROOT)
 
 
 def qt_root_auto(anchor=None):
@@ -243,7 +243,7 @@ def qt_root(anchor=None, say=None):
             return path, QT_EXIT_OK
     say("[FAIL] Qt %s / %s not found. Candidates tried, in this order:" % (QT_VERSION, QT_ARCH))
     say("[FAIL]  1) $%s -- not set here" % ENV_QT_ROOT)
-    say("[FAIL]  %s" % dsh_root.render(qt_candidates(anchor)))
+    say("[FAIL]  %s" % local_root.render(qt_candidates(anchor)))
     say("[FAIL]  fetch it with: mise run fetch_qt, then point %s at that prefix" % ENV_QT_ROOT)
     return None, QT_EXIT_NO_QT
 
@@ -257,9 +257,8 @@ def print_auto_root(anchor=None):
     # rc=3 只表示没找到，由调用方决定是红还是跳过。
     print("[INFO] no Qt install root among the automatic candidates (this step does not read $MMDM_QT_ROOT: an explicit value is the caller own priority)",
           file=sys.stderr)
-    print("[INFO] candidates searched (in lookup order): %s%s"
-          % (dsh_root.render(qt_candidates(anchor)),
-             dsh_root.main_note(dsh_root.main_checkout()[1])), file=sys.stderr)
+    print("[INFO] candidates searched (in lookup order): %s"
+          % local_root.render(qt_candidates(anchor)), file=sys.stderr)
     print("[INFO] how to install it: mise run fetch_qt; once installed this command finds it on its own.",
           file=sys.stderr)
     return 3
@@ -628,9 +627,8 @@ def main(argv):
         if auto:
             print("[INFO] one was found among the automatic candidates: %s (%s) -- point --root at it"
                   % (_norm(auto), label), file=sys.stderr)
-        print("[INFO] the Qt candidates (in lookup order): %s%s"
-              % (dsh_root.render(qt_candidates()), dsh_root.main_note(dsh_root.main_checkout()[1])),
-              file=sys.stderr)
+        print("[INFO] the Qt candidates (in lookup order): %s"
+              % local_root.render(qt_candidates()), file=sys.stderr)
         print("[INFO] how to install it: mise run fetch_qt, then point MMDM_QT_ROOT at that root.",
               file=sys.stderr)
         return 3

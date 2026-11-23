@@ -80,7 +80,7 @@ def block_rows(body):
 
 
 def scratch_root_for(repo):
-    return os.path.join(repo, "build", os.path.basename(tmp_root.TEST_TMP))
+    return os.path.join(repo, os.path.relpath(tmp_root.TEST_TMP, ROOT))
 
 
 def death_rows(body):
@@ -195,8 +195,9 @@ def prepare_a_tree_that_can_be_asked(repo, dirty=False):
     shutil.copyfile(os.path.join(ROOT, "tools", "hashing.py"), os.path.join(repo, "tools", "hashing.py"))
     with open(os.path.join(repo, "marker.txt"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("a tracked file, so this tree has something to be dirty about\n")
+    scratch = os.path.relpath(tmp_root.TEST_TMP, ROOT).replace(os.sep, "/").split("/", 1)[0]
     with open(os.path.join(repo, ".gitignore"), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("build/\n__pycache__/\n")
+        handle.write("build/\n__pycache__/\n%s/\n" % scratch)
     run_git(repo, "init", "-q")
     run_git(repo, "add", "-A")
     run_git(repo, *FAKE_GIT_COMMITTER, "commit", "-q", "-m", "the fixture commit")

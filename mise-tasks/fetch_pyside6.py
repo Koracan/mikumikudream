@@ -3,7 +3,7 @@
 """取回并安装钉死的 PySide6：装什么在 tools/pyside6_wheels.py，接受什么在 tools/verify_pyside6.py。
 
 两份 wheel 解进 $MMDM_PYTHON_ROOT 的 site-packages，装完当场过校验器；版本与 Qt 的 pin 不一致就红。
-离线机器预先把 wheel 放进 $MMDM_PYSIDE6_WHEEL_DIR（缺省就是 <repo>/.dsh/pyside6，寻址同其他 .dsh 资源），任务只校验与解包。
+离线机器预先把 wheel 放进 $MMDM_PYSIDE6_WHEEL_DIR（缺省就是 <repo>/.local/pyside6，寻址同其他 .local 资源），任务只校验与解包。
 本平台没有 wheel 记录时打印 [SKIP] 并退 0：不带绑定是那个平台上的正常状态，不是安装失败。
 
 退出码：0 绿 / 1 pinned CPython 不在或不符 / 3 前缀不对 /

@@ -50,20 +50,20 @@ export PYTHONPATH=tools
 "$P" -m mmd_harness run --install <MMD> \
     --case dense-on --model assets/fixtures/single-body-drop.pmx \
     --motion <一个给物理骨打了稠密键的动作.vmd> \
-    --out .dsh/mmd-run/dense-on --physics on --hard-reset --reset-bodies \
+    --out .tmp/mmd-run/dense-on --physics on --hard-reset --reset-bodies \
     --start 0 --end 30 --bone 落下物
 
 # 3b) 没有任何外部资产时的自证：现场生成夹具再跑
 "$P" -m mmd_harness run --install <MMD> --case selfproof --generate-fixture \
-    --out .dsh/mmd-run/selfproof --physics on --bone faller
+    --out .tmp/mmd-run/selfproof --physics on --bone faller
 
 # 3c) 工程 case：按菜单 205 打开一份 .pmm，之后的物理 / 帧区间 / 导出 AVI 与 3) 同一条路
 "$P" -m mmd_harness run --install <MMD> --case pmm \
-    --project <一份 .pmm> --out .dsh/mmd-run/pmm --physics off --start 0 --end 60 --fps 30
+    --project <一份 .pmm> --out .tmp/mmd-run/pmm --physics off --start 0 --end 60 --fps 30
 
 # 4) 读 oracle.jsonl（不需要 MMD）
-"$P" -m mmd_harness oracle .dsh/mmd-run/dense-on/oracle.jsonl --bone 落下物 --axis y
-"$P" -m mmd_harness oracle .dsh/mmd-run/dense-on/oracle.jsonl --bone 落下物 --summary
+"$P" -m mmd_harness oracle .tmp/mmd-run/dense-on/oracle.jsonl --bone 落下物 --axis y
+"$P" -m mmd_harness oracle .tmp/mmd-run/dense-on/oracle.jsonl --bone 落下物 --summary
 
 # 5) 桌面锁：证明第二条路会**等**而不是抢，放锁之后立刻能拿到
 "$P" -m mmd_harness lock-selftest
@@ -169,7 +169,7 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
     物理骨上的键、安装还原记账表、三个现场事实）；
   * 另一份是 `make_marker_fixtures.py`、`run_09_marker_bone.py`、`analyze_09_marker.py`
     （标记骨跨帧状态的观测：205 是工程文件、命令行给模型的后果、VirtualAllocEx 被拒、归属检查）；
-    这些**诊断脚本**当初写在一次性目录 `.dsh/wt/preroll-09/.dsh/mmd-probe/` 下、**没有入库**，
+    这些**诊断脚本**当初写在一次性工作树里、**没有入库**，
     所以别照那条路径去找；结论与可复跑的入口在已入库的脚本与报告里。
 * 本包**不改**那两份现场：只有 `mmd_drive.py` 变成转发壳（一行注释说明家在哪）。
 

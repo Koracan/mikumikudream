@@ -26,7 +26,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from door import door_codes  # noqa: E402
-import dsh_root        # noqa: E402
+import local_root      # noqa: E402
 import hashing         # noqa: E402
 import verify_qt       # noqa: E402
 
@@ -148,7 +148,7 @@ def qt_bin_dir():
 
 def default_asset(sub, name):
     parts = sub + (name,)
-    found = dsh_root.dsh_root(parts, exists=os.path.isfile)
+    found = local_root.local_root(parts, exists=os.path.isfile)
     return found or ""
 
 
@@ -323,9 +323,9 @@ def parse_args(argv=None):
     parser.add_argument("--gui", default=os.path.join(REPO_ROOT, "build", "mmdm_gui.exe"),
                         help="the window binary to drive (default: build/mmdm_gui.exe)")
     parser.add_argument("--model", default=None,
-                        help="the PMX to open (default: the locator's .dsh/tda/miku.pmx)")
+                        help="the PMX to open (default: the locator's .local/tda/miku.pmx)")
     parser.add_argument("--motion", default=None,
-                        help="the VMD to open (default: the locator's .dsh/lamb/lamb-long.vmd)")
+                        help="the VMD to open (default: the locator's .local/lamb/lamb-long.vmd)")
     parser.add_argument("--out", required=True, help="the directory the script and the readings land in")
     parser.add_argument("--script-name", default=SCRIPT_NAME,
                         help="the file name the script lands under inside --out (default: %s; a name of its own"

@@ -265,11 +265,11 @@ class PatternNormalisationTest(unittest.TestCase):
     """少写 .py 的 pattern 静默收 0 个模块而 rc 仍是 0，所以归一化要判。"""
 
     def test_the_collected_modules_do_not_depend_on_the_suffix(self):
-        want = collected_modules("test_02_dsh_root.py")
-        self.assertEqual(want, ["test_02_dsh_root"],
+        want = collected_modules("test_02_local_root.py")
+        self.assertEqual(want, ["test_02_local_root"],
                          "the module this arm names has to really exist in tests/")
-        self.assertEqual(collected_modules("test_02_dsh_root"), want)
-        self.assertEqual(collected_modules("test_02_dsh_root*"), want)
+        self.assertEqual(collected_modules("test_02_local_root"), want)
+        self.assertEqual(collected_modules("test_02_local_root*"), want)
 
 
 class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):

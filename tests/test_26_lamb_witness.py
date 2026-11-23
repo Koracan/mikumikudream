@@ -22,7 +22,6 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 import ground_truth as gt   # noqa: E402
-import dsh_root             # noqa: E402
 
 import tmp_root
 
@@ -202,11 +201,11 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
 
     def test_the_standard_motion_cannot_be_committed(self):
         for name in ("lamb-long.vmd", "Read me.txt", gt.LAMB_SHORT_VARIANT_NAME):
-            relpath = os.path.join(".dsh", "lamb", name)
+            relpath = os.path.join(".local", "lamb", name)
             ignored, why = git_ignores(relpath)
             self.assertTrue(ignored,
                             "%s must be git-ignored (%s). This motion must not be archived (the distribution terms do not allow redistribution), "
-                            "committing it = violating the license. Check that the .dsh rule in .gitignore is still there." % (relpath, why))
+                            "committing it = violating the license. Check that the .local rule in .gitignore is still there." % (relpath, why))
 
 
 def copy_a_repo_shaped_tree_out_of_the_repo(destination):
@@ -217,7 +216,7 @@ def copy_a_repo_shaped_tree_out_of_the_repo(destination):
     for name in sorted(os.listdir(HERE)):
         if name.endswith(".py"):
             shutil.copyfile(os.path.join(HERE, name), os.path.join(tests_dir, name))
-    for name in ("dsh_root.py", "hashing.py"):
+    for name in ("local_root.py", "hashing.py"):
         shutil.copyfile(os.path.join(ROOT, "tools", name), os.path.join(tools_dir, name))
     return tests_dir
 
@@ -231,14 +230,13 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         tests_dir = copy_a_repo_shaped_tree_out_of_the_repo(tmp)
         bogus = os.path.join(tmp, "no-such-lamb.vmd")
         child_env = dict(os.environ)
-        for name in (gt.LAMB_DIR_ENV, dsh_root.MAIN_ROOT_ENV):
-            child_env.pop(name, None)
+        child_env.pop(gt.LAMB_DIR_ENV, None)
         child_env[gt.LAMB_FILE_ENV] = bogus
         done = subprocess.run([sys.executable, "-m", "unittest", "-v", self.CHILD_CASE],
                               cwd=tests_dir, env=child_env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
         output = (done.stdout or "") + (done.stderr or "")
-        with env(**{gt.LAMB_FILE_ENV: bogus, gt.LAMB_DIR_ENV: None, dsh_root.MAIN_ROOT_ENV: None}):
+        with env(**{gt.LAMB_FILE_ENV: bogus, gt.LAMB_DIR_ENV: None}):
             candidates = gt.lamb_candidates(anchor=tmp)
         self.assertNotEqual(done.returncode, 0,
                             "the absence simulation must be a **failure** (rc != 0), the actual rc=0:\n" + output)

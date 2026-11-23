@@ -13,7 +13,7 @@ mise run pack               # 便携构建 + 归档（Windows: .zip / Linux: .ta
 ```
 
 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
-手动运行 `build/mmdm_gui.exe` 需要先把 Qt (`.dsh/qt/6.11.2/msvc2022_64/bin`) 放入 `PATH`。
+手动运行 `build/mmdm_gui.exe` 需要先把 Qt (`.local/qt/6.11.2/msvc2022_64/bin`) 放入 `PATH`。
 
 ## Guidelines
 
@@ -35,7 +35,7 @@ mise run pack               # 便携构建 + 归档（Windows: .zip / Linux: .ta
 - 写测试的准则 `docs/agents/test-disciplines.md`.
 - 需要了解构建系统: `docs/build/`.
 - 架构决策记录的目录 `docs/adr/summary.md`.
-- 如何使用临时文件夹 `.dsh/`：`docs/agents/dsh-layout.md`
+- 本机目录（`.local/`、`.agents/`、`.tmp/`、`.worktree/`）的用法：`docs/agents/workspace-layout.md`
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 调算子、取某个可执行文件的算子表、`--api-json` 的格式：`docs/agents/operator-usage.md`
 - 写性能敏感的实现、拼文本、改不可变值：`docs/agents/performance.md`

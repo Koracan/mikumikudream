@@ -8,15 +8,7 @@ REPO_ROOT = os.path.dirname(HERE)
 _TOOLS = os.path.join(REPO_ROOT, "tools")
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
-import dsh_root  # noqa: E402
-
-ANCESTOR_LOOKUPS = 6
-
-
-def dsh_dir(anchor=REPO_ROOT):
-    anchor = os.path.abspath(anchor)
-    main_root, _why = dsh_root.main_checkout(anchor)
-    return os.path.join(main_root or anchor, ".dsh")
+import local_root  # noqa: E402
 
 
 MIKU_DOWNLOAD_URL = "https://bowlroll.net/file/4576"
@@ -40,34 +32,29 @@ def miku_override():
     return None
 
 
-def miku_candidates(anchor=REPO_ROOT, main=None):
-    return dsh_root.candidates(TDA_MIKU_RELPARTS, anchor=anchor, override=miku_override(),
-                               lookups=ANCESTOR_LOOKUPS, main=main)
+def miku_site(anchor=REPO_ROOT):
+    return local_root.site(TDA_MIKU_RELPARTS, repo=anchor, override=miku_override(),
+                           exists=os.path.isfile)
+
+
+def miku_candidates(anchor=REPO_ROOT):
+    return miku_site(anchor).candidates
 
 
 def _describe_miku_candidates(anchor=REPO_ROOT):
-    anchor = os.path.abspath(anchor)
-    main = dsh_root.main_checkout(anchor)
-    return (dsh_root.render(miku_candidates(anchor, main), exists=os.path.isfile)
-            + dsh_root.main_note(main[1]))
+    return local_root.render(miku_candidates(anchor), exists=os.path.isfile)
 
 
 def miku_path(anchor=REPO_ROOT):
-    override = miku_override()
-    if override:
-        return override[1] if os.path.isfile(override[1]) else None
-    for _label, path in miku_candidates(anchor):
-        if os.path.isfile(path):
-            return path
-    return None
+    return miku_site(anchor).root
 
 
 def _miku_missing_details():
     return (
         "  why it is not in the repository: model clause Prohibitions #1, Redistributing the unprocessed original model is forbidden"
         " -- a legal reason, "
-        "so it can only live on one machine (.dsh/ is already covered by .gitignore, git check-ignore knows it).\n"
-        "  how to complete it: download from %s, unpack under <repo>/.dsh/tda/, the final path = <repo>/.dsh/tda/miku.pmx"
+        "so it can only live on one machine (.local/ is already covered by .gitignore, git check-ignore knows it).\n"
+        "  how to complete it: download from %s, unpack under <repo>/.local/tda/, the final path = <repo>/.local/tda/miku.pmx"
         "($%s can point at the file and $%s at the directory to override it explicitly).\n"
         "  why it does not skip like the other assets: the tests that need the full character model have **only this one** case; "
         "a silent skip would turn that whole class of coverage into 0, while [SKIP-CENSUS] would look like one case fewer."
@@ -76,18 +63,16 @@ def _miku_missing_details():
 
 def require_miku(anchor=REPO_ROOT):
     override = miku_override()
+    site = miku_site(anchor)
+    if site.root:
+        return site.root
     if override:
         label, path = override
-        if not os.path.isfile(path):
-            raise RequiredAssetMissing(
-                "%s=%s points explicitly at a file that does not exist (explicitly given but not there = a broken environment, not no model; "
-                "and an explicit override **does not fall back to a guess**).\n"
-                "  candidates searched (in lookup order): %s\n%s"
-                % (label, path, _describe_miku_candidates(anchor), _miku_missing_details()))
-        return path
-    path = miku_path(anchor)
-    if path:
-        return path
+        raise RequiredAssetMissing(
+            "%s=%s points explicitly at a file that does not exist (explicitly given but not there = a broken environment, not no model; "
+            "and an explicit override **does not fall back to a guess**).\n"
+            "  candidates searched (in lookup order): %s\n%s"
+            % (label, path, _describe_miku_candidates(anchor), _miku_missing_details()))
     raise RequiredAssetMissing(
         "the model the tests needing the full character model use is not on this machine (**this one deliberately does not skip**).\n"
         "  the file wanted: %s\n"
@@ -115,33 +100,28 @@ def lamb_override():
     return None
 
 
-def lamb_candidates(anchor=REPO_ROOT, main=None):
-    return dsh_root.candidates(LAMB_RELPARTS, anchor=anchor, override=lamb_override(),
-                               lookups=ANCESTOR_LOOKUPS, main=main)
+def lamb_site(anchor=REPO_ROOT):
+    return local_root.site(LAMB_RELPARTS, repo=anchor, override=lamb_override(),
+                           exists=os.path.isfile)
+
+
+def lamb_candidates(anchor=REPO_ROOT):
+    return lamb_site(anchor).candidates
 
 
 def _describe_lamb_candidates(anchor=REPO_ROOT):
-    anchor = os.path.abspath(anchor)
-    main = dsh_root.main_checkout(anchor)
-    return (dsh_root.render(lamb_candidates(anchor, main), exists=os.path.isfile)
-            + dsh_root.main_note(main[1]))
+    return local_root.render(lamb_candidates(anchor), exists=os.path.isfile)
 
 
 def lamb_path(anchor=REPO_ROOT):
-    override = lamb_override()
-    if override:
-        return override[1] if os.path.isfile(override[1]) else None
-    for _label, path in lamb_candidates(anchor):
-        if os.path.isfile(path):
-            return path
-    return None
+    return lamb_site(anchor).root
 
 
 def _lamb_missing_details():
     return (
         "  why it is not in the repository: it is a **third-party motion** (the redistribution terms **do not allow redistribution**) -- "
-        "so it can only live on one machine (.dsh/ is already covered by .gitignore, git check-ignore knows it).\n"
-        "  how to complete it: download from %s (the **password is in the video description**: %s), the final path = <repo>/.dsh/lamb/lamb-long.vmd"
+        "so it can only live on one machine (.local/ is already covered by .gitignore, git check-ignore knows it).\n"
+        "  how to complete it: download from %s (the **password is in the video description**: %s), the final path = <repo>/.local/lamb/lamb-long.vmd"
         "($%s can point at the file and $%s at the directory to override it explicitly). If the copy inside the download is called %s, it is **byte-for-byte identical**"
         "to the standard one (measured to have the same sha256 on this machine), so renaming or copying it over is enough.\n"
         "  why it does not skip like the other assets: the standard motion has **only this one** case (the user decision of 2026-09-29: lamb is the standard"
@@ -152,18 +132,16 @@ def _lamb_missing_details():
 
 def require_lamb(anchor=REPO_ROOT):
     override = lamb_override()
+    site = lamb_site(anchor)
+    if site.root:
+        return site.root
     if override:
         label, path = override
-        if not os.path.isfile(path):
-            raise RequiredAssetMissing(
-                "%s=%s points explicitly at a file that does not exist (explicitly given but not there = a broken environment, not no standard motion; "
-                "and an explicit override **does not fall back to a guess**).\n"
-                "  candidates searched (in lookup order): %s\n%s"
-                % (label, path, _describe_lamb_candidates(anchor), _lamb_missing_details()))
-        return path
-    path = lamb_path(anchor)
-    if path:
-        return path
+        raise RequiredAssetMissing(
+            "%s=%s points explicitly at a file that does not exist (explicitly given but not there = a broken environment, not no standard motion; "
+            "and an explicit override **does not fall back to a guess**).\n"
+            "  candidates searched (in lookup order): %s\n%s"
+            % (label, path, _describe_lamb_candidates(anchor), _lamb_missing_details()))
     raise RequiredAssetMissing(
         "the motion the tests needing the standard motion use is not on this machine (**this one deliberately does not skip**).\n"
         "  the file wanted: %s\n"

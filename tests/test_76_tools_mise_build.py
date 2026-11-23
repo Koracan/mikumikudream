@@ -21,7 +21,7 @@ from run_all import block  # noqa: E402
 import tmp_root  # noqa: E402
 
 TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
-                "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
+                "cmake_driver.py", "verify_qt.py", "local_root.py", "hashing.py",
                 "build_dir_holders.py", "compiler_cache.py", "machine_cache.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
@@ -106,7 +106,6 @@ def build_env(repo, extra_env=None):
     # MMDM_QT_AUTO 不要动：它正是被测的那条路。
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
-    env.pop("MMDM_DSH_ROOT", None)
     # 假工具排在 PATH 前面：mise 把自己的工具追加在后面，先 PATH 找到的是假的那份。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
@@ -293,7 +292,7 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
 
 
 def make_qt_root(repo, base=None):
-    root = os.path.join(base or repo, ".dsh", "qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
+    root = os.path.join(base or repo, ".local", "qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
     _write(os.path.join(root, *verify_qt.QT_PROBE_FILE.split("/")), "fake qt core\n")
     return root.replace("\\", "/")
 
@@ -525,7 +524,7 @@ def block_partition():
               .test_a_failed_build_names_the_process_that_is_running_out_of_the_build_dir),
 
         block("auto-qt",
-              "the candidate resolution behind MMDM_QT_AUTO=1: find the .dsh install by itself and print"
+              "the candidate resolution behind MMDM_QT_AUTO=1: find the .local install by itself and print"
               " which one it found, let an explicitly given root and MMDM_GUI_OFF=1 win over it, treat no"
               " candidate at all as a legitimate build without a GUI (green), and refuse (rc=9) when the"
               " resolver itself is broken. Each of the five makes its own fake repo (auto-found / nowhere"

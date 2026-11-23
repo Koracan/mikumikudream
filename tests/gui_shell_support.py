@@ -10,7 +10,7 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
-import dsh_root  # noqa: E402
+import local_root  # noqa: E402
 
 
 EXE_ENV = "MMDM_GUI_EXE"
@@ -41,12 +41,9 @@ def exe_candidates():
 def qt_candidates():
     explicit = os.environ.get(QT_ENV)
     candidates = []
-    for label, path in dsh_root.candidates(qt_sub(), anchor=ROOT):
+    for label, path in local_root.candidates(qt_sub(), repo=ROOT):
         is_explicit = bool(explicit) and os.path.abspath(explicit) == path
         candidates.append((path, label, is_explicit))
-    if dsh_root.main_checkout(ROOT)[0] is None:
-        candidates.append((None, "<main checkout>/.dsh/qt/%s/%s (cannot be reached: %s)"
-                           % (QT_VERSION, QT_ARCH, dsh_root.main_checkout(ROOT)[1]), False))
     return candidates
 
 
@@ -70,7 +67,7 @@ def skip_reason(exes, qts):
         "%s\n"
         "%s\n"
         "     how to fix it:\n"
-        "       1) %s        (installs the pinned Qt %s / win64_%s; <repo>\\.dsh is gitignored and does not go into git)\n"
+        "       1) %s        (installs the pinned Qt %s / win64_%s; <repo>\\.local is gitignored and does not go into git)\n"
         "       2) %s\n"
         "       3) %s\n"
         % (os.path.join(ROOT, "build", "mmdm_gui.exe"),

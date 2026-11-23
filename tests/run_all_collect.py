@@ -209,7 +209,7 @@ SELF_TEST_ONLY = {
         " counted -- and the budget table itself is two-way judged",
     "test_61_run_all_foreign_binary": "tests/run_all.py's foreign-binary watch: a module that executes a binary which is not a target of this"
         " configuration has its verdict voided, so judging it needs a leftover exe from another configuration and real runs that execute it",
-    "test_62_run_all_lock": "tests/run_all.py's whole-run lock: two whole runs in one checkout share build/test-tmp/<module>/, so judging the"
+    "test_62_run_all_lock": "tests/run_all.py's whole-run lock: two whole runs in one checkout share .tmp/test-tmp/<module>/, so judging the"
         " lock needs a second whole run started (and not finished) in the same checkout",
     "test_64_run_all_parallel": "tests/run_all.py's parallelism: the same batch of cases has to really run twice (j=1 and j=N) and be compared"
         " case by case before anything can be compared",
@@ -250,7 +250,7 @@ SELF_TEST_ONLY = {
         " sources",
     "test_77_tools_mise_clean": "mise run clean's own contract: the whitelist itself (which entry stays and which one is"
         " deleted), the dry-run default and its two safety gates, plus the old orphan windows of one tree -- every"
-        " criterion really runs that entry point on a fake repo (a fake .dsh/ and build/), and the orphan-window half"
+        " criterion really runs that entry point on a fake repo (a fake .tmp/ and build/), and the orphan-window half"
         " reads this machine's own process table. Deleting the wrong path is not a price the default pre-commit action"
         " should pay to notice, and what it judges is the test machine (the entry points), not the product: like"
         " mise run build and mise run test, that entry point changes deliberately and at low frequency",
@@ -258,7 +258,7 @@ SELF_TEST_ONLY = {
         " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
     "test_78_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
         " runner's orchestration and its self-reported scope",
-    "test_74_scratch_files_have_one_root": "the test tree's own landing discipline: the temp root (build/test-tmp) has exactly one"
+    "test_74_scratch_files_have_one_root": "the test tree's own landing discipline: the temp root (.tmp/test-tmp) has exactly one"
         " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
         " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
         " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
@@ -326,9 +326,10 @@ SELF_TEST_ONLY = {
         " invariants, the frozen historical negatives and the byte facts are all read out of that register, which the audit"
         " keeps out of the product surface by its own out-of-scope clause. It judges the test machine's fixtures, not the"
         " product, so it belongs to the self-test tier and not to the fast one",
-    "test_02_dsh_root": "where this machine's checkout and assets are found (tools/dsh_root.py): the candidate order, the"
-        " explicit overrides and git's own answers about this tree. It judges a fact about this checkout -- the roots it lands"
-        " in -- not any product behaviour, so it belongs to the self-test tier and not to the fast one",
+    "test_02_local_root": "where this machine's repository root and .local assets are found (tools/local_root.py): the single"
+        " automatic candidate, the explicit overrides and git's own answer about a linked worktree. It judges a fact about this"
+        " checkout -- the roots it lands in -- not any product behaviour, so it belongs to the self-test tier and not to"
+        " the fast one",
     "test_04_fixtures": "the committed samples under assets/fixtures (the register against the files both ways, the strict"
         " parsers, the spec writer's file set) plus the generator's own reading: every case reads bytes this repository ships,"
         " not a product behaviour. It judges the test machine's fixtures, so it belongs to the self-test tier and not to the"

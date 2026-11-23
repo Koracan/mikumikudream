@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 r"""同一份会话的体积读数：紧凑 JSON、压缩后、二进制三档字节数，以及键数。
 
-这不是判据：没有任何判据读它，读数只落本地（默认 build/test-tmp/project-volume/volume.json，
+这不是判据：没有任何判据读它，读数只落本地（默认 .tmp/test-tmp/project-volume/volume.json，
 被忽略规则挡住，mise run clean 会清掉，重跑本脚本即可再生）。会话由产品自己存成 text 与 binary
 两份，「紧凑 JSON」是把文本那份按紧凑写法重新编码，「压缩后」是把这份紧凑 JSON 交给 zlib 的默认等级。
 

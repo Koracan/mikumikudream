@@ -142,7 +142,7 @@ class RunLock(object):
         print("[FAIL] another whole run already holds this checkout: pid %s holds %s (since %s)."
               % (pid, self.path, holder.get("started") or "an unknown time"), file=sys.stderr)
         print("[FAIL] this run is pid %d and it ran not one module: two whole runs in one checkout"
-              " share build/test-tmp/<module>/, so the second one deletes the first one's products"
+              " share .tmp/test-tmp/<module>/, so the second one deletes the first one's products"
               % os.getpid(), file=sys.stderr)
         print("[INFO] wait for pid %s to finish. A lock whose pid is not running is taken over"
               " automatically; if that pid was recycled after its run died, delete %s by hand."

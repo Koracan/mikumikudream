@@ -1,4 +1,7 @@
-.dsh
+/.local/
+/.agents/
+/.tmp/
+/.worktree/
 /build/
 __pycache__/
 *.pyc

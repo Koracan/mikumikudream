@@ -55,7 +55,7 @@ def dual_read_motion(source, target):
 
 
 def saba_paths(repo):
-    root = os.path.join(repo, ".dsh", "vendor", "saba-harness")
+    root = os.path.join(repo, ".local", "vendor", "saba-harness")
     dump = os.path.join(root, SABA_DUMP)
     compare = os.path.join(root, SABA_COMPARE)
     if not os.path.isfile(dump) or not os.path.isfile(compare):

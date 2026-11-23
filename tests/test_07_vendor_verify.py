@@ -67,7 +67,7 @@ def require_or_skip(_test, ref):
 
 
 def copy_shared_modules(tree):
-    for name in ("vendor_refs.py", "hashing.py", "dsh_root.py"):
+    for name in ("vendor_refs.py", "hashing.py", "local_root.py"):
         shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, name))
 
 
@@ -81,7 +81,7 @@ def a_fake_repo_with_bullet():
     shutil.rmtree(tree, ignore_errors=True)
     os.makedirs(os.path.join(tree, "tools"))
     os.makedirs(os.path.join(tree, "third_party"))
-    for name in (BULLET, "vendor_refs.py", "hashing.py", "dsh_root.py"):
+    for name in (BULLET, "vendor_refs.py", "hashing.py", "local_root.py"):
         shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, "tools", name))
     shutil.copytree(BULLET_VENDOR, os.path.join(tree, "third_party", "bullet-2.76"))
     shutil.copytree(BULLET_PATCHES, os.path.join(tree, "third_party", "bullet-2.76-patches"))

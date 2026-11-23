@@ -12,7 +12,7 @@ ninja = "1.13.2"
 python = "3.14"
 
 [env]
-# 没人给 MMDM_QT_ROOT 时按 .dsh 候选自找并打印找到哪一份，免得每个工作树各 export 一遍。
+# 没人给 MMDM_QT_ROOT 时按 .local 候选自找并打印找到哪一份，免得每个工作树各 export 一遍。
 MMDM_QT_AUTO = "1"
 
 # 工具链：cmake 与 ninja 从 [tools] 来，这两个只是显式覆盖。
@@ -40,17 +40,19 @@ MMDM_QT_ROOT = "${MMDM_QT_ROOT:-}"
 # 便携构建的产物目录，打包与便携构建都认它。
 MMDM_PACK_EXE_DIR = "${MMDM_PACK_EXE_DIR:-build/portable-build}"
 
-# 手工验收通道的默认值（Blender 是外部工具，Qt 按 .dsh 寻址；不在时各自响亮 skip）。
+# 手工验收通道的默认值（Blender 是外部工具，Qt 按 .local 寻址；不在时各自响亮 skip）。
 MMDM_BLENDER_EXE = '${MMDM_BLENDER_EXE:-D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe}'
 # MMDM_GUI_EXE 是相对路径；交给 cwd 不同的子进程前先 abspath，否则报 ENOENT。
 MMDM_GUI_EXE = "${MMDM_GUI_EXE:-build/mmdm_gui.exe}"
 MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"
-MMDM_QT_OUT = "${MMDM_QT_OUT:-.dsh/qt}"
+# 留空 = 仓库根目录的 .local/qt；解析只有 tools/local_root.py 一份，工作树不会各存一份。
+MMDM_QT_OUT = "${MMDM_QT_OUT:-}"
 MMDM_QT_FORCE = "${MMDM_QT_FORCE:-}"
 MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
-MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-.dsh/embed}"
-# 钉死的 PySide6 wheel 落在哪（离线机器把 wheel 放这里，取回任务只校验与解包）。
-MMDM_PYSIDE6_WHEEL_DIR = "${MMDM_PYSIDE6_WHEEL_DIR:-.dsh/pyside6}"
+# 留空 = 仓库根目录的 .local/embed。
+MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-}"
+# 钉死的 PySide6 wheel 落在哪（离线机器把 wheel 放这里，取回任务只校验与解包）；留空 = .local/pyside6。
+MMDM_PYSIDE6_WHEEL_DIR = "${MMDM_PYSIDE6_WHEEL_DIR:-}"
 
 [tasks.lint]
 description = "源码卫生（整棵 src/ 与 fixtures/specs/ 下的 .spec）：注释里不许出现票号与文档指针），字符串字面量里不许出现 CJK（白名单是 src/mmd/names.h 一个文件）；外加 src/gui/qml 里每一处 backend 调用都必须在被调的那个类上真能调用（Q_INVOKABLE / 槽 / 信号）。钩子只扫这次提交的文件，这个任务扫全树"

@@ -1,6 +1,6 @@
 <!-- 本目录的六份代码是**配方**（进 git）：saba_dump.cpp / saba_physics_stub.cpp / CMakeLists.txt /
      compare_bone_dumps.py / selftest.py / fidelity.py。构建时 mise run fetch_saba_harness 把它们复制到
-     <repo>/.dsh/vendor/saba-harness/ 再编译（CMakeLists 按自己的位置推 <repo>，所以必须在那一层）。
+     <repo>/.local/vendor/saba-harness/ 再编译（CMakeLists 按自己的位置推 <repo>，所以必须在那一层）。
      校验器 tools/verify_saba_harness.py 会核对「部署的副本 == 这份配方」，改一边不改另一边就红。
      本文件是散文：不部署、不比对字节，也不被任何 sha 记账。 -->
 
@@ -8,11 +8,11 @@
 
 把 **saba**（另一份独立的 MMD 求值实现，MIT）拿来跑同一份 PMX+VMD，dump 逐帧骨骼世界矩阵，
 与我们的 `mmdm dump_bones --format json` 逐样本比容差。消费者是 `tests/test_04_eval.py`
-（`SABA_DIR = .dsh/vendor/saba-harness`，`SABA_OK = 存在 saba_dump.exe 且有 compare_bone_dumps.py`）。
+（`SABA_DIR = .local/vendor/saba-harness`，`SABA_OK = 存在 saba_dump.exe 且有 compare_bone_dumps.py`）。
 
 ## 1. 目录布局与 revision
 
-    .dsh/vendor/saba-harness/
+    .local/vendor/saba-harness/
       saba_dump.cpp              oracle 可执行文件（MMDPhysics 走空实现）
       saba_physics_stub.cpp      物理空实现（见 §4）
       CMakeLists.txt             两个目标：saba_dump + MMDPhysics 的 Bullet 交叉编译校验
@@ -23,13 +23,13 @@
       saba_dump.exe              编好的可执行（tests 直接找这个路径）
       build/                     构建产物与证据日志（.jsonl dump、report、*.log）
       （这份 README 不复制过去：它是散文，不是配方）
-    .dsh/vendor/saba/            saba 源码副本（**只读上游子集**；revision 见其 REVISION.txt）
+    .local/vendor/saba/            saba 源码副本（**只读上游子集**；revision 见其 REVISION.txt）
 
 **saba revision**：取上游 <https://github.com/benikabocha/saba.git> 的
 `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（tip `29b8efa`，"fix mingw build faile"，
 2023-09-21）。上游工作区 `D:\Koracan\source\repos\saba` **未被改动**（只读 clone）；
 harness 需要的那部分（`src/` + `external/glm/include` + `external/spdlog/include` + `LICENCE`）
-复制到 `.dsh/vendor/saba/`，副本里**一个字节都没改**。
+复制到 `.local/vendor/saba/`，副本里**一个字节都没改**。
 
 ## 2. 构建配方（cmake/ninja 来自 mise）
 
@@ -142,8 +142,8 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
 
 ## 7. 自测（plan §12 的三条）与基线
 
-    cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\selftest.py"       # 比较器的牙齿
-    cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\fidelity.py"      # 旧基线逐条重测
+    cmd /c "cd /d <repo> && python .local\vendor\saba-harness\selftest.py"       # 比较器的牙齿
+    cmd /c "cd /d <repo> && python .local\vendor\saba-harness\fidelity.py"      # 旧基线逐条重测
 
 票 56b：`selftest.py` 的输入换成**库内**样机 —— `assets/fixtures/content-rich.pmx`（同一份模型）
 配两份不同的动作：`content-rich.vmd` 与 `shrinkable-tail.vmd`（帧域 0..620）。
@@ -202,11 +202,11 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
 
     mise run saba_harness_build
     # 2) 比较器自测（该绿的绿、该红的红）
-    <python> .dsh\vendor\saba-harness\selftest.py
+    <python> .local\vendor\saba-harness\selftest.py
     # 3) 旧基线对照表
-    <python> .dsh\vendor\saba-harness\fidelity.py
+    <python> .local\vendor\saba-harness\fidelity.py
     # 4) 消费侧（真判据）
     <python> tests\run_all.py --pattern test_04_eval.py
 
-`.dsh/` 在 `.gitignore` 里，所以部署副本与构建产物都不进 git；仓库里被跟踪的只有本目录那六份配方
+`.local/` 在 `.gitignore` 里，所以部署副本与构建产物都不进 git；仓库里被跟踪的只有本目录那六份配方
 （部署副本要重新跟上就用 `tools/verify_saba_harness.py --deploy`）。

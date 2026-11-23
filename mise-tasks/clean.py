@@ -1,10 +1,11 @@
 #!/usr/bin/env python
-#MISE description="清理 .dsh/ 与 build/ 下的临时文件（白名单之外全删；默认只打印计划，--apply 才真的删）"
-"""清理 .dsh/ 与 build/ 下的临时文件：白名单之外全删，默认只打印计划，--apply 才真的删。
+#MISE description="清理 .tmp/ 下的全部内容与 build/ 下的临时文件（.tmp/ 自身保留；默认只打印计划，--apply 才真的删）"
+"""清理 .tmp/ 下的全部内容与 build/ 下的临时文件：.tmp/ 自身保留，build/ 按白名单；默认只打印计划，--apply 才真的删。
 
     mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
 
-白名单见本文件的几张表；带项目文件的目录与整跑正在用的东西不删。仓库外的路径只报一行，不动。
+.tmp/ 是临时文件夹：里面的一切都删，只保留文件夹本身。build/ 的白名单见本文件的几张表。
+带项目文件的目录与整跑正在用的东西不删。仓库外的路径只报一行，不动。
 顺带按身份收这一棵树自己的旧孤儿窗口。
 
 退出码：0 计划或删完 / 1 参数被点名拒绝 / 2 有整跑持锁 / 3 删除有失败 / 4 判不了锁 /
@@ -19,11 +20,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import dsh_root  # noqa: E402
-
-DSH_DIRNAME = ".dsh"
+TMP_DIRNAME = ".tmp"
 BUILD_DIRNAME = "build"
 
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"
@@ -50,9 +48,9 @@ USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
   --purge GLOB           delete even a whitelisted path ("build/dist/stage"); repeatable
   -h | --help | /?       this text
 
-whitelist (everything else under <repo>/.dsh and <repo>/build is deleted):
-  .dsh/{tda,lamb,vendor,qt,embed,ground,pyside6}        (the list comes from tools/dsh_root.py)
-  .dsh/{wt,skills}
+what is deleted:
+  everything under <repo>/.tmp (the folder itself is kept)
+  under <repo>/build, everything outside this whitelist:
   build/{CMakeCache.txt,build.ninja,rules.ninja,cmake_install.cmake,CPackConfig.cmake,
          CPackSourceConfig.cmake,compile_commands.json,.ninja_deps,.ninja_log}
   build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,
@@ -69,48 +67,6 @@ orphan windows of this tree (printed in both modes; collected only with --apply)
   image name; another tree's windows, windows with a live parent, and windows started on a project
   file or a named port are left alone. Each one is printed as a [ORPHAN] line (pid + command line).
 """
-
-
-#: .dsh/ 下整棵保留的七类资源 -> 为什么不能删。
-DSH_RESOURCE_REASONS = {
-    dsh_root.SUB_TDA:
-        "the policy asset <repo>/.dsh/tda/miku.pmx: cases that need the full character go RED without"
-        " it, and it cannot be committed (redistribution terms) -- the download link is in"
-        " tests/ground_truth.py",
-    dsh_root.SUB_LAMB:
-        "the policy asset <repo>/.dsh/lamb/lamb-long.vmd: same class as tda (RED when missing; the"
-        " password of the archive is in the video description)",
-    dsh_root.SUB_VENDOR:
-        "the third-party reference sources + the saba oracle harness (~285 MB, ~15 minutes to fetch):"
-        " one earlier cleanup deleted this and turned three verifiers into permanently red scripts --"
-        " `mise run fetch_vendor_refs` fetches it back",
-    dsh_root.SUB_QT:
-        "the pinned Qt 6.11.2 / win64_msvc2022_64 install (~320 MB, ~15 minutes): `mise run fetch_qt`"
-        " fetches it back, and without it every GUI target is loudly skipped",
-    dsh_root.SUB_EMBED:
-        "the pinned embeddable CPython archive (~12 MB): `mise run fetch_python_embed` fetches it back,"
-        " and packaging reads it",
-    dsh_root.SUB_GROUND:
-        "the collection scene (class (c) buffer): no criterion reads it, but it is the raw material of"
-        " the ingests and cannot be rebuilt from the repo -- ingest it, then `--purge` it",
-    dsh_root.SUB_PYSIDE6:
-        "the offline stage of the pinned PySide6-Essentials / shiboken6 wheels (~78 MB, sha256 in"
-        " tools/pyside6_wheels.py, $MMDM_PYSIDE6_WHEEL_DIR): a machine with the network gets them"
-        " back with `mise run fetch_pyside6`, a machine without one has no other way to get them",
-}
-
-#: 不在七类里但删了会疼的几条 -> 理由。
-DSH_EXTRA_REASONS = {
-    "wt":
-        "the parallel worktrees live here (<repo>/.dsh/wt/<name>): deleting one throws away that tree's"
-        " checkout and leaves stale git worktree bookkeeping behind",
-    "skills":
-        "the per-checkout agent skills: re-installing them costs a fetch, and a live session may be"
-        " reading them right now",
-}
-
-#: 显式覆盖指到仓库里时也算权威，不许被清理删掉。
-FILE_OVERRIDE_ENVS = ("MMDM_TDA_MIKU", "MMDM_LAMB_FILE", "MMDM_PYTHON_EMBED_ZIP")
 
 
 #: 整棵保留的目录名（任何一层）-> 理由。
@@ -306,24 +262,14 @@ def plan_tree(root, rule, purge):
     return walk(root, "", None, 0)
 
 
-def dsh_rule(extra_keep, keep_patterns, purge):
-
-    table = {}
-    for sub in dsh_root.SUBS:
-        table[sub] = DSH_RESOURCE_REASONS[sub]
-    table.update(DSH_EXTRA_REASONS)
-    table.update(extra_keep)
+def tmp_rule(keep_patterns):
+    """`.tmp/` 下没有白名单：一切内容都删，`.tmp/` 自身由 plan_tree 保留。"""
 
     def rule(rel, _depth=0):
         hit = match_any(rel, keep_patterns)
         if hit is not None:
             return Keep("(--keep %s)" % hit)
-        reason = table.get(rel)
-        if reason is None:
-            return None
-        if purge_inside(rel, purge):
-            return Keep(reason, walk=True, inherit=True)
-        return Keep(reason)
+        return None
 
     return rule
 
@@ -365,7 +311,7 @@ def lock_judge():
             "cannot judge whether a whole run is in progress: the lock implementation is missing (%s)"
             % exc,
             "  looking for: %s" % os.path.join(tests_dir, "run_all_lock.py"),
-            "  this entry refuses to delete what a whole run may be using (build/test-tmp/)"]
+            "  this entry refuses to delete what a whole run may be using (.tmp/test-tmp/)"]
     lock = run_all_lock.RunLock()
     if not os.path.exists(lock.path):
         return EXIT_OK, []
@@ -375,7 +321,7 @@ def lock_judge():
         return EXIT_WHOLE_RUN, [
             "a whole run is in progress in this checkout: pid %s holds %s (since %s)"
             % (pid, lock.path, holder.get("started") or "an unknown time"),
-            "  that run is sharing build/test-tmp/<module>/ with us, so nothing was touched",
+            "  that run is sharing .tmp/test-tmp/<module>/ with us, so nothing was touched",
             "  wait for pid %s, or delete %s by hand if that pid was recycled" % (pid, lock.path)]
     return EXIT_OK, []
 
@@ -423,7 +369,9 @@ def roots(notes):
         if absolute not in seen:
             seen.add(absolute)
             unique.append(absolute)
-    trees = [(DSH_DIRNAME, os.path.join(ROOT, DSH_DIRNAME), {})]
+    tmp = os.path.join(ROOT, TMP_DIRNAME)
+    unique = [path for path in unique if not is_inside(path, tmp)]
+    trees = [(TMP_DIRNAME, tmp, {})]
     for path in unique:
         if any(path != other and is_inside(path, other) for other in unique):
             continue
@@ -433,17 +381,6 @@ def roots(notes):
                 nested[os.path.relpath(other, path).replace("\\", "/")] = NESTED_TREE_REASON
         trees.append((BUILD_DIRNAME, path, nested))
     return trees
-
-
-def overrides_in_repo():
-    """显式覆盖里指到仓库内的那些 -> {仓库相对路径（posix）: 理由}；目录级与文件级一视同仁。"""
-    found = {}
-    for name in list(dsh_root.OVERRIDE_ENVS.values()) + list(FILE_OVERRIDE_ENVS):
-        path = path_in_repo(os.environ.get(name))
-        if path is not None:
-            found[os.path.relpath(path, ROOT).replace("\\", "/")] = \
-                "$%s points here (an explicit override is authoritative)" % name
-    return found
 
 
 def parse_arguments(argv):
@@ -556,10 +493,9 @@ def main(argv):
 
     notes = []
     trees = roots(notes)
-    extra_keep = overrides_in_repo()
     print("[INFO] clean %s" % ROOT)
     print("[INFO] trees: %s" % ", ".join(path for _kind, path, _nested in trees))
-    print("[INFO] the whitelist and its reasons are the tables in this file; everything else is deleted")
+    print("[INFO] .tmp/ is emptied whole; build/ keeps what its tables name, everything else is deleted")
 
     # 先收窗口再删盘上的文件；默认只打计划，报告行由那个工具成形，这里只转印。
     build_trees = [path for kind, path, _nested in trees if kind == BUILD_DIRNAME]
@@ -579,13 +515,8 @@ def main(argv):
                      if rebased]
         purge_here = [rebased for rebased in (rebase(value, prefix) for value in purge_patterns)
                       if rebased]
-        if kind == DSH_DIRNAME:
-            here_keep = {}
-            for rel, reason in extra_keep.items():
-                rebased = rebase(rel, prefix)
-                if rebased:
-                    here_keep[rebased] = reason
-            rule = dsh_rule(here_keep, keep_here, purge_here)
+        if kind == TMP_DIRNAME:
+            rule = tmp_rule(keep_here)
         else:
             rule = build_rule(nested, keep_here)
         tree_kept, tree_deleted, tree_unreadable = plan_tree(path, rule, purge_here)
