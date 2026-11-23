@@ -54,4 +54,4 @@ Status: done。六张票的实现、验收与读数都在各自的票里；这�
 ## 清理
 
 - `git worktree list` 只剩主检出；`format/project-file`、`format/schema`、`format/roundtrip`、`format/window` 四条分支已删。
-- 临时落在 `.dsh/wt/contract.md` 的那份落地契约随工作树一起留着，不进仓库。
+- 多张票共用的那份落地契约只是工作笔记，留在本机的忽略目录里，不进仓库。
