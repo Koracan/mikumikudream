@@ -46,3 +46,4 @@
 - [0042](0042-a-curve-is-a-field-of-a-key.md)：曲线是键的一个字段，随键读、随键写，一次调用整条落成
 - [0043](0043-the-project-file-is-defined-by-one-layout-table.md)：工程文件由一份布局表定义，两套编码与 Schema 都从它来
 - [0044](0044-the-project-file-declares-its-own-encoding-and-format-number.md)：工程文件自报编码与格式号，扩展名不参与判断
+- [0045](0045-the-curve-section-follows-the-main-key.md)：曲线段落跟随主选中键，候选只写视图，编辑数据的曲线只有键写
