@@ -18,7 +18,20 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 
-TMP = tmp_root.tmp_dir("pmm-import")
+def _module_scratch():
+    # 五个 PMM 模块共用这份 helper，其中 test_125 与 test_127 都会写 long.pmm；并行跑时按模块各存一份，
+    # 否则先写的那一条会被后写的那一条换掉。块进程从命令行拿到 --_module；直接跑某个模块时退回文件自己的名字。
+    argv = sys.argv
+    for at, arg in enumerate(argv):
+        if arg == "--_module" and at + 1 < len(argv):
+            return tmp_root.tmp_dir("pmm-import-" + os.path.splitext(os.path.basename(argv[at + 1]))[0])
+    stem = os.path.splitext(os.path.basename(argv[0] if argv else ""))[0]
+    if stem.startswith("test_"):
+        return tmp_root.tmp_dir("pmm-import-" + stem)
+    return tmp_root.tmp_dir("pmm-import-%d" % os.getpid())
+
+
+TMP = _module_scratch()
 os.makedirs(TMP, exist_ok=True)
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PLUGIN = os.path.join(ROOT, "plugins", "mmd_pmm")
