@@ -1,6 +1,6 @@
 # Spec：窗口里的插值曲线编辑
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
