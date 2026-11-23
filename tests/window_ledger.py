@@ -39,6 +39,16 @@ WINDOW_COLD_START_BUDGETS = {
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
+    "test_124_dragging_a_curve_previews_then_writes": (1, "ONE control port carries the whole string (a session with"
+        " the fixture's own bone keys and their file block, one camera track, two clicks into the section's channel row,"
+        " five drags on the plot, four typed cells and the two undo presses) because the drag, the candidate the picture"
+        " follows, the key the release lands and the history that undo walks are one window's own session: a second"
+        " launch would be another panel, another plot pixel and another history"),
+    "test_126_the_curve_gestures_land_one_write": (1, "ONE control port carries the whole string (a session with the"
+        " fixture's own bone keys and their file block, two camera keys, twenty clicks on the section's buttons, its"
+        " switch and two of its number cells, and the undo presses between them) because the four gestures write one"
+        " window's own session through the same panel, and the key each one lands has to be read back with the history"
+        " that undo walks: a second launch would be another selection and another history"),
     "test_123_the_curve_section_is_read_only": (1, "ONE control port carries the whole string (a session with three"
         " bone keys, the camera's two, a morph key and the doctored motion file that puts two records on one frame,"
         " two clicks on the section's own buttons and one language switch) because the section, the plot its publish"
@@ -223,6 +233,16 @@ WINDOW_HOST_REASONS = {
         " own --api-json, and the two documents are rendered from that same export: a host with no window registers"
         " fewer names and none of the widget doors, so it cannot stand in for the table this row is about. One launch"
         " pays for it; the seven doors' calls run on a host with no window",
+    "test_124_dragging_a_curve_previews_then_writes": "[window-run] what it judges is a window's own hand on its own"
+        " panel: the plot's handles are pixels that window published, the drag is a press-move-release into its item"
+        " tree, the candidate changes the pose and the framing that same window's properties answer reads, and the key"
+        " the release writes and the history undo walks are that process's session. A host with no window has no plot,"
+        " no pointer delivery and no history, so this row stays on the window host and pays for its one launch",
+    "test_126_the_curve_gestures_land_one_write": "[window-run] what it judges is a window's own hand on its own"
+        " panel: the Linear, Copy, Paste and step controls are items of that scene clicked at the pixels its publish"
+        " gives, the All switch is that panel's own cell, the keys they land are read off that process's session and"
+        " the history undo walks is its own. A host with no window has no panel, no controls and no history, so this"
+        " row stays on the window host and pays for its one launch",
     "test_123_the_curve_section_is_read_only": "[window-run] what it judges is a window's own panel: the section"
         " stands in that panel's scroll content, its plot and number cells answer with the geometry that window"
         " published, its channel buttons are clicked at those pixels, and the words it shows are that window's"

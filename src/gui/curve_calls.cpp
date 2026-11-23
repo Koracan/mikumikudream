@@ -49,8 +49,10 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     data.key("from_file").truth(reading.from_file);
     data.key("channels").integer(reading.channels);
     data.key("active").text(active != nullptr ? active->name : std::string());
-    data.key("linear").truth(active != nullptr && active->curve.linear());
-    write_four(data, active != nullptr ? active->curve : InterpolationCurve{});
+    data.key("linear").truth(active != nullptr && section.shown_curve().linear());
+    write_four(data, active != nullptr ? section.shown_curve() : InterpolationCurve{});
+    data.key("draft").text(section.draft_text());
+    data.key("paste").truth(section.paste_enabled());
     data.key("curves").begin_array();
     for (int at = 0; at < reading.channels; ++at) {
         const CurveChannel &channel = reading.curves[static_cast<std::size_t>(at)];
@@ -67,12 +69,15 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     data.end_array();
     data.key("title").text(reading.title);
     data.key("state_line").text(section.state_line_q().toStdString());
-    data.key("problem").text(reading.problem);
+    data.key("problem").text(section.note());
     data.key("reading").text(section.reading_line());
     data.key("all").truth(section.all());
     write_cell_box(data, "page", geometry.page);
     write_cell_box(data, "plot", geometry.plot);
     write_cell_box(data, "switch", geometry.all_switch);
+    write_cell_box(data, "linear_button", geometry.linear_button);
+    write_cell_box(data, "copy_button", geometry.copy_button);
+    write_cell_box(data, "paste_button", geometry.paste_button);
     data.key("point1").begin_object();
     data.key("x").number(geometry.point1_x);
     data.key("y").number(geometry.point1_y);
@@ -90,7 +95,10 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     for (const CurveCellBox &cell : geometry.cells) {
         data.begin_object();
         data.key("component").text(cell.component);
+        data.key("text").text(cell.text);
         write_box(data, cell.box);
+        write_cell_box(data, "step_left", cell.step_left);
+        write_cell_box(data, "step_right", cell.step_right);
         data.end_object();
     }
     data.end_array();

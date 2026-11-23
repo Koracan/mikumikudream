@@ -469,7 +469,12 @@ void PropertiesPanel::put_text(int row, const std::string &text, bool tell_scene
 void PropertiesPanel::show_a_number(const std::string &component, double value) {
     if (cell_holds_keyboard(component))
         return;
-    put_text(model_->row_of(component), number_text(value), true);
+    //   The curve's four cells hold whole bytes, so a refresh writes them whole: six decimals would print a number
+    //   nobody can type back into the same cell.
+    const std::string text = is_a_curve_component(component)
+                                 ? QString::number(static_cast<long long>(std::llround(value))).toStdString()
+                                 : number_text(value);
+    put_text(model_->row_of(component), text, true);
 }
 
 //   One of the four numbers the curve's active channel carries. A refresh leaves a cell that holds the keyboard alone;
@@ -478,16 +483,17 @@ void PropertiesPanel::put_curve_number(const std::string &component, bool past_t
     const CurveChannel *active = curve_ != nullptr ? curve_->active() : nullptr;
     if (active == nullptr)
         return;
-    const InterpolationCurve &curve = active->curve;
-    double value = curve.y2;
+    const InterpolationCurve &curve = curve_->shown_curve();
+    int value = curve.y2;
     if (component == kTheCurveComponents[0])
         value = curve.x1;
     else if (component == kTheCurveComponents[1])
         value = curve.y1;
     else if (component == kTheCurveComponents[2])
         value = curve.x2;
+    const std::string text = QString::number(value).toStdString();
     if (past_the_keyboard)
-        put_text(model_->row_of(component), number_text(value), true);
+        put_text(model_->row_of(component), text, true);
     else
         show_a_number(component, value);
 }
@@ -528,6 +534,11 @@ void PropertiesPanel::cell_edited(const QString &component, const QString &text)
     const std::string name = component.toStdString();
     const std::string typed = text.toStdString();
     put_text(model_->row_of(name), typed, false);
+    if (is_a_curve_component(name)) {
+        if (curve_ != nullptr)
+            curve_->type_into(name, typed);
+        return;
+    }
     std::string problem;
     preview(name, a_number(typed), &problem);
 }
@@ -564,6 +575,9 @@ void PropertiesPanel::cell_left(const QString &component) {
 void PropertiesPanel::cell_stepped(const QString &component, double notches) {
     std::string refused;
     const bool landed = step_ ? step_(component.toStdString(), notches, &refused) : false;
+    //   A curve's refusals stand beside its plot, where the section keeps them until a gesture lands.
+    if (is_a_curve_component(component.toStdString()))
+        return;
     say_problem(landed ? std::string() : refused);
 }
 
@@ -598,7 +612,7 @@ bool PropertiesPanel::commit(const std::string &component, double value, const s
     if (is_a_curve_component(component)) {
         if (curve_ == nullptr)
             return false;
-        curve_->drop_draft();
+        curve_->land_cell(component, field_text(component), problem);
         put_curve_number(component, true);
         return true;
     }
@@ -609,12 +623,6 @@ bool PropertiesPanel::commit(const std::string &component, double value, const s
 }
 
 bool PropertiesPanel::preview(const std::string &component, double value, std::string *problem) {
-    if (is_a_curve_component(component)) {
-        if (curve_ == nullptr)
-            return false;
-        curve_->hold_draft(component);
-        return true;
-    }
     std::string refused;
     const bool held = preview_ ? preview_(component, value, problem != nullptr ? problem : &refused) : false;
     say_problem(held ? std::string() : (problem != nullptr ? *problem : refused));

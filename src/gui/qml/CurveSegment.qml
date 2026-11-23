@@ -266,7 +266,12 @@ Column {
             cursorShape: page.curve.hoveredHandle > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
             acceptedButtons: Qt.LeftButton
 
-            onPositionChanged: page.curve.hover_at(mouse.x, mouse.y)
+            onPositionChanged: (mouse) => {
+                if (pressed)
+                    page.curve.drag_at(mouse.x, mouse.y);
+                else
+                    page.curve.hover_at(mouse.x, mouse.y);
+            }
             onExited: page.curve.hover_at(-1, -1)
             onPressed: (mouse) => {
                 thePlot.forceActiveFocus();
@@ -295,10 +300,9 @@ Column {
                 component: aCell.modelData
                 width: (page.width - 2 * page.inset - 3 * 6) / 4
                 canType: true
-                steppable: false
-                inputValidator: IntValidator {
-                    bottom: 0
-                    top: 255
+                steppable: true
+                inputValidator: RegularExpressionValidator {
+                    regularExpression: /^(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])$/
                 }
             }
         }
@@ -309,13 +313,14 @@ Column {
         spacing: 6
         visible: page.curve.plotShown
 
-        //   The three buttons of the curve's own edits stand here and write nothing: no gesture of this section writes
-        //   a key yet.
+        //   Three quiet buttons, one write each: the linear curve, the four numbers into the section's own clipboard,
+        //   and those numbers back onto the key. Paste needs something copied first.
         Button {
             objectName: "mmdm_curve_linear"
             text: page.curve.linearLabel
             flat: true
-            enabled: false
+            enabled: page.curve.plotShown
+            onClicked: page.curve.make_linear()
             Component.onCompleted: backend.register_named(objectName, this)
         }
 
@@ -323,7 +328,8 @@ Column {
             objectName: "mmdm_curve_copy"
             text: page.curve.copyLabel
             flat: true
-            enabled: false
+            enabled: page.curve.plotShown
+            onClicked: page.curve.copy_curve()
             Component.onCompleted: backend.register_named(objectName, this)
         }
 
@@ -331,7 +337,8 @@ Column {
             objectName: "mmdm_curve_paste"
             text: page.curve.pasteLabel
             flat: true
-            enabled: false
+            enabled: page.curve.plotShown && page.curve.pasteEnabled
+            onClicked: page.curve.paste_curve()
             Component.onCompleted: backend.register_named(objectName, this)
         }
     }

@@ -328,6 +328,14 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
+    properties_->curve()->set_candidate_callback(
+        [this](const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *problem) {
+            return this->hold_the_candidate_curve(hold, channel, curve, all, problem);
+        });
+    properties_->curve()->set_write_callback(
+        [this](const std::string &channel, InterpolationCurve curve, bool all, std::string *problem) {
+            return this->write_the_curve(channel, curve, all, problem);
+        });
 
     offscreen_ = make_offscreen_frame();
     set_offscreen_frame_provider([this] { return offscreen_.get(); });
@@ -882,6 +890,8 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
 //   many notches this is, and a weight or a framing number is the panel's own arithmetic handed to the door that holds
 //   that number. The panel is where a notch is added, so both roads move a cell by the one table it keeps.
 bool MainWindow::step_a_field(const std::string &component, double notches, std::string *problem) {
+    if (PropertiesPanel::is_a_curve_component(component))
+        return curve() != nullptr && curve()->step_a_number(component, notches, problem);
     const bool a_pose_cell =
         component != PropertiesPanel::morph_component() && !PropertiesPanel::is_a_camera_component(component);
     if (a_pose_cell) {
@@ -1105,6 +1115,7 @@ void MainWindow::record_publish(long long micros) {
 void MainWindow::publish_projection() {
     if (publishing_)
         return;
+    drop_the_curve_draft_if_its_key_left();
     publishing_ = true;
     const unsigned long long cycles_at_start = cycles_this_thread_has_run();
     const TheProjection now = projection_now();

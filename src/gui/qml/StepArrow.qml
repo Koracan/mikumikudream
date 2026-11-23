@@ -11,6 +11,9 @@ Item {
 
     objectName: arrow.name
 
+    Component.onCompleted: if (arrow.name.length > 0)
+                               backend.register_named(arrow.name, arrow)
+
     signal stepped()
 
     implicitWidth: 18
