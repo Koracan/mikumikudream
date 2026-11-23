@@ -314,6 +314,14 @@ prop.camera_ry	en	rotation quaternion Y
 prop.camera_ry	zh	旋转四元数 Y
 prop.camera_rz	en	rotation quaternion Z
 prop.camera_rz	zh	旋转四元数 Z
+prop.component.curve_x1	en	x1
+prop.component.curve_x1	zh	x1
+prop.component.curve_x2	en	x2
+prop.component.curve_x2	zh	x2
+prop.component.curve_y1	en	y1
+prop.component.curve_y1	zh	y1
+prop.component.curve_y2	en	y2
+prop.component.curve_y2	zh	y2
 prop.component.morph	en	Morph weight of '%1'
 prop.component.morph	zh	形态 '%1' 的权重
 prop.component.px	en	Position X

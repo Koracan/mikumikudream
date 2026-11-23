@@ -581,6 +581,10 @@ void PropertiesPanel::cell_stepped(const QString &component, double notches) {
     say_problem(landed ? std::string() : refused);
 }
 
+QString PropertiesPanel::curve_cell_label(const QString &component) const {
+    return mmdm::gui::tr("prop.component." + component.toStdString());
+}
+
 void PropertiesPanel::perspective_toggled(bool checked) {
     std::string problem;
     commit("camera_perspective", checked ? 1.0 : 0.0, "commit", &problem);

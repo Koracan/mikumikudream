@@ -8,6 +8,12 @@ PanelFrame {
     title: backend.dockTitles["properties"]
 
     readonly property var view: backend.propertiesPanel
+    //   The pixels one notch of the wheel moves the panel by: the wheel is answered here so that a turn moves the panel
+    //   at once, on any item of it, and the bar follows the same number.
+    readonly property int wheelStep: 60
+    //   The lane the bar stands in, kept out of the content at every width: the bar is drawn over the panel and the
+    //   panel's own readings keep their right edge beside it rather than under it.
+    readonly property int barLane: 12
 
     Component.onCompleted: backend.register_named("mmdm_dock_properties", panel)
 
@@ -18,12 +24,53 @@ PanelFrame {
         clip: true
         Component.onCompleted: backend.register_named("mmdm_properties_body", theBody)
 
+        //   The body is as tall as what it carries, so the view knows there is something below it to scroll to. A
+        //   viewport with no height of its own would answer every turn of the wheel with the same pixels.
+        contentWidth: availableWidth
+        contentHeight: theContent.height
+
+        ScrollBar.vertical: ScrollBar {
+            id: theBar
+
+            objectName: "mmdm_properties_scrollbar"
+            parent: theBody
+            x: theBody.mirrored ? 0 : theBody.width - width
+            y: theBody.topPadding
+            width: panel.barLane
+            height: theBody.availableHeight
+            policy: ScrollBar.AsNeeded
+            //   The bar stands only while the content is taller than the viewport, and its handle stands with it
+            //   instead of fading until someone happens to scroll.
+            visible: size < 1.0
+            active: size < 1.0
+            Component.onCompleted: backend.register_named("mmdm_properties_scrollbar", theBar)
+        }
+
+        //   The wheel is answered by the panel and not left to the view's own animation: one notch moves the content by
+        //   one step whatever item of the panel the pointer stands on (a channel button, a number cell, the plot, the
+        //   blank space below the last cell), it stops at the two ends, and it is done before the call that turned it
+        //   returns. It stands on the view rather than beside it, because the item under the pointer is what is asked
+        //   first and a handler above the view would hear the turn only after the view had taken it.
+        WheelHandler {
+            id: theWheel
+
+            onWheel: (event) => {
+                const content = theBody.contentItem;
+                if (content === null)
+                    return;
+                const moved = event.pixelDelta.y !== 0 ? event.pixelDelta.y
+                                                      : event.angleDelta.y / 120 * panel.wheelStep;
+                const last = Math.max(0, content.contentHeight - content.height);
+                content.contentY = Math.max(0, Math.min(last, content.contentY - moved));
+            }
+        }
+
         //   The panel's content stands on an item of its own so that the panel has a blank space of its own: a
         //   press that lands on it, and on nothing a cell put there, gives the panel the keyboard, which is what
         //   takes the keyboard out of the cell that held it.
         Item {
             id: theContent
-            width: theBody.availableWidth
+            width: Math.max(0, theBody.availableWidth - panel.barLane)
             height: Math.max(theColumn.implicitHeight, theBody.availableHeight)
 
             MouseArea {
