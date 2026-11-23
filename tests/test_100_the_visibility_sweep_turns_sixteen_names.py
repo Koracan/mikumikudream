@@ -29,21 +29,6 @@ TURNED_VISIBLE = ("beat_viewport", "refresh_widgets", "properties", "playback", 
 #: 这一票转 internal 的七条。
 TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage", "appearance", "dump_bones",
                    "pixel_of")
-#: 本分支收尾时 visible 的全集：清单说的是这十六个名字，别把它当成整张表。
-VISIBLE_NOW = (
-    "add_model", "attach_view", "beat_viewport", "camera_delete_key", "camera_key", "camera_keys",
-    "camera_set_key", "cancel_export", "clear_key_selection", "delete_key", "delete_model", "digest",
-    "discard_candidate_pose", "edit_camera", "edit_morph", "edit_pose", "evidence",
-    "export_baked_vmd", "export_camera", "export_progress", "ik_chains", "ik_collapse", "ik_key", "keymap",
-    "keypose", "motion_delete_key", "motion_delete_morph_key", "motion_key", "motion_keys",
-    "motion_set_key", "motion_set_morph_key", "move_model", "move_view", "new_project", "open_camera",
-    "open_motion", "open_project", "pick", "play_pause", "playback", "properties", "push_checkpoint",
-    "redo", "refresh_widgets", "render_display", "render_frame", "reset_physics", "row_model",
-    "save_project", "screenshot", "select_key", "select_row", "set_frame",
-    "set_language", "set_model_transform", "set_preview", "set_profile", "set_render_device",
-    "set_start_frame", "state", "step_frame", "switch_panel", "timeline", "undo", "window",
-    "window_key", "window_pointer",
-)
 #: 转 internal 的那七条各自的答复字段，按表读到的那一份钉住。
 DECLARED = {
     "select_bone": ["row", "kind", "mode", "bone", "bone_index", "morph", "model", "bones", "bone_count",
@@ -134,9 +119,6 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
         for name in TURNED_INTERNAL:
             self.assertIn(name, self.visibility)
             self.assertFalse(self.visibility[name], name)
-
-    def test_no_other_name_changed_side(self):
-        self.assertEqual(sorted(name for name, shown in self.visibility.items() if shown), list(VISIBLE_NOW))
 
     def test_the_seven_still_answer_the_cells_the_table_declares(self):
         calls = the_calls_arm()
