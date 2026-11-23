@@ -58,7 +58,7 @@ with open(STATE_FILE, encoding="utf-8") as handle:
     plan = json.load(handle)
 
 
-def chosen(caption, kind, patterns):
+def chosen(caption, filters):
     with open(ANSWER, encoding="utf-8") as handle:
         return handle.read().strip()
 

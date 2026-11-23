@@ -84,7 +84,8 @@ WINDOW_COLD_START_BUDGETS = {
         " 2026-11-22); the number is the bound"),
     "test_109_the_save_and_export_rows_ask_the_dialog_helper": (6, "each arm is a different answer to one save"
         " dialog, and a fake that answers cannot be installed twice in one process: the save row answered (it then"
-        " saves a second time, so that the empty path and the session's own path are the same window), the save row"
+        " saves a second time, and after a new project a third time to a named answer, so that the empty path, the"
+        " session's own path and a named text name are the same window), the save row"
         " dismissed, the save row with no fake on the offscreen platform, and the same three answers for the export"
         " row, whose answered arm seeds a scene the bake can walk before it triggers the row a second time. A"
         " dismissal's reading is the session before and after the same row, so six answers are six launches (measured"

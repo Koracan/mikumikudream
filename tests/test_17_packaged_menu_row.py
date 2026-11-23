@@ -23,7 +23,8 @@ import portable_support as support   # noqa: E402
 
 MODEL = "single-joint-pendulum.pmx"
 SAVE_ROW = "mmdm_action_save_project"
-SAVE_ASKS = ["dialog.save-project.caption", "dialog.filter.project", "*.project.json *.json"]
+SAVE_ASKS = ["dialog.save-project.caption", [["dialog.filter.project-binary", "*.mmdm"],
+                                              ["dialog.filter.project-text", "*.json"]]]
 GUARD_SENTENCE = "nobody could answer it"
 NOTHING_SENTENCE = "nothing was saved"
 CELLS = ("has_model", "instances", "frame", "start_frame", "project_path", "model_identity", "model_name",
