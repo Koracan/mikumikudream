@@ -32,6 +32,7 @@ class RowsModel : public QAbstractListModel {
         KeyFramesRole,
         SelectedKeyFramesRole,
         AggregateRole,
+        MainKeyFrameRole,
     };
 
     explicit RowsModel(QObject *parent = nullptr);
@@ -49,6 +50,9 @@ class RowsModel : public QAbstractListModel {
     const std::string &identity_of(int row) const;
     const std::string &parent_of(int row) const;
     const std::vector<int> &key_frames_of(int row) const;
+    //   The frame of the key the last click landed on, on the row it stands on: -1 on every other row, and on all of them
+    //   while that key is no longer in the set.
+    int main_key_frame_of(int row) const;
     bool row_is_aggregate(int row) const;
     bool row_is_marked(int row) const;
     bool row_is_main(int row) const;
@@ -73,6 +77,7 @@ class RowsModel : public QAbstractListModel {
         bool main = false;
         std::vector<int> key_frames;
         std::vector<int> selected_key_frames;
+        int main_key_frame = -1;
     };
 
     std::vector<Cell> cells_;

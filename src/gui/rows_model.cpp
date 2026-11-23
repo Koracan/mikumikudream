@@ -80,6 +80,8 @@ QVariant RowsModel::data(const QModelIndex &index, int role) const {
     }
     case AggregateRole:
         return cell.aggregate;
+    case MainKeyFrameRole:
+        return cell.main_key_frame;
     default:
         return QVariant();
     }
@@ -91,13 +93,15 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
             {ExpandedRole, "expanded"},   {MarkedRole, "marked"},
             {MainRole, "main"},           {HasChildrenRole, "hasChildren"},
             {KeyFramesRole, "keyFrames"}, {SelectedKeyFramesRole, "selectedKeyFrames"},
-            {AggregateRole, "aggregate"}};
+            {AggregateRole, "aggregate"}, {MainKeyFrameRole, "mainKeyFrame"}};
 }
 
 void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main,
                           const session::KeySelection &keys) {
     std::set<std::pair<std::string, int>> held;
     keys.keys.for_each([&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
+    const session::SelectedKey main_key = keys.main();
+    const bool a_main_key_stands = keys.present() && keys.holds(main_key);
     std::vector<Cell> next;
     next.reserve(rows.rows.size());
     for (const values::Row &row : rows.rows) {
@@ -112,6 +116,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         cell.aggregate = values::row_is_aggregate(row);
         cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
         cell.main = cell.identity == main;
+        cell.main_key_frame =
+            a_main_key_stands && cell.identity == main_key.row ? static_cast<int>(main_key.frame) : -1;
         for (const FrameIndex frame : row.key_frames) {
             cell.key_frames.push_back(static_cast<int>(frame));
             if (held.count({cell.identity, static_cast<int>(frame)}) != 0)
@@ -165,6 +171,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
             moved.push_back(KeyFramesRole);
         if (now.selected_key_frames != was.selected_key_frames)
             moved.push_back(SelectedKeyFramesRole);
+        if (now.main_key_frame != was.main_key_frame)
+            moved.push_back(MainKeyFrameRole);
         cells_[at] = now;
         if (!moved.isEmpty()) {
             const QModelIndex at_row = index(static_cast<int>(at), 0);
@@ -204,6 +212,12 @@ const std::vector<int> &RowsModel::key_frames_of(int row) const {
     if (row < 0 || row >= static_cast<int>(cells_.size()))
         return empty;
     return cells_[static_cast<std::size_t>(row)].key_frames;
+}
+
+int RowsModel::main_key_frame_of(int row) const {
+    if (row < 0 || row >= static_cast<int>(cells_.size()))
+        return -1;
+    return cells_[static_cast<std::size_t>(row)].main_key_frame;
 }
 
 bool RowsModel::row_is_aggregate(int row) const {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/console_panel.h"
+#include "gui/curve_reading.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"
 #include "gui/structure_view.h"
@@ -40,6 +41,8 @@ class QTimer;
 
 namespace mmdm {
 namespace gui {
+
+class CurveSection;
 
 //   Every fact this window shows as one value: a pure function of the session, its history, the language this run speaks
 //   and the one cell the window owns itself (the help text a call handed it). A publish recomputes it, compares it whole
@@ -89,6 +92,7 @@ struct TheProjection {
     bool can_redo = false;
     std::string state_reading;
     std::string properties_reading;
+    CurveReading curve;
 
     bool operator==(const TheProjection &) const = default;
 };
@@ -184,6 +188,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
 
     Viewport *viewport() const;
     TimeView *time_view() const { return time_view_.get(); }
+    CurveSection *curve() const { return curve_.get(); }
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
@@ -435,6 +440,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The publish: the whole projection of this instant, the one write per cell of the table below, and the reading of
     //   what it cost. A publish adds no device work, waits for no other thread and starts no event loop of its own.
     TheProjection projection_now();
+    //   The one read of the main selected key's curve, and the one write that hands it to its section.
+    CurveReading curve_reading_now();
     void publish_projection();
     void record_publish(long long micros);
 
@@ -460,6 +467,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void tell_attached(const TheProjection &was, const TheProjection &now);
     void tell_preview(const TheProjection &was, const TheProjection &now);
     void tell_history(const TheProjection &was, const TheProjection &now);
+    void tell_curve(const TheProjection &was, const TheProjection &now);
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;
@@ -470,6 +478,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
+    std::unique_ptr<CurveSection> curve_;
     std::unique_ptr<ToastStack> toasts_;
 
     QHash<QString, QPointer<QObject>> named_;

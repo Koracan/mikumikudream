@@ -8,6 +8,7 @@ Item {
     property bool theMain: false
     property bool theAggregate: false
     property var theSelectedFrames: []
+    property int theMainKeyFrame: -1
 
     width: ListView.view ? ListView.view.width : 0
     height: backend.timeView.rowHeight
@@ -52,7 +53,9 @@ Item {
         property var theKeys: theRow.theKeyFrames
         property var theSelectedFrames: theRow.theSelectedFrames
         property bool theAggregate: theRow.theAggregate
+        property int theMainKeyFrame: theRow.theMainKeyFrame
 
+        onTheMainKeyFrameChanged: requestPaint()
         onTheZoomChanged: requestPaint()
         onTheHalfChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
@@ -100,12 +103,19 @@ Item {
                 if (x < labelWidth - 4 || x > width + 4)
                     continue;
                 const y = height / 2;
-                ctx.beginPath();
-                ctx.moveTo(x, y - half);
-                ctx.lineTo(x + half, y);
-                ctx.lineTo(x, y + half);
-                ctx.lineTo(x - half, y);
-                ctx.closePath();
+                //   The key the last click landed on is a pixel bigger than the other selected ones and wears a ring
+                //   outside that: the hit radius stays the plain diamond's, so the ring is a mark and not a target.
+                const isMain = !theAggregate && keys[at] === theMainKeyFrame;
+                const reach = isMain ? half + 1 : half;
+                const diamond = (radius) => {
+                    ctx.beginPath();
+                    ctx.moveTo(x, y - radius);
+                    ctx.lineTo(x + radius, y);
+                    ctx.lineTo(x, y + radius);
+                    ctx.lineTo(x - radius, y);
+                    ctx.closePath();
+                };
+                diamond(reach);
                 //   An aggregate row's diamond is a derived mark and not a key, so it is drawn hollow: the shape says
                 //   it cannot be picked, and the colour channel stays free to say which keys are selected.
                 if (theAggregate) {
@@ -114,6 +124,11 @@ Item {
                 } else {
                     ctx.fillStyle = selectedFrames.indexOf(keys[at]) >= 0 ? backend.colorSelectedKey : backend.colorLink;
                     ctx.fill();
+                    if (isMain) {
+                        ctx.strokeStyle = backend.colorWindowText;
+                        diamond(reach + 2);
+                        ctx.stroke();
+                    }
                 }
             }
         }
