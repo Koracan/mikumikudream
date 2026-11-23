@@ -294,7 +294,7 @@ bool decode_value(Decoder &in, const Path &at, InterpolationCurve *out, const Ru
     for (std::size_t i = 0; i < 4; i++) {
         const Path element = at.element(i);
         long long number = 0;
-        if (!in.integer(element, within(Rules{}, 0, 255), &number))
+        if (!in.integer(element, within(Rules{}, kCurveChannelMinimum, kCurveChannelMaximum), &number))
             return false;
         *parts[i] = static_cast<std::uint8_t>(number);
     }

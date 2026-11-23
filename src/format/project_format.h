@@ -24,5 +24,10 @@ std::string_view format_number();
 bool write_project(const ProjectDocument &doc, Encoding encoding, std::vector<std::uint8_t> *out, std::string *error);
 bool read_project(const std::vector<std::uint8_t> &bytes, ProjectDocument *out, std::string *error);
 
+//   The document's JSON Schema, generated from the same tables both encodings walk: draft 2020-12, with the format
+//   number as its $id. It describes what a document may hold rather than what either encoding writes, and the rules
+//   no keyword can state are named in its own description.
+bool project_schema(std::string *out, std::string *error);
+
 }
 }

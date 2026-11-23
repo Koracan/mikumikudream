@@ -1,6 +1,7 @@
 #include "cli/script_entry.h"
 #include "cli/session_gesture.h"
 
+#include "format/project_format.h"
 #include "host/api_document.h"
 #include "host/python_script.h"
 #include "mmdm_version.h"
@@ -49,6 +50,7 @@ void print_usage(std::ostream &os) {
                                               " from stdin); its rc is this one"},
         {"--python-info", "which CPython runtime this exe will use, and why"},
         {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
+        {"--project-schema", "the project document's JSON Schema, as JSON on stdout (reads nothing)"},
         {"--data-dir", "where portable data goes (creates it), and why"},
         {"--session host [--port <n>]", "publish a control port here and serve it until this process ends"},
         {"--session start [--port <n>]", "start a background host; it prints the port and the pid"},
@@ -138,6 +140,19 @@ int run_command_line(const std::vector<std::string> &args) {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
         std::cout << mmdm::api_json_text(MMDM_VERSION);
+        std::cout.flush();
+        return mmdm::operators::kJudgedYes;
+    }
+    if (first == "--project-schema") {
+        if (!one_flag)
+            return a_flag_that_takes_nothing_else(first, args[1]);
+        std::string schema;
+        std::string error;
+        if (!mmdm::format::project_schema(&schema, &error)) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "project schema: " + error) << "\n";
+            return mmdm::operators::kRefused;
+        }
+        std::cout << schema;
         std::cout.flush();
         return mmdm::operators::kJudgedYes;
     }

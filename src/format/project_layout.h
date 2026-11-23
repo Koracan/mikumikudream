@@ -162,6 +162,10 @@ inline std::string_view bytes_view(const std::vector<std::uint8_t> &bytes) {
 //   The names a scene object's kind spells, in the order its ordinals run.
 inline constexpr const char *kSceneObjectKinds[] = {"model-instance", "accessory"};
 
+//   Every channel of an interpolation curve is a byte; one range states that for the reader and the schema.
+inline constexpr long long kCurveChannelMinimum = 0;
+inline constexpr long long kCurveChannelMaximum = 255;
+
 //   The constraint factories a row's rules come from. They are members so a table reads f.refuse(...) beside the
 //   member pointer it constrains, and static so every visitor of the table answers the same spellings.
 struct RulesFor {
