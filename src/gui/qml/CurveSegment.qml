@@ -28,10 +28,13 @@ Column {
 
     Component.onCompleted: backend.register_named("mmdm_curve_page", page)
 
+    //   The words of the section stand on the whole width the panel gives them, not on the plot's square: an address
+    //   and the sentence about the key carry far more than a square can, and a line that is one character short of
+    //   fitting leaves a single character alone under it.
     Label {
         objectName: "mmdm_curve_heading"
         x: page.inset
-        width: page.plotSide
+        width: page.width - 2 * page.inset
         text: page.curve.heading
         font.bold: true
         color: backend.colorWindowText
@@ -40,10 +43,22 @@ Column {
     Label {
         objectName: "mmdm_curve_title"
         x: page.inset
-        width: page.plotSide
+        width: page.width - 2 * page.inset
         wrapMode: Text.Wrap
         color: backend.colorWindowText
-        text: page.curve.title + (page.curve.stateLine.length > 0 ? "    " + page.curve.stateLine : "")
+        text: page.curve.title
+    }
+
+    //   Whether the key still carries the block the file gave it and whether its channel is MMD's own linear curve or a
+    //   custom one: a line of its own, so the address above it never ends with that sentence's last character alone.
+    Label {
+        objectName: "mmdm_curve_state"
+        x: page.inset
+        width: page.width - 2 * page.inset
+        wrapMode: Text.Wrap
+        visible: text.length > 0
+        color: backend.colorWindowText
+        text: page.curve.stateLine
     }
 
     //   The one line a row without a curve, a frame with two records or a refused read leaves: the plot and the numbers
@@ -51,7 +66,7 @@ Column {
     Label {
         objectName: "mmdm_curve_note"
         x: page.inset
-        width: page.plotSide
+        width: page.width - 2 * page.inset
         wrapMode: Text.Wrap
         visible: text.length > 0
         color: backend.colorWindowText
