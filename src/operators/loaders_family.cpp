@@ -376,9 +376,10 @@ void register_loaders_family() {
 
     Operator motion = a_loader("open_motion", OperatorVisibility::Visible, motion_this_call_names);
     motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
-                     " already carries: tracks are matched by name, every key moves by as many frames as the cursor"
-                     " stands on,"
-                     " and a key that lands where an old key stands replaces that record. The models around it keep"
+                     " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
+                     " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
+                     " document's start frame; a key that lands where an old key stands replaces that record. The"
+                     " models around it keep"
                      " their own actions, and the camera keys the file carries are left out and counted (a camera"
                      " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
                      " past the highest frame a frame number holds is refused whole: open_motion(path)."
