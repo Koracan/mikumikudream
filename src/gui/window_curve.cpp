@@ -309,6 +309,9 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
     geometry.cursor_x = origin.x() + cursor.x();
     geometry.cursor_y = origin.y() + cursor.y();
     geometry.all_switch = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_all")));
+    geometry.linear_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_linear")));
+    geometry.copy_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_copy")));
+    geometry.paste_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_paste")));
     for (int at = 0; at < section.reading().channels; ++at) {
         const std::string &channel = section.reading().curves[static_cast<std::size_t>(at)].name;
         geometry.channels.push_back(
@@ -321,6 +324,10 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
             a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component))));
         if (window.properties() != nullptr)
             cell.text = window.properties()->field_text(component);
+        cell.step_left = a_curve_box(
+            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component) + "_left")));
+        cell.step_right = a_curve_box(
+            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component) + "_right")));
         geometry.cells.push_back(std::move(cell));
     }
     return geometry;

@@ -273,6 +273,64 @@ bool CurveSection::land_cell(const std::string &component, const std::string &te
     return problem == nullptr || problem->empty();
 }
 
+//   One notch of a cell's arrow or of a drag across it: the number moves, and that number is one key write. A step
+//   holds no candidate, so nothing is left hanging when the press is over.
+bool CurveSection::step_a_number(const std::string &component, double notches, std::string *problem) {
+    int slot = 0;
+    if (!can_edit() || !a_slot_of(component, &slot)) {
+        if (problem != nullptr)
+            *problem = "the curve's cell '" + component + "' holds no number a step could move";
+        return false;
+    }
+    const int step = static_cast<int>(std::lround(notches));
+    if (step == 0)
+        return true;
+    const InterpolationCurve now = shown_curve();
+    const int at[] = {now.x1, now.y1, now.x2, now.y2};
+    const int moved = a_byte(at[slot] + step);
+    if (moved == at[slot])
+        return true;
+    InterpolationCurve next = numbers_with(slot, moved);
+    if (slot == 0)
+        next.x1 = static_cast<std::uint8_t>(std::min(static_cast<int>(next.x1), static_cast<int>(next.x2)));
+    if (slot == 2)
+        next.x2 = static_cast<std::uint8_t>(std::max(static_cast<int>(next.x2), static_cast<int>(next.x1)));
+    draft_curve_ = next;
+    draft_shown_ = true;
+    emit changed();
+    land(next, problem);
+    emit changed();
+    return problem == nullptr || problem->empty();
+}
+
+//   MMD's own linear curve on the channel the section is looking at (on every channel when All is on): one write, and
+//   a key that already carries it answers no_op instead of a second step of history.
+void CurveSection::make_linear() {
+    if (!can_edit())
+        return;
+    std::string why;
+    land(kTheLinearCurve, &why);
+    refusal_ = why;
+    emit changed();
+}
+
+void CurveSection::copy_curve() {
+    if (!can_edit())
+        return;
+    clipboard_ = shown_curve();
+    clipboard_held_ = true;
+    emit changed();
+}
+
+void CurveSection::paste_curve() {
+    if (!can_edit() || !clipboard_held_)
+        return;
+    std::string why;
+    land(clipboard_, &why);
+    refusal_ = why;
+    emit changed();
+}
+
 const CurveChannel *CurveSection::active() const {
     if (active_ < 0 || active_ >= reading_.channels)
         return nullptr;

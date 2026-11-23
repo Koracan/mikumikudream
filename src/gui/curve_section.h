@@ -41,6 +41,7 @@ class CurveSection : public QObject {
     Q_PROPERTY(int y2 READ y2 NOTIFY changed)
     Q_PROPERTY(bool linear READ linear NOTIFY changed)
     Q_PROPERTY(bool all READ all NOTIFY all_changed)
+    Q_PROPERTY(bool pasteEnabled READ paste_enabled NOTIFY changed)
     Q_PROPERTY(QString allLabel READ all_label_q NOTIFY changed)
     Q_PROPERTY(QString linearLabel READ linear_label_q NOTIFY changed)
     Q_PROPERTY(QString copyLabel READ copy_label_q NOTIFY changed)
@@ -88,13 +89,17 @@ class CurveSection : public QObject {
     //   Which gesture holds the numbers, for a reading of the section: empty when nothing is drafted.
     std::string draft_text() const;
 
-    //   What a cell of this section does: a typed number stands as a draft and a candidate, and a confirm or a blur
-    //   lands the numbers as one key write.
+    //   What a cell of this section does: a typed number stands as a draft and a candidate, a confirm or a blur lands
+    //   the numbers as one key write, and a step is a discrete write of its own with no candidate in between.
     bool type_into(const std::string &component, const std::string &text);
     bool land_cell(const std::string &component, const std::string &text, std::string *problem);
+    bool step_a_number(const std::string &component, double notches, std::string *problem);
 
     Q_INVOKABLE void choose_channel(const QString &name);
     Q_INVOKABLE void set_all(bool on);
+    Q_INVOKABLE void make_linear();
+    Q_INVOKABLE void copy_curve();
+    Q_INVOKABLE void paste_curve();
     //   The square the scene gave the plot: the drawing rectangle, the two handles, the cursor point, the polyline and
     //   the hit radius are all worked out here and nowhere else.
     Q_INVOKABLE void set_plot_extent(int width, int height);
@@ -103,6 +108,7 @@ class CurveSection : public QObject {
     Q_INVOKABLE void drag_at(double x, double y);
     Q_INVOKABLE void release_at(double x, double y);
     Q_INVOKABLE void retranslate();
+    bool paste_enabled() const { return clipboard_held_; }
 
     bool visible() const { return reading_.visible; }
     bool editable() const { return reading_.editable; }
@@ -184,6 +190,8 @@ class CurveSection : public QObject {
     bool drag_outside_ = false;
     bool typing_ = false;
     std::string typing_component_;
+    InterpolationCurve clipboard_;
+    bool clipboard_held_ = false;
     //   The operator's own sentence about the last gesture it refused; it stands until a gesture lands or the key moves.
     std::string refusal_;
     CandidateCallback candidate_;

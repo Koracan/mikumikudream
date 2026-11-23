@@ -890,6 +890,8 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
 //   many notches this is, and a weight or a framing number is the panel's own arithmetic handed to the door that holds
 //   that number. The panel is where a notch is added, so both roads move a cell by the one table it keeps.
 bool MainWindow::step_a_field(const std::string &component, double notches, std::string *problem) {
+    if (PropertiesPanel::is_a_curve_component(component))
+        return curve() != nullptr && curve()->step_a_number(component, notches, problem);
     const bool a_pose_cell =
         component != PropertiesPanel::morph_component() && !PropertiesPanel::is_a_camera_component(component);
     if (a_pose_cell) {

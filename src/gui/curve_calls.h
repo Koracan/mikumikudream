@@ -24,8 +24,10 @@ struct CurveBox {
 struct CurveCellBox {
     std::string component;
     CurveBox box;
-    //   The words the cell holds: a hand types there, and a reading says what it holds now.
+    //   The words the cell holds, and the two arrows that step it: a hand presses them at these pixels.
     std::string text;
+    CurveBox step_left;
+    CurveBox step_right;
 };
 
 //   The pixels the scene's own items add to the section's: the plot's place in the window, and the two handles and the
@@ -42,6 +44,10 @@ struct CurveGeometry {
     //   One box per channel of the key, by the channel's own slot, and the switch that stands at the end of that row.
     std::vector<CurveBox> channels;
     CurveBox all_switch;
+    //   The three buttons of the section's own edits: the linear curve, the clipboard's copy and its paste.
+    CurveBox linear_button;
+    CurveBox copy_button;
+    CurveBox paste_button;
     std::vector<CurveCellBox> cells;
 };
 
