@@ -38,7 +38,7 @@ def save_project(slug, body):
     path = os.path.join(TMP, slug + ".json")
     script = ("import mmdm\n"
               "mmdm.invoke_operator('new_project')\n" + body +
-              "mmdm.invoke_operator('save_project', path=%r)\n" % path)
+              "mmdm.invoke_operator('save_project', path=%r, encoding='text')\n" % path)
     got = subprocess.run([MMDM, "python", "-"], input=script.encode("utf-8"), capture_output=True)
     if got.returncode != 0:
         raise AssertionError("saving %r exited %d: %s"
