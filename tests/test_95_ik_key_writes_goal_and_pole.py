@@ -133,12 +133,12 @@ gb = out["b_before"].get("goal_world") or [0.0, 0.0, 0.0]
 out["b_target"] = [gb[0] + 1.0, gb[1] + 0.5, gb[2] - 1.0]
 out["b_goal"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["b_target"])
 out["b_chain_after"] = chain_at(10, "left_arm_ik")
-out["b_saved_first"] = call("save_project", path=__SAVED_FIRST__)
+out["b_saved_first"] = call("save_project", path=__SAVED_FIRST__, encoding="text")
 out["b_tracks_first"] = controller_tracks(__SAVED_FIRST__)
 out["b_target_again"] = [out["b_target"][0] + 1.0, out["b_target"][1], out["b_target"][2]]
 out["b_goal_again"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["b_target_again"])
 out["b_chain_replaced"] = chain_at(10, "left_arm_ik")
-out["b_saved_replaced"] = call("save_project", path=__SAVED_REPLACED__)
+out["b_saved_replaced"] = call("save_project", path=__SAVED_REPLACED__, encoding="text")
 out["b_tracks_replaced"] = controller_tracks(__SAVED_REPLACED__)
 
 # C：只给 goal 时 pole 不动，只给 pole 时目标不动。

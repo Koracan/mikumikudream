@@ -68,7 +68,7 @@ def a_fresh_directory(name):
 def the_save_arm():
     project = os.path.join(a_fresh_directory("save-again"), "quit.project.json")
     prepare = """
-_invoke('save_project', path=%(path)r)
+_invoke('save_project', path=%(path)r, encoding='text')
 _invoke('set_start_frame', frame=5)
 out['dirty_prepared'] = _invoke('state')['data']['dirty']
 _project_bytes = open(%(path)r, 'rb').read()

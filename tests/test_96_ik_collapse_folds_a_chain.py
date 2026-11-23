@@ -117,7 +117,7 @@ def dump_worlds(where, frames):
 
 
 def saved_project():
-    answer = call("save_project", path=__PROJECT__)
+    answer = call("save_project", path=__PROJECT__, encoding="text")
     if not answer.get("ok"):
         return {"ok": False, "problem": answer.get("text") or answer.get("error")}
     with open(__PROJECT__, "rb") as handle:

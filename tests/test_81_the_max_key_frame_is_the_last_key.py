@@ -110,7 +110,7 @@ out["back"] = call("step_frame", frames=-1)
 out["back_state"] = {"frame": cell(state(), "frame"), "start": cell(timeline(), "start_frame")}
 
 # 存盘之后时间轴段只有帧率与起始帧。
-out["save"] = call("save_project", path=__P1__)
+out["save"] = call("save_project", path=__P1__, encoding="text")
 with open(__P1__, encoding="utf-8") as handle:
     saved = json.load(handle)
 out["saved_timeline"] = sorted(saved["project"]["scene"]["timeline"])
@@ -179,7 +179,7 @@ call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 for frame in __SMALL_KEYS__:
     a_key(frame)
-print(__MARK__ + json.dumps({"save": call("save_project", path=__SMALL__)}, ensure_ascii=False))
+print(__MARK__ + json.dumps({"save": call("save_project", path=__SMALL__, encoding="text")}, ensure_ascii=False))
 """
 
 

@@ -156,6 +156,62 @@ template <class T> void canonical_rows(io::TextBuilder &out) {
 
 }
 
+//   The defaults an encoding that leaves them out compares against, and the bounds both decoders refuse by: one
+//   sentence per value, so a file that says an impossible number is refused the same way whichever encoding it is in.
+bool holds_default(float value, float def) {
+    std::uint32_t mine = 0;
+    std::uint32_t theirs = 0;
+    std::memcpy(&mine, &value, sizeof(mine));
+    std::memcpy(&theirs, &def, sizeof(theirs));
+    return mine == theirs;
+}
+
+bool holds_default(int value, int def) { return value == def; }
+bool holds_default(std::size_t value, std::size_t def) { return value == def; }
+bool holds_default(bool value, bool def) { return value == def; }
+bool holds_default(const std::string &value, const std::string &def) { return value == def; }
+bool holds_default(const RawRun &value, const RawRun &def) { return bytes_view(value) == bytes_view(def); }
+
+bool holds_default(const std::vector<std::uint8_t> &value, const std::vector<std::uint8_t> &def) {
+    return bytes_view(value) == bytes_view(def);
+}
+
+bool holds_default(const Vec3 &value, const Vec3 &def) {
+    return holds_default(value.x, def.x) && holds_default(value.y, def.y) && holds_default(value.z, def.z);
+}
+
+bool holds_default(const Vec4 &value, const Vec4 &def) {
+    return holds_default(value.x, def.x) && holds_default(value.y, def.y) && holds_default(value.z, def.z) &&
+           holds_default(value.w, def.w);
+}
+
+bool holds_default(const InterpolationCurve &value, const InterpolationCurve &def) {
+    return value.x1 == def.x1 && value.y1 == def.y1 && value.x2 == def.x2 && value.y2 == def.y2;
+}
+
+bool holds_default(SceneObject::Kind value, SceneObject::Kind def) { return value == def; }
+
+bool check_integer(const Path &at, long long value, const Rules &rules, std::string *error) {
+    if (rules.bounded && (value < rules.minimum || value > rules.maximum)) {
+        *error = "the field '" + at.text() + "' is " + std::to_string(value) + ", and this format allows " +
+                 std::to_string(rules.minimum) + ".." + std::to_string(rules.maximum);
+        return false;
+    }
+    if (rules.positive && !(value > 0)) {
+        *error = "the field '" + at.text() + "' is " + std::to_string(value) + ", and it must be greater than 0";
+        return false;
+    }
+    return true;
+}
+
+bool check_real(const Path &at, float value, const Rules &rules, std::string *error) {
+    if (rules.positive && !(value > 0.0f)) {
+        *error = "the field '" + at.text() + "' is " + json::number(value) + ", and it must be greater than 0";
+        return false;
+    }
+    return true;
+}
+
 bool encode_value(Encoder &out, const Path &at, int value, const Rules &) { return out.integer(at, value); }
 
 bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &) {

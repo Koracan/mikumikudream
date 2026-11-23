@@ -55,7 +55,7 @@ def identity():
 
 
 def saved(path):
-    mmdm.invoke_operator("save_project", path=path)
+    mmdm.invoke_operator("save_project", path=path, encoding="text")
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 

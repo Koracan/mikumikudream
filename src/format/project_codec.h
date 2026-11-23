@@ -29,29 +29,33 @@ struct Rules {
 };
 
 //   A place in a document: a member and the member above it, or one element of an array and the array above it. It is
-//   a chain of pointers turned into text only when a rejection names it, so walking a document spells no path.
+//   a chain of pointers turned into text only when a rejection names it, so walking a document spells no path. A
+//   member also knows which row of its structure's table it is, because an encoding that writes no member names finds
+//   a member by that number alone.
 class Path {
   public:
     explicit Path(std::string_view name) : name_(name) {}
 
-    Path member(std::string_view name) const { return Path(this, name); }
+    Path member(std::string_view name, std::size_t row) const { return Path(this, name, row); }
     Path element(std::size_t index) const { return Path(this, index); }
 
     std::string_view name() const { return name_; }
+    std::size_t row() const { return row_; }
     bool is_element() const { return is_element_; }
     std::size_t index() const { return index_; }
 
     std::string text() const;
 
   private:
-    Path(const Path *parent, std::string_view name) : parent_(parent), name_(name) {}
+    Path(const Path *parent, std::string_view name, std::size_t row) : parent_(parent), name_(name), row_(row) {}
     Path(const Path *parent, std::size_t index)
-        : parent_(parent), name_(parent->name_), index_(index), is_element_(true) {}
+        : parent_(parent), name_(parent->name_), row_(parent->row_), index_(index), is_element_(true) {}
 
     void append_to(std::string *out) const;
 
     const Path *parent_ = nullptr;
     std::string_view name_;
+    std::size_t row_ = 0;
     std::size_t index_ = 0;
     bool is_element_ = false;
 };
@@ -65,7 +69,9 @@ class Encoder {
     virtual bool begin_document() = 0;
     virtual bool end_document() = 0;
 
-    virtual bool begin_object(const Path &at) = 0;
+    //   How many rows the structure at "at" has: an encoding that writes no member names needs that count to know how
+    //   long its presence bits are.
+    virtual bool begin_object(const Path &at, std::size_t rows) = 0;
     virtual bool end_object() = 0;
     virtual bool begin_array(const Path &at, std::size_t count) = 0;
     virtual bool end_array() = 0;
@@ -79,6 +85,9 @@ class Encoder {
     virtual bool bytes(const Path &at, std::string_view bytes) = 0;
     virtual bool named(const Path &at, const ClosedSet &names, int ordinal) = 0;
 
+    //   Whether this encoding leaves out a member that holds exactly what a default-constructed structure holds.
+    virtual bool leaves_defaults_out() const = 0;
+
     virtual const std::string &error() const = 0;
 };
 
@@ -91,7 +100,7 @@ class Decoder {
     virtual bool begin_document() = 0;
     virtual bool end_document() = 0;
 
-    virtual bool begin_object(const Path &at) = 0;
+    virtual bool begin_object(const Path &at, std::size_t rows) = 0;
     virtual bool end_object(const Path &at) = 0;
     virtual bool begin_array(const Path &at, std::size_t *count) = 0;
     virtual bool end_array() = 0;
@@ -105,6 +114,10 @@ class Decoder {
     virtual bool bytes(const Path &at, std::string *out) = 0;
     virtual bool named(const Path &at, const ClosedSet &names, int *ordinal) = 0;
 
+    //   Whether this file wrote the member at "at": an encoding that leaves default members out says no, and the
+    //   reader then keeps the default the member already holds instead of reading bytes that are not there.
+    virtual bool present(const Path &at) = 0;
+
     virtual const std::string &error() const = 0;
 };
 
@@ -116,6 +129,11 @@ bool read_document(Decoder &in, ProjectDocument *doc);
 //   format the file is before the document starts.
 bool write_text(const ProjectDocument &doc, std::string *out, std::string *error);
 bool read_text(const std::string &text, ProjectDocument *out, std::string *error);
+
+//   The binary encoding: the body is one structure deep after another with no member names, so the header that says
+//   which format and which compression it is, is the only thing in the file that spells anything.
+bool write_binary(const ProjectDocument &doc, std::string *out, std::string *error);
+bool read_binary(const std::string &bytes, ProjectDocument *out, std::string *error);
 
 }
 }

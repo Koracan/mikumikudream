@@ -112,7 +112,7 @@ class TextEncoder : public Encoder {
         return true;
     }
 
-    bool begin_object(const Path &at) override {
+    bool begin_object(const Path &at, std::size_t) override {
         if (!open(at, nullptr))
             return false;
         out_.push('{');
@@ -176,6 +176,8 @@ class TextEncoder : public Encoder {
     bool text(const Path &at, const std::string &bytes) override { return spell(at, bytes); }
 
     bool bytes(const Path &at, std::string_view bytes) override { return spell(at, bytes); }
+
+    bool leaves_defaults_out() const override { return false; }
 
     bool named(const Path &at, const ClosedSet &names, int ordinal) override {
         if (ordinal < 0 || static_cast<std::size_t>(ordinal) >= names.count) {
@@ -318,7 +320,7 @@ class TextDecoder : public Decoder {
         return true;
     }
 
-    bool begin_object(const Path &at) override {
+    bool begin_object(const Path &at, std::size_t) override {
         const json::Value *node = locate(at);
         if (node == nullptr)
             return false;
@@ -394,15 +396,8 @@ class TextDecoder : public Decoder {
             return wrong_type(at, "an integer (no fraction, no exponent, and one that fits in 64 bits)", *node);
         }
         const long long value = node->integer;
-        if (rules.bounded && (value < rules.minimum || value > rules.maximum)) {
-            error_ = "the field '" + at.text() + "' is " + std::to_string(value) + ", and this format allows " +
-                     std::to_string(rules.minimum) + ".." + std::to_string(rules.maximum);
+        if (!check_integer(at, value, rules, &error_))
             return false;
-        }
-        if (rules.positive && !(value > 0)) {
-            error_ = "the field '" + at.text() + "' is " + std::to_string(value) + ", and it must be greater than 0";
-            return false;
-        }
         *out = value;
         return true;
     }
@@ -419,10 +414,8 @@ class TextDecoder : public Decoder {
                      "' is not a finite float: a number no float can hold is refused rather than read as infinity";
             return false;
         }
-        if (rules.positive && !(value > 0.0f)) {
-            error_ = "the field '" + at.text() + "' is " + json::number(value) + ", and it must be greater than 0";
+        if (!check_real(at, value, rules, &error_))
             return false;
-        }
         *out = value;
         return true;
     }
@@ -487,6 +480,8 @@ class TextDecoder : public Decoder {
     }
 
   public:
+    bool present(const Path &) override { return true; }
+
     bool named(const Path &at, const ClosedSet &names, int *ordinal) override {
         const json::Value *node = locate(at);
         if (node == nullptr)

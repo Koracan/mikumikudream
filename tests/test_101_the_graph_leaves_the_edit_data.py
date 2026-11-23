@@ -97,13 +97,13 @@ out["a_chain_before"] = chain_at(10, "left_arm_ik")
 goal = out["a_chain_before"].get("goal_world") or [0.0, 0.0, 0.0]
 out["a_target"] = [goal[0] + 1.0, goal[1] + 0.5, goal[2]]
 out["a_key"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["a_target"])
-out["a_save_driving"] = call("save_project", path=__DRIVING__)
+out["a_save_driving"] = call("save_project", path=__DRIVING__, encoding="text")
 out["a_state_before_fold"] = state()
 out["a_fold"] = call("ik_collapse")
 call("push_checkpoint", label="fold")
 out["a_state_fold"] = state()
 out["a_chain_folded"] = chain_at(10, "left_arm_ik")
-out["a_save"] = call("save_project", path=__PROJECT__)
+out["a_save"] = call("save_project", path=__PROJECT__, encoding="text")
 
 # B：极向量的控制器行留着，链的目标不再出第二行。
 out["b_rows_before"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()

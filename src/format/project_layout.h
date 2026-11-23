@@ -320,13 +320,63 @@ template <class Visitor> void describe(const CameraKeyframe &v, Visitor &f) {
     f.field("ifov", &CameraKeyframe::ifov);
 }
 
-//   A visitor that writes the document it walks: each row hands its member to the encoder's seam for that type.
+//   Whether a member holds exactly what a default-constructed structure holds, which is the one thing an encoding
+//   that leaves defaults out has to know. Floats are compared by their bits, so -0.0 is a value of its own.
+bool holds_default(float value, float def);
+bool holds_default(int value, int def);
+bool holds_default(std::size_t value, std::size_t def);
+bool holds_default(bool value, bool def);
+bool holds_default(const std::string &value, const std::string &def);
+bool holds_default(const RawRun &value, const RawRun &def);
+bool holds_default(const std::vector<std::uint8_t> &value, const std::vector<std::uint8_t> &def);
+bool holds_default(const Vec3 &value, const Vec3 &def);
+bool holds_default(const Vec4 &value, const Vec4 &def);
+bool holds_default(const InterpolationCurve &value, const InterpolationCurve &def);
+bool holds_default(SceneObject::Kind value, SceneObject::Kind def);
+
+template <class T> bool holds_default(const T &value, const T &def);
+
+template <class U> bool holds_default(const std::vector<U> &value, const std::vector<U> &def) {
+    if (value.size() != def.size())
+        return false;
+    for (std::size_t index = 0; index < value.size(); index++) {
+        if (!holds_default(value[index], def[index]))
+            return false;
+    }
+    return true;
+}
+
+//   A described structure holds its default when every one of its rows does.
+template <class T> struct FieldComparer : RulesFor {
+    FieldComparer(const T &mine, const T &def) : mine(mine), def(def) {}
+
+    const T &mine;
+    const T &def;
+    bool same = true;
+
+    template <class M> void field(const char *, M T::*member, const Rules & = Rules{}) {
+        if (!same)
+            return;
+        same = holds_default(mine.*member, def.*member);
+    }
+};
+
+template <class T> bool holds_default(const T &value, const T &def) {
+    FieldComparer<T> comparer{value, def};
+    describe(value, comparer);
+    return comparer.same;
+}
+
+//   A visitor that writes the document it walks: each row hands its member to the encoder's seam for that type. The
+//   row's number is the one the table gives it, and an encoding that writes no member names finds it by that number.
 template <class T> struct FieldWriter : RulesFor {
     FieldWriter(Encoder &out, const Path &at, const T &value) : out(out), at(at), value(value) {}
 
     Encoder &out;
     const Path &at;
     const T &value;
+    const T defaults{};
+    std::size_t row = 0;
     bool ok = true;
 
     template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{});
@@ -339,10 +389,29 @@ template <class T> struct FieldReader : RulesFor {
     Decoder &in;
     const Path &at;
     T &value;
+    std::size_t row = 0;
     bool ok = true;
 
     template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{});
 };
+
+//   How many rows the structure at hand has: an encoding that writes no member names needs the count of a structure
+//   before it can say which of its members are there.
+template <class T> struct RowCounter : RulesFor {
+    std::size_t rows = 0;
+    template <class M> void field(const char *, M T::*, const Rules & = Rules{}) { rows++; }
+};
+
+template <class T> std::size_t row_count(const T &value) {
+    RowCounter<T> counter;
+    describe(value, counter);
+    return counter.rows;
+}
+
+//   The values a row's Rules allow, refused in the one place both encodings read them, so an out of range number is
+//   named the same way whichever encoding carried it.
+bool check_integer(const Path &at, long long value, const Rules &rules, std::string *error);
+bool check_real(const Path &at, float value, const Rules &rules, std::string *error);
 
 bool encode_value(Encoder &out, const Path &at, int value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &rules);
@@ -369,7 +438,7 @@ bool decode_value(Decoder &in, const Path &at, Vec4 *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, InterpolationCurve *out, const Rules &rules);
 
 template <class T> bool encode_value(Encoder &out, const Path &at, const T &value, const Rules &) {
-    if (!out.begin_object(at))
+    if (!out.begin_object(at, row_count(value)))
         return false;
     FieldWriter<T> writer{out, at, value};
     describe(value, writer);
@@ -379,7 +448,7 @@ template <class T> bool encode_value(Encoder &out, const Path &at, const T &valu
 }
 
 template <class T> bool decode_value(Decoder &in, const Path &at, T *out, const Rules &) {
-    if (!in.begin_object(at))
+    if (!in.begin_object(at, row_count(*out)))
         return false;
     FieldReader<T> reader{in, at, *out};
     describe(*out, reader);
@@ -415,16 +484,22 @@ template <class U> bool decode_value(Decoder &in, const Path &at, std::vector<U>
 }
 
 template <class T> template <class M> void FieldWriter<T>::field(const char *name, M T::*member, const Rules &rules) {
+    const std::size_t index = row++;
     if (!ok)
         return;
-    const Path child = at.member(name);
+    const Path child = at.member(name, index);
+    if (out.leaves_defaults_out() && holds_default(value.*member, defaults.*member))
+        return;
     ok = encode_value(out, child, value.*member, rules);
 }
 
 template <class T> template <class M> void FieldReader<T>::field(const char *name, M T::*member, const Rules &rules) {
+    const std::size_t index = row++;
     if (!ok)
         return;
-    const Path child = at.member(name);
+    const Path child = at.member(name, index);
+    if (!in.present(child))
+        return;
     ok = decode_value(in, child, &(value.*member), rules);
 }
 
