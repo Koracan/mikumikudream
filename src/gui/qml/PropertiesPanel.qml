@@ -61,6 +61,14 @@ PanelFrame {
                     text: panel.view.problem
                 }
 
+                //   The curve of the main selected key stands above the pages: the address of the key, its channels,
+                //   the plot of one of them and that channel's four numbers. A key of another address brings the
+                //   paragraph back to its first line, and a refresh of the same key does not.
+                CurveSegment {
+                    id: curvePage
+                    view: panel.view
+                }
+
                 Column {
                     id: bonePage
                     objectName: "mmdm_prop_bone_page"
@@ -206,6 +214,17 @@ PanelFrame {
         function onChanged() {
             if (perspective.checked !== panel.view.perspective)
                 perspective.checked = panel.view.perspective;
+        }
+    }
+
+    //   The scroll view keeps its own place, so the paragraph above the pages is asked for it: another key starts at
+    //   the top of the panel, and the same key refreshed where the reader left it.
+    Connections {
+        target: backend.curveSection
+
+        function onAddress_changed() {
+            if (theBody.contentItem)
+                theBody.contentItem.contentY = 0;
         }
     }
 }

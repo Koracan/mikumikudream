@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gui/curve_reading.h"
+
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QObject>
 #include <QtCore/QSortFilterProxyModel>
@@ -12,6 +14,8 @@
 
 namespace mmdm {
 namespace gui {
+
+class CurveSection;
 
 //   The panel's cells, one row each: which cell it is, the page it stands on, the words it shows, whether it can be
 //   typed into and the label the row above it prints. The panel's own reading and the delegates the scene draws read
@@ -88,6 +92,10 @@ class PropertiesPanel : public QObject {
 
     //   The seven pose cells, then the two rows that are not a pose: the morph weight and the scene camera's numbers.
     static const std::vector<std::string> &components();
+    //   The four cells of the curve section, in the order the VMD block carries them. They are not cells a field call
+    //   drives: the key's write is the one road a curve takes, so they are named here and nowhere else.
+    static const std::vector<std::string> &curve_components();
+    static bool is_a_curve_component(const std::string &component);
     static std::string field_object_name(const std::string &component);
     static bool is_a_camera_component(const std::string &component);
     static std::string morph_component();
@@ -144,6 +152,9 @@ class PropertiesPanel : public QObject {
     //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
     //   of the selection, so the panel shows what those answers say instead of a second copy of them.
     void refresh(const std::string &state_reading, const std::string &properties_reading);
+    //   The curve of the main selected key: the section draws it and the four cells beside it show its active channel.
+    void show_curve(const CurveReading &reading);
+    CurveSection *curve() const { return curve_; }
     void retranslate();
 
     LiveFields live_fields() const;
@@ -199,11 +210,14 @@ class PropertiesPanel : public QObject {
     void refresh_lines();
     void refresh_cells(const std::string &properties_reading);
     void show_a_number(const std::string &component, double value);
+    void show_curve_numbers();
+    void put_curve_number(const std::string &component, bool past_the_keyboard);
     bool cell_holds_keyboard(const std::string &component) const;
     bool a_rotation_cell_holds_keyboard() const;
     void say_problem(const std::string &problem);
     void put_text(int row, const std::string &text, bool tell_scene);
 
+    CurveSection *curve_ = nullptr;
     PropertiesModel *model_ = nullptr;
     QSortFilterProxyModel *pose_rows_ = nullptr;
     QSortFilterProxyModel *morph_rows_ = nullptr;

@@ -142,6 +142,80 @@ console.hint	en	Python: one line at a time
 console.hint	zh	Python：一行一行地写
 console.run	en	Run
 console.run	zh	运行
+curve.all	en	All
+curve.all	zh	全部
+curve.ambiguous	en	this frame carries %1 records, so no one key stands here
+curve.ambiguous	zh	这一帧有 %1 条记录，没有一条键站在这里
+curve.block	en	VMD block
+curve.block	zh	VMD 块
+curve.block.none	en	no VMD block
+curve.block.none	zh	无 VMD 块
+curve.channel.distance	en	D
+curve.channel.distance	zh	距
+curve.channel.fov	en	F
+curve.channel.fov	zh	视
+curve.channel.look_at_x	en	X
+curve.channel.look_at_x	zh	X
+curve.channel.look_at_y	en	Y
+curve.channel.look_at_y	zh	Y
+curve.channel.look_at_z	en	Z
+curve.channel.look_at_z	zh	Z
+curve.channel.rotation	en	R
+curve.channel.rotation	zh	旋
+curve.channel.translation_x	en	X
+curve.channel.translation_x	zh	X
+curve.channel.translation_y	en	Y
+curve.channel.translation_y	zh	Y
+curve.channel.translation_z	en	Z
+curve.channel.translation_z	zh	Z
+curve.channel_full.distance	en	Camera distance
+curve.channel_full.distance	zh	相机距离
+curve.channel_full.fov	en	Field of view
+curve.channel_full.fov	zh	视场角
+curve.channel_full.look_at_x	en	Look at X
+curve.channel_full.look_at_x	zh	注视点 X
+curve.channel_full.look_at_y	en	Look at Y
+curve.channel_full.look_at_y	zh	注视点 Y
+curve.channel_full.look_at_z	en	Look at Z
+curve.channel_full.look_at_z	zh	注视点 Z
+curve.channel_full.rotation	en	Rotation
+curve.channel_full.rotation	zh	旋转
+curve.channel_full.translation_x	en	Translation X
+curve.channel_full.translation_x	zh	平移 X
+curve.channel_full.translation_y	en	Translation Y
+curve.channel_full.translation_y	zh	平移 Y
+curve.channel_full.translation_z	en	Translation Z
+curve.channel_full.translation_z	zh	平移 Z
+curve.copy	en	Copy
+curve.copy	zh	复制
+curve.custom	en	Custom
+curve.custom	zh	自定义
+curve.heading	en	Interpolation
+curve.heading	zh	插值曲线
+curve.linear	en	Linear
+curve.linear	zh	线性
+curve.multi	en	%1 keys selected, editing the main key
+curve.multi	zh	%1 条键选中，正在编辑主键
+curve.no_curve	en	this row has no interpolation curve
+curve.no_curve	zh	这一行没有插值曲线
+curve.no_interval	en	this is the first key, so the segment has no interval
+curve.no_interval	zh	这是第一条键，这一段没有区间
+curve.no_key	en	there is no key at frame %1
+curve.no_key	zh	第 %1 帧没有键
+curve.outside	en	frame %1 is outside this segment
+curve.outside	zh	第 %1 帧在这一段之外
+curve.paste	en	Paste
+curve.paste	zh	粘贴
+curve.reading	en	frame %1: time %2% -> value %3%
+curve.reading	zh	第 %1 帧：时间 %2% -> 值 %3%
+curve.title.bone	en	model %1 bone '%2'
+curve.title.bone	zh	模型 %1 骨 '%2'
+curve.title.camera	en	the scene camera
+curve.title.camera	zh	场景相机
+curve.title.first	en	%1, first key at frame %2
+curve.title.first	zh	%1，第一条键在第 %2 帧
+curve.title.segment	en	%1, %2 -> %3
+curve.title.segment	zh	%1，%2 -> %3
 dialog.edit-start-frame.label	en	Start frame
 dialog.edit-start-frame.label	zh	起始帧
 dialog.edit-start-frame.title	en	Set Start Frame
@@ -256,6 +330,14 @@ prop.component.ry	en	Rotation quaternion Y
 prop.component.ry	zh	旋转四元数 Y
 prop.component.rz	en	Rotation quaternion Z
 prop.component.rz	zh	旋转四元数 Z
+prop.curve_x1	en	x1
+prop.curve_x1	zh	x1
+prop.curve_y1	en	y1
+prop.curve_y1	zh	y1
+prop.curve_x2	en	x2
+prop.curve_x2	zh	x2
+prop.curve_y2	en	y2
+prop.curve_y2	zh	y2
 prop.no_bone	en	No bone selected
 prop.no_bone	zh	未选中骨
 prop.none	en	none

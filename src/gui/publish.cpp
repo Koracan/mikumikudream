@@ -1,5 +1,6 @@
 #include "gui/window.h"
 
+#include "gui/curve_section.h"
 #include "gui/language.h"
 #include "gui/reading_text.h"
 
@@ -75,6 +76,8 @@ const std::vector<MainWindow::ThePublish> &MainWindow::publish_table() {
              return was.state_reading != now.state_reading || was.properties_reading != now.properties_reading;
          },
          &MainWindow::tell_readings},
+        {"curve", [](const TheProjection &was, const TheProjection &now) { return was.curve != now.curve; },
+         &MainWindow::tell_curve},
     };
     return rows;
 }
@@ -103,6 +106,7 @@ TheProjection MainWindow::projection_now() {
     now.marked = selected.members;
     now.main = selected.main;
     now.selected_keys = the.view().selection().keys;
+    now.curve = curve_reading_now();
 
     const TimelineValue &timeline = the.edit().project().timeline();
     now.start_frame = static_cast<int>(timeline.start_frame());
@@ -240,6 +244,8 @@ void MainWindow::tell_timeline(const TheProjection &was, const TheProjection &no
     const bool played = was.playing;
     time_view_->set_marked(now.marked, now.main);
     time_view_->show_rows(now.start_frame, now.max_key_frame, now.playhead, now.playing, now.fps);
+    if (CurveSection *section = curve())
+        section->show_cursor(now.playhead);
     published_.start_frame = now.start_frame;
     published_.max_key_frame = now.max_key_frame;
     published_.fps = now.fps;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/console_panel.h"
+#include "gui/curve_reading.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"
 #include "gui/structure_view.h"
@@ -40,6 +41,8 @@ class QTimer;
 
 namespace mmdm {
 namespace gui {
+
+class CurveSection;
 
 //   Every fact this window shows as one value: a pure function of the session, its history, the language this run speaks
 //   and the one cell the window owns itself (the help text a call handed it). A publish recomputes it, compares it whole
@@ -89,6 +92,7 @@ struct TheProjection {
     bool can_redo = false;
     std::string state_reading;
     std::string properties_reading;
+    CurveReading curve;
 
     bool operator==(const TheProjection &) const = default;
 };
@@ -129,6 +133,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
+    Q_PROPERTY(CurveSection *curveSection READ curve CONSTANT)
     Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
@@ -186,6 +191,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     TimeView *time_view() const { return time_view_.get(); }
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
+    //   The curve the properties panel shows belongs to that panel: the window hands the reading over and asks for it
+    //   back when a script reads the curve object of the widgets answer.
+    CurveSection *curve() const;
     ConsolePanel *console() const { return console_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
@@ -435,6 +443,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The publish: the whole projection of this instant, the one write per cell of the table below, and the reading of
     //   what it cost. A publish adds no device work, waits for no other thread and starts no event loop of its own.
     TheProjection projection_now();
+    //   The one read of the main selected key's curve, and the one write that hands it to its section.
+    CurveReading curve_reading_now();
     void publish_projection();
     void record_publish(long long micros);
 
@@ -460,6 +470,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void tell_attached(const TheProjection &was, const TheProjection &now);
     void tell_preview(const TheProjection &was, const TheProjection &now);
     void tell_history(const TheProjection &was, const TheProjection &now);
+    void tell_curve(const TheProjection &was, const TheProjection &now);
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;

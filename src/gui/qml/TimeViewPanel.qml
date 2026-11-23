@@ -326,6 +326,7 @@ Rectangle {
                     theMain: model.main
                     theAggregate: model.aggregate
                     theSelectedFrames: model.selectedKeyFrames
+                    theMainKeyFrame: model.mainKeyFrame
                 }
             }
 

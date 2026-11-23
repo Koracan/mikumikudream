@@ -1,5 +1,7 @@
 #include "gui/interface_support.h"
 
+#include "gui/curve_section.h"
+#include "gui/curve_calls.h"
 #include "gui/interface_panels.h"
 #include "gui/key_widgets.h"
 #include "gui/keymap.h"
@@ -558,15 +560,31 @@ void register_window_calls() {
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
         " it can be typed into, the two lines it prints, its camera's numbers and the sentence its last field call"
-        " refused with, the time view's frame, zoom, scroll and row filter, the console panel's output and how many"
-        " lines it let through, and the roster of the key widgets the window carries. It reads no picture and walks no"
-        " beat",
+        " refused with, the curve of the main selected key (its channels, its four numbers, where its page, plot and"
+        " cells stand in the window, its handles and its cursor point), the time view's frame, zoom, scroll and row"
+        " filter, the console panel's output and how many lines it let through, and the roster of the key widgets the"
+        " window carries. It reads no picture and walks no beat",
         {},
         [](io::DataSink &sink) {
             OperatorData data(sink);
             data.key("refreshes").integer(0);
+            data.key("main_key_row").text(std::string());
+            data.key("main_key_frame").integer(0);
             data.key("properties").begin_object();
             write_properties_panel(data, live_fields_with_a_row());
+            data.end_object();
+            CurveSection sample;
+            CurveReading reading;
+            reading.visible = true;
+            reading.subject = CurveSubject::Bone;
+            reading.channels = 1;
+            reading.curves[0].name = "translation_x";
+            sample.show_reading(reading);
+            CurveGeometry geometry;
+            geometry.channels.push_back(CurveBox{});
+            geometry.cells.push_back(CurveCellBox{"curve_x1", CurveBox{}});
+            data.key("curve").begin_object();
+            write_curve_data(data, sample, geometry);
             data.end_object();
             data.key("time_view").begin_object();
             write_time_view_cells(data, TimeViewCells{});
@@ -578,12 +596,15 @@ void register_window_calls() {
             write_widget_cell(data, WidgetCell{});
             data.end_array();
         },
-        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
+        [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("widgets", answer);
             if (window == nullptr)
                 return answer;
             data.key("refreshes").integer(window->refreshes());
+            const session::SelectedKey main_key = view.selection().keys.main();
+            data.key("main_key_row").text(main_key.row);
+            data.key("main_key_frame").integer(main_key.frame);
             data.key("properties");
             if (window->properties() != nullptr) {
                 data.begin_object();
@@ -611,6 +632,14 @@ void register_window_calls() {
             } else {
                 data.null();
             }
+            data.key("curve").begin_object();
+            if (window->curve() != nullptr) {
+                write_curve_data(data, *window->curve(), curve_geometry_of(*window, *window->curve()));
+            } else {
+                const CurveSection none;
+                write_curve_data(data, none, CurveGeometry{});
+            }
+            data.end_object();
             data.key("roster").begin_array();
             for (const KeyWidget &key : key_widgets()) {
                 QObject *item = window->widget_named(key.name);

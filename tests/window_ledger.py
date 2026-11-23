@@ -39,6 +39,16 @@ WINDOW_COLD_START_BUDGETS = {
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
+    "test_123_the_curve_section_is_read_only": (1, "ONE control port carries the whole string (a session with three"
+        " bone keys, the camera's two, a morph key and the doctored motion file that puts two records on one frame,"
+        " two clicks on the section's own buttons and one language switch) because the section, the plot its publish"
+        " draws and the numbers beside it belong to one window and one selection: a second launch would be another"
+        " panel and another set of pixels"),
+    "test_122_the_main_key_carries_the_curve_reading": (1, "ONE control port carries the whole string (a session"
+        " with three bone keys, the camera's two, a morph key and the doctored motion file that puts two records on one"
+        " frame) because the main key, the curve reading and the properties panel's four numbers are one window's own"
+        " publish: a second launch would be another selection and another publish, and the readings would no longer be"
+        " about one click"),
     "test_102_a_drag_follows_the_pointer": (1, "ONE launch carries the whole question: the g key, the six"
         " hover moves and the escape are all presses and moves on the same viewport item of the same window, and the"
         " bone dumps before, during and after them are that window's own publish. A second window would be another"
@@ -213,6 +223,16 @@ WINDOW_HOST_REASONS = {
         " own --api-json, and the two documents are rendered from that same export: a host with no window registers"
         " fewer names and none of the widget doors, so it cannot stand in for the table this row is about. One launch"
         " pays for it; the seven doors' calls run on a host with no window",
+    "test_123_the_curve_section_is_read_only": "[window-run] what it judges is a window's own panel: the section"
+        " stands in that panel's scroll content, its plot and number cells answer with the geometry that window"
+        " published, its channel buttons are clicked at those pixels, and the words it shows are that window's"
+        " catalog. A host with no window has no panel, no plot and no widgets door at all, so this row stays on the"
+        " window host and pays for its one launch",
+    "test_122_the_main_key_carries_the_curve_reading": "[window-run] what it judges is a window's own selection:"
+        " which key the last click left as the main one is the publish's own cell, the curve reading is that window's"
+        " read of the key the main cell names, and the properties panel's numbers are what its publish wrote. The"
+        " widgets roster is that window's tree and a host with no window has no time view, no panel and no widgets"
+        " door at all, so this row stays on the window host and pays for its one launch",
     "test_102_a_drag_follows_the_pointer": "[window-run] what it judges is a window's own hand: a key that"
         " lands on the viewport, the hover moves a keyboard drag lives on (no button is held, so they reach the item"
         " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
