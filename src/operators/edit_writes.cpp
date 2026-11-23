@@ -91,13 +91,6 @@ std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::siz
     return text.empty() ? std::string("this track carries no key at all") : text;
 }
 
-std::string curve_text(const InterpolationCurve &curve) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%u,%u,%u,%u", static_cast<unsigned>(curve.x1),
-                  static_cast<unsigned>(curve.y1), static_cast<unsigned>(curve.x2), static_cast<unsigned>(curve.y2));
-    return buffer;
-}
-
 bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
@@ -623,7 +616,7 @@ void register_edit_writes_family() {
     selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
                        " writer - a bone key through motion_delete_key, a morph key through"
                        " motion_delete_morph_key and a camera key of the scene's track through"
-                       " motion_delete_camera_key. The view is not written: the selected"
+                       " camera_delete_key. The view is not written: the selected"
                        " keys and the rest of the selection stay where they are: delete_key";
     selected.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -632,26 +625,6 @@ void register_edit_writes_family() {
                                                               RowWritten{"camera", std::string(), 0, false}});
     };
     add_operator(selected);
-
-    Operator curve = a_write("set_key_curve", key_curve_rewritten);
-    curve.summary = "rewrite ONE interpolation curve of ONE bone key that already exists: the four numbers of that"
-                    " channel, one channel at a time. The key drops the VMD interpolation block it was read with, and"
-                    " writing exactly the four numbers it already carries is refused whole";
-    curve.params = {a_param("bone", true, "the bone whose key is rewritten", ParamType::Text),
-                    a_param("frame", true, "the frame of the key whose curve is rewritten", ParamType::Integer),
-                    OperatorParam{"channel", true, "which of the key's four curves is written",
-                                  bone_curve_channel_names(), ParamType::Text},
-                    a_param("curve", true, "the four whole numbers x1,y1,x2,y2 of that channel's curve, each in 0..255",
-                            ParamType::Numbers, 4),
-                    a_param("model", false,
-                            "which model this call writes into, by the identity the readings report (#3)",
-                            ParamType::Text)};
-    curve.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_curve_data(data, std::string(), 0, std::string(), InterpolationCurve{}, true);
-        write_curve_data(data, std::string(), 0, std::string(), InterpolationCurve{}, false);
-    };
-    add_operator(curve);
 
     Operator morph = a_write("motion_set_morph_key", morph_key_set);
     morph.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched: a name"
@@ -675,7 +648,7 @@ void register_edit_writes_family() {
     };
     add_operator(morph);
 
-    Operator camera_delete = a_write("motion_delete_camera_key", camera_key_deleted);
+    Operator camera_delete = a_write("camera_delete_key", camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
     camera_delete.params = {a_param("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};

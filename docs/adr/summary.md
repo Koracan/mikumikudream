@@ -43,3 +43,4 @@
 - [0039](0039-plugins-are-peers-of-commands-and-not-a-sandbox.md)：插件与 commands.py 同级信任，失败隔离不是沙箱
 - [0040](0040-each-thing-the-window-says-has-one-home.md)：读数住状态行，话住提示，一次操作的进展住自己的弹窗
 - [0041](0041-the-camera-rotation-is-a-quaternion.md)：相机键的旋转存四元数，欧拉只活在 VMD 边界
+- [0042](0042-a-curve-is-a-field-of-a-key.md)：曲线是键的一个字段，随键读、随键写，一次调用整条落成

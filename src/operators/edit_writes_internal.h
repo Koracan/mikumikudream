@@ -35,7 +35,6 @@ std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap = 16)
 std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16);
 std::string controller_name_list(const MotionValue &motion, std::size_t cap = 16);
 std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8);
-std::string curve_text(const InterpolationCurve &curve);
 //   Whether two curves carry the same four numbers, and the sentence that refuses numbers a curve cannot carry: the VMD
 //   format quantises a curve to whole numbers in 0..255, so a number that is not one of them is named with the channel
 //   it was given for and the place it stands in.
@@ -127,8 +126,6 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &, OperatorData, co
                                                 const session::EditStack &);
 AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
                                           const session::EditStack &);
-AnswerWith<EditData> key_curve_rewritten(const Params &, OperatorData, const EditData &, const session::View &,
-                                         const session::EditStack &);
 AnswerWith<EditData> morph_key_set(const Params &, OperatorData, const EditData &, const session::View &,
                                    const session::EditStack &);
 AnswerWith<EditData> morph_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
@@ -161,8 +158,6 @@ void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, 
                                   std::size_t keys_left);
 void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed);
 void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows);
-void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
-                      const InterpolationCurve &curve, bool dropped_block);
 void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
                           bool inserted);
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);

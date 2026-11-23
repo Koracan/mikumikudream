@@ -26,7 +26,6 @@ constexpr std::size_t kBoneCurveChannelCount = 4;
 constexpr std::size_t kCameraCurveChannelCount = 6;
 
 const char *bone_curve_channel_name(BoneCurveChannel channel);
-bool bone_curve_channel_from_name(const std::string &name, BoneCurveChannel *out);
 const char *camera_curve_channel_name(CameraCurveChannel channel);
 bool camera_curve_channel_from_name(const std::string &name, CameraCurveChannel *out);
 std::string bone_curve_channel_names(const char *separator = ",");

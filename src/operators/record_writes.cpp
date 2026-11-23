@@ -377,7 +377,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
 
 AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data, const EditData &edit,
                                         const session::View &, const session::EditStack &) {
-    const std::string op = "motion_delete_camera_key";
+    const std::string op = "camera_delete_key";
     const long long frame = param_integer(params, "frame");
     if (frame < 0)
         return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) +

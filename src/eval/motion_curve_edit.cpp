@@ -46,10 +46,6 @@ const char *bone_curve_channel_name(BoneCurveChannel channel) {
     return kBoneChannelNames[static_cast<std::size_t>(channel)];
 }
 
-bool bone_curve_channel_from_name(const std::string &name, BoneCurveChannel *out) {
-    return channel_from_name(kBoneChannelNames, kBoneCurveChannelCount, name, out);
-}
-
 const char *camera_curve_channel_name(CameraCurveChannel channel) {
     return kCameraChannelNames[static_cast<std::size_t>(channel)];
 }

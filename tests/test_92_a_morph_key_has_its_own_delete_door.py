@@ -85,7 +85,7 @@ report["selection"] = {"rows": selected["rows"], "direct": direct, "same_identit
 
 fresh()
 report["bone"] = {"missing": call("motion_delete_key", bone="no-such-bone", frame=10)}
-report["camera"] = {"missing": call("motion_delete_camera_key", frame=10)}
+report["camera"] = {"missing": call("camera_delete_key", frame=10)}
 
 print("REPORT " + json.dumps(report, sort_keys=True))
 """
@@ -170,7 +170,7 @@ class TheMorphDeleteDoor(unittest.TestCase):
     def test_the_bone_and_camera_doors_kept_their_answer(self):
         self.assertEqual([field["name"] for field in self.declared("motion_delete_key")["data"]["fields"]],
                          ["bone", "frame", "keys_left"])
-        self.assertEqual([field["name"] for field in self.declared("motion_delete_camera_key")["data"]["fields"]],
+        self.assertEqual([field["name"] for field in self.declared("camera_delete_key")["data"]["fields"]],
                          ["frame", "keys_left"])
         self.assertFalse(self.report["bone"]["missing"]["ok"], "the bone door answered a missing key yes")
         self.assertFalse(self.report["camera"]["missing"]["ok"], "the camera door answered a missing key yes")

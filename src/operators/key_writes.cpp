@@ -12,12 +12,10 @@
 #include "operators/row_model.h"
 #include "operators/values.h"
 #include "session/row_model.h"
-#include "io/text_spelling.h"
 #include "session/view_write.h"
 
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -62,22 +60,6 @@ void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &
         data.end_object();
     }
     data.end_array();
-}
-
-//   One curve write: the channel it rewrote, the four numbers it landed and whether the key had to drop the VMD block it
-//   was read with.
-void write_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
-                      const InterpolationCurve &curve, bool dropped_block) {
-    data.key("bone").text(bone);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("channel").text(channel);
-    data.key("curve").begin_array();
-    data.integer(static_cast<long long>(curve.x1));
-    data.integer(static_cast<long long>(curve.y1));
-    data.integer(static_cast<long long>(curve.x2));
-    data.integer(static_cast<long long>(curve.y2));
-    data.end_array();
-    data.key("dropped_block").truth(dropped_block);
 }
 
 //   ---- one bone key: set, delete and the pose the motion's own sampling says -----------------------------------
@@ -576,105 +558,19 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     write_deleted_rows_data(data, rows);
     return an_answer(std::move(landing));
 }
-//   ---- one curve of one key that already exists ----------------------------------------------------------------
-AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data, const EditData &edit,
-                                         const session::View &view, const session::EditStack &) {
-    const std::string op = "set_key_curve";
-    const std::string bone{param_text(params, "bone")};
-    if (bone.empty() || bone == "None")
-        return a_refusal(edit, "set_key_curve: refusing: it has to name the bone whose key is rewritten -- a curve"
-                               " belongs to one bone's own key, and an unnamed write would have no target; nothing was"
-                               " done");
-    const std::string channel_name{param_text(params, "channel")};
-    BoneCurveChannel channel = BoneCurveChannel::TranslationX;
-    if (!bone_curve_channel_from_name(channel_name, &channel))
-        return a_refusal(edit, "set_key_curve: refusing: '" + channel_name + "' is not one of the four channels (" +
-                                   bone_curve_channel_names() +
-                                   ") - one channel one curve, and a key has no fifth one; nothing was done");
-    const NumbersView curve = param_numbers(params, "curve");
-    std::uint8_t values[4] = {0, 0, 0, 0};
-    for (std::size_t i = 0; i < 4; i++) {
-        const double number = curve[i];
-        if (number < 0.0 || number > 255.0 || number != static_cast<double>(static_cast<long long>(number)))
-            return a_refusal(edit, "set_key_curve: refusing: the curve's numbers are whole numbers in 0..255 (the VMD"
-                                   " format's quantisation), and " +
-                                       io::number_text(number) + " is not one of them; nothing was done");
-        values[i] = static_cast<std::uint8_t>(number);
-    }
-    const InterpolationCurve wanted{values[0], values[1], values[2], values[3]};
-    const long long frame = param_integer(params, "frame");
-    ModelCells cells;
-    std::string why;
-    if (!model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, model_refused(op, why));
-    const BoneIndex index = cells.asset->skeleton.find(bone);
-    if (index < 0)
-        return a_refusal(edit, op + ": refusing: bone '" + bone + "' is not in model '" + cells.asset->name + "' (" +
-                                   std::to_string(cells.asset->skeleton.bones.size()) +
-                                   " bone(s)); a curve belongs to one of that bone's own keys and VMD tracks are"
-                                   " matched by name -- nothing was written");
-    if (frame < 0)
-        return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) +
-                                   " is negative: the timeline has no position below zero, so no key stands there --"
-                                   " nothing was written");
-    const BoneTrackValue *track = bone_track_named(*cells.motion, bone);
-    const std::size_t at = track != nullptr ? track->keyframes.count_at(static_cast<FrameIndex>(frame)) : 0;
-    if (at >= 2)
-        return a_refusal(edit, op + ": refusing: bone '" + bone + "' has " + std::to_string(at) + " records at frame " +
-                                   std::to_string(frame) +
-                                   ". The key at this frame is AMBIGUOUS (the sampler takes the frame's first record in"
-                                   " canonical order), so this operator refuses instead of picking for you -- nothing"
-                                   " was written");
-    if (at == 0) {
-        const std::string keys =
-            track == nullptr ? std::string("this track carries no key at all") : key_frames_text(track->keyframes);
-        return a_refusal(edit, op + ": refusing: bone '" + bone + "' has no key at frame " + std::to_string(frame) +
-                                   " (" + keys +
-                                   "). A curve lives ON a key, and this operator never creates one (motion_set_key"
-                                   " does that) -- nothing was written");
-    }
-    BoneKeyframe key = *track->keyframes.find(static_cast<FrameIndex>(frame));
-    InterpolationCurve &slot = bone_curve_of(key, channel);
-    if (same_curve(slot, wanted))
-        return a_refusal(edit, op + ": refusing: channel " + channel_name + " of bone '" + bone + "' frame " +
-                                   std::to_string(frame) + " already carries exactly these four numbers (" +
-                                   curve_text(wanted) +
-                                   "): a curve write that changes nothing is refused whole -- it is no step of its"
-                                   " own, so nothing was written and the undo stack did not grow");
-    const bool had_raw_block = !key.raw_interpolation.empty();
-    slot = wanted;
-    key.raw_interpolation.clear();
-    //   The key is not the file's own record any more: its interpolation is the one this call wrote.
-    key.file_record = -1;
-    BoneKeyWrite write;
-    write.model = cells.index;
-    write.bone = bone;
-    write.frame = static_cast<FrameIndex>(frame);
-    write.has_key = true;
-    write.key = key;
-    WrittenEdit written = a_bone_key_written(edit, write);
-    if (!written.landed())
-        return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    write_curve_data(data, bone, static_cast<FrameIndex>(frame), channel_name, wanted, had_raw_block);
-    return an_answer(std::move(written));
-}
-
 using BoneKeySetWriter = decltype(&bone_key_set);
 using BoneKeyDeleteWriter = decltype(&bone_key_deleted);
 using PoseWriter = decltype(&pose_pinned);
 using KeyDeleteWriter = decltype(&selected_key_deleted);
-using CurveWriter = decltype(&key_curve_rewritten);
 static_assert(writes_of_implementation<BoneKeySetWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
 //   The one bone-key writer whose face carries the view too: the Return lands the keys and drops the candidate it read.
 static_assert(writes_of_implementation<PoseWriter> == Writes{true, true, false});
 //   The delete door writes the edit data and nothing else: a deleted key leaves the view's key set where it was.
 static_assert(writes_of_implementation<KeyDeleteWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<CurveWriter> == Writes{true, false, false});
 static_assert(!touches_state_of_implementation<BoneKeySetWriter>);
 static_assert(!touches_state_of_implementation<BoneKeyDeleteWriter>);
 static_assert(!touches_state_of_implementation<PoseWriter>);
 static_assert(!touches_state_of_implementation<KeyDeleteWriter>);
-static_assert(!touches_state_of_implementation<CurveWriter>);
 }
 }
