@@ -195,7 +195,7 @@ curve.heading	zh	插值曲线
 curve.linear	en	Linear
 curve.linear	zh	线性
 curve.multi	en	%1 keys selected, editing the main key
-curve.multi	zh	%1 条键选中，正在编辑主键
+curve.multi	zh	%1 条键选中，正在编辑主选中键
 curve.no_curve	en	this row has no interpolation curve
 curve.no_curve	zh	这一行没有插值曲线
 curve.no_interval	en	this is the first key, so the segment has no interval
@@ -240,10 +240,10 @@ dialog.number_dismiss	en	Cancel
 dialog.number_dismiss	zh	取消
 dialog.open-model.caption	en	Import PMX model
 dialog.open-model.caption	zh	打开 PMX 模型
-dialog.open-vmd.caption	en	Import VMD
-dialog.open-vmd.caption	zh	打开 VMD
 dialog.open-project.caption	en	Open project file
 dialog.open-project.caption	zh	打开工程文件
+dialog.open-vmd.caption	en	Import VMD
+dialog.open-vmd.caption	zh	打开 VMD
 dialog.quit.cancel	en	Cancel
 dialog.quit.cancel	zh	取消
 dialog.quit.discard	en	Discard
@@ -332,10 +332,10 @@ prop.component.rz	en	Rotation quaternion Z
 prop.component.rz	zh	旋转四元数 Z
 prop.curve_x1	en	x1
 prop.curve_x1	zh	x1
-prop.curve_y1	en	y1
-prop.curve_y1	zh	y1
 prop.curve_x2	en	x2
 prop.curve_x2	zh	x2
+prop.curve_y1	en	y1
+prop.curve_y1	zh	y1
 prop.curve_y2	en	y2
 prop.curve_y2	zh	y2
 prop.no_bone	en	No bone selected
