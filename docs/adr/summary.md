@@ -6,7 +6,7 @@
 - [0002](0002-the-delivery-is-untouched-pmx-and-baked-motion.md)：对外只给原件与烘焙，许可宽松
 - [0003](0003-third-party-boundary.md)：读侧用 vendored 库，写出端必须自研
 - [0004](0004-qt-shell-and-own-kernel.md)：控件借 Qt，operator 与撤销自研
-- [0005](0005-own-project-format-and-line-endings.md)：工程是可迁移的文本 JSON，行尾按路径钉
+- [0005](0005-own-project-format-and-line-endings.md)：工程不嵌外部资产，行尾按路径钉
 - [0006](0006-two-layers-one-table-one-refusal.md)：两层各自一个出口，拒绝只有一个码
 - [0007](0007-space-conventions.md)：坐标与单位随 MMD，极向量自带兜底
 - [0008](0008-controllers-the-graph-and-takeover.md)：转换只建约束，动过的帧才改由 IK 驱动
@@ -36,7 +36,7 @@
 - [0032](0032-a-batch-is-named-by-what-it-is.md)：批名只取这批的事实，不带计数器
 - [0033](0033-fixtures-are-registered-not-rebuilt.md)：登记册当事实，生成器只在写侧
 - [0034](0034-the-height-of-a-frame-map-follows-its-frames.md)：帧映射的高度由内容决定，单孩子层不进身份
-- [0035](0035-only-the-operator-table-carries-a-version.md)：号只给算子表的形状，其余一律不带
+- [0035](0035-only-the-operator-table-carries-a-version.md)：号只承诺算子表的形状，工程文件头带的是形状的摘要
 - [0036](0036-the-frame-range-has-one-end.md)：帧范围只有一个端点，烘焙的写窗口不是它的种子
 - [0037](0037-bench-is-a-reading-system-not-a-test.md)：项只交原始样本，统计只在分析器一处，没有 FAIL
 - [0038](0038-the-shaders-are-vulkan-glsl-baked-at-build-time.md)：着色器源码住仓库，构建期烘成一份含 SPIR-V 与 HLSL 50 的包
@@ -44,3 +44,5 @@
 - [0040](0040-each-thing-the-window-says-has-one-home.md)：读数住状态行，话住提示，一次操作的进展住自己的弹窗
 - [0041](0041-the-camera-rotation-is-a-quaternion.md)：相机键的旋转存四元数，欧拉只活在 VMD 边界
 - [0042](0042-a-curve-is-a-field-of-a-key.md)：曲线是键的一个字段，随键读、随键写，一次调用整条落成
+- [0043](0043-the-project-file-is-defined-by-one-layout-table.md)：工程文件由一份布局表定义，两套编码与 Schema 都从它来
+- [0044](0044-the-project-file-declares-its-own-encoding-and-format-number.md)：工程文件自报编码与格式号，扩展名不参与判断
