@@ -1,9 +1,14 @@
 #include "eval/motion_sampler.h"
 
+#include "eval/motion_edit.h"
+
 #include <algorithm>
 
 namespace mmdm {
 namespace {
+
+static_assert(kBoneCurveChannelCount <= kCurveCandidateAtMost);
+static_assert(kCameraCurveChannelCount <= kCurveCandidateAtMost);
 
 float cubic_y(float y1, float y2, float t) {
     const float it = 1.0f - t;
@@ -56,9 +61,20 @@ float vmd_bezier_eval(const InterpolationCurve &curve, float time) {
 
 namespace {
 
+//   One channel's curve as this frame reads it: the candidate gives the channels it names on the key it names, and
+//   every other channel stays the key's own.
+InterpolationCurve bone_curve_read(const BoneKeyframe &key, BoneCurveChannel channel,
+                                   const GestureOverrideCurve *candidate) {
+    const std::size_t slot = static_cast<std::size_t>(channel);
+    if (candidate != nullptr && candidate->frame == key.frame && candidate->gives(slot))
+        return candidate->curve(slot);
+    return bone_curve_of(key, channel);
+}
+
 //   The interpolation a bone key pair carries: one bone's value at one frame, read off that bone's own track.
 //   Both the one-bone query and the whole-pose sample call this, so the curves and the slerp live in one place.
-SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame) {
+SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame,
+                                 const GestureOverrideCurve *candidate) {
     SampledBoneMotion out;
     const KeyNeighbourhoodOf<BoneKeyframe> near = keys.neighbourhood_of(frame);
     if (near.first == nullptr)
@@ -80,10 +96,10 @@ SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, Fra
     const BoneKeyframe &k1 = *near.after;
     const float range = static_cast<float>(k1.frame - k0.frame);
     const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
-    const float yx = vmd_bezier_eval(k1.ix, time);
-    const float yy = vmd_bezier_eval(k1.iy, time);
-    const float yz = vmd_bezier_eval(k1.iz, time);
-    const float yr = vmd_bezier_eval(k1.irotation, time);
+    const float yx = vmd_bezier_eval(bone_curve_read(k1, BoneCurveChannel::TranslationX, candidate), time);
+    const float yy = vmd_bezier_eval(bone_curve_read(k1, BoneCurveChannel::TranslationY, candidate), time);
+    const float yz = vmd_bezier_eval(bone_curve_read(k1, BoneCurveChannel::TranslationZ, candidate), time);
+    const float yr = vmd_bezier_eval(bone_curve_read(k1, BoneCurveChannel::Rotation, candidate), time);
     out.translate = Vec3{
         k0.translation.x + (k1.translation.x - k0.translation.x) * yx,
         k0.translation.y + (k1.translation.y - k0.translation.y) * yy,
@@ -124,7 +140,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         const BoneIndex bone = bone_track_bone_[bone_at++];
         if (bone < 0)
             return;
-        const SampledBoneMotion value = bone_motion_at(track.keyframes, frame);
+        const SampledBoneMotion value = bone_motion_at(track.keyframes, frame, curves_of(track.bone_name));
         if (!value.has_keys)
             return;
         out.bones[static_cast<std::size_t>(bone)] = value;
@@ -155,8 +171,10 @@ SampledBoneMotion MotionSampler::bone_at(FrameIndex frame, BoneIndex bone) const
     if (bone < 0)
         return SampledBoneMotion{};
     for (std::size_t at = 0; at < bone_track_bone_.size(); at++) {
-        if (bone_track_bone_[at] == bone)
-            return bone_motion_at(motion_.bone_tracks().at(at).keyframes, frame);
+        if (bone_track_bone_[at] != bone)
+            continue;
+        const BoneTrackValue &track = motion_.bone_tracks().at(at);
+        return bone_motion_at(track.keyframes, frame, curves_of(track.bone_name));
     }
     return SampledBoneMotion{};
 }
