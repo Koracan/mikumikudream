@@ -15,6 +15,7 @@
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "physics/physics_profile_load.h"
+#include "format/project_format.h"
 #include "operators/project_file.h"
 #include "io/text_spelling.h"
 
@@ -64,38 +65,30 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         load.problem = "opening project " + io::quote(path) + " failed: the file cannot be read:" + read_error;
         return load;
     }
-    values::ProjectDocument doc;
+    format::ProjectDocument doc;
     std::string document_error;
-    if (!values::project_read(std::string(bytes.begin(), bytes.end()), &doc, &document_error)) {
+    if (!format::read_project(bytes, &doc, &document_error)) {
         load.problem = "opening project " + io::quote(path) + " failed: " + document_error;
         return load;
     }
-    if (doc.fps != kTimelineFPS) {
-        load.problem = "opening project " + io::quote(path) + " failed: its timeline.fps= is " +
-                       std::to_string(doc.fps) + ", and this build has one implementation of frame number -> time (" +
-                       std::to_string(kTimelineFPS) + "); reading these frame numbers by another fps is refused";
-        return load;
-    }
     EditData value;
-    const FrameIndex start = static_cast<FrameIndex>(doc.start_frame);
+    const FrameIndex start = doc.scene.timeline.start;
     //   The file's own start frame goes in here so that every number read below is read against it.
-    const ProjectValue project(TimelineValue(start, kTimelineFPS), value.project().identity_cursor(), doc.gravity,
-                               doc.objects, doc.viewport, doc.session, doc.unknown, doc.transform_unknown,
-                               doc.timeline_unknown, doc.scene_unknown);
+    const ProjectValue project(TimelineValue(start, kTimelineFPS), value.project().identity_cursor(),
+                               doc.scene.physics.gravity, doc.scene.objects, doc.viewport, doc.session);
     value = write_project(value, project);
-    if (!doc.scene_camera_keys.empty()) {
+    if (!doc.scene.camera_keys.empty()) {
         CameraTrackWrite track;
-        track.keys = doc.scene_camera_keys;
+        track.keys = doc.scene.camera_keys;
         track.source = "project(" + path + ")";
         value = write_camera_track(value, track);
     }
     std::vector<std::string> unreadable;
-    for (std::size_t index = 0; index < doc.models.size(); index++) {
-        const values::ProjectModel &record = doc.models[index];
+    for (std::size_t index = 0; index < doc.scene.models.size(); index++) {
+        const format::ProjectModel &record = doc.scene.models[index];
         ModelFileCells cells;
         cells.path = values::project_resolve_reference(path, record.reference);
         cells.reference = record.reference;
-        cells.unknown = record.unknown;
         cells.transform = record.transform;
         cells.motion = value_of_a_loaded_motion(record.motion);
         const ModelFileRead read = model_a_file_holds(cells);
@@ -121,7 +114,7 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     }
     if (!unreadable.empty()) {
         load.problem = "opening project " + io::quote(path) + " failed: the file names " +
-                       std::to_string(doc.models.size()) + " model reference(s) and " +
+                       std::to_string(doc.scene.models.size()) + " model reference(s) and " +
                        std::to_string(unreadable.size()) + " of them cannot be read: " + joined(unreadable) +
                        " (every reference the file names has to be loaded: taking only the ones that happen to be"
                        " readable would be a silent downgrade of the scene)";

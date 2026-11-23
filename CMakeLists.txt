@@ -38,7 +38,7 @@ message(STATUS "MikuMikuDream ${PROJECT_VERSION} | mmdm.api/${MMDM_API_VERSION} 
 add_subdirectory(third_party/bullet-2.76)
 add_subdirectory(third_party/xxhash)
 
-foreach(module core runtime io eval physics bake report fixtures cpu_render)
+foreach(module core runtime io eval physics bake report fixtures cpu_render format)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
   else()

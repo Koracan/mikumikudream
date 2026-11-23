@@ -12,21 +12,15 @@
 
 namespace mmdm {
 
-struct ProjectUnknownMember {
-    std::string text;
-};
-
 struct ProjectViewport {
     float camera_aspect = 1.6f;
     int frame = 0;
-    std::vector<ProjectUnknownMember> unknown;
 };
 
 struct ProjectSessionOptions {
     std::string profile = "stable";
     int substeps = 2;
     bool physics = true;
-    std::vector<ProjectUnknownMember> unknown;
 };
 
 //   The span of the timeline: where it starts and how fast it runs. Where its keys reach is derived from the keys
@@ -51,16 +45,14 @@ class TimelineValue {
 //   The gravity a document starts from: MMD's units write -9.8 as -9.8 x 10 (one unit is about 8cm).
 constexpr Vec3 kDefaultGravity{0.0f, -98.0f, 0.0f};
 
-//   The rest of the document: the number pool's cursor, gravity, the object list, and the segments of the project
-//   file this version reads only to write them back. It is a value: every reader gets a handle to one written body,
-//   and a copy of the document copies the handle, whatever the body holds.
+//   The rest of the document: the number pool's cursor, gravity, the object list, the viewport and the session
+//   options. It is a value: every reader gets a handle to one written body, and a copy of the document copies the
+//   handle, whatever the body holds.
 class ProjectValue {
   public:
     ProjectValue();
     ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
-                 ProjectViewport viewport, ProjectSessionOptions session, std::vector<ProjectUnknownMember> unknown,
-                 std::vector<ProjectUnknownMember> transform_unknown,
-                 std::vector<ProjectUnknownMember> timeline_unknown, std::vector<ProjectUnknownMember> scene_unknown);
+                 ProjectViewport viewport, ProjectSessionOptions session);
 
     const Identity &identity() const { return identity_; }
     const TimelineValue &timeline() const { return body_->timeline; }
@@ -69,10 +61,6 @@ class ProjectValue {
     const std::vector<SceneObject> &objects() const { return body_->objects; }
     const ProjectViewport &viewport() const { return body_->viewport; }
     const ProjectSessionOptions &session() const { return body_->session; }
-    const std::vector<ProjectUnknownMember> &unknown() const { return body_->unknown; }
-    const std::vector<ProjectUnknownMember> &transform_unknown() const { return body_->transform_unknown; }
-    const std::vector<ProjectUnknownMember> &timeline_unknown() const { return body_->timeline_unknown; }
-    const std::vector<ProjectUnknownMember> &scene_unknown() const { return body_->scene_unknown; }
 
   private:
     struct Body {
@@ -82,10 +70,6 @@ class ProjectValue {
         std::vector<SceneObject> objects;
         ProjectViewport viewport;
         ProjectSessionOptions session;
-        std::vector<ProjectUnknownMember> unknown;
-        std::vector<ProjectUnknownMember> transform_unknown;
-        std::vector<ProjectUnknownMember> timeline_unknown;
-        std::vector<ProjectUnknownMember> scene_unknown;
     };
 
     Identity compute() const;

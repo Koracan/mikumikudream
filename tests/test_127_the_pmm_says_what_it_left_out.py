@@ -70,10 +70,7 @@ CLICK = '''
 
 mmdm.invoke_operator("new_project")
 row.click()
-saved_to = plan.get("save_to")
-if saved_to:
-    mmdm.invoke_operator("save_project", path=saved_to)
-print("[CLICK] " + json.dumps({"done": True, "saved_to": saved_to}))
+print("[CLICK] " + json.dumps({"done": True}))
 '''
 
 STATUS = '''
@@ -155,8 +152,6 @@ def the_window():
             with open(ANSWER, "w", encoding="utf-8") as handle:
                 handle.write(path)
             plan = {"pmm": path}
-            if index == 0:
-                plan["save_to"] = os.path.join(TMP, "rich.project.json")
             with open(STATE_FILE, "w", encoding="utf-8") as handle:
                 json.dump(plan, handle)
             before = _line(port, prelude + STATUS, "[STATUS]")
@@ -164,8 +159,7 @@ def the_window():
             after = _line(port, prelude + STATUS, "[STATUS]")
             state = _line(port, prelude + STATE, "[STATE]")
             arms.append({"pmm": path, "before": _last_said(before), "after": _last_said(after),
-                         "status": after["status"], "save_to": plan.get("save_to"),
-                         "instances": state["instances"], "dirty": state["dirty"]})
+                         "status": after["status"], "instances": state["instances"], "dirty": state["dirty"]})
         _CACHE.update({"port": port, "reading": {"arms": arms}, "paths": paths})
     except BaseException:
         port.close()
@@ -247,19 +241,6 @@ def summary_problems(cache):
         problems.append("the window said nothing about the import")
     if "imported" in (arm["status"] or "") or not (arm["status"] or "").startswith("session:"):
         problems.append("the summary landed on the status line: %r" % (arm["status"],))
-    if arm["save_to"]:
-        session = support.read_project(arm["save_to"])
-        models = session["scene"]["models"]
-        keys = sum(len(track["keys"]) for track in models[0]["motion"]["bone_tracks"]) + \
-            sum(len(track["keys"]) for track in models[1]["motion"]["bone_tracks"])
-        morphs = sum(len(track["keys"]) for track in models[0]["motion"]["morph_tracks"]) + \
-            sum(len(track["keys"]) for track in models[1]["motion"]["morph_tracks"])
-        if len(models) != arm["instances"]:
-            problems.append("the summary counts %d model(s) and the session holds %d"
-                            % (arm["instances"], len(models)))
-        if keys != bone_total or morphs != morph_total:
-            problems.append("the session holds %d bone and %d morph key(s) while the summary says %r"
-                            % (keys, morphs, line))
     return problems
 
 

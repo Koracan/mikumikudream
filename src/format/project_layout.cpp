@@ -1,0 +1,292 @@
+#include "format/project_layout.h"
+
+#include "format/project_format.h"
+#include "io/json_writer.h"
+#include "io/text_builder.h"
+
+#include <cstring>
+#include <utility>
+
+namespace mmdm {
+namespace format {
+
+namespace {
+
+//   A value the decoder hands to a seam meets the row's own bounds and the bounds of the type the member has, so one
+//   seam refuses everything the file may not say about it.
+Rules within(const Rules &rules, long long low, long long high) {
+    Rules out = rules;
+    out.minimum = out.bounded ? (rules.minimum > low ? rules.minimum : low) : low;
+    out.maximum = out.bounded ? (rules.maximum < high ? rules.maximum : high) : high;
+    out.bounded = true;
+    return out;
+}
+
+void append_float_bits(io::TextBuilder &out, float value) {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    for (int shift = 28; shift >= 0; shift -= 4)
+        out.push(kHexDigits[(bits >> shift) & 0xF]);
+}
+
+void append_rules(io::TextBuilder &out, const Rules &rules) {
+    if (rules.closed.names != nullptr) {
+        out.literal("one of ");
+        for (std::size_t i = 0; i < rules.closed.count; i++) {
+            if (i != 0)
+                out.push('|');
+            out.literal(rules.closed.names[i]);
+        }
+        return;
+    }
+    if (rules.bounded) {
+        out.literal("in ");
+        json::append_integer(out, rules.minimum);
+        out.literal("..");
+        json::append_integer(out, rules.maximum);
+        return;
+    }
+    if (rules.positive) {
+        out.literal("gt 0");
+        return;
+    }
+    out.push('-');
+}
+
+template <class M> void append_default(io::TextBuilder &out, const M &value, const Rules &rules) {
+    constexpr Tag tag = TagOf<M>::tag;
+    if constexpr (tag == Tag::Integer) {
+        json::append_integer(out, static_cast<long long>(value));
+    } else if constexpr (tag == Tag::Real) {
+        append_float_bits(out, value);
+    } else if constexpr (tag == Tag::Flag) {
+        out.literal(value ? "true" : "false");
+    } else if constexpr (tag == Tag::Text) {
+        json::append_quoted(out, value);
+    } else if constexpr (tag == Tag::Kind) {
+        const int ordinal = static_cast<int>(value);
+        if (ordinal >= 0 && static_cast<std::size_t>(ordinal) < rules.closed.count)
+            out.literal(rules.closed.names[ordinal]);
+        else
+            out.literal("?");
+    } else if constexpr (tag == Tag::Vec3) {
+        out.push('[');
+        append_float_bits(out, value.x);
+        out.literal(", ");
+        append_float_bits(out, value.y);
+        out.literal(", ");
+        append_float_bits(out, value.z);
+        out.push(']');
+    } else if constexpr (tag == Tag::Vec4) {
+        out.push('[');
+        append_float_bits(out, value.x);
+        out.literal(", ");
+        append_float_bits(out, value.y);
+        out.literal(", ");
+        append_float_bits(out, value.z);
+        out.literal(", ");
+        append_float_bits(out, value.w);
+        out.push(']');
+    } else if constexpr (tag == Tag::Curve) {
+        out.push('[');
+        json::append_integer(out, value.x1);
+        out.literal(", ");
+        json::append_integer(out, value.y1);
+        out.literal(", ");
+        json::append_integer(out, value.x2);
+        out.literal(", ");
+        json::append_integer(out, value.y2);
+        out.push(']');
+    } else if constexpr (tag == Tag::Object) {
+        out.literal("{}");
+    } else {
+        out.literal("[]");
+    }
+}
+
+template <class M> void append_tag(io::TextBuilder &out) {
+    constexpr Tag tag = TagOf<M>::tag;
+    if constexpr (tag == Tag::Object) {
+        out.literal("object(");
+        out.literal(TagOf<M>::name);
+        out.push(')');
+    } else if constexpr (tag == Tag::Array) {
+        out.literal("array(");
+        out.literal(TagOf<typename M::value_type>::name);
+        out.push(')');
+    } else {
+        out.literal(TagOf<M>::name);
+    }
+}
+
+template <class T> void canonical_rows(io::TextBuilder &out);
+
+template <class T> struct FieldDumper : RulesFor {
+    FieldDumper(io::TextBuilder &out, const T &defaults) : out(out), defaults(defaults) {}
+
+    io::TextBuilder &out;
+    const T &defaults;
+
+    template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{}) {
+        out.literal(TagOf<T>::name);
+        out.push('.');
+        out.literal(name);
+        out.push(' ');
+        append_tag<M>(out);
+        out.literal(" [");
+        append_default(out, defaults.*member, rules);
+        out.literal("] ");
+        append_rules(out, rules);
+        out.push('\n');
+        if constexpr (TagOf<M>::tag == Tag::Object) {
+            canonical_rows<M>(out);
+        } else if constexpr (TagOf<M>::tag == Tag::Array) {
+            canonical_rows<typename M::value_type>(out);
+        }
+    }
+};
+
+template <class T> void canonical_rows(io::TextBuilder &out) {
+    const T fresh{};
+    FieldDumper<T> dumper{out, fresh};
+    describe(fresh, dumper);
+}
+
+}
+
+bool encode_value(Encoder &out, const Path &at, int value, const Rules &) { return out.integer(at, value); }
+
+bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &) {
+    return out.integer(at, static_cast<long long>(value));
+}
+
+bool encode_value(Encoder &out, const Path &at, float value, const Rules &) { return out.real(at, value); }
+
+bool encode_value(Encoder &out, const Path &at, bool value, const Rules &) { return out.flag(at, value); }
+
+bool encode_value(Encoder &out, const Path &at, const std::string &value, const Rules &) { return out.text(at, value); }
+
+bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules) {
+    return out.named(at, rules.closed, static_cast<int>(value));
+}
+
+bool encode_value(Encoder &out, const Path &at, const Vec3 &value, const Rules &) {
+    if (!out.begin_inline_array(at, 3))
+        return false;
+    const float parts[3] = {value.x, value.y, value.z};
+    for (std::size_t i = 0; i < 3; i++) {
+        const Path element = at.element(i);
+        if (!out.real(element, parts[i]))
+            return false;
+    }
+    return out.end_inline_array();
+}
+
+bool encode_value(Encoder &out, const Path &at, const Vec4 &value, const Rules &) {
+    if (!out.begin_inline_array(at, 4))
+        return false;
+    const float parts[4] = {value.x, value.y, value.z, value.w};
+    for (std::size_t i = 0; i < 4; i++) {
+        const Path element = at.element(i);
+        if (!out.real(element, parts[i]))
+            return false;
+    }
+    return out.end_inline_array();
+}
+
+bool encode_value(Encoder &out, const Path &at, const InterpolationCurve &value, const Rules &) {
+    if (!out.begin_inline_array(at, 4))
+        return false;
+    const std::uint8_t parts[4] = {value.x1, value.y1, value.x2, value.y2};
+    for (std::size_t i = 0; i < 4; i++) {
+        const Path element = at.element(i);
+        if (!out.integer(element, parts[i]))
+            return false;
+    }
+    return out.end_inline_array();
+}
+
+bool decode_value(Decoder &in, const Path &at, int *out, const Rules &rules) {
+    long long number = 0;
+    if (!in.integer(at, within(rules, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()), &number))
+        return false;
+    *out = static_cast<int>(number);
+    return true;
+}
+
+bool decode_value(Decoder &in, const Path &at, std::size_t *out, const Rules &rules) {
+    long long number = 0;
+    if (!in.integer(at, within(rules, 0, std::numeric_limits<long long>::max()), &number))
+        return false;
+    *out = static_cast<std::size_t>(number);
+    return true;
+}
+
+bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules) { return in.real(at, rules, out); }
+
+bool decode_value(Decoder &in, const Path &at, bool *out, const Rules &) { return in.flag(at, out); }
+
+bool decode_value(Decoder &in, const Path &at, std::string *out, const Rules &) { return in.text(at, out); }
+
+bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rules &rules) {
+    int ordinal = 0;
+    if (!in.named(at, rules.closed, &ordinal))
+        return false;
+    *out = static_cast<SceneObject::Kind>(ordinal);
+    return true;
+}
+
+bool decode_value(Decoder &in, const Path &at, Vec3 *out, const Rules &) {
+    if (!in.begin_inline_array(at, 3))
+        return false;
+    float *const parts[3] = {&out->x, &out->y, &out->z};
+    for (std::size_t i = 0; i < 3; i++) {
+        const Path element = at.element(i);
+        if (!in.real(element, Rules{}, parts[i]))
+            return false;
+    }
+    return in.end_inline_array();
+}
+
+bool decode_value(Decoder &in, const Path &at, Vec4 *out, const Rules &) {
+    if (!in.begin_inline_array(at, 4))
+        return false;
+    float *const parts[4] = {&out->x, &out->y, &out->z, &out->w};
+    for (std::size_t i = 0; i < 4; i++) {
+        const Path element = at.element(i);
+        if (!in.real(element, Rules{}, parts[i]))
+            return false;
+    }
+    return in.end_inline_array();
+}
+
+bool decode_value(Decoder &in, const Path &at, InterpolationCurve *out, const Rules &) {
+    if (!in.begin_inline_array(at, 4))
+        return false;
+    std::uint8_t *const parts[4] = {&out->x1, &out->y1, &out->x2, &out->y2};
+    for (std::size_t i = 0; i < 4; i++) {
+        const Path element = at.element(i);
+        long long number = 0;
+        if (!in.integer(element, within(Rules{}, 0, 255), &number))
+            return false;
+        *parts[i] = static_cast<std::uint8_t>(number);
+    }
+    return in.end_inline_array();
+}
+
+std::string canonical_text() {
+    io::TextBuilder out;
+    canonical_rows<ProjectDocument>(out);
+    return out.take();
+}
+
+const char *gone_member_reason(std::string_view member) {
+    if (member == "ik_graph") {
+        return "a model's constraint graph is derived from its skeleton and its controllers now (the ik_chains reading"
+               " names the chains), so a stored one would be a second copy of a fact this document does not own";
+    }
+    return nullptr;
+}
+
+}
+}

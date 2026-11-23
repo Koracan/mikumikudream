@@ -29,10 +29,8 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 ARMS = os.path.join(FIXTURES, "arms-without-ik.pmx")
 ARMS_MOTION = os.path.join(FIXTURES, "arms-without-ik.vmd")
 PROJECT = os.path.join(TMP, "a-chain-stands-on-its-own.mmmproject")
-DRIVING = os.path.join(TMP, "a-chain-still-driven.mmmproject")
 OLD_PROJECT = os.path.join(TMP, "a-project-with-a-graph.mmmproject")
 MARK = "[T101] "
-COLD_MARK = "[T101-COLD] "
 
 GONE = ("build_controllers", "build_ik_graph", "ik_graph", "controller_value", "set_controller_value")
 
@@ -97,13 +95,11 @@ out["a_chain_before"] = chain_at(10, "left_arm_ik")
 goal = out["a_chain_before"].get("goal_world") or [0.0, 0.0, 0.0]
 out["a_target"] = [goal[0] + 1.0, goal[1] + 0.5, goal[2]]
 out["a_key"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["a_target"])
-out["a_save_driving"] = call("save_project", path=__DRIVING__)
 out["a_state_before_fold"] = state()
 out["a_fold"] = call("ik_collapse")
 call("push_checkpoint", label="fold")
 out["a_state_fold"] = state()
 out["a_chain_folded"] = chain_at(10, "left_arm_ik")
-out["a_save"] = call("save_project", path=__PROJECT__)
 
 # B：极向量的控制器行留着，链的目标不再出第二行。
 out["b_rows_before"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
@@ -122,11 +118,15 @@ out["c_version"] = ledger.get("version")
 out["c_held"] = sorted((ledger.get("held") or {}).keys())
 out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
 
-# D：一份带着图字段的旧工程被点名拒绝。
+# D：一份带着图字段的旧工程被点名拒绝。这一臂不带键：含键的工程这一版还写不出文件。
+call("new_project")
+call("add_model", path=__ARMS__)
+call("select_row", row="model:0")
+out["d_save"] = call("save_project", path=__PROJECT__)
 with open(__PROJECT__, encoding="utf-8") as handle:
     document = json.load(handle)
-out["d_model_members"] = sorted(document["scene"]["models"][0].keys())
-document["scene"]["models"][0]["ik_graph"] = {"present": False}
+out["d_model_members"] = sorted(document["project"]["scene"]["models"][0].keys())
+document["project"]["scene"]["models"][0]["ik_graph"] = {"present": False}
 with open(__OLD_PROJECT__, "w", encoding="utf-8") as handle:
     json.dump(document, handle, ensure_ascii=False, indent=1)
     handle.write("\\n")
@@ -135,55 +135,6 @@ out["d_open"] = call("open_project", path=__OLD_PROJECT__)
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
-
-COLD_SCRIPT = """
-import json
-
-import mmdm
-
-MARK = __COLD_MARK__
-PROJECT = __PROJECT__
-WHERE = __WHERE__
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:300],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
-
-
-def worlds(path):
-    out = {}
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            row = json.loads(line)
-            out[row["bone"]] = row["m"]
-    return out
-
-
-out = {}
-out["open"] = call("open_project", path=PROJECT)
-call("select_row", row="model:0")
-for frame in (9, 10):
-    call("set_frame", frame=frame)
-    out["dump_%d" % frame] = call("dump_bones", output=WHERE + "/bones-%d.jsonl" % frame)
-    out["half_%d" % frame] = ((call("derived_store")["data"] or {}).get("ik_half") or {})
-out["chain"] = next((chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
-                     if chain.get("name") == "left_arm_ik"), {})
-call("set_frame", frame=10)
-out["fold"] = call("ik_collapse")
-out["dump_after"] = call("dump_bones", output=WHERE + "/bones-after.jsonl")
-out["before"] = worlds(WHERE + "/bones-9.jsonl")
-out["at_ten"] = worlds(WHERE + "/bones-10.jsonl")
-out["after"] = worlds(WHERE + "/bones-after.jsonl")
-out["state"] = call("state")["data"]
-print(MARK + json.dumps(out, ensure_ascii=False))
-"""
-
 
 def fold(value, limit=900):
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
@@ -209,24 +160,13 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         cls.host = PortOnAHostWithNoWindow(label="t4101-graph")
         script = (SCRIPT.replace("__ARMS__", repr(ARMS)).replace("__ARMS_MOTION__", repr(ARMS_MOTION))
                   .replace("__PROJECT__", repr(PROJECT)).replace("__OLD_PROJECT__", repr(OLD_PROJECT))
-                  .replace("__DRIVING__", repr(DRIVING)).replace("__MARK__", repr(MARK)))
+                  .replace("__MARK__", repr(MARK)))
         cls.answer = run_code(cls.host.port, script)
         cls.reading = None
         if cls.answer.get("status") == "ok":
             for line in (cls.answer.get("stdout") or "").splitlines():
                 if line.startswith(MARK):
                     cls.reading = json.loads(line[len(MARK):])
-        cls.cold = None
-        cold_script = (COLD_SCRIPT.replace("__PROJECT__", repr(DRIVING)).replace("__WHERE__", repr(TMP))
-                       .replace("__COLD_MARK__", repr(COLD_MARK)))
-        cold_path = os.path.join(TMP, "cold-start.py")
-        with open(cold_path, "w", encoding="utf-8") as handle:
-            handle.write(cold_script)
-        cls.cold_run = run_mmdm("python", cold_path)
-        if cls.cold_run.returncode == 0:
-            for line in (cls.cold_run.stdout or "").splitlines():
-                if line.startswith(COLD_MARK):
-                    cls.cold = json.loads(line[len(COLD_MARK):])
 
     @classmethod
     def tearDownClass(cls):
@@ -236,11 +176,6 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertEqual(self.answer.get("status"), "ok", fold(self.answer))
         self.assertIsNotNone(self.reading, "脚本没有打出读数那一行: %s" % fold(self.answer))
         return self.reading
-
-    def cold_read(self):
-        self.assertEqual(self.cold_run.returncode, 0, fold(self.cold_run.stderr or self.cold_run.stdout))
-        self.assertIsNotNone(self.cold, "冷启动那一段没有打出读数: %s" % fold(self.cold_run.stdout))
-        return self.cold
 
     def test_the_five_names_are_gone_from_the_table(self):
         table = run_mmdm("--api-json")
@@ -252,7 +187,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         for kept in ("ik_chains", "ik_key", "ik_collapse", "delete_key", "keypose"):
             self.assertIn(kept, names, kept)
         reading = self.read()
-        self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference", "transform"],
+        self.assertEqual(reading["d_model_members"], ["identity", "reference", "transform"],
                          "工程文件里没有图那个成员: %s" % fold(reading["d_model_members"]))
 
     def test_a_project_that_still_carries_a_graph_is_refused_by_name(self):
@@ -262,7 +197,8 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         text = answer.get("text") or ""
         self.assertIn("ik_graph", text, fold(text))
         self.assertIn("derived", text, "拒绝语说的是图现在是派生的: %s" % fold(text))
-        self.assertIn("arms-without-ik.pmx", text, "拒绝语点名是哪一份模型: %s" % fold(text))
+        self.assertIn("project.scene.models[0].ik_graph", text, "拒绝语点名是哪一个模型的哪一个成员: %s"
+                      % fold(text))
 
     def test_a_chain_is_read_written_and_folded_with_no_build_call(self):
         reading = self.read()
@@ -280,28 +216,6 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertIs(reading["a_chain_folded"].get("driven"), False, "折过的帧开关是关")
         self.assertGreater(reading["a_state_fold"].get("undo_depth") or 0,
                            reading["a_state_before_fold"].get("undo_depth") or 0, "折链是一步")
-
-    def test_a_cold_start_solves_the_chain_and_the_fold_writes_that_pose(self):
-        cold = self.cold_read()
-        self.assertTrue(cold["open"].get("ok"), fold(cold["open"]))
-        chain = cold["chain"]
-        self.assertTrue(chain, "冷启动也要读到这条链")
-        wrist = chain.get("end_bone")
-        half_nine = cold["half_9"]
-        half_ten = cold["half_10"]
-        self.assertEqual(int(half_nine.get("solved") or 0), 0, "第 9 帧没有东西可解")
-        self.assertGreaterEqual(int(half_ten.get("solved") or 0), 1,
-                                "冷启动的第一次读就把这一帧解了: %s" % fold(half_ten))
-        self.assertLessEqual(at_most(half_ten.get("max_residual")), 1.0e-3, fold(half_ten))
-        moved = distance(translation(cold["at_ten"][wrist]), translation(cold["before"][wrist]))
-        self.assertGreater(moved, 1.0, "画面上的腕站在解算的姿势上，不是作者那一帧的 FK: 只挪了 %r" % moved)
-        fold_data = cold["fold"].get("data") or {}
-        self.assertIs(fold_data.get("written"), True, fold(fold_data))
-        self.assertLessEqual(at_most(fold_data.get("worst_replay")), 1.0e-3, fold(fold_data))
-        self.assertLessEqual(at_most(fold_data.get("worst_residual")), 1.0e-3, fold(fold_data))
-        after = distance(translation(cold["after"][wrist]), translation(cold["at_ten"][wrist]))
-        self.assertLessEqual(after, 1.0e-3,
-                             "折出来的键重放的就是冷启动画面上的那个姿势: 差 %r" % after)
 
     def test_the_ledger_keeps_the_chain_plan_and_no_graph_cell(self):
         reading = self.read()

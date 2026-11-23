@@ -18,7 +18,6 @@ from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
-MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 TMP = tmp_root.tmp_dir("t427-a-saved-project-identity")
 FRAME = 12
@@ -26,10 +25,10 @@ HEX64 = 64
 # 画布由调用者点名；两张图的尺寸因此一致。
 CONTENT_CELLS = ("rows", "bones", "picture")
 SHAPES = (
-    {"label": "absolute spellings", "slug": "absolute-spellings", "model": MODEL, "motion": MOTION, "camera": None},
+    {"label": "absolute spellings", "slug": "absolute-spellings", "model": MODEL, "camera": None},
     {"label": "relative spellings", "slug": "relative-spellings", "model": os.path.relpath(MODEL, ROOT),
-     "motion": os.path.relpath(MOTION, ROOT), "camera": None},
-    {"label": "a camera track", "slug": "a-camera-track", "model": MODEL, "motion": None, "camera": CAMERA},
+     "camera": None},
+    {"label": "a camera track", "slug": "a-camera-track", "model": MODEL, "camera": CAMERA},
 )
 
 
@@ -65,12 +64,10 @@ def look(tag):
     return doc
 
 
-def build(model, motion, camera):
+def build(model, camera):
     call("new_project")
     call("add_model", path=model)
     call("select_row", row="model:0")
-    if motion is not None:
-        call("open_motion", path=motion)
     if camera is not None:
         call("open_camera", path=camera)
     call("switch_physics", on=True)
@@ -87,8 +84,8 @@ def open_the_project(path):
 
 THE_BUILD = '''
 result = {"shapes": []}
-for label, slug, model, motion, camera, project in __SHAPES__:
-    build(model, motion, camera)
+for label, slug, model, camera, project in __SHAPES__:
+    build(model, camera)
     before = look("built-" + slug)
     call("save_project", path=project)
     after = look("saved-" + slug)
@@ -154,7 +151,7 @@ def write_json(path, doc):
 
 
 def the_model(doc):
-    return doc["scene"]["models"][0]
+    return doc["project"]["scene"]["models"][0]
 
 
 def a_probe(probes, name, path, baseline=None, shape=None, same=True):
@@ -178,16 +175,8 @@ def a_probe_set(saved):
     the_model(spelled_out)["reference"] = os.path.abspath(MODEL)
     write("the reference spelled absolutely", "the-reference-spelled-absolutely", spelled_out, "the file unchanged")
 
-    erased = json.loads(json.dumps(plain))
-    the_model(erased)["motion_source"] = ""
-    write("the motion source erased", "the-motion-source-erased", erased, "the file unchanged")
-
-    key_rewritten = json.loads(json.dumps(plain))
-    the_model(key_rewritten)["motion"]["bone_tracks"][0]["keys"][1]["translation"] = [0, -1, 0.75]
-    write("a motion key rewritten", "a-motion-key-rewritten", key_rewritten, "the file unchanged", same=False)
-
     gravity_rewritten = json.loads(json.dumps(plain))
-    gravity_rewritten["scene"]["physics"]["gravity"] = [0, -9.8, 0]
+    gravity_rewritten["project"]["scene"]["physics"]["gravity"] = [0, -9.8, 0]
     write("the gravity rewritten", "the-gravity-rewritten", gravity_rewritten, "the file unchanged", same=False)
 
     renumbered = json.loads(json.dumps(plain))
@@ -214,7 +203,7 @@ def the_run():
     os.makedirs(TMP, exist_ok=True)
     saved, = on_one_host("t427-the-builder",
                          (the_script(THE_BUILD, "builder",
-                                     SHAPES=[(one["label"], one["slug"], one["model"], one["motion"],
+                                     SHAPES=[(one["label"], one["slug"], one["model"],
                                               one["camera"], project_path(one["slug"]))
                                              for one in SHAPES]),))
     probes = a_probe_set(saved["shapes"])

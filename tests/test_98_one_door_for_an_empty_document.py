@@ -127,7 +127,7 @@ class OneDoorForAnEmptyDocument(unittest.TestCase):
         self.assertEqual(answer["data"], TODAY)
         self.assertNotIn("camera_aspect", answer["data"], "the answer grew a cell a call that named none never wrote")
         document = self.report["default"]["document"]
-        self.assertAlmostEqual(document["viewport"]["camera_aspect"], DEFAULT_ASPECT, places=6)
+        self.assertAlmostEqual(document["project"]["viewport"]["camera_aspect"], DEFAULT_ASPECT, places=6)
 
     def test_a_named_aspect_is_the_one_the_new_document_holds(self):
         named = self.report["named"]
@@ -137,11 +137,11 @@ class OneDoorForAnEmptyDocument(unittest.TestCase):
         expected["camera_aspect"] = 1.5
         self.assertEqual(named["answer"]["data"], expected)
         document = named["document"]
-        self.assertAlmostEqual(document["viewport"]["camera_aspect"], 1.5, places=6)
+        self.assertAlmostEqual(document["project"]["viewport"]["camera_aspect"], 1.5, places=6)
         apart = json.loads(json.dumps(self.report["default"]["document"]))
-        apart["viewport"]["camera_aspect"] = None
+        apart["project"]["viewport"]["camera_aspect"] = None
         document = json.loads(json.dumps(document))
-        document["viewport"]["camera_aspect"] = None
+        document["project"]["viewport"]["camera_aspect"] = None
         self.assertEqual(document, apart, "the named aspect changed another cell of the new document")
 
     def test_a_number_that_is_not_a_width_over_height_is_refused_by_name(self):

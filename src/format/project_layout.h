@@ -1,0 +1,317 @@
+#pragma once
+
+#include "core/key_types.h"
+#include "core/model_asset.h"
+#include "core/project_value.h"
+#include "format/project_codec.h"
+#include "format/project_document.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <limits>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mmdm {
+namespace format {
+
+//   The tag a row's seam is chosen by. The member's type says which one it is, so a table never spells a tag and a
+//   type without a tag is a compile error at the row that names it.
+enum class Tag { Integer, Real, Flag, Text, Kind, Vec3, Vec4, Curve, Object, Array };
+
+template <class T> struct TagOf;
+
+template <> struct TagOf<int> {
+    static constexpr Tag tag = Tag::Integer;
+    static constexpr std::string_view name = "int";
+};
+template <> struct TagOf<std::size_t> {
+    static constexpr Tag tag = Tag::Integer;
+    static constexpr std::string_view name = "size";
+};
+template <> struct TagOf<float> {
+    static constexpr Tag tag = Tag::Real;
+    static constexpr std::string_view name = "real";
+};
+template <> struct TagOf<bool> {
+    static constexpr Tag tag = Tag::Flag;
+    static constexpr std::string_view name = "flag";
+};
+template <> struct TagOf<std::string> {
+    static constexpr Tag tag = Tag::Text;
+    static constexpr std::string_view name = "text";
+};
+template <> struct TagOf<SceneObject::Kind> {
+    static constexpr Tag tag = Tag::Kind;
+    static constexpr std::string_view name = "kind";
+};
+template <> struct TagOf<Vec3> {
+    static constexpr Tag tag = Tag::Vec3;
+    static constexpr std::string_view name = "vec3";
+};
+template <> struct TagOf<Vec4> {
+    static constexpr Tag tag = Tag::Vec4;
+    static constexpr std::string_view name = "vec4";
+};
+template <> struct TagOf<InterpolationCurve> {
+    static constexpr Tag tag = Tag::Curve;
+    static constexpr std::string_view name = "curve";
+};
+template <> struct TagOf<ProjectModel> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "model";
+};
+template <> struct TagOf<ProjectTimeline> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "timeline";
+};
+template <> struct TagOf<ProjectPhysics> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "physics";
+};
+template <> struct TagOf<ProjectScene> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "scene";
+};
+template <> struct TagOf<ProjectDocument> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "document";
+};
+template <> struct TagOf<ProjectViewport> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "viewport";
+};
+template <> struct TagOf<ProjectSessionOptions> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "session";
+};
+template <> struct TagOf<InstanceTransform> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "transform";
+};
+template <> struct TagOf<SceneObject> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "object";
+};
+template <> struct TagOf<CameraKeyframe> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "camera-key";
+};
+template <class T> struct TagOf<std::vector<T>> {
+    static constexpr Tag tag = Tag::Array;
+    static constexpr std::string_view name = TagOf<T>::name;
+};
+
+//   The names a scene object's kind spells, in the order its ordinals run.
+inline constexpr const char *kSceneObjectKinds[] = {"model-instance", "accessory"};
+
+//   The constraint factories a row's rules come from. They are members so a table reads f.refuse(...) beside the
+//   member pointer it constrains, and static so every visitor of the table answers the same spellings.
+struct RulesFor {
+    static Rules text() { return Rules{}; }
+    static Rules refuse(long long minimum, long long maximum) {
+        Rules rules;
+        rules.bounded = true;
+        rules.minimum = minimum;
+        rules.maximum = maximum;
+        return rules;
+    }
+    static Rules positive() {
+        Rules rules;
+        rules.positive = true;
+        return rules;
+    }
+    static Rules named(const char *const *names, std::size_t count) {
+        Rules rules;
+        rules.closed.names = names;
+        rules.closed.count = count;
+        return rules;
+    }
+};
+
+//   The tables. One row per member, in the order the file writes them; a member's default lives in its own
+//   initializer and nowhere else, so no row repeats it.
+//
+//   ProjectModel::motion has no row: a document that carries keys is refused by name rather than written without
+//   them, so this table and the reader that fills it agree on a model of identity, reference and transform.
+template <class Visitor> void describe(const ProjectModel &v, Visitor &f) {
+    f.field("identity", &ProjectModel::identity, f.refuse(1, 2147483647));
+    f.field("reference", &ProjectModel::reference, f.text());
+    f.field("transform", &ProjectModel::transform);
+}
+
+template <class Visitor> void describe(const ProjectTimeline &v, Visitor &f) {
+    f.field("fps", &ProjectTimeline::fps);
+    f.field("start", &ProjectTimeline::start);
+}
+
+template <class Visitor> void describe(const ProjectPhysics &v, Visitor &f) {
+    f.field("gravity", &ProjectPhysics::gravity);
+}
+
+template <class Visitor> void describe(const ProjectScene &v, Visitor &f) {
+    f.field("models", &ProjectScene::models);
+    f.field("objects", &ProjectScene::objects);
+    f.field("camera_keys", &ProjectScene::camera_keys);
+    f.field("timeline", &ProjectScene::timeline);
+    f.field("physics", &ProjectScene::physics);
+}
+
+template <class Visitor> void describe(const ProjectDocument &v, Visitor &f) {
+    f.field("scene", &ProjectDocument::scene);
+    f.field("viewport", &ProjectDocument::viewport);
+    f.field("session", &ProjectDocument::session);
+}
+
+template <class Visitor> void describe(const ProjectViewport &v, Visitor &f) {
+    f.field("camera_aspect", &ProjectViewport::camera_aspect, f.positive());
+    f.field("frame", &ProjectViewport::frame);
+}
+
+template <class Visitor> void describe(const ProjectSessionOptions &v, Visitor &f) {
+    f.field("profile", &ProjectSessionOptions::profile, f.text());
+    f.field("substeps", &ProjectSessionOptions::substeps);
+    f.field("physics", &ProjectSessionOptions::physics);
+}
+
+template <class Visitor> void describe(const InstanceTransform &v, Visitor &f) {
+    f.field("translation", &InstanceTransform::translation);
+    f.field("rotation", &InstanceTransform::rotation);
+}
+
+template <class Visitor> void describe(const SceneObject &v, Visitor &f) {
+    f.field("kind", &SceneObject::kind, f.named(kSceneObjectKinds, std::size(kSceneObjectKinds)));
+    f.field("index", &SceneObject::index);
+    f.field("name", &SceneObject::name, f.text());
+}
+
+template <class Visitor> void describe(const CameraKeyframe &v, Visitor &f) {
+    f.field("frame", &CameraKeyframe::frame);
+    f.field("look_at", &CameraKeyframe::look_at);
+    f.field("rotation", &CameraKeyframe::rotation);
+    f.field("distance", &CameraKeyframe::distance);
+    f.field("fov", &CameraKeyframe::fov);
+    f.field("perspective", &CameraKeyframe::perspective);
+    f.field("ix", &CameraKeyframe::ix);
+    f.field("iy", &CameraKeyframe::iy);
+    f.field("iz", &CameraKeyframe::iz);
+    f.field("irotation", &CameraKeyframe::irotation);
+    f.field("idistance", &CameraKeyframe::idistance);
+    f.field("ifov", &CameraKeyframe::ifov);
+}
+
+//   A visitor that writes the document it walks: each row hands its member to the encoder's seam for that type.
+template <class T> struct FieldWriter : RulesFor {
+    FieldWriter(Encoder &out, const Path &at, const T &value) : out(out), at(at), value(value) {}
+
+    Encoder &out;
+    const Path &at;
+    const T &value;
+    bool ok = true;
+
+    template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{});
+};
+
+//   A visitor that fills the document it walks, through the decoder's seam for the same types.
+template <class T> struct FieldReader : RulesFor {
+    FieldReader(Decoder &in, const Path &at, T &value) : in(in), at(at), value(value) {}
+
+    Decoder &in;
+    const Path &at;
+    T &value;
+    bool ok = true;
+
+    template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{});
+};
+
+bool encode_value(Encoder &out, const Path &at, int value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, float value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, bool value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, const std::string &value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, const Vec3 &value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, const Vec4 &value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, const InterpolationCurve &value, const Rules &rules);
+
+bool decode_value(Decoder &in, const Path &at, int *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, std::size_t *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, bool *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, std::string *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, Vec3 *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, Vec4 *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, InterpolationCurve *out, const Rules &rules);
+
+template <class T> bool encode_value(Encoder &out, const Path &at, const T &value, const Rules &) {
+    if (!out.begin_object(at))
+        return false;
+    FieldWriter<T> writer{out, at, value};
+    describe(value, writer);
+    if (!writer.ok)
+        return false;
+    return out.end_object();
+}
+
+template <class T> bool decode_value(Decoder &in, const Path &at, T *out, const Rules &) {
+    if (!in.begin_object(at))
+        return false;
+    FieldReader<T> reader{in, at, *out};
+    describe(*out, reader);
+    if (!reader.ok)
+        return false;
+    return in.end_object(at);
+}
+
+template <class U> bool encode_value(Encoder &out, const Path &at, const std::vector<U> &list, const Rules &) {
+    if (!out.begin_array(at, list.size()))
+        return false;
+    for (std::size_t index = 0; index < list.size(); index++) {
+        const Path element = at.element(index);
+        if (!encode_value(out, element, list[index], Rules{}))
+            return false;
+    }
+    return out.end_array();
+}
+
+template <class U> bool decode_value(Decoder &in, const Path &at, std::vector<U> *out, const Rules &) {
+    std::size_t count = 0;
+    if (!in.begin_array(at, &count))
+        return false;
+    out->clear();
+    for (std::size_t index = 0; index < count; index++) {
+        const Path element = at.element(index);
+        U value{};
+        if (!decode_value(in, element, &value, Rules{}))
+            return false;
+        out->push_back(std::move(value));
+    }
+    return in.end_array();
+}
+
+template <class T> template <class M> void FieldWriter<T>::field(const char *name, M T::*member, const Rules &rules) {
+    if (!ok)
+        return;
+    const Path child = at.member(name);
+    ok = encode_value(out, child, value.*member, rules);
+}
+
+template <class T> template <class M> void FieldReader<T>::field(const char *name, M T::*member, const Rules &rules) {
+    if (!ok)
+        return;
+    const Path child = at.member(name);
+    ok = decode_value(in, child, &(value.*member), rules);
+}
+
+//   The canonical text the format number is a digest of: one ASCII line per row, in table order, defaults written by
+//   their bits. It has to spell the same bytes in every compiler, or one table would answer with two numbers.
+std::string canonical_text();
+
+//   The reason one member an older file may carry is refused rather than reported as unknown, or null.
+const char *gone_member_reason(std::string_view member);
+
+}
+}

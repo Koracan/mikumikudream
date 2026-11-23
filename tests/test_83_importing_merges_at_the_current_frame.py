@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 05：导入是合并，且从当前帧开始。六条判据各自读一次算子调用口的答案与它存下来的工程文件。"""
+"""票 05：导入是合并，且从当前帧开始。六条判据各自读一次算子调用口的答案与它手里的那份会话。"""
 import json
 import os
 import struct
@@ -66,24 +66,21 @@ def state():
     return call("state")["data"] or {}
 
 
-def save(path):
-    answer = call("save_project", path=path)
-    with open(path, encoding="utf-8") as handle:
-        return answer, json.load(handle)
-
-
-def bone_keys(doc):
+def bone_keys():
     keys = []
-    for track in doc["scene"]["models"][0]["motion"]["bone_tracks"]:
-        for key in track["keys"]:
-            keys.append({"track": track["name"], "frame": key["frame"],
+    for row in (call("row_model")["data"] or {}).get("rows") or []:
+        if row.get("kind") != "bone" or not row.get("key_frames"):
+            continue
+        for key in (call("motion_keys", bone=row["name"])["data"] or {}).get("keys") or []:
+            keys.append({"track": key["bone"], "frame": key["frame"],
                          "translation": [round(float(value), 6) for value in key["translation"]]})
     keys.sort(key=lambda key: (key["track"], key["frame"]))
     return keys
 
 
-def camera_keys(doc):
-    return sorted([key["frame"], round(float(key["distance"]), 6)] for key in doc["scene"]["camera_keys"])
+def camera_keys():
+    return sorted([key["frame"], round(float(key["distance"]), 6)]
+                  for key in (call("camera_keys")["data"] or {}).get("keys") or [])
 """
 
 DOOR = CALLS + """
@@ -93,8 +90,7 @@ out = {}
 a_session(__MODEL__)
 call("set_frame", frame=__CURSOR__)
 out["shift"] = call("open_motion", path=__A__)
-out["shift_saved"], saved = save(__S1__)
-out["shift_keys"] = bone_keys(saved)
+out["shift_keys"] = bone_keys()
 out["shift_state"] = {"frame": state().get("frame"), "start_frame": state().get("start_frame"),
                       "max_key_frame": state().get("max_key_frame")}
 
@@ -103,8 +99,7 @@ a_session(__MODEL__)
 out["two_first"] = call("open_motion", path=__A__)
 call("set_frame", frame=__CURSOR__)
 out["two_second"] = call("open_motion", path=__B__)
-out["two_saved"], saved = save(__S2__)
-out["two_keys"] = bone_keys(saved)
+out["two_keys"] = bone_keys()
 out["two_state"] = {"max_key_frame": state().get("max_key_frame")}
 
 # 判据三：两份在同一帧同一根骨上撞到时，值来自后导入的那份；撞不到的那一份照旧留着。
@@ -114,24 +109,20 @@ call("set_frame", frame=__CURSOR__)
 call("open_motion", path=__A__)
 call("set_frame", frame=0)
 out["collide_second"] = call("open_motion", path=__B__)
-out["collide_saved"], saved = save(__S3__)
-out["collide_keys"] = bone_keys(saved)
+out["collide_keys"] = bone_keys()
 
 # 判据四：镜头轨的导入同样平移并合并。
 call("new_project")
 call("new_project")
 call("set_frame", frame=0)
 out["camera_first"] = call("open_camera", path=__CAMERA__)
-out["camera_first_saved"], saved = save(__S4__)
-out["camera_first_keys"] = camera_keys(saved)
+out["camera_first_keys"] = camera_keys()
 call("set_frame", frame=__CURSOR__)
 out["camera_second"] = call("open_camera", path=__CAMERA__)
-out["camera_second_saved"], saved = save(__S5__)
-out["camera_second_keys"] = camera_keys(saved)
+out["camera_second_keys"] = camera_keys()
 call("set_frame", frame=0)
 out["camera_third"] = call("open_camera", path=__CAMERA_B__)
-out["camera_third_saved"], saved = save(__S6__)
-out["camera_third_keys"] = camera_keys(saved)
+out["camera_third_keys"] = camera_keys()
 
 # 判据五：撤销一次回到导入之前。脚本里的一格由 push_checkpoint 落下：导入之前一格、导入之后一格。
 a_session(__MODEL__)
@@ -143,8 +134,7 @@ out["undo_step_after"] = call("push_checkpoint")
 out["undo_landed"] = state()
 out["undo_call"] = call("undo")
 out["undo_after"] = state()
-out["undo_saved"], saved = save(__S7__)
-out["undo_keys"] = bone_keys(saved)
+out["undo_keys"] = bone_keys()
 
 # 判据六：平移会把帧号推出可表示范围时整次导入被拒绝，动作一个键都没变。
 a_session(__MODEL__)
@@ -153,8 +143,7 @@ call("set_frame", frame=__CURSOR__)
 out["range_before"] = state()
 out["range_refused"] = call("open_motion", path=__HUGE__)
 out["range_after"] = state()
-out["range_saved"], saved = save(__S8__)
-out["range_keys"] = bone_keys(saved)
+out["range_keys"] = bone_keys()
 # 同一份文件在留得出位置的那一帧上读得进来：被拒的是这次平移，不是这个文件。
 a_session(__MODEL__)
 out["huge_fits"] = call("open_motion", path=__HUGE__)
@@ -224,8 +213,6 @@ def script_of():
     body = body.replace("__A__", repr(MOTION)).replace("__B__", repr(MOTION_B))
     body = body.replace("__CAMERA_B__", repr(CAMERA_B)).replace("__HUGE__", repr(HUGE))
     body = body.replace("__CURSOR__", repr(CURSOR))
-    for index in range(1, 9):
-        body = body.replace("__S%d__" % index, repr(os.path.join(TMP, "saved-%d.json" % index)))
     return body.replace("__MARK__", repr(MARK))
 
 

@@ -163,8 +163,9 @@ def relative_model(pmx=PENDULUM):
 
 
 def read_project(path):
+    """一份工程文件里的文档：包装层只说格式，文档在 project 下面。"""
     with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
+        return json.load(handle)["project"]
 
 
 def tracks(project, kind="bone_tracks"):

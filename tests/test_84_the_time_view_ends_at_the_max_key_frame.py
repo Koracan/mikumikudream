@@ -23,7 +23,6 @@ BONE = "\u652f\u70b9"
 KEYS = (0, 40, 100)
 FAR = 500
 #: 旧工程文件里钉住末尾那一格的值：它不该再把右端推到键之外。
-STALE_END = 400
 #: 时间视图的标签列宽，与 src/gui/time_view.h 的 kLabelWidth 是同一个数。
 LABEL_WIDTH = 168
 MARK = "[T482] "
@@ -86,27 +85,12 @@ out = {"within": a_time_view(),
        "within_max": timeline().get("max_key_frame"),
        "within_state_max": state().get("max_key_frame")}
 
-# 存盘时游标还在第 0 帧，之后才推到所有键之外：旧文件那一臂读回来的当前帧因此仍是 0。
-out["save"] = call("save_project", path=__P_SAVED__)
 out["push"] = call("set_frame", frame=__FAR__)
 out["pushed"] = a_time_view()
 out["pushed_max"] = timeline().get("max_key_frame")
 out["pushed_state"] = {"frame": state().get("frame"), "max": state().get("max_key_frame"),
                        "start": state().get("start_frame")}
 out["pushed_data"] = out["push"]["data"]
-
-# 旧工程文件带着钉住末尾的那一格：右端仍只由最大有键帧与当前帧决定。
-with open(__P_SAVED__, encoding="utf-8") as handle:
-    saved = json.load(handle)
-saved["scene"]["timeline"]["end"] = __STALE__
-saved["scene"]["timeline"]["end_live"] = __STALE__
-with open(__P_OLD__, "w", encoding="utf-8", newline="\\n") as handle:
-    json.dump(saved, handle, ensure_ascii=False)
-out["open_old"] = call("open_project", path=__P_OLD__)
-# 读一份工程只写编辑数据，游标停在原处：先把它放回第 0 帧，右端才只由键决定。
-call("set_frame", frame=0)
-out["old"] = a_time_view()
-out["old_max"] = timeline().get("max_key_frame")
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -115,9 +99,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 def script_of():
     body = SCRIPT.replace("__MODEL__", repr(MODEL)).replace("__BONE__", repr(BONE))
     body = body.replace("__KEYS__", repr(list(KEYS))).replace("__FAR__", str(FAR))
-    body = body.replace("__STALE__", str(STALE_END)).replace("__MARK__", repr(MARK))
-    body = body.replace("__P_SAVED__", repr(os.path.join(TMP, "saved.mmdm.json")))
-    body = body.replace("__P_OLD__", repr(os.path.join(TMP, "old.mmdm.json")))
+    body = body.replace("__MARK__", repr(MARK))
     return body
 
 
@@ -214,21 +196,6 @@ def pushed_problems(door):
     return problems
 
 
-def old_file_problems(door):
-    problems = []
-    if (door.get("open_old") or {}).get("ok") is not True:
-        problems.append("带钉住末尾那一格的旧工程读不进来：%r" % (fold(str(door.get("open_old"))),))
-        return problems
-    view = door.get("old") or {}
-    if door.get("old_max") != KEYS[-1]:
-        problems.append("旧工程读进来之后最大有键帧是 %r，而它的键只到第 %d 帧" % (door.get("old_max"), KEYS[-1]))
-    if view.get("end") != KEYS[-1]:
-        problems.append("旧工程带着钉住的末尾 %d，时间视图的右端读作 %r，而键只到第 %d 帧"
-                        % (STALE_END, view.get("end"), KEYS[-1]))
-    problems.extend(page_problems(view))
-    return problems
-
-
 class TheTimeViewEndsAtTheLastKeyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -247,11 +214,6 @@ class TheTimeViewEndsAtTheLastKeyTest(unittest.TestCase):
               % (self.door["pushed"].get("end"), self.door["pushed"].get("frame"),
                  self.door["pushed"].get("line_x"), self.door["pushed"].get("scroll"),
                  self.door["pushed"].get("grid")))
-
-    def test_a_pinned_end_in_an_old_file_moves_nothing(self):
-        problems = old_file_problems(self.door)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T482] old: end=%r max=%r" % (self.door["old"].get("end"), self.door.get("old_max")))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):

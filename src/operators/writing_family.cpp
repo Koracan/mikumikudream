@@ -21,6 +21,7 @@
 #include "operators/state.h"
 #include "operators/values.h"
 #include "report/digest.h"
+#include "format/project_format.h"
 #include "operators/project_file.h"
 #include "io/text_spelling.h"
 
@@ -172,13 +173,13 @@ void write_fixtures_data(OperatorData data, const std::string &spec_dir, const s
 
 //   What a saved project says about itself: the file it left, the keys the file carries, and the history it did not
 //   touch.
-void write_saved_project_data(OperatorData data, const std::string &path, const values::ProjectDocument &doc,
+void write_saved_project_data(OperatorData data, const std::string &path, const format::ProjectDocument &doc,
                               std::size_t bytes, const std::string &sha256, const std::string &reference,
                               const session::EditStack &history) {
     write_outputs(data, "project", path, bytes, sha256);
-    data.key("instances").integer(static_cast<long long>(doc.models.size()));
+    data.key("instances").integer(static_cast<long long>(doc.scene.models.size()));
     data.key("reference").text(reference);
-    data.key("camera_keys").integer(static_cast<long long>(doc.scene_camera_keys.size()));
+    data.key("camera_keys").integer(static_cast<long long>(doc.scene.camera_keys.size()));
     data.key("undo_depth").integer(static_cast<long long>(history.depth()));
     data.key("undo_cursor").integer(static_cast<long long>(history.cursor()));
 }
@@ -199,34 +200,27 @@ void write_exported_camera_data(OperatorData data, const std::string &path, std:
 
 //   The project document this value writes: every cell comes from the three values, so a save is the value's own
 //   statement about itself and never a second copy of what some host remembered.
-values::ProjectDocument project_document(const EditData &edit, const session::View &view, const std::string &path) {
+format::ProjectDocument project_document(const EditData &edit, const session::View &view, const std::string &path) {
     const ProjectValue &project = edit.project();
-    values::ProjectDocument doc;
-    doc.project_path = path;
-    doc.fps = kTimelineFPS;
-    doc.start_frame = static_cast<int>(edit.start_frame());
-    doc.scene_camera_keys = edit.camera_keys().to_a_sequence();
-    doc.objects = project.objects();
-    doc.gravity = project.gravity();
+    format::ProjectDocument doc;
+    doc.scene.timeline.start = static_cast<FrameIndex>(edit.start_frame());
+    doc.scene.camera_keys = edit.camera_keys().to_a_sequence();
+    doc.scene.objects = project.objects();
+    doc.scene.physics.gravity = project.gravity();
     doc.viewport = project.viewport();
     const int displayed = display_frame(edit, view);
     doc.viewport.frame = displayed < 0 ? edit.start_frame() : static_cast<FrameIndex>(displayed);
     doc.session = project.session();
-    doc.unknown = project.unknown();
-    doc.transform_unknown = project.transform_unknown();
-    doc.timeline_unknown = project.timeline_unknown();
-    doc.scene_unknown = project.scene_unknown();
     //   A save does not invent models: a value that holds none writes none.
-    doc.models.resize(edit.models());
-    for (std::size_t index = 0; index < doc.models.size(); index++) {
+    doc.scene.models.resize(edit.models());
+    for (std::size_t index = 0; index < doc.scene.models.size(); index++) {
         const ModelValue *held = edit.model_at(index);
         if (held == nullptr)
             continue;
-        values::ProjectModel &written = doc.models[index];
+        format::ProjectModel &written = doc.scene.models[index];
         written.identity = held->model_identity();
         written.transform = held->static_half().transform();
         written.motion = motion_a_draft_writes(held->motion());
-        written.unknown = held->record().unknown();
         const std::string &source = held->record().source_path();
         written.reference = source.empty() ? std::string() : values::project_relative_reference(path, source);
     }
@@ -273,20 +267,19 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
     if (std::filesystem::is_directory(target, error))
         return refused_answer(answer, target_is_a_directory("saving project", path));
     const std::size_t written_model = current_model(edit, view).index;
-    values::ProjectDocument doc = project_document(edit, view, path);
-    std::string text;
+    format::ProjectDocument doc = project_document(edit, view, path);
+    std::vector<std::uint8_t> bytes;
     std::string problem;
-    if (!values::project_write(doc, &text, &problem))
+    if (!format::write_project(doc, format::Encoding::Text, &bytes, &problem))
         return refused_answer(answer, "saving project " + io::quote(path) + " failed:" + problem +
                                           " (nothing at all was touched before the write: the project file is"
                                           " written in one go)");
-    const std::vector<std::uint8_t> bytes = bytes_of(text);
     if (!install_bytes(path, bytes, &problem))
         return refused_answer(answer, "saving project " + io::quote(path) + " failed:" + problem);
     state.save_point.identity = edit.identity();
     state.project_path = path;
     const std::string reference =
-        written_model < doc.models.size() ? doc.models[written_model].reference : std::string();
+        written_model < doc.scene.models.size() ? doc.scene.models[written_model].reference : std::string();
     write_saved_project_data(data, path, doc, bytes.size(), sha256_of_bytes(bytes), reference, history);
     return answer;
 }
@@ -445,7 +438,7 @@ void register_writing_family() {
     save.params = {OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false}};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_saved_project_data(data, std::string(), values::ProjectDocument{}, 0, std::string(), std::string(),
+        write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
                                  session::EditStack{});
     };
     add_operator(save);

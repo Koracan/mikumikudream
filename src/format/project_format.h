@@ -1,0 +1,28 @@
+#pragma once
+
+#include "format/project_document.h"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mmdm {
+namespace format {
+
+//   The encodings one layout is written in. This build has the text one; it refuses the other by name rather than
+//   write a file the reader would refuse.
+enum class Encoding { Binary, Text };
+
+const char *encoding_name(Encoding encoding);
+bool encoding_from_name(std::string_view name, Encoding *encoding);
+
+//   The eight lower case hex digits that name the layout: the first four bytes of the digest of every table's
+//   canonical text. Every encoding writes this same string, so a file says which shape it is.
+std::string_view format_number();
+
+bool write_project(const ProjectDocument &doc, Encoding encoding, std::vector<std::uint8_t> *out, std::string *error);
+bool read_project(const std::vector<std::uint8_t> &bytes, ProjectDocument *out, std::string *error);
+
+}
+}

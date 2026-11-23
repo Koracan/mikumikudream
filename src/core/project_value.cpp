@@ -6,12 +6,6 @@ namespace mmdm {
 
 namespace {
 
-void write_unknown(CanonicalBytes &out, const std::vector<ProjectUnknownMember> &members) {
-    out.size(members.size());
-    for (const ProjectUnknownMember &member : members)
-        out.text(member.text);
-}
-
 void write_objects(CanonicalBytes &out, const std::vector<SceneObject> &objects) {
     out.size(objects.size());
     for (const SceneObject &object : objects) {
@@ -42,11 +36,7 @@ ProjectValue::ProjectValue() {
 }
 
 ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
-                           ProjectViewport viewport, ProjectSessionOptions session,
-                           std::vector<ProjectUnknownMember> unknown,
-                           std::vector<ProjectUnknownMember> transform_unknown,
-                           std::vector<ProjectUnknownMember> timeline_unknown,
-                           std::vector<ProjectUnknownMember> scene_unknown) {
+                           ProjectViewport viewport, ProjectSessionOptions session) {
     auto body = std::make_shared<Body>();
     body->timeline = std::move(timeline);
     body->identity_cursor = identity_cursor;
@@ -54,10 +44,6 @@ ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gra
     body->objects = std::move(objects);
     body->viewport = std::move(viewport);
     body->session = std::move(session);
-    body->unknown = std::move(unknown);
-    body->transform_unknown = std::move(transform_unknown);
-    body->timeline_unknown = std::move(timeline_unknown);
-    body->scene_unknown = std::move(scene_unknown);
     body_ = std::move(body);
     identity_ = compute();
 }
@@ -69,25 +55,18 @@ Identity ProjectValue::compute() const {
     payload.vec3(body_->gravity);
     write_objects(payload, body_->objects);
     //   The document's viewport carries the frame the cursor stands on and the aspect the call brings in; neither
-    //   is an input of the document, so only what this version does not read goes in here.
-    write_unknown(payload, body_->viewport.unknown);
+    //   is an input of the document, so the viewport is not part of what this document is.
     //   The session cells that change what a frame evaluates to are part of what this document is: a document run on
     //   another profile, on another substep count or with its stepper off answers with other bytes.
     payload.text(body_->session.profile);
     payload.i64(body_->session.substeps);
     payload.flag(body_->session.physics);
-    write_unknown(payload, body_->session.unknown);
-    write_unknown(payload, body_->unknown);
-    write_unknown(payload, body_->transform_unknown);
-    write_unknown(payload, body_->timeline_unknown);
-    write_unknown(payload, body_->scene_unknown);
     return merkle_identity("edit-data.project", children, 1, payload.value());
 }
 
 ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity) {
     return ProjectValue(value.timeline(), value.identity_cursor(), gravity, value.objects(), value.viewport(),
-                        value.session(), value.unknown(), value.transform_unknown(), value.timeline_unknown(),
-                        value.scene_unknown());
+                        value.session());
 }
 
 ProjectValue project_with_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
@@ -99,14 +78,12 @@ ProjectValue project_with_run_options(const ProjectValue &value, float camera_as
     session.substeps = substeps;
     session.physics = physics;
     return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.objects(),
-                        std::move(viewport), std::move(session), value.unknown(), value.transform_unknown(),
-                        value.timeline_unknown(), value.scene_unknown());
+                        std::move(viewport), std::move(session));
 }
 
 ProjectValue project_with_timeline(const ProjectValue &value, TimelineValue timeline) {
     return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.objects(),
-                        value.viewport(), value.session(), value.unknown(), value.transform_unknown(),
-                        value.timeline_unknown(), value.scene_unknown());
+                        value.viewport(), value.session());
 }
 
 }

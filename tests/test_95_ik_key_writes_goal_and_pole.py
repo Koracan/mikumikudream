@@ -30,8 +30,6 @@ OFF = os.path.join(FIXTURES, "ik-toggle-off.vmd")
 #: 手臂上没有 PMX IK：目标与极向量都住在各自的控制器轨道里。
 ARMS = os.path.join(FIXTURES, "arms-without-ik.pmx")
 ARMS_MOTION = os.path.join(FIXTURES, "arms-without-ik.vmd")
-SAVED_FIRST = os.path.join(TMP, "first.mmdm.json")
-SAVED_REPLACED = os.path.join(TMP, "replaced.mmdm.json")
 MARK = "[T495] "
 
 SCRIPT = """
@@ -73,11 +71,6 @@ def a_session(model, motion):
     call("set_frame", frame=0)
 
 
-def saved(where):
-    with open(where, encoding="utf-8") as handle:
-        return json.load(handle)
-
-
 def bone_row(name):
     found = []
 
@@ -94,10 +87,6 @@ def bone_row(name):
 
     walk(call("row_model")["data"])
     return found[0] if found else ""
-
-
-def controller_tracks(where):
-    return saved(where)["scene"]["models"][0]["motion"]["controller_tracks"]
 
 
 out = {}
@@ -133,13 +122,9 @@ gb = out["b_before"].get("goal_world") or [0.0, 0.0, 0.0]
 out["b_target"] = [gb[0] + 1.0, gb[1] + 0.5, gb[2] - 1.0]
 out["b_goal"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["b_target"])
 out["b_chain_after"] = chain_at(10, "left_arm_ik")
-out["b_saved_first"] = call("save_project", path=__SAVED_FIRST__)
-out["b_tracks_first"] = controller_tracks(__SAVED_FIRST__)
 out["b_target_again"] = [out["b_target"][0] + 1.0, out["b_target"][1], out["b_target"][2]]
 out["b_goal_again"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["b_target_again"])
 out["b_chain_replaced"] = chain_at(10, "left_arm_ik")
-out["b_saved_replaced"] = call("save_project", path=__SAVED_REPLACED__)
-out["b_tracks_replaced"] = controller_tracks(__SAVED_REPLACED__)
 
 # C：只给 goal 时 pole 不动，只给 pole 时目标不动。
 a_session(__ARMS__, __ARMS_MOTION__)
@@ -185,8 +170,6 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
         cls.host = PortOnAHostWithNoWindow(label="t495-ik-key-values")
         script = (SCRIPT.replace("__LEG__", repr(LEG)).replace("__OFF__", repr(OFF))
                   .replace("__ARMS__", repr(ARMS)).replace("__ARMS_MOTION__", repr(ARMS_MOTION))
-                  .replace("__SAVED_FIRST__", repr(SAVED_FIRST))
-                  .replace("__SAVED_REPLACED__", repr(SAVED_REPLACED))
                   .replace("__MARK__", repr(MARK)))
         cls.answer = run_code(cls.host.port, script)
         cls.reading = None
@@ -245,17 +228,11 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
         self.assertEqual(after.get("goal_keys"), [10], "这一帧从此带键")
         self.near_point(reading["b_chain_after"].get("goal_world"), reading["b_target"],
                         "ik_chains 读回写进去的世界点")
-        track = [one for one in reading["b_tracks_first"] if one.get("name") == "left_arm_ik"]
-        self.assertEqual(len(track), 1, "落盘的工程里这一条控制器轨道在")
-        self.assertEqual([key.get("frame") for key in track[0]["keys"]], [10])
-        self.near_point(track[0]["keys"][0].get("position"), first.get("goal_value"), "落盘轨道上的键值")
 
         second = self.written(reading["b_goal_again"])
         self.assertEqual(second.get("goal_home"), "controller")
-        track = [one for one in reading["b_tracks_replaced"] if one.get("name") == "left_arm_ik"]
-        self.assertEqual([key.get("frame") for key in track[0]["keys"]], [10],
+        self.assertEqual(reading["b_chain_replaced"].get("goal_keys"), [10],
                          "同一帧再写是替换，不是第二条记录")
-        self.near_point(track[0]["keys"][0].get("position"), second.get("goal_value"), "替换之后落盘的键值")
         self.near_point(reading["b_chain_replaced"].get("goal_world"), reading["b_target_again"],
                         "ik_chains 读回替换后的世界点")
 

@@ -124,14 +124,6 @@ report["open"] = call("open_project", path=__WRITTEN__)
 call("save_project", path=__REOPENED__)
 """
 
-DOCTORED = CALLS + """
-report = {}
-report["open"] = call("open_project", path=__DOCTORED__)
-report["write"] = call("set_model_transform", identity=__IDENTITY__,
-                       translation=__OTHER_TRANSLATION__, rotation=__OTHER_ROTATION__)
-call("save_project", path=__KEPT__)
-"""
-
 
 def script_of(text, **paths):
     body = text.replace("__MODEL__", repr(MODEL))
@@ -168,14 +160,8 @@ def read_json(path):
         return json.load(handle)
 
 
-def write_json(path, doc):
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(doc, handle, ensure_ascii=False)
-        handle.write("\n")
-
-
 def the_model(doc):
-    return doc["scene"]["models"][0]
+    return doc["project"]["scene"]["models"][0]
 
 
 def transform_of(doc):
@@ -208,19 +194,11 @@ def the_arm():
                                  "the double undo arm")
         arm["reopen"] = ran(host, script_of(REOPEN, WRITTEN=path_of("written.json"),
                                             REOPENED=path_of("reopened.json")), "the reopen arm")
-        # 一份还带着别的成员的工程：写变换只换静态那一半，别的成员原样留在文件里。
-        doc = read_json(path_of("written.json"))
-        the_model(doc)["note"] = "kept"
-        the_model(doc)["transform"]["note"] = "kept"
-        write_json(path_of("doctored.json"), doc)
-        arm["doctored"] = ran(host, script_of(DOCTORED, DOCTORED=path_of("doctored.json"),
-                                              KEPT=path_of("kept.json"), IDENTITY=identity),
-                              "the doctored arm")
     finally:
         host.close()
     arm["documents"] = dict((name, read_json(path_of(name + ".json")))
                             for name in ("before", "refused", "written", "undone", "double", "double-undone",
-                                         "reopened", "kept"))
+                                         "reopened"))
     answer = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                             errors="replace")
     if answer.returncode != 0:
@@ -374,20 +352,6 @@ def reopen_problems(arm):
     return problems
 
 
-def kept_problems(arm):
-    problems = []
-    if (arm["doctored"]["write"] or {}).get("ok") is not True:
-        problems.append("带着别的成员的工程里写变换被拒绝了：%r" % (fold(str(arm["doctored"]["write"])),))
-        return problems
-    model = the_model(arm["documents"]["kept"])
-    if model.get("note") != "kept" or (model.get("transform") or {}).get("note") != "kept":
-        problems.append("写变换之后工程文件里的别的成员丢了：模型段是 %r" % (sorted(model),))
-    held = transform_of(arm["documents"]["kept"])
-    if held["translation"] != OTHER_TRANSLATION or held["rotation"] != OTHER_ROTATION:
-        problems.append("工程里带着别的成员时，写进去的变换是 %r" % (held,))
-    return problems
-
-
 def table_problems(arm):
     problems = []
     table = arm["table"]
@@ -423,7 +387,7 @@ def table_problems(arm):
 
 def all_problems(arm):
     return (written_problems(arm) + refusal_problems(arm) + single_write_problems(arm)
-            + double_write_problems(arm) + reopen_problems(arm) + kept_problems(arm) + table_problems(arm))
+            + double_write_problems(arm) + reopen_problems(arm) + table_problems(arm))
 
 
 class TheTransformIsAModelWriteTest(unittest.TestCase):
@@ -461,11 +425,6 @@ class TheTransformIsAModelWriteTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T505] reopened: %r" % (transform_of(self.arm["documents"]["reopened"]),))
 
-    def test_the_model_keeps_the_members_the_write_does_not_name(self):
-        problems = kept_problems(self.arm)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T505] kept: %r" % (sorted(the_model(self.arm["documents"]["kept"])),))
-
     def test_the_table_declares_the_operator(self):
         problems = table_problems(self.arm)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -483,7 +442,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_transform_that_did_not_land_is_red(self):
         arm = json.loads(json.dumps(self.arm))
-        arm["documents"]["written"]["scene"]["models"][0]["transform"]["translation"] = DEFAULT_TRANSLATION
+        arm["documents"]["written"]["project"]["scene"]["models"][0]["transform"]["translation"] = DEFAULT_TRANSLATION
         problems = written_problems(arm)
         self.assertTrue(problems, "存下来的变换还是原点、答案却说写进去了，这条被接受了")
         self.assertIn("站在", " ".join(problems))
@@ -499,7 +458,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_an_undo_that_leaves_the_transform_is_red(self):
         arm = json.loads(json.dumps(self.arm))
-        arm["documents"]["undone"]["scene"]["models"][0]["transform"]["translation"] = TRANSLATION
+        arm["documents"]["undone"]["project"]["scene"]["models"][0]["transform"]["translation"] = TRANSLATION
         problems = single_write_problems(arm)
         self.assertTrue(problems, "撤销之后变换还在的读数被接受了")
         self.assertIn("撤销一次之后", " ".join(problems))
@@ -516,21 +475,13 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_an_undo_that_lands_on_the_first_write_is_red(self):
         arm = json.loads(json.dumps(self.arm))
-        held = arm["documents"]["double-undone"]["scene"]["models"][0]["transform"]
+        held = arm["documents"]["double-undone"]["project"]["scene"]["models"][0]["transform"]
         held["translation"] = TRANSLATION
         held["rotation"] = ROTATION
         problems = double_write_problems(arm)
         self.assertTrue(problems, "撤销一步落在这段作用域第一次写的读数被接受了")
         self.assertIn("第一次写", " ".join(problems))
         print("[T505] counter-proof (an undo landing inside the scope): %s" % problems[0][:220])
-
-    def test_a_write_that_drops_an_unknown_member_is_red(self):
-        arm = json.loads(json.dumps(self.arm))
-        arm["documents"]["kept"]["scene"]["models"][0].pop("note", None)
-        problems = kept_problems(arm)
-        self.assertTrue(problems, "写变换丢掉别的成员的读数被接受了")
-        self.assertIn("丢了", " ".join(problems))
-        print("[T505] counter-proof (an unknown member dropped): %s" % problems[0][:220])
 
     def test_a_table_that_forgets_a_parameter_is_red(self):
         arm = json.loads(json.dumps(self.arm))

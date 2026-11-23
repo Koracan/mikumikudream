@@ -20,12 +20,6 @@ template <class Key> bool canonical_order(const Key &a, const Key &b) {
     return a.file_record < b.file_record;
 }
 
-void write_unknown(CanonicalBytes &out, const std::vector<ProjectUnknownMember> &members) {
-    out.size(members.size());
-    for (const ProjectUnknownMember &member : members)
-        out.text(member.text);
-}
-
 }
 
 void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue &value) {
@@ -34,8 +28,8 @@ void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue
 
 ModelRecord::ModelRecord() { identity_ = compute(); }
 
-ModelRecord::ModelRecord(std::string source_path, std::string reference, std::vector<ProjectUnknownMember> unknown)
-    : source_path_(std::move(source_path)), reference_(std::move(reference)), unknown_(std::move(unknown)) {
+ModelRecord::ModelRecord(std::string source_path, std::string reference)
+    : source_path_(std::move(source_path)), reference_(std::move(reference)) {
     identity_ = compute();
 }
 
@@ -45,7 +39,6 @@ ModelRecord::ModelRecord(std::string source_path, std::string reference, std::ve
 Identity ModelRecord::compute() const {
     CanonicalBytes payload;
     payload.text(source_path_);
-    write_unknown(payload, unknown_);
     return merkle_identity("edit-data.model-record", nullptr, 0, payload.value());
 }
 

@@ -28,7 +28,6 @@ ARMS = os.path.join(FIXTURES, "arms-without-ik.pmx")
 ARMS_MOTION = os.path.join(FIXTURES, "arms-without-ik.vmd")
 LEG = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_OFF = os.path.join(FIXTURES, "ik-toggle-off.vmd")
-PROJECT = os.path.join(TMP, "folded.mmdm.json")
 DUMP_BEFORE = os.path.join(TMP, "before")
 DUMP_AFTER = os.path.join(TMP, "after")
 DUMP_UNDONE = os.path.join(TMP, "undone")
@@ -116,25 +115,6 @@ def dump_worlds(where, frames):
     return {"ok": True, "worlds": out}
 
 
-def saved_project():
-    answer = call("save_project", path=__PROJECT__)
-    if not answer.get("ok"):
-        return {"ok": False, "problem": answer.get("text") or answer.get("error")}
-    with open(__PROJECT__, "rb") as handle:
-        raw = handle.read()
-    return {"ok": True, "bytes": raw.hex(), "document": json.loads(raw.decode("utf-8"))}
-
-
-def bone_key(document, bone, frame):
-    for track in document["scene"]["models"][0]["motion"]["bone_tracks"]:
-        if track.get("name") != bone:
-            continue
-        for key in track.get("keys") or []:
-            if key.get("frame") == frame:
-                return key
-    return None
-
-
 out = {}
 
 # 旧名字与一个从来没有过的名字：这两条答复不可分辨。
@@ -159,7 +139,6 @@ out["a_chain_driving_10"] = chain_cells(10, "left_arm_ik")
 out["a_chain_driving_20"] = chain_cells(20, "left_arm_ik")
 out["a_rotation_before"] = anim_rotation(out["a_elbow"], 10)
 out["a_world_before"] = dump_worlds(__DUMP_BEFORE__, [10, 20])
-out["a_saved_before"] = saved_project()
 call("push_checkpoint", label="setup")
 out["a_state_setup"] = state()
 
@@ -170,14 +149,11 @@ out["a_chain_after_10"] = chain_cells(10, "left_arm_ik")
 out["a_chain_after_20"] = chain_cells(20, "left_arm_ik")
 out["a_rotation_after"] = anim_rotation(out["a_elbow"], 10)
 out["a_world_after"] = dump_worlds(__DUMP_AFTER__, [10, 20])
-out["a_saved_after"] = saved_project()
-out["a_key_after_in_project"] = bone_key(out["a_saved_after"]["document"], out["a_elbow"], 10)
 
 # 折第二次：no_op，编辑数据逐字节不变。
 out["a_state_before_noop"] = state()
 out["a_fold_again"] = call("ik_collapse")
 out["a_state_after_noop"] = state()
-out["a_saved_again"] = saved_project()
 
 # 一次撤销把那三样一起放回。
 out["a_undo"] = call("undo")
@@ -215,7 +191,6 @@ class IkCollapseFoldsAChainTest(unittest.TestCase):
         cls.host = PortOnAHostWithNoWindow(label="t496-ik-collapse")
         script = (SCRIPT.replace("__ARMS__", repr(ARMS)).replace("__ARMS_MOTION__", repr(ARMS_MOTION))
                   .replace("__LEG__", repr(LEG)).replace("__LEG_OFF__", repr(LEG_OFF))
-                  .replace("__PROJECT__", repr(PROJECT))
                   .replace("__DUMP_BEFORE__", repr(DUMP_BEFORE))
                   .replace("__DUMP_AFTER__", repr(DUMP_AFTER))
                   .replace("__DUMP_UNDONE__", repr(DUMP_UNDONE))
@@ -309,16 +284,8 @@ class IkCollapseFoldsAChainTest(unittest.TestCase):
             cells = reading["a_chain_after_" + frame]
             self.assertIs(cells.get("driven"), False, "那几帧的开关是关: %s" % fold(cells))
             self.assertEqual(cells.get("goal_keys"), [], "目标键被丢掉: %s" % fold(cells))
-        before = reading["a_saved_before"]
-        after = reading["a_saved_after"]
-        self.assertIs(before.get("ok"), True, fold(before))
-        self.assertIs(after.get("ok"), True, fold(after))
-        written_key = reading["a_key_after_in_project"]
-        self.assertIsNotNone(written_key, "折过之后那条骨在帧 10 上带着键")
         rotation = reading["a_rotation_after"].get("rotation")
         self.assertIsNotNone(rotation, fold(reading["a_rotation_after"]))
-        for at, (a, b) in enumerate(zip(written_key.get("rotation") or [], rotation or [])):
-            self.near(a, b, "落盘的键与这一帧的动画旋转的第 %d 个分量" % at)
         self.assertNotEqual(reading["a_rotation_before"].get("rotation"), rotation,
                             "键上的旋转换成了解出来的那一个")
 
@@ -349,9 +316,6 @@ class IkCollapseFoldsAChainTest(unittest.TestCase):
         self.assertIsNone((again.get("data") or {}).get("written"))
         self.assertEqual(reading["a_state_after_noop"].get("edit_identity"),
                          reading["a_state_before_noop"].get("edit_identity"), "折第二次没有动编辑数据")
-        self.assertEqual(reading["a_saved_again"].get("bytes"), reading["a_saved_after"].get("bytes"),
-                         "折第二次与折一次逐字节相同")
-
         fold_data = reading["a_fold"].get("data") or {}
         self.assertIs(fold_data.get("written"), True)
         self.assertEqual(reading["a_state_fold"].get("undo_depth"),

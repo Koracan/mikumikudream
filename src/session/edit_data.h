@@ -20,12 +20,11 @@ namespace mmdm {
 class ModelRecord {
   public:
     ModelRecord();
-    ModelRecord(std::string source_path, std::string reference, std::vector<ProjectUnknownMember> unknown);
+    ModelRecord(std::string source_path, std::string reference);
 
     const Identity &identity() const { return identity_; }
     const std::string &source_path() const { return source_path_; }
     const std::string &reference() const { return reference_; }
-    const std::vector<ProjectUnknownMember> &unknown() const { return unknown_; }
 
   private:
     Identity compute() const;
@@ -33,7 +32,6 @@ class ModelRecord {
     Identity identity_;
     std::string source_path_;
     std::string reference_;
-    std::vector<ProjectUnknownMember> unknown_;
 };
 
 //   One model of the edit data: its number in the pool, its static half, its action and its record.

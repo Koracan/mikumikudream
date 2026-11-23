@@ -11,4 +11,5 @@ target_link_libraries(mmdm_operators PUBLIC
   mmdm_core
   mmdm_bake
   mmdm_fixtures
+  mmdm_format
 )
