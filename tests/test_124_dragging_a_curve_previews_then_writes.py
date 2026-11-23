@@ -221,7 +221,8 @@ first = curve()
 m = a_map(first)
 report["bone_map"] = m
 target_x1 = min(m["x2"], m["x1"] + 30)
-target_y1 = 200 if m["y1"] <= 127 else 10
+# 拖到的那个数也要落在 VMD 量化控制点的那一档（0..127）之内，否则这一臂拖不进图里。
+target_y1 = 120 if m["y1"] <= 60 else 5
 px = pixel_x(m, target_x1)
 py = pixel_y(m, target_y1)
 report["bone_target"] = [min(value_x(m, px), m["x2"]), value_y(m, py), m["x2"], m["y2"]]
@@ -280,7 +281,7 @@ call("set_frame", frame=BETWEEN)
 report["typing_channel_click"] = a_click(a_channel(curve(), BENT))
 typing_map = a_map(curve())
 report["typing_map"] = typing_map
-typed = min(255, typing_map["x2"])
+typed = min(127, typing_map["x2"])
 if typed == typing_map["x1"]:
     typed = max(0, typing_map["x1"] - 10)
 report["typing_value"] = typed
@@ -307,12 +308,12 @@ report["letter_after"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
 
 report["range_cell_click"] = a_click(a_cell(curve(), "curve_x1"))
 report["range_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
-for char in "300":
+for char in "130":
     call("window_key", key=char)
 report["range_typed"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 report["range_return"] = call("window_key", key="return")
 report["range_after"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
-                                     "checkpoint": checkpoint("a number past 255")})
+                                     "checkpoint": checkpoint("a number past 127")})
 
 # ---- 相机键：同一条候选与落键的路，量的是取景 --------------------------------------------------
 call("camera_set_key", frame=CAMERA_PREV, look_at=[0.0, 10.0, 0.0], distance=CAMERA_NEAR, fov=30)
@@ -324,7 +325,7 @@ report["camera_channel_click"] = a_click(a_channel(curve(), "distance"))
 cm = a_map(curve())
 report["camera_map"] = cm
 camera_x1 = min(cm["x2"], cm["x1"] + 30)
-camera_y1 = 200 if cm["y1"] <= 127 else 10
+camera_y1 = 120 if cm["y1"] <= 60 else 5
 cpx = pixel_x(cm, camera_x1)
 cpy = pixel_y(cm, camera_y1)
 report["camera_target"] = [min(value_x(cm, cpx), cm["x2"]), value_y(cm, cpy), cm["x2"], cm["y2"]]
@@ -614,7 +615,7 @@ class DraggingACurvePreviewsThenWritesTest(unittest.TestCase):
         print("[T124] typing: %r -> %r cursor %r -> %r"
               % (channel_of_key(before.get("key"), BENT), landed, before.get("cursor"), confirmed.get("cursor")))
 
-    def test_a_letter_and_a_number_past_255_are_not_taken(self):
+    def test_a_letter_and_a_number_past_127_are_not_taken(self):
         reading = self.reading
         before = reading["letter_before"]
         text_before = (before.get("cell") or {}).get("text")
@@ -633,14 +634,14 @@ class DraggingACurvePreviewsThenWritesTest(unittest.TestCase):
         start = reading["range_before"]
         past = reading["range_typed"]
         text = (past.get("cell") or {}).get("text") or ""
-        self.assertNotEqual(text, "300", "越界的数字被格子接受了：%r" % (text,))
+        self.assertNotEqual(text, "130", "越界的数字被格子接受了：%r" % (text,))
         numbers = channel_of_key(past.get("key"), BENT) or []
-        self.assertTrue(all(isinstance(one, int) and 0 <= one <= 255 for one in numbers),
-                        "键上的四个数跑出了 0..255：%r" % (numbers,))
+        self.assertTrue(all(isinstance(one, int) and 0 <= one <= 127 for one in numbers),
+                        "键上的四个数跑出了 0..127：%r" % (numbers,))
         landed = channel_of_key(reading["range_after"].get("key"), BENT) or []
         self.assertEqual(len(landed), 4, "回车之后没有读回四个数：%r" % (landed,))
-        self.assertTrue(all(isinstance(one, int) and 0 <= one <= 255 for one in landed),
-                        "回车之后键上的四个数跑出了 0..255：%r" % (landed,))
+        self.assertTrue(all(isinstance(one, int) and 0 <= one <= 127 for one in landed),
+                        "回车之后键上的四个数跑出了 0..127：%r" % (landed,))
         shown = (reading["range_after"].get("cell") or {}).get("text") or ""
         self.assertEqual(shown, str(landed[0]), "回车之后格子里是 %r，而键上是 %r" % (shown, landed[0]))
         self.assertEqual([one for one in landed[1:]], (channel_of_key(start.get("key"), BENT) or [])[1:],

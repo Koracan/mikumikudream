@@ -17,7 +17,6 @@ namespace {
 
 //   The most samples the polyline is cut into: the curve is drawn from these points and the Canvas evaluates nothing.
 constexpr int kThePolylineSamples = 64;
-constexpr double kTheByteScale = 255.0;
 //   The room the drawing rectangle keeps inside its square, so a handle on either end still stands on the plot.
 constexpr double kThePlotMargin = 10.0;
 //   MMD's own linear curve: the four numbers a channel carries when it moves at one speed.
@@ -29,7 +28,7 @@ bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right)
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
 
-//   One cell's words as a number this section takes: whole digits and at most 255, and nothing else.
+//   One cell's words as a number this section takes: whole digits and at most the curve's own byte range, nothing else.
 bool a_curve_number(const std::string &text, int *value) {
     if (text.empty() || text.size() > 3)
         return false;
@@ -39,13 +38,19 @@ bool a_curve_number(const std::string &text, int *value) {
             return false;
         read = read * 10 + (c - '0');
     }
-    if (read > 255)
+    if (read > kCurveByteMaximum)
         return false;
     *value = read;
     return true;
 }
 
-int a_byte(int value) { return std::clamp(value, 0, 255); }
+int a_byte(int value) { return std::clamp(value, 0, kCurveByteMaximum); }
+
+//   A byte's place along an axis: the evaluator reads the curve at v/127, so the handles are drawn at that same
+//   fraction, and a byte past 127 that only a malformed file carries stands on the edge instead of off the plot.
+double a_fraction(int value) {
+    return static_cast<double>(std::clamp(value, 0, kCurveByteMaximum)) / static_cast<double>(kCurveByteMaximum);
+}
 
 }
 
@@ -461,8 +466,7 @@ QPointF CurveSection::a_handle(int handle) const {
     const QRectF rect = a_plot_rect();
     const int x = handle == 1 ? x1() : x2();
     const int y = handle == 1 ? y1() : y2();
-    return QPointF(rect.x() + static_cast<double>(x) / kTheByteScale * rect.width(),
-                   rect.bottom() - static_cast<double>(y) / kTheByteScale * rect.height());
+    return QPointF(rect.x() + a_fraction(x) * rect.width(), rect.bottom() - a_fraction(y) * rect.height());
 }
 
 QPointF CurveSection::cursor_point() const {
@@ -555,9 +559,9 @@ void CurveSection::drag_at(double x, double y) {
     }
     drag_outside_ = false;
     const int across =
-        static_cast<int>(std::lround(std::clamp((x - rect.x()) / rect.width(), 0.0, 1.0) * kTheByteScale));
+        static_cast<int>(std::lround(std::clamp((x - rect.x()) / rect.width(), 0.0, 1.0) * kCurveByteMaximum));
     const int up =
-        static_cast<int>(std::lround(std::clamp((rect.bottom() - y) / rect.height(), 0.0, 1.0) * kTheByteScale));
+        static_cast<int>(std::lround(std::clamp((rect.bottom() - y) / rect.height(), 0.0, 1.0) * kCurveByteMaximum));
     const InterpolationCurve at = shown_curve();
     InterpolationCurve next = at;
     if (held_handle_ == 1) {

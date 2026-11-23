@@ -302,7 +302,7 @@ Column {
                 canType: true
                 steppable: true
                 inputValidator: RegularExpressionValidator {
-                    regularExpression: /^(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])$/
+                    regularExpression: /^(0|[1-9][0-9]?|1[0-1][0-9]|12[0-7])$/
                 }
             }
         }

@@ -95,13 +95,17 @@ bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right)
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
 
+std::string curve_range_text() { return "0.." + std::to_string(kCurveByteMaximum); }
+
 std::string curve_problem(const std::string &channel, const std::array<double, kCurveNumbers> &numbers) {
+    const double highest = static_cast<double>(kCurveByteMaximum);
     for (std::size_t at = 0; at < numbers.size(); at++) {
         const double number = numbers[at];
-        if (number >= 0.0 && number <= 255.0 && number == static_cast<double>(static_cast<long long>(number)))
+        if (number >= 0.0 && number <= highest && number == static_cast<double>(static_cast<long long>(number)))
             continue;
-        return "channel '" + channel + "' is four whole numbers in 0..255 (the VMD format's quantisation), and " +
-               io::number_text(number) + " (number " + std::to_string(at + 1) + " of its four) is not one of them";
+        return "channel '" + channel + "' is four whole numbers in " + curve_range_text() +
+               " (the VMD format's quantisation), and " + io::number_text(number) + " (number " +
+               std::to_string(at + 1) + " of its four) is not one of them";
     }
     return {};
 }
@@ -549,8 +553,9 @@ void register_edit_writes_family() {
         a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
         a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4),
         OperatorParam{"interpolation", false,
-                      "the curves this call writes, one per channel it names: four whole numbers in 0..255, in the VMD"
-                      " order x1,y1,x2,y2. A channel it does not name keeps the key's own curve",
+                      "the curves this call writes, one per channel it names: four whole numbers in " +
+                          curve_range_text() +
+                          ", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own curve",
                       bone_curve_channel_names(), ParamType::ChannelCurves},
         a_param("model", false, "which model this call writes into, by the identity the readings report (#3)",
                 ParamType::Text)};

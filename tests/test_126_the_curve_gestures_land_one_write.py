@@ -192,7 +192,7 @@ report["step_undone"] = a_shot({})
 # ---- All：勾着时一次写这条键的全部通道（相机那条六条），仍是一格撤销 ---------------------------------
 call("camera_set_key", frame=CAMERA_PREV, look_at=[0.0, 10.0, 0.0], distance=CAMERA_NEAR, fov=30)
 call("camera_set_key", frame=CAMERA_KEY, look_at=[0.0, 10.0, 0.0], distance=CAMERA_FAR, fov=30,
-     interpolation={"distance": [50, 201, 107, 107], "look_at_x": [30, 12, 100, 100]})
+     interpolation={"distance": [50, 120, 107, 127], "look_at_x": [30, 12, 100, 100]})
 call("select_row", row=CAMERA_ROW)
 report["camera_select"] = call("select_key", row=CAMERA_ROW, frame=CAMERA_KEY)
 call("set_frame", frame=CAMERA_BETWEEN)
@@ -378,7 +378,7 @@ def step_problems(reading):
         problems.append("按一下 x1 的右箭头，别的三个数也动了：%r -> %r" % (was, first))
     if appended(one) is not True:
         problems.append("步进没有落下那一格撤销：%r" % (a_checkpoint(one),))
-    if second[3] != min(was[3] + 1, 255):
+    if second[3] != min(was[3] + 1, 127):
         problems.append("按一下 y2 的右箭头，y2 从 %r 变成 %r" % (first[3], second[3]))
     if second[:3] != first[:3]:
         problems.append("按一下 y2 的右箭头，别的三个数也动了：%r -> %r" % (first, second))
@@ -532,7 +532,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_an_all_that_left_a_channel_alone_is_red(self):
         reading = self.doctored()
-        reading["all_after"]["camera"]["interpolation"]["fov"] = [50, 201, 107, 107]
+        reading["all_after"]["camera"]["interpolation"]["fov"] = [50, 120, 107, 127]
         problems = all_problems(reading)
         self.assertTrue(problems, "All 漏了一条通道的读数被接受了")
         print("[T126] counter-proof (an all that skipped one): %s" % problems[0][:200])

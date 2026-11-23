@@ -25,7 +25,8 @@ KEY = 100
 BETWEEN = 50
 OUTSIDE = 150
 KEY_CURVE = [20, 20, 107, 107]
-STRONG = [200, 10, 10, 200]
+#: A curve the evaluator carries: 0..127 is the whole range VMD quantises a control point to.
+STRONG = [105, 5, 110, 0]
 ROD_END = 10.0
 OTHER_END = 6.0
 SECOND_END = 100.0

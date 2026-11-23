@@ -57,8 +57,9 @@ void register_camera_family() {
                       " projection",
                       "true,false", ParamType::Switch},
         OperatorParam{"interpolation", false,
-                      "the curves this call writes, one per channel it names: four whole numbers in 0..255, in the VMD"
-                      " order x1,y1,x2,y2. A channel it does not name keeps the key's own curve",
+                      "the curves this call writes, one per channel it names: four whole numbers in " +
+                          curve_range_text() +
+                          ", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own curve",
                       camera_curve_channel_names(), ParamType::ChannelCurves}};
     camera_set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

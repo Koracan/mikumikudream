@@ -23,11 +23,11 @@ KEY = 100
 BETWEEN = 50
 OUTSIDE = 150
 KEY_CURVE = [20, 20, 107, 107]
-STRONG = [200, 10, 10, 200]
+#: A curve the evaluator carries: 0..127 is the whole range VMD quantises a control point to.
+STRONG = [105, 5, 110, 0]
 NEAR = -45.0
 FAR = -10.0
 LINEAR_MIDDLE = -27.5
-HELD_MIDDLE = -41.18931579589844
 HELD_POSE = -7.0
 HELD_BONE = 4.0
 FIRST_END = 10.0
@@ -390,9 +390,9 @@ def candidate_identity_problems(reading):
     if on_two.get("translation") != [SECOND_END / 2.0, 0.0, 0.0]:
         problems.append("#2 的位姿被 #1 的骨姿态候选改了：%r，而 #2 自己的键上读的是 %r"
                         % (on_two.get("translation"), [SECOND_END / 2.0, 0.0, 0.0]))
-    if on_two.get("camera") != HELD_MIDDLE:
-        problems.append("#2 选中时相机候选曲线没有生效：取景是 %r，而不是 %r"
-                        % (on_two.get("camera"), HELD_MIDDLE))
+    if on_two.get("camera") != (reading.get("held") or {}).get("distance"):
+        problems.append("#2 选中时相机候选曲线没有生效：取景是 %r，而在第 %d 帧举着同一条候选时读到的是 %r"
+                        % (on_two.get("camera"), BETWEEN, (reading.get("held") or {}).get("distance")))
     back = reading["model_back_on_one"]
     if (back.get("candidate") or {}).get("bones") != [BONE]:
         problems.append("选回 #1 之后那份骨姿态候选不在了：%r" % ((back.get("candidate") or {}).get("bones"),))
