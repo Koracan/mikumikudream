@@ -144,8 +144,9 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     return a_view_write(session::write_candidate(view, candidate));
 }
 
-//   One camera key's candidate curve: the same draft, one subject over. A camera framing a gesture holds stays the
-//   framing the picture looks through, so this never replaces it.
+//   One camera key's candidate curve: the same draft, one subject over. The camera belongs to the scene and not to a
+//   model, so only the candidate's frame cell follows this call: the model it stands on and every other candidate cell
+//   are left exactly as they were. A framing a gesture holds stays the framing the picture looks through.
 AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                    const session::EditStack &) {
     const std::string op = "hold_camera_curve";
@@ -176,8 +177,8 @@ AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, cons
                                                                     camera_curve_channel_name, &curve, &held.channels);
     if (!problem.empty())
         return a_view_refusal(view, problem);
-    GestureOverride candidate = view.candidate().placed_on(operators::frame_this_session_stands_on(edit, view),
-                                                           view.selection().model_identity);
+    GestureOverride candidate = view.candidate();
+    candidate.frame = operators::frame_this_session_stands_on(edit, view);
     candidate.curve = curve;
     held.held = true;
     write_curve_held_data(data, held);

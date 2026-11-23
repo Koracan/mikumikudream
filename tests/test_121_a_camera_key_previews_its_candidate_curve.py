@@ -17,6 +17,7 @@ import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
 
 TMP = tmp_root.tmp_dir("t121-a-camera-key-previews-its-candidate-curve")
+MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 PREV = 0
 KEY = 100
 BETWEEN = 50
@@ -28,6 +29,10 @@ FAR = -10.0
 LINEAR_MIDDLE = -27.5
 HELD_MIDDLE = -41.18931579589844
 HELD_POSE = -7.0
+HELD_BONE = 4.0
+FIRST_END = 10.0
+SECOND_END = 100.0
+BONE = "\u68d2"
 MARK = "[C121] "
 
 SCRIPT = """
@@ -35,6 +40,7 @@ import json
 
 import mmdm
 
+MODEL = __MODEL__
 PREV = __PREV__
 KEY = __KEY__
 BETWEEN = __BETWEEN__
@@ -44,6 +50,10 @@ STRONG = __STRONG__
 NEAR = __NEAR__
 FAR = __FAR__
 HELD_POSE = __HELD_POSE__
+HELD_BONE = __HELD_BONE__
+FIRST_END = __FIRST_END__
+SECOND_END = __SECOND_END__
+BONE = "\u68d2"
 
 
 def call(name, **params):
@@ -71,8 +81,39 @@ def a_key(frame):
     return call("camera_key", frame=frame)["data"] or {}
 
 
+def showed_pose(frame):
+    call("set_frame", frame=frame)
+    call("refresh_widgets")
+    call("beat_viewport")
+    props = call("properties")["data"] or {}
+    return {"translation": (props.get("pose") or {}).get("translation"),
+            "camera": (props.get("camera") or {}).get("distance"),
+            "candidate": who_holds_the_candidate()}
+
+
 def where_the_hand_stands():
     return {"depth": state().get("undo_depth"), "identity": state().get("edit_identity")}
+
+
+def who_holds_the_candidate():
+    # gesture_bones 只列属于当前选中模型的那几条：候选是谁的，读的就是这一格。
+    held = state()
+    return {"bones": held.get("gesture_bones"), "poses": held.get("candidate_poses"),
+            "model": held.get("model_identity")}
+
+
+def two_models():
+    # 两份同样的模型各写一条 0 -> 100 的骨键，于是一份候选落在哪一份上一眼就分得出来。
+    call("new_project")
+    call("add_model", path=MODEL)
+    call("add_model", path=MODEL)
+    call("motion_set_key", bone=BONE, frame=PREV, translation=[0.0, 0.0, 0.0], model="#1")
+    call("motion_set_key", bone=BONE, frame=KEY, translation=[FIRST_END, 0.0, 0.0], model="#1")
+    call("motion_set_key", bone=BONE, frame=PREV, translation=[0.0, 0.0, 0.0], model="#2")
+    call("motion_set_key", bone=BONE, frame=KEY, translation=[SECOND_END, 0.0, 0.0], model="#2")
+    call("camera_set_key", frame=PREV, look_at=[0.0, 10.0, 0.0], distance=NEAR, fov=30)
+    call("camera_set_key", frame=KEY, look_at=[0.0, 10.0, 0.0], distance=FAR, fov=30,
+         interpolation={"distance": KEY_CURVE})
 
 
 def showed(frame):
@@ -148,16 +189,38 @@ report["keypose_hold_answer"] = hold()
 report["keypose_shown"] = showed(BETWEEN)
 report["keypose_answer"] = call("keypose", bone=None, frame=BETWEEN)
 report["keypose_key"] = a_key(BETWEEN)
+
+# 相机候选曲线只移动外层帧：#1 上握着的那份骨姿态候选仍是 #1 的。
+two_models()
+call("select_row", row="model:0")
+call("select_row", row="bone:2")
+call("set_frame", frame=BETWEEN)
+report["model_base"] = showed_pose(BETWEEN)
+report["model_edit_answer"] = call("edit_pose", component="px", value=HELD_BONE)
+report["model_held_on_one"] = showed_pose(BETWEEN)
+call("select_row", row="model:1")
+call("select_row", row="model:1/bone:2")
+report["model_on_two_before"] = showed_pose(BETWEEN)
+report["model_camera_answer"] = hold()
+report["model_on_two_after"] = showed_pose(BETWEEN)
+call("select_row", row="model:0")
+call("select_row", row="bone:2")
+report["model_back_on_one"] = showed_pose(BETWEEN)
+report["model_camera_drop_answer"] = drop()
+report["model_back_on_one_after_drop"] = showed_pose(BETWEEN)
 say(report)
 """
 
 
 def script_of():
     body = SCRIPT
-    for token, value in (("__PREV__", str(PREV)), ("__KEY__", str(KEY)), ("__BETWEEN__", str(BETWEEN)),
+    for token, value in (("__MODEL__", repr(MODEL)), ("__PREV__", str(PREV)), ("__KEY__", str(KEY)),
+                         ("__BETWEEN__", str(BETWEEN)),
                          ("__OUTSIDE__", str(OUTSIDE)), ("__KEY_CURVE__", repr(KEY_CURVE)),
                          ("__STRONG__", repr(STRONG)), ("__NEAR__", repr(NEAR)), ("__FAR__", repr(FAR)),
-                         ("__HELD_POSE__", repr(HELD_POSE)), ("__MARK__", repr(MARK))):
+                         ("__HELD_POSE__", repr(HELD_POSE)), ("__HELD_BONE__", repr(HELD_BONE)),
+                         ("__FIRST_END__", repr(FIRST_END)), ("__SECOND_END__", repr(SECOND_END)),
+                         ("__MARK__", repr(MARK))):
         body = body.replace(token, value)
     return body
 
@@ -296,6 +359,57 @@ def keypose_problems(reading):
     return problems
 
 
+def candidate_identity_problems(reading):
+    """相机曲线候选只移动外层的帧：#1 上握着的那份骨姿态候选仍是 #1 的，也不漏进 #2 的位姿。"""
+    problems = []
+    for name in ("model_base", "model_held_on_one", "model_on_two_before", "model_on_two_after",
+                 "model_back_on_one", "model_back_on_one_after_drop"):
+        if not reading.get(name):
+            problems.append("%s 没有读数" % name)
+    if problems:
+        return problems
+    base = reading["model_base"]
+    held = reading["model_held_on_one"]
+    if (base.get("candidate") or {}).get("bones") != []:
+        problems.append("#1 上还没有举候选时读数已经有骨候选了：%r（这条判据的前提不成立）"
+                        % ((base.get("candidate") or {}).get("bones"),))
+    if (held.get("candidate") or {}).get("bones") != [BONE]:
+        problems.append("#1 上举着的姿态候选没有被读数看见：%r" % ((held.get("candidate") or {}).get("bones"),))
+    if held.get("translation") != [HELD_BONE, 0.0, 0.0]:
+        problems.append("#1 上举着 px=%r 的姿态候选，位姿却读作 %r" % (HELD_BONE, held.get("translation")))
+    on_two_before = reading["model_on_two_before"]
+    if (on_two_before.get("candidate") or {}).get("bones") != []:
+        problems.append("选到 #2 之后 #1 的骨姿态候选仍然算在 #2 头上：%r（这条判据的前提不成立）"
+                        % ((on_two_before.get("candidate") or {}).get("bones"),))
+    on_two = reading["model_on_two_after"]
+    if (on_two.get("candidate") or {}).get("model") != "#2":
+        problems.append("相机候选曲线举着时选中的模型读作 %r，而不是 #2" % ((on_two.get("candidate") or {}).get("model"),))
+    if (on_two.get("candidate") or {}).get("bones") != []:
+        problems.append("#1 的骨姿态候选在相机候选曲线举着时被算成了 #2 的：%r"
+                        % ((on_two.get("candidate") or {}).get("bones"),))
+    if on_two.get("translation") != [SECOND_END / 2.0, 0.0, 0.0]:
+        problems.append("#2 的位姿被 #1 的骨姿态候选改了：%r，而 #2 自己的键上读的是 %r"
+                        % (on_two.get("translation"), [SECOND_END / 2.0, 0.0, 0.0]))
+    if on_two.get("camera") != HELD_MIDDLE:
+        problems.append("#2 选中时相机候选曲线没有生效：取景是 %r，而不是 %r"
+                        % (on_two.get("camera"), HELD_MIDDLE))
+    back = reading["model_back_on_one"]
+    if (back.get("candidate") or {}).get("bones") != [BONE]:
+        problems.append("选回 #1 之后那份骨姿态候选不在了：%r" % ((back.get("candidate") or {}).get("bones"),))
+    if back.get("translation") != [HELD_BONE, 0.0, 0.0]:
+        problems.append("选回 #1 之后位姿是 %r，而不是候选举着的 %r"
+                        % (back.get("translation"), [HELD_BONE, 0.0, 0.0]))
+    after = reading["model_back_on_one_after_drop"]
+    if (after.get("candidate") or {}).get("bones") != [BONE]:
+        problems.append("drop 相机候选曲线顺手丢掉了骨姿态候选：%r" % ((after.get("candidate") or {}).get("bones"),))
+    if after.get("translation") != [HELD_BONE, 0.0, 0.0]:
+        problems.append("drop 相机候选曲线之后 #1 的位姿是 %r，而不是候选举着的 %r"
+                        % (after.get("translation"), [HELD_BONE, 0.0, 0.0]))
+    for name in ("model_edit_answer", "model_camera_answer", "model_camera_drop_answer"):
+        problems.extend(answer_problems(reading, name))
+    return problems
+
+
 def undo_problems(reading):
     problems = []
     for name in ("state_before", "state_held", "state_dropped"):
@@ -349,6 +463,13 @@ class ACameraKeyPreviewsItsCandidateCurveTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[C121] undo: before=%r held=%r dropped=%r"
               % (self.door.get("state_before"), self.door.get("state_held"), self.door.get("state_dropped")))
+
+    def test_the_camera_curve_leaves_the_outer_candidates_model_alone(self):
+        problems = candidate_identity_problems(self.door)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[C121] candidate identity: held_on_one=%r on_two=%r back_on_one=%r"
+              % (self.door.get("model_held_on_one"), self.door.get("model_on_two_after"),
+                 self.door.get("model_back_on_one")))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
@@ -408,6 +529,29 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = undo_problems(door)
         self.assertTrue(problems, "候选压了一格撤销的读数被接受了")
         print("[C121] counter-proof (an undo step under the candidate): %s" % problems[0][:200])
+
+    def test_a_bone_candidate_rehomed_onto_another_model_is_red(self):
+        door = self.doctored()
+        door["model_on_two_after"]["candidate"]["bones"] = [BONE]
+        door["model_on_two_after"]["candidate"]["poses"] = 1
+        problems = candidate_identity_problems(door)
+        self.assertTrue(problems, "#1 的骨姿态候选被改写成了 #2 的读数被接受了")
+        print("[C121] counter-proof (a bone candidate rehomed onto another model): %s" % problems[0][:200])
+
+    def test_a_bone_candidate_lost_from_its_own_model_is_red(self):
+        door = self.doctored()
+        door["model_back_on_one"]["candidate"]["bones"] = []
+        door["model_back_on_one"]["candidate"]["poses"] = 0
+        problems = candidate_identity_problems(door)
+        self.assertTrue(problems, "选回 #1 之后骨姿态候选不见了的读数被接受了")
+        print("[C121] counter-proof (a bone candidate lost from its own model): %s" % problems[0][:200])
+
+    def test_a_bone_candidate_that_moved_another_models_pose_is_red(self):
+        door = self.doctored()
+        door["model_on_two_after"]["translation"] = [HELD_BONE, 0.0, 0.0]
+        problems = candidate_identity_problems(door)
+        self.assertTrue(problems, "#1 的骨姿态候选漏进 #2 位姿的读数被接受了")
+        print("[C121] counter-proof (a bone candidate that moved another model's pose): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":
