@@ -584,7 +584,7 @@ Operator an_export_operator(const char *name, OperatorVisibility visibility, Imp
 }
 
 void register_export_family() {
-    Operator progress = an_export_operator("export_progress", OperatorVisibility::Internal, export_progress);
+    Operator progress = an_export_operator("export_progress", OperatorVisibility::Visible, export_progress);
     progress.summary = "where the export this run is running (or the one it ran last) stands, read now: whether one is"
                        " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
                        " it is inside, whether it has finished, was cancelled or failed, the product path with its"
@@ -597,7 +597,7 @@ void register_export_family() {
     };
     add_operator(progress);
 
-    Operator cancel = an_export_operator("cancel_export", OperatorVisibility::Internal, cancel_export);
+    Operator cancel = an_export_operator("cancel_export", OperatorVisibility::Visible, cancel_export);
     cancel.summary = "ask the export that is running to stop: the worker notices at the next frame boundary, installs"
                      " nothing (the file that was already there keeps its bytes) and deletes its temporary directory"
                      " as it winds down, while the reading export_progress names where the cancel landed; this run is"
