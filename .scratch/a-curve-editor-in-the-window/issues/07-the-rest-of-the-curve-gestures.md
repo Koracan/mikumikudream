@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Linear 把当前通道写成 `(20,20,107,107)`；已经线性时不产生第二格
 - [ ] Copy/Paste 在两条键之间搬四个数，读回答复一致，`undo` 一次

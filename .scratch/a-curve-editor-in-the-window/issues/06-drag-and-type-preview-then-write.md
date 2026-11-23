@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03, 05
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 拖动 P1/P2 的中间帧里位姿/取景已经变，而键的曲线仍是旧的；松开后 `motion_key` / `camera_key` 读回目标四个数，文件块位变假
 - [ ] 数字格键入时画面跟着变；Enter 写键；输入字母或越界数字不接受
