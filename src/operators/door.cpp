@@ -39,6 +39,12 @@ std::string no_implementation_text(const std::string &name) {
     return "operator '" + name + "': refusing: this name carries no implementation; nothing was done";
 }
 
+std::string a_doomed_scope_text(const std::string &name) {
+    return "'" + name +
+           "': this layer already failed and is going to be rolled back, so nothing this call would land could stay;"
+           " nothing was done";
+}
+
 //   What a throw said, for a verdict that is only ever read by a person.
 std::string what_a_throw_said(std::exception_ptr thrown) {
     if (thrown == nullptr)
@@ -83,6 +89,19 @@ class CallIsRunning {
     int &depth_;
 };
 
+//   The clear of the closing cell, on every way out of the close: a listener can throw while it is being told, and a
+//   cell left set would let every later call through a layer that is already doomed.
+class TheScopeIsClosing {
+  public:
+    explicit TheScopeIsClosing(bool &closing) : closing_(closing) { closing_ = true; }
+    ~TheScopeIsClosing() { closing_ = false; }
+    TheScopeIsClosing(const TheScopeIsClosing &) = delete;
+    TheScopeIsClosing &operator=(const TheScopeIsClosing &) = delete;
+
+  private:
+    bool &closing_;
+};
+
 //   The door forgets the scope on every way out of a close: a landing or a settle can throw after the listeners have
 //   been told, and a pointer still naming a scope that is already gone is worse than a close that threw.
 class TheScopeIsForgotten {
@@ -125,19 +144,26 @@ void OperatorDoor::leave(Scope &scope) {
     //   The scope is still open while the listeners hear about it, so a call a listener makes from here joins it and
     //   the outermost close happens once. That is where the checkpoint recursion stops: in the pointer, which is
     //   cleared last.
-    try {
-        if (!listeners_.empty())
-            say_scope_closed(scope.report());
-    } catch (...) {
-        //   A listener can neither refuse a close nor leave a half-done layer committed: its throw makes this layer a
-        //   failure, the listeners behind it hear nothing of this close, and the value goes back the way it would have
-        //   if the failure had come from a call.
-        scope.it_failed("a listener threw while this scope closed: " + what_a_throw_said(std::current_exception()));
-        put_the_session_back(scope);
+    {
+        TheScopeIsClosing a_scope_is_closing{a_scope_is_closing_};
+        try {
+            if (!listeners_.empty())
+                say_scope_closed(scope.report());
+        } catch (...) {
+            //   A listener can neither refuse a close nor leave a half-done layer committed: its throw makes this layer
+            //   a failure, the listeners behind it hear nothing of this close, and the value goes back the way it would
+            //   have if the failure had come from a call.
+            scope.it_failed("a listener threw while this scope closed: " + what_a_throw_said(std::current_exception()));
+            put_the_session_back(scope);
+        }
     }
     //   The store is settled once per scope and not once per call: what one call left is weighed together with what
     //   the calls beside it left.
     derived_store().settle();
+}
+
+bool OperatorDoor::the_open_scope_is_doomed() const {
+    return scope_ != nullptr && !a_scope_is_closing_ && scope_->it_failed();
 }
 
 CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
@@ -146,6 +172,10 @@ CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &p
         out.refuse("'" + name +
                    "': no script is running, so nothing names the session this call would land on;"
                    " nothing was done");
+        return CallStatus::ContextRefused;
+    }
+    if (the_open_scope_is_doomed()) {
+        out.refuse(a_doomed_scope_text(name));
         return CallStatus::ContextRefused;
     }
     return call(name, params, scope_->session_, out, sink);
@@ -220,6 +250,12 @@ CallStatus OperatorDoor::run_call(const std::string &name, const Params &params,
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &session,
                               OperatorResult &out, io::DataSink *sink) {
+    //   A doomed layer is refused before the name is even looked up: the call that would have written is the place the
+    //   failure is said, not the close that throws the write away.
+    if (the_open_scope_is_doomed()) {
+        out.refuse(a_doomed_scope_text(name));
+        return CallStatus::ContextRefused;
+    }
     CallIsRunning call_is_running{call_depth_};
     const int depth = call_depth_;
     //   With no scope open this call opens one of its own, so a call is one layer exactly as a script is; inside one
