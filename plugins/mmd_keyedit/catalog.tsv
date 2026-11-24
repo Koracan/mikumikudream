@@ -2,6 +2,10 @@
 # 行按 (key, lang) 排死、en 在 zh 前面；行尾恒 LF。
 plugin.mmd_keyedit.cancel	en	Cancel
 plugin.mmd_keyedit.cancel	zh	取消
+plugin.mmd_keyedit.mirror	en	Mirror Keys
+plugin.mmd_keyedit.mirror	zh	镜像键
+plugin.mmd_keyedit.mirror.done	en	mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph or camera key(s) alone
+plugin.mmd_keyedit.mirror.done	zh	镜像了 %d 条键到对照骨上，原地取反 %d 条，形态键与镜头键没动 %d 条
 plugin.mmd_keyedit.move	en	Move Keys…
 plugin.mmd_keyedit.move	zh	移动键…
 plugin.mmd_keyedit.move.done	en	moved %d key(s) by %d frame(s)
