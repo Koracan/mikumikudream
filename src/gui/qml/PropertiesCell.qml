@@ -112,6 +112,7 @@ Column {
                 anchors.fill: parent
                 enabled: !cell.keyboard_is_here && cell.canType
                 cursorShape: cell.keyboard_is_here ? Qt.IBeamCursor : Qt.SizeHorCursor
+                preventStealing: true
 
                 property real press_at: 0
                 property int notches_sent: 0

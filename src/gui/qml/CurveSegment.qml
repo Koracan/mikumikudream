@@ -304,6 +304,7 @@ Column {
             hoverEnabled: true
             cursorShape: page.curve.hoveredHandle > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
             acceptedButtons: Qt.LeftButton
+            preventStealing: true
 
             onPositionChanged: (mouse) => {
                 if (pressed)
