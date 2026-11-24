@@ -10,19 +10,20 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-import cmake_driver  # noqa: E402
-import compiler_cache  # noqa: E402
-import verify_qt  # noqa: E402
+from tools.toolchain import cmake_driver  # noqa: E402
+from tools.toolchain import compiler_cache  # noqa: E402
+from tools.runtime import verify_qt  # noqa: E402
 from run_all import block  # noqa: E402
+import run_all_harness as harness  # noqa: E402
 import tmp_root  # noqa: E402
 
-TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
-                "cmake_driver.py", "verify_qt.py", "local_root.py", "hashing.py",
-                "build_dir_holders.py", "compiler_cache.py", "machine_cache.py")
+TOOLS_COPIED = ("runtime/pinned_python.py", "runtime/verify_python_pin.py", "toolchain/gui_cache_guard.py",
+                "toolchain/cmake_driver.py", "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
+                "toolchain/build_dir_holders.py", "toolchain/compiler_cache.py", "toolchain/machine_cache.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
@@ -63,8 +64,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     shutil.copyfile(os.path.join(ROOT, "mise.toml"), os.path.join(repo, "mise.toml"))
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
                     dirs_exist_ok=True)
-    for name_ in TOOLS_COPIED:
-        shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
+    harness.copy_tools(repo, TOOLS_COPIED)
     exe = os.path.join(repo, "build", "mmdm.exe")
     if stale_exe:
         with open(exe, "w", encoding="ascii") as handle:
@@ -90,7 +90,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
 
 
 def break_pin_check(repo, series="3.13"):
-    path = os.path.join(repo, "tools", "verify_python_pin.py")
+    path = os.path.join(repo, "tools", "runtime", "verify_python_pin.py")
     with open(path, "r", encoding="utf-8") as handle:
         text = handle.read()
     replaced = re.sub(r'^PIN_SERIES = "[^"]*"', 'PIN_SERIES = "%s"' % series, text,
@@ -298,7 +298,7 @@ def make_qt_root(repo, base=None):
 
 
 def write_stub_resolver(repo, text):
-    with open(os.path.join(repo, "tools", "verify_qt.py"), "w", encoding="utf-8",
+    with open(os.path.join(repo, "tools", "runtime", "verify_qt.py"), "w", encoding="utf-8",
               newline="\n") as handle:
         handle.write(text)
 
@@ -343,7 +343,7 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 9, "if the resolver itself is broken it has to refuse rather than quietly produce an exe without a GUI:\n" + out)
         self.assertIn("rc=2", out, "the resolver exit code has to be carried out")
-        self.assertIn(os.path.join("tools", "verify_qt.py"), out)
+        self.assertIn(os.path.join("tools", "runtime", "verify_qt.py"), out)
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
 
 

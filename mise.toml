@@ -45,7 +45,7 @@ MMDM_BLENDER_EXE = '${MMDM_BLENDER_EXE:-D:\Koracan\Blender\Blender\blender-5.2.1
 # MMDM_GUI_EXE 是相对路径；交给 cwd 不同的子进程前先 abspath，否则报 ENOENT。
 MMDM_GUI_EXE = "${MMDM_GUI_EXE:-build/mmdm_gui.exe}"
 MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"
-# 留空 = 仓库根目录的 .local/qt；解析只有 tools/local_root.py 一份，工作树不会各存一份。
+# 留空 = 仓库根目录的 .local/qt；解析只有 tools/common/local_root.py 一份，工作树不会各存一份。
 MMDM_QT_OUT = "${MMDM_QT_OUT:-}"
 MMDM_QT_FORCE = "${MMDM_QT_FORCE:-}"
 MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
@@ -66,8 +66,8 @@ run = "mise run build"
 [tasks.pack]
 description = "Portable-build + check + pack（.zip or .tar.gz）-> build/dist/"
 depends = ["portable-build"]
-run = "python tools/pack_portable.py"
+run = "python tools/portable/pack_portable.py"
 
 [tasks.readings]
 description = "Read test results"
-run = "python tools/test_readings.py"
+run = "python tools/readings/test_readings.py"

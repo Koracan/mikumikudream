@@ -13,11 +13,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MISE_TASKS = os.path.join(ROOT, "mise-tasks")
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (TOOLS, HERE):
+for _path in (ROOT, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import pyside6_wheels  # noqa: E402
+from tools.runtime import pyside6_wheels  # noqa: E402
 
 SETUP = os.path.join(MISE_TASKS, "setup.py")
 FETCH = os.path.join(MISE_TASKS, "fetch_pyside6.py")

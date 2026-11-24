@@ -5,7 +5,7 @@
     mise run fetch_vendor_refs        # nanoem 的只读 clone + Bullet 2.76 tarball + Vulkan-Headers tarball
     mise run fetch_saba_harness       # saba oracle harness：取回 + 部署 + 编译 + 校验
 
-`--fetch` 时就把 pin 核过：nanoem 认 commit，bullet 与 Vulkan-Headers 认 tarball 的 sha256，不符当场红（rc 2/3/4），没有「取回来再说」。单取一份：`tools/verify_<name>_vendor.py --fetch`。pin 只写在各自的校验脚本里，`tools/vendor_refs.py` 给地址与机制。
+`--fetch` 时就把 pin 核过：nanoem 认 commit，bullet 与 Vulkan-Headers 认 tarball 的 sha256，不符当场红（rc 2/3/4），没有「取回来再说」。单取一份：`tools/vendor/verify_<name>_vendor.py --fetch`。pin 只写在各自的校验脚本里，`tools/vendor/vendor_refs.py` 给地址与机制。
 
 参考源全机一份（`<repo>/.local/vendor`，寻址见 `docs/agents/workspace-layout.md`），不按工作树各存一份。
 
@@ -22,10 +22,10 @@
 
 ## 3. saba oracle harness
 
-配方进 git（`tools/saba_harness/` 的源码与 `CMakeLists.txt`），产物不进（`saba_dump.exe` 是构建产物）。
+配方进 git（`tools/vendor/saba_harness/` 的源码与 `CMakeLists.txt`），产物不进（`saba_dump.exe` 是构建产物）。
 
     mise run fetch_saba_harness
-    <python> tools/verify_saba_harness.py [--deploy|--status]
+    <python> tools/vendor/verify_saba_harness.py [--deploy|--status]
 
 校验两层：① 永远要：`REVISION.txt` 的 revision == pin、配方文件齐、产物在、部署的副本与仓库配方逐字节相同；② 有上游 clone 时：clone 的 HEAD == pin，部署的 `src/` 与 clone 逐字节相同。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；显式指定了却不可用就是红。
 

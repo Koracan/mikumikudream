@@ -734,12 +734,11 @@ def tree_identity_cells(tree):
 
 
 def exe_identity_cells(exe):
-    tools = os.path.join(ROOT, "tools")
-    if tools not in sys.path:
-        sys.path.insert(0, tools)
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
     cells = []
     try:
-        import hashing
+        from tools.common import hashing
     except ImportError:
         hashing = None
     if hashing is not None:

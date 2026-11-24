@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import ast
+import glob
 import json
 import os
 import re
@@ -100,11 +101,16 @@ def local_imports(text, module_level_only=False):
         if module_level_only and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if isinstance(node, ast.Import):
-            names.update(alias.name.split(".")[0] for alias in node.names)
+            for alias in node.names:
+                names.add(alias.name.split(".")[-1] if alias.name.startswith("tools.") else alias.name.split(".")[0])
             continue
         if isinstance(node, ast.ImportFrom):
             if node.level == 0 and node.module:
-                names.add(node.module.split(".")[0])
+                if node.module == "tools" or node.module.startswith("tools."):
+                    names.add(node.module.split(".")[-1])
+                    names.update(alias.asname or alias.name for alias in node.names)
+                else:
+                    names.add(node.module.split(".")[0])
             continue
         pending.extend(ast.iter_child_nodes(node))
     return names
@@ -122,10 +128,11 @@ def uncopied_imports(repo, dirs=("tests", "tools")):
             with open(os.path.join(base, name), "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()
             for module in sorted(local_imports(text, module_level_only=True)):
-                real = [os.path.join(HERE, module + ".py"), os.path.join(ROOT, "tools", module + ".py")]
+                real = [os.path.join(HERE, module + ".py")]
+                real += glob.glob(os.path.join(ROOT, "tools", "**", module + ".py"), recursive=True)
                 if not any(os.path.isfile(item) for item in real):
                     continue
-                if not any(os.path.isfile(os.path.join(repo, other, module + ".py"))
+                if not any(glob.glob(os.path.join(repo, other, "**", module + ".py"), recursive=True)
                            for other in dirs):
                     problems.append("%s/%s imports %s, and this fake repo does not hold it"
                                     " (the real one is under tests/ or tools/)" % (folder, name, module))
@@ -197,7 +204,7 @@ RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all
 
 
 #: runner 那一族自己 import 的 tools 模块：假树里没有它，一个 import 就让整块红。
-RUNNER_TOOL_PARTS = ("package_names.py",)
+RUNNER_TOOL_PARTS = ("package_docs/package_names.py",)
 
 
 def runner_family_texts():
@@ -208,11 +215,26 @@ def runner_family_texts():
     return texts
 
 
-def write_runner_tools(repo):
+def touch(path):
+    with open(path, "w", encoding="utf-8", newline="\n"):
+        pass
+
+
+def copy_tools(repo, rels):
+    """把这些工具模块按仓库里的包路径搬进假仓库，连同两级 __init__.py。"""
     tools_dir = os.path.join(repo, "tools")
     os.makedirs(tools_dir, exist_ok=True)
-    for name in RUNNER_TOOL_PARTS:
-        shutil.copyfile(os.path.join(ROOT, "tools", name), os.path.join(tools_dir, name))
+    touch(os.path.join(tools_dir, "__init__.py"))
+    for rel in rels:
+        target = os.path.join(tools_dir, rel.replace("/", os.sep))
+        folder = os.path.dirname(target)
+        os.makedirs(folder, exist_ok=True)
+        touch(os.path.join(folder, "__init__.py"))
+        shutil.copyfile(os.path.join(ROOT, "tools", rel.replace("/", os.sep)), target)
+
+
+def write_runner_tools(repo):
+    copy_tools(repo, RUNNER_TOOL_PARTS)
 
 
 def write_runner_family(tests_dir, texts):

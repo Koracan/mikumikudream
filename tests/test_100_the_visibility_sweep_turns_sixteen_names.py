@@ -10,7 +10,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools")):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
@@ -130,8 +130,8 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
             self.assertTrue(arm["keys"], "%s answered no cell at all" % name)
 
     def test_the_package_document_holds_the_nine_and_none_of_the_seven(self):
-        import api_doc
-        import api_doc_internal
+        from tools.package_docs import api_doc
+        from tools.package_docs import api_doc_internal
         visible = api_doc.api_doc_text(self.payload)
         internal = api_doc_internal.api_doc_internal_text(self.payload)
         self.assertEqual(api_doc.api_doc_problems(self.payload, visible), [])
@@ -143,7 +143,7 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
             self.assertIn("### " + name + "\n", internal, "%s is not in the internal document" % name)
 
     def test_the_package_document_promises_nothing_about_its_own_internal_half(self):
-        import api_doc
+        from tools.package_docs import api_doc
         visible = api_doc.api_doc_text(self.payload)
         self.assertNotIn("acceptance instrument", visible)
         quote = chr(96)

@@ -13,13 +13,13 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
 import run_all_collect            # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root                   # noqa: E402
-import test_readings as readings  # noqa: E402
+from tools.readings import test_readings as readings  # noqa: E402
 
 
 from readings_report_support import (  # noqa: E402
@@ -287,7 +287,7 @@ class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
                       "and it has to say where that came from: %s" % out)
 
 
-ENTRY_REPO_TOOLS = ("pinned_python.py", "verify_python_pin.py") + tuple(harness.RUNNER_TOOL_PARTS)
+ENTRY_REPO_TOOLS = ("runtime/pinned_python.py", "runtime/verify_python_pin.py") + tuple(harness.RUNNER_TOOL_PARTS)
 ENTRY_REPO_TESTS = ("run_all_collect.py", "window_ledger.py", "tmp_root.py", "not_judged.py")
 ENTRY_STEM = "20261001T100000Z-fast-j2"
 ENTRY_OTHER_STEM = "20261001T100500Z-pattern-j8"
@@ -331,10 +331,9 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
             os.makedirs(os.path.join(repo, part), exist_ok=True)
         shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
                         dirs_exist_ok=True)
-        for tool in ENTRY_REPO_TOOLS:
-            shutil.copyfile(os.path.join(TOOLS, tool), os.path.join(repo, "tools", tool))
-        for path in sorted(glob.glob(os.path.join(TOOLS, "test_readings*.py"))):
-            shutil.copyfile(path, os.path.join(repo, "tools", os.path.basename(path)))
+        harness.copy_tools(repo, ENTRY_REPO_TOOLS)
+        harness.copy_tools(repo, [os.path.join("readings", os.path.basename(path))
+                                  for path in sorted(glob.glob(os.path.join(TOOLS, "readings", "test_readings*.py")))])
         for part in ENTRY_REPO_TESTS:
             shutil.copyfile(os.path.join(HERE, part), os.path.join(repo, "tests", part))
         run, modules, blocks, cases = green_run()

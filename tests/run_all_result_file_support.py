@@ -191,8 +191,12 @@ def cells_of(body):
 
 
 def prepare_a_tree_that_can_be_asked(repo, dirty=False):
-    os.makedirs(os.path.join(repo, "tools"), exist_ok=True)
-    shutil.copyfile(os.path.join(ROOT, "tools", "hashing.py"), os.path.join(repo, "tools", "hashing.py"))
+    for folder in ("tools", os.path.join("tools", "common")):
+        os.makedirs(os.path.join(repo, folder), exist_ok=True)
+        with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
+            pass
+    shutil.copyfile(os.path.join(ROOT, "tools", "common", "hashing.py"),
+                    os.path.join(repo, "tools", "common", "hashing.py"))
     with open(os.path.join(repo, "marker.txt"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("a tracked file, so this tree has something to be dirty about\n")
     scratch = os.path.relpath(tmp_root.TEST_TMP, ROOT).replace(os.sep, "/").split("/", 1)[0]

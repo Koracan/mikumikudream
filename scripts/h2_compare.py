@@ -19,10 +19,10 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-if os.path.join(REPO_ROOT, "tools") not in sys.path:
-    sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 
 
 DEFAULT_AMP_TOL = 0.20

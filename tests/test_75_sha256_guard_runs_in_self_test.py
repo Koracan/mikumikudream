@@ -14,7 +14,7 @@ if HERE not in sys.path:
 
 import tmp_root  # noqa: E402
 
-GUARD = os.path.join(ROOT, "tools", "check_sha256_implementations.py")
+GUARD = os.path.join(ROOT, "tools", "audit", "check_sha256_implementations.py")
 PYTHON = sys.executable
 
 NL = chr(10)
@@ -137,7 +137,7 @@ class Sha256GuardOnTheTreeTest(unittest.TestCase):
 
     def test_the_guard_runs_on_this_tree_and_reports_what_it_scanned(self):
         surface = surface_files()
-        print("[SHA-GUARD] the one implementation on this surface: tools/hashing.py")
+        print("[SHA-GUARD] the one implementation on this surface: tools/common/hashing.py")
         print("[SHA-GUARD] the criterion: %s" % GUARD)
         print("[SHA-GUARD] the surface: %s -> %d .py file(s) under %s"
               % (", ".join(SCAN_DIRS), len(surface), ROOT))
@@ -208,11 +208,11 @@ class Sha256GuardOnTheTreeTest(unittest.TestCase):
 
 
     def test_removing_the_one_python_implementation_is_red_and_names_it(self):
-        self._remove("tools/hashing.py")
+        self._remove("tools/common/hashing.py")
         rc, out = run_guard(COPY)
         self.assertNotEqual(0, rc, "the one implementation is gone from the copy and it did not turn red:%s%s"
                             % (NL, out))
-        self.assertIn("[C] an always-allowed file is not on the scan surface: tools/hashing.py", out,
+        self.assertIn("[C] an always-allowed file is not on the scan surface: tools/common/hashing.py", out,
                       "if red, it has to name that file:%s%s" % (NL, out))
 
     def test_an_empty_tree_is_red_because_that_surface_is_gone(self):

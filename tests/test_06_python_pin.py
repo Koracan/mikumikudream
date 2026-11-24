@@ -11,10 +11,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import verify_python_pin as pin  # noqa: E402
+from tools.runtime import verify_python_pin as pin  # noqa: E402
 
 import tmp_root
 
@@ -153,7 +153,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
         os.makedirs(os.path.join(tree, "tools"))
         shutil.copyfile(os.path.join(ROOT, "cmake", "mmdm_python.cmake"),
                         os.path.join(tree, "cmake", "mmdm_python.cmake"))
-        checker = read(os.path.join(TOOLS, "verify_python_pin.py"))
+        checker = read(os.path.join(TOOLS, "runtime", "verify_python_pin.py"))
         mutated = PIN_LINE.sub('PIN_SERIES = "%s"' % pin_series, checker, count=1)
         self.assertEqual(mutated != checker, pin_series != pin.PIN_SERIES,
                          "the change of PIN_SERIES itself has to be the expected one (whether it reached it, or it hit something else by mistake)")

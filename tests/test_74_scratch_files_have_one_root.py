@@ -182,7 +182,7 @@ VICTIM_MODULE = "tests/test_12_oracle.py"
 COPY_FILES = (
     "tests/tmp_root.py",
     "mise-tasks/clean.py",
-    "tools/local_root.py",
+    "tools/common/local_root.py",
     VICTIM_MODULE,
     "tests/test_62_run_all_lock.py",
     "tests/test_77_tools_mise_clean.py",

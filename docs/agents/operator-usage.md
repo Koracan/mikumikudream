@@ -2,7 +2,7 @@
 
 ## 0. 用法
 
-Python 侧怎么调住在 `tools/api_doc_prose.md`：模块名 `mmdm`、`invoke_operator(name, **params)`、参数值怎么拼、四种拒绝、答案里的 `data`、两种 preview、脚本里怎么用 PySide6 操作窗口。它同时是渲染包内 `docs/PYTHON-API.md` 的散文源：散文给骨架，逐条算子那几节由 `--api-json` 注入。
+Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmdm`、`invoke_operator(name, **params)`、参数值怎么拼、四种拒绝、答案里的 `data`、两种 preview、脚本里怎么用 PySide6 操作窗口。它同时是渲染包内 `docs/PYTHON-API.md` 的散文源：散文给骨架，逐条算子那几节由 `--api-json` 注入。
 
 ## 1. 窗口刷新
 

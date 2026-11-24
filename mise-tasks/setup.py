@@ -19,9 +19,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 
-import pinned_python  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
 
 EXIT_OK = 0
 EXIT_PYTHON = 1

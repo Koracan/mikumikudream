@@ -16,12 +16,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 TESTS = os.path.join(ROOT, "tests")
 if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
-import pinned_python  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
 # 整跑的码表只有一份实现，这里读它，不在这里重数 3 / 2。
 from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC  # noqa: E402
 # 结果目录的名字也从写入端那一份取。
@@ -282,9 +282,9 @@ def print_verdict(reported):
     # 取最后一行：--verbose 的转录里可能夹着嵌套整跑报的 [FILE]，那不是这一跑的读数。
     run_id = os.path.splitext(os.path.basename(paths[-1]))[0]
     try:
-        import test_readings
+        from tools.readings import test_readings
     except ImportError as exc:
-        print("[INFO] the reading of this run is at %s, and the readings machine (tools/test_readings.py)"
+        print("[INFO] the reading of this run is at %s, and the readings machine (tools/readings/test_readings.py)"
               " is not in this tree, so there is no verdict to print here (%s)" % (paths[-1], exc), flush=True)
         return
     found = readings_carrying(test_readings, run_id)

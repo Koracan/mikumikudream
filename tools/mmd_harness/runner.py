@@ -114,7 +114,7 @@ def deploy(spec, install, log, rec):
     """装好采集器与配置、改写插件 ini；返回 Deployment，由调用方还原。"""
     dep = I.Deployment(install, log)
     collector_src = os.path.join(spec.repo, "scripts", I.COLLECTOR_FILENAME)
-    hashing_src = os.path.join(spec.repo, "tools", I.HASHING_FILENAME)
+    hashing_src = os.path.join(spec.repo, "tools", "common", I.HASHING_FILENAME)
     for path in (collector_src, hashing_src):
         if not os.path.isfile(path):
             raise I.DeployError("the repository has no %s: the collector has to be deployed from the copy in the repository (no editing on the spot)" % path)

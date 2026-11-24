@@ -14,10 +14,10 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import test_readings as readings  # noqa: E402
+from tools.readings import test_readings as readings  # noqa: E402
 import run_all_collect            # noqa: E402
 
 
@@ -299,7 +299,7 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
         reported = [item["field"] for item in loaded["unknown_fields"] if item["kind"] == "block"]
         self.assertEqual(reported, [],
                          "not one of the writer's own block fields may be reported as unknown, got %r"
-                         " (the field table lives in tools/test_readings_model.py)" % (reported,))
+                         " (the field table lives in tools/readings/test_readings_model.py)" % (reported,))
         block = [row for row in loaded["blocks"] if row.get("block") == "retry"][0]
         self.assertEqual(block["died_on"], DEAD_ON, "died_on must be read as recorded, got %r" % (block,))
         self.assertIs(block["dead"], True, "dead is a recorded boolean, got %r" % (block["dead"],))
@@ -834,7 +834,7 @@ class TheToolIsAShapeOfToolsTest(unittest.TestCase):
         self.assertNotIn("import test_readings", writer,
                          "the collect module must not import the reader either (the only mention allowed"
                          " there is the SELF_TEST_ONLY row this feature registers)")
-        self.assertNotIn("test_readings.", writer.replace("tools/test_readings.py", ""),
+        self.assertNotIn("test_readings.", writer.replace("tools/readings/test_readings.py", ""),
                          "and it must not call into the reader: the writing side stays one source")
         registered = run_all_collect.SELF_TEST_ONLY.get("test_56_readings_report")
         self.assertTrue(registered, "this module has to be registered in SELF_TEST_ONLY (self-test tier)")

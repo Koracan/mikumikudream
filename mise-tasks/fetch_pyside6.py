@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #MISE description="Fetch PySide6-Essentials and shiboken6 wheel"
-"""取回并安装钉死的 PySide6：装什么在 tools/pyside6_wheels.py，接受什么在 tools/verify_pyside6.py。
+"""取回并安装钉死的 PySide6：装什么在 tools/runtime/pyside6_wheels.py，接受什么在 tools/runtime/verify_pyside6.py。
 
 两份 wheel 解进 $MMDM_PYTHON_ROOT 的 site-packages，装完当场过校验器；版本与 Qt 的 pin 不一致就红。
 离线机器预先把 wheel 放进 $MMDM_PYSIDE6_WHEEL_DIR（缺省就是 <repo>/.local/pyside6，寻址同其他 .local 资源），任务只校验与解包。
@@ -15,12 +15,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 
-import pinned_python  # noqa: E402
-import pyside6_wheels  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
+from tools.runtime import pyside6_wheels  # noqa: E402
 
-TOOL = os.path.join(ROOT, "tools", "pyside6_wheels.py")
+TOOL = os.path.join(ROOT, "tools", "runtime", "pyside6_wheels.py")
 
 EXIT_OK = 0
 EXIT_PYTHON = 1

@@ -266,7 +266,7 @@ SELF_TEST_ONLY = {
         " machine-local absolute path, and the verdict is one AST pass over tests/test_*.py. It judges the test machine (how"
         " the criteria spell paths), not the product: a new criterion on the product still has to carry the same rule, so it"
         " belongs to the self-test tier and not to the fast one",
-    "test_75_sha256_guard_runs_in_self_test": "the guard that keeps sha256 to one implementation (tools/hashing.py) really running on this tree: the verdict has to be rc=0 on the tree the runner collects, that verdict has to report its own scan surface and the exemptions it registers, and every rule it has -- an unregistered bare call, a registered count that no longer matches in either direction, a registered file that is gone -- has to be shown red on a copy. It judges the **test machine** (the non-product half: tools/ + tests/ + scripts/, the files on disk), so it belongs to the self-test tier and not to the fast one: its whole verdict is a real run of that guard over the test tree itself",
+    "test_75_sha256_guard_runs_in_self_test": "the guard that keeps sha256 to one implementation (tools/common/hashing.py) really running on this tree: the verdict has to be rc=0 on the tree the runner collects, that verdict has to report its own scan surface and the exemptions it registers, and every rule it has -- an unregistered bare call, a registered count that no longer matches in either direction, a registered file that is gone -- has to be shown red on a copy. It judges the **test machine** (the non-product half: tools/ + tests/ + scripts/, the files on disk), so it belongs to the self-test tier and not to the fast one: its whole verdict is a real run of that guard over the test tree itself",
     "test_38_the_pre_commit_hook_judges_the_comments": "the comment rule the pre-commit hook carries: it judges the"
         " repository's non-product half (the hook the maintainer commits through), not the product -- every case makes its own"
         " throwaway git repository (a base commit whose header already carries a pointer, the hook installed into it, then a real"
@@ -292,7 +292,7 @@ SELF_TEST_ONLY = {
         " prints the answer the reader gave. It was split out of test_56_readings_report because the two halves together no longer fit the"
         " 1500-line limit, and the two of them share one fixture module (tests/readings_report_support.py). It judges the repository's"
         " non-product half (the readings machine), so it belongs to the self-test tier and not to the fast one",
-    "test_56_readings_report": "the reader of the result files (tools/test_readings.py): every event is judged on fixtures this module builds"
+    "test_56_readings_report": "the reader of the result files (tools/readings/test_readings.py): every event is judged on fixtures this module builds"
         " itself -- an unknown kind that must survive the read, a truncated twin that may not be called green, a dead 0-case rc=1 block"
         " (shape facts only, never a flaky ruling), the header cell the writer retired, the compare contract that decides on its own what is"
         " ignored, and two trees at two commits so that the commit can only come from the reading's own tree -- plus one real mise run"
@@ -319,14 +319,14 @@ SELF_TEST_ONLY = {
         " the repository's rule is kept. It judges the repository, not the product, so it belongs to the self-test tier and"
         " not to the fast one",
     "test_30_recorded_bytes_eol": "the bytes recorded in this repository (.gitattributes against the checked-out files,"
-        " tools/check_recorded_bytes_eol.py): the rules table is judged on a doctored copy of the tree and the verdict is the"
+        " tools/audit/check_recorded_bytes_eol.py): the rules table is judged on a doctored copy of the tree and the verdict is the"
         " bytes on disk, so no product change can touch it. It judges the repository's recorded bytes, not the product, so it"
         " belongs to the self-test tier and not to the fast one",
     "test_54_fixture_channel_discipline": "the fixture generator and its register (assets/fixtures/manifest.json): the two-way"
         " invariants, the frozen historical negatives and the byte facts are all read out of that register, which the audit"
         " keeps out of the product surface by its own out-of-scope clause. It judges the test machine's fixtures, not the"
         " product, so it belongs to the self-test tier and not to the fast one",
-    "test_02_local_root": "where this machine's repository root and .local assets are found (tools/local_root.py): the single"
+    "test_02_local_root": "where this machine's repository root and .local assets are found (tools/common/local_root.py): the single"
         " automatic candidate, the explicit overrides and git's own answer about a linked worktree. It judges a fact about this"
         " checkout -- the roots it lands in -- not any product behaviour, so it belongs to the self-test tier and not to"
         " the fast one",
@@ -334,7 +334,7 @@ SELF_TEST_ONLY = {
         " parsers, the spec writer's file set) plus the generator's own reading: every case reads bytes this repository ships,"
         " not a product behaviour. It judges the test machine's fixtures, so it belongs to the self-test tier and not to the"
         " fast one",
-    "test_05_python_embed": "the CPython runtime this tree ships (tools/python_embed.py, the pin, the archive on disk and the"
+    "test_05_python_embed": "the CPython runtime this tree ships (tools/runtime/python_embed.py, the pin, the archive on disk and the"
         " layout it stages into the package): it is the toolchain this machine unpacks, not a product behaviour. It judges the"
         " test machine's interpreter, so it belongs to the self-test tier and not to the fast one",
     "test_06_python_pin": "the one CPython pin series (mise.toml, cmake, the three entry points and the interpreter running the"
@@ -344,7 +344,7 @@ SELF_TEST_ONLY = {
         " mise-tasks/setup.py --plan's own printout (the PySide6 step before Qt, Qt last), and the fetch entry is called with no"
         " platform record, so its loud [SKIP] and rc=0 are judged. It judges the repository's non-product half (the setup entry"
         " points), so it belongs to the self-test tier and not to the fast one",
-    "test_07_vendor_verify": "the reference sources on this machine (tools/vendor_refs.py, the vendor tree it addresses and the"
+    "test_07_vendor_verify": "the reference sources on this machine (tools/vendor/vendor_refs.py, the vendor tree it addresses and the"
         " verifier scripts): the skip contract, the pins and the tampered tree are all facts about this checkout. It judges the"
         " test machine's assets, not the product, so it belongs to the self-test tier and not to the fast one",
     "test_29_sha256_single_implementation": "there is only one sha256 implementation in this repository: the Python half is the"
@@ -359,7 +359,7 @@ SELF_TEST_ONLY = {
         " CMakeFiles/rules.ninja): every link edge, the two exes and the doctored-graph arms are read out of that file. It"
         " judges the build graph, not a product behaviour, so it belongs to the self-test tier and not to the fast one -- the"
         " same reason test_29_sha256_single_implementation and test_33_engine_math_single_implementation move, and the spotcheck named it too",
-    "test_20_saba_harness_recipe": "the build script's own fetch chain (tools/saba_harness, tools/verify_saba_harness.py,"
+    "test_20_saba_harness_recipe": "the build script's own fetch chain (tools/vendor/saba_harness, tools/vendor/verify_saba_harness.py,"
         " mise-tasks/fetch_saba_harness.py and vendor_refs): which recipe files are tracked, that the verifier is green on this"
         " machine, and that a doctored deployment is refused. It judges the build scripts and this machine's deployment, so it"
         " belongs to the self-test tier and not to the fast one",
@@ -747,26 +747,36 @@ WINDOW_PROGRAM_STARTERS = ("Port", "PackagedPort", "gui_environment", "run_in_th
 def module_sources():
     """看模块级 AST 的调用图，而不是文本。"""
     sources = {}
-    for directory in (HERE, os.path.join(ROOT, "tools")):
-        for path in glob.glob(os.path.join(directory, "*.py")):
-            module = os.path.splitext(os.path.basename(path))[0]
-            try:
-                with open(path, "r", encoding="utf-8") as handle:
-                    tree = ast.parse(handle.read())
-            except (OSError, SyntaxError):
-                continue
-            definitions = {}
-            imported = {}
-            for node in tree.body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    definitions[node.name] = node
-                elif isinstance(node, ast.Import):
+    paths = glob.glob(os.path.join(HERE, "*.py"))
+    paths += glob.glob(os.path.join(ROOT, "tools", "**", "*.py"), recursive=True)
+    for path in paths:
+        module = os.path.splitext(os.path.basename(path))[0]
+        if module == "__init__":
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                tree = ast.parse(handle.read())
+        except (OSError, SyntaxError):
+            continue
+        definitions = {}
+        imported = {}
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                definitions[node.name] = node
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    name = alias.name.split(".")[-1] if alias.name.startswith("tools.") else alias.name.split(".")[0]
+                    imported[alias.asname or name] = name
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                if node.module == "tools" or node.module.startswith("tools."):
+                    parts = node.module.split(".")
+                    imported[parts[-1]] = parts[-1]
                     for alias in node.names:
-                        imported[alias.asname or alias.name.split(".")[0]] = alias.name.split(".")[0]
-                elif isinstance(node, ast.ImportFrom) and node.module:
+                        imported[alias.asname or alias.name] = alias.name
+                else:
                     for alias in node.names:
                         imported[alias.asname or alias.name] = node.module.split(".")[0]
-            sources[module] = (tree, definitions, imported)
+        sources[module] = (tree, definitions, imported)
     return sources
 
 

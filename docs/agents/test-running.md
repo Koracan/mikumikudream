@@ -12,7 +12,7 @@ mise run bench-analyze show <一份读数>
 ```
 
 `bench` 一次量一个待测项，名字必填；它的参数由它自己声明，`--list` 列出名字、surface 与参数。默认先 `build`，`--no-build` 跳过构建，`--mmdm` / `--mmdm-gui` 用自己给的二进制（同时意味着不构建）。`--cpu` 是 CLI 项钉的核（默认 0，-1 = 不钉），`--cpu-gui` 是 GUI 项的核（默认 -1）。一次跑只写读数文件；统计归 `bench-analyze`：`show` 一份、`compare` 基准与候选、`matrix` 多份并排。
-`readings` 常用动词 `verdict <读数>`（身份、计数、退出码）、`failures <读数>`（失败用例与理由）、`compare <读数A> <读数B>`（比较两次测试的变化）。完整用法读 `tools/test_readings.py` 的头注释。
+`readings` 常用动词 `verdict <读数>`（身份、计数、退出码）、`failures <读数>`（失败用例与理由）、`compare <读数A> <读数B>`（比较两次测试的变化）。完整用法读 `tools/readings/test_readings.py` 的头注释。
 
 ## test 三档和 pattern
 

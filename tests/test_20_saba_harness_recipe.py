@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: mise run fetch_saba_harness and tools/verify_saba_harness.py -- the saba harness recipe
+# SELF-TEST-MODULE: mise run fetch_saba_harness and tools/vendor/verify_saba_harness.py -- the saba harness recipe
 import os
 import re
 import shutil
@@ -13,14 +13,14 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import vendor_refs  # noqa: E402
+from tools.vendor import vendor_refs  # noqa: E402
 
 PY = sys.executable
-RECIPE = os.path.join(TOOLS, "saba_harness")
-VERIFY = os.path.join(TOOLS, "verify_saba_harness.py")
+RECIPE = os.path.join(TOOLS, "vendor", "saba_harness")
+VERIFY = os.path.join(TOOLS, "vendor", "verify_saba_harness.py")
 TASK = os.path.join(ROOT, "mise-tasks", "fetch_saba_harness.py")
 RECIPE_FILES = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
                 "compare_bone_dumps.py", "selftest.py", "fidelity.py")
@@ -93,8 +93,8 @@ class SabaDeployedHarnessTest(unittest.TestCase):
             env["MMDM_VENDOR_DIR"] = tmp
             proc = subprocess.run(
                 [PY, "-c",
-                 "import sys; sys.path.insert(0, %r); import vendor_refs;"
-                 "vendor_refs.require(\"saba-harness\")" % TOOLS],
+                 "import sys; sys.path.insert(0, %r); from tools.vendor import vendor_refs;"
+                 "vendor_refs.require(\"saba-harness\")" % ROOT],
                 cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             out = proc.stdout.decode("utf-8", "replace")
             self.assertNotEqual(0, proc.returncode, "an explicitly given root that is missing has to be red:\n" + out)

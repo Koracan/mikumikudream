@@ -16,10 +16,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 
 import ground_truth as gt   # noqa: E402
 
@@ -216,8 +216,12 @@ def copy_a_repo_shaped_tree_out_of_the_repo(destination):
     for name in sorted(os.listdir(HERE)):
         if name.endswith(".py"):
             shutil.copyfile(os.path.join(HERE, name), os.path.join(tests_dir, name))
+    os.makedirs(os.path.join(tools_dir, "common"), exist_ok=True)
+    for folder in (tools_dir, os.path.join(tools_dir, "common")):
+        with open(os.path.join(folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
+            pass
     for name in ("local_root.py", "hashing.py"):
-        shutil.copyfile(os.path.join(ROOT, "tools", name), os.path.join(tools_dir, name))
+        shutil.copyfile(os.path.join(ROOT, "tools", "common", name), os.path.join(tools_dir, "common", name))
     return tests_dir
 
 

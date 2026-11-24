@@ -12,7 +12,7 @@ for _path in (ROOT, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 import item  # noqa: E402
 import premises  # noqa: E402
 import record  # noqa: E402

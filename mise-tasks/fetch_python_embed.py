@@ -12,12 +12,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 
-import local_root  # noqa: E402
-import pinned_python  # noqa: E402
+from tools.common import local_root  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
 
-TOOL = os.path.join(ROOT, "tools", "python_embed.py")
+TOOL = os.path.join(ROOT, "tools", "runtime", "python_embed.py")
 ENV_ZIP = "MMDM_PYTHON_EMBED_ZIP"
 ENV_EMBED_DIR = "MMDM_EMBED_DIR"
 

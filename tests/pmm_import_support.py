@@ -12,7 +12,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools")):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 

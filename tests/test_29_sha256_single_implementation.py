@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# SELF-TEST-MODULE: tools/check_sha256_implementations.py and the link set -- the one sha256 implementation
+# SELF-TEST-MODULE: tools/audit/check_sha256_implementations.py and the link set -- the one sha256 implementation
 import importlib.util
 import os
 import shutil
@@ -17,7 +17,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import build_link_set  # noqa: E402
 
-GUARD = os.path.join(ROOT, "tools", "check_sha256_implementations.py")
+GUARD = os.path.join(ROOT, "tools", "audit", "check_sha256_implementations.py")
 PY = sys.executable
 
 BARE = "hashlib." + "sha256("

@@ -15,13 +15,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools")):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import tmp_root                                                        # noqa: E402
 from control_port_support import run_code, wait_for_the_export          # noqa: E402
-from hashing import sha256_bytes                                        # noqa: E402
+from tools.common.hashing import sha256_bytes                                        # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow             # noqa: E402
 
 TMP = tmp_root.tmp_dir("t88-one-driver-a-slice")

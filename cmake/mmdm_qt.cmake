@@ -1,5 +1,5 @@
 # 没设 MMDM_QT_ROOT 就跳过 GUI；设了但校验不过必须红，不能退化成跳过。
-# 版本与归档清单只在 tools/verify_qt.py 里定义，这里不重抄。
+# 版本与归档清单只在 tools/runtime/verify_qt.py 里定义，这里不重抄。
 include_guard(GLOBAL)
 
 set(MMDM_QT_ROOT "" CACHE PATH "Qt 安装根目录（来自 MMDM_QT_ROOT 环境变量或 -DMMDM_QT_ROOT=…）")
@@ -23,7 +23,7 @@ function(mmdm_setup_qt)
   endif()
 
   if(_root STREQUAL "")
-    message(STATUS "[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺的是钉死的 Qt 6.11.2 与它的 arch，见 tools/verify_qt.py）")
+    message(STATUS "[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺的是钉死的 Qt 6.11.2 与它的 arch，见 tools/runtime/verify_qt.py）")
     return()
   endif()
 
@@ -34,7 +34,7 @@ function(mmdm_setup_qt)
   endif()
 
   mmdm_qt_python(_mmdm_qt_py)
-  set(_verify "${CMAKE_SOURCE_DIR}/tools/verify_qt.py")
+  set(_verify "${CMAKE_SOURCE_DIR}/tools/runtime/verify_qt.py")
   if(NOT EXISTS "${_verify}")
     message(FATAL_ERROR "校验脚本不在：${_verify}（MMDM_QT_ROOT 已设，拒绝在没有校验的情况下接上 Qt）")
   endif()
@@ -46,7 +46,7 @@ function(mmdm_setup_qt)
     OUTPUT_VARIABLE _qt_out
     ERROR_VARIABLE _qt_err)
   if(NOT _qt_rc STREQUAL "0")
-    message(FATAL_ERROR "MMDM_QT_ROOT 没通过钉死的 Qt 校验（tools/verify_qt.py rc=${_qt_rc}）：${_root}\n"
+    message(FATAL_ERROR "MMDM_QT_ROOT 没通过钉死的 Qt 校验（tools/runtime/verify_qt.py rc=${_qt_rc}）：${_root}\n"
                         "${_qt_out}${_qt_err}"
                         "这是红，不是跳过：把版本号或 --archives 集合改小了必须看得见。")
   endif()

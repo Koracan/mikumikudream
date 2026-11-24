@@ -9,10 +9,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import verify_python_pin as pin  # noqa: E402
+from tools.runtime import verify_python_pin as pin  # noqa: E402
 
 import tmp_root
 
@@ -93,7 +93,7 @@ def missing_reason(lines):
     return ("no CPython prefix that can build a \"minimal runtime\" was found (the prefix needs python.exe, Lib/ and python3XX.dll all at once).\n"
             "the candidates tried, in lookup order:\n" + "\n".join(lines) + "\n"
             "how to get it back: run with an interpreter from the pinned series (%s), or give $%s=<prefix> explicitly; "
-            "the pinned series is in tools/verify_python_pin.py (= %s).") % (sys.executable, RUNTIME_ENV, pin.PIN_SERIES)
+            "the pinned series is in tools/runtime/verify_python_pin.py (= %s).") % (sys.executable, RUNTIME_ENV, pin.PIN_SERIES)
 
 
 def junction(link, target):

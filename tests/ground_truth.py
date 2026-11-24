@@ -6,9 +6,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 
 _TOOLS = os.path.join(REPO_ROOT, "tools")
-if _TOOLS not in sys.path:
-    sys.path.insert(0, _TOOLS)
-import local_root  # noqa: E402
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+from tools.common import local_root  # noqa: E402
 
 
 MIKU_DOWNLOAD_URL = "https://bowlroll.net/file/4576"

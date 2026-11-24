@@ -8,9 +8,9 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
-import local_root  # noqa: E402
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+from tools.common import local_root  # noqa: E402
 
 
 EXE_ENV = "MMDM_GUI_EXE"
@@ -62,7 +62,7 @@ def skip_reason(exes, qts):
     qt_bin_ok = lambda path: os.path.isdir(os.path.join(path, "bin"))  # noqa: E731
     return (
         "%s is missing (or the <Qt>/bin it needs to run): the GUI target only exists once MMDM_QT_ROOT has\n"
-        "passed the pinned verification of tools/verify_qt.py and has been built -- on a clean clone / a\n"
+        "passed the pinned verification of tools/runtime/verify_qt.py and has been built -- on a clean clone / a\n"
         "machine without Qt it is not supposed to be there.\n"
         "%s\n"
         "%s\n"

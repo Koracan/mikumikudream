@@ -1,8 +1,8 @@
 * text eol=lf
 
-saba_harness/saba_dump.cpp text eol=crlf
-saba_harness/saba_physics_stub.cpp text eol=crlf
-saba_harness/CMakeLists.txt text eol=crlf
-saba_harness/compare_bone_dumps.py text eol=crlf
-saba_harness/selftest.py text eol=crlf
-saba_harness/fidelity.py text eol=crlf
+vendor/saba_harness/saba_dump.cpp text eol=crlf
+vendor/saba_harness/saba_physics_stub.cpp text eol=crlf
+vendor/saba_harness/CMakeLists.txt text eol=crlf
+vendor/saba_harness/compare_bone_dumps.py text eol=crlf
+vendor/saba_harness/selftest.py text eol=crlf
+vendor/saba_harness/fidelity.py text eol=crlf

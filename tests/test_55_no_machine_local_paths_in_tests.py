@@ -38,7 +38,7 @@ class NoMachineLocalPathInATestModuleTest(unittest.TestCase):
         self.assertEqual(offenders, [],
                          "a test module may not build a path out of a machine-local absolute path "
                          "(only the locator of that asset names concrete locations: tests/ground_truth.py for the "
-                         "model and the motion, tools/vendor_refs.py for the vendor references, tools/verify_qt.py "
+                         "model and the motion, tools/vendor/vendor_refs.py for the vendor references, tools/runtime/verify_qt.py "
                          "for Qt; ask one of them for the path instead):\n  "
                          + "\n  ".join(offenders))
 

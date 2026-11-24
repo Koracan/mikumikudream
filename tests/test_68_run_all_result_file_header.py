@@ -8,10 +8,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-if os.path.join(ROOT, "tools") not in sys.path:
-    sys.path.insert(0, os.path.join(ROOT, "tools"))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import hashing            # noqa: E402
+from tools.common import hashing            # noqa: E402
 import run_all            # noqa: E402
 from run_all import block  # noqa: E402
 import run_all_harness as harness  # noqa: E402

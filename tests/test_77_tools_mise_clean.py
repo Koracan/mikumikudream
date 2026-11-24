@@ -10,19 +10,19 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (TOOLS, HERE):
+for _path in (ROOT, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import build_dir_holders as holders  # noqa: E402
-import process_identity  # noqa: E402
+from tools.toolchain import build_dir_holders as holders  # noqa: E402
+from tools.common import process_identity  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-clean")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
 MISE = "mise"
 
-COPIED_TOOLS = ("build_dir_holders.py", "build_dir_orphans.py", "process_identity.py")
+COPIED_TOOLS = ("toolchain/build_dir_holders.py", "toolchain/build_dir_orphans.py", "common/process_identity.py")
 COPIED_TESTS = tuple(harness.RUNNER_PARTS)
 
 KEEP_FILES = (
@@ -104,8 +104,7 @@ def make_fake_repo(name, with_trees=True):
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"))
     os.makedirs(os.path.join(repo, "tools"))
     os.makedirs(os.path.join(repo, "tests"))
-    for name_ in COPIED_TOOLS:
-        shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
+    harness.copy_tools(repo, COPIED_TOOLS)
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)

@@ -8,12 +8,12 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import gui_cache_guard          # noqa: E402
-import portable_common as common   # noqa: E402
+from tools.toolchain import gui_cache_guard          # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
 import run_all                  # noqa: E402
 
 BUILD_DIR = os.path.join(ROOT, "build")

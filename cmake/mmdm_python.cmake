@@ -1,5 +1,5 @@
 # configure 阶段校验嵌入 CPython 的 pin，错了当场红并点名。
-# pin 只在 tools/verify_python_pin.py 里定义；这里从它读，不另抄版本号。
+# pin 只在 tools/runtime/verify_python_pin.py 里定义；这里从它读，不另抄版本号。
 include_guard(GLOBAL)
 
 get_filename_component(MMDM_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -56,7 +56,7 @@ function(mmdm_python_pin_abi out_var)
   set(_abi "")
   if(_exe)
     execute_process(
-      COMMAND "${_exe}" "${MMDM_REPO_ROOT}/tools/verify_python_pin.py" --print-pin
+      COMMAND "${_exe}" "${MMDM_REPO_ROOT}/tools/runtime/verify_python_pin.py" --print-pin
       WORKING_DIRECTORY "${MMDM_REPO_ROOT}"
       RESULT_VARIABLE _rc
       OUTPUT_VARIABLE _pin
@@ -91,7 +91,7 @@ function(mmdm_apply_baked_python_home target)
       mmdm_python_interpreter(_mmdm_py_exe)
       message(FATAL_ERROR
         "便携构建（MMDM_PORTABLE_BUILD=ON）需要 pin 的 ABI，但读不出来："
-        "找不到 / 跑不动 ${_mmdm_py_exe}，或它跑 tools/verify_python_pin.py --print-pin 失败。\n"
+        "找不到 / 跑不动 ${_mmdm_py_exe}，或它跑 tools/runtime/verify_python_pin.py --print-pin 失败。\n"
         "便携 exe 没有编译期 home，期望的 ABI 只能来自 pin —— 读不出来就没有对账的依据。")
     endif()
     target_compile_definitions(${target} PRIVATE
@@ -109,10 +109,10 @@ function(mmdm_assert_python_pin)
     message(FATAL_ERROR
       "找不到要校验的 CPython 前缀：MMDM_PYTHON_ROOT 与 Python3_ROOT_DIR 都没设。\n"
       "嵌入的解释器 home 是编译期写死的，必须显式给出：\n"
-      "  mise run build 会把它透传成 -DMMDM_PYTHON_ROOT=<前缀>（pin 的系列见 tools/verify_python_pin.py）。")
+      "  mise run build 会把它透传成 -DMMDM_PYTHON_ROOT=<前缀>（pin 的系列见 tools/runtime/verify_python_pin.py）。")
   endif()
 
-  set(_mmdm_py_checker "${MMDM_REPO_ROOT}/tools/verify_python_pin.py")
+  set(_mmdm_py_checker "${MMDM_REPO_ROOT}/tools/runtime/verify_python_pin.py")
   if(NOT EXISTS "${_mmdm_py_checker}")
     message(FATAL_ERROR
       "CPython pin 校验器不在：${_mmdm_py_checker}（它同时是 pin 的唯一来源）。\n"
@@ -134,7 +134,7 @@ function(mmdm_assert_python_pin)
     ERROR_VARIABLE _mmdm_py_err)
   if(NOT _mmdm_py_rc STREQUAL "0")
     message(FATAL_ERROR
-      "嵌入的 CPython 没通过 pin 校验（tools/verify_python_pin.py rc=${_mmdm_py_rc}）："
+      "嵌入的 CPython 没通过 pin 校验（tools/runtime/verify_python_pin.py rc=${_mmdm_py_rc}）："
       "MMDM_PYTHON_ROOT=${_mmdm_py_root}\n"
       "${_mmdm_py_out}${_mmdm_py_err}"
       "这是红，不是跳过：换解释器 / 改 pin 必须看得见（configure 阶段就停，不进入编译）。")
@@ -142,11 +142,11 @@ function(mmdm_assert_python_pin)
   string(STRIP "${_mmdm_py_out}" _mmdm_py_ok)
   message(STATUS "${_mmdm_py_ok}")
 endfunction()
-# PySide6 与 shiboken6 的版本钉在 Qt 的 pin 上，ABI 必须是 abi3：判据只有 tools/verify_pyside6.py 一份。
+# PySide6 与 shiboken6 的版本钉在 Qt 的 pin 上，ABI 必须是 abi3：判据只有 tools/runtime/verify_pyside6.py 一份。
 # 绑定只被窗口的 Python 侧 import，所以 GUI 开着才要它们（mmdm_setup_qt 调这个函数）。
 function(mmdm_assert_pyside6_pin)
   if(NOT WIN32)
-    message(STATUS "[INFO] PySide6 pin check skipped on this platform: the bindings are pinned and shipped on Windows x64 only (tools/pyside6_wheels.py records no wheel here)")
+    message(STATUS "[INFO] PySide6 pin check skipped on this platform: the bindings are pinned and shipped on Windows x64 only (tools/runtime/pyside6_wheels.py records no wheel here)")
     return()
   endif()
 
@@ -157,7 +157,7 @@ function(mmdm_assert_pyside6_pin)
       "绑定与宿主 Qt 必须同一个版本，判据读的正是那个前缀里的安装。")
   endif()
 
-  set(_mmdm_pyside_checker "${MMDM_REPO_ROOT}/tools/verify_pyside6.py")
+  set(_mmdm_pyside_checker "${MMDM_REPO_ROOT}/tools/runtime/verify_pyside6.py")
   if(NOT EXISTS "${_mmdm_pyside_checker}")
     message(FATAL_ERROR
       "PySide6 pin 校验器不在：${_mmdm_pyside_checker}（版本与 ABI 的判据只有这一份）。")
@@ -178,7 +178,7 @@ function(mmdm_assert_pyside6_pin)
     ERROR_VARIABLE _mmdm_pyside_err)
   if(NOT _mmdm_pyside_rc STREQUAL "0")
     message(FATAL_ERROR
-      "PySide6 / shiboken6 没通过 pin 校验（tools/verify_pyside6.py rc=${_mmdm_pyside_rc}）："
+      "PySide6 / shiboken6 没通过 pin 校验（tools/runtime/verify_pyside6.py rc=${_mmdm_pyside_rc}）："
       "MMDM_PYTHON_ROOT=${_mmdm_pyside_root}\n"
       "${_mmdm_pyside_out}${_mmdm_pyside_err}"
       "这是红，不是跳过：装钉死的 wheel 用 mise run fetch_pyside6，改版本只能改 Qt 的 pin。")

@@ -133,10 +133,10 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     shutil.copyfile(os.path.join(ROOT, "mise.toml"), os.path.join(repo, "mise.toml"))
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
                     dirs_exist_ok=True)
-    for name_ in ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
-                  "cmake_driver.py", "verify_qt.py", "local_root.py", "hashing.py",
-                  "compiler_cache.py", "machine_cache.py"):
-        shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
+    harness.copy_tools(repo, ("runtime/pinned_python.py", "runtime/verify_python_pin.py",
+                              "toolchain/gui_cache_guard.py", "toolchain/cmake_driver.py",
+                              "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
+                              "toolchain/compiler_cache.py", "toolchain/machine_cache.py"))
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)
@@ -168,7 +168,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
 
 
 def break_pin_check(repo, series="3.13"):
-    path = os.path.join(repo, "tools", "verify_python_pin.py")
+    path = os.path.join(repo, "tools", "runtime", "verify_python_pin.py")
     with open(path, "r", encoding="utf-8") as handle:
         text = handle.read()
     replaced = re.sub(r'^PIN_SERIES = "[^"]*"', 'PIN_SERIES = "%s"' % series, text,

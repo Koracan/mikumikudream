@@ -37,7 +37,7 @@ EXIT_NO_LOCK_JUDGE = 4
 EXIT_WINDOWS_LEFT = 5
 
 
-ORPHAN_TOOL = os.path.join(ROOT, "tools", "build_dir_orphans.py")
+ORPHAN_TOOL = os.path.join(ROOT, "tools", "toolchain", "build_dir_orphans.py")
 
 USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
   no argument            print the plan (dry run): what stays, what would be deleted, how big

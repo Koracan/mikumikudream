@@ -88,8 +88,8 @@ def _hashing_candidates():
     if here:
         directory = os.path.dirname(os.path.abspath(str(here)))
         found.append(("__file__ directory", os.path.join(directory, HASHING_FILENAME)))
-        found.append(("repository tools/",
-                      os.path.join(os.path.dirname(directory), "tools", HASHING_FILENAME)))
+        found.append(("repository tools/common/",
+                      os.path.join(os.path.dirname(directory), "tools", "common", HASHING_FILENAME)))
     return found
 
 

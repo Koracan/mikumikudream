@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: tools/python_embed.py -- the CPython runtime this tree stages
+# SELF-TEST-MODULE: tools/runtime/python_embed.py -- the CPython runtime this tree stages
 import os
 import re
 import shutil
@@ -11,13 +11,13 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import portable_support as support   # noqa: E402
-import python_embed                  # noqa: E402
-import verify_python_pin as pin      # noqa: E402
+from tools.runtime import python_embed                  # noqa: E402
+from tools.runtime import verify_python_pin as pin      # noqa: E402
 
 WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
 
@@ -36,14 +36,16 @@ class ThePinnedArchiveTest(unittest.TestCase):
                          "the copy we ship (%s) must belong to the pinned series (%s)"
                          % (python_embed.SHIPPED_VERSION, pin.PIN_SERIES))
         offenders = []
-        for name in sorted(os.listdir(TOOLS)):
-            if not name.endswith(".py") or name == "verify_python_pin.py":
-                continue
-            with open(os.path.join(TOOLS, name), encoding="utf-8", errors="replace") as handle:
-                if re.search(r'"%s"' % re.escape(pin.PIN_SERIES), handle.read()):
-                    offenders.append(name)
+        for base, _dirs, names in os.walk(TOOLS):
+            for name in sorted(names):
+                path = os.path.join(base, name)
+                if not name.endswith(".py") or name == "verify_python_pin.py":
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    if re.search(r'"%s"' % re.escape(pin.PIN_SERIES), handle.read()):
+                        offenders.append(os.path.relpath(path, ROOT))
         self.assertEqual(offenders, [],
-                         "the pinned series may only appear in tools/verify_python_pin.py (the one source): %s"
+                         "the pinned series may only appear in tools/runtime/verify_python_pin.py (the one source): %s"
                          % offenders)
         self.assertEqual(python_embed.PUBLISHED_SHA256,
                          "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c")

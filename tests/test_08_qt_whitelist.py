@@ -8,15 +8,15 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import check_portable          # noqa: E402
-import deploy_qt               # noqa: E402
-import portable_common as common   # noqa: E402
+from tools.portable import check_portable          # noqa: E402
+from tools.runtime import deploy_qt               # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
-import verify_qt               # noqa: E402
+from tools.runtime import verify_qt               # noqa: E402
 
 
 class TheWhitelistIsCrossCheckedTest(unittest.TestCase):

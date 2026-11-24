@@ -56,7 +56,7 @@ mmdm_assert_python_pin()
 # 便携包里的入口只能靠 $ORIGIN 找到自己那几个库（包内布局：lib/ 与 python/lib/）。
 # 构建树里 CMake 默认把每个被链接的库目录写进 RPATH —— 那是**构建机的绝对路径**，而发布包一个
 # 都不许有（判据 check_no_machine_paths 读的就是那串字节）。所以便携构建换成包里那一份 RPATH，
-# 构建树里跑它要给 LD_LIBRARY_PATH（mise run pack 自己会做，见 tools/pack_portable.run_library_dirs）。
+# 构建树里跑它要给 LD_LIBRARY_PATH（mise run pack 自己会做，见 tools/portable/pack_portable.run_library_dirs）。
 if(MMDM_PORTABLE_BUILD AND NOT WIN32)
   set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
   set(CMAKE_INSTALL_RPATH "$ORIGIN:$ORIGIN/lib:$ORIGIN/python/lib")

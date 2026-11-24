@@ -16,15 +16,15 @@ import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 
-import cmake_driver  # noqa: E402
-import compiler_cache  # noqa: E402
-import pinned_python  # noqa: E402
+from tools.toolchain import cmake_driver  # noqa: E402
+from tools.toolchain import compiler_cache  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
 
-GUI_GUARD = os.path.join(ROOT, "tools", "gui_cache_guard.py")
-QT_RESOLVER = os.path.join(ROOT, "tools", "verify_qt.py")
-HOLDER_TOOL = os.path.join(ROOT, "tools", "build_dir_holders.py")
+GUI_GUARD = os.path.join(ROOT, "tools", "toolchain", "gui_cache_guard.py")
+QT_RESOLVER = os.path.join(ROOT, "tools", "runtime", "verify_qt.py")
+HOLDER_TOOL = os.path.join(ROOT, "tools", "toolchain", "build_dir_holders.py")
 
 ENV_PYTHON_ROOT = "MMDM_PYTHON_ROOT"
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"

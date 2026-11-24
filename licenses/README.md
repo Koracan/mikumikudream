@@ -12,6 +12,6 @@
 Qt 那两份是 qtbase v6.11.2 自带的未改动正文，sha256 分别为
 da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768（LGPL）与
 8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903（GPL），
-同时由 tools/verify_qt.py 钉住。后两份是两份 wheel 元数据里带的同一段商业许可指引，打包时
-从已装的 wheel 取（tools/portable_common.py 的 LICENSE_ENTRIES），PySide6 与 shiboken6 的
+同时由 tools/runtime/verify_qt.py 钉住。后两份是两份 wheel 元数据里带的同一段商业许可指引，打包时
+从已装的 wheel 取（tools/portable/portable_common.py 的 LICENSE_ENTRIES），PySide6 与 shiboken6 的
 LGPL-3.0-only 正文本就是上面那份 Qt-LGPL-3.0.txt。

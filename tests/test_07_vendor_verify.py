@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: tools/vendor_refs.py -- the reference sources on this machine and the checks that pin them
+# SELF-TEST-MODULE: tools/vendor/vendor_refs.py -- the reference sources on this machine and the checks that pin them
 import contextlib
 import os
 import re
@@ -12,10 +12,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import vendor_refs  # noqa: E402
+from tools.vendor import vendor_refs  # noqa: E402
 
 import tmp_root
 
@@ -28,7 +28,7 @@ SABA = "verify_saba_harness.py"
 
 
 def run_script(name, *args):
-    return subprocess.run([PY, os.path.join(TOOLS, name), *args], capture_output=True, text=True,
+    return subprocess.run([PY, os.path.join(TOOLS, "vendor", name), *args], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", cwd=ROOT)
 
 
@@ -66,30 +66,31 @@ def require_or_skip(_test, ref):
         raise unittest.SkipTest(str(exc))
 
 
-def copy_shared_modules(tree):
-    for name in ("vendor_refs.py", "hashing.py", "local_root.py"):
-        shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, name))
-
-
 BULLET_VENDOR = os.path.join(ROOT, "third_party", "bullet-2.76")
 BULLET_PATCHES = os.path.join(ROOT, "third_party", "bullet-2.76-patches")
 BULLET_DIFF = "0001-clang-cl-unary-minus.diff"
 
 
+COPIED = ((BULLET, "vendor"), ("vendor_refs.py", "vendor"), ("hashing.py", "common"), ("local_root.py", "common"))
+
+
 def a_fake_repo_with_bullet():
     tree = os.path.join(TMP, "fake-bullet-repo")
     shutil.rmtree(tree, ignore_errors=True)
-    os.makedirs(os.path.join(tree, "tools"))
     os.makedirs(os.path.join(tree, "third_party"))
-    for name in (BULLET, "vendor_refs.py", "hashing.py", "local_root.py"):
-        shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, "tools", name))
+    for folder in ("", "common", "vendor"):
+        tools_dir = os.path.join(tree, "tools", folder)
+        os.makedirs(tools_dir, exist_ok=True)
+        write(os.path.join(tools_dir, "__init__.py"), "")
+    for name, folder in COPIED:
+        shutil.copyfile(os.path.join(TOOLS, folder, name), os.path.join(tree, "tools", folder, name))
     shutil.copytree(BULLET_VENDOR, os.path.join(tree, "third_party", "bullet-2.76"))
     shutil.copytree(BULLET_PATCHES, os.path.join(tree, "third_party", "bullet-2.76-patches"))
     return tree
 
 
 def run_fake_bullet_verify(tree, tarball):
-    proc = subprocess.run([PY, os.path.join(tree, "tools", BULLET), tarball,
+    proc = subprocess.run([PY, os.path.join(tree, "tools", "vendor", BULLET), tarball,
                            os.path.join(tree, "third_party", "bullet-2.76")],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=tree)
     return proc.returncode, proc.stdout + proc.stderr
@@ -123,7 +124,7 @@ class TheVendoredHeadersAreProvenTest(unittest.TestCase):
         shutil.copytree(os.path.join(ROOT, "third_party", "vulkan-headers"), tree)
         with open(os.path.join(tree, "include", "vulkan", "vulkan.h"), "ab") as handle:
             handle.write(b"X")
-        proc = subprocess.run([PY, os.path.join(TOOLS, VULKAN), tarball, tree],
+        proc = subprocess.run([PY, os.path.join(TOOLS, "vendor", VULKAN), tarball, tree],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("DIFFERENT BYTES: include/vulkan/vulkan.h", proc.stdout)
@@ -132,7 +133,7 @@ class TheVendoredHeadersAreProvenTest(unittest.TestCase):
         shutil.copytree(os.path.join(ROOT, "third_party", "vulkan-headers"), tree)
         shutil.copyfile(os.path.join(tree, "include", "vulkan", "vulkan.h"),
                         os.path.join(tree, "include", "vulkan", "extra.h"))
-        proc = subprocess.run([PY, os.path.join(TOOLS, VULKAN), tarball, tree],
+        proc = subprocess.run([PY, os.path.join(TOOLS, "vendor", VULKAN), tarball, tree],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("NOT IN THE TARBALL", proc.stdout)

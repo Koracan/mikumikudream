@@ -20,11 +20,11 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import process_identity  # noqa: E402
+from tools.common import process_identity  # noqa: E402
 import run_all_subtree   # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root          # noqa: E402
@@ -109,7 +109,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import process_identity
+from tools.common import process_identity
 import run_all_subtree
 
 WINDOW = os.environ["@@WINDOW_ENV@@"]
@@ -273,9 +273,12 @@ def killed_run(name, label, inject=False):
     module = THE_ARM.replace("@@WINDOW_ENV@@", WINDOW_ENV).replace("@@WINDOW_IS_UP@@", WINDOW_IS_UP)
     repo = harness.make_repo(name, {"test_aaa_the_arm.py": module},
                              edits=[INJECTION] if inject else [])
-    os.makedirs(os.path.join(repo, "tools"), exist_ok=True)
-    shutil.copyfile(os.path.join(TOOLS, "process_identity.py"),
-                    os.path.join(repo, "tools", "process_identity.py"))
+    for folder in ("tools", os.path.join("tools", "common")):
+        os.makedirs(os.path.join(repo, folder), exist_ok=True)
+        with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
+            pass
+    shutil.copyfile(os.path.join(TOOLS, "common", "process_identity.py"),
+                    os.path.join(repo, "tools", "common", "process_identity.py"))
     outcome = TheOutcome()
     read_fd, write_fd = os.pipe()
     os.set_inheritable(write_fd, True)
@@ -455,9 +458,12 @@ class ABlockThatEndsTest(unittest.TestCase):
                   .replace("@@WINDOW_IS_UP@@", WINDOW_IS_UP))
         repo = harness.make_repo(name, {"test_aaa_the_arm.py": module},
                                  edits=[INJECTION] if inject else [])
-        os.makedirs(os.path.join(repo, "tools"), exist_ok=True)
-        shutil.copyfile(os.path.join(TOOLS, "process_identity.py"),
-                        os.path.join(repo, "tools", "process_identity.py"))
+        for folder in ("tools", os.path.join("tools", "common")):
+            os.makedirs(os.path.join(repo, folder), exist_ok=True)
+            with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
+                pass
+        shutil.copyfile(os.path.join(TOOLS, "common", "process_identity.py"),
+                        os.path.join(repo, "tools", "common", "process_identity.py"))
         proc = harness.run(repo, "-j", "1", env=the_window(label))
         blob = proc.stdout + proc.stderr
         body = harness.result_body(proc)

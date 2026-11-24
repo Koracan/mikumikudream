@@ -7,8 +7,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
 BLOCK_JOB_ENV = "MMDM_TEST_BLOCK_JOB"
 
@@ -205,7 +205,7 @@ def descendants(root_pid, table=None):
 
 def collect_the_tree(root_pid, why):
     try:
-        import process_identity
+        from tools.common import process_identity
     except ImportError as exc:
         return [by_hand_line(root_pid, why, "the identity collector is not reachable here (%s)" % exc)]
     if process_table() is None:

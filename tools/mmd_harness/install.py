@@ -11,9 +11,9 @@ import sys
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 TOOLS_DIR = os.path.dirname(TOOLS_DIR)
 REPO_ROOT = os.path.dirname(TOOLS_DIR)
-if TOOLS_DIR not in sys.path:
-    sys.path.insert(0, TOOLS_DIR)
-import hashing  # noqa: E402
+if __package__ in (None, ""):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from tools.common import hashing
 
 sha256_bytes = hashing.sha256_bytes
 sha256_file = hashing.sha256_file

@@ -11,14 +11,14 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
 import run_all_collect            # noqa: E402
 import tmp_root                   # noqa: E402
-import test_readings as readings  # noqa: E402
+from tools.readings import test_readings as readings  # noqa: E402
 
-TOOL = os.path.join(TOOLS, "test_readings.py")
+TOOL = os.path.join(TOOLS, "readings", "test_readings.py")
 TMP = tmp_root.tmp_dir("test_56_readings_report")
 FIXTURES = os.path.join(TMP, "fixtures")
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: tools/local_root.py -- the repository root and where .local assets are found
+# SELF-TEST-MODULE: tools/common/local_root.py -- the repository root and where .local assets are found
 import contextlib
 import os
 import shutil
@@ -11,14 +11,14 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import ground_truth as gt  # noqa: E402
-import local_root         # noqa: E402
-import vendor_refs        # noqa: E402
-import verify_qt          # noqa: E402
+from tools.common import local_root         # noqa: E402
+from tools.vendor import vendor_refs        # noqa: E402
+from tools.runtime import verify_qt          # noqa: E402
 
 QT_SUB = ("qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
 QT_PROBE = tuple(verify_qt.QT_PROBE_FILE.split("/"))

@@ -141,12 +141,12 @@ licenses/Qt-SOURCE-OFFER.txt。
 PySide6-Essentials 6.11.2 与 shiboken6 6.11.2（LGPL-3.0-only）
 随包分发 Qt for Python 的官方 wheel，未修改：Python 侧在 python/Lib/site-packages/（模块、.pyd 与
 pyside6.abi3.dll / shiboken6.abi3.dll），Qt 用的是本包自己那一份——wheel 自带的 Qt 副本不进包，
-理由逐条在 tools/deploy_pyside6.py 的 PYSIDE6_DROPPED，剪掉的那一版由包内真跑一遍判。
+理由逐条在 tools/runtime/deploy_pyside6.py 的 PYSIDE6_DROPPED，剪掉的那一版由包内真跑一遍判。
 许可正文：licenses/Qt-LGPL-3.0.txt（两份 wheel 选的正是 LGPL-3.0-only），wheel 元数据带的
 LicenseRef-Qt-Commercial.txt 各随包一份（licenses/PySide6-LicenseRef-Qt-Commercial.txt 与
 licenses/shiboken6-LicenseRef-Qt-Commercial.txt）。源码获取途径与 Qt 同一条，另见
 https://code.qt.io/cgit/pyside/pyside-setup.git（tag v6.11.2）；随包文件的 sha256 记在包内
-manifest.json 的 pyside6 一节，wheel 本身的 sha256 记在 tools/pyside6_wheels.py。
+manifest.json 的 pyside6 一节，wheel 本身的 sha256 记在 tools/runtime/pyside6_wheels.py。
 
 CPython 3.14.6（PSF-2.0）
 随包分发官方 embeddable 包，未修改。许可与版权声明原样保留在 python/LICENSE.txt，

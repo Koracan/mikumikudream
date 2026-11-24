@@ -5,10 +5,10 @@ import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _TOOLS = os.path.join(_ROOT, "tools")
-if _TOOLS not in sys.path:
-    sys.path.insert(0, _TOOLS)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
 
-from door import door, door_lines as door_script, wait_for_the_export  # noqa: E402,F401
+from tools.session.door import door, door_lines as door_script, wait_for_the_export  # noqa: E402,F401
 
 
 def call(the_operator, **params):

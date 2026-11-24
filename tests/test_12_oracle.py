@@ -12,10 +12,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 
 SCRIPTS = os.path.join(ROOT, "scripts")
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")

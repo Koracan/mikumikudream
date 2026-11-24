@@ -6,11 +6,11 @@
 
 | 项 | 值 | 唯一来源 |
 |---|---|---|
-| Qt | 6.11.2；Windows `win64_msvc2022_64`、Linux `linux_gcc_64`。Windows 取 qtbase + qtdeclarative，Linux 多一份 icu（那一份 Qt 链 ICU 73，发行版给的是更高的 soname）；两边都装 `qtshadertools` 模块。模块走 aqt 的 `--modules`，写进 `--archives` 会被静默丢掉（aqt 照旧 rc=0）；它带来的是构建期的 qsb，运行期不需要 | `mise run fetch_qt` 装、`tools/verify_qt.py` 收 |
+| Qt | 6.11.2；Windows `win64_msvc2022_64`、Linux `linux_gcc_64`。Windows 取 qtbase + qtdeclarative，Linux 多一份 icu（那一份 Qt 链 ICU 73，发行版给的是更高的 soname）；两边都装 `qtshadertools` 模块。模块走 aqt 的 `--modules`，写进 `--archives` 会被静默丢掉（aqt 照旧 rc=0）；它带来的是构建期的 qsb，运行期不需要 | `mise run fetch_qt` 装、`tools/runtime/verify_qt.py` 收 |
 | 安装位置 | `<repo>/.local/qt/6.11.2/<arch>` | `mise run fetch_qt` |
-| 安装器 | aqtinstall（commit 与 tarball 的 sha256 钉死） | `tools/verify_qt.py` |
+| 安装器 | aqtinstall（commit 与 tarball 的 sha256 钉死） | `tools/runtime/verify_qt.py` |
 | 运行时库 | Windows 上 /MD，Debug 同样 | `cmake/mmdm_common.cmake` |
-| PySide6 / shiboken6 | 版本 = Qt 的 pin（6.11.2），wheel 必须 abi3；装进 `$MMDM_PYTHON_ROOT` 的 site-packages | `mise run fetch_pyside6` 装、`tools/verify_pyside6.py` 收 |
+| PySide6 / shiboken6 | 版本 = Qt 的 pin（6.11.2），wheel 必须 abi3；装进 `$MMDM_PYTHON_ROOT` 的 site-packages | `mise run fetch_pyside6` 装、`tools/runtime/verify_pyside6.py` 收 |
 
 逐文件清单与 sha256 记在安装目录的 `mmdm_qt_stamp.json`；两份许可正文按 sha256 钉死。
 
@@ -66,10 +66,10 @@
 
 ## 6. 校验
 
-    python tools/verify_qt.py --root <repo>/.local/qt/6.11.2/msvc2022_64
-    python tools/verify_qt.py --self-test      # 正控 + 每条反证
-    python tools/verify_pyside6.py --root $MMDM_PYTHON_ROOT     # 绑定与 Qt 同一个版本、abi3
-    python tools/verify_pyside6.py --self-test --root $MMDM_PYTHON_ROOT
+    python tools/runtime/verify_qt.py --root <repo>/.local/qt/6.11.2/msvc2022_64
+    python tools/runtime/verify_qt.py --self-test      # 正控 + 每条反证
+    python tools/runtime/verify_pyside6.py --root $MMDM_PYTHON_ROOT     # 绑定与 Qt 同一个版本、abi3
+    python tools/runtime/verify_pyside6.py --self-test --root $MMDM_PYTHON_ROOT
 
 rc 0 通过、2 校验不过（逐条 `[FAIL]`）、3 用法错。它核五件事：安装根与 stamp 在；stamp 的版本 / arch / archives / aqtinstall commit 与 pin 精确相等；安装目录自己报的版本也对（只改 stamp 逃不掉）；pin 列的每个文件都在且 sha256 对；两份许可正文的 sha256 对。构建期由 `cmake/mmdm_qt.cmake` 调用，非 0 即 `FATAL_ERROR`。
 

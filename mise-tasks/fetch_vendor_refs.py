@@ -10,9 +10,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 
-import pinned_python  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
 
 EXIT_OK = 0
 EXIT_PYTHON = 1
@@ -23,9 +23,9 @@ EXIT_NO_CHECKER = 5
 
 #: (取回脚本, 判词里的名字, 退出码)；顺序就是 print 的顺序。
 STEPS = (
-    ("verify_nanoem_vendor.py", "nanoem", EXIT_NANOEM),
-    ("verify_bullet_vendor.py", "bullet-2.76", EXIT_BULLET),
-    ("verify_vulkan_headers_vendor.py", "Vulkan-Headers", EXIT_VULKAN),
+    ("vendor/verify_nanoem_vendor.py", "nanoem", EXIT_NANOEM),
+    ("vendor/verify_bullet_vendor.py", "bullet-2.76", EXIT_BULLET),
+    ("vendor/verify_vulkan_headers_vendor.py", "Vulkan-Headers", EXIT_VULKAN),
 )
 
 

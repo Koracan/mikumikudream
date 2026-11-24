@@ -227,7 +227,7 @@ def pre_stage(modules):
     if override:
         return _run_stage(shlex.split(override), override, None)
     try:
-        sys.path.insert(0, TOOLS)
+        sys.path.insert(0, ROOT)
         sys.path.insert(0, HERE)
         import portable_support as support      # noqa: E402
         ok, why = support.package_prerequisites()
@@ -247,7 +247,7 @@ def packed_artifacts_verdict(plan, args):
     if not consumers:
         return None
     try:
-        sys.path.insert(0, TOOLS)
+        sys.path.insert(0, ROOT)
         sys.path.insert(0, HERE)
         import portable_support as support      # noqa: E402
     except Exception as exc:      # noqa: BLE001

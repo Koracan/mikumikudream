@@ -9,7 +9,7 @@ FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 DEFAULT_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 DEFAULT_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 COLLECTOR_FILENAME = "mmd_oracle_collect.py"
-HASHING = os.path.join(REPO_ROOT, "tools", "hashing.py")
+HASHING = os.path.join(REPO_ROOT, "tools", "common", "hashing.py")
 
 
 def install_collector(base_dir, script=None):

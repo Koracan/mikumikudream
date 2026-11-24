@@ -16,14 +16,14 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 
-import hashing  # noqa: E402
-import local_root  # noqa: E402
-import pinned_python  # noqa: E402
-import verify_qt  # noqa: E402
+from tools.common import hashing  # noqa: E402
+from tools.common import local_root  # noqa: E402
+from tools.runtime import pinned_python  # noqa: E402
+from tools.runtime import verify_qt  # noqa: E402
 
-VERIFIER = os.path.join(ROOT, "tools", "verify_qt.py")
+VERIFIER = os.path.join(ROOT, "tools", "runtime", "verify_qt.py")
 
 ENV_QT_OUT = "MMDM_QT_OUT"
 ENV_FORCE = "MMDM_QT_FORCE"
@@ -196,7 +196,7 @@ def main():
                          ",".join(verify_qt.QT_MODULES),
                          "--aqt-commit", verify_qt.AQTINSTALL_COMMIT]).returncode
     if rc != 0:
-        fail("the freshly installed Qt did not pass tools/verify_qt.py (rc=%d); no stamp was written"
+        fail("the freshly installed Qt did not pass tools/runtime/verify_qt.py (rc=%d); no stamp was written"
              % rc)
         return EXIT_VERIFY
 

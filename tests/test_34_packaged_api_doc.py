@@ -11,15 +11,15 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import check_portable          # noqa: E402
-import control_port_doc      # noqa: E402
-import portable_common as common   # noqa: E402
+from tools.portable import check_portable          # noqa: E402
+from tools.package_docs import control_port_doc      # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
-import skill_doc     # noqa: E402
+from tools.package_docs import skill_doc     # noqa: E402
 
 VALID_TEXT = ("set", "unset")
 VALID_EOL = ("lf", "crlf")

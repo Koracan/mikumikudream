@@ -4,8 +4,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-import package_names  # noqa: E402
+sys.path.insert(0, ROOT)
+from tools.package_docs import package_names  # noqa: E402
 
 
 # 一次窗口调用算一次进程启动；worker 在 spawn 处数真实 launch，超预算即作废该模块的结论。

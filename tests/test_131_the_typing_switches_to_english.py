@@ -11,11 +11,11 @@ import unittest.mock as mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (TOOLS, HERE):
+for _path in (ROOT, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from mmd_harness import win32 as W  # noqa: E402
+from tools.mmd_harness import win32 as W  # noqa: E402
 
 COLD_START = [0]
 

@@ -8,18 +8,18 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import check_portable          # noqa: E402
-import deploy_crt              # noqa: E402
-import deploy_qt               # noqa: E402
-import pack_portable           # noqa: E402
-import portable_common as common   # noqa: E402
-import python_embed            # noqa: E402
-import verify_qt               # noqa: E402
+from tools.portable import check_portable          # noqa: E402
+from tools.runtime import deploy_crt              # noqa: E402
+from tools.runtime import deploy_qt               # noqa: E402
+from tools.portable import pack_portable           # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
+from tools.runtime import python_embed            # noqa: E402
+from tools.runtime import verify_qt               # noqa: E402
 
 import tmp_root
 
@@ -115,7 +115,7 @@ def package_paths(exe_dir=None, stage_root=None, dist=None):
 
 
 def pack_argv(exe_dir=None, stage_root=None, dist=None, extra=()):
-    return [PYTHON, os.path.join(TOOLS, "pack_portable.py"),
+    return [PYTHON, os.path.join(TOOLS, "portable", "pack_portable.py"),
             "--exe-dir", exe_dir or PORTABLE_EXE_DIR,
             "--stage-root", stage_root or STAGE_ROOT,
             "--dist", dist or DIST] + list(extra)

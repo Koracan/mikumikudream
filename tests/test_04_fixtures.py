@@ -12,10 +12,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 
 import operator_script_support  # noqa: E402
 import tmp_root
@@ -275,7 +275,7 @@ def read_vmd_tracks(path):
             off += 21
         ik_keys.append({"frame": frame, "visible": visible, "enables": enables})
     return cameras, ik_keys, off, len(data)
-STRICT_PARSER = os.path.join(ROOT, "tools", "pmx_strict_parser.py")
+STRICT_PARSER = os.path.join(ROOT, "tools", "pmx", "pmx_strict_parser.py")
 WIDTH_SLOTS = (
     "vertex_index_size",
     "texture_index_size",
@@ -398,7 +398,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
         return data, self.strict.parse(data, rel)
 
     def test_every_committed_fixture_parses_strictly_to_eof(self):
-        self.assertTrue(os.path.isfile(STRICT_PARSER), "the strict parser tools/pmx_strict_parser.py is missing")
+        self.assertTrue(os.path.isfile(STRICT_PARSER), "the strict parser tools/pmx/pmx_strict_parser.py is missing")
         for rel in self.pmx:
             data, parsed = self.parse_committed(rel)
             self.assertEqual([], parsed.errors, "the strict parse of %s failed: %s" % (rel, parsed.errors[:2]))

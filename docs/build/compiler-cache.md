@@ -10,14 +10,14 @@
 | `MMDM_CCACHE_DIR` | 空 = `%LOCALAPPDATA%\mikumikudream\ccache`（POSIX 是 `$XDG_CACHE_HOME/mikumikudream/ccache`） | 缓存目录，全机共用一份 |
 | `MMDM_CCACHE` | 空 = 在 `PATH` 上找 | ccache 本体 |
 
-`auto` 盘上没有就跳过一行（带取回命令），构建照常；`ccache` 点名，缺工具不 configure、直接 rc 10；`off` 关这一次 —— 关一次给 `off`，不要删构建目录。默认值与理由只有一份：`tools/compiler_cache.py`。
+`auto` 盘上没有就跳过一行（带取回命令），构建照常；`ccache` 点名，缺工具不 configure、直接 rc 10；`off` 关这一次 —— 关一次给 `off`，不要删构建目录。默认值与理由只有一份：`tools/toolchain/compiler_cache.py`。
 
 ## 1. 跨树命中靠两样
 
     CCACHE_NOHASHDIR=true           键里不带构建目录
     CCACHE_BASEDIR=<这棵树的根>      命令行里的绝对路径先抹成相对 cwd，两棵树的命令行字面相同
 
-一次命中交回的不只是那份 `.obj`，还有填这条记录时编译器写下的依赖行；base_dir 让那些行也跟着相对，回放就落回本树。两样都由 `tools/compiler_cache.py` 挂到起 clang-cl 的那一步上（起它的是 ninja，挂在旁边没用）。
+一次命中交回的不只是那份 `.obj`，还有填这条记录时编译器写下的依赖行；base_dir 让那些行也跟着相对，回放就落回本树。两样都由 `tools/toolchain/compiler_cache.py` 挂到起 clang-cl 的那一步上（起它的是 ninja，挂在旁边没用）。
 
 ## 2. 读数
 

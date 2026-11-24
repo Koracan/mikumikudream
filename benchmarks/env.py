@@ -11,12 +11,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools")):
+for _path in (ROOT, os.path.join(ROOT, "tests")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import ground_truth  # noqa: E402
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 
 SURFACES = ("cli", "gui")

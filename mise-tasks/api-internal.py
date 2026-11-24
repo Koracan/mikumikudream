@@ -18,12 +18,12 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-import api_doc_internal  # noqa: E402
-import verify_qt  # noqa: E402
-import portable_common as common  # noqa: E402
+from tools.package_docs import api_doc_internal  # noqa: E402
+from tools.runtime import verify_qt  # noqa: E402
+from tools.portable import portable_common as common  # noqa: E402
 
 ENV_EXE = "MMDM_EXE"
 ENV_BUILD = "MMDM_BUILD"

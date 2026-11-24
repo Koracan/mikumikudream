@@ -17,10 +17,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 
 import oracle_common as oc  # noqa: E402
 

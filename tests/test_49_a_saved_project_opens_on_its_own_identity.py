@@ -7,11 +7,11 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools")):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import hashing                                            # noqa: E402
+from tools.common import hashing                                            # noqa: E402
 import tmp_root                                           # noqa: E402
 from control_port_support import run_code                 # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402

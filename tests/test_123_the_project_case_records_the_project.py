@@ -9,15 +9,15 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-for _path in (HERE, TOOLS):
+for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import hashing  # noqa: E402
+from tools.common import hashing  # noqa: E402
 import tmp_root  # noqa: E402
-from mmd_harness import __main__ as cli  # noqa: E402
-from mmd_harness import install as harness_install  # noqa: E402
-from mmd_harness import runner  # noqa: E402
+from tools.mmd_harness import __main__ as cli  # noqa: E402
+from tools.mmd_harness import install as harness_install  # noqa: E402
+from tools.mmd_harness import runner  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t123")
 #: 一个用不了的安装：被拒的那几臂连解析都到不了它。
