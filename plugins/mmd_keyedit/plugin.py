@@ -61,10 +61,19 @@ def reverse_keys_in_time():
     _say('plugin.mmd_keyedit.reverse.done', 'reversed %d key(s) in time' % reading['keys'], reading['keys'])
 
 
+def mirror_keys():
+    reading = mmdm_keys.mirror_keys()
+    _say('plugin.mmd_keyedit.mirror.done',
+         'mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph or camera key(s)'
+         ' alone' % (reading['mirrored'], reading['in_place'], reading['untouched']),
+         reading['mirrored'], reading['in_place'], reading['untouched'])
+
+
 _ROWS = (
     ('move', 'plugin.mmd_keyedit.move', move_keys_in_time),
     ('scale', 'plugin.mmd_keyedit.scale', scale_keys_in_time),
     ('reverse', 'plugin.mmd_keyedit.reverse', reverse_keys_in_time),
+    ('mirror', 'plugin.mmd_keyedit.mirror', mirror_keys),
 )
 
 
