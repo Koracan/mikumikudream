@@ -542,11 +542,9 @@ void register_viewport_calls() {
                     drag.px = window->viewport()->last_pointer().x;
                     drag.py = window->viewport()->last_pointer().y;
                 }
-                //   A second g or r is the other drag, not a second one on top of the first: the one that runs is
-                //   dropped, with the candidate pose it holds, before this one begins.
-                const session::View standing =
-                    view.gesture().dragging ? machine.gesture_is_cancelled(edit, view, history).view : view;
-                const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, standing, history);
+                //   A second g or r is the other drag, not a second one on top of the first: the begin takes the
+                //   running drag back to the state it started on, so the state the last left press left is kept.
+                const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
                 answer.view() = step.view;
                 write_drag_key_data(data, key, key == "g" ? "translate" : "rotate", step.ok);
                 return answer;
@@ -563,8 +561,8 @@ void register_viewport_calls() {
                 return answer;
             }
             if (key == "x" || key == "y" || key == "z") {
-                //   A letter locks the axis of the drag a g or r key runs: the drag is dropped with the candidate it
-                //   holds and opened again on the same pointer pixel around that one axis. With no such drag there is
+                //   A letter locks the axis of the drag a g or r key runs: the drag goes back to the state it started
+                //   on and opens again on the same pointer pixel around that one axis. With no such drag there is
                 //   nothing to lock, so nothing is done. A bone that turns only around its own fixed axis is no subject
                 //   of a locked turn, so that press leaves the drag exactly as it stands.
                 const session::GizmoGesture &gesture = view.gesture();
@@ -575,7 +573,6 @@ void register_viewport_calls() {
                     write_axis_key_data(data, key, false, rotates, true);
                     return answer;
                 }
-                const session::View dropped = machine.gesture_is_cancelled(edit, view, history).view;
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::Axis;
@@ -586,7 +583,7 @@ void register_viewport_calls() {
                     drag.px = window->viewport()->last_pointer().x;
                     drag.py = window->viewport()->last_pointer().y;
                 }
-                const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, dropped, history);
+                const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
                 answer.view() = step.view;
                 write_axis_key_data(data, key, true, rotates, step.ok);
                 return answer;

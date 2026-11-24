@@ -64,6 +64,11 @@ WINDOW_COLD_START_BUDGETS = {
         " hover moves and the escape are all presses and moves on the same viewport item of the same window, and the"
         " bone dumps before, during and after them are that window's own publish. A second window would be another"
         " item and another picture, so the three dumps would not be about one drag"),
+    "test_140_the_axis_key_goes_back_to_the_drag_start": (1, "ONE launch carries the whole question: the two g"
+        " drags, the left press that stages the first one, the x and y that go back to the drag's start, and the escape"
+        " that drops everything are presses, moves and keys on the same viewport item of the same window, and the poses"
+        " read in between are that window's own properties answer. A second window would be another selection and"
+        " another history, so the poses would not be about one drag"),
     "test_100_the_visibility_sweep_turns_sixteen_names": (1, "one launch of the window program prints the --api-json"
         " export the package documents are rendered from, and that export is the only place the question (which names"
         " are visible, and what the two documents hold) is answered; the calls arm runs on a host with no window and"
@@ -262,6 +267,10 @@ WINDOW_HOST_REASONS = {
         " lands on the viewport, the hover moves a keyboard drag lives on (no button is held, so they reach the item"
         " only as hover events) and the escape that lets it go. A host with no window has no viewport item, no hover"
         " and no keyboard, so this row stays on the window host and pays for its one launch",
+    "test_140_the_axis_key_goes_back_to_the_drag_start": "[window-run] what it judges is a window's own hand: a"
+        " key that lands on the viewport item, the bare moves a keyboard drag lives on, the left press that stages the"
+        " candidate and the axis keys that go back to the drag's start. A host with no window has no viewport item, no"
+        " pointer delivery and no keyboard, so this row stays on the window host and pays for its one launch",
     "test_99_the_two_switches_name_their_target": "[window-run] what it judges is the window's own hand on its own"
         " rows: ctrl+P, one click on the time view's play button and the View menu's two Actions all land on rows that"
         " window builds, and the geometry they are clicked at comes from that window's publish. A host with no window"
