@@ -10,6 +10,10 @@
 #
 # 包内 README 的散文不在这里：它按语言放在本目录的 readme_prose.txt 与 readme_prose.<lang>.txt
 # 帮助 / 诊断 / 报告 / 端口结论那些接口文本不进目录：它们本来就是英文契约
+action.copy_keys	en	Copy Keys
+action.copy_keys	zh	复制键
+action.cut_keys	en	Cut Keys
+action.cut_keys	zh	剪切键
 action.edit_start_frame	en	Set Start Frame…
 action.edit_start_frame	zh	设置起始帧…
 action.export_baked_vmd	en	Export Baked VMD
@@ -28,6 +32,10 @@ action.new_project	en	New Project
 action.new_project	zh	新建工程
 action.open_project	en	Open Project
 action.open_project	zh	打开工程
+action.paste_keys	en	Paste Keys
+action.paste_keys	zh	粘贴键
+action.paste_keys_relatively	en	Paste Keys Relatively
+action.paste_keys_relatively	zh	相对粘贴键
 action.play_pause	en	Play / Pause
 action.play_pause	zh	播放 / 暂停
 action.quit	en	Quit
@@ -74,6 +82,10 @@ action.view_timeline	en	Time view
 action.view_timeline	zh	时间视图
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
+action_tip.copy_keys	en	Edit: copy the keys the time view has selected into the key clipboard
+action_tip.copy_keys	zh	Edit：把时间视图里选中的键复制进键剪贴板
+action_tip.cut_keys	en	Edit: cut those keys out of the motion into the key clipboard
+action_tip.cut_keys	zh	Edit：把选中的键剪进键剪贴板并从动作里删掉
 action_tip.edit_start_frame	en	Edit: ask for the frame this timeline begins at and write it
 action_tip.edit_start_frame	zh	Edit：问一个帧号，把时间轴的起点改成它
 action_tip.export_baked_vmd	en	File: export a baked VMD
@@ -92,6 +104,10 @@ action_tip.new_project	en	File: new project
 action_tip.new_project	zh	File：新建工程
 action_tip.open_project	en	File: open a project file
 action_tip.open_project	zh	File：打开工程
+action_tip.paste_keys	en	Edit: write the key clipboard onto the frames it was copied from
+action_tip.paste_keys	zh	Edit：把键剪贴板落回它们被复制时的帧
+action_tip.paste_keys_relatively	en	Edit: write the key clipboard moved to where the cursor stands
+action_tip.paste_keys_relatively	zh	Edit：把键剪贴板整体挪到光标所在帧落下
 action_tip.play_pause	en	View: start or stop playback
 action_tip.play_pause	zh	View：播放或停止
 action_tip.quit	en	File: quit
@@ -422,6 +438,14 @@ time_view.range	en	[%1..%2]
 time_view.range	zh	[%1..%2]
 time_view.time	en	t = %1 s (%2 fps)
 time_view.time	zh	t = %1 s（%2 fps）
+toast.keys.copied	en	Copied %s key(s) from %s row(s), anchored at frame %s
+toast.keys.copied	zh	复制了 %s 条键（%s 行），锚在第 %s 帧
+toast.keys.cut	en	Cut %s key(s) from %s row(s) into the key clipboard
+toast.keys.cut	zh	剪切了 %s 条键（%s 行）进键剪贴板
+toast.keys.pasted	en	Pasted %s key(s) onto frames %s to %s: %s written, %s unchanged
+toast.keys.pasted	zh	粘贴了 %s 条键，落在第 %s 到第 %s 帧：写下 %s 条，%s 条原样不动
+toast.keys.pasted_relatively	en	Pasted %s key(s) moved to the cursor, onto frames %s to %s: %s written, %s unchanged
+toast.keys.pasted_relatively	zh	相对粘贴了 %s 条键，落在第 %s 到第 %s 帧：写下 %s 条，%s 条原样不动
 toast.kind.failure	en	Failure
 toast.kind.failure	zh	失败
 toast.kind.info	en	Info

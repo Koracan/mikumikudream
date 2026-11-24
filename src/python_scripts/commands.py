@@ -48,6 +48,26 @@ class Commands(QObject):
     def set_start_frame(self):
         _the_script('set_start_frame')
 
+    @Slot()
+    @mmdm.command
+    def copy_keys(self):
+        _the_script('copy_keys')
+
+    @Slot()
+    @mmdm.command
+    def cut_keys(self):
+        _the_script('cut_keys')
+
+    @Slot()
+    @mmdm.command
+    def paste_keys(self):
+        _the_script('paste_keys')
+
+    @Slot()
+    @mmdm.command
+    def paste_keys_relatively(self):
+        _the_script('paste_keys_relatively')
+
     @Slot(result=bool)
     @mmdm.command
     def quit(self):
