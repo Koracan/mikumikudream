@@ -138,8 +138,8 @@ class TimeView : public QObject {
     QString frame_text() const;
 
     void set_frame_move_callback(std::function<void(int frame)> callback);
-    //   A text this box could not read is the window's to say: the box has no line of its own, and the status bar is the
-    //   one place a sentence the session does not say is shown.
+    //   A text this box could not read is the window's to say, and only that: the box has no line of its own, so an
+    //   empty sentence is not a problem to report.
     void set_problem_callback(std::function<void(const std::string &)> callback);
     void set_play_pause_callback(std::function<void()> callback);
     //   The one thing this view does with a gesture it has recorded: it tells the window, which runs the gesture's

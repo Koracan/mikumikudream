@@ -76,6 +76,27 @@ def typed(text):
         call("window_key", key=char)
 
 
+def toasts():
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQuick import QQuickWindow
+
+    def walk(item):
+        yield item
+        for child in item.childItems():
+            yield from walk(child)
+
+    rows = []
+    for window in QGuiApplication.allWindows():
+        if not isinstance(window, QQuickWindow):
+            continue
+        for item in walk(window.contentItem()):
+            name = item.objectName()
+            if name.startswith("mmdm_toast_") and not name.startswith("mmdm_toastkind_"):
+                rows.append([one for one in (cell.property("text") for cell in walk(item))
+                             if isinstance(one, str) and one])
+    return rows
+
+
 call("new_project")
 call("new_project")
 call("add_model", path=__MODEL__)
@@ -88,8 +109,10 @@ out = {"keys_before": timeline().get("max_key_frame")}
 # 当前帧那一格：打一个数、回车。会话要走到那一帧，键盘要离开这一格，而且一个键都不该被写出来。
 call("window_focus", widget=__FRAME_BOX__)
 typed(str(__TYPED_FRAME__))
+out["toasts_before_return"] = toasts()
 out["frame_return"] = call("window_key", key="return")
 call("refresh_widgets")
+out["toasts_after_return"] = toasts()
 out["frame_box"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
 # 会话自己走到另一帧，再点回那一格直接回车：格子里的字该是会话那一帧，不是上一回打进去的数。
@@ -259,6 +282,11 @@ class TheReturnKeyClosesTheBoxTest(unittest.TestCase):
         problems += no_key_problems(self.block, self.block.get("frame_box") or {}, 0, "帧盒回车")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T489] frame box: %r" % (self.block.get("frame_box"),))
+
+    def test_reading_the_number_says_nothing(self):
+        before = self.block.get("toasts_before_return")
+        after = self.block.get("toasts_after_return")
+        self.assertEqual(before, after, "帧盒读出了一个数，窗口却弹了话：%r -> %r" % (before, after))
 
     def test_the_frame_box_follows_the_session(self):
         problems = follows_problems(self.block)

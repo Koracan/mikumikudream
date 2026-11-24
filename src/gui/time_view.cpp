@@ -553,8 +553,6 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
     }
     out.ok = true;
     out.frame = std::max(asked, start_);
-    if (problem_)
-        problem_(std::string());
     land_a_frame(out.frame);
     emit labels_changed();
     return out;
