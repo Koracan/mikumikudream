@@ -61,6 +61,29 @@ def reverse_keys_in_time():
     _say('plugin.mmd_keyedit.reverse.done', 'reversed %d key(s) in time' % reading['keys'], reading['keys'])
 
 
+def sample_keys_in_time():
+    step = mmdm_dialogs.integer('plugin.mmd_keyedit.sample.title', 'plugin.mmd_keyedit.sample.label', 5, 1,
+                                _ANY_INTEGER)
+    if step is None:
+        print('the keys were not sampled: nobody answered')
+        return
+    reading = mmdm_keys.sample_keys(step)
+    first, last = reading['frames']
+    _say('plugin.mmd_keyedit.sample.done',
+         'sampled %d key(s) on %d row(s) over frames %d to %d at a step of %d; the row selection stays on the rows that'
+         ' were sampled' % (reading['keys'], reading['rows'], first, last, reading['step']),
+         reading['keys'], reading['rows'], first, last, reading['step'])
+
+
+def fold_repeated_records():
+    reading = mmdm_keys.fold_records()
+    if reading.get('no_op'):
+        _say('plugin.mmd_keyedit.fold.none', 'no frame held more than one record, so there was nothing to fold')
+        return
+    _say('plugin.mmd_keyedit.fold.done', 'folded %d record(s) away' % reading['records_removed'],
+         reading['records_removed'])
+
+
 def mirror_keys():
     reading = mmdm_keys.mirror_keys()
     _say('plugin.mmd_keyedit.mirror.done',
@@ -73,7 +96,9 @@ _ROWS = (
     ('move', 'plugin.mmd_keyedit.move', move_keys_in_time),
     ('scale', 'plugin.mmd_keyedit.scale', scale_keys_in_time),
     ('reverse', 'plugin.mmd_keyedit.reverse', reverse_keys_in_time),
+    ('sample', 'plugin.mmd_keyedit.sample', sample_keys_in_time),
     ('mirror', 'plugin.mmd_keyedit.mirror', mirror_keys),
+    ('fold', 'plugin.mmd_keyedit.fold', fold_repeated_records),
 )
 
 
