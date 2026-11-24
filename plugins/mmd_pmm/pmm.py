@@ -1,9 +1,13 @@
+import ctypes
 import struct
+import sys
 
 SIGNATURE = b'Polygon Movie maker 0002'
 _CODE_PAGE = 'cp932'
 _FIXED_PATH = 256
 _ACCESSORY_NAME = 100
+_PRIVATE_USE = (0xE000, 0xF8FF)
+_REPLACEMENT = 0xFFFD
 
 
 class PmmError(ValueError):
@@ -279,19 +283,72 @@ class _Reader:
         return struct.unpack('<4f', self.take(16, what))
 
     def text(self, count, what):
-        return _decode(self.take(count, what))
+        return _read(self.take(count, what))
 
     def variable_text(self, what):
         return self.text(self.u8(what + ' length'), what)
 
     def fixed_text(self, size, what):
-        raw = self.take(size, what)
-        cut = raw.find(b'\x00')
-        return _decode(raw if cut < 0 else raw[:cut])
+        return _read(_fixed(self.take(size, what)))
 
 
-def _decode(raw):
-    return raw.decode(_CODE_PAGE, 'replace')
+def _code_pages():
+    #   MMD writes a name out of a Shift-JIS buffer and a file path in the ANSI code page of the machine that saved
+    #   the project, which is not this machine's: a project outlives the locale it was written under.
+    ansi = _CODE_PAGE
+    if sys.platform == 'win32':
+        ansi = 'cp%d' % ctypes.windll.kernel32.GetACP()
+    return tuple(dict.fromkeys((_CODE_PAGE, 'gb18030', ansi)))
+
+
+_CODE_PAGES = _code_pages()
+
+
+def _read(raw):
+    readings = _readings(raw)
+    for text in readings:
+        if not _unmapped(text):
+            return text
+    return readings[0]
+
+
+def _readings(raw):
+    readings = []
+    for code_page in _CODE_PAGES:
+        try:
+            text = raw.decode(code_page)
+        except UnicodeDecodeError:
+            continue
+        if text not in readings:
+            readings.append(text)
+    return readings or [raw.decode(_CODE_PAGE, 'replace')]
+
+
+def _unmapped(text):
+    #   Windows' CP932 never fails: the bytes it has no character for land in the private use area or on the
+    #   replacement character, which is how a code page that could not read them announces itself.
+    return any(_PRIVATE_USE[0] <= ord(character) <= _PRIVATE_USE[1] or ord(character) == _REPLACEMENT
+               for character in text)
+
+
+def _fixed(raw):
+    cut = raw.find(b'\x00')
+    return raw if cut < 0 else raw[:cut]
+
+
+def path_readings(path):
+    #   How these bytes read under the other code pages MMD's locales write them in: the caller names a file with
+    #   each reading and keeps the one the disk answers for, so a project made elsewhere still finds its models.
+    readings = [path]
+    for source in _CODE_PAGES:
+        try:
+            raw = path.encode(source)
+        except UnicodeEncodeError:
+            continue
+        for text in _readings(raw):
+            if text not in readings:
+                readings.append(text)
+    return readings
 
 
 def _base_key(reader, key, include_index):

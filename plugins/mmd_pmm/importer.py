@@ -58,15 +58,42 @@ def _note(notes, english, key, *values):
     notes.append((english, _told(key, english, *values)))
 
 
+def _existing(path, directory):
+    if os.path.isabs(path) and os.path.isfile(path):
+        return path
+    joined = os.path.join(directory, path)
+    return os.path.normpath(joined) if os.path.isfile(joined) else None
+
+
 def _resolved_path(raw, directory):
     if not raw:
         return None
-    if os.path.isabs(raw) and os.path.isfile(raw):
-        return raw
-    joined = os.path.join(directory, raw)
-    if os.path.isfile(joined):
-        return os.path.normpath(joined)
+    for reading in pmm.path_readings(raw):
+        found = _existing(reading, directory)
+        if found is not None:
+            return found
     return None
+
+
+def _named_by_the_model(model, position):
+    #   A project's name table is a copy this project made of the model's own names, written out of a Shift-JIS
+    #   buffer: a name that buffer cannot hold comes back as another code page's bytes. The model file is where
+    #   the names live, and a bone index is what both MMD and this project joins a key to, so a table of the same
+    #   length is that same table.
+    rows = _call('row_model')['rows']
+    prefix = '' if position == 0 else 'model:%d/' % position
+    for kind, attribute in (('bone', 'bone_names'), ('morph', 'morph_names')):
+        head = kind + ':'
+        names = {}
+        for row in rows:
+            identity = row['identity']
+            if row['kind'] == kind and identity.startswith(prefix + head):
+                names[int(identity[len(prefix) + len(head):])] = row['name']
+        table = getattr(model, attribute)
+        if len(names) != len(table):
+            continue
+        for index, name in names.items():
+            table[index] = name
 
 
 def _motion_file(model, directory, index):
@@ -122,6 +149,7 @@ def _import_model(model, directory, work, index, notes, say):
         return None
     imported = Imported()
     imported.identity = added['identity']
+    _named_by_the_model(model, added['model'])
     _call('set_frame', frame=0)
     _call('select_model')
     imported.bone_names_over = tracks.names_over(model)

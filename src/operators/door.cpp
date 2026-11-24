@@ -256,6 +256,14 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         out.refuse(a_doomed_scope_text(name));
         return CallStatus::ContextRefused;
     }
+    //   A run holds one session, so a call that names another one than the open layer stands on would land where no
+    //   layer named: that is a second session arriving by the back door, and it is refused rather than obeyed.
+    if (scope_ != nullptr && &session != &scope_->session()) {
+        out.refuse("'" + name +
+                   "': this run holds one session, and the layer that is open stands on another one, so this call would"
+                   " land where no layer named; nothing was done");
+        return CallStatus::ContextRefused;
+    }
     CallIsRunning call_is_running{call_depth_};
     const int depth = call_depth_;
     //   With no scope open this call opens one of its own, so a call is one layer exactly as a script is; inside one
