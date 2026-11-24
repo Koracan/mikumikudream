@@ -81,6 +81,13 @@ The package ships PySide6, so a script's `import PySide6` gets the program's Qt 
 
 The scene is a QQuickWindow, not a QWidget. Give a dialog the visible scene as its transient parent. mmdm_dialogs provides the program's question shapes, translated through mmdm_i18n.tr and already parented to the scene; it gives up where nobody can answer.
 
+### sys.path
+<!-- skill/sys.path: the search path of the one interpreter, the directories this run puts on it, and a change that outlives its script -->
+
+One interpreter serves every script of a run and is not restarted between them, so `sys.path` is one list with no fresh copy per script.
+
+The program's own `python_scripts` directory beside the executable is there from the start. A plugin directory joins the list while the window loads it. You can use them when needed.
+
 ## Operators
 
 Each visible operator has a generated section with its summary, parameters, writes and data. Internal operators are callable but deliberately absent and are not a compatibility promise; see ./PYTHON-API-INTERNAL.md.
