@@ -7,6 +7,7 @@
 松开才写一次键，写成功后丢掉候选。数字格键入走同一条路，Enter 才落键。骨键与相机键都判。
 """
 import json
+import math
 import os
 import sys
 import unittest
@@ -36,6 +37,12 @@ CAMERA_BETWEEN = 50
 CAMERA_NEAR = -10.0
 CAMERA_FAR = -30.0
 BENT = "translation_y"
+# 竖直拖动的一步：横向两个像素、纵向二十个像素，与用户报告的手法一致。
+DRAG_STEP_X = 2
+DRAG_STEP_Y = 20
+DRAG_STEPS = 6
+#   A number cell counts its drag in notches of this many pixels.
+NOTCH_PIXELS = 4
 MARK = "[T124] "
 
 SCRIPT = """
@@ -83,7 +90,7 @@ def widgets():
 def curve():
     shot = widgets()
     return {"curve": shot.get("curve") or {}, "main_row": shot.get("main_key_row"),
-            "main_frame": shot.get("main_key_frame")}
+            "main_frame": shot.get("main_key_frame"), "scroll": shot.get("properties_scroll") or {}}
 
 
 def pose():
@@ -193,6 +200,9 @@ def value_y(m, py):
 def a_bone_shot(extra):
     shot = curve()
     out = {"curve": shot, "main_row": shot.get("main_row"), "main_frame": shot.get("main_frame"),
+           "scroll": shot.get("scroll"), "draft": shot["curve"].get("draft"),
+           "numbers": [shot["curve"].get("x1"), shot["curve"].get("y1"),
+                       shot["curve"].get("x2"), shot["curve"].get("y2")],
            "pose": pose(), "key": bone_key(), "depth": depth(), "cursor": cursor()}
     out.update(extra)
     return out
@@ -341,6 +351,77 @@ report["camera_released"] = a_camera_shot({"checkpoint": checkpoint("the camera 
 report["camera_undo"] = call("undo")
 report["camera_undone"] = a_camera_shot({})
 
+# ---- 骨行与键一起选中：面板的内容高于视口，竖直拖动仍是曲线图的手 -------------------------------
+call("select_row", row=BONE_ROW)
+report["tall_select"] = call("select_key", row=BONE_ROW, frame=KEY)
+call("set_frame", frame=BETWEEN)
+report["tall_channel_click"] = a_click(a_channel(curve(), BENT))
+tall = a_bone_shot({})
+report["tall_before"] = tall
+report["tall_map"] = a_map(tall["curve"])
+tall_start = [tall["curve"]["curve"].get("point2", {}).get("x"),
+              tall["curve"]["curve"].get("point2", {}).get("y")]
+report["tall_press"] = press(tall_start[0], tall_start[1])
+tall_steps = []
+for at in range(1, __DRAG_STEPS__ + 1):
+    x = tall_start[0] + __DRAG_STEP_X__ * at
+    y = tall_start[1] + __DRAG_STEP_Y__ * at
+    answer = move(x, y)
+    shot = a_bone_shot({})
+    tall_steps.append({"at": [x, y], "item": (answer.get("data") or {}).get("item"), "draft": shot.get("draft"),
+                       "numbers": shot.get("numbers"), "scroll": shot.get("scroll")})
+report["tall_steps"] = tall_steps
+report["tall_release"] = release(x, y)
+report["tall_released"] = a_bone_shot({})
+
+# ---- 数字格起手：竖直抖动也是格子的手，面板一步也没滚 -------------------------------------------
+plot = tall["curve"]["curve"].get("plot") or {}
+report["cell_focus_press"] = press(plot.get("x", 0) + 4, plot.get("y", 0) + 4)
+report["cell_focus_release"] = release(plot.get("x", 0) + 4, plot.get("y", 0) + 4)
+cell = a_cell(curve(), "curve_x1")
+report["cell_before"] = a_bone_shot({"cell": cell})
+cell_x = cell.get("x", 0) + cell.get("width", 0) / 2.0
+cell_y = cell.get("y", 0) + cell.get("height", 0) / 2.0
+report["cell_press"] = press(cell_x, cell_y)
+cell_steps = []
+for at in range(1, __DRAG_STEPS__ + 1):
+    x = cell_x + __DRAG_STEP_X__ * at
+    y = cell_y + __DRAG_STEP_Y__ * at
+    answer = move(x, y)
+    shot = a_bone_shot({})
+    cell_steps.append({"at": [x, y], "item": (answer.get("data") or {}).get("item"),
+                       "text": a_cell(shot["curve"], "curve_x1").get("text"), "numbers": shot.get("numbers"),
+                       "key": shot.get("key"), "scroll": shot.get("scroll")})
+report["cell_steps"] = cell_steps
+report["cell_release"] = release(x, y)
+report["cell_after"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
+
+# ---- 只选中键：面板装得下一屏，竖直拖动照旧连续走完并落键 ---------------------------------------
+call("new_project")
+call("add_model", path=MODEL)
+call("select_row", row="model:0")
+call("set_frame", frame=0)
+call("open_motion", path=MOTION)
+report["solo_select"] = call("select_key", row=BONE_ROW, frame=KEY)
+call("set_frame", frame=BETWEEN)
+report["solo_channel_click"] = a_click(a_channel(curve(), BENT))
+solo = a_bone_shot({})
+report["solo_before"] = solo
+report["solo_map"] = a_map(solo["curve"])
+solo_start = [solo["curve"]["curve"].get("point2", {}).get("x"), solo["curve"]["curve"].get("point2", {}).get("y")]
+report["solo_press"] = press(solo_start[0], solo_start[1])
+solo_steps = []
+for at in range(1, __DRAG_STEPS__ + 1):
+    x = solo_start[0] + __DRAG_STEP_X__ * at
+    y = solo_start[1] + __DRAG_STEP_Y__ * at
+    answer = move(x, y)
+    shot = a_bone_shot({})
+    solo_steps.append({"at": [x, y], "item": (answer.get("data") or {}).get("item"), "draft": shot.get("draft"),
+                       "numbers": shot.get("numbers"), "scroll": shot.get("scroll")})
+report["solo_steps"] = solo_steps
+report["solo_release"] = release(x, y)
+report["solo_released"] = a_bone_shot({})
+
 print(__MARK__ + json.dumps(report, sort_keys=True, ensure_ascii=False))
 """
 
@@ -354,7 +435,9 @@ def script_of():
                          ("__CAMERA_PREV__", str(CAMERA_PREV)), ("__CAMERA_KEY__", str(CAMERA_KEY)),
                          ("__CAMERA_BETWEEN__", str(CAMERA_BETWEEN)),
                          ("__CAMERA_NEAR__", repr(CAMERA_NEAR)), ("__CAMERA_FAR__", repr(CAMERA_FAR)),
-                         ("__BENT__", repr(BENT)), ("__MARK__", repr(MARK))):
+                         ("__BENT__", repr(BENT)), ("__MARK__", repr(MARK)),
+                         ("__DRAG_STEPS__", repr(DRAG_STEPS)), ("__DRAG_STEP_X__", repr(DRAG_STEP_X)),
+                         ("__DRAG_STEP_Y__", repr(DRAG_STEP_Y))):
         body = body.replace(token, value)
     return body
 
@@ -514,6 +597,132 @@ def cancelled_problems(reading, tag, bent=BENT):
     return problems
 
 
+def js_round(value):
+    """画图与数字格用的都是 JavaScript 的取整，Python 的 round 在两半上取的另一边。"""
+    return int(math.floor(value + 0.5)) if value >= 0 else -int(math.floor(-value + 0.5))
+
+
+def value_x(m, px):
+    return int(round((px - m["left"]) / m["scale_x"]))
+
+
+def value_y(m, py):
+    return int(round((m["bottom"] - py) / m["scale_y"]))
+
+
+def pressed_item(shot):
+    """press() 把指针自己的读数放在 answer 下面：这一格就是按下那一刻接住这根手指的项。"""
+    return (((shot or {}).get("answer") or {}).get("data") or {}).get("item")
+
+
+def a_drag_target(m, steps=DRAG_STEPS):
+    """竖直拖那么多步之后键上该有的四个数：用图自己那套换算，钳位也照图的做法。"""
+    if not m.get("scale_x") or not m.get("scale_y"):
+        return []
+    start = m.get("point2") or [0.0, 0.0]
+    return [m.get("x1"), m.get("y1"), max(value_x(m, start[0] + DRAG_STEP_X * steps), m.get("x1")),
+            max(0, min(127, value_y(m, start[1] + DRAG_STEP_Y * steps)))]
+
+
+def drag_steps_problems(reading, tag):
+    """竖直拖动的每一步：四个数与草稿都跟着指针走，指针始终在曲线图上，面板一步也没滚。"""
+    problems = []
+    steps = reading.get(tag) or []
+    if len(steps) != DRAG_STEPS:
+        return ["%s 读了 %d 步，而不是 %d 步：%r" % (tag, len(steps), DRAG_STEPS, steps)]
+    previous = (reading.get(tag.replace("_steps", "_before")) or {}).get("numbers")
+    for at, step in enumerate(steps, 1):
+        if step.get("item") != "mmdm_curve_plot":
+            problems.append("%s 第 %d 步指针落到了 %r 上，而不是曲线图上" % (tag, at, step.get("item")))
+        if (step.get("scroll") or {}).get("content_y") != 0:
+            problems.append("%s 第 %d 步面板滚到了 %r" % (tag, at, (step.get("scroll") or {}).get("content_y")))
+        if not step.get("draft"):
+            problems.append("%s 第 %d 步没有挂着的草稿：%r" % (tag, at, step.get("draft")))
+        if step.get("numbers") == previous:
+            problems.append("%s 第 %d 步的四个数停在 %r 上，没有跟着指针走" % (tag, at, previous))
+        previous = step.get("numbers")
+    return problems
+
+
+def tall_drag_problems(reading):
+    """骨行与键一起选中、面板的内容高于视口：竖直拖动每一步都还是曲线图的手，松开就落键。"""
+    problems = []
+    before = reading.get("tall_before") or {}
+    scroll = before.get("scroll") or {}
+    if not (scroll.get("bar") or {}).get("visible"):
+        problems.append("这条判据要的面板装不下一屏，读数里滚动条却不在：%r" % (fold(scroll),))
+    if (scroll.get("content_height") or 0) <= (scroll.get("height") or 0):
+        problems.append("面板的内容 %r 没有高过 %r 的视口，这一屏本来就是不滚的"
+                        % (scroll.get("content_height"), scroll.get("height")))
+    if pressed_item(reading.get("tall_press")) != "mmdm_curve_plot":
+        problems.append("按在第二个控制点上，指针落在 %r 上" % (pressed_item(reading.get("tall_press")),))
+    problems.extend(drag_steps_problems(reading, "tall_steps"))
+    target = a_drag_target(reading.get("tall_map") or {})
+    if len(target) != 4:
+        problems.append("这条键的四个数没有画出来，量不出拖到的是哪个数：%r" % (reading.get("tall_map"),))
+        return problems
+    released = reading.get("tall_released") or {}
+    landed = channel_of_key(released.get("key"), BENT)
+    if landed != target:
+        problems.append("松开之后键上的 %s 是 %r，而不是拖到的 %r" % (BENT, landed, target))
+    if four(an_active_of(released)) != target:
+        problems.append("松开之后段落上的四个数是 %r，而不是 %r" % (four(an_active_of(released)), target))
+    if element(released).get("draft"):
+        problems.append("松开之后候选还挂着：%r" % (element(released).get("draft"),))
+    return problems
+
+
+def cell_drag_problems(reading):
+    """数字格起手的竖直抖动：每一步仍是格子的手，面板一步也没滚，数按步进走。"""
+    problems = []
+    before = reading.get("cell_before") or {}
+    steps = reading.get("cell_steps") or []
+    if len(steps) != DRAG_STEPS:
+        return ["数字格的竖直拖动读了 %d 步，而不是 %d 步" % (len(steps), DRAG_STEPS)]
+    item = "mmdm_prop_curve_x1_number"
+    if pressed_item(reading.get("cell_press")) != item:
+        problems.append("按在数字格上，指针落在 %r 上" % (pressed_item(reading.get("cell_press")),))
+    was = channel_of_key(before.get("key"), BENT) or []
+    if len(was) != 4:
+        problems.append("数字格拖动之前的四个数不完整：%r" % (was,))
+        return problems
+    for at, step in enumerate(steps, 1):
+        if step.get("item") != item:
+            problems.append("第 %d 步指针落到了 %r 上，而不是数字格上" % (at, step.get("item")))
+        if (step.get("scroll") or {}).get("content_y") != 0:
+            problems.append("第 %d 步面板滚到了 %r" % (at, (step.get("scroll") or {}).get("content_y")))
+        dx = DRAG_STEP_X * at
+        notches = js_round(dx / float(NOTCH_PIXELS)) if abs(dx) >= NOTCH_PIXELS else 0
+        wanted = min(was[0] + notches, was[2])
+        landed = channel_of_key(step.get("key"), BENT) or []
+        if landed[:1] != [wanted]:
+            problems.append("第 %d 步键上的第一个数是 %r，而不是按步进走的 %r" % (at, landed[:1], wanted))
+        if landed[1:] != was[1:]:
+            problems.append("第 %d 步别的三个数也动了：%r -> %r" % (at, was, landed))
+        if (step.get("text") or "") != ("" if not landed else str(landed[0])):
+            problems.append("第 %d 步格子里的字是 %r，而键上是 %r" % (at, step.get("text"), landed))
+    landed = channel_of_key((reading.get("cell_after") or {}).get("key"), BENT) or []
+    if landed[:1] == was[:1]:
+        problems.append("横向抖了 %d 个像素，第一个数还站在 %r 上" % (DRAG_STEP_X * DRAG_STEPS, was[:1]))
+    if landed[1:] != was[1:]:
+        problems.append("松开之后别的三个数也动了：%r -> %r" % (was, landed))
+    return problems
+
+
+def solo_drag_problems(reading):
+    """只选中键：面板装得下一屏，竖直拖动照旧连续走完并落键。"""
+    problems = []
+    scroll = (reading.get("solo_before") or {}).get("scroll") or {}
+    if (scroll.get("bar") or {}).get("visible"):
+        problems.append("只选中键时内容装得下一屏，滚动条却在：%r" % (fold(scroll),))
+    problems.extend(drag_steps_problems(reading, "solo_steps"))
+    target = a_drag_target(reading.get("solo_map") or {})
+    landed = channel_of_key((reading.get("solo_released") or {}).get("key"), BENT)
+    if landed != target:
+        problems.append("只选中键的竖直拖动松开之后，键上是 %r，而不是拖到的 %r" % (landed, target))
+    return problems
+
+
 class DraggingACurvePreviewsThenWritesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -663,11 +872,68 @@ class DraggingACurvePreviewsThenWritesTest(unittest.TestCase):
                  reading["camera_before"].get("depth"), reading["camera_released"].get("depth")))
 
 
+    def test_a_vertical_drag_in_a_scrollable_panel_stays_on_the_plot(self):
+        problems = tall_drag_problems(self.reading)
+        self.assertEqual(problems, [], "\n".join(problems))
+        steps = self.reading["tall_steps"]
+        print("[T124] tall drag: %d steps item %r contentY %r key %r"
+              % (len(steps), [step.get("item") for step in steps],
+                 [(step.get("scroll") or {}).get("content_y") for step in steps],
+                 channel_of_key(self.reading["tall_released"].get("key"), BENT)))
+
+    def test_a_vertical_drag_from_a_number_cell_still_steps(self):
+        problems = cell_drag_problems(self.reading)
+        self.assertEqual(problems, [], "\n".join(problems))
+        steps = self.reading["cell_steps"]
+        print("[T124] cell drag: %d steps item %r contentY %r key %r"
+              % (len(steps), [step.get("item") for step in steps],
+                 [(step.get("scroll") or {}).get("content_y") for step in steps],
+                 channel_of_key(self.reading["cell_after"].get("key"), BENT)))
+
+    def test_a_vertical_drag_with_only_the_key_selected_still_lands(self):
+        problems = solo_drag_problems(self.reading)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T124] solo drag: item %r contentY %r key %r"
+              % ([step.get("item") for step in self.reading["solo_steps"]],
+                 [(step.get("scroll") or {}).get("content_y") for step in self.reading["solo_steps"]],
+                 channel_of_key(self.reading["solo_released"].get("key"), BENT)))
+
+
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     """反证只改判据这一侧的读数。"""
 
     def doctored(self):
         return json.loads(json.dumps(the_reading()))
+
+    def test_a_vertical_drag_the_scroll_took_is_red(self):
+        reading = self.doctored()
+        reading["tall_steps"][2]["item"] = "mmdm_properties_body"
+        reading["tall_steps"][2]["scroll"]["content_y"] = 60
+        problems = tall_drag_problems(reading)
+        self.assertTrue(problems, "被面板的滚动抢走的竖直拖动被接受了")
+        print("[T124] counter-proof (a vertical drag the scroll took): %s" % problems[0][:200])
+
+    def test_a_vertical_drag_that_froze_is_red(self):
+        reading = self.doctored()
+        reading["tall_steps"][3]["numbers"] = list(reading["tall_steps"][2]["numbers"])
+        reading["tall_steps"][3]["draft"] = ""
+        problems = tall_drag_problems(reading)
+        self.assertTrue(problems, "第三步之后草稿冻住的竖直拖动被接受了")
+        print("[T124] counter-proof (a vertical drag that froze): %s" % problems[0][:200])
+
+    def test_a_vertical_drag_that_landed_another_number_is_red(self):
+        reading = self.doctored()
+        reading["solo_released"]["key"]["interpolation"][BENT] = [1, 2, 3, 4]
+        problems = solo_drag_problems(reading)
+        self.assertTrue(problems, "只选中键的竖直拖动落到别处去的读数被接受了")
+        print("[T124] counter-proof (a vertical drag that landed elsewhere): %s" % problems[0][:200])
+
+    def test_a_number_cell_drag_that_took_no_notch_is_red(self):
+        reading = self.doctored()
+        reading["cell_steps"][1]["key"]["interpolation"][BENT] = list(reading["cell_before"]["key"]["interpolation"][BENT])
+        problems = cell_drag_problems(reading)
+        self.assertTrue(problems, "数字格上一步没走的竖直拖动被接受了")
+        print("[T124] counter-proof (a number cell drag that stepped nowhere): %s" % problems[0][:200])
 
     def test_a_preview_that_moved_nothing_is_red(self):
         reading = self.doctored()

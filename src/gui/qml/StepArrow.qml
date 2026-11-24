@@ -28,6 +28,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         enabled: arrow.cell_takes_it
+        preventStealing: true
         onClicked: arrow.stepped()
     }
 }
