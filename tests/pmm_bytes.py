@@ -9,15 +9,19 @@ IDENTITY_ROTATION = (0.0, 0.0, 0.0, 1.0)
 NO_TRANSLATION = (0.0, 0.0, 0.0)
 
 
+def _encoded(text):
+    return text if isinstance(text, bytes) else text.encode(CODE_PAGE, 'replace')
+
+
 def _fixed(text, size):
-    raw = text.encode(CODE_PAGE, 'replace')
+    raw = _encoded(text)
     if len(raw) >= size:
         raise ValueError('%r does not fit a %d byte field' % (text, size))
     return raw + b'\x00' * (size - len(raw))
 
 
 def _variable(text):
-    raw = text.encode(CODE_PAGE, 'replace')
+    raw = _encoded(text)
     if len(raw) > 255:
         raise ValueError('%r does not fit a variable string' % (text,))
     return bytes((len(raw),)) + raw

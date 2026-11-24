@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """A .pmm becomes the scene: its models in file order through their own files, its camera track, its physics
-switch, and an empty project path on a dirty session; a path nobody can read and a .pmd are named and skipped."""
+switch, and an empty project path on a dirty session; a path nobody can read and a .pmd are named and skipped; a
+project a machine with another ANSI code page wrote still finds its model."""
 import os
+import shutil
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools")):
+for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins", "mmd_pmm")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import pmm  # noqa: E402
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
 
@@ -19,10 +22,17 @@ SECOND = os.path.join(ROOT, "assets", "fixtures", "two-material-faces.pmx")
 MISSING = "models/not-here.pmx"
 PMD = "stage.pmd"
 CURVES = (10, 20, 30, 40)
+ELSEWHERE = "雨竹"
 
 
 def _project(name):
     return os.path.join(support.TMP, name)
+
+
+def _elsewhere_model():
+    copy = os.path.join(support.TMP, ELSEWHERE + ".pmx")
+    shutil.copyfile(support.PENDULUM, copy)
+    return support.relative_model(copy)
 
 
 def _arms():
@@ -45,6 +55,10 @@ def _arms():
     bare = pmm_bytes.Project(width=16, height=9)
     bare.model(pmm_bytes.Model(support.PENDULUM, name="bare", bone_names=["全ての親"]))
 
+    elsewhere = pmm_bytes.Project(width=16, height=9)
+    elsewhere.model(pmm_bytes.Model(_elsewhere_model().encode("gbk"), name=ELSEWHERE.encode("gbk"),
+                                    bone_names=["全ての親"]))
+
     with open(os.path.join(support.TMP, PMD), "wb") as handle:
         handle.write(b".pmd bytes that must never be read as a PMX")
     paths = {
@@ -52,11 +66,13 @@ def _arms():
         "naming": support.pmm_file("naming.pmm", naming),
         "camera": support.pmm_file("camera.pmm", camera),
         "bare": support.pmm_file("bare.pmm", bare),
+        "elsewhere": support.pmm_file("elsewhere.pmm", elsewhere),
     }
     arms = [{"pmm": paths["two"], "project": _project("two.project.json")},
             {"pmm": paths["naming"], "project": _project("naming.project.json")},
             {"pmm": paths["camera"], "project": _project("camera.project.json")},
-            {"pmm": paths["bare"], "project": _project("bare.project.json")}]
+            {"pmm": paths["bare"], "project": _project("bare.project.json")},
+            {"pmm": paths["elsewhere"], "project": _project("elsewhere.project.json")}]
     return paths, arms
 
 
@@ -70,7 +86,7 @@ def the_run():
         if run.reading is None:
             raise AssertionError("the driver printed no reading (rc=%d): %s" % (run.code, support.fold(run.text)))
         projects = {}
-        for name in ("two", "naming", "camera", "bare"):
+        for name in ("two", "naming", "camera", "bare", "elsewhere"):
             projects[name] = support.read_project(_project(name + ".project.json"))
         _CACHE["reading"] = {"arms": run.reading["arms"], "paths": paths, "projects": projects}
     return _CACHE["reading"]
@@ -158,8 +174,27 @@ def state_problems(reading):
     return problems
 
 
+def code_page_problems(reading):
+    problems = []
+    arm = reading["arms"][4]
+    if arm["state"]["instances"] != 1:
+        problems.append("the project another code page wrote imported %d model(s)" % arm["state"]["instances"])
+        return problems
+    parsed = pmm.load(reading["paths"]["elsewhere"])
+    if parsed.models[0].name_ja != ELSEWHERE or parsed.models[0].path != ELSEWHERE + ".pmx":
+        problems.append("the project's own bytes read back as %r and %r"
+                        % (parsed.models[0].name_ja, parsed.models[0].path))
+    project = reading["projects"]["elsewhere"]
+    wanted = os.path.normcase(os.path.normpath(os.path.join(support.TMP, ELSEWHERE + ".pmx")))
+    got = _resolved(_project("elsewhere.project.json"), project["scene"]["models"][0]["reference"])
+    if got != wanted:
+        problems.append("the model landed as %r while the project names %r" % (got, wanted))
+    return problems
+
+
 def all_problems(reading):
-    return scene_problems(reading) + camera_problems(reading) + naming_problems(reading) + state_problems(reading)
+    return (scene_problems(reading) + camera_problems(reading) + naming_problems(reading) + state_problems(reading)
+            + code_page_problems(reading))
 
 
 def doctored(changes):
@@ -198,6 +233,11 @@ class TheProjectBuildsTheSceneTest(unittest.TestCase):
               % (self.reading["arms"][0]["state"]["instances"], self.reading["arms"][0]["state"]["dirty"],
                  self.reading["arms"][0]["state"]["physics"]))
 
+    def test_a_project_saved_under_another_code_page_finds_its_model(self):
+        problems = code_page_problems(self.reading)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[PMM] elsewhere: %r" % (self.reading["projects"]["elsewhere"]["scene"]["models"][0]["reference"],))
+
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
@@ -231,6 +271,15 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "a skipped model that nobody named was accepted")
         self.assertIn("missing", " ".join(problems))
         print("[PMM] counter-proof (missing model unnamed): %s" % problems[0][:200])
+
+    def test_a_model_that_stayed_out_of_the_elsewhere_import_is_red(self):
+        def drop(reading):
+            reading["arms"][4]["state"]["instances"] = 0
+
+        problems = code_page_problems(doctored(drop))
+        self.assertTrue(problems, "an import that landed no model was accepted")
+        self.assertIn("imported 0 model(s)", " ".join(problems))
+        print("[PMM] counter-proof (elsewhere model dropped): %s" % problems[0][:200])
 
     def test_a_dirty_flag_that_stays_clean_is_red(self):
         def clean(reading):

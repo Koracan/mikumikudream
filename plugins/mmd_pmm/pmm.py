@@ -292,16 +292,10 @@ class _Reader:
         return _read(_fixed(self.take(size, what)))
 
 
-def _code_pages():
-    #   MMD writes a name out of a Shift-JIS buffer and a file path in the ANSI code page of the machine that saved
-    #   the project, which is not this machine's: a project outlives the locale it was written under.
-    ansi = _CODE_PAGE
-    if sys.platform == 'win32':
-        ansi = 'cp%d' % ctypes.windll.kernel32.GetACP()
-    return tuple(dict.fromkeys((_CODE_PAGE, 'gb18030', ansi)))
-
-
-_CODE_PAGES = _code_pages()
+_ANSI_CODE_PAGE = 'cp%d' % ctypes.windll.kernel32.GetACP() if sys.platform == 'win32' else _CODE_PAGE
+#   MMD writes a name out of a Shift-JIS buffer and a file path in the ANSI code page of the machine that saved the
+#   project, which is not this machine's: a project outlives the locale it was written under.
+_CODE_PAGES = tuple(dict.fromkeys((_CODE_PAGE, 'gb18030', _ANSI_CODE_PAGE)))
 
 
 def _read(raw):
