@@ -35,7 +35,6 @@ OTHER_ROADS = (SAVE_ROW,)
 
 
 PRELUDE = r'''
-import hashlib
 import json
 import os
 import sys
@@ -120,11 +119,11 @@ def the_menu_rows():
 def the_project_file():
     #   A row that writes a file leaves the session alone, so the file it names is what the two roads are told apart by.
     if not os.path.isfile(PROJECT):
-        return {"there": False}
+        return None, {"there": False}
     with open(PROJECT, "rb") as handle:
         written = handle.read()
-    return {"there": True, "bytes": len(written), "digest": hashlib.sha256(written).hexdigest(),
-            "cursor": 41 if b'"frame": 41' in written else None}
+    return written, {"there": True, "bytes": len(written),
+                     "cursor": 41 if b'"frame": 41' in written else None}
 
 
 HISTORY_ROWS = __HISTORY__
@@ -211,6 +210,7 @@ REQUESTS = (
      'def the_two_save_roads():\n'
      '    os.makedirs(os.path.dirname(PROJECT), exist_ok=True)\n'
      '    roads = {}\n'
+     '    written = {}\n'
      '    for road in ("click", "key"):\n'
      '        reset()\n'
      '        invoke("save_project", path=PROJECT, encoding="text")\n'
@@ -220,9 +220,9 @@ REQUESTS = (
      '            row(SAVE_ROW).trigger(None)\n'
      '        else:\n'
      '            press(CTRL_S)\n'
-     '        roads[road] = the_project_file()\n'
-     '    return roads\n'
-     'say(arm="save", roads=the_two_save_roads())\n'),
+     '        written[road], roads[road] = the_project_file()\n'
+     '    return {"roads": roads, "same": written["click"] == written["key"]}\n'
+     'say(arm="save", **the_two_save_roads())\n'),
 )
 
 #   The two history rows are the only ones whose effect depends on steps that landed before the request: a step is
@@ -388,8 +388,10 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
         click, key = roads["click"], roads["key"]
         self.assertTrue(click["there"],
                         "a click on %r left no file where the key's own row writes one" % (SAVE_ROW,))
-        self.assertEqual(key, click,
-                         "the key Ctrl+S left %r where a click on %r left %r" % (key, SAVE_ROW, click))
+        self.assertTrue(key["there"],
+                        "the key Ctrl+S left no file where a click on %r writes one" % (SAVE_ROW,))
+        self.assertTrue(reading["save"]["same"],
+                        "the key Ctrl+S wrote %r where a click on %r wrote %r" % (key, SAVE_ROW, click))
         self.assertEqual(click["cursor"], 41,
                          "the file a click on %r wrote holds no cursor at the frame the session stands on: %r"
                          % (SAVE_ROW, click))
