@@ -1,6 +1,6 @@
 # Spec：一批键编辑工具
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
