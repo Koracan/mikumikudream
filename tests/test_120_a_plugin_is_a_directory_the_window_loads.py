@@ -422,6 +422,7 @@ class PluginsTest(unittest.TestCase):
         reading = arm["first"]
         self.assertEqual(reading["plugin_rows"], ["mmdm_plugin_row_alpha_alpha", "mmdm_plugin_row_beta_beta",
                                                  "mmdm_plugin_row_boom_boom",
+                                                 "mmdm_plugin_row_mmd_keyedit_mirror",
                                                  "mmdm_plugin_row_mmd_keyedit_move",
                                                  "mmdm_plugin_row_mmd_keyedit_reverse",
                                                  "mmdm_plugin_row_mmd_keyedit_scale",
