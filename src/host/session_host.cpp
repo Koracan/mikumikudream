@@ -30,6 +30,9 @@ void CheckpointOnClose::push(const std::string &label) {
 }
 
 void CheckpointOnClose::note_scope_closed(const operators::OperatorScopeReport &scope) {
+    //   A failed layer is not a step: its value went back, so there is nothing to name and no cell to push.
+    if (scope.it_failed)
+        return;
     //   The door names the last call in the scope that wrote the edit data; with none named, nothing could have moved.
     if (scope.last_write.empty())
         return;

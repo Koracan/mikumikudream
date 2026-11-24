@@ -47,8 +47,15 @@ template <class Given> struct pack_of<Given, std::void_t<decltype(std::declval<G
 //   Landing: the cells the answer wrote come out of it into the session it lands on, and every other cell is the one that
 //   session already holds. The session is landed where it stands, so a call moves the cells it wrote and not the session
 //   itself around them; an answer that wrote nothing writes no cell at all.
+//
+//   A whole session is the other shape a landing takes: every cell of the one given comes over, which is what a failed
+//   layer puts back, and it is still this one place that writes a session.
 template <class Given> void land(Session &onto, Given &&given) {
-    if constexpr (written_cells::pack_of<Given>::there) {
+    if constexpr (std::is_same_v<std::decay_t<Given>, Session>) {
+        onto.edit_ = std::move(given.edit_);
+        onto.view_ = std::move(given.view_);
+        onto.history_ = std::move(given.history_);
+    } else if constexpr (written_cells::pack_of<Given>::there) {
         written_cells::land_cell(onto.edit_, given.cells);
         written_cells::land_cell(onto.view_, given.cells);
         written_cells::land_cell(onto.history_, given.cells);
