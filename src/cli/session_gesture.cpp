@@ -58,7 +58,10 @@ class ThePortsErrands final : public PortErrands {
     //   One request is one scope on this run's own turn: the calls it makes are that scope's steps.
     ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        return interpreter.run_fresh(code);
+        const ScriptReport report = interpreter.run_fresh(code);
+        if (scope != nullptr && !the_run_completed(report))
+            scope->it_failed(why_the_run_did_not_complete(report));
+        return report;
     }
 
     void cancel_export() override {

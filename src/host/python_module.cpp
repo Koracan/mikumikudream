@@ -64,9 +64,10 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
                           "                            (unknown --param / missing required one; rc=2)\n"
                           "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
-                          "    ContextRefusedError  (RuntimeError) the operator's own rule refused this\n"
-                          "                            call before anything ran (rc=2); the run itself\n"
-                          "                            refusing is a plain RuntimeError (rc=1)\n"
+                          "    ContextRefusedError  (RuntimeError) the call was refused before it ran:\n"
+                          "                            the operator's own rule said no, or the layer it sits in\n"
+                          "                            has already failed and is going to be rolled back (rc=2);\n"
+                          "                            the run itself refusing is a plain RuntimeError (rc=1)\n"
                           "\n"
                           "scope() -> a context manager holding one operator door open\n"
                           "  invoke_operator reaches the session only inside a scope. A script opens one for\n"
@@ -91,11 +92,12 @@ const char kRefusalTypes[] = "class FlagScopeError(RuntimeError):\n"
                              "\n"
                              "\n"
                              "class ContextRefusedError(RuntimeError):\n"
-                             "    \"\"\"The operator's own rule refused this call before it ran.\n"
+                             "    \"\"\"This call was refused before it ran, and nothing was written.\n"
                              "\n"
-                             "    Same exit_code (2) and the same bare text as the other refusals; a\n"
-                             "    separate name because it is the operator's own judgement, not a bad\n"
-                             "    parameter and not an unknown name.\n"
+                             "    Two sources say no this way: the operator's own rule, and a layer that\n"
+                             "    has already failed and is going to be rolled back. Same exit_code (2)\n"
+                             "    and the same bare text as the other refusals; a separate name because\n"
+                             "    neither is a bad parameter and neither is an unknown name.\n"
                              "\n"
                              "    A call that ran and then answered ok=false is a plain RuntimeError\n"
                              "    with rc=1: nothing was done either way, but this class stays the answer\n"
@@ -141,7 +143,9 @@ const char kCommandApi[] = "import functools as _functools\n"
                            "        self._held = _open_a_scope()\n"
                            "\n"
                            "    def __exit__(self, kind, value, trace):\n"
+                           "        held = self._held\n"
                            "        self._held = None\n"
+                           "        _close_a_scope(held, kind is not None)\n"
                            "        return False\n"
                            "\n"
                            "\n"
@@ -561,6 +565,24 @@ PyObject *py_open_a_scope(PyObject *, PyObject *) {
     return capsule;
 }
 
+//   One command's layer, closed where the command left it: a command that raised is a layer that failed, and the
+//   reason is the fact this side has rather than a sentence read back out of the failure. None is a command that joined
+//   a layer somebody else opened, and a joiner has no verdict to write: the object it joined stands as it was.
+PyObject *py_close_a_scope(PyObject *, PyObject *args) {
+    PyObject *held = nullptr;
+    int raised = 0;
+    if (!PyArg_ParseTuple(args, "Op:_close_a_scope", &held, &raised))
+        return nullptr;
+    void *scope = held == Py_None ? nullptr : PyCapsule_GetPointer(held, kACommandScope);
+    if (scope == nullptr) {
+        PyErr_Clear();
+        Py_RETURN_NONE;
+    }
+    if (raised != 0)
+        static_cast<operators::Scope *>(scope)->it_failed("a command raised an exception and did not return");
+    Py_RETURN_NONE;
+}
+
 PyObject *py_report_a_command_failure(PyObject *, PyObject *failure) {
     if (!PyExceptionInstance_Check(failure)) {
         PyErr_SetString(PyExc_TypeError, "_report_a_command_failure(failure): the argument must be an exception");
@@ -585,6 +607,8 @@ PyMethodDef kMethods[] = {
      METH_VARARGS | METH_KEYWORDS, "invoke_operator(name, **params) -> dict"},
     {"_open_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_scope)), METH_NOARGS,
      "_open_a_scope() -> a scope held until the answer is let go"},
+    {"_close_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_close_a_scope)), METH_VARARGS,
+     "_close_a_scope(held, raised) -> None: one command's layer, failed when the command raised"},
     {"_report_a_command_failure",
      reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_report_a_command_failure)), METH_O,
      "_report_a_command_failure(failure) -> None: one failed command, said where this front end says it"},

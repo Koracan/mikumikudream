@@ -48,7 +48,13 @@ int run_a_script(const std::vector<std::string> &args) {
     //   One script is one scope: the calls it makes are its steps, and the checkpoint is pushed once when it closes.
     //   The scope is what names the session those calls land on, so the module never holds one.
     const std::unique_ptr<operators::Scope> scope = host.open_a_scope();
-    return run_python_script(script, script_args);
+    ScriptReport report;
+    const int rc = run_python_script(script, script_args, &report);
+    //   The layer is this front end's, so a run that did not finish is its failure: a run that joined somebody else's
+    //   layer has no scope here and therefore no verdict to write.
+    if (scope != nullptr && !the_run_completed(report))
+        scope->it_failed(why_the_run_did_not_complete(report));
+    return rc;
 }
 
 }

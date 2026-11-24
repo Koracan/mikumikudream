@@ -217,6 +217,10 @@ WINDOW_COLD_START_BUDGETS = {
         " exe directory hold the same name once, and the host module is then broken in that copy). A restart is by"
         " definition another process, and the exe-directory root cannot be exercised without an exe directory of its own"
         " (measured 2026-11-22); the number is the bound"),
+    "test_142_a_script_that_fails_lands_nothing": (1, "ONE control port carries every arm that needs a window: the"
+        " console operator answers only where a window stands, and the window's own run has to be judged against the"
+        " command line's on the same failing script. A second launch would be another session whose reading the next arm"
+        " would inherit, so one window serves the whole module (one launch; the number is the bound)"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -428,6 +432,11 @@ WINDOW_HOST_REASONS = {
         " question and three answers are read from the catalog that program resolves, and whether the window closed is"
         " that same window's own visibility afterwards. A host with no window carries no scene and has no window to"
         " close, so this row stays on the window host and pays for its five launches",
+    "test_142_a_script_that_fails_lands_nothing": "[window-run] two of its arms read the window itself: the console"
+        " operator runs a line on that window's session and answers only where a window stands, and one arm is the"
+        " window's own control port answering a run that raised, read back through that window's session. A host with no"
+        " window refuses the console call and has no window run to compare with the command line's, so this row stays on"
+        " the window host and pays for its one launch",
     "test_115_the_camera_rows_menu_attaches_the_view": "[window-run] what it judges is the structure view's own"
         " right-click menu: the camera row it opens, the catalog-backed label of the item it holds, and the cell"
         " choosing that item turns are all that window's own tree and session, and no host without a window builds a"
