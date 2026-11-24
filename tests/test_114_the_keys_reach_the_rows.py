@@ -27,10 +27,15 @@ BONES_ROW = "mmdm_action_view_bones"
 UNDO_ROW = "mmdm_action_undo"
 REDO_ROW = "mmdm_action_redo"
 STEP_ROW = "mmdm_action_step_forward_one"
+SAVE_ROW = "mmdm_action_save_project"
 HISTORY_ROWS = (UNDO_ROW, REDO_ROW)
+#   The history rows move a stack nothing has filled yet and the save row moves a file rather than the session, so each
+#   is driven by an arm of its own: this loop keeps the rows whose effect is the session itself.
+OTHER_ROADS = (SAVE_ROW,)
 
 
 PRELUDE = r'''
+import hashlib
 import json
 import os
 import sys
@@ -48,6 +53,7 @@ from PySide6.QtQuick import QQuickWindow
 MARK = __MARK__
 MODEL = __MODEL__
 MOTION = __MOTION__
+PROJECT = __PROJECT__
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
@@ -111,9 +117,22 @@ def the_menu_rows():
     return [one for one in invoke("keymap")["rows"] if one["landing"] == "menu_row"]
 
 
+def the_project_file():
+    #   A row that writes a file leaves the session alone, so the file it names is what the two roads are told apart by.
+    if not os.path.isfile(PROJECT):
+        return {"there": False}
+    with open(PROJECT, "rb") as handle:
+        written = handle.read()
+    return {"there": True, "bytes": len(written), "digest": hashlib.sha256(written).hexdigest(),
+            "cursor": 41 if b'"frame": 41' in written else None}
+
+
 HISTORY_ROWS = __HISTORY__
+SAVE_ROW = __SAVE__
+OTHER_ROADS = __OTHER__
 CTRL_Z = {"key": "z", "ctrl": True, "shift": False, "alt": False}
 CTRL_Y = {"key": "y", "ctrl": True, "shift": False, "alt": False}
+CTRL_S = {"key": "s", "ctrl": True, "shift": False, "alt": False}
 C_KEY = {"key": "c", "ctrl": False, "shift": False, "alt": False}
 RIGHT = {"key": "right", "ctrl": False, "shift": False, "alt": False}
 '''
@@ -140,9 +159,13 @@ REQUESTS = (
     ("the two roads",
      'pairs = []\n'
      'skipped = []\n'
+     'other_roads = []\n'
      'for one in the_menu_rows():\n'
      '    if one["lands_on"] in HISTORY_ROWS:\n'
      '        skipped.append(one["lands_on"])\n'
+     '        continue\n'
+     '    if one["lands_on"] in OTHER_ROADS:\n'
+     '        other_roads.append(one["lands_on"])\n'
      '        continue\n'
      '    reset()\n'
      '    before = cells()\n'
@@ -163,7 +186,7 @@ REQUESTS = (
      '                  "ticks": {"before_click": tick_before_click, "before_key": tick_before_key,\n'
      '                            "after_key": tick_after_key},\n'
      '                  "answer": {"lands_on": answer["lands_on"], "landed": answer["landed"]}})\n'
-     'say(arm="pairs", pairs=pairs, history_rows=skipped)\n'),
+     'say(arm="pairs", pairs=pairs, history_rows=skipped, other_roads=other_roads)\n'),
     ("a row that moved",
      'mine = row(__BONES__)\n'
      'mine.setObjectName(__BONES__ + "_moved")\n'
@@ -182,6 +205,24 @@ REQUESTS = (
      'say(arm="renamed", target=target, before=before, after=after, status=status, said=said,\n'
      '    landed=answer["landed"], other_key={"lands_on": other["lands_on"], "frame": moved},\n'
      '    back={"lands_on": back["lands_on"], "display": invoke("display_switches")})\n'),
+    #   The save row moves a file where every row above moves the session: a project path is set, the cursor moves past
+    #   the state the file holds, and the file is taken away - so both roads are read by what stands at that path again.
+    ("the save row's file",
+     'def the_two_save_roads():\n'
+     '    os.makedirs(os.path.dirname(PROJECT), exist_ok=True)\n'
+     '    roads = {}\n'
+     '    for road in ("click", "key"):\n'
+     '        reset()\n'
+     '        invoke("save_project", path=PROJECT, encoding="text")\n'
+     '        invoke("set_frame", frame=41)\n'
+     '        os.remove(PROJECT)\n'
+     '        if road == "click":\n'
+     '            row(SAVE_ROW).trigger(None)\n'
+     '        else:\n'
+     '            press(CTRL_S)\n'
+     '        roads[road] = the_project_file()\n'
+     '    return roads\n'
+     'say(arm="save", roads=the_two_save_roads())\n'),
 )
 
 #   The two history rows are the only ones whose effect depends on steps that landed before the request: a step is
@@ -235,7 +276,9 @@ def the_reading():
     environment = gui_environment()
     exe_dir = os.path.dirname(os.path.abspath(environment.exe))
     prelude = (PRELUDE.replace("__MARK__", repr(MARK)).replace("__MODEL__", repr(MODEL))
-               .replace("__MOTION__", repr(MOTION)).replace("__HISTORY__", repr(HISTORY_ROWS)))
+               .replace("__MOTION__", repr(MOTION)).replace("__HISTORY__", repr(HISTORY_ROWS))
+               .replace("__PROJECT__", repr(os.path.join(TMP, "the-save-row.json")))
+               .replace("__SAVE__", repr(SAVE_ROW)).replace("__OTHER__", repr(OTHER_ROADS)))
     seen = {}
     with Port(label="t114-the-keys-reach-the-rows", env={"MMDM_DATA_DIR": exe_dir}) as port:
         if port.port is None:
@@ -245,6 +288,7 @@ def the_reading():
             for block in _readings_of(run_code(port.port, prelude + code), label):
                 arm = block.pop("arm")
                 seen[arm] = block["greyed"] if arm == "greyed" else block
+        seen["pairs_other_roads"] = seen["pairs"]["other_roads"]
         seen["pairs"] = seen["pairs"]["pairs"]
         seen["history"] = {}
         for label, code in HISTORY_REQUESTS:
@@ -333,7 +377,23 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
             self.assertEqual(key, click,
                              "the key %r left the session at %r where a click on %r left it at %r (ticks %r)"
                              % (arm["key"], key, arm["lands_on"], click, arm.get("ticks")))
+        self.assertEqual(reading["pairs_other_roads"], [SAVE_ROW],
+                         "the rows whose effect is not the session were %r: only the save row is one of them"
+                         % (reading["pairs_other_roads"],))
         print("%s pairs %r" % (MARK, [(one["key"], one["lands_on"]) for one in reading["pairs"]]))
+
+    def test_the_save_row_writes_the_same_file_on_both_roads(self):
+        reading = the_reading()
+        roads = reading["save"]["roads"]
+        click, key = roads["click"], roads["key"]
+        self.assertTrue(click["there"],
+                        "a click on %r left no file where the key's own row writes one" % (SAVE_ROW,))
+        self.assertEqual(key, click,
+                         "the key Ctrl+S left %r where a click on %r left %r" % (key, SAVE_ROW, click))
+        self.assertEqual(click["cursor"], 41,
+                         "the file a click on %r wrote holds no cursor at the frame the session stands on: %r"
+                         % (SAVE_ROW, click))
+        print("%s save %r" % (MARK, roads))
 
     def test_the_two_history_rows_are_the_same_row_on_both_roads(self):
         reading = the_reading()

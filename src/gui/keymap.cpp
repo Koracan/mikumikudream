@@ -142,6 +142,8 @@ const std::vector<KeyRow> &keymap() {
         {"z", true, true, false, KeyLanding::MenuRow, "mmdm_action_redo", "put the step that was undone back"},
         {"y", true, false, false, KeyLanding::MenuRow, "mmdm_action_redo",
          "the same step as ctrl+shift+z: two combinations, one row of the menu"},
+        {"s", true, false, false, KeyLanding::MenuRow, "mmdm_action_save_project",
+         "write the session out to its own project file; a session that has none yet asks where to save it"},
         {"return", false, false, false, KeyLanding::MenuRow, "mmdm_action_keypose",
          "write the pose this frame shows into a key: a drag only holds a candidate pose, this is what writes it"},
         {"escape", false, false, false, KeyLanding::ViewportKey, "escape",
