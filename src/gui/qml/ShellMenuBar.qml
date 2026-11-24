@@ -88,6 +88,30 @@ MenuBar {
         }
 
         ShellAction {
+            objectName: "mmdm_action_copy_keys"
+            enabled: backend.commandsReady
+            onTriggered: commands.copy_keys()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_cut_keys"
+            enabled: backend.commandsReady
+            onTriggered: commands.cut_keys()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_paste_keys"
+            enabled: backend.commandsReady
+            onTriggered: commands.paste_keys()
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_paste_keys_relatively"
+            enabled: backend.commandsReady
+            onTriggered: commands.paste_keys_relatively()
+        }
+
+        ShellAction {
             objectName: "mmdm_action_edit_start_frame"
             enabled: backend.commandsReady
             onTriggered: commands.set_start_frame()
