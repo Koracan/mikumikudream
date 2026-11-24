@@ -7,6 +7,7 @@
 #include "host/python_script_internal.h"
 
 #include <cstdio>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -466,6 +467,15 @@ void raise_refusal(PyObject *type, const std::string &, const operators::Operato
     Py_XDECREF(dict);
 }
 
+//   A call that threw: no C++ exception may cross a CPython frame, so what it said becomes a Python exception here.
+//   The layer it ran in was already doomed at the door, so this translation hands the failure on and decides nothing.
+const char kGoingToBeRolledBack[] = "; the layer it ran in is going to be rolled back";
+
+void raise_a_throw(const std::string &said) {
+    const std::string what = said.empty() ? std::string() : ": " + said;
+    PyErr_SetString(PyExc_RuntimeError, ("this call threw" + what + kGoingToBeRolledBack).c_str());
+}
+
 //   One call, made from inside a script: which session it lands on is the one the open scope stands on, so this side
 //   names no session and cannot name a second one.
 PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
@@ -483,8 +493,16 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
 
     operators::OperatorResult answer;
     host::PythonSink written;
-    const operators::CallStatus status =
-        operators::OperatorDoor::instance().call_in_script(name, params, answer, &written);
+    operators::CallStatus status = operators::CallStatus::Ran;
+    try {
+        status = operators::OperatorDoor::instance().call_in_script(name, params, answer, &written);
+    } catch (const std::exception &thrown) {
+        raise_a_throw(thrown.what());
+        return nullptr;
+    } catch (...) {
+        raise_a_throw("");
+        return nullptr;
+    }
     switch (status) {
     case operators::CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, answer);

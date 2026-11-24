@@ -30,6 +30,13 @@ struct OperatorScopeReport {
     //   The last call in this scope that declared writing the edit data: the name the checkpoint this close pushes
     //   takes.
     std::string last_write;
+    //   Whether this layer failed, and so pushes no cell and left the value it started from standing.
+    bool it_failed = false;
+    //   Whether the whole session really went back: a layer that never landed has nothing to put back, and an empty
+    //   rollback is not a rollback.
+    bool it_was_rolled_back = false;
+    //   Why this layer failed: for the report and the log, never parsed.
+    std::string failure;
 };
 
 //   A listener reads what the door says and cannot refuse it. It registers and unregisters with its own scope, on
@@ -89,6 +96,9 @@ class OperatorDoor {
     //   of what a scope reports.
     void enter(Scope &scope);
     void leave(Scope &scope);
+    //   The whole session put back where a failed layer started. A rollback is a landing like any other, so this goes
+    //   through the one place that writes a session.
+    void put_the_session_back(Scope &scope);
     void say_call(const OperatorCallEvent &call);
     void say_scope_closed(const OperatorScopeReport &scope);
 

@@ -4,8 +4,12 @@
 #include "operators/registry.h"
 #include "operators/scope.h"
 #include "operators/state.h"
+#include "session/landing.h"
 
+#include <exception>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace mmdm {
 namespace operators {
@@ -33,6 +37,19 @@ CallStatus gate(const std::string &name, const Params &params, const Operator **
 
 std::string no_implementation_text(const std::string &name) {
     return "operator '" + name + "': refusing: this name carries no implementation; nothing was done";
+}
+
+//   What a throw said, for a verdict that is only ever read by a person.
+std::string what_a_throw_said(std::exception_ptr thrown) {
+    if (thrown == nullptr)
+        return "it said nothing";
+    try {
+        std::rethrow_exception(thrown);
+    } catch (const std::exception &said) {
+        return said.what();
+    } catch (...) {
+        return "it said nothing";
+    }
 }
 
 bool a_listener_reads_call(const std::vector<OperatorCallListener *> &listeners, const std::string &name,
@@ -75,15 +92,35 @@ OperatorDoor &OperatorDoor::instance() {
 
 void OperatorDoor::enter(Scope &scope) { scope_ = &scope; }
 
+void OperatorDoor::put_the_session_back(Scope &scope) {
+    if (scope.rolled_back_ || !scope.started_from_)
+        return;
+    scope.rolled_back_ = true;
+    session::land(scope.session_, std::move(*scope.started_from_));
+    scope.started_from_.reset();
+}
+
 void OperatorDoor::leave(Scope &scope) {
     if (scope_ != &scope)
         return;
-    const OperatorScopeReport report = scope.report_;
+    //   A failed layer puts its value back before the listeners hear about the close, not after: the value the calls
+    //   inside it landed is one nobody may see, and a listener that repaints from the session reads what it is to keep.
+    //   A layer that never landed puts nothing back, and its report says so.
+    if (scope.failed_)
+        put_the_session_back(scope);
     //   The scope is still open while the listeners hear about it, so a call a listener makes from here joins it and
     //   the outermost close happens once. That is where the checkpoint recursion stops: in the pointer, which is
     //   cleared last.
-    if (!scope.it_keeps_quiet_ && !listeners_.empty())
-        say_scope_closed(report);
+    try {
+        if (!listeners_.empty())
+            say_scope_closed(scope.report());
+    } catch (...) {
+        //   A listener can neither refuse a close nor leave a half-done layer committed: its throw makes this layer a
+        //   failure, the listeners behind it hear nothing of this close, and the value goes back the way it would have
+        //   if the failure had come from a call.
+        scope.it_failed("a listener threw while this scope closed: " + what_a_throw_said(std::current_exception()));
+        put_the_session_back(scope);
+    }
     //   The store is settled once per scope and not once per call: what one call left is weighed together with what
     //   the calls beside it left.
     derived_store().settle();
@@ -158,6 +195,10 @@ CallStatus OperatorDoor::run_call(const std::string &name, const Params &params,
         out.refuse(reason);
         return status;
     }
+    //   This call is the first one in its layer that can move one of the three values, so the layer keeps the value it
+    //   started from now, and not one call earlier: a refused, read-only or layer-local call pays nothing.
+    if (!found_operator->declaration.writes.empty())
+        scope_->it_is_about_to_land();
     const OperatorData data(*sink);
     out = found_operator->implementation_(params, session, state(), data);
     out.data = data;
@@ -194,10 +235,10 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
             say_call(call);
         }
     } catch (...) {
-        //   A call that threw closes the layer it opened without telling the listeners: what a half-done layer means
-        //   is not the door's to say.
-        if (own_scope)
-            own_scope->it_keeps_quiet_ = true;
+        //   A call that threw, at any depth, poisons the one layer that is open: nothing it landed stays, and the
+        //   exception carries on to the front end that asked, which is where a caller is told.
+        if (scope_ != nullptr)
+            scope_->it_failed("a call threw inside this layer: " + what_a_throw_said(std::current_exception()));
         throw;
     }
     return status;

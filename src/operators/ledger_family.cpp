@@ -7,6 +7,7 @@
 #include "operators/registry.h"
 #include "operators/world.h"
 
+#include <stdexcept>
 #include <string>
 
 namespace mmdm {
@@ -146,6 +147,12 @@ Answer no_op(const Params &, OperatorData data, const EditData &, const session:
     return answer;
 }
 
+//   The one call that only throws: nothing else in this repo throws on its own, so without it the road a layer takes
+//   when a call throws cannot be judged from outside. It reads and writes nothing, so no value is at stake in it.
+Answer fail_on_purpose(const Params &, const EditData &, const session::View &, const session::EditStack &) {
+    throw std::runtime_error("this operator throws on purpose, so a layer can be judged on a call that threw");
+}
+
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. The cap and the world's reset move a cell of the store and still take four parameters, because the cell
 //   they move is the store's and not the layer's state.
@@ -159,6 +166,8 @@ static_assert(!touches_state_of_implementation<decltype(&account_of_world)>);
 static_assert(!touches_state_of_implementation<decltype(&world_thrown_away)>);
 static_assert(writes_of_implementation<decltype(&no_op)>.empty());
 static_assert(!touches_state_of_implementation<decltype(&no_op)>);
+static_assert(writes_of_implementation<decltype(&fail_on_purpose)>.empty());
+static_assert(!touches_state_of_implementation<decltype(&fail_on_purpose)>);
 
 template <class Implementation>
 Operator a_ledger_reading(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -222,6 +231,14 @@ void register_ledger_family() {
         data.key("no_op").truth(true);
     };
     add_operator(no_op_operator);
+
+    Operator fail_on_purpose_operator =
+        a_ledger_reading("fail_on_purpose", OperatorVisibility::Internal, fail_on_purpose);
+    fail_on_purpose_operator.summary =
+        "throw instead of answering: the one call this table has so that what a layer does with a call that threw can be"
+        " judged from outside. It takes no parameter, reads and writes none of the three values, and never answers";
+    fail_on_purpose_operator.declares_data = [](io::DataSink &) {};
+    add_operator(fail_on_purpose_operator);
 
     Operator reset_physics = a_ledger_reading("reset_physics", OperatorVisibility::Visible, world_thrown_away);
     reset_physics.summary =
