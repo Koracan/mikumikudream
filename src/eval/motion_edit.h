@@ -68,14 +68,12 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
                                         const PlannedControllers &planned, const std::string &name, FrameIndex frame,
                                         const MotionSampler *sampler = nullptr);
 
-// 撤销那一笔落成的对象：一条控制器轨道在不在、捕获在哪个父骨空间里，以及这一帧有没有键。
+// 撤销那一笔落成的对象：一条控制器轨道在不在，以及这一帧有没有键。
 struct ControllerKeyRestore {
     std::size_t model = 0;
     std::string name;
     bool track_present = false;
-    std::string parent_bone;
-    Vec3 rest;
-    // < 0 = 这一笔只说了轨道的存在与形状，不碰任何键。
+    // < 0 = 这一笔只说了轨道的存在，不碰任何键。
     FrameIndex frame = -1;
     bool record_present = false;
     ControllerKeyframe record;

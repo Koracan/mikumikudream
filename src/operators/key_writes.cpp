@@ -522,8 +522,6 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             write.model = one.model;
             write.name = one.chain.ik_chain.goal;
             write.has_track = true;
-            write.parent_bone = track->parent_bone;
-            write.rest = track->rest;
             write.frame = one.key.frame;
             write.has_key = false;
             WrittenEdit written = a_controller_key_written(landing, write);

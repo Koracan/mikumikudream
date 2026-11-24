@@ -156,8 +156,8 @@ bool controller_world_position(int model_identity, const ModelAsset &asset, cons
     return world_position_of_reading(model_identity, asset, bones, reading, candidate, name, out, out_turn);
 }
 
-bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
-                         const IkValuePlace &place, const Vec3 &world, Vec3 *out, std::string &error) {
+bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
+                         const Vec3 &world, Vec3 *out, std::string &error) {
     const DeformSkeleton &skeleton = asset.skeleton;
     const auto world_of = [&evaluation](BoneIndex bone) {
         return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
@@ -177,11 +177,8 @@ bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, con
         *out = in_parent - (pose.base_translate + pose.append_translate);
         return true;
     }
-    const ControllerTrackValue *track = find_controller_track(motion, place.name);
-    const std::string &parent_bone = track != nullptr ? track->parent_bone : place.capture_bone;
-    const Vec3 rest = track != nullptr ? track->rest : place.rest;
-    const Mat4 parent_world = parent_bone.empty() ? Mat4{} : world_of(skeleton.find(parent_bone));
-    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - rest;
+    const Mat4 parent_world = place.capture_bone.empty() ? Mat4{} : world_of(skeleton.find(place.capture_bone));
+    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - place.rest;
     return true;
 }
 

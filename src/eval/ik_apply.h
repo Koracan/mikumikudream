@@ -87,8 +87,8 @@ struct IkValuePlace {
 
 //   让这个住处的世界点落在给定点上要写的值（骨键的平移 / 控制器键的偏移）：controller_world_position 的逆，
 //   与它并排，两个方向不会各算一套。
-bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
-                         const IkValuePlace &place, const Vec3 &world, Vec3 *out, std::string &error);
+bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
+                         const Vec3 &world, Vec3 *out, std::string &error);
 
 //  求值之后、蒙皮之前的那一半：解 source=kController、这一帧目标有值、且这条链的开关在这一帧开着的
 //  那几条约束，把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。

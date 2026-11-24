@@ -220,8 +220,6 @@ MotionValue motion_with_controller_restore(const MotionValue &old, const Control
     const ControllerTrackValue *held = controller_track_named(motion, restore.name);
     ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
     track.name = restore.name;
-    track.parent_bone = restore.parent_bone;
-    track.rest = restore.rest;
     if (held == nullptr)
         track.keyframes =
             PersistentKeyMap<ControllerKeyframe>::from_a_sequence(restore.keys, frame_key_order<ControllerKeyframe>);

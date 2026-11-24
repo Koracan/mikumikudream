@@ -90,7 +90,7 @@ struct IkKeyframe {
     bool enabled = true;
 };
 
-// 控制器的值与骨键同义：一条键是「相对捕获位置 rest 的偏移」，活在 parent_bone 的空间里。
+// 控制器的值与骨键同义：一条键是「相对捕获位置的偏移」；捕获位置与它所在的骨空间由骨架算出来，不在键里。
 struct ControllerKeyframe {
     FrameIndex frame = 0;
     Vec3 position;

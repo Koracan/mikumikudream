@@ -279,7 +279,6 @@ class TextDecoder : public Decoder {
         Scope scope;
         scope.node = &root_;
         scope.object = true;
-        scope.consumed.assign(root_.object.size(), 0);
         scopes_.push_back(std::move(scope));
 
         const std::size_t format = index_of("format");
@@ -296,12 +295,9 @@ class TextDecoder : public Decoder {
         }
         if (std::string_view(value.text) != format_number()) {
             error_ = "the file says format '" + value.text + "' and this build writes and reads '" +
-                     std::string(format_number()) +
-                     "': a format number names one layout, and a file whose layout is another one is refused rather"
-                     " than guessed at";
+                     std::string(format_number()) + "': a format number names one layout, so the file is not read";
             return false;
         }
-        scopes_.back().consumed[format] = 1;
         return true;
     }
 
@@ -310,8 +306,6 @@ class TextDecoder : public Decoder {
             error_ = "internal error: the document ended inside a member";
             return false;
         }
-        if (!refuse_unconsumed(std::string()))
-            return false;
         scopes_.clear();
         return true;
     }
@@ -325,7 +319,6 @@ class TextDecoder : public Decoder {
         Scope scope;
         scope.node = node;
         scope.object = true;
-        scope.consumed.assign(node->object.size(), 0);
         scopes_.push_back(std::move(scope));
         return true;
     }
@@ -335,8 +328,6 @@ class TextDecoder : public Decoder {
             error_ = "internal error: no object is open at '" + at.text() + "'";
             return false;
         }
-        if (!refuse_unconsumed(at.text()))
-            return false;
         scopes_.pop_back();
         return true;
     }
@@ -407,7 +398,7 @@ class TextDecoder : public Decoder {
         const float value = static_cast<float>(node->number);
         if (!std::isfinite(value)) {
             error_ = "the field '" + at.text() +
-                     "' is not a finite float: a number no float can hold is refused rather than read as infinity";
+                     "' is not a finite float (NaN or infinity): a number no float can hold is not read";
             return false;
         }
         if (!check_real(at, value, rules, &error_))
@@ -452,7 +443,6 @@ class TextDecoder : public Decoder {
             if (!node.is_string())
                 return wrong_type(at, "a string", node);
             *out = node.text;
-            scope.consumed[plain] = 1;
             return true;
         }
         if (encoded == npos) {
@@ -471,7 +461,6 @@ class TextDecoder : public Decoder {
             error_ = "the field '" + at.text() + "_hex' is not a hex byte stream:" + decode_error;
             return false;
         }
-        scope.consumed[encoded] = 1;
         return true;
     }
 
@@ -509,7 +498,6 @@ class TextDecoder : public Decoder {
     struct Scope {
         const json::Value *node = nullptr;
         bool object = false;
-        std::vector<char> consumed;
     };
 
     std::size_t index_of(std::string_view name) const {
@@ -541,33 +529,7 @@ class TextDecoder : public Decoder {
                      " would read a load record as a true value)";
             return nullptr;
         }
-        scope.consumed[at_index] = 1;
         return &scope.node->object[at_index].second;
-    }
-
-    bool refuse_unconsumed(const std::string &prefix) {
-        const Scope &scope = scopes_.back();
-        for (std::size_t i = 0; i < scope.node->object.size(); i++) {
-            if (scope.consumed[i] != 0)
-                continue;
-            const std::string &name = scope.node->object[i].first;
-            const std::string path = prefix.empty() ? name : prefix + "." + name;
-            if (const char *why = gone_member_reason(name)) {
-                error_ = "the field '" + path + "' is not read: " + why + " - delete that member to open this project";
-            } else if (prefix.empty()) {
-                error_ = "the field '" + path +
-                         "' is not recognised at the top level: a project file's root holds exactly 'format' and"
-                         " 'project', and the document lives under 'project' - delete that member, or open the file"
-                         " with the version that wrote it";
-            } else {
-                error_ = "the field '" + path +
-                         "' is not recognised: this level holds only the members its table names, and a member no"
-                         " table names is refused rather than silently dropped - delete that member to open this"
-                         " project";
-            }
-            return false;
-        }
-        return true;
     }
 
     static const char *kind_name(const json::Value &value) {

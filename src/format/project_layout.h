@@ -253,8 +253,6 @@ template <class Visitor> void describe(const IkKeyframe &v, Visitor &f) {
 
 template <class Visitor> void describe(const ControllerTrack &v, Visitor &f) {
     f.field("name", &ControllerTrack::name, f.text());
-    f.field("parent_bone", &ControllerTrack::parent_bone, f.text());
-    f.field("rest", &ControllerTrack::rest);
     f.field("keys", &ControllerTrack::keyframes);
 }
 
@@ -510,9 +508,6 @@ template <class T> template <class M> void FieldReader<T>::field(const char *nam
 //   The canonical text the format number is a digest of: one ASCII line per row, in table order, defaults written by
 //   their bits. It has to spell the same bytes in every compiler, or one table would answer with two numbers.
 std::string canonical_text();
-
-//   The reason one member an older file may carry is refused rather than reported as unknown, or null.
-const char *gone_member_reason(std::string_view member);
 
 }
 }

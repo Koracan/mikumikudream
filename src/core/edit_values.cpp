@@ -106,8 +106,6 @@ void VectorElementBytes<IkTrackValue>::write(CanonicalBytes &out, const IkTrackV
 
 void VectorElementBytes<ControllerTrackValue>::write(CanonicalBytes &out, const ControllerTrackValue &value) {
     out.text(value.name);
-    out.text(value.parent_bone);
-    out.vec3(value.rest);
     out.identity(value.keyframes.identity());
 }
 

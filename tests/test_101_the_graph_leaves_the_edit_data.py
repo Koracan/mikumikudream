@@ -129,7 +129,7 @@ out["c_version"] = ledger.get("version")
 out["c_held"] = sorted((ledger.get("held") or {}).keys())
 out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
 
-# D：一份带着图字段的旧工程被点名拒绝。
+# D：一份带着本仓不写的成员的工程照常打开，那一格没人读。
 with open(__PROJECT__, encoding="utf-8") as handle:
     document = json.load(handle)
 out["d_model_members"] = sorted(document["project"]["scene"]["models"][0].keys())
@@ -262,15 +262,12 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference", "transform"],
                          "工程文件里没有图那个成员: %s" % fold(reading["d_model_members"]))
 
-    def test_a_project_that_still_carries_a_graph_is_refused_by_name(self):
+    def test_a_project_that_still_carries_a_graph_still_opens(self):
         reading = self.read()
         answer = reading["d_open"]
-        self.assertIs(answer.get("ok"), False, "带图字段的旧工程不被读: %s" % fold(answer))
-        text = answer.get("text") or ""
-        self.assertIn("ik_graph", text, fold(text))
-        self.assertIn("derived", text, "拒绝语说的是图现在是派生的: %s" % fold(text))
-        self.assertIn("project.scene.models[0].ik_graph", text, "拒绝语点名是哪个模型的哪个成员: %s"
-                      % fold(text))
+        self.assertIs(answer.get("ok"), True, "带着本仓不写的成员也照常打开: %s" % fold(answer))
+        self.assertEqual((answer.get("data") or {}).get("instances"), 1,
+                         "打开的是那一份工程，不多不少: %s" % fold(answer))
 
     def test_a_chain_is_read_written_and_folded_with_no_build_call(self):
         reading = self.read()

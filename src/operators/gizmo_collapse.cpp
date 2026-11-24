@@ -516,8 +516,6 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
         write.model = model;
         write.name = drop.name;
         write.has_track = true;
-        write.parent_bone = track->parent_bone;
-        write.rest = track->rest;
         write.frame = drop.frame;
         write.has_key = false;
         WrittenEdit written = a_controller_key_written(probe, write);

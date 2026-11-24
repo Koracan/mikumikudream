@@ -45,8 +45,6 @@ struct IkTrackValue {
 };
 struct ControllerTrackValue {
     std::string name;
-    std::string parent_bone;
-    Vec3 rest;
     PersistentKeyMap<ControllerKeyframe> keyframes;
 };
 template <> struct VectorElementBytes<BoneTrackValue> {

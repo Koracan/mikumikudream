@@ -484,8 +484,7 @@ bool read_binary(const std::string &bytes, ProjectDocument *out, std::string *er
     const std::string mine(format_number());
     if (here != mine) {
         *error = "the file says format '" + here + "' and this build writes and reads '" + mine +
-                 "': a format number names one layout, and a file whose layout is another one is refused rather"
-                 " than read as if the rows still lined up";
+                 "': a format number names one layout, so the file is not read";
         return false;
     }
     const auto compression = static_cast<unsigned char>(bytes[12]);

@@ -135,7 +135,7 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
     }
     Vec3 value;
     std::string why;
-    if (!ik_value_landing_at(asset, held->motion(), pose, place, world, &value, why)) {
+    if (!ik_value_landing_at(asset, pose, place, world, &value, why)) {
         out.ok = false;
         out.problem = "ik_key: refusing: " + why + "; nothing was written";
         return out;
@@ -189,8 +189,6 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
     write.model = model;
     write.name = place.name;
     write.has_track = true;
-    write.parent_bone = place.capture_bone;
-    write.rest = place.rest;
     write.frame = frame;
     write.has_key = true;
     write.key = key;
