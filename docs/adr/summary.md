@@ -47,3 +47,4 @@
 - [0043](0043-the-project-file-is-defined-by-one-layout-table.md)：工程文件由一份布局表定义，两套编码与 Schema 都从它来
 - [0044](0044-the-project-file-declares-its-own-encoding-and-format-number.md)：工程文件自报编码与格式号，扩展名不参与判断
 - [0045](0045-the-curve-section-follows-the-main-key.md)：曲线段落跟随主选中键，候选只写视图，编辑数据的曲线只有键写
+- [0046](0046-the-scope-is-atomic.md)：一层只有完成与失败两种结局，失败就整份会话换回开层那一刻的值
