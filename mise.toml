@@ -40,8 +40,7 @@ MMDM_QT_ROOT = "${MMDM_QT_ROOT:-}"
 # 便携构建的产物目录，打包与便携构建都认它。
 MMDM_PACK_EXE_DIR = "${MMDM_PACK_EXE_DIR:-build/portable-build}"
 
-# 手工验收通道的默认值（Blender 是外部工具，Qt 按 .local 寻址；不在时各自响亮 skip）。
-MMDM_BLENDER_EXE = '${MMDM_BLENDER_EXE:-D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe}'
+# 手工验收通道的默认值（不在时各自响亮 skip）。
 # MMDM_GUI_EXE 是相对路径；交给 cwd 不同的子进程前先 abspath，否则报 ENOENT。
 MMDM_GUI_EXE = "${MMDM_GUI_EXE:-build/mmdm_gui.exe}"
 MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"

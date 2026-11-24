@@ -28,11 +28,6 @@ REAL_VERSION = "%d.%d.%d" % sys.version_info[:3]
 REAL_SERIES = "%d.%d" % sys.version_info[:2]
 WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
 
-PIN_ENTRY_POINTS = ("build.py", "test.py", "fetch_qt.py", "fetch_python_embed.py",
-                   "fetch_vendor_refs.py", "fetch_saba_harness.py", "saba_harness_build.py",
-                   "blender_motion_check.py")
-
-
 PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
 MACHINE_PYTHON_PATH = re.compile(rb"Programs[\\/]Python[\\/]Python3\d\d")
 HARDCODE_EXCEPTIONS = ("third_party/nanoem/README.md",)
