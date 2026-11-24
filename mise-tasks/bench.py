@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="Timing readings: build the dev variant unless told not to, then run exactly one item (full usage: mise run bench -- --help)"
+#MISE description="Run one bench item"
 #USAGE arg "[args]" var=#true help="the item name and its parameters; full usage: mise run bench -- --help"
 import os
 import subprocess

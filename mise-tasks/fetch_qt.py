@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 或 linux_gcc_64 / qtbase + qtdeclarative + qtshadertools，aqtinstall 也钉死）到 .local/qt"
+#MISE description="Fetch Qt"
 """取回钉住的 Qt：安装什么与装完的校验都在同一处（版本、arch、archives、modules、aqtinstall 的 pin）。
 
 安装要十几分钟，适合放后台并重定向日志。
@@ -215,4 +215,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

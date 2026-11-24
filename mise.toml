@@ -55,19 +55,19 @@ MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-}"
 MMDM_PYSIDE6_WHEEL_DIR = "${MMDM_PYSIDE6_WHEEL_DIR:-}"
 
 [tasks.lint]
-description = "源码卫生（整棵 src/ 与 fixtures/specs/ 下的 .spec）：注释里不许出现票号与文档指针），字符串字面量里不许出现 CJK（白名单是 src/mmd/names.h 一个文件）；外加 src/gui/qml 里每一处 backend 调用都必须在被调的那个类上真能调用（Q_INVOKABLE / 槽 / 信号）。钩子只扫这次提交的文件，这个任务扫全树"
+description = "Source hygiene and qml backend call check."
 run = "python scripts/lint/source_hygiene.py --all && python scripts/lint/qml_calls.py --all"
 
 [tasks.portable-build]
-description = "便携版构建（只由全量档追加的第二份构建；快档与自检档都不建）：MMDM_BUILD_DIR=${MMDM_PACK_EXE_DIR} + MMDM_PORTABLE_BUILD=ON"
+description = "Build the portable version：MMDM_BUILD_DIR=${MMDM_PACK_EXE_DIR}, MMDM_PORTABLE_BUILD=ON, ccache disabled."
 env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "ON" }
 run = "mise run build"
 
 [tasks.pack]
-description = "便携构建 + 判据 + 打归档（Windows: .zip / Linux: .tar.gz）-> build/portable-build/ 与 build/dist/"
+description = "Portable-build + check + pack（.zip or .tar.gz）-> build/dist/"
 depends = ["portable-build"]
 run = "python tools/pack_portable.py"
 
 [tasks.readings]
-description = "测试读数的读者（只读：不改结果文件、不跑测试、不重算 pass/fail；参数透传给 tools/test_readings.py）"
+description = "Read test results"
 run = "python tools/test_readings.py"

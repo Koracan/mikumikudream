@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="内部算子清单（缺省读窗口程序 mmdm_gui.exe 的 --api-json）：渲染到 stdout，不打包也能读到与包里那份同一份"
+#MISE description="Internal operator catalog, render to stdout"
 """渲染某一个程序的内部算子表到 stdout。
 
 缺省读窗口程序 mmdm_gui.exe 的 --api-json；--exe / $MMDM_EXE 可点名别的程序，没有静默回退。

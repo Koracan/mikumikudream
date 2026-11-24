@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="一台新机器上的自动那一步：接上提交钩子，装好 mise 钉的工具，再取回 Qt、vendor 参考源、embeddable CPython、saba harness 与钉死的 PySide6"
+#MISE description="Set git hook, mise install and fetch .local/ files"
 """按顺序跑完可自动安装的那几步；每一步的判据与退出码留在它自己的脚本里，这里只排队与转发。
 
 不能自动装的不在射程内：mise 本体、Windows 的 Visual Studio、Linux 的 build-essential / ICU / Qt 运行库

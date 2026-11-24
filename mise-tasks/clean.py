@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="清理 .tmp/ 下的全部内容与 build/ 下的临时文件（.tmp/ 自身保留；默认只打印计划，--apply 才真的删）"
+#MISE description="Clean temp files."
 """清理 .tmp/ 下的全部内容与 build/ 下的临时文件：.tmp/ 自身保留，build/ 按白名单；默认只打印计划，--apply 才真的删。
 
     mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="取回并校验钉住的官方 embeddable CPython（版本 + sha256 来自 python.org 的发布页）"
+#MISE description="Fetch embeddable CPython"
 """取回并校验钉住的 embeddable CPython；设了 $MMDM_PYTHON_EMBED_ZIP 就只校验那一份（离线机器）。
 
 退出码：0 绿 / 1 pinned CPython 不在 / 5 校验器或工具不在 / 6 pin 不符 / 7 打不出 pin /
@@ -79,4 +79,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

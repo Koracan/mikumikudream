@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="重建 saba oracle harness（部署副本 -> saba_dump.exe，tests 认的就是那个位置）"
+#MISE description="Build saba oracle harness (saba_dump.exe)"
 """单独重建 harness：配方与取回分开，改了配方后只重编一次，不在任务脚本里重写构建命令。
 
 退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 2 构建或部署没就绪 / 5 校验器不在。
@@ -39,4 +39,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="Bench readings analyzer: statistics are recomputed from the jsonl, never from the runner (full usage: mise run bench-analyze -- --help)"
+#MISE description="Analyze statistics from the jsonl"
 #USAGE arg "[args]" var=#true help="arguments for benchmarks/analyze.py; full usage: mise run bench-analyze -- --help"
 import os
 import subprocess

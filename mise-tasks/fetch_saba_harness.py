@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="取回 + 部署 + 重建 + 校验 saba oracle harness（5 条 saba 交叉验证用例的独立 oracle）"
+#MISE description="Fetch saba oracle harness"
 """按 pin 取回上游 saba、部署配方、重建 harness，并逐项校验（pin / 产物 / 部署与配方一致）。
 
 退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 2 取回、部署、构建或校验没过 / 5 校验器不在。
@@ -41,4 +41,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

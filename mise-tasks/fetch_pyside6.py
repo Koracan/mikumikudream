@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="取回钉死的 PySide6-Essentials 与 shiboken6 wheel（版本 = Qt 的 pin，abi3，sha256 记下）并装进嵌入 CPython 前缀"
+#MISE description="Fetch PySide6-Essentials and shiboken6 wheel"
 """取回并安装钉死的 PySide6：装什么在 tools/pyside6_wheels.py，接受什么在 tools/verify_pyside6.py。
 
 两份 wheel 解进 $MMDM_PYTHON_ROOT 的 site-packages，装完当场过校验器；版本与 Qt 的 pin 不一致就红。

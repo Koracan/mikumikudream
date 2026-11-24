@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="按档构建 + 跑测试：快档与自检档只建开发版；--tier full 在它之后加一份便携版；--no-build 一次 configure 都不跑（--mmdm 隐含它）"
+#MISE description="Run test"
 """按档构建并跑整跑：只接 runner 参数，构建参数一条也不接；参数全部在建之前判完。
 
 --tier fast / self-test 只建开发版；--tier full 额外建便携版；--no-build 不 configure；

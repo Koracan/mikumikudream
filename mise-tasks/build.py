@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="配置 + 构建开发版 -> build/mmdm(.exe)（Windows 是 clang-cl + MSVC/SDK 的五个值，Linux 是 g++；cmake/ninja 从 mise 来）"
+#MISE description="Dev build -> build/mmdm(.exe)"
 """唯一的构建入口；便携构建与测试都走这里，不做第二个构建实现。
 
 退出码：0 绿 / 1 工具链不在 / 2 configure 失败 / 3 build 失败 / 4 产物不在 /
