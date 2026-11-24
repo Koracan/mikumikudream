@@ -397,26 +397,6 @@ void StructureView::indicator_pressed(const QString &identity) { press_indicator
 
 void StructureView::delete_pressed() { ++delete_keys_ignored_; }
 
-//   The two arrows only fold and unfold the row the view stands on: the row they would walk to is a selection, and a
-//   fold key selects nothing.
-void StructureView::fold_current_row(bool folded) {
-    if (rows_model_ == nullptr || filter_ == nullptr || current_.empty())
-        return;
-    const int row = row_of(current_);
-    if (row < 0)
-        return;
-    const QModelIndex at = rows_model_->index(row, 0);
-    if (!at.data(RowsModel::HasChildrenRole).toBool() || at.data(RowsModel::ExpandedRole).toBool() == folded)
-        return;
-    rows_model_->set_expanded(current_, folded);
-    filter_->refilter();
-    emit changed();
-}
-
-void StructureView::right_pressed() { fold_current_row(true); }
-
-void StructureView::left_pressed() { fold_current_row(false); }
-
 int StructureView::current_visible_index() const {
     const int row = row_of(current_);
     return row >= 0 && filter_ != nullptr ? filter_->visible_index_of(row) : -1;

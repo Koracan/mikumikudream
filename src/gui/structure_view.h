@@ -247,8 +247,6 @@ class StructureView : public QObject {
     Q_INVOKABLE void row_pressed(const QString &identity, int modifiers);
     Q_INVOKABLE void indicator_pressed(const QString &identity);
     Q_INVOKABLE void delete_pressed();
-    Q_INVOKABLE void left_pressed();
-    Q_INVOKABLE void right_pressed();
     Q_INVOKABLE void move_current_row(int delta);
     Q_INVOKABLE void note_list(QObject *item);
     Q_INVOKABLE void note_view(int panel_width, int content_x, int content_y);
@@ -269,7 +267,6 @@ class StructureView : public QObject {
     bool row_is_a_group(const std::string &identity) const;
     std::vector<std::string> range_between(const std::string &anchor, const std::string &target) const;
     void notify_click(const std::string &identity, ClickGesture gesture);
-    void fold_current_row(bool folded);
 
     Columns columns_;
     std::vector<std::string> order_;

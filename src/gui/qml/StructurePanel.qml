@@ -174,12 +174,6 @@ PanelFrame {
                 } else if (event.key === Qt.Key_Up) {
                     panel.view.move_current_row(-1)
                     event.accepted = true
-                } else if (event.key === Qt.Key_Left) {
-                    panel.view.left_pressed()
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Right) {
-                    panel.view.right_pressed()
-                    event.accepted = true
                 } else if (event.key === Qt.Key_PageDown) {
                     scroll_by(height - 18)
                     event.accepted = true
