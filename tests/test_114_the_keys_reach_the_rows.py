@@ -3,7 +3,8 @@
 # WINDOW-MODULE: every reading here is one window's own key entry - the Actions its combinations land on and the
 # session those presses move.
 """The keyboard reaches the very Action a click reaches: every menu-row combination found by object name, a greyed row
-doing nothing on either road, and the one pass after the scene loads naming a target the scene never wrote."""
+doing nothing on either road, the four rows that work on the key clipboard moving the session on either road, and the
+one pass after the scene loads naming a target the scene never wrote."""
 import json
 import os
 import sys
@@ -28,7 +29,17 @@ UNDO_ROW = "mmdm_action_undo"
 REDO_ROW = "mmdm_action_redo"
 STEP_ROW = "mmdm_action_step_forward_one"
 SAVE_ROW = "mmdm_action_save_project"
+COPY_ROW = "mmdm_action_copy_keys"
+CUT_ROW = "mmdm_action_cut_keys"
+PASTE_ROW = "mmdm_action_paste_keys"
+PASTE_ROW_RELATIVELY = "mmdm_action_paste_keys_relatively"
 HISTORY_ROWS = (UNDO_ROW, REDO_ROW)
+#   These four work on the key clipboard: a copy moves no session value at all, and the two pastes have nothing to write
+#   on a scene whose keys stand where they were copied from. They are driven by an arm of their own, which prepares the
+#   scene each one needs, and the loop below keeps to the rows a bare reset already gives work to.
+KEY_ROWS = (COPY_ROW, CUT_ROW, PASTE_ROW, PASTE_ROW_RELATIVELY)
+PASTE_ROWS = (PASTE_ROW, PASTE_ROW_RELATIVELY)
+LANDS_APART = {PASTE_ROW_RELATIVELY: 20}
 #   The history rows move a stack nothing has filled yet and the save row moves a file rather than the session, so each
 #   is driven by an arm of its own: this loop keeps the rows whose effect is the session itself.
 OTHER_ROADS = (SAVE_ROW,)
@@ -116,6 +127,28 @@ def the_menu_rows():
     return [one for one in invoke("keymap")["rows"] if one["landing"] == "menu_row"]
 
 
+def a_selected_key():
+    #   The four clipboard rows work on the keys the time view has selected, so one key has to stand selected before
+    #   either road is driven.
+    reset()
+    for one in invoke("row_model")["rows"]:
+        if one["kind"] == "bone" and one["key_frames"]:
+            frame = one["key_frames"][0]
+            invoke("select_key", row=one["identity"], frame=frame, mode="replace")
+            invoke("set_frame", frame=frame)
+            return {"row": one["identity"], "frame": frame}
+    return None
+
+
+def a_landing_ready(apart):
+    #   A paste is a no-op where the keys already stand, so the key is taken out of the motion first and the cursor is
+    #   put where the paste should land: the anchor is the frame the clipboard was copied at, which is the first key's.
+    chosen = a_selected_key()
+    invoke("delete_key")
+    invoke("set_frame", frame=chosen["frame"] + apart)
+    return chosen
+
+
 def the_project_file():
     #   A row that writes a file leaves the session alone, so the file it names is what the two roads are told apart by.
     if not os.path.isfile(PROJECT):
@@ -129,6 +162,9 @@ def the_project_file():
 HISTORY_ROWS = __HISTORY__
 SAVE_ROW = __SAVE__
 OTHER_ROADS = __OTHER__
+KEY_ROWS = __KEY_ROWS__
+PASTE_ROWS = __PASTE_ROWS__
+LANDS_APART = __LANDS_APART__
 CTRL_Z = {"key": "z", "ctrl": True, "shift": False, "alt": False}
 CTRL_Y = {"key": "y", "ctrl": True, "shift": False, "alt": False}
 CTRL_S = {"key": "s", "ctrl": True, "shift": False, "alt": False}
@@ -159,12 +195,16 @@ REQUESTS = (
      'pairs = []\n'
      'skipped = []\n'
      'other_roads = []\n'
+     'key_rows = []\n'
      'for one in the_menu_rows():\n'
      '    if one["lands_on"] in HISTORY_ROWS:\n'
      '        skipped.append(one["lands_on"])\n'
      '        continue\n'
      '    if one["lands_on"] in OTHER_ROADS:\n'
      '        other_roads.append(one["lands_on"])\n'
+     '        continue\n'
+     '    if one["lands_on"] in KEY_ROWS:\n'
+     '        key_rows.append(one["lands_on"])\n'
      '        continue\n'
      '    reset()\n'
      '    before = cells()\n'
@@ -185,7 +225,7 @@ REQUESTS = (
      '                  "ticks": {"before_click": tick_before_click, "before_key": tick_before_key,\n'
      '                            "after_key": tick_after_key},\n'
      '                  "answer": {"lands_on": answer["lands_on"], "landed": answer["landed"]}})\n'
-     'say(arm="pairs", pairs=pairs, history_rows=skipped, other_roads=other_roads)\n'),
+     'say(arm="pairs", pairs=pairs, history_rows=skipped, other_roads=other_roads, key_rows=key_rows)\n'),
     ("a row that moved",
      'mine = row(__BONES__)\n'
      'mine.setObjectName(__BONES__ + "_moved")\n'
@@ -204,6 +244,23 @@ REQUESTS = (
      'say(arm="renamed", target=target, before=before, after=after, status=status, said=said,\n'
      '    landed=answer["landed"], other_key={"lands_on": other["lands_on"], "frame": moved},\n'
      '    back={"lands_on": back["lands_on"], "display": invoke("display_switches")})\n'),
+    ("the key rows",
+     'arms = []\n'
+     'for name in KEY_ROWS:\n'
+     '    one = [entry for entry in the_menu_rows() if entry["lands_on"] == name][0]\n'
+     '    apart = LANDS_APART.get(name, 0)\n'
+     '    chosen = a_landing_ready(apart) if name in PASTE_ROWS else a_selected_key()\n'
+     '    before = cells()\n'
+     '    row(name).trigger(None)\n'
+     '    by_click = cells()\n'
+     '    chosen = a_landing_ready(apart) if name in PASTE_ROWS else a_selected_key()\n'
+     '    again = cells()\n'
+     '    answer = press(one)\n'
+     '    by_key = cells()\n'
+     '    arms.append({"lands_on": name, "combination": one["combination"], "chosen": chosen, "before": before,\n'
+     '                 "again": again, "by_click": by_click, "by_key": by_key,\n'
+     '                 "answer": {"lands_on": answer["lands_on"], "landed": answer["landed"]}})\n'
+     'say(arm="key_rows", arms=arms)\n'),
     #   The save row moves a file where every row above moves the session: a project path is set, the cursor moves past
     #   the state the file holds, and the file is taken away - so both roads are read by what stands at that path again.
     ("the save row's file",
@@ -278,7 +335,9 @@ def the_reading():
     prelude = (PRELUDE.replace("__MARK__", repr(MARK)).replace("__MODEL__", repr(MODEL))
                .replace("__MOTION__", repr(MOTION)).replace("__HISTORY__", repr(HISTORY_ROWS))
                .replace("__PROJECT__", repr(os.path.join(TMP, "the-save-row.json")))
-               .replace("__SAVE__", repr(SAVE_ROW)).replace("__OTHER__", repr(OTHER_ROADS)))
+               .replace("__SAVE__", repr(SAVE_ROW)).replace("__OTHER__", repr(OTHER_ROADS))
+               .replace("__KEY_ROWS__", repr(KEY_ROWS)).replace("__PASTE_ROWS__", repr(PASTE_ROWS))
+               .replace("__LANDS_APART__", repr(LANDS_APART)))
     seen = {}
     with Port(label="t114-the-keys-reach-the-rows", env={"MMDM_DATA_DIR": exe_dir}) as port:
         if port.port is None:
@@ -289,6 +348,7 @@ def the_reading():
                 arm = block.pop("arm")
                 seen[arm] = block["greyed"] if arm == "greyed" else block
         seen["pairs_other_roads"] = seen["pairs"]["other_roads"]
+        seen["pairs_key_rows"] = seen["pairs"]["key_rows"]
         seen["pairs"] = seen["pairs"]["pairs"]
         seen["history"] = {}
         for label, code in HISTORY_REQUESTS:
@@ -381,6 +441,35 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
                          "the rows whose effect is not the session were %r: only the save row is one of them"
                          % (reading["pairs_other_roads"],))
         print("%s pairs %r" % (MARK, [(one["key"], one["lands_on"]) for one in reading["pairs"]]))
+
+    def test_the_four_clipboard_rows_move_the_session_on_both_roads(self):
+        reading = the_reading()
+        self.assertEqual(reading["pairs_key_rows"], list(KEY_ROWS),
+                         "the keymap no longer sends the clipboard combinations to these four rows: %r"
+                         % (reading["pairs_key_rows"],))
+        arms = reading["key_rows"]["arms"]
+        self.assertEqual([one["lands_on"] for one in arms], list(KEY_ROWS),
+                         "the arm drove %r" % ([one["lands_on"] for one in arms],))
+        for arm in arms:
+            self.assertEqual(arm["answer"]["lands_on"], arm["lands_on"],
+                             "the key %r lands on %r where the keymap sends it to %r"
+                             % (arm["combination"], arm["answer"]["lands_on"], arm["lands_on"]))
+            self.assertEqual(arm["again"], arm["before"],
+                             "the session did not come back to the same start on %r: %r -> %r"
+                             % (arm["lands_on"], arm["before"], arm["again"]))
+            self.assertEqual(comparable(arm["by_key"]), comparable(arm["by_click"]),
+                             "the key %r left the session at %r where a click on %r left it at %r"
+                             % (arm["combination"], arm["by_key"], arm["lands_on"], arm["by_click"]))
+            moved = comparable(arm["by_click"]) != comparable(arm["before"])
+            if arm["lands_on"] == COPY_ROW:
+                self.assertFalse(moved,
+                                 "a click on %r wrote a session value: %r -> %r"
+                                 % (COPY_ROW, arm["before"], arm["by_click"]))
+            else:
+                self.assertTrue(moved,
+                                "a click on %r wrote nothing, so the two roads cannot be told apart: %r"
+                                % (arm["lands_on"], arm["chosen"]))
+        print("%s key rows %r" % (MARK, [(one["combination"], one["lands_on"]) for one in arms]))
 
     def test_the_save_row_writes_the_same_file_on_both_roads(self):
         reading = the_reading()

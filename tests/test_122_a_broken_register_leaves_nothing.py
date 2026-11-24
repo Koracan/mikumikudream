@@ -4,7 +4,7 @@
 # judges what that window kept.
 """A register that raises leaves nothing behind: the rows it added are absent, the catalog it added answers nothing,
 the plugin after it loads and runs, the failure line names the plugin directory and the last exception line, and the
-window's own seven rows stay enabled."""
+window's own commands rows stay enabled."""
 import json
 import os
 import shutil
@@ -29,8 +29,9 @@ LATER_LABEL = "plugin.later.row"
 LATER_TEXT = "Later Row"
 EXPLODED = "the atomic register exploded"
 DATA_ROWS = ("mmdm_action_import_pmx", "mmdm_action_import_vmd", "mmdm_action_open_project",
-             "mmdm_action_save_project", "mmdm_action_export_baked_vmd", "mmdm_action_edit_start_frame",
-             "mmdm_action_quit")
+             "mmdm_action_save_project", "mmdm_action_export_baked_vmd", "mmdm_action_copy_keys",
+             "mmdm_action_cut_keys", "mmdm_action_paste_keys", "mmdm_action_paste_keys_relatively",
+             "mmdm_action_edit_start_frame", "mmdm_action_quit")
 
 ATOMIC_CATALOG = ("plugin.atomic.row\ten\tAtomic Row\n"
                   "plugin.atomic.only\ten\tAtomic Only\n")
@@ -97,7 +98,7 @@ reading = {
     "later_enabled": None if later is None else later.property("enabled"),
     "atomic_key": mmdm_i18n.tr("plugin.atomic.only"),
     "later_key": mmdm_i18n.tr(__LATER_LABEL__),
-    "seven": {name: scene.findChild(QObject, name).property("enabled") for name in DATA_ROWS},
+    "commands_rows": {name: scene.findChild(QObject, name).property("enabled") for name in DATA_ROWS},
 }
 if later is not None:
     later.click()
@@ -196,12 +197,12 @@ class AtomicRegisterTest(unittest.TestCase):
         self.assertIn(EXPLODED, arm["lines"], "stderr does not carry the exception")
         print("%s failed %r" % (MARK, failed))
 
-    def test_the_window_keeps_its_own_seven_rows(self):
+    def test_the_window_keeps_its_own_commands_rows(self):
         arm = _arm()["reading"]
         self.assertIs(arm["ready"], True, "the window did not load its own commands module")
         for name in DATA_ROWS:
-            self.assertIs(arm["seven"][name], True, "the broken plugin switched off %s" % name)
-        print("%s seven %r" % (MARK, arm["seven"]))
+            self.assertIs(arm["commands_rows"][name], True, "the broken plugin switched off %s" % name)
+        print("%s commands rows %r" % (MARK, arm["commands_rows"]))
 
 
 if __name__ == "__main__":

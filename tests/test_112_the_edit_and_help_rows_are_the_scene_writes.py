@@ -22,8 +22,9 @@ from gui_shell_support import gui_environment  # noqa: E402
 TMP = tmp_root.tmp_dir("t112-the-edit-and-help-rows")
 MARK = "[T112] "
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
-ROWS = ("mmdm_action_undo", "mmdm_action_redo", "mmdm_action_keypose", "mmdm_action_edit_start_frame",
-        "mmdm_action_help_usage", "mmdm_action_help_about")
+ROWS = ("mmdm_action_undo", "mmdm_action_redo", "mmdm_action_keypose", "mmdm_action_copy_keys",
+        "mmdm_action_cut_keys", "mmdm_action_paste_keys", "mmdm_action_paste_keys_relatively",
+        "mmdm_action_edit_start_frame", "mmdm_action_help_usage", "mmdm_action_help_about")
 MENUS = ("mmdm_menu_edit", "mmdm_menu_help")
 CANCEL_SENTENCE = "the start frame was not changed"
 

@@ -26,8 +26,9 @@ DATA = os.path.join(TMP, "data")
 DRIVER = os.path.join(TMP, "the-broken-commands-driver.py")
 MARK = "[T111] "
 DATA_ROWS = ("mmdm_action_import_pmx", "mmdm_action_import_vmd", "mmdm_action_open_project",
-             "mmdm_action_save_project", "mmdm_action_export_baked_vmd", "mmdm_action_edit_start_frame",
-             "mmdm_action_quit")
+             "mmdm_action_save_project", "mmdm_action_export_baked_vmd", "mmdm_action_copy_keys",
+             "mmdm_action_cut_keys", "mmdm_action_paste_keys", "mmdm_action_paste_keys_relatively",
+             "mmdm_action_edit_start_frame", "mmdm_action_quit")
 BROKEN = "import a_module_this_build_does_not_carry\n"
 
 SOURCE = r'''
