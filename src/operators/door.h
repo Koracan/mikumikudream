@@ -101,6 +101,9 @@ class OperatorDoor {
     void put_the_session_back(Scope &scope);
     void say_call(const OperatorCallEvent &call);
     void say_scope_closed(const OperatorScopeReport &scope);
+    //   A layer that already failed refuses every call that comes after it: it is going to be rolled back, so nothing
+    //   those calls would land could stay. The close is the one stretch this is not true of.
+    bool the_open_scope_is_doomed() const;
 
     std::vector<OperatorCallListener *> listeners_;
     //   The one scope open right now, or null.
@@ -110,6 +113,9 @@ class OperatorDoor {
     //   How many listeners are hearing something right now: a listener that comes or goes inside a callback would
     //   walk the table the door is walking.
     int a_listener_is_running_ = 0;
+    //   Whether the one open scope is hearing its close right now: the reads a listener makes from there are what the
+    //   value a rollback put back is shown by, so the refusal above holds for every call but those.
+    bool a_scope_is_closing_ = false;
 };
 
 }
