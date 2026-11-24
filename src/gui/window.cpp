@@ -15,6 +15,7 @@
 #include "io/json_writer.h"
 #include "io/text_spelling.h"
 #include "operators/registry.h"
+#include "operators/scope.h"
 #include "operators/values.h"
 #include "runtime/data_dirs.h"
 #include "session/view_write.h"
@@ -633,9 +634,7 @@ operators::CallStatus MainWindow::call(const std::string &name, const operators:
     return status;
 }
 
-std::unique_ptr<operators::OperatorDoor::ScriptScope> MainWindow::open_a_command_scope() {
-    return host_.open_a_command_scope();
-}
+std::unique_ptr<operators::Scope> MainWindow::open_a_scope() { return host_.open_a_scope(); }
 
 void MainWindow::command_failed(const std::string &line) {
     say(mmdm::gui::tr("toast.problem.command_line").arg(QString::fromStdString(line)).toStdString(),
@@ -651,7 +650,7 @@ ScriptInterpreter &MainWindow::interpreter() {
 std::string MainWindow::run_console_line(const std::string &code) {
     std::string said;
     {
-        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
+        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         said = text_of_a_report(interpreter().run(code));
     }
     if (ConsolePanel *panel = console()) {
@@ -674,7 +673,7 @@ void MainWindow::run_time_gesture() {
                          "), so the gesture was answered and nothing acted on it";
         report.text = report.refusal;
     } else {
-        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
+        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         report = interpreter().run_file(path);
     }
     if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
@@ -805,7 +804,7 @@ void MainWindow::panel_was_closed(session::AppPanel panel) {
     ++panel_closes_[panel];
     //   A call that is running lands the view it hands back when it returns, and a write made inside it would be gone,
     //   so a close such a call caused waits for the event loop it returns to.
-    if (operators::OperatorDoor::instance().depth() != 0) {
+    if (operators::OperatorDoor::instance().a_scope_is_open()) {
         QTimer::singleShot(0, this, [this, panel] { this->shut_panel(panel); });
         return;
     }
@@ -1201,7 +1200,7 @@ void MainWindow::arm_next_beat(std::int64_t now_ns) {
 }
 
 void MainWindow::beat_arrived() {
-    if (operators::OperatorDoor::instance().depth() != 0) {
+    if (operators::OperatorDoor::instance().a_scope_is_open()) {
         arm_next_beat(time_now_ns());
         return;
     }

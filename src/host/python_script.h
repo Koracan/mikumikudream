@@ -11,14 +11,14 @@ typedef struct _object PyObject;
 #include <utility>
 #include <vector>
 
-#include "operators/door.h"
+#include "operators/scope.h"
 #include "runtime/runtime_home.h"
 
 namespace mmdm {
 
 //   The one module this version embeds, and the one name it answers for: which entries that module has, and which
-//   refusals it raises, is this layer's table, because a script rides on a host here and the door it calls is the one
-//   its scope opened on that host.
+//   refusals it raises, is this layer's table, because a script rides on a host here and the door it calls lands on
+//   the session the scope it opened stands on.
 const char *python_module_name();
 
 //   One gesture, one syntax, in both front ends: 'python <script.py|-> [-- args...]'. The words after the first are
@@ -126,10 +126,10 @@ class ScriptInterpreter {
     long long executions_ = 0;
 };
 
-//  The front end a command stands on. A command can arrive when no script is running - a timer's callback, after the
-//  script that made it returned - so the door it opens needs a session from somewhere other than a scope that is still
-//  open. The window and a run with no window each answer that themselves, and a front end registers by existing: this is
-//  the run's one front end from its construction to its destruction.
+//  The front end a command stands on. A command can arrive when no scope is open - a timer's callback, after the
+//  script that made it returned - so the scope it opens needs a session from somewhere other than a scope that is
+//  still open. The window and a run with no window each answer that themselves, and a front end registers by
+//  existing: this is the run's one front end from its construction to its destruction.
 class CommandFront {
   public:
     CommandFront();
@@ -137,9 +137,9 @@ class CommandFront {
     CommandFront(const CommandFront &) = delete;
     CommandFront &operator=(const CommandFront &) = delete;
 
-    //  The scope one command opens: the same door a script opens, so a command called from inside a script lands on the
-    //  session that script named and does not open a second.
-    virtual std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() = 0;
+    //  The scope one command opens: the same entry a script takes, so a command called from inside a script lands in
+    //  the layer that script opened and does not open a second one.
+    virtual std::unique_ptr<operators::Scope> open_a_scope() = 0;
 
     //  Where a command's failure is said: the line this front end shows, already in the words it shows it in.
     virtual void command_failed(const std::string &line) = 0;

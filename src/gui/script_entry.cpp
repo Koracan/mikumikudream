@@ -6,11 +6,12 @@
 #include "gpu_render/viewport_rhi.h"
 #include "host/python_script.h"
 #include "operators/answer.h"
-#include "operators/door.h"
+#include "operators/scope.h"
 
 #include <QtWidgets/QApplication>
 
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -37,9 +38,9 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
     MainWindow window;
     for (int turn = 0; turn < 5; turn++)
         app.processEvents();
-    //   One script is one outermost scope: the calls it makes land on this window's session and the checkpoint is
-    //   pushed once when it closes, exactly as a click of this window does.
-    const operators::OperatorDoor::ScriptScope scope = window.host().open_a_script_scope();
+    //   One script is one scope: the calls it makes land on this window's session and the checkpoint is pushed once
+    //   when it closes, exactly as a click of this window does.
+    const std::unique_ptr<operators::Scope> scope = window.host().open_a_scope();
     return run_python_script(named.script, named.script_args);
 }
 

@@ -8,8 +8,8 @@
 #include "host/session_host.h"
 #include "io/json_writer.h"
 #include "operators/answer.h"
-#include "operators/door.h"
 #include "operators/operator.h"
+#include "operators/scope.h"
 #include "runtime/data_dirs.h"
 #include "session/session.h"
 #include "session/undo.h"
@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -54,9 +55,9 @@ class ThePortsErrands final : public PortErrands {
   public:
     explicit ThePortsErrands(host::SessionHost &host) : host_(host) {}
 
-    //   One request is one outermost scope on this run's own turn: the calls it makes are that scope's steps.
+    //   One request is one scope on this run's own turn: the calls it makes are that scope's steps.
     ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
-        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
+        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         return interpreter.run_fresh(code);
     }
 
