@@ -83,6 +83,19 @@ class CallIsRunning {
     int &depth_;
 };
 
+//   The door forgets the scope on every way out of a close: a landing or a settle can throw after the listeners have
+//   been told, and a pointer still naming a scope that is already gone is worse than a close that threw.
+class TheScopeIsForgotten {
+  public:
+    explicit TheScopeIsForgotten(Scope *&held) : held_(held) {}
+    ~TheScopeIsForgotten() { held_ = nullptr; }
+    TheScopeIsForgotten(const TheScopeIsForgotten &) = delete;
+    TheScopeIsForgotten &operator=(const TheScopeIsForgotten &) = delete;
+
+  private:
+    Scope *&held_;
+};
+
 }
 
 OperatorDoor &OperatorDoor::instance() {
@@ -103,6 +116,7 @@ void OperatorDoor::put_the_session_back(Scope &scope) {
 void OperatorDoor::leave(Scope &scope) {
     if (scope_ != &scope)
         return;
+    TheScopeIsForgotten the_scope_is_forgotten{scope_};
     //   A failed layer puts its value back before the listeners hear about the close, not after: the value the calls
     //   inside it landed is one nobody may see, and a listener that repaints from the session reads what it is to keep.
     //   A layer that never landed puts nothing back, and its report says so.
@@ -124,7 +138,6 @@ void OperatorDoor::leave(Scope &scope) {
     //   The store is settled once per scope and not once per call: what one call left is weighed together with what
     //   the calls beside it left.
     derived_store().settle();
-    scope_ = nullptr;
 }
 
 CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
