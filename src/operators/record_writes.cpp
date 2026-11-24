@@ -55,10 +55,7 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
     const std::string morph{param_text(params, "morph")};
-    bool carries = false;
-    for (const Morph &one : cells.asset->morphs)
-        carries = carries || one.name == morph;
-    if (!carries)
+    if (!model_carries_morph(*cells.asset, morph))
         return a_refusal(edit, op + ": refusing: morph '" + morph + "' is not in model '" + cells.asset->name + "' (" +
                                    std::to_string(cells.asset->morphs.size()) +
                                    " morph(s): " + morph_name_list(cells.asset) +
@@ -144,10 +141,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     if (morph.empty() || morph == "None")
         return a_refusal(edit, op + ": refusing: it has to name the morph whose key is deleted -- a morph key is keyed"
                                     " by the morph's own name; nothing was written");
-    bool carries = false;
-    for (const Morph &one : cells.asset->morphs)
-        carries = carries || one.name == morph;
-    if (!carries)
+    if (!model_carries_morph(*cells.asset, morph))
         return a_refusal(edit, op + ": refusing: morph '" + morph + "' is not in model '" + cells.asset->name + "' (" +
                                    std::to_string(cells.asset->morphs.size()) +
                                    " morph(s): " + morph_name_list(cells.asset) +
@@ -403,11 +397,181 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
     return an_answer(std::move(written));
 }
 
+namespace {
+
+//   One frame this call folds, and the record that stays: the first one in canonical order, which is the record the
+//   evaluator already reads there.
+template <class Key> struct FoldedKey {
+    std::size_t model = 0;
+    std::string track;
+    Key key;
+    std::size_t removed = 0;
+};
+
+struct FoldPlan {
+    std::vector<FoldedKey<BoneKeyframe>> bones;
+    std::vector<FoldedKey<MorphKeyframe>> morphs;
+    std::vector<FoldedKey<IkKeyframe>> ik_switches;
+    std::vector<FoldedKey<ControllerKeyframe>> controllers;
+    std::vector<FoldedKey<CameraKeyframe>> camera_keys;
+};
+
+//   The frames one track carries more than one record at. The records of a frame arrive together and frames ascend, so
+//   each frame is named once and asked how many records it carries; the record that opens it is the one to keep.
+template <class Key>
+void plan_of_keys(std::vector<FoldedKey<Key>> *plan, std::size_t model, const std::string &track,
+                  const PersistentKeyMap<Key> &keys) {
+    bool have = false;
+    FrameIndex frame = 0;
+    keys.for_each([&](const Key &key) {
+        if (have && key.frame == frame)
+            return;
+        have = true;
+        frame = key.frame;
+        const std::size_t records = keys.count_at(frame);
+        if (records >= 2)
+            plan->push_back(FoldedKey<Key>{model, track, key, records - 1});
+    });
+}
+
+template <class Key, class Track, class Name>
+void plan_of_tracks(std::vector<FoldedKey<Key>> *plan, std::size_t model, const PersistentVector<Track> &tracks,
+                    Name name_of) {
+    for (std::size_t at = 0; at < tracks.size(); at++)
+        plan_of_keys(plan, model, name_of(tracks.at(at)), tracks.at(at).keyframes);
+}
+
+template <class Key> std::size_t removed_records_of(const std::vector<FoldedKey<Key>> &plan) {
+    std::size_t removed = 0;
+    for (const FoldedKey<Key> &one : plan)
+        removed += one.removed;
+    return removed;
+}
+
+}
+
+void write_folded_records_data(OperatorData &data, const FoldCounts &counts) {
+    if (!counts.folded()) {
+        data.key("no_op").truth(true);
+        return;
+    }
+    data.key("bone_frames").integer(static_cast<long long>(counts.bone_frames));
+    data.key("morph_frames").integer(static_cast<long long>(counts.morph_frames));
+    data.key("ik_frames").integer(static_cast<long long>(counts.ik_frames));
+    data.key("controller_frames").integer(static_cast<long long>(counts.controller_frames));
+    data.key("camera_frames").integer(static_cast<long long>(counts.camera_frames));
+    data.key("records_removed").integer(static_cast<long long>(counts.records_removed));
+    data.key("written").truth(true);
+}
+
+//   Every frame of every model's action, and of the scene's own camera track, that carries more than one record, folded
+//   onto its first record: one write per such frame, all of them landing together or none of them. Every frame then
+//   holds exactly the record the evaluator already read there, so no frame evaluates any differently.
+AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditData &edit, const session::View &,
+                                  const session::EditStack &) {
+    const std::string op = "fold_records";
+    FoldPlan plan;
+    for (std::size_t model = 0; model < edit.models(); model++) {
+        const MotionValue *motion = edit.motion_of(model);
+        if (motion == nullptr)
+            continue;
+        plan_of_tracks(&plan.bones, model, motion->bone_tracks(),
+                       [](const BoneTrackValue &track) { return track.bone_name; });
+        plan_of_tracks(&plan.morphs, model, motion->morph_tracks(),
+                       [](const MorphTrackValue &track) { return track.morph_name; });
+        plan_of_tracks(&plan.ik_switches, model, motion->ik_tracks(),
+                       [](const IkTrackValue &track) { return track.bone_name; });
+        plan_of_tracks(&plan.controllers, model, motion->controller_tracks(),
+                       [](const ControllerTrackValue &track) { return track.name; });
+    }
+    plan_of_keys(&plan.camera_keys, 0, std::string(), edit.camera_keys());
+
+    FoldCounts counts;
+    counts.bone_frames = plan.bones.size();
+    counts.morph_frames = plan.morphs.size();
+    counts.ik_frames = plan.ik_switches.size();
+    counts.controller_frames = plan.controllers.size();
+    counts.camera_frames = plan.camera_keys.size();
+    counts.records_removed = removed_records_of(plan.bones) + removed_records_of(plan.morphs) +
+                             removed_records_of(plan.ik_switches) + removed_records_of(plan.controllers) +
+                             removed_records_of(plan.camera_keys);
+    if (!counts.folded()) {
+        write_folded_records_data(data, counts);
+        return an_answer_that_moved_nothing(edit);
+    }
+
+    EditData landing = edit;
+    for (const FoldedKey<BoneKeyframe> &one : plan.bones) {
+        BoneKeyWrite write;
+        write.model = one.model;
+        write.bone = one.track;
+        write.frame = one.key.frame;
+        write.has_key = true;
+        write.key = one.key;
+        WrittenEdit written = a_bone_key_written(landing, write);
+        if (!written.landed())
+            return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
+        landing = std::move(written.value);
+    }
+    for (const FoldedKey<MorphKeyframe> &one : plan.morphs) {
+        MorphKeyWrite write;
+        write.model = one.model;
+        write.morph = one.track;
+        write.frame = one.key.frame;
+        write.has_key = true;
+        write.key = one.key;
+        WrittenEdit written = a_morph_key_written(landing, write);
+        if (!written.landed())
+            return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
+        landing = std::move(written.value);
+    }
+    for (const FoldedKey<IkKeyframe> &one : plan.ik_switches) {
+        IkSwitchWrite write;
+        write.model = one.model;
+        write.bone = one.track;
+        write.frame = one.key.frame;
+        write.has_key = true;
+        write.key = one.key;
+        WrittenEdit written = an_ik_switch_written(landing, write);
+        if (!written.landed())
+            return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
+        landing = std::move(written.value);
+    }
+    for (const FoldedKey<ControllerKeyframe> &one : plan.controllers) {
+        ControllerKeyWrite write;
+        write.model = one.model;
+        write.name = one.track;
+        write.has_track = true;
+        write.frame = one.key.frame;
+        write.has_key = true;
+        write.key = one.key;
+        WrittenEdit written = a_controller_key_written(landing, write);
+        if (!written.landed())
+            return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
+        landing = std::move(written.value);
+    }
+    for (const FoldedKey<CameraKeyframe> &one : plan.camera_keys) {
+        CameraKeyWrite write;
+        write.frame = one.key.frame;
+        write.has_key = true;
+        write.key = one.key;
+        WrittenEdit written = a_camera_key_written(landing, write);
+        if (!written.landed())
+            return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
+        landing = std::move(written.value);
+    }
+    write_folded_records_data(data, counts);
+    return an_answer(std::move(landing));
+}
+
 using MorphKeyWriter = decltype(&morph_key_set);
 using CameraDeleteWriter = decltype(&camera_key_deleted);
+using RecordFolder = decltype(&fold_records);
 static_assert(writes_of_implementation<MorphKeyWriter> == Writes{true, false, false});
 static_assert(writes_of_implementation<CameraDeleteWriter> == Writes{true, false, false});
+static_assert(writes_of_implementation<RecordFolder> == Writes{true, false, false});
 static_assert(!touches_state_of_implementation<MorphKeyWriter>);
 static_assert(!touches_state_of_implementation<CameraDeleteWriter>);
+static_assert(!touches_state_of_implementation<RecordFolder>);
 }
 }

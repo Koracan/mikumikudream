@@ -212,7 +212,7 @@ MotionValue motion_with_controller_restore(const MotionValue &old, const Control
         *ok = true;
     MotionValue motion = old;
     if (!restore.track_present) {
-        motion = motion_without_controller_track_named(motion, restore.name);
+        motion = motion.without_controller_track(restore.name);
         return motion;
     }
     const ControllerTrackValue *held = controller_track_named(motion, restore.name);
@@ -228,7 +228,7 @@ MotionValue motion_with_controller_restore(const MotionValue &old, const Control
         track.keyframes = restore.record_present ? track.keyframes.set(restore.frame, restore.record)
                                                  : track.keyframes.erase(restore.frame, &removed);
     }
-    motion = motion_with_that_controller_track(motion, track);
+    motion = motion.with_controller_track(track);
     return motion;
 }
 

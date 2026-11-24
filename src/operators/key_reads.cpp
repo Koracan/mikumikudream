@@ -21,6 +21,7 @@ namespace {
 constexpr long long kTheHighestFrame = std::numeric_limits<FrameIndex>::max();
 
 const char *const kTheBoneThisCallNames = "the bone name, matched the way MMD matches it";
+const char *const kTheMorphThisCallNames = "the morph name, matched the way MMD matches it";
 const char *const kTheFrameThisCallReads = "the frame whose key is read, as a whole number";
 const char *const kTheModelThisCallReads =
     "which model the key belongs to, by the identity the readings report (#3); left out (or None) means the model this"
@@ -40,6 +41,13 @@ std::string frame_refused(const std::string &op, const char *parameter, long lon
 std::string bone_refused(const std::string &op, const ModelAsset &asset, const std::string &bone) {
     return op + ": refusing: bone '" + bone + "' is not in model '" + asset.name + "' (" +
            std::to_string(asset.skeleton.bones.size()) + " bones: " + bone_name_list(asset.skeleton) +
+           "); refusing instead of reading a key nothing could reach (VMD tracks are matched by name); nothing was"
+           " read";
+}
+
+std::string morph_refused(const std::string &op, const ModelAsset &asset, const std::string &morph) {
+    return op + ": refusing: morph '" + morph + "' is not in model '" + asset.name + "' (" +
+           std::to_string(asset.morphs.size()) + " morph(s): " + morph_name_list(&asset) +
            "); refusing instead of reading a key nothing could reach (VMD tracks are matched by name); nothing was"
            " read";
 }
@@ -67,13 +75,15 @@ void write_camera_key_reading(OperatorData data, FrameIndex frame, const CameraK
     data.key("records").integer(static_cast<long long>(records));
 }
 
-void write_bone_key_record(OperatorData data, const std::string &bone, const BoneKeyframe &key, std::size_t records) {
-    write_bone_key_facts(data, bone, key);
-    data.key("records").integer(static_cast<long long>(records));
-}
-
-void write_camera_key_record(OperatorData data, const CameraKeyframe &key, std::size_t records) {
-    write_camera_key_facts(data, key);
+//   The same for one morph key: it carries a weight and no curves, and the weight is the reading of the one record that
+//   stands at that frame.
+void write_morph_key_reading(OperatorData data, const std::string &morph, FrameIndex frame, const MorphKeyframe *key,
+                             std::size_t records) {
+    data.key("morph").text(morph);
+    data.key("frame").integer(static_cast<long long>(frame));
+    if (key != nullptr)
+        data.key("weight").number(static_cast<double>(key->weight));
+    data.key("found").truth(records >= 1);
     data.key("records").integer(static_cast<long long>(records));
 }
 
@@ -92,39 +102,18 @@ bool bone_of_this_call(const std::string &op, const Params &params, const EditDa
     return true;
 }
 
-//   Both ends are checked before a record is read, so a range that cannot run refuses rather than answering an empty
-//   list.
-bool range_of_this_call(const std::string &op, const Params &params, long long *first, long long *last,
-                        bool *bounded_last, std::string *refusal) {
-    *first = 0;
-    if (param_named(params, "first_frame")) {
-        *first = param_integer(params, "first_frame");
-        if (const std::string outside = frame_refused(op, "--first_frame", *first); !outside.empty()) {
-            *refusal = outside;
-            return false;
-        }
+bool morph_of_this_call(const std::string &op, const Params &params, const EditData &edit, const session::View &view,
+                        ModelCells *cells, std::string *morph, std::string *refusal) {
+    std::string why;
+    if (!model_of_this_call(params, edit, view, cells, &why)) {
+        *refusal = op + ": refusing: " + why + "; nothing was read";
+        return false;
     }
-    *bounded_last = param_named(params, "last_frame");
-    *last = 0;
-    if (!*bounded_last)
+    *morph = std::string(param_text(params, "morph"));
+    if (model_carries_morph(*cells->asset, *morph))
         return true;
-    *last = param_integer(params, "last_frame");
-    if (const std::string outside = frame_refused(op, "--last_frame", *last); !outside.empty()) {
-        *refusal = outside;
-        return false;
-    }
-    if (*last < *first) {
-        *refusal = op + ": refusing: first frame " + std::to_string(*first) + " is beyond last frame " +
-                   std::to_string(*last) + ": a range runs from its first frame to its last; nothing was read";
-        return false;
-    }
-    return true;
-}
-
-template <class Key> bool in_range(const Key &key, long long first, long long last, bool bounded_last) {
-    if (static_cast<long long>(key.frame) < first)
-        return false;
-    return !bounded_last || static_cast<long long>(key.frame) <= last;
+    *refusal = morph_refused(op, *cells->asset, *morph);
+    return false;
 }
 
 }
@@ -152,36 +141,26 @@ Answer a_bone_key_read(const Params &params, OperatorData data, const EditData &
     return answer;
 }
 
-Answer the_bone_keys_of_a_range(const Params &params, OperatorData data, const EditData &edit,
-                                const session::View &view, const session::EditStack &) {
-    const std::string op = "motion_keys";
+Answer a_morph_key_read(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
+                        const session::EditStack &) {
+    const std::string op = "motion_morph_key";
     Answer answer;
     ModelCells cells;
-    std::string bone;
+    std::string morph;
     std::string refusal;
-    if (!bone_of_this_call(op, params, edit, view, &cells, &bone, &refusal)) {
+    if (!morph_of_this_call(op, params, edit, view, &cells, &morph, &refusal)) {
         answer.refuse(refusal);
         return answer;
     }
-    long long first = 0;
-    long long last = 0;
-    bool bounded_last = false;
-    if (!range_of_this_call(op, params, &first, &last, &bounded_last, &refusal)) {
-        answer.refuse(refusal);
+    const long long frame = param_integer(params, "frame");
+    if (const std::string outside = frame_refused(op, "--frame", frame); !outside.empty()) {
+        answer.refuse(outside);
         return answer;
     }
-    const BoneTrackValue *track = bone_track_named(*cells.motion, bone);
-    data.key("keys").begin_array();
-    if (track != nullptr) {
-        track->keyframes.for_each([&](const BoneKeyframe &key) {
-            if (!in_range(key, first, last, bounded_last))
-                return;
-            data.begin_object();
-            write_bone_key_record(data, bone, key, track->keyframes.count_at(key.frame));
-            data.end_object();
-        });
-    }
-    data.end_array();
+    const FrameIndex at = static_cast<FrameIndex>(frame);
+    const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
+    const std::size_t records = track == nullptr ? 0 : track->keyframes.count_at(at);
+    write_morph_key_reading(data, morph, at, records == 1 ? track->keyframes.find(at) : nullptr, records);
     return answer;
 }
 
@@ -200,41 +179,14 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
     return answer;
 }
 
-Answer the_camera_keys_of_a_range(const Params &params, OperatorData data, const EditData &edit, const session::View &,
-                                  const session::EditStack &) {
-    const std::string op = "camera_keys";
-    Answer answer;
-    long long first = 0;
-    long long last = 0;
-    bool bounded_last = false;
-    std::string refusal;
-    if (!range_of_this_call(op, params, &first, &last, &bounded_last, &refusal)) {
-        answer.refuse(refusal);
-        return answer;
-    }
-    const PersistentKeyMap<CameraKeyframe> &keys = edit.camera_keys();
-    data.key("keys").begin_array();
-    keys.for_each([&](const CameraKeyframe &key) {
-        if (!in_range(key, first, last, bounded_last))
-            return;
-        data.begin_object();
-        write_camera_key_record(data, key, keys.count_at(key.frame));
-        data.end_object();
-    });
-    data.end_array();
-    return answer;
-}
-
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Every one of the four reads the three values and writes none of them.
+//   proves it. Every one of the three reads the three values and writes none of them.
 static_assert(writes_of_implementation<decltype(&a_bone_key_read)>.empty());
-static_assert(writes_of_implementation<decltype(&the_bone_keys_of_a_range)>.empty());
+static_assert(writes_of_implementation<decltype(&a_morph_key_read)>.empty());
 static_assert(writes_of_implementation<decltype(&a_camera_key_read)>.empty());
-static_assert(writes_of_implementation<decltype(&the_camera_keys_of_a_range)>.empty());
 static_assert(!touches_state_of_implementation<decltype(&a_bone_key_read)>);
-static_assert(!touches_state_of_implementation<decltype(&the_bone_keys_of_a_range)>);
+static_assert(!touches_state_of_implementation<decltype(&a_morph_key_read)>);
 static_assert(!touches_state_of_implementation<decltype(&a_camera_key_read)>);
-static_assert(!touches_state_of_implementation<decltype(&the_camera_keys_of_a_range)>);
 
 namespace {
 
@@ -246,21 +198,11 @@ template <class Implementation> Operator a_key_reading(const char *name, Impleme
 
 OperatorParam bone_param() { return OperatorParam{"bone", true, kTheBoneThisCallNames, "", ParamType::Text}; }
 
+OperatorParam morph_param() { return OperatorParam{"morph", true, kTheMorphThisCallNames, "", ParamType::Text}; }
+
 OperatorParam frame_param() { return OperatorParam{"frame", true, kTheFrameThisCallReads, "", ParamType::Integer}; }
 
 OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThisCallReads, "", ParamType::Text}; }
-
-OperatorParam first_frame_param() {
-    return OperatorParam{"first_frame", false,
-                         "the first frame of the range, as a whole number; left out means the track's own beginning",
-                         "", ParamType::Integer};
-}
-
-OperatorParam last_frame_param() {
-    return OperatorParam{"last_frame", false,
-                         "the last frame of the range, as a whole number; left out means the track's own end", "",
-                         ParamType::Integer};
-}
 
 }
 
@@ -281,24 +223,21 @@ void register_key_reads_family() {
     };
     add_operator(one);
 
-    Operator range = a_key_reading("motion_keys", the_bone_keys_of_a_range);
-    range.summary =
-        "read every bone key of a range, or of the whole track when the range is left out: one object per record under"
-        " keys, in canonical order (frame ascending, then the order the value carries), each carrying that frame's key"
-        " fields and how many records stand at that frame. A range whose first frame is beyond its last is refused by"
-        " name, and a bone this model does not carry is refused by name: motion_keys(bone, first_frame, last_frame,"
-        " model)";
-    range.params = {bone_param(), first_frame_param(), last_frame_param(), model_param()};
-    range.declares_data = [](io::DataSink &sink) {
+    Operator morph = a_key_reading("motion_morph_key", a_morph_key_read);
+    morph.summary =
+        "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
+        " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
+        " the frame carries (records), and gives the weight only when exactly one record stands there - two records do"
+        " not name one key, so no weight is picked. A morph this model does not carry is refused by name:"
+        " motion_morph_key(morph, frame, model)";
+    morph.params = {morph_param(), frame_param(), model_param()};
+    morph.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        const BoneKeyframe key;
-        data.key("keys").begin_array();
-        data.begin_object();
-        write_bone_key_record(data, std::string(), key, 1);
-        data.end_object();
-        data.end_array();
+        const MorphKeyframe key;
+        write_morph_key_reading(data, std::string(), 0, &key, 1);
+        write_morph_key_reading(data, std::string(), 0, nullptr, 0);
     };
-    add_operator(range);
+    add_operator(morph);
 
     Operator camera = a_key_reading("camera_key", a_camera_key_read);
     camera.summary =
@@ -314,24 +253,6 @@ void register_key_reads_family() {
         write_camera_key_reading(data, 0, nullptr, 0);
     };
     add_operator(camera);
-
-    Operator camera_range = a_key_reading("camera_keys", the_camera_keys_of_a_range);
-    camera_range.summary =
-        "read every camera key of a range, or of the whole track when the range is left out: one object per record"
-        " under keys, in canonical order (frame ascending, then the order the value carries), each carrying that"
-        " frame's key fields and how many records stand at that frame. A range whose first frame is beyond its last is"
-        " refused by name: camera_keys(first_frame, last_frame)";
-    camera_range.params = {first_frame_param(), last_frame_param()};
-    camera_range.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const CameraKeyframe key;
-        data.key("keys").begin_array();
-        data.begin_object();
-        write_camera_key_record(data, key, 1);
-        data.end_object();
-        data.end_array();
-    };
-    add_operator(camera_range);
 }
 
 }

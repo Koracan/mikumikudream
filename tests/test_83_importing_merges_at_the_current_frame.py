@@ -71,7 +71,10 @@ def bone_keys():
     for row in (call("row_model")["data"] or {}).get("rows") or []:
         if row.get("kind") != "bone" or not row.get("key_frames"):
             continue
-        for key in (call("motion_keys", bone=row["name"])["data"] or {}).get("keys") or []:
+        for frame in row["key_frames"]:
+            key = call("motion_key", bone=row["name"], frame=frame)["data"] or {}
+            if not key.get("found") or "translation" not in key:
+                continue
             keys.append({"track": key["bone"], "frame": key["frame"],
                          "translation": [round(float(value), 6) for value in key["translation"]]})
     keys.sort(key=lambda key: (key["track"], key["frame"]))
@@ -79,8 +82,16 @@ def bone_keys():
 
 
 def camera_keys():
-    return sorted([key["frame"], round(float(key["distance"]), 6)]
-                  for key in (call("camera_keys")["data"] or {}).get("keys") or [])
+    keys = []
+    for row in (call("row_model")["data"] or {}).get("rows") or []:
+        if row.get("kind") != "camera":
+            continue
+        for frame in row.get("key_frames") or []:
+            key = call("camera_key", frame=frame)["data"] or {}
+            if not key.get("found") or "distance" not in key:
+                continue
+            keys.append([key["frame"], round(float(key["distance"]), 6)])
+    return sorted(keys)
 """
 
 DOOR = CALLS + """

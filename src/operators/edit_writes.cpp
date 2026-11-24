@@ -59,6 +59,14 @@ std::string morph_name_list(const ModelAsset *asset, std::size_t cap) {
     return text.empty() ? std::string("(none)") : text;
 }
 
+bool model_carries_morph(const ModelAsset &asset, const std::string &morph) {
+    for (const Morph &one : asset.morphs) {
+        if (one.name == morph)
+            return true;
+    }
+    return false;
+}
+
 std::string controller_name_list(const MotionValue &motion, std::size_t cap) {
     const PersistentVector<ControllerTrackValue> &tracks = motion.controller_tracks();
     if (tracks.empty())
@@ -497,7 +505,7 @@ EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, c
         return edit;
     MotionWrite write;
     write.model = model;
-    write.motion = motion_without_morph_track_named(*after, morph);
+    write.motion = after->without_morph_track(morph);
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return edit;
@@ -652,6 +660,23 @@ void register_edit_writes_family() {
         write_morph_key_data(data, std::string(), 0, 0.0, false, false);
     };
     add_operator(morph);
+
+    Operator fold = a_write("fold_records", fold_records);
+    fold.summary =
+        "fold every frame of this session that carries more than one record onto that frame's first record in canonical"
+        " order, in one step: the action's four track lists of every model and the scene's own camera track, and not"
+        " one byte else. The first record is the one the evaluator reads at that frame, so every frame evaluates to the"
+        " same pose and the same framing it did before. Its data says how many frames of each list it folded and how"
+        " many records went; a session with no such frame answers no_op and writes nothing: fold_records()";
+    fold.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        FoldCounts folded;
+        folded.bone_frames = 1;
+        folded.records_removed = 1;
+        write_folded_records_data(data, folded);
+        write_folded_records_data(data, FoldCounts{});
+    };
+    add_operator(fold);
 
     Operator camera_delete = a_write("camera_delete_key", camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"

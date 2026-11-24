@@ -48,6 +48,18 @@ def call(name, **params):
         return {"ok": False, "data": None, "error": str(exc)[:400]}
 
 
+def camera_reading():
+    keys = []
+    for row in (call("row_model")["data"] or {}).get("rows") or []:
+        if row.get("kind") != "camera":
+            continue
+        for frame in row.get("key_frames") or []:
+            key = call("camera_key", frame=frame)["data"] or {}
+            if key.get("found") and "distance" in key:
+                keys.append(key)
+    return {"keys": keys}
+
+
 def reading():
     state = call("state")["data"] or {}
     return {"digest": call("digest", scope="edit_data")["data"]["value"],
@@ -58,7 +70,7 @@ def reading():
             "project_path": state.get("project_path"),
             "timeline": call("timeline")["data"],
             "rows": call("row_model")["data"],
-            "camera": call("camera_keys")["data"]}
+            "camera": camera_reading()}
 
 
 def read(path):

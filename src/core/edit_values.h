@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -61,6 +62,10 @@ template <> struct VectorElementBytes<ControllerTrackValue> {
     static void write(CanonicalBytes &out, const ControllerTrackValue &value);
 };
 
+//   Where a name stands in each of the four track lists. It is derived from the lists and never part of a value's
+//   bytes or identity: a name names at most one track, so this is the lists' own fact, read without walking them.
+struct TrackNames;
+
 //   One model's action: four track lists, each of them a vector of its own, so one key write rebuilds one path in
 //   one track and one path in the track list. The motion's own last frame is derived from the keys, so it is not
 //   here.
@@ -84,7 +89,32 @@ class MotionValue {
     std::size_t ik_keyframe_count() const;
     std::size_t controller_keyframe_count() const;
 
+    //   That track written at the position it already stands at (a position past the end appends it). The index comes
+    //   along with it: one entry is added, or one is moved, and no other track is reordered.
+    MotionValue with_bone_track_at(std::size_t at, BoneTrackValue track) const;
+    //   That track replaced by name, or appended when the motion carries none: a write never reorders another track.
+    MotionValue with_morph_track(MorphTrackValue track) const;
+    MotionValue with_ik_track(IkTrackValue track) const;
+    MotionValue with_controller_track(ControllerTrackValue track) const;
+
+    //   That track gone; a name the motion does not carry is not a write (the value comes back).
+    MotionValue without_morph_track(const std::string &morph) const;
+    MotionValue without_controller_track(const std::string &name) const;
+
   private:
+    //   These five readings ask this value where a name stands out of its own index, and nothing else reads it.
+    friend const BoneTrackValue *bone_track_named(const MotionValue &motion, const std::string &bone);
+    friend std::size_t bone_track_position(const MotionValue &motion, const std::string &bone);
+    friend const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph);
+    friend const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone);
+    friend const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name);
+
+    //   These four lists with the index they come with: the one way a write hands over lists it changed, because the
+    //   index is what tells the reader where a name stands.
+    MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
+                PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks,
+                std::shared_ptr<const TrackNames> names);
+
     Identity compute() const;
 
     Identity identity_;
@@ -92,6 +122,7 @@ class MotionValue {
     PersistentVector<MorphTrackValue> morph_tracks_;
     PersistentVector<IkTrackValue> ik_tracks_;
     PersistentVector<ControllerTrackValue> controller_tracks_;
+    std::shared_ptr<const TrackNames> names_;
 };
 
 //   The position a track a caller has already looked up stands at, and what a caller that has not looked passes: a
@@ -105,20 +136,6 @@ std::size_t bone_track_position(const MotionValue &motion, const std::string &bo
 const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph);
 const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone);
 const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name);
-
-//   That track replaced, or appended when the motion carries none: a write never reorders another track.
-MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track);
-//   That track written at the position it already stands at (a position past the end appends it).
-MotionValue motion_with_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track);
-MotionValue motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track);
-MotionValue motion_with_that_ik_track(const MotionValue &motion, IkTrackValue track);
-MotionValue motion_with_that_controller_track(const MotionValue &motion, ControllerTrackValue track);
-
-//   That track gone; a name the motion does not carry is not a write (the value comes back).
-MotionValue motion_without_bone_track_named(const MotionValue &motion, const std::string &bone);
-MotionValue motion_without_morph_track_named(const MotionValue &motion, const std::string &morph);
-MotionValue motion_without_ik_track_named(const MotionValue &motion, const std::string &bone);
-MotionValue motion_without_controller_track_named(const MotionValue &motion, const std::string &name);
 
 //   One key written into a motion: the same old value and the same edit give the same value, and the old value keeps
 //   every byte it had. A frame the file repeated comes back as that frame's one record; removing a key a frame does

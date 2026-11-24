@@ -55,6 +55,18 @@ def call(name, **params):
         return {"ok": False, "data": None, "error": str(exc)[:400]}
 
 
+def camera_reading():
+    keys = []
+    for row in (call("row_model")["data"] or {}).get("rows") or []:
+        if row.get("kind") != "camera":
+            continue
+        for frame in row.get("key_frames") or []:
+            key = call("camera_key", frame=frame)["data"] or {}
+            if key.get("found") and "distance" in key:
+                keys.append(key)
+    return keys
+
+
 def readings():
     state = call("state")["data"] or {}
     return {"digest": call("digest", scope="edit_data")["data"]["value"],
@@ -62,7 +74,7 @@ def readings():
             "max_key_frame": state.get("max_key_frame"), "has_motion": state.get("has_motion"),
             "timeline": call("timeline")["data"],
             "rows": call("row_model")["data"]["rows_total"],
-            "camera": call("camera_keys")["data"]["keys"]}
+            "camera": camera_reading()}
 
 
 def body_of(path):
@@ -172,9 +184,6 @@ call("motion_set_key", bone=__BONE__, frame=0, translation=[__OVERFLOWING__, 0.0
 out["non_finite"] = {
     "text": call("save_project", path=__NON_FINITE_TEXT__, encoding="text"),
     "binary": call("save_project", path=__NON_FINITE_BINARY__, encoding="binary")}
-out["non_finite_answers"] = {name: mmdm.invoke_operator("motion_keys", bone=__BONE__)["data"]["keys"][0]["translation"]
-                             for name in ("text",)}
-
 # 读的时候也拒绝：一份存好的二进制，正文里那一格换成 NaN 的位型，压回去。
 call("new_project")
 call("add_model", path=__PENDULUM__)

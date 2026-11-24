@@ -33,6 +33,8 @@ constexpr const char *kTheNoPhysicsSpelling = "none";
 std::string joined(const std::vector<std::string> &lines);
 std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap = 16);
 std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16);
+//   Whether this model carries a morph of that name: a key nothing can reach is refused rather than written or read.
+bool model_carries_morph(const ModelAsset &asset, const std::string &morph);
 std::string controller_name_list(const MotionValue &motion, std::size_t cap = 16);
 std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8);
 //   Whether two curves carry the same four numbers, and the sentence that refuses numbers a curve cannot carry: the VMD
@@ -165,6 +167,25 @@ void write_morph_key_data(OperatorData &data, const std::string &morph, FrameInd
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
 void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
+
+//   What one fold of repeated records wrote: how many frames each of the five lists folded, and how many records went.
+struct FoldCounts {
+    std::size_t bone_frames = 0;
+    std::size_t morph_frames = 0;
+    std::size_t ik_frames = 0;
+    std::size_t controller_frames = 0;
+    std::size_t camera_frames = 0;
+    std::size_t records_removed = 0;
+
+    bool folded() const { return bone_frames + morph_frames + ik_frames + controller_frames + camera_frames != 0; }
+};
+
+void write_folded_records_data(OperatorData &data, const FoldCounts &counts);
+
+//   Every frame of this session's action and camera track that carries more than one record folded onto its first
+//   record, which is the one the evaluator reads there, so no frame evaluates any differently.
+AnswerWith<EditData> fold_records(const Params &, OperatorData, const EditData &, const session::View &,
+                                  const session::EditStack &);
 
 }
 }

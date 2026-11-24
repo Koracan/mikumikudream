@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 
 namespace mmdm {
@@ -109,13 +111,78 @@ void VectorElementBytes<ControllerTrackValue>::write(CanonicalBytes &out, const 
     out.identity(value.keyframes.identity());
 }
 
-MotionValue::MotionValue() { identity_ = compute(); }
+//   Where each name stands in each of the four lists. A name names at most one track, so this is the fact the lists
+//   themselves hold, read without walking them; it is derived from the tracks, so no identity and no byte carries it.
+struct TrackNames {
+    std::unordered_map<std::string, std::size_t> bones;
+    std::unordered_map<std::string, std::size_t> morphs;
+    std::unordered_map<std::string, std::size_t> ik_switches;
+    std::unordered_map<std::string, std::size_t> controllers;
+};
+
+namespace {
+
+const std::string &name_of(const BoneTrackValue &track) { return track.bone_name; }
+const std::string &name_of(const MorphTrackValue &track) { return track.morph_name; }
+const std::string &name_of(const IkTrackValue &track) { return track.bone_name; }
+const std::string &name_of(const ControllerTrackValue &track) { return track.name; }
+
+template <class Track>
+void index_into(const PersistentVector<Track> &tracks, std::unordered_map<std::string, std::size_t> *into) {
+    into->reserve(tracks.size());
+    for (std::size_t at = 0; at < tracks.size(); at++)
+        into->try_emplace(name_of(tracks.at(at)), at);
+}
+
+std::shared_ptr<const TrackNames> names_of(const PersistentVector<BoneTrackValue> &bone_tracks,
+                                           const PersistentVector<MorphTrackValue> &morph_tracks,
+                                           const PersistentVector<IkTrackValue> &ik_tracks,
+                                           const PersistentVector<ControllerTrackValue> &controller_tracks) {
+    auto names = std::make_shared<TrackNames>();
+    index_into(bone_tracks, &names->bones);
+    index_into(morph_tracks, &names->morphs);
+    index_into(ik_tracks, &names->ik_switches);
+    index_into(controller_tracks, &names->controllers);
+    return names;
+}
+
+//   A motion that carries no track at all reads one empty index, so a default-constructed value adds no allocation.
+const std::shared_ptr<const TrackNames> &no_names() {
+    static const std::shared_ptr<const TrackNames> empty = std::make_shared<TrackNames>();
+    return empty;
+}
+
+std::size_t position_named(const std::unordered_map<std::string, std::size_t> &names, const std::string &name) {
+    const auto found = names.find(name);
+    return found == names.end() ? kNoSuchTrack : found->second;
+}
+
+template <class Track>
+const Track *track_named(const PersistentVector<Track> &tracks,
+                         const std::unordered_map<std::string, std::size_t> &names, const std::string &name) {
+    const std::size_t at = position_named(names, name);
+    return at == kNoSuchTrack ? nullptr : &tracks.at(at);
+}
+
+}
+
+MotionValue::MotionValue() : names_(no_names()) { identity_ = compute(); }
 
 MotionValue::MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
                          PersistentVector<IkTrackValue> ik_tracks,
                          PersistentVector<ControllerTrackValue> controller_tracks)
     : bone_tracks_(std::move(bone_tracks)), morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
-      controller_tracks_(std::move(controller_tracks)) {
+      controller_tracks_(std::move(controller_tracks)),
+      names_(names_of(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_)) {
+    identity_ = compute();
+}
+
+MotionValue::MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
+                         PersistentVector<IkTrackValue> ik_tracks,
+                         PersistentVector<ControllerTrackValue> controller_tracks,
+                         std::shared_ptr<const TrackNames> names)
+    : bone_tracks_(std::move(bone_tracks)), morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
+      controller_tracks_(std::move(controller_tracks)), names_(std::move(names)) {
     identity_ = compute();
 }
 
@@ -173,110 +240,103 @@ std::size_t MotionValue::ik_keyframe_count() const { return key_count_of(ik_trac
 
 std::size_t MotionValue::controller_keyframe_count() const { return key_count_of(controller_tracks_); }
 
-namespace {
-
-const std::string &name_of(const BoneTrackValue &track) { return track.bone_name; }
-const std::string &name_of(const MorphTrackValue &track) { return track.morph_name; }
-const std::string &name_of(const IkTrackValue &track) { return track.bone_name; }
-const std::string &name_of(const ControllerTrackValue &track) { return track.name; }
-
-template <class Track> const Track *track_named(const PersistentVector<Track> &tracks, const std::string &name) {
-    for (std::size_t at = 0; at < tracks.size(); at++) {
-        if (name_of(tracks.at(at)) == name)
-            return &tracks.at(at);
-    }
-    return nullptr;
-}
-
-template <class Track>
-PersistentVector<Track> tracks_with_that_one(const PersistentVector<Track> &tracks, const Track &track) {
-    for (std::size_t at = 0; at < tracks.size(); at++) {
-        if (name_of(tracks.at(at)) == name_of(track))
-            return tracks.set(at, track);
-    }
-    return tracks.push_back(track);
-}
-
-template <class Track>
-PersistentVector<Track> tracks_without_that_one(const PersistentVector<Track> &tracks, const std::string &name) {
-    for (std::size_t at = 0; at < tracks.size(); at++) {
-        if (name_of(tracks.at(at)) == name)
-            return tracks.erase(at);
-    }
-    return tracks;
-}
-
-}
-
 const BoneTrackValue *bone_track_named(const MotionValue &motion, const std::string &bone) {
-    return track_named(motion.bone_tracks(), bone);
+    return track_named(motion.bone_tracks(), motion.names_->bones, bone);
 }
 
 std::size_t bone_track_position(const MotionValue &motion, const std::string &bone) {
-    const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
-    for (std::size_t at = 0; at < tracks.size(); at++) {
-        if (tracks.at(at).bone_name == bone)
-            return at;
-    }
-    return kNoSuchTrack;
+    return position_named(motion.names_->bones, bone);
 }
 
 const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph) {
-    return track_named(motion.morph_tracks(), morph);
+    return track_named(motion.morph_tracks(), motion.names_->morphs, morph);
 }
 
 const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone) {
-    return track_named(motion.ik_tracks(), bone);
+    return track_named(motion.ik_tracks(), motion.names_->ik_switches, bone);
 }
 
 const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name) {
-    return track_named(motion.controller_tracks(), name);
+    return track_named(motion.controller_tracks(), motion.names_->controllers, name);
 }
 
-MotionValue motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track) {
-    return MotionValue(tracks_with_that_one(motion.bone_tracks(), track), motion.morph_tracks(), motion.ik_tracks(),
-                       motion.controller_tracks());
+MotionValue MotionValue::with_bone_track_at(std::size_t at, BoneTrackValue track) const {
+    if (at < bone_tracks_.size()) {
+        const std::string before = bone_tracks_.at(at).bone_name;
+        if (before == track.bone_name)
+            return MotionValue(bone_tracks_.set(at, std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
+                               names_);
+        TrackNames moved = *names_;
+        moved.bones.erase(before);
+        moved.bones.emplace(track.bone_name, at);
+        return MotionValue(bone_tracks_.set(at, std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
+                           std::make_shared<const TrackNames>(std::move(moved)));
+    }
+    TrackNames grown = *names_;
+    grown.bones.emplace(track.bone_name, bone_tracks_.size());
+    return MotionValue(bone_tracks_.push_back(std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
+                       std::make_shared<const TrackNames>(std::move(grown)));
 }
 
-MotionValue motion_with_bone_track_at(const MotionValue &motion, std::size_t at, BoneTrackValue track) {
-    const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
-    return MotionValue(at < tracks.size() ? tracks.set(at, track) : tracks.push_back(track), motion.morph_tracks(),
-                       motion.ik_tracks(), motion.controller_tracks());
+MotionValue MotionValue::with_morph_track(MorphTrackValue track) const {
+    const std::size_t at = position_named(names_->morphs, track.morph_name);
+    if (at != kNoSuchTrack)
+        return MotionValue(bone_tracks_, morph_tracks_.set(at, std::move(track)), ik_tracks_, controller_tracks_,
+                           names_);
+    TrackNames grown = *names_;
+    grown.morphs.emplace(track.morph_name, morph_tracks_.size());
+    return MotionValue(bone_tracks_, morph_tracks_.push_back(std::move(track)), ik_tracks_, controller_tracks_,
+                       std::make_shared<const TrackNames>(std::move(grown)));
 }
 
-MotionValue motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track) {
-    return MotionValue(motion.bone_tracks(), tracks_with_that_one(motion.morph_tracks(), track), motion.ik_tracks(),
-                       motion.controller_tracks());
+MotionValue MotionValue::with_ik_track(IkTrackValue track) const {
+    const std::size_t at = position_named(names_->ik_switches, track.bone_name);
+    if (at != kNoSuchTrack)
+        return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_.set(at, std::move(track)), controller_tracks_,
+                           names_);
+    TrackNames grown = *names_;
+    grown.ik_switches.emplace(track.bone_name, ik_tracks_.size());
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_.push_back(std::move(track)), controller_tracks_,
+                       std::make_shared<const TrackNames>(std::move(grown)));
 }
 
-MotionValue motion_with_that_ik_track(const MotionValue &motion, IkTrackValue track) {
-    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), tracks_with_that_one(motion.ik_tracks(), track),
-                       motion.controller_tracks());
+MotionValue MotionValue::with_controller_track(ControllerTrackValue track) const {
+    const std::size_t at = position_named(names_->controllers, track.name);
+    if (at != kNoSuchTrack)
+        return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.set(at, std::move(track)),
+                           names_);
+    TrackNames grown = *names_;
+    grown.controllers.emplace(track.name, controller_tracks_.size());
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.push_back(std::move(track)),
+                       std::make_shared<const TrackNames>(std::move(grown)));
 }
 
-MotionValue motion_with_that_controller_track(const MotionValue &motion, ControllerTrackValue track) {
-    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
-                       tracks_with_that_one(motion.controller_tracks(), track));
+MotionValue MotionValue::without_morph_track(const std::string &morph) const {
+    const std::size_t at = position_named(names_->morphs, morph);
+    if (at == kNoSuchTrack)
+        return *this;
+    TrackNames left = *names_;
+    left.morphs.erase(morph);
+    for (auto &entry : left.morphs) {
+        if (entry.second > at)
+            entry.second--;
+    }
+    return MotionValue(bone_tracks_, morph_tracks_.erase(at), ik_tracks_, controller_tracks_,
+                       std::make_shared<const TrackNames>(std::move(left)));
 }
 
-MotionValue motion_without_bone_track_named(const MotionValue &motion, const std::string &bone) {
-    return MotionValue(tracks_without_that_one(motion.bone_tracks(), bone), motion.morph_tracks(), motion.ik_tracks(),
-                       motion.controller_tracks());
-}
-
-MotionValue motion_without_morph_track_named(const MotionValue &motion, const std::string &morph) {
-    return MotionValue(motion.bone_tracks(), tracks_without_that_one(motion.morph_tracks(), morph), motion.ik_tracks(),
-                       motion.controller_tracks());
-}
-
-MotionValue motion_without_ik_track_named(const MotionValue &motion, const std::string &bone) {
-    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), tracks_without_that_one(motion.ik_tracks(), bone),
-                       motion.controller_tracks());
-}
-
-MotionValue motion_without_controller_track_named(const MotionValue &motion, const std::string &name) {
-    return MotionValue(motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
-                       tracks_without_that_one(motion.controller_tracks(), name));
+MotionValue MotionValue::without_controller_track(const std::string &name) const {
+    const std::size_t at = position_named(names_->controllers, name);
+    if (at == kNoSuchTrack)
+        return *this;
+    TrackNames left = *names_;
+    left.controllers.erase(name);
+    for (auto &entry : left.controllers) {
+        if (entry.second > at)
+            entry.second--;
+    }
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.erase(at),
+                       std::make_shared<const TrackNames>(std::move(left)));
 }
 
 namespace {
@@ -408,12 +468,12 @@ MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, co
         track.keyframes = track.keyframes.erase(frame, &gone);
         if (removed != nullptr)
             *removed = gone;
-        return gone == 0 ? old : motion_with_bone_track_at(old, at, std::move(track));
+        return gone == 0 ? old : old.with_bone_track_at(at, std::move(track));
     }
     BoneTrackValue track = held ? tracks.at(at) : BoneTrackValue{};
     track.bone_name = bone;
     track.keyframes = track.keyframes.set(frame, key);
-    return motion_with_bone_track_at(old, at, std::move(track));
+    return old.with_bone_track_at(at, std::move(track));
 }
 
 MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,
@@ -429,12 +489,12 @@ MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &m
         track.keyframes = track.keyframes.erase(frame, &gone);
         if (removed != nullptr)
             *removed = gone;
-        return gone == 0 ? old : motion_with_that_morph_track(old, std::move(track));
+        return gone == 0 ? old : old.with_morph_track(std::move(track));
     }
     MorphTrackValue track = held != nullptr ? *held : MorphTrackValue{};
     track.morph_name = morph;
     track.keyframes = track.keyframes.set(frame, key);
-    return motion_with_that_morph_track(old, std::move(track));
+    return old.with_morph_track(std::move(track));
 }
 
 MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
@@ -450,12 +510,12 @@ MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bon
         track.keyframes = track.keyframes.erase(frame, &gone);
         if (removed != nullptr)
             *removed = gone;
-        return gone == 0 ? old : motion_with_that_ik_track(old, std::move(track));
+        return gone == 0 ? old : old.with_ik_track(std::move(track));
     }
     IkTrackValue track = held != nullptr ? *held : IkTrackValue{};
     track.bone_name = bone;
     track.keyframes = track.keyframes.set(frame, key);
-    return motion_with_that_ik_track(old, std::move(track));
+    return old.with_ik_track(std::move(track));
 }
 
 MotionValue motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
@@ -471,12 +531,12 @@ MotionValue motion_with_a_controller_key(const MotionValue &old, const std::stri
         track.keyframes = track.keyframes.erase(frame, &gone);
         if (removed != nullptr)
             *removed = gone;
-        return gone == 0 ? old : motion_with_that_controller_track(old, std::move(track));
+        return gone == 0 ? old : old.with_controller_track(std::move(track));
     }
     ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
     track.name = name;
     track.keyframes = track.keyframes.set(frame, key);
-    return motion_with_that_controller_track(old, std::move(track));
+    return old.with_controller_track(std::move(track));
 }
 
 CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
