@@ -10,6 +10,8 @@
 namespace mmdm {
 namespace operators {
 
+class Scope;
+
 //   What one call leaves behind for the listeners: its name, its parameters, the face it declared, how deep it ran,
 //   and the answer the door handed back.
 struct OperatorCallEvent {
@@ -23,14 +25,11 @@ struct OperatorCallEvent {
     OperatorResult answer;
 };
 
-//   What the outermost scope says when it closes.
+//   What a scope says when it closes.
 struct OperatorScopeReport {
-    long long calls = 0;
-    int deepest = 0;
     //   The last call in this scope that declared writing the edit data: the name the checkpoint this close pushes
     //   takes.
     std::string last_write;
-    bool it_was_one_call = false;
 };
 
 //   A listener reads what the door says and cannot refuse it. It registers and unregisters with its own scope, on
@@ -41,42 +40,18 @@ class OperatorCallListener {
     virtual ~OperatorCallListener() = default;
 
     //   Whether this listener reads this call at all: the door copies the parameters and the whole answer into the
-    //   event only for a call one listener says it reads, and a listener that reads none of them never sees one.
+    //   event only for a call one listener says it reads, and a listener that reads none of them never sees one, so
+    //   such a listener leaves note_call out.
     virtual bool reads_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
 
-    virtual void note_call(const OperatorCallEvent &call) = 0;
+    virtual void note_call(const OperatorCallEvent &) {}
     virtual void note_scope_closed(const OperatorScopeReport &scope) {}
 };
 
 //   The door: the one place an implementation runs, the one place a landing happens, and the one place that knows
-//   how deep a call is.
+//   which scope is open and how many calls are running.
 class OperatorDoor {
   public:
-    //   A script is one outermost scope as well: the calls it makes are deeper, so the scope closes once.
-    class Scope {
-      public:
-        Scope();
-        ~Scope();
-        Scope(const Scope &) = delete;
-        Scope &operator=(const Scope &) = delete;
-    };
-
-    //   A script: one outermost scope as well, and the one place that knows which session the calls made inside it land
-    //   on. The door holds that for the length of the script, so the module that calls from inside a script names no
-    //   session and has no way to name a second one. A script inside a script puts the session it stands on back when it
-    //   closes and does not open a second scope.
-    class ScriptScope {
-      public:
-        explicit ScriptScope(session::Session &session);
-        ~ScriptScope();
-        ScriptScope(const ScriptScope &) = delete;
-        ScriptScope &operator=(const ScriptScope &) = delete;
-
-      private:
-        bool it_opened_scope_ = false;
-        session::Session *session_before_ = nullptr;
-    };
-
     static OperatorDoor &instance();
 
     //   These two answer whether the table took or let go of the listener: a second registration of the one already
@@ -84,17 +59,20 @@ class OperatorDoor {
     bool listen(OperatorCallListener &listener);
     bool stop_listening(OperatorCallListener &listener);
 
-    int depth() const { return depth_; }
+    //   Whether a scope is open right now: a process has at most one, and a caller that finds one open joins it
+    //   instead of making a second.
+    bool a_scope_is_open() const { return scope_ != nullptr; }
 
     //   One call: it runs the named implementation on the three values, lands what the answer wrote, and hands the
-    //   answer back. The session it ran on is the one it lands on.
+    //   answer back. The session it ran on is the one it lands on. A call made outside every scope opens one of its
+    //   own, so one call is one layer exactly as a script is.
     //   The sink is the consumer's: it exists before the call, the implementation writes its typed values into it, and the
     //   door appends its own keys after the answer lands. A call whose answer nobody reads passes none.
     CallStatus call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
                     io::DataSink *sink = &io::null_sink());
 
-    //   One call made from inside a script: what it runs on was named by the scope the script opened. Outside one there
-    //   is nothing to run on, and that is answered rather than guessed.
+    //   One call made from inside a script: what it runs on is the session of the scope that is open there. Outside
+    //   one there is nothing to run on, and that is answered rather than guessed.
     CallStatus call_in_script(const std::string &name, const Params &params, OperatorResult &out,
                               io::DataSink *sink = &io::null_sink());
 
@@ -103,21 +81,25 @@ class OperatorDoor {
     OperatorDoor(const OperatorDoor &) = delete;
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
+    friend class Scope;
+
     CallStatus run_call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
                         const Operator *&found_operator, io::DataSink *sink);
-    void open_scope(bool it_is_a_call);
-    void shut_scope(bool tell_listeners);
+    //   A scope registers itself here when it is made and closes here when it is let go; the door is the only writer
+    //   of what a scope reports.
+    void enter(Scope &scope);
+    void leave(Scope &scope);
     void say_call(const OperatorCallEvent &call);
     void say_scope_closed(const OperatorScopeReport &scope);
 
     std::vector<OperatorCallListener *> listeners_;
-    //   The session the script that is running right now stands on: null between scripts.
-    session::Session *scripts_session_ = nullptr;
-    int depth_ = 0;
+    //   The one scope open right now, or null.
+    Scope *scope_ = nullptr;
+    //   How many calls are running right now: a call with no scope open opens one, a call inside one joins it.
+    int call_depth_ = 0;
     //   How many listeners are hearing something right now: a listener that comes or goes inside a callback would
     //   walk the table the door is walking.
     int a_listener_is_running_ = 0;
-    OperatorScopeReport scope_;
 };
 
 }

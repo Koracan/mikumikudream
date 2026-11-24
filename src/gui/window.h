@@ -174,9 +174,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   and that run's cell is empty: the cell carries a number and nothing else, so the number is all it is handed.
     void note_control_port(int port);
 
-    //   A command of this window opens the door a script opens, and what it failed with goes onto the one line every other
-    //   failure of this window goes to.
-    std::unique_ptr<operators::OperatorDoor::ScriptScope> open_a_command_scope() override;
+    //   A command of this window opens the scope a script opens, and what it failed with goes onto the one line every
+    //   other failure of this window goes to.
+    std::unique_ptr<operators::Scope> open_a_scope() override;
     void command_failed(const std::string &line) override;
 
     //   Whether a native modal dialog stands on this window (Qt's modal stack): the keyboard's gate asks it before a

@@ -2,9 +2,10 @@
 
 #include "operators/derived_store.h"
 #include "operators/registry.h"
+#include "operators/scope.h"
 #include "operators/state.h"
 
-#include <utility>
+#include <optional>
 
 namespace mmdm {
 namespace operators {
@@ -54,12 +55,12 @@ class ListenerIsRunning {
     int &running_;
 };
 
-class DepthGoesDownLast {
+class CallIsRunning {
   public:
-    explicit DepthGoesDownLast(int &depth) : depth_(depth) {}
-    ~DepthGoesDownLast() { --depth_; }
-    DepthGoesDownLast(const DepthGoesDownLast &) = delete;
-    DepthGoesDownLast &operator=(const DepthGoesDownLast &) = delete;
+    explicit CallIsRunning(int &depth) : depth_(depth) { ++depth_; }
+    ~CallIsRunning() { --depth_; }
+    CallIsRunning(const CallIsRunning &) = delete;
+    CallIsRunning &operator=(const CallIsRunning &) = delete;
 
   private:
     int &depth_;
@@ -72,47 +73,32 @@ OperatorDoor &OperatorDoor::instance() {
     return door;
 }
 
-OperatorDoor::Scope::Scope() { OperatorDoor::instance().open_scope(false); }
+void OperatorDoor::enter(Scope &scope) { scope_ = &scope; }
 
-OperatorDoor::Scope::~Scope() {
-    //   A close never throws out of a destructor: the scope is put away even when a listener does throw.
-    try {
-        OperatorDoor::instance().shut_scope(true);
-    } catch (...) {
-    }
-}
-
-OperatorDoor::ScriptScope::ScriptScope(session::Session &session) {
-    OperatorDoor &door = OperatorDoor::instance();
-    if (door.depth_ == 0) {
-        door.open_scope(false);
-        it_opened_scope_ = true;
-    }
-    session_before_ = door.scripts_session_;
-    door.scripts_session_ = &session;
-}
-
-OperatorDoor::ScriptScope::~ScriptScope() {
-    OperatorDoor &door = OperatorDoor::instance();
-    door.scripts_session_ = session_before_;
-    if (!it_opened_scope_)
+void OperatorDoor::leave(Scope &scope) {
+    if (scope_ != &scope)
         return;
-    //   A close never throws out of a destructor: the scope is put away even when a listener does throw.
-    try {
-        door.shut_scope(true);
-    } catch (...) {
-    }
+    const OperatorScopeReport report = scope.report_;
+    //   The scope is still open while the listeners hear about it, so a call a listener makes from here joins it and
+    //   the outermost close happens once. That is where the checkpoint recursion stops: in the pointer, which is
+    //   cleared last.
+    if (!scope.it_keeps_quiet_ && !listeners_.empty())
+        say_scope_closed(report);
+    //   The store is settled once per scope and not once per call: what one call left is weighed together with what
+    //   the calls beside it left.
+    derived_store().settle();
+    scope_ = nullptr;
 }
 
 CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
                                         io::DataSink *sink) {
-    if (scripts_session_ == nullptr) {
+    if (scope_ == nullptr) {
         out.refuse("'" + name +
                    "': no script is running, so nothing names the session this call would land on;"
                    " nothing was done");
         return CallStatus::ContextRefused;
     }
-    return call(name, params, *scripts_session_, out, sink);
+    return call(name, params, scope_->session_, out, sink);
 }
 
 bool OperatorDoor::listen(OperatorCallListener &listener) {
@@ -136,32 +122,6 @@ bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
         return true;
     }
     return false;
-}
-
-void OperatorDoor::open_scope(bool it_is_a_call) {
-    ++depth_;
-    if (depth_ > 1)
-        return;
-    scope_ = OperatorScopeReport{};
-    scope_.it_was_one_call = it_is_a_call;
-}
-
-void OperatorDoor::shut_scope(bool tell_listeners) {
-    if (depth_ > 1) {
-        --depth_;
-        return;
-    }
-    const OperatorScopeReport scope = scope_;
-    scope_ = OperatorScopeReport{};
-    //   The scope is still open while the listeners hear about it, so a call a listener makes from here lands one
-    //   level deeper and the outermost close happens once. That is where the checkpoint recursion stops: in the
-    //   depth, not in a flag.
-    DepthGoesDownLast depth_goes_down_last{depth_};
-    if (tell_listeners && !listeners_.empty())
-        say_scope_closed(scope);
-    //   The store is settled once per outermost scope and not once per call: what one call left is weighed together
-    //   with what the calls beside it left.
-    derived_store().settle();
 }
 
 void OperatorDoor::say_scope_closed(const OperatorScopeReport &scope) {
@@ -206,20 +166,22 @@ CallStatus OperatorDoor::run_call(const std::string &name, const Params &params,
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &session,
                               OperatorResult &out, io::DataSink *sink) {
-    open_scope(true);
-    const int depth = depth_;
+    CallIsRunning call_is_running{call_depth_};
+    const int depth = call_depth_;
+    //   With no scope open this call opens one of its own, so a call is one layer exactly as a script is; inside one
+    //   it joins the layer that is already open, and that layer is the one that closes.
+    std::optional<Scope> own_scope;
+    if (scope_ == nullptr)
+        own_scope.emplace(session);
     const Operator *found_operator = nullptr;
     CallStatus status = CallStatus::Ran;
     try {
         status = run_call(name, params, session, out, found_operator, sink);
-        ++scope_.calls;
-        if (depth > scope_.deepest)
-            scope_.deepest = depth;
         //   An answer that is not ok did nothing, whatever its type may write: the name this scope would name a
         //   checkpoint after is the last call that wrote the edit data and judged yes.
         if (status == CallStatus::Ran && out.ok && found_operator != nullptr &&
             found_operator->declaration.writes.document)
-            scope_.last_write = name;
+            scope_->report_.last_write = name;
         const Writes writes = found_operator == nullptr ? Writes{} : found_operator->declaration.writes;
         if (a_listener_reads_call(listeners_, name, writes, status, depth)) {
             OperatorCallEvent call;
@@ -232,10 +194,12 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
             say_call(call);
         }
     } catch (...) {
-        shut_scope(false);
+        //   A call that threw closes the layer it opened without telling the listeners: what a half-done layer means
+        //   is not the door's to say.
+        if (own_scope)
+            own_scope->it_keeps_quiet_ = true;
         throw;
     }
-    shut_scope(true);
     return status;
 }
 

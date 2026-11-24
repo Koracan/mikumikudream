@@ -13,6 +13,7 @@
 #include "operators/door.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
+#include "operators/scope.h"
 
 #include <Python.h>
 
@@ -70,7 +71,7 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "  invoke_operator reaches the session only inside a scope. A script opens one for\n"
                           "  as long as it runs; after it returned there is none, and a function called\n"
                           "  then - a timer's callback - needs one of its own. Scopes nest: one inside\n"
-                          "  another reuses the door already open and puts back the session it found.\n"
+                          "  another joins the door already open and closes nothing of its own.\n"
                           "\n"
                           "command(function) -> a function that runs in a scope of its own\n"
                           "  The wrapped function reaches operators wherever it is called from, and a\n"
@@ -136,7 +137,7 @@ const char kCommandApi[] = "import functools as _functools\n"
                            "    __slots__ = (\"_held\",)\n"
                            "\n"
                            "    def __enter__(self):\n"
-                           "        self._held = _open_a_command_scope()\n"
+                           "        self._held = _open_a_scope()\n"
                            "\n"
                            "    def __exit__(self, kind, value, trace):\n"
                            "        self._held = None\n"
@@ -148,8 +149,8 @@ const char kCommandApi[] = "import functools as _functools\n"
                            "\n"
                            "    The calls made inside it land on the session this front end holds, exactly as a\n"
                            "    script's do, so a function called after the script returned - a timer's callback -\n"
-                           "    reaches that session too. A scope inside a scope reuses the door already open and\n"
-                           "    puts the session it found back when it closes.\n"
+                           "    reaches that session too. A scope inside a scope joins the door already open and\n"
+                           "    closes nothing of its own.\n"
                            "    \"\"\"\n"
                            "    return _Scope()\n"
                            "\n"
@@ -465,8 +466,8 @@ void raise_refusal(PyObject *type, const std::string &, const operators::Operato
     Py_XDECREF(dict);
 }
 
-//   One call, made from inside a script: which session it lands on was named by the scope the script opened, so this
-//   side names no session and cannot name a second one.
+//   One call, made from inside a script: which session it lands on is the one the open scope stands on, so this side
+//   names no session and cannot name a second one.
 PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
         PyErr_SetString(PyExc_TypeError, "invoke_operator(name, **params): name must be the only positional str");
@@ -518,12 +519,13 @@ void close_a_command_scope(PyObject *held) {
         PyErr_Clear();
         return;
     }
-    delete static_cast<operators::OperatorDoor::ScriptScope *>(scope);
+    delete static_cast<operators::Scope *>(scope);
 }
 
-//   One command's door, held by the object this answers with: the scope closes when that object is let go, so nothing on
-//   the Python side has to remember to close it.
-PyObject *py_open_a_command_scope(PyObject *, PyObject *) {
+//   One command's scope, held by the object this answers with: the scope closes when that object is let go, so nothing
+//   on the Python side has to remember to close it. None is a scope this command joined, and letting go of it closes
+//   nothing.
+PyObject *py_open_a_scope(PyObject *, PyObject *) {
     CommandFront *front = the_command_front();
     if (front == nullptr) {
         PyErr_SetString(PyExc_RuntimeError,
@@ -531,12 +533,10 @@ PyObject *py_open_a_command_scope(PyObject *, PyObject *) {
                         " open on; nothing was done");
         return nullptr;
     }
-    std::unique_ptr<operators::OperatorDoor::ScriptScope> scope = front->open_a_command_scope();
-    if (scope == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "mmdm.scope(): this front end could not open a door, so nothing was done");
-        return nullptr;
-    }
-    operators::OperatorDoor::ScriptScope *held = scope.release();
+    std::unique_ptr<operators::Scope> scope = front->open_a_scope();
+    if (scope == nullptr)
+        Py_RETURN_NONE;
+    operators::Scope *held = scope.release();
     PyObject *capsule = PyCapsule_New(held, kACommandScope, close_a_command_scope);
     if (capsule == nullptr)
         delete held;
@@ -565,8 +565,8 @@ PyObject *py_report_a_command_failure(PyObject *, PyObject *failure) {
 PyMethodDef kMethods[] = {
     {"invoke_operator", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_invoke_operator)),
      METH_VARARGS | METH_KEYWORDS, "invoke_operator(name, **params) -> dict"},
-    {"_open_a_command_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_command_scope)),
-     METH_NOARGS, "_open_a_command_scope() -> a scope held until the answer is let go"},
+    {"_open_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_scope)), METH_NOARGS,
+     "_open_a_scope() -> a scope held until the answer is let go"},
     {"_report_a_command_failure",
      reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_report_a_command_failure)), METH_O,
      "_report_a_command_failure(failure) -> None: one failed command, said where this front end says it"},

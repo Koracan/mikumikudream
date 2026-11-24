@@ -3,6 +3,7 @@
 #include "operators/door.h"
 #include "operators/history_family.h"
 #include "operators/operator.h"
+#include "operators/scope.h"
 #include "operators/state.h"
 #include "session/view_write.h"
 
@@ -28,20 +29,9 @@ void CheckpointOnClose::push(const std::string &label) {
     (void)host_.call(operators::kCheckpointOperatorName, params, answer);
 }
 
-bool CheckpointOnClose::reads_call(const std::string &, const operators::Writes &writes, operators::CallStatus status,
-                                   int depth) const {
-    //   A call that is its own outermost scope: the door is still at depth one here, so such a call is the scope. Only
-    //   a face that can write the edit data can have moved it; a call of any other shape is not a step.
-    return depth == 1 && status == operators::CallStatus::Ran && writes.document;
-}
-
-void CheckpointOnClose::note_call(const operators::OperatorCallEvent &call) { push(call.name); }
-
 void CheckpointOnClose::note_scope_closed(const operators::OperatorScopeReport &scope) {
-    //   A script: the one-call scope pushed on its own broadcast above, so only a scope that was not one call pushes
-    //   here. The door names the last call in the scope that wrote the edit data; with none named, nothing could
-    //   have moved.
-    if (scope.it_was_one_call || scope.last_write.empty())
+    //   The door names the last call in the scope that wrote the edit data; with none named, nothing could have moved.
+    if (scope.last_write.empty())
         return;
     push(scope.last_write);
 }
@@ -70,19 +60,15 @@ operators::CallStatus SessionHost::call(const std::string &name, const operators
     return operators::OperatorDoor::instance().call(name, params, session_, answer, sink);
 }
 
-operators::OperatorDoor::ScriptScope SessionHost::open_a_script_scope() {
-    return operators::OperatorDoor::ScriptScope(session_);
-}
-
-std::unique_ptr<operators::OperatorDoor::ScriptScope> SessionHost::open_a_command_scope() {
-    return std::make_unique<operators::OperatorDoor::ScriptScope>(session_);
+std::unique_ptr<operators::Scope> SessionHost::open_a_scope() {
+    if (operators::OperatorDoor::instance().a_scope_is_open())
+        return nullptr;
+    return std::make_unique<operators::Scope>(session_);
 }
 
 NoWindowFront::NoWindowFront(SessionHost &host) : host_(host) {}
 
-std::unique_ptr<operators::OperatorDoor::ScriptScope> NoWindowFront::open_a_command_scope() {
-    return host_.open_a_command_scope();
-}
+std::unique_ptr<operators::Scope> NoWindowFront::open_a_scope() { return host_.open_a_scope(); }
 
 void NoWindowFront::command_failed(const std::string &line) {
     std::fprintf(stderr, "%s\n", line.c_str());

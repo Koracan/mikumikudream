@@ -12,7 +12,7 @@
 #include "io/json_writer.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
-#include "operators/door.h"
+#include "operators/scope.h"
 #include "runtime/data_dirs.h"
 
 #include <QtCore/QCoreApplication>
@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 
 namespace mmdm {
@@ -38,7 +39,7 @@ class TheWindowErrands final : public PortErrands {
     explicit TheWindowErrands(host::SessionHost &host) : host_(host) {}
 
     ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
-        const operators::OperatorDoor::ScriptScope scope = host_.open_a_script_scope();
+        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         return interpreter.run_fresh(code);
     }
 
