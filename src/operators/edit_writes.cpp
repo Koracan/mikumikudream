@@ -376,10 +376,9 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     //   written without a rotation - a translation, or only curves - lands, because it claims nothing about that
     //   rotation.
     const BoneIndex driver = ik_bone_driving_at(*cells.asset, *cells.motion, frame, bone_index);
-    if (driver >= 0 && (kind != BoneKeyEditKind::Set || numbers.has_rotation)) {
+    if (driver >= 0 && kind == BoneKeyEditKind::Set && numbers.has_rotation) {
         const Bone &ik_bone = skeleton.bones[static_cast<std::size_t>(driver)];
-        out.refusal = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") + " a key on '" +
-                      bone + "' at frame " + std::to_string(frame) +
+        out.refusal = op + ": refusing to write a key on '" + bone + "' at frame " + std::to_string(frame) +
                       ": its local rotation at this frame is produced by the model's own IK '" + ik_bone.name +
                       "' (target '" + skeleton.bones[static_cast<std::size_t>(ik_bone.ik.target)].name +
                       "'), which this"
