@@ -81,12 +81,13 @@ def integer(title_key, label_key, value, minimum, maximum):
     return dialog.intValue()
 
 
-def choice(title_key, question_key, buttons):
+def choice(title_key, question_key, buttons, values=()):
     if _nobody_can_answer('question'):
         return None
     box = QMessageBox(_parent())
     box.setWindowTitle(mmdm_i18n.tr(title_key))
-    box.setText(mmdm_i18n.tr(question_key))
+    question = mmdm_i18n.tr(question_key)
+    box.setText(question % values if values else question)
     offered = []
     clicked = []
     for answer, label_key in buttons:
