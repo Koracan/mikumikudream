@@ -1,0 +1,28 @@
+# 插件自己的文案目录：与 i18n/catalog.tsv 同一种形状（key<TAB>lang<TAB>text），由插件的 add_catalog 追加进宿主。
+# 行按 (key, lang) 排死、en 在 zh 前面；行尾恒 LF。
+plugin.mmd_keyedit.cancel	en	Cancel
+plugin.mmd_keyedit.cancel	zh	取消
+plugin.mmd_keyedit.move	en	Move Keys…
+plugin.mmd_keyedit.move	zh	移动键…
+plugin.mmd_keyedit.move.done	en	moved %d key(s) by %d frame(s)
+plugin.mmd_keyedit.move.done	zh	移动了 %d 条键，%d 帧
+plugin.mmd_keyedit.move.label	en	Frames to move by
+plugin.mmd_keyedit.move.label	zh	移动的帧数
+plugin.mmd_keyedit.move.overwrite	en	%d key(s) already stand where this move would land the selection. Overwrite them?
+plugin.mmd_keyedit.move.overwrite	zh	这次移动的落点上已经站着 %d 条键，要覆盖它们吗？
+plugin.mmd_keyedit.move.title	en	Move Keys
+plugin.mmd_keyedit.move.title	zh	移动键
+plugin.mmd_keyedit.overwrite	en	Overwrite
+plugin.mmd_keyedit.overwrite	zh	覆盖
+plugin.mmd_keyedit.reverse	en	Reverse Keys in Time
+plugin.mmd_keyedit.reverse	zh	时间上反转键
+plugin.mmd_keyedit.reverse.done	en	reversed %d key(s) in time
+plugin.mmd_keyedit.reverse.done	zh	在时间上反转了 %d 条键
+plugin.mmd_keyedit.scale	en	Scale Keys in Time…
+plugin.mmd_keyedit.scale	zh	时间缩放键…
+plugin.mmd_keyedit.scale.done	en	scaled %d key(s) to %d percent
+plugin.mmd_keyedit.scale.done	zh	把 %d 条键缩放到 %d%%
+plugin.mmd_keyedit.scale.label	en	Percent
+plugin.mmd_keyedit.scale.label	zh	百分比
+plugin.mmd_keyedit.scale.title	en	Scale Keys in Time
+plugin.mmd_keyedit.scale.title	zh	时间缩放键
