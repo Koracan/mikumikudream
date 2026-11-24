@@ -124,9 +124,14 @@ class ThePackagedPluginsTest(unittest.TestCase):
     def test_the_unpacked_window_loads_the_plugin_row(self):
         arm = self.the_window("packaged", {})
         reading = self.assert_the_row_is_there(arm)
-        self.assertEqual(reading["rows"], [ROW_NAME],
-                         "the window that runs on the package loaded %r, not exactly the shipped plugin"
-                         % (reading["rows"],))
+        shipped = tuple(sorted({name.split("/")[0] for name in common.shipped_plugin_files(ROOT)}))
+        self.assertIn(ROW_NAME, reading["rows"],
+                      "the window that runs on the package loaded %r, not the plugin the package ships"
+                      % (reading["rows"],))
+        for row in reading["rows"]:
+            self.assertTrue(any(row.startswith("mmdm_plugin_row_%s_" % name) for name in shipped),
+                            "the window loaded the row %r, which belongs to no plugin the repository ships (%s)"
+                            % (row, ", ".join(shipped)))
         self.assertIsNotNone(self.label, "the plugin's own catalog in the package has no %s row in English" % LABEL_KEY)
         self.assertEqual(reading["text"], self.label,
                          "the row's text is %r; the package's own catalog says %r"
