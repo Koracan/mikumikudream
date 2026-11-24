@@ -2,6 +2,12 @@
 # 行按 (key, lang) 排死、en 在 zh 前面；行尾恒 LF。
 plugin.mmd_keyedit.cancel	en	Cancel
 plugin.mmd_keyedit.cancel	zh	取消
+plugin.mmd_keyedit.fold	en	Fold Repeated Records
+plugin.mmd_keyedit.fold	zh	折叠重复记录
+plugin.mmd_keyedit.fold.done	en	folded %d record(s) away
+plugin.mmd_keyedit.fold.done	zh	折掉了 %d 条记录
+plugin.mmd_keyedit.fold.none	en	no frame held more than one record, so there was nothing to fold
+plugin.mmd_keyedit.fold.none	zh	没有一帧带着一条以上的记录，没有可折的
 plugin.mmd_keyedit.move	en	Move Keys…
 plugin.mmd_keyedit.move	zh	移动键…
 plugin.mmd_keyedit.move.done	en	moved %d key(s) by %d frame(s)
@@ -18,6 +24,14 @@ plugin.mmd_keyedit.reverse	en	Reverse Keys in Time
 plugin.mmd_keyedit.reverse	zh	时间上反转键
 plugin.mmd_keyedit.reverse.done	en	reversed %d key(s) in time
 plugin.mmd_keyedit.reverse.done	zh	在时间上反转了 %d 条键
+plugin.mmd_keyedit.sample	en	Sample Keys…
+plugin.mmd_keyedit.sample	zh	取样键…
+plugin.mmd_keyedit.sample.done	en	sampled %d key(s) on %d row(s) over frames %d to %d at a step of %d; the row selection stays on the rows that were sampled
+plugin.mmd_keyedit.sample.done	zh	取样了 %d 条键，%d 行，帧 %d 到 %d，步长 %d；行选择停在受取样的行上
+plugin.mmd_keyedit.sample.label	en	Frames between samples
+plugin.mmd_keyedit.sample.label	zh	取样间隔的帧数
+plugin.mmd_keyedit.sample.title	en	Sample Keys
+plugin.mmd_keyedit.sample.title	zh	取样键
 plugin.mmd_keyedit.scale	en	Scale Keys in Time…
 plugin.mmd_keyedit.scale	zh	时间缩放键…
 plugin.mmd_keyedit.scale.done	en	scaled %d key(s) to %d percent
