@@ -304,9 +304,10 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     reading.camera_source = camera.source;
     //   A candidate pose names its model by the number the document gives it, so the pick is asked by that number.
     const ModelValue *held = edit.model_at(model);
-    const session::PickResult pick = session::pick_bone(
-        held == nullptr ? 0 : held->model_identity(), *asset, *motion, poses[model], camera.camera, reading.width,
-        reading.height, static_cast<float>(reading.x), static_cast<float>(reading.y), frame, view.candidate());
+    const session::PickResult pick =
+        session::pick_bone(held == nullptr ? 0 : held->model_identity(), *asset, *motion,
+                           planned_controllers_of(*asset), poses[model], camera.camera, reading.width, reading.height,
+                           static_cast<float>(reading.x), static_cast<float>(reading.y), frame, view.candidate());
     if (!pick.ok) {
         reading.problem = pick.error;
         answer.refuse("pick: refusing: " + pick.error);
@@ -565,10 +566,10 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     }
     const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
     const ModelValue *held = edit.model_at(standing.index);
-    const session::PickResult pick =
-        session::pick_bone(held == nullptr ? 0 : held->model_identity(), *asset, *motion, poses[standing.index],
-                           camera.camera, site.width, site.height, static_cast<float>(site.width) / 2.0f,
-                           static_cast<float>(site.height) / 2.0f, frame, view.candidate());
+    const session::PickResult pick = session::pick_bone(
+        held == nullptr ? 0 : held->model_identity(), *asset, *motion, planned_controllers_of(*asset),
+        poses[standing.index], camera.camera, site.width, site.height, static_cast<float>(site.width) / 2.0f,
+        static_cast<float>(site.height) / 2.0f, frame, view.candidate());
     if (!pick.ok) {
         out.refusal = pick.error;
         return out;

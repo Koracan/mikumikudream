@@ -47,61 +47,18 @@ struct ResolvedPlace {
     std::string problem;
 };
 
-//   Where one controller stands on this frame, read off the pose the frame shows. A controller whose track the motion
-//   does not carry yet stands where the plan captured it: that is the point the chain reads, so a fold over a motion
-//   that only ever wrote a goal still knows where its pole is.
+//   Where one controller stands on this frame, read off the pose the frame shows: the one read every other reader of a
+//   controller makes, so a fold over a motion that only ever wrote a goal still knows where its pole is.
 ResolvedPlace resolve_controller_place(const ModelAsset &model, const MotionValue &motion,
-                                       const std::vector<BonePose> &source, const std::string &name, FrameIndex frame,
-                                       const GeneratedArmChain *arm, bool pole) {
+                                       const PlannedControllers &planned, const std::vector<BonePose> &source,
+                                       const std::string &name, FrameIndex frame) {
     ResolvedPlace out;
-    if (name.empty()) {
-        out.problem = "no controller is named";
+    if (!controller_world_position(0, model, motion, planned, source, frame, GestureOverride{}, name, &out.world,
+                                   &out.turn)) {
+        out.problem = "'" + name + "' is neither a bone of this model nor a controller its plan names";
         return out;
     }
-    const ControllerReading reading = read_controller_value(model, motion, name, frame);
-    if (reading.place.kind == ControllerKind::Missing) {
-        if (arm == nullptr || arm->parent_bone.empty()) {
-            out.problem = "'" + name + "' is neither a bone of this model nor a controller track of this motion";
-            return out;
-        }
-        const Vec3 rest = pole ? arm->pole_rest : arm->goal_rest;
-        Mat4 parent_world = Mat4{};
-        const BoneIndex parent = model.skeleton.find(arm->parent_bone);
-        if (parent >= 0 && static_cast<std::size_t>(parent) < source.size())
-            parent_world = source[static_cast<std::size_t>(parent)].world;
-        out.ok = true;
-        out.world = mat4_transform_point(parent_world, rest);
-        return out;
-    }
-    if (reading.place.kind == ControllerKind::Bone) {
-        const std::size_t index = static_cast<std::size_t>(reading.place.bone);
-        if (index >= source.size()) {
-            out.problem = "the controller '" + name + "' is a bone this frame's pose does not carry";
-            return out;
-        }
-        out.ok = true;
-        out.world = Vec3{source[index].world.m[3], source[index].world.m[7], source[index].world.m[11]};
-        return out;
-    }
-    const ControllerTrackValue *track = find_controller_track(motion, name);
-    if (track == nullptr) {
-        out.problem = "the controller '" + name + "' has no track in this motion";
-        return out;
-    }
-    Mat4 parent_world = Mat4{};
-    if (!track->parent_bone.empty()) {
-        const BoneIndex parent = model.skeleton.find(track->parent_bone);
-        if (parent >= 0 && static_cast<std::size_t>(parent) < source.size())
-            parent_world = source[static_cast<std::size_t>(parent)].world;
-    }
-    SampledController value;
-    value.has_keys = reading.has_key;
-    value.offset = reading.value;
-    value.rotation = reading.rotation;
     out.ok = true;
-    out.world = controller_in_world(*track, value, parent_world).position;
-    out.turn =
-        ik_turn_of_value(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w}, parent_world);
     return out;
 }
 
@@ -237,15 +194,9 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
     for (const IkConstraint &constraint : plan.generated.constraints)
         chains.push_back(&constraint);
     result.chains = chains.size();
-    std::map<std::string, const GeneratedArmChain *> arms_by_constraint;
-    for (const GeneratedArmChain &arm : plan.generated.chains) {
-        if (arm.usable)
-            arms_by_constraint.emplace(arm.constraint_name, &arm);
-    }
-    const auto arm_of = [&arms_by_constraint](const IkConstraint &constraint) -> const GeneratedArmChain * {
-        const auto found = arms_by_constraint.find(constraint.name);
-        return found != arms_by_constraint.end() ? found->second : nullptr;
-    };
+    //   The controllers this plan names: a fold reads where one stands the same way every other reader does.
+    PlannedControllers controllers;
+    planned_controllers(plan, controllers);
 
     std::map<FrameIndex, std::set<std::size_t>> driven;
     for (std::size_t at = 0; at < chains.size(); at++) {
@@ -382,8 +333,8 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
             IkConstraint to_solve = constraint;
             IkTurn turn;
             if (constraint.goal_kind == IkGoalKind::kController) {
-                const ResolvedPlace goal = resolve_controller_place(
-                    model_asset, model_motion, source, constraint.goal_controller, frame, arm_of(constraint), false);
+                const ResolvedPlace goal = resolve_controller_place(model_asset, model_motion, controllers, source,
+                                                                    constraint.goal_controller, frame);
                 if (!goal.ok)
                     return fail("ik_collapse: frame " + std::to_string(static_cast<int>(frame)) +
                                 ": the goal of the chain '" + constraint.name + "' cannot be read: " + goal.problem +
@@ -394,8 +345,8 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
             }
             IkPole pole;
             if (!constraint.pole_controller.empty()) {
-                const ResolvedPlace where = resolve_controller_place(
-                    model_asset, model_motion, source, constraint.pole_controller, frame, arm_of(constraint), true);
+                const ResolvedPlace where = resolve_controller_place(model_asset, model_motion, controllers, source,
+                                                                     constraint.pole_controller, frame);
                 if (!where.ok)
                     return fail("ik_collapse: frame " + std::to_string(static_cast<int>(frame)) +
                                 ": the pole of the chain '" + constraint.name + "' cannot be read: " + where.problem +
@@ -486,10 +437,8 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
             //   value lives in that bone's own key, and that key is the author's animation too, so it is not dropped
             //   here; and a frame the chain's own switch says is off is skipped before this point.
             if (!controller.empty() && dropped.insert(std::make_pair(controller, frame)).second) {
-                if (locate_controller(skeleton, model_motion, controller).kind == ControllerKind::Controller) {
-                    drops.push_back(IntendedControllerDrop{controller, frame});
-                    dropped_controllers.insert(controller);
-                }
+                drops.push_back(IntendedControllerDrop{controller, frame});
+                dropped_controllers.insert(controller);
             }
         }
         if (any_here)

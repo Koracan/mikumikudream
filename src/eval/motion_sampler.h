@@ -75,9 +75,8 @@ struct ControllerWorld {
     Quat rotation;
 };
 
-// 解到世界：父骨这一帧的世界变换由调用方给（parent_bone 空 = 单位阵）。
-ControllerWorld controller_in_world(const ControllerTrackValue &track, const SampledController &value,
-                                    const Mat4 &parent_world);
+// 解到世界：捕获位置与父骨这一帧的世界变换都由调用方给（捕获骨空 = 单位阵）。
+ControllerWorld controller_in_world(const Vec3 &rest, const SampledController &value, const Mat4 &parent_world);
 
 class MotionSampler {
   public:

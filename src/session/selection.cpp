@@ -198,9 +198,10 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 } // namespace
 
 values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                                               const ModelEvaluation &evaluation, FrameIndex frame,
-                                               const GestureOverride &candidate, const std::vector<int> &selected,
-                                               const std::string &selected_controller, int main) {
+                                               const PlannedControllers &planned, const ModelEvaluation &evaluation,
+                                               FrameIndex frame, const GestureOverride &candidate,
+                                               const std::vector<int> &selected, const std::string &selected_controller,
+                                               int main) {
     values::BoneOverlayFacts facts;
     const std::vector<Bone> &skeleton = asset.skeleton.bones;
     if (skeleton.empty())
@@ -214,23 +215,21 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
     facts.refusal = values::bone_overlay_refusal(drawn_count);
     if (!facts.refusal.empty())
         return facts;
-    //   非骨控制器：每一条控制器轨道一个标记。名字同时是一根骨的那几条不在这里（它只是那一行骨）。
-    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
-        if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
-            return;
+    //   非骨控制器：计划里认得的每一个一个标记。它还没写过一个值时站在捕获位置，那一点就是手上抓的那一点。
+    for (const PlannedController &one : planned) {
         Vec3 position;
-        if (!controller_world_position(model_identity, asset, motion, evaluation, frame, candidate, track.name,
+        if (!controller_world_position(model_identity, asset, motion, planned, evaluation, frame, candidate, one.name,
                                        &position))
-            return;
-        values::BoneOverlayControllerFacts one;
-        one.name = track.name;
-        one.position = position;
-        if (!selected_controller.empty() && selected_controller == track.name)
-            facts.selected_controller = track.name;
-        facts.controllers.push_back(std::move(one));
+            continue;
+        values::BoneOverlayControllerFacts controller;
+        controller.name = one.name;
+        controller.position = position;
+        if (!selected_controller.empty() && selected_controller == one.name)
+            facts.selected_controller = one.name;
+        facts.controllers.push_back(std::move(controller));
         facts.diamonds += 1;
         facts.solids += 1;
-    });
+    }
     //  IK 链上的骨：被某条打开的 IK 约束写进连接表的那几根。宿主自己不在那张表里，于是两档可以同时为真。
     std::vector<char> ik_link(skeleton.size(), 0);
     for (const Bone &host : skeleton) {
@@ -340,8 +339,8 @@ CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 
 }
 
 PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                     const ModelEvaluation &eval, const CameraParameters &camera, int width, int height, float px,
-                     float py, FrameIndex frame, const GestureOverride &candidate) {
+                     const PlannedControllers &planned, const ModelEvaluation &eval, const CameraParameters &camera,
+                     int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate) {
     PickResult result;
     result.px = px;
     result.py = py;
@@ -399,18 +398,17 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
         candidate.t = dot(candidate.joint - result.ray.origin, result.ray.direction);
     }
 
-    //   非骨控制器各占一条候选：与叠加层画出来的那些是同一份（同一条轨道、同一个世界位置、同一个半径）。
-    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
-        if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
-            return;
+    //   非骨控制器各占一条候选：与叠加层画出来的那些是同一份（同一个计划、同一个世界位置、同一个半径）。
+    for (const PlannedController &controller : planned) {
         Vec3 position;
-        if (!controller_world_position(model_identity, asset, motion, eval, frame, candidate, track.name, &position))
-            return;
+        if (!controller_world_position(model_identity, asset, motion, planned, eval, frame, candidate, controller.name,
+                                       &position))
+            continue;
         PickCandidate one;
         one.bone = -1;
         one.sequence = static_cast<int>(result.candidates.size());
-        one.name = track.name;
-        one.controller = track.name;
+        one.name = controller.name;
+        one.controller = controller.name;
         one.shape = values::kControllerMarkerShape;
         one.pickable = true;
         one.marker_radius = values::kOuterRadiusLogicalPixels;
@@ -421,16 +419,16 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
         result.pickable_count += 1;
         if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, at_back.joint,
                                     &at_back.marker_center, nullptr))
-            return;
+            continue;
         at_back.pixel_distance = std::sqrt((px - at_back.marker_center.x) * (px - at_back.marker_center.x) +
                                            (py - at_back.marker_center.y) * (py - at_back.marker_center.y));
         at_back.inside = at_back.pixel_distance <= at_back.marker_reach;
         if (!at_back.inside)
-            return;
+            continue;
         result.hit_count += 1;
         at_back.depth = mat4_transform_point(matrices.view, at_back.joint).z;
         at_back.t = dot(at_back.joint - result.ray.origin, result.ray.direction);
-    });
+    }
 
     result.decision = decide_pick_core(result.candidates);
     result.ok = true;

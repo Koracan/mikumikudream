@@ -2,6 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
+#include "eval/ik_chains.h"
 #include "eval/internal_ik.h"
 #include "eval/skeleton_evaluator.h"
 
@@ -59,15 +60,24 @@ struct IkApplyReadings {
 std::string ik_apply_text(const IkApplyReadings &readings);
 
 //  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
-//  非骨控制器按 parent_bone 的世界变换把它捕获的 rest 与键上的偏移搬到世界，骨型控制器就是那根骨的头。
+//  非骨控制器按捕获骨的世界变换把它捕获的 rest 与键上的偏移搬到世界，骨型控制器就是那根骨的头。
 //  A candidate pose names the model it belongs to by the number its document gives it, not by the slot it happens to
 //  stand in: that number is what the two doors below take, and a slot passed here would silently drop the candidate.
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                               const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                               const std::string &name, Vec3 *out);
+                               const PlannedControllers &planned, const std::vector<BonePose> &bones, FrameIndex frame,
+                               const GestureOverride &candidate, const std::string &name, Vec3 *out,
+                               IkTurn *out_turn = nullptr);
 
-//   一条链的目标（或极向量）住在哪：骨键里，还是它自己的一条控制器轨道里。轨道还没长出来时，捕获它的那根骨与
-//   捕获位置就是它以后站的地方；这两个格只有"轨道还不存在"时才算数。
+inline bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
+                                      const PlannedControllers &planned, const ModelEvaluation &evaluation,
+                                      FrameIndex frame, const GestureOverride &candidate, const std::string &name,
+                                      Vec3 *out, IkTurn *out_turn = nullptr) {
+    return controller_world_position(model_identity, asset, motion, planned, evaluation.bones, frame, candidate, name,
+                                     out, out_turn);
+}
+
+//   一条链的目标（或极向量）住在哪：骨键里，还是它自己的一条控制器轨道里。捕获骨与捕获位置是计划那一份，
+//   这一格只是把它带到写的那一侧去（读的那一侧读 read_controller_value 的同一份）。
 struct IkValuePlace {
     bool in_a_bone = false;
     std::string name;
@@ -75,14 +85,8 @@ struct IkValuePlace {
     Vec3 rest;
 };
 
-//   这个住处这一帧显示的世界点：骨型是那根骨的头，控制器型是它自己的值按捕获空间搬到世界；轨道还不存在时，
-//   答的是捕获位置。与 controller_world_position 是同一条读法，两条下游（读数与手势）读同一个点。
-bool ik_value_world(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                    const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                    const IkValuePlace &place, Vec3 *out);
-
-//   让这个住处的世界点落在给定点上要写的值（骨键的平移 / 控制器键的偏移）：上一条读法的逆，与它并排，
-//   两个方向不会各算一套。轨道不存在的控制器按 place 的捕获空间换算。
+//   让这个住处的世界点落在给定点上要写的值（骨键的平移 / 控制器键的偏移）：controller_world_position 的逆，
+//   与它并排，两个方向不会各算一套。
 bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
                          const IkValuePlace &place, const Vec3 &world, Vec3 *out, std::string &error);
 
@@ -91,7 +95,8 @@ bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, con
 //   The sampler is the evaluator's own (the one the beat already samples this model with); nullptr means this
 //   frame has none to borrow, and the half then builds one and says so in its sampler_builds cell.
 IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints, int model_identity,
-                                    const ModelAsset &asset, const MotionValue &motion, FrameIndex frame,
+                                    const ModelAsset &asset, const MotionValue &motion,
+                                    const PlannedControllers &planned, FrameIndex frame,
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
                                     const MotionSampler *sampler);
 

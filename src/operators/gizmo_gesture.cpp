@@ -150,8 +150,9 @@ bool controller_position_at(const EditData &edit, const View &view, FrameIndex f
     const ModelEvaluation *evaluated = model_pose(gizmo_detail::machine_at(edit, view, frame).results(), here.index);
     if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr)
         return false;
-    return controller_world_position(here.value->model_identity(), *here.asset, here.value->motion(), *evaluated, frame,
-                                     view.candidate(), name, out);
+    return controller_world_position(here.value->model_identity(), *here.asset, here.value->motion(),
+                                     planned_controllers_of(*here.asset), *evaluated, frame, view.candidate(), name,
+                                     out);
 }
 
 //   One drag bone's key-space numbers: the world delta each bone reads through its own parent's rotation.
@@ -260,7 +261,8 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     }
     const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : frame_of(edit, view));
     const std::string name = view.selection().controller;
-    const ControllerReading reading = read_controller_value(*here.asset, here.value->motion(), name, frame);
+    const PlannedControllers planned = planned_controllers_of(*here.asset);
+    const ControllerReading reading = read_controller_value(*here.asset, here.value->motion(), planned, name, frame);
     if (reading.place.kind != ControllerKind::Controller) {
         result.ok = false;
         result.problem = "[FAIL] gizmo: the selected controller '" + name +
@@ -285,10 +287,8 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.drag_controller.key_space = GizmoTransform{
         reading.value, Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
     gesture.drag_controller.pivot = pivot;
-    const ControllerTrackValue *track = find_controller_track(here.value->motion(), name);
-    const BoneIndex parent = (track != nullptr && !track->parent_bone.empty())
-                                 ? here.asset->skeleton.find(track->parent_bone)
-                                 : static_cast<BoneIndex>(-1);
+    const BoneIndex parent =
+        reading.parent_bone.empty() ? static_cast<BoneIndex>(-1) : here.asset->skeleton.find(reading.parent_bone);
     const ModelEvaluation *evaluated = model_pose(gizmo_detail::machine_at(edit, view, frame).results(), here.index);
     gesture.drag_controller.parent_world = Quat{};
     gesture.drag_controller.parent_origin = Vec3{};
@@ -607,8 +607,8 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
         return result;
     }
     const session::PickResult pick =
-        session::pick_bone(here.index, *here.asset, here.value->motion(), *evaluated, looking, site.width, site.height,
-                           px, py, frame, view.candidate());
+        session::pick_bone(here.index, *here.asset, here.value->motion(), planned_controllers_of(*here.asset),
+                           *evaluated, looking, site.width, site.height, px, py, frame, view.candidate());
     if (!pick.error.empty()) {
         result.ok = false;
         result.problem = pick.error;

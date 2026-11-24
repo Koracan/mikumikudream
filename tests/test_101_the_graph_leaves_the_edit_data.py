@@ -85,6 +85,13 @@ def controller_names():
 
 out = {}
 
+# E：极向量在刚打开的模型上就已经在那儿：一个键都没写，也没有建图这个动作。
+call("new_project")
+call("add_model", path=__ARMS__)
+out["e_controllers"] = controller_names()
+out["e_pole_row"] = row_of("controller", "left_elbow_pole")
+out["e_select_pole"] = call("select_row", row=out["e_pole_row"].get("identity") or "controller:1")
+
 # A：从零开始的一条链：看 -> 写 -> 折，全程没有建图这个动作。
 call("new_project")
 call("open_session", start=0)
@@ -311,6 +318,19 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         for gone in ("parsed_graphs", "derived_graphs", "controller_graph"):
             self.assertNotIn(gone, reading["c_held"], gone)
             self.assertNotIn(gone, reading["c_dropped"], gone)
+
+    def test_the_poles_are_there_before_a_single_key_is_written(self):
+        reading = self.read()
+        self.assertIn("left_elbow_pole", reading["e_controllers"],
+                      "一个键都没写，极向量也在控制器那一组里有自己的一行: %s" % fold(reading["e_controllers"]))
+        self.assertIn("right_elbow_pole", reading["e_controllers"], fold(reading["e_controllers"]))
+        self.assertNotIn("left_arm_ik", reading["e_controllers"],
+                         "链的目标仍然只是它自己那一行: %s" % fold(reading["e_controllers"]))
+        self.assertEqual(reading["e_pole_row"].get("key_frames"), [], fold(reading["e_pole_row"]))
+        selected = reading["e_select_pole"]
+        self.assertTrue(selected.get("ok"), fold(selected))
+        self.assertEqual((selected.get("data") or {}).get("controller"), "left_elbow_pole",
+                         "这一行点得中，选中的就是它: %s" % fold(selected))
 
     def test_the_controller_rows_carry_only_what_no_chain_owns(self):
         reading = self.read()

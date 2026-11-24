@@ -163,10 +163,11 @@ void fill_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camer
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
 void fill_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                       const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                       const std::vector<int> &selected, const std::string &selected_controller, int main) {
-    scene->bone_overlay = bone_overlay_facts_of(model_identity, asset, motion, evaluation, frame, candidate, selected,
-                                                selected_controller, main);
+                       const PlannedControllers &planned, const ModelEvaluation &evaluation, FrameIndex frame,
+                       const GestureOverride &candidate, const std::vector<int> &selected,
+                       const std::string &selected_controller, int main) {
+    scene->bone_overlay = bone_overlay_facts_of(model_identity, asset, motion, planned, evaluation, frame, candidate,
+                                                selected, selected_controller, main);
     const values::BoneOverlayFacts &facts = scene->bone_overlay;
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
@@ -663,8 +664,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         }
         const std::size_t model = request.selected_model;
         const MotionValue *motion = edit.motion_of(model);
-        fill_bone_overlay(&scene, world[model].model_identity, *world[model].asset, *motion, poses[model], frame,
-                          view.candidate(), request.selected_bones, request.selected_controller, request.main_bone);
+        fill_bone_overlay(&scene, world[model].model_identity, *world[model].asset, *motion,
+                          operators::planned_controllers_of(*world[model].asset), poses[model], frame, view.candidate(),
+                          request.selected_bones, request.selected_controller, request.main_bone);
     }
     fill_camera_gizmo(&scene, operators::scene_camera_at(edit, view, frame).camera, request.camera_selected,
                       values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));

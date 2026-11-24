@@ -3,7 +3,6 @@
 #include "session/edit_data.h"
 #include "session/view.h"
 #include "core/model_asset.h"
-#include "session/asset_cache.h"
 
 #include <cstddef>
 #include <string>
@@ -11,11 +10,7 @@
 
 namespace mmdm {
 
-class OperatorAnswer;
-
 namespace values {
-
-class AppSession;
 
 //  Controller = 一个非骨控制器自己那一行（骨型控制器不进这一档：它仍然只是一行骨）。IkGoal / IkSwitch =
 //  一条链的两行：目标（它的值住在骨键或控制器轨道里）与开关（它的值住在那一根骨的 ik 轨里）。
@@ -94,16 +89,11 @@ struct RowModel {
     std::size_t morph_items_under_display_frames = 0;
 };
 
-//  这一份会话的全部行：镜头那一行在最前（level 0、parent 为空），随后每一份模型一棵树（模型行 level 0、
-//  parent 为空，它自己的行从 level 1 起，与只有一份模型时同一套）。0 份模型时只剩镜头那一行。
-RowModel build_row_model(const EditData &edit, const ParsedAssetCache &assets);
 //   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
 //   "祖先"只读 Row::parent，行身份与行序都不参与；读的就是那一串行，所以读者给行序或给整份行模型都行。
 std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);
 std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities);
 std::string row_model_json(const RowModel &model);
-//  行模型那条读数的答案：那个类型与它序列化出来的那一份文本。读的是会话手里那一格缓存，不另拼一份。
-OperatorAnswer row_model_answer(const AppSession &session);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const std::string &identity_text);
 //  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。

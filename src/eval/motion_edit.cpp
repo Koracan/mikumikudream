@@ -151,7 +151,10 @@ const char *controller_kind_name(ControllerKind kind) {
     return "missing";
 }
 
-ControllerPlace locate_controller(const DeformSkeleton &skeleton, const MotionValue &motion, const std::string &name) {
+namespace {
+
+ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedControllers &planned,
+                                  const std::string &name) {
     ControllerPlace place;
     const BoneIndex bone = skeleton.find(name);
     if (bone >= 0) {
@@ -159,21 +162,18 @@ ControllerPlace locate_controller(const DeformSkeleton &skeleton, const MotionVa
         place.bone = bone;
         return place;
     }
-    const PersistentVector<ControllerTrackValue> &tracks = motion.controller_tracks();
-    for (std::size_t i = 0; i < tracks.size(); i++) {
-        if (tracks.at(i).name == name) {
-            place.kind = ControllerKind::Controller;
-            place.track = static_cast<int>(i);
-            return place;
-        }
-    }
+    if (named_controller(planned, name) != nullptr)
+        place.kind = ControllerKind::Controller;
     return place;
 }
 
-ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion, const std::string &name,
-                                        FrameIndex frame, const MotionSampler *sampler) {
+}
+
+ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion,
+                                        const PlannedControllers &planned, const std::string &name, FrameIndex frame,
+                                        const MotionSampler *sampler) {
     ControllerReading out;
-    out.place = locate_controller(asset.skeleton, motion, name);
+    out.place = locate_controller(asset.skeleton, planned, name);
     if (out.place.kind == ControllerKind::Missing)
         return out;
 
@@ -195,14 +195,16 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
         return out;
     }
 
-    const ControllerTrackValue &track = motion.controller_tracks().at(static_cast<std::size_t>(out.place.track));
+    //   非骨控制器的住处是计划：捕获骨与捕获位置由骨架说出来，动作里那条轨道只带"写过之后的偏移"。
+    const PlannedController &planned_one = *named_controller(planned, name);
+    const ControllerTrackValue *track = find_controller_track(motion, name);
     SampledController value;
     sample_controller_track(motion, name, frame, &value);
-    out.has_key = track.keyframes.count_at(frame) != 0;
+    out.has_key = track != nullptr && track->keyframes.count_at(frame) != 0;
     out.value = value.offset;
     out.rotation = value.rotation;
-    out.parent_bone = track.parent_bone;
-    out.rest = track.rest;
+    out.parent_bone = planned_one.capture_bone;
+    out.rest = planned_one.rest;
     return out;
 }
 

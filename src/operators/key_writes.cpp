@@ -316,13 +316,11 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 if (asset == nullptr || motion == nullptr || chain.model >= poses.size())
                     return refused(op + ": refusing: the selected key is on the row '" + identity.text() +
                                    "', and this frame carries no pose of that chain's model; nothing was written");
-                IkValuePlace place;
-                place.in_a_bone = chain.ik_chain.goal_home == IkGoalKind::kBone;
-                place.name = chain.ik_chain.goal;
-                place.capture_bone = chain.ik_chain.capture_bone;
-                place.rest = chain.ik_chain.goal_rest;
+                const IkValuePlace place{chain.ik_chain.goal_home == IkGoalKind::kBone, chain.ik_chain.goal,
+                                         chain.ik_chain.capture_bone, chain.ik_chain.goal_rest};
                 Vec3 world;
-                if (!ik_value_world(0, *asset, *motion, poses[chain.model], at, GestureOverride{}, place, &world))
+                if (!controller_world_position(0, *asset, *motion, planned_controllers_of(*asset), poses[chain.model],
+                                               at, GestureOverride{}, place.name, &world))
                     return refused(op + ": refusing: the goal of the chain '" + chain.ik_chain.name +
                                    "' cannot be read on this frame; nothing was written");
                 Numbers numbers;
