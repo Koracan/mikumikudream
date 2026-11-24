@@ -29,23 +29,25 @@ PROSE_NAME = "api_doc_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
 API_DOC_TITLE = "# MikuMikuDream Python API"
-API_DOC_ENTRIES_HEADING = "## The module"
-API_DOC_CODES_HEADING = "### Exit codes"
-API_DOC_REFUSALS_HEADING = "### Refusals"
+API_DOC_ENTRIES_HEADING = "## Calling from Python"
+API_DOC_ANSWERS_HEADING = "### Answers and failures"
+#  The exit-code table and the refusals table both sit in the answers section: their rows are told apart
+#  by their first cell, so one heading locates both and no third heading is needed for them.
+API_DOC_CODES_HEADING = API_DOC_ANSWERS_HEADING
+API_DOC_REFUSALS_HEADING = API_DOC_ANSWERS_HEADING
+API_DOC_FRONT_END_HEADING = "## The front end"
+API_DOC_AVAILABILITY_HEADING = "### Availability and previews"
 API_DOC_OPERATORS_HEADING = "## Operators"
-API_DOC_READING_HEADING = "## Reading an answer"
-API_DOC_ANSWER_HEADING = "### The answer one call hands back"
-API_DOC_DATA_HEADING = "### The data line of one operator"
-API_DOC_PREVIEWS_HEADING = "## The two previews"
-API_DOC_PYSIDE6_HEADING = "## PySide6"
+API_DOC_PYSIDE6_HEADING = "### Qt scripts"
 API_DOC_MODULE_KEY = "python_module"
 API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),)
 API_DOC_MODULE_GROUPS = tuple(group for _key, group in API_DOC_ENTRY_NOTE_GROUPS)
-API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_CODES_HEADING, API_DOC_REFUSALS_HEADING)
-API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_READING_HEADING,
-                    API_DOC_PREVIEWS_HEADING, API_DOC_PYSIDE6_HEADING, API_DOC_OPERATORS_HEADING)
+API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_ANSWERS_HEADING,)
+API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_FRONT_END_HEADING, API_DOC_OPERATORS_HEADING)
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
+#  One section may introduce more than one module entry: the heading, the entries it covers.
+API_DOC_ENTRY_SECTIONS = ((API_DOC_SECTION_PREFIX + "scope and command", ("scope", "command")),)
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_WRITES_PREFIX = "writes: "
 API_DOC_WRITES_KEY = "writes"
@@ -170,6 +172,17 @@ def values_cell_names(cell):
 def entry_note_summaries(prose=None):
     return tuple((API_DOC_SECTION_PREFIX + name[len(HELD_SKILL_PREFIX):], text)
                  for name, text in held_lines(prose) if name.startswith(HELD_SKILL_PREFIX))
+
+
+def entry_section_heading(name):
+    for heading, entries in API_DOC_ENTRY_SECTIONS:
+        if name in entries:
+            return heading
+    return API_DOC_SECTION_PREFIX + name
+
+
+def entry_section_name(name):
+    return entry_section_heading(name)[len(API_DOC_SECTION_PREFIX):]
 
 
 def _cell(text):
@@ -791,18 +804,24 @@ def _entry_note_problems(payload, text, prose=None):
         entries = [str(entry.get("name", "")) for entry in (block.get("entries") or [])]
         for name in entries:
             wanted[name] = group
+        introduced = set(entry_section_name(name) for name in entries)
         for name in sorted(set(entry for known_group, entry in notes if known_group == group)
-                           - set(entries)):
+                           - introduced):
             problems.append("entry-note-stale: the prose source holds an introduction for %r and the"
                             " module block %r of this exit does not report that entry"
                             % (name, key))
+    checked = set()
     for name in sorted(wanted):
-        if name not in sections:
+        section_name = entry_section_name(name)
+        if section_name not in sections:
             problems.append("entry-note-missing: the document has no introduction for the module entry"
                             " %s (this exit reports it, so it takes one %s%s section under %r)"
-                            % (name, API_DOC_SECTION_PREFIX, name, wanted[name]))
+                            % (name, API_DOC_SECTION_PREFIX, section_name, wanted[name]))
             continue
-        section = sections[name]
+        if section_name in checked:
+            continue
+        checked.add(section_name)
+        section = sections[section_name]
         if section["group"] != wanted[name]:
             problems.append("entry-note-group: the introduction of the entry %s sits under %r, expected"
                             " it under %r" % (name, section["group"], wanted[name]))
@@ -812,7 +831,7 @@ def _entry_note_problems(payload, text, prose=None):
         if section["example"] is None:
             problems.append("entry-note-example: the introduction of the entry %s carries no fenced"
                             " example (each of them shows a call that really runs)" % name)
-    for name in sorted(set(sections) - set(wanted)):
+    for name in sorted(set(sections) - set(entry_section_name(one) for one in wanted)):
         problems.append("entry-note-extra: the document introduces the entry %s and no module block of"
                         " this exit reports that name" % name)
     return problems

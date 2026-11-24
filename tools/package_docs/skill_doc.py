@@ -47,25 +47,19 @@ SUMMARY_STOP_MARKS = (":", ".")
 
 FIXED_SECTION_SUMMARIES = (
     (api_doc.API_DOC_ENTRIES_HEADING,
-     "the module a script imports: its name and the entries every operator is called through"),
-    (api_doc.API_DOC_READING_HEADING,
-     "what an ordinary answer carries, which readings a request has to name, and why a cell nobody"
-     " named is absent"),
-    (api_doc.API_DOC_ANSWER_HEADING,
-     "the four keys one call hands back, which of them may be missing and what each of them holds"),
-    (api_doc.API_DOC_DATA_HEADING,
-     "how to read the line that spells an operator's data cell: its type names, its optional keys,"
-     " an object, a list and the answer that carries no such cell"),
-    (api_doc.API_DOC_PREVIEWS_HEADING,
-     "the copy you look at and the copy delivery reads, how the mode is set and what a switch waits for"),
+     "the module a script imports, the entry every operator call goes through, and how delayed code"
+     " gets a door"),
+    (api_doc.API_DOC_ANSWERS_HEADING,
+     "the three keys one call returns, what a failure leaves behind, the exit codes and the refusals"),
+    (api_doc.API_DOC_FRONT_END_HEADING,
+     "what this run has: its operator names, its session's preview and its Qt scene"),
+    (api_doc.API_DOC_AVAILABILITY_HEADING,
+     "which operator names exist here and which preview a reading means"),
     (api_doc.API_DOC_PYSIDE6_HEADING,
-     "the bindings a script imports, the scene a dialog stands over, and where nobody can answer"),
-    (api_doc.API_DOC_CODES_HEADING,
-     "the one exit-code table every front end shares, from judged yes to no such entry"),
-    (api_doc.API_DOC_REFUSALS_HEADING,
-     "what a refusal means, which exception carries it, and the exit code that exception leaves"),
+     "the bundled bindings, the scene a dialog stands over and where nobody can answer"),
     (api_doc.API_DOC_OPERATORS_HEADING,
-     "one section below per visible operator, each with what it does and the parameters it takes"),
+     "one section below per visible operator, with what it does, what it takes and what its answer"
+     " carries"),
 ) + api_doc.entry_note_summaries()
 
 DOC_HEADING_PREFIXES = (api_doc.API_DOC_GROUP_PREFIX, api_doc.API_DOC_SECTION_PREFIX)

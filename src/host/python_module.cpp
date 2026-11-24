@@ -634,14 +634,12 @@ namespace mmdm {
 const std::vector<PythonEntryDecl> &python_module_entries() {
     static const std::vector<PythonEntryDecl> table = {
         {"invoke_operator", true,
-         "run one operator on the session this front end holds (a script run by 'mmdm python' gets a session of its"
-         " own); which parameters it honours and whether the session is enough are both settled before anything runs"},
+         "run one operator on the session this front end holds; a script run by 'mmdm python' gets a session of its"
+         " own"},
         {"scope", true,
          "hold one operator door open for as long as a block runs, so a function called after the script returned"
-         " reaches the session this front end holds"},
-        {"command", true,
-         "run one function in a scope of its own and say its failure once, a refusal in its own bare words and any"
-         " other exception as one failed line"},
+         " can still call an operator"},
+        {"command", true, "run one function in a scope of its own and report its failure once"},
     };
     return table;
 }

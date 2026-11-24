@@ -188,7 +188,8 @@ struct ExitCodeRow {
 const ExitCodeRow kExitCodes[] = {
     {"judged_yes", operators::kJudgedYes, "Ran (judged yes)", "it ran and the judgement was yes"},
     {"judged_no", operators::kJudgedNo, "Ran (ok=false)",
-     "it ran, and its answer is ok=false: it refused, or it failed (a script that crashed on its own is this one too)"},
+     "it ran, and its answer is ok=false: the operator answered no, or the call failed (a script that"
+     " crashed on its own is this one too)"},
     {"never_ran", operators::kRefused, "UnknownOperator | InvalidParams | FlagScopeRefused | ContextRefused",
      "the call never ran: this front end refused it before anything was executed, so nothing was done"},
     {"no_entry", operators::kNoSuchName, "the names this front end has", "this front end has no such name"},
