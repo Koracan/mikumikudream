@@ -393,6 +393,15 @@ int classify_exception(PyObject *type, PyObject *value, PyObject *trace, std::st
 // 一次 fetch 取三样并先清错误指示器，否则 import traceback 在已有错的状态下失败，traceback 变空。
 
 int classify_pending(std::string *headline, std::string *text) {
+    const int code = read_the_pending_failure(headline, text);
+    if (PyErr_Occurred() != nullptr)
+        PyErr_Clear();
+    return code;
+}
+
+}
+
+int read_the_pending_failure(std::string *headline, std::string *traceback) {
     if (PyErr_Occurred() == nullptr)
         return 0;
     PyObject *type = nullptr;
@@ -400,14 +409,39 @@ int classify_pending(std::string *headline, std::string *text) {
     PyObject *trace = nullptr;
     PyErr_Fetch(&type, &value, &trace);
     PyErr_NormalizeException(&type, &value, &trace);
-    const int code = classify_exception(type, value, trace, headline, text);
-    Py_XDECREF(type);
-    Py_XDECREF(value);
-    Py_XDECREF(trace);
-    PyErr_Clear();
+    const int code = classify_exception(type, value, trace, headline, traceback);
+    PyErr_Restore(type, value, trace);
     return code;
 }
 
+std::string the_last_line_of(const std::string &text) {
+    std::string last;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t end = text.find('\n', start);
+        const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (line.find_first_not_of(" \t\r") != std::string::npos)
+            last = line;
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return last;
+}
+
+bool the_run_completed(const ScriptReport &report) {
+    return report.ran && !report.refused && report.traceback.empty() && !report.interrupted;
+}
+
+std::string why_the_run_did_not_complete(const ScriptReport &report) {
+    if (!report.refusal.empty())
+        return report.refusal;
+    const std::string last = the_last_line_of(report.traceback);
+    if (!last.empty())
+        return last;
+    if (report.interrupted)
+        return "this run was interrupted before it finished";
+    return report.problem.empty() ? std::string("this run never started") : report.problem;
 }
 
 std::string text_of_a_report(const ScriptReport &report) {
@@ -785,7 +819,7 @@ mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptR
     ScriptRecordLine line;
     line.code = one_line(code);
     line.verdict = one_line(text_of_a_report(report));
-    line.judged_yes = report.ran && report.exit_code == operators::kJudgedYes;
+    line.judged_yes = the_run_completed(report);
     return line;
 }
 

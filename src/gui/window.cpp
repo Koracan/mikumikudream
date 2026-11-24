@@ -226,23 +226,6 @@ std::string plugins_import_source(const std::string &data_root, const std::strin
            json::quote(data_root) + ", " + json::quote(exe_dir) + ")\n";
 }
 
-//   The last line of a traceback is the exception's own sentence: the one line a status bar can carry, where the
-//   traceback itself goes to stderr.
-std::string the_last_line_of(const std::string &text) {
-    std::string last;
-    std::size_t start = 0;
-    while (start < text.size()) {
-        const std::size_t end = text.find('\n', start);
-        const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (line.find_first_not_of(" \t\r") != std::string::npos)
-            last = line;
-        if (end == std::string::npos)
-            break;
-        start = end + 1;
-    }
-    return last;
-}
-
 //   A morph weight lives in [0, 1], which is the morph-key door's domain: the cell lets any number be typed and this
 //   layer names the same two ends the door does.
 constexpr double kTheWeightLow = 0.0;
@@ -477,14 +460,14 @@ void MainWindow::load_commands() {
     } else {
         report = interpreter().run_fresh(commands_import_source(path));
     }
-    const bool arrived = report.ran && report.exit_code == operators::kJudgedYes && commands_ != nullptr;
+    const bool arrived = the_run_completed(report) && commands_ != nullptr;
     if (commands_problem_.empty() && arrived) {
         commands_ready_ = true;
         emit commands_changed();
         return;
     }
     if (commands_problem_.empty()) {
-        const bool published = report.ran && report.exit_code == operators::kJudgedYes;
+        const bool published = the_run_completed(report);
         const std::string reason = the_last_line_of(report.traceback);
         commands_problem_ = published ? "the commands module at " + path + " published no object"
                                       : "the commands module at " + path + " could not be imported: " + reason;
@@ -525,7 +508,7 @@ void MainWindow::load_plugins() {
     if (arrived)
         return;
     if (problem.empty()) {
-        const bool published = report.ran && report.exit_code == operators::kJudgedYes;
+        const bool published = the_run_completed(report);
         const std::string reason = the_last_line_of(report.traceback);
         problem = published ? "the plugins module at " + path + " published no object"
                             : "the plugins module at " + path + " could not be imported: " + reason;
@@ -651,7 +634,12 @@ std::string MainWindow::run_console_line(const std::string &code) {
     std::string said;
     {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        said = text_of_a_report(interpreter().run(code));
+        const ScriptReport report = interpreter().run(code);
+        //   A line typed into the console owns a layer of its own, so a line that did not finish puts that layer back;
+        //   the same line run from inside a script joins the script's layer and leaves the verdict to the script.
+        if (scope != nullptr && !the_run_completed(report))
+            scope->it_failed(why_the_run_did_not_complete(report));
+        said = text_of_a_report(report);
     }
     if (ConsolePanel *panel = console()) {
         panel->append(QString::fromUtf8((">>> " + code).c_str()));
@@ -675,6 +663,8 @@ void MainWindow::run_time_gesture() {
     } else {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         report = interpreter().run_file(path);
+        if (scope != nullptr && !the_run_completed(report))
+            scope->it_failed(why_the_run_did_not_complete(report));
     }
     if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
         const std::string said = text_of_a_report(report);

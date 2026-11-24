@@ -91,6 +91,17 @@ const char kTheStandardInputTracebackName[] = "<stdin>";
 
 bool script_comes_from_stdin(const std::string &script_path) { return script_path == kTheStandardInputName; }
 
+//   A run that never got as far as executing anything is refused, and its report says so in the very words its stderr
+//   line carries: what a caller that owns the layer reads is one fact, not a second spelling of it.
+void refuse_the_run(ScriptReport *report, const std::string &why) {
+    if (report == nullptr)
+        return;
+    report->refused = true;
+    report->exit_code = operators::kRefused;
+    report->refusal = why;
+    report->text = why;
+}
+
 bool read_standard_input(std::string *out) {
     if (out == nullptr)
         return false;
@@ -252,13 +263,17 @@ void set_script_arguments(const std::vector<std::string> &words) {
 
 }
 
-int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args) {
+int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args,
+                      ScriptReport *report) {
+    if (report != nullptr)
+        *report = ScriptReport();
     const bool joins_an_interpreter = an_interpreter_is_already_up();
     PythonRuntime runtime;
     if (!joins_an_interpreter) {
         runtime = resolve_python_runtime();
         if (!runtime.error.empty()) {
             std::fprintf(stderr, "%s\n", runtime.error.c_str());
+            refuse_the_run(report, runtime.error);
             return operators::kRefused;
         }
         // python3XX.dll 住在 exe 旁 python/ 下，加载器不会去那里找；首次用 CPython 前必须把该目录登记给加载器（DELAYLOAD 为这一刻）。
@@ -275,13 +290,17 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     std::FILE *fp = nullptr;
     if (from_stdin) {
         if (!read_standard_input(&source)) {
-            std::fprintf(stderr, "[FAIL] python script: cannot read %s from the standard input\n", script_path.c_str());
+            const std::string why = "python script: cannot read " + script_path + " from the standard input";
+            std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
+            refuse_the_run(report, why);
             return operators::kRefused;
         }
     } else {
         fp = open_script(script_path);
         if (fp == nullptr) {
-            std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
+            const std::string why = "cannot open python script: " + script_path;
+            std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
+            refuse_the_run(report, why);
             return operators::kRefused;
         }
     }
@@ -304,6 +323,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         config.parse_argv = 0;
         if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+            refuse_the_run(report, problem);
             if (fp != nullptr)
                 std::fclose(fp);
             PyConfig_Clear(&config);
@@ -319,6 +339,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
 
         if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
+            refuse_the_run(report, register_problem);
             if (fp != nullptr)
                 std::fclose(fp);
             PyConfig_Clear(&config);
@@ -340,6 +361,10 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     }
 
     int rc = 0;
+    if (report != nullptr) {
+        report->ready = true;
+        report->ran = true;
+    }
     if (from_stdin) {
         //   One script body, compiled under the name the bytes came from: what a file gets from PyRun_SimpleFile, and
         //   the same traceback shape, without a file that was never there.
@@ -363,10 +388,22 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     }
     if (rc == -1) {
         const int refusal = uncaught_refusal_exit_code();
-        if (PyErr_Occurred() != nullptr)
+        if (PyErr_Occurred() != nullptr) {
+            std::string headline;
+            std::string left_behind;
+            (void)read_the_pending_failure(&headline, &left_behind);
+            if (report != nullptr) {
+                report->traceback = left_behind;
+                report->refused = refusal > 0;
+                if (refusal > 0)
+                    report->refusal = headline;
+            }
             PyErr_Print();
+        }
         rc = refusal > 0 ? refusal : 1;
     }
+    if (report != nullptr)
+        report->exit_code = rc;
     if (rc != 0)
         std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", name.c_str(), rc);
 

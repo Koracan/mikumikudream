@@ -33,9 +33,14 @@ struct ScriptArguments {
 };
 ScriptArguments script_this_line_names(const std::vector<std::string> &args);
 
+struct ScriptReport;
+
 //   One script file, or '-' for the bytes on the standard input: the rc is the exit code the run ends on, a failure
-//   names '<stdin>' when the script came from there, and sys.argv[0] is the word the caller wrote.
-int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args);
+//   names '<stdin>' when the script came from there, and sys.argv[0] is the word the caller wrote. A caller that owns
+//   the layer this run makes asks for the report, because the facts its verdict is read from are these; one with no
+//   layer to answer for asks for none.
+int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args,
+                      ScriptReport *report = nullptr);
 
 std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime);
 
@@ -86,6 +91,20 @@ struct ScriptReport {
 //  uncaught exception left behind. An empty answer says so instead of looking like a silent success.
 std::string text_of_a_report(const ScriptReport &report);
 
+//  Whether this run got as far as its own end. The four cells read here are the whole of that fact, so a front end asks
+//  this and never the cells themselves: a run that never started, one that was refused, one that left a traceback and
+//  one that was interrupted are all runs that did not finish. A refusal belongs in the list because a layer that landed
+//  nothing rolls back onto the value it already had, and an empty rollback is cheaper than an exception to one rule.
+bool the_run_completed(const ScriptReport &report);
+
+//  Why a run did not finish, in the words the report already carries: what it was refused with, or the last line of the
+//  traceback it left. This is the reason a front end hands its layer; nothing decides on the text.
+std::string why_the_run_did_not_complete(const ScriptReport &report);
+
+//  The last line of a traceback is the exception's own sentence: the one line a status line or a reason can carry,
+//  where the traceback itself goes to stderr.
+std::string the_last_line_of(const std::string &text);
+
 //  One failed command, in the two places its reader looks: the line the front end shows and the traceback stderr gets.
 //  A refusal keeps its own bare text and leaves no traceback; any other failure is the word 'failed' and its headline.
 struct CommandFailure {
@@ -93,6 +112,11 @@ struct CommandFailure {
     std::string traceback;
 };
 CommandFailure failure_of_a_command(PyObject *failure);
+
+//  The failure the interpreter is holding, read without consuming it: the headline the exception names itself with, the
+//  traceback it left behind, and the exit code a refusal among them carries. It is put back exactly where it was, so the
+//  caller's own print and the rc it ends on stay the ones they were.
+int read_the_pending_failure(std::string *headline, std::string *traceback);
 
 struct ScriptRecordLine {
     std::string code;
