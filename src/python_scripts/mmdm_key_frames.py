@@ -23,12 +23,14 @@ def scaled(keys, percent):
 
 def reversed_in_time(keys):
     first, last = window(keys)
-    followed = _curves_that_follow(keys)
+    curves = _curves_of_the_turned_segments(keys)
     landed = []
-    for index, key in enumerate(keys):
-        one = mmdm_key_value.at(key, first + last - key['frame'])
-        if index in followed:
-            one = mmdm_key_value.with_curves(one, followed[index])
+    for key in keys:
+        frame = first + last - key['frame']
+        one = mmdm_key_value.at(key, frame)
+        held = curves.get((key['row'], frame), {})
+        if held:
+            one = mmdm_key_value.with_curves(one, held)
         landed.append(one)
     return landed
 
@@ -45,17 +47,21 @@ def _rounded(number):
     return int(number + 0.5)
 
 
-#   The key at the window's first frame keeps its own curve: after the reversal the segment it governs lies outside
-#   the window, and no segment of the window mirrors it.
-def _curves_that_follow(keys):
+#   A segment's curve sits on its later key, so a reversed key takes the flipped curve of the old segment it now
+#   governs; the window's first frame keeps the curve that slot already carried, because the segment it governs lies
+#   outside the window and nothing of the window mirrors it.
+def _curves_of_the_turned_segments(keys):
     by_row = {}
-    for index, key in enumerate(keys):
-        by_row.setdefault(key['row'], []).append(index)
-    followed = {}
-    for places in by_row.values():
-        ordered = sorted(places, key=lambda index: keys[index]['frame'])
-        for at in range(1, len(ordered)):
-            before = keys[ordered[at - 1]]
-            followed[ordered[at]] = {channel: flipped(curve)
-                                     for channel, curve in mmdm_key_value.curves_of(before).items()}
-    return followed
+    for key in keys:
+        by_row.setdefault(key['row'], []).append(key)
+    curves = {}
+    for row, held in by_row.items():
+        ordered = sorted(held, key=lambda one: one['frame'])
+        for at, key in enumerate(ordered):
+            if at == 0:
+                curves[(row, key['frame'])] = dict(mmdm_key_value.curves_of(ordered[0]))
+                continue
+            opposite = ordered[len(ordered) - at]
+            curves[(row, key['frame'])] = {channel: flipped(curve)
+                                           for channel, curve in mmdm_key_value.curves_of(opposite).items()}
+    return curves
