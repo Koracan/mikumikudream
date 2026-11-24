@@ -47,21 +47,19 @@ def _rounded(number):
     return int(number + 0.5)
 
 
-#   A segment's curve sits on its later key, so a reversed key takes the flipped curve of the old segment it now
-#   governs; the window's first frame keeps the curve that slot already carried, because the segment it governs lies
-#   outside the window and nothing of the window mirrors it.
+#   A segment's curve sits on its later key, so a reversed curve belongs to the frame a key lands on and not to the key
+#   that moved: this table is read by the landing frame. The lowest slot keeps the curve the window's first key carried,
+#   because the segment it governs lies outside the window and nothing of the window mirrors it.
 def _curves_of_the_turned_segments(keys):
+    first, last = window(keys)
     by_row = {}
     for key in keys:
         by_row.setdefault(key['row'], []).append(key)
     curves = {}
     for row, held in by_row.items():
         ordered = sorted(held, key=lambda one: one['frame'])
-        for at, key in enumerate(ordered):
-            if at == 0:
-                curves[(row, key['frame'])] = dict(mmdm_key_value.curves_of(ordered[0]))
-                continue
-            opposite = ordered[len(ordered) - at]
-            curves[(row, key['frame'])] = {channel: flipped(curve)
-                                           for channel, curve in mmdm_key_value.curves_of(opposite).items()}
+        curves[(row, first + last - ordered[-1]['frame'])] = dict(mmdm_key_value.curves_of(ordered[0]))
+        for at in range(len(ordered) - 1):
+            curves[(row, first + last - ordered[at]['frame'])] = {
+                channel: flipped(curve) for channel, curve in mmdm_key_value.curves_of(ordered[at + 1]).items()}
     return curves
