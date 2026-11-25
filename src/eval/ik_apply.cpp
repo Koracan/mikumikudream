@@ -45,17 +45,6 @@ const GestureOverrideController *held_candidate(const GestureOverride &candidate
     return (entry != nullptr && entry->holds() && candidate.belongs_to(model_identity)) ? entry : nullptr;
 }
 
-//   这一帧这个住处有没有值：一根骨永远站在一处（静置也是位置），一个非骨控制器的值只在它自己那条轨带着键时才有——
-//   轨的两端按常量外推，所以首键之前与末键之后、以及两个键之间的每一帧都有值，和一个 PMX IK 骨的位置同义。
-bool a_value_stands_here(const MotionValue &motion, const ControllerReading &reading, const std::string &name) {
-    if (reading.place.kind == ControllerKind::Missing)
-        return false;
-    if (reading.place.kind == ControllerKind::Bone)
-        return true;
-    const ControllerTrackValue *track = find_controller_track(motion, name);
-    return track != nullptr && track->keyframes.last_frame().has_value();
-}
-
 //  这一帧这一份模型读过的控制器值：一个名字只采一次样，写进这一帧的多条约束（目标与极向量）共用那一份。
 class TheFrameControllers {
   public:
@@ -76,7 +65,9 @@ class TheFrameControllers {
         }
         Reading reading;
         reading.reading = read_controller_value(asset_, motion_, planned_, name, frame_, &sampler_);
-        reading.has_a_value = a_value_stands_here(motion_, reading.reading, name);
+        reading.has_a_value =
+            reading.reading.place.kind != ControllerKind::Missing &&
+            an_ik_goal_carries_a_value(motion_, name, reading.reading.place.kind == ControllerKind::Bone);
         rows_.push_back(Row{name, reading});
         return reading;
     }

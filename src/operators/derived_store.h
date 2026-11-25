@@ -97,6 +97,7 @@ inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
         for (const IkConstraintLink &link : constraint.links)
             bytes += static_cast<long long>(link.bone_name.size());
     }
+    bytes += bytes_of_texts(plan.overlaps);
     return bytes;
 }
 
