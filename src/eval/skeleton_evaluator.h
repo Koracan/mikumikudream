@@ -6,6 +6,7 @@
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
 #include "core/math.h"
+#include "eval/ik_readings.h"
 #include "eval/model_workers.h"
 #include "eval/motion_sampler.h"
 #include "eval/skinning.h"
@@ -74,7 +75,8 @@ class SkeletonEvaluator {
     enum class SkinTheModels { None, EveryModel, TheOneThisCallNames };
 
     //   One call reads the models as the caller hands them over (one row per model index), the pose table it
-    //   publishes into, and the frame. None of those inputs is kept: what is kept is the state they built.
+    //   publishes into, and the frame. None of those inputs is kept: what is kept is the state they built. The pose it
+    //   leaves is the solved one: the controller half is this call's last step, not a pass a caller hangs after it.
     void evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
                   const GestureOverride &candidate, SkinTheModels skin = SkinTheModels::None,
                   std::size_t skin_model = 0);
@@ -181,13 +183,14 @@ class SkeletonEvaluator {
     long long model_thread_starts() const;
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
-    //   求值之后、蒙皮之前的那一半要写这一帧的姿态：控制器那几条约束的链上骨旋转由 src/eval/ik_apply
-    //   解出来写回这里，蒙皮与摘要读的就是它（这是这一层唯一的第二个写入口）。
-    std::vector<ModelEvaluation> &pose_for_ik_half() { return results_; }
-    //   The pose that half wrote is this model's next pose, not the one it was before: the number this row hands out
-    //   moves and the skin the old pose carried goes, exactly as a pose a pass of its own moved it. A reader that keys
-    //   its batch by that number (the viewport's instances do) then shows the solved bones instead of the old bytes.
-    void note_pose_half_wrote(std::size_t model_index);
+    //   这一帧的控制器半：每一条控制器驱动的链这一帧解出来的是什么、残差多少、离作者的目标还差多远。它是求值的
+    //   一步，所以每一扇给出姿态的门交出来的都是同一个答案，实时预览与烘焙读的也是同一段。
+    const IkApplyReadings &ik_half() const { return ik_half_; }
+    long long ik_half_runs() const { return ik_half_runs_; }
+    //   The half itself, on the state the last evaluation left: every door that derives a pose ends with it, and a
+    //   caller that derived the pose again (the physics write-back) runs it once more instead of paying for the pass.
+    void solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
+                               const GestureOverride &candidate);
     //   这一拍求值这份模型用的那一份采样器（求值刚跑完时它就在）：IK 半边借它读控制器值，只读，不改这一层留着的
     //   状态。空指针 = 这份模型这一拍还没被采过，调用方得自己建一份。
     const MotionSampler *sampler_of_beat(std::size_t model_index) const {
@@ -200,6 +203,10 @@ class SkeletonEvaluator {
     void add_warning(const std::string &code, const std::string &message);
 
   private:
+    //   The pose the half wrote is this model's next pose, not the one it was before: the number this row hands out
+    //   moves and the skin the old pose carried goes, exactly as a pose a pass of its own moved it. A reader that keys
+    //   its batch by that number (the viewport's instances do) then shows the solved bones instead of the old bytes.
+    void note_pose_half_wrote(std::size_t model_index);
     FrameIndex resolve_start_frame(FrameIndex frame);
     //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads
     //   (the kept skins are one of them: a skin grown inside the round would move the row a sibling thread holds).
@@ -251,6 +258,10 @@ class SkeletonEvaluator {
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;
+    //   What the controller half left on the last pose this evaluator handed out, and how many times it has run in this
+    //   evaluator's life.
+    IkApplyReadings ik_half_;
+    long long ik_half_runs_ = 0;
     std::vector<std::vector<Vec3>> bind_origins_;
     std::vector<std::vector<Mat4>> bind_worlds_;
     std::vector<SkinScratch> skin_scratch_;

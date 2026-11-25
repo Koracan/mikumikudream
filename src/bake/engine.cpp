@@ -289,8 +289,11 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
         //   The rows a frame's write-back wrote are the world's answer for that frame: the pose this pass reads is the
         //   settled one, the way a reader of the picture reads it. A frame the world advanced no step on wrote nothing
         //   back, and its pose stays the animation one.
-        if (physics.last_frame_advanced())
-            evaluator.republish_physics_pass(models, poses);
+        if (physics.last_frame_advanced() && evaluator.republish_physics_pass(models, poses)) {
+            //   That trip derived the frame's pose again from the motion it sampled, so the rows the controller half
+            //   wrote are not in it: the half runs once more on the pose this pass reads, as the preview runs it.
+            evaluator.solve_controller_half(models, poses, frame, GestureOverride{});
+        }
         if (evaluator.results().empty())
             return;
         const std::vector<BonePose> &bones = evaluator.results()[0].bones;

@@ -4,6 +4,8 @@
 #include "core/instance_transform.h"
 #include "core/physics_model_sources.h"
 #include "eval/append_source.h"
+#include "eval/ik_apply.h"
+#include "eval/ik_chains.h"
 #include "eval/skinning.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_text.h"
@@ -116,6 +118,12 @@ struct Runtime {
     std::vector<char> is_ik_bone;
     std::vector<bool> after_physics;
     std::vector<IkChain> ik_chains;
+    //   The chains a controller drives in this model: the constraints the controller half solves on every frame, and the
+    //   controllers those constraints name. Both are a function of the skeleton alone, so they are planned once with the
+    //   state and read on every frame after it.
+    bool chains_planned = false;
+    std::vector<IkConstraint> half_constraints;
+    PlannedControllers half_controllers;
     std::vector<BoneState> state;
     //   这一趟 FK 算出来的那一份姿态，按姿态通道装它的那种形状（位置与四元数）留着：通道里的写回样本记着它
     //   是照着哪一份姿态算出来的，两者逐位相同就是"样本还是这一份姿态的"，否则物理骨按两者的刚性增量搬过来。
@@ -242,6 +250,16 @@ struct Runtime {
             }
             ik_chains.push_back(chain);
         }
+
+        IkChainPlan plan;
+        std::string problem;
+        chains_planned = ik_plan_chains(skeleton, plan, problem);
+        if (!chains_planned)
+            return;
+        half_constraints = plan.derived;
+        half_constraints.insert(half_constraints.end(), plan.generated.constraints.begin(),
+                                plan.generated.constraints.end());
+        planned_controllers(plan, half_controllers);
     }
 
     void prepare_frame(FrameIndex frame, const GestureOverride &candidate, int model_identity) {
@@ -1051,7 +1069,41 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
     resolve_start_frame(frame);
 
     trip_after_write_back(models, poses, which_models, skin_model);
+    solve_controller_half(models, poses, frame, candidate);
     resident_frame_ = frame;
+}
+
+//   Evaluation done, skinning not yet: the chains this model's plan names are solved on this frame's pose, and the rows
+//   that wrote go into the pose table's channel, which is the pose the world places its bodies on and writes back into.
+//   A chain the skeleton derives carries no controller constraint, so it has nothing to solve here: the FK pass has
+//   already solved it.
+void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
+                                              FrameIndex frame, const GestureOverride &candidate) {
+    ik_half_ = IkApplyReadings{};
+    ik_half_runs_ += 1;
+    std::vector<Slot> &slots = resident_->slots;
+    bool pose_moved = false;
+    for (std::size_t index = 0; index < slots.size() && index < models.size(); index++) {
+        Slot &slot = slots[index];
+        if (slot.runtime == nullptr || !slot.runtime->chains_planned || slot.runtime->half_constraints.empty())
+            continue;
+        const ModelAsset *asset = models[index].asset;
+        const MotionValue *motion = models[index].motion;
+        if (asset == nullptr || motion == nullptr || index >= results_.size())
+            continue;
+        const IkApplyReadings one = apply_controller_ik(slot.runtime->half_constraints, models[index].model_identity,
+                                                        *asset, *motion, slot.runtime->half_controllers, frame,
+                                                        candidate, results_[index], sampler_of_beat(index));
+        if (!one.ran)
+            continue;
+        fold_ik_readings(one, &ik_half_);
+        if (one.solved == 0)
+            continue;
+        pose_moved = true;
+        note_pose_half_wrote(index);
+    }
+    if (pose_moved)
+        publish_pose_world_reads(models, poses);
 }
 
 //   Which models cannot hand their pose over from the state the last evaluation left: the caller's own reasons

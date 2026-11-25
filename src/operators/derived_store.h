@@ -159,10 +159,10 @@ struct DerivedStore {
         int substeps = 1;
         std::unique_ptr<SkeletonEvaluator> machine;
         PoseSet poses;
-        //   Whether the pose in hand is the one the controller half wrote. The half runs on the pose this key named, so a
-        //   trip that derives that pose again (the physics write-back) clears this bit and the next read runs the half.
+        //   Whether the pose in hand is the one the controller half wrote. The half is the last step of the evaluation
+        //   that made this pose, so a trip that derives that pose again (the physics write-back) clears this bit and the
+        //   next read runs the half once more.
         bool solved = false;
-        IkApplyReadings ik;
 
         long long bytes() const;
         //   Letting this answer go is not letting the machine go: the machine is the bones' own, and the next read hands
@@ -272,9 +272,6 @@ struct DerivedStore {
 
     StateSnapshot state;
     RigSlot rig;
-    //   How many times the controller half has run in this store's life: the count a reading of it can put beside the
-    //   counts of one run.
-    long long ik_half_run_count = 0;
     WorldSlot world;
     //   The viewport assembly: the batch this value at this view last assembled, resident - the vertex streams the
     //   widget may be holding, the asset geometry the batch points at, and the record of which instances the last beat
@@ -316,11 +313,11 @@ struct DerivedStore {
     //   controller half wrote is not in that pose, so the next read has to run the half again.
     void pose_was_derived_again() { rig.solved = false; }
     //   What the controller half read the last time it ran on the resident pose: its own account, and how many times it
-    //   has run in this store's life.
-    const IkApplyReadings &ik_half() const { return rig.ik; }
-    long long ik_half_runs() const { return ik_half_run_count; }
-    //   Where the half runs: on the pose this call just computed, with each model's own chain plan and its value on that
-    //   frame, and the solved rows are published to the channel the world reads before this returns.
+    //   has run. Both are the machine's: the half is one of its steps.
+    const IkApplyReadings &ik_half() const;
+    long long ik_half_runs() const;
+    //   The half run again on the pose in hand, for a trip that derived that pose after the evaluation that solved it;
+    //   the solved rows are published to the channel the world reads before this returns.
     void solve_controller_half(const EditData &edit, const session::View &view, FrameIndex frame);
     //   The machine that computed it: its own account is what the model usage reading answers, and null says no pose
     //   has been asked for yet (there is no account then, and nothing here invents one).
@@ -468,14 +465,9 @@ inline bool DerivedStore::ProfileSlot::let_it_go() {
 }
 
 inline long long DerivedStore::RigSlot::bytes() const {
-    long long bytes = static_cast<long long>(profile.size() + sizeof(IkApplyReadings) + ik.worst.size());
-    for (const IkApplyEntry &entry : ik.entries) {
-        bytes += static_cast<long long>(sizeof(entry) + entry.constraint.size() + entry.controller.size() +
-                                        entry.outcome.size() + entry.problem.size());
-        for (const std::string &bone : entry.bones)
-            bytes += static_cast<long long>(bone.size());
-    }
+    long long bytes = static_cast<long long>(profile.size());
     if (machine != nullptr) {
+        bytes += bytes_of_ik_readings(machine->ik_half());
         for (const ModelEvaluation &row : machine->results())
             bytes += static_cast<long long>(sizeof(row) + row.bones.size() * sizeof(BonePose) +
                                             row.morph_weights.size() * sizeof(float) +

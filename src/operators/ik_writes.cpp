@@ -9,7 +9,6 @@
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
-#include "operators/gizmo_machine.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/values.h"
@@ -337,71 +336,14 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
 
 namespace {
 
-//   What a fold wrote: the chains it read and the frames it folded, the solver's own readings, the bones it keyed, the
-//   controller keys it dropped, the switch records it wrote, and how far the keys it wrote land from the pose it solved.
-void write_fold_data(OperatorData &data, const ControllerFold &fold) {
-    data.key("chains").integer(static_cast<long long>(fold.chains));
-    data.key("folded_frames").integer(static_cast<long long>(fold.folded_frames));
-    data.key("driven_frames").integer(static_cast<long long>(fold.driven_frames));
-    data.key("frames_left_alone").integer(static_cast<long long>(fold.driven_frames - fold.folded_frames));
-    data.key("solves").integer(static_cast<long long>(fold.solves));
-    data.key("link_keys").integer(static_cast<long long>(fold.bone_keys));
-    data.key("bones").begin_array();
-    for (const std::string &bone : fold.bones)
-        data.text(bone);
-    data.end_array();
-    data.key("worst_residual").number(fold.worst_residual);
-    data.key("requested_goal").begin_array();
-    data.number(fold.requested_goal.x);
-    data.number(fold.requested_goal.y);
-    data.number(fold.requested_goal.z);
-    data.end_array();
-    data.key("requested_distance").number(fold.worst_requested_distance);
-    data.key("controller_keys_dropped").integer(static_cast<long long>(fold.controller_keys));
-    data.key("controllers").begin_array();
-    for (const std::string &controller : fold.controllers)
-        data.text(controller);
-    data.end_array();
-    data.key("skipped").integer(static_cast<long long>(fold.skipped.size()));
-    data.key("switch_records").integer(static_cast<long long>(fold.switch_records));
-    data.key("switch_bones").begin_array();
-    for (const std::string &bone : fold.switch_bones)
-        data.text(bone);
-    data.end_array();
-    data.key("replay_samples").integer(static_cast<long long>(fold.replay_samples));
-    data.key("worst_replay").number(fold.worst_replay);
-    if (fold.changed)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
-    //   The frame-level reasons the machine left a driven frame alone are the machine's own lines: this layer can neither
-    //   re-derive them nor say them as numbers, so they travel as they are.
-    if (!fold.skipped.empty()) {
-        data.key("notes").begin_array();
-        for (const std::string &line : fold.skipped)
-            data.text(line);
-        data.end_array();
-    }
-}
-
-//   Every chain a controller drives, folded into plain FK on one value: the bone keys the solver answers, the switch
-//   records that say OFF on those frames, and the controller keys it drops go together, so one landing is one step. The
-//   chains are the plan the model's own skeleton carries, so nothing has to be built first. The fold itself - which
-//   frames are driven, whether the frame's chain drives at all, whether the written keys replay - is the machine's.
-AnswerWith<EditData> chains_folded(const Params &params, OperatorData data, const EditData &edit,
-                                   const session::View &view, const session::EditStack &) {
-    const std::string op = "ik_collapse";
-    std::size_t model = 0;
-    std::string why;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
-        return a_refusal(edit, op + ": refusing: " + why + "; nothing was done");
-    ControllerFold fold = gizmo_machine().controllers_are_collapsed(model, edit);
-    if (!fold.ok)
-        return a_refusal(edit, fold.problem);
-    write_fold_data(data, fold);
-    if (!fold.changed)
-        return an_answer_that_moved_nothing(edit);
-    return an_answer(std::move(fold.edit));
+//   Collapsing is a step of baking, so this door writes nothing any more: the chains are folded where the delivery is
+//   made, into one pure FK action, and the call says that much by name instead of folding a copy of it in the editor.
+AnswerWith<EditData> chains_folded(const Params &, OperatorData, const EditData &edit, const session::View &,
+                                   const session::EditStack &) {
+    return a_refusal(edit,
+                     "ik_collapse: refusing: collapsing is a step of baking - the controller chains are folded into"
+                     " plain FK by the bake that writes the delivery, so there is nothing to fold here; nothing"
+                     " was written");
 }
 
 //   The switch of the chain one selected bone carries, on one frame: the bone says which chain (the plan's own answer,
@@ -547,24 +489,10 @@ void register_ik_writes() {
 
     Operator fold = a_rule_write("ik_collapse", chains_folded);
     fold.summary =
-        "fold every controller-driven chain of one model into plain FK, in ONE transaction. The chains are the plan the"
-        " model's own skeleton carries (its PMX IK and the arm chains this tool plans for it), so nothing has to be"
-        " built first: at each frame where a chain's goal controller carries a key, the goal is read from the"
-        " controller's own value in the space it was captured in, a pole controller becomes the solver's pole, the"
-        " chain's bones get the rotation the solver answers for, that frame's switch is written off, and the controller"
-        " keys of the folded frames are dropped. A frame whose chain's switch is already off is left alone (the chain"
-        " drives nothing there). Idempotent: folding twice is folding once, byte for byte, which is what no_op says;"
-        " written says the value the fold lands is a new one: ik_collapse(model)";
+        "refuse by name: collapsing is a step of baking, so the controller chains are folded into plain FK by the bake"
+        " that writes the delivery and this door folds nothing in the editor; nothing is written. ik_collapse(model)";
     fold.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
-    fold.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        ControllerFold folded;
-        folded.changed = true;
-        write_fold_data(data, folded);
-        ControllerFold left_alone;
-        left_alone.skipped.assign(1, std::string());
-        write_fold_data(data, left_alone);
-    };
+    fold.declares_data = [](io::DataSink &) {};
     add_operator(fold);
 }
 

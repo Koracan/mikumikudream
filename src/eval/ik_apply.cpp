@@ -8,21 +8,15 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace mmdm {
 namespace {
 
-std::string number_text(float value) {
-    char buffer[40];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(value));
-    return std::string(buffer);
-}
-
-//  求解器读的初值与它交回来的姿态都是"每根骨一个世界变换"：与 collapse 那条折叠读的是同一份。
+//  求解器读的初值与它交回来的姿态都是"每根骨一个世界变换"：与求值器交出来的那份姿态同形。
 std::vector<IkBoneTransform> world_pose_of(const ModelEvaluation &evaluation) {
     std::vector<IkBoneTransform> pose;
     pose.reserve(evaluation.bones.size());
@@ -51,6 +45,17 @@ const GestureOverrideController *held_candidate(const GestureOverride &candidate
     return (entry != nullptr && entry->holds() && candidate.belongs_to(model_identity)) ? entry : nullptr;
 }
 
+//   这一帧这个住处有没有值：一根骨永远站在一处（静置也是位置），一个非骨控制器的值只在它自己那条轨带着键时才有——
+//   轨的两端按常量外推，所以首键之前与末键之后、以及两个键之间的每一帧都有值，和一个 PMX IK 骨的位置同义。
+bool a_value_stands_here(const MotionValue &motion, const ControllerReading &reading, const std::string &name) {
+    if (reading.place.kind == ControllerKind::Missing)
+        return false;
+    if (reading.place.kind == ControllerKind::Bone)
+        return true;
+    const ControllerTrackValue *track = find_controller_track(motion, name);
+    return track != nullptr && track->keyframes.last_frame().has_value();
+}
+
 //  这一帧这一份模型读过的控制器值：一个名字只采一次样，写进这一帧的多条约束（目标与极向量）共用那一份。
 class TheFrameControllers {
   public:
@@ -58,13 +63,22 @@ class TheFrameControllers {
                         FrameIndex frame, const MotionSampler &sampler)
         : asset_(asset), motion_(motion), planned_(planned), frame_(frame), sampler_(sampler) {}
 
-    ControllerReading of(const std::string &name) {
+    //  一个控制器的读数与它这一帧有没有值：两条约束问同一个名字时只读一次，答案也一样。
+    struct Reading {
+        ControllerReading reading;
+        bool has_a_value = false;
+    };
+
+    Reading of(const std::string &name) {
         for (const Row &row : rows_) {
             if (row.name == name)
                 return row.reading;
         }
-        rows_.push_back(Row{name, read_controller_value(asset_, motion_, planned_, name, frame_, &sampler_)});
-        return rows_.back().reading;
+        Reading reading;
+        reading.reading = read_controller_value(asset_, motion_, planned_, name, frame_, &sampler_);
+        reading.has_a_value = a_value_stands_here(motion_, reading.reading, name);
+        rows_.push_back(Row{name, reading});
+        return reading;
     }
 
     std::size_t samples() const { return rows_.size(); }
@@ -72,7 +86,7 @@ class TheFrameControllers {
   private:
     struct Row {
         std::string name;
-        ControllerReading reading;
+        Reading reading;
     };
 
     const ModelAsset &asset_;
@@ -122,29 +136,38 @@ bool world_position_of_reading(int model_identity, const ModelAsset &asset, cons
 
 }
 
-std::string ik_apply_text(const IkApplyReadings &readings) {
-    if (!readings.ran)
-        return "this frame ran no controller solve (the session holds no chain to solve)";
-    const IkApplyEntry *furthest = nullptr;
+void fold_ik_readings(const IkApplyReadings &one, IkApplyReadings *into) {
+    if (!into->ran) {
+        *into = one;
+        return;
+    }
+    into->constraints += one.constraints;
+    into->controller_sourced += one.controller_sourced;
+    into->without_a_value += one.without_a_value;
+    into->switched_off += one.switched_off;
+    into->solved += one.solved;
+    into->refused += one.refused;
+    into->pose_copies += one.pose_copies;
+    into->sampler_builds += one.sampler_builds;
+    into->controller_samples += one.controller_samples;
+    into->hierarchy_builds += one.hierarchy_builds;
+    into->internal_pose_copies += one.internal_pose_copies;
+    if (one.max_residual >= into->max_residual) {
+        into->max_residual = one.max_residual;
+        into->worst = one.worst;
+    }
+    into->entries.insert(into->entries.end(), one.entries.begin(), one.entries.end());
+}
+
+long long bytes_of_ik_readings(const IkApplyReadings &readings) {
+    long long bytes = static_cast<long long>(sizeof(readings) + readings.worst.size());
     for (const IkApplyEntry &entry : readings.entries) {
-        if (entry.applied && (furthest == nullptr || entry.requested_distance > furthest->requested_distance))
-            furthest = &entry;
+        bytes += static_cast<long long>(sizeof(entry) + entry.constraint.size() + entry.controller.size() +
+                                        entry.outcome.size() + entry.problem.size());
+        for (const std::string &bone : entry.bones)
+            bytes += static_cast<long long>(bone.size());
     }
-    std::string out = "the controller half of this frame: " + std::to_string(readings.constraints) +
-                      " constraint(s), " + std::to_string(readings.controller_sourced) + " of them from controllers, " +
-                      std::to_string(readings.solved) + " solved, " + std::to_string(readings.without_a_value) +
-                      " without a value on this frame, " + std::to_string(readings.switched_off) +
-                      " switched off by the motion's own IK record, " + std::to_string(readings.refused) +
-                      " refused; max residual " + number_text(readings.max_residual) + " m" +
-                      (readings.worst.empty() ? std::string() : (" (constraint '" + readings.worst + "')"));
-    if (furthest != nullptr) {
-        char requested[160];
-        std::snprintf(requested, sizeof(requested), "%.9g,%.9g,%.9g", static_cast<double>(furthest->requested_goal.x),
-                      static_cast<double>(furthest->requested_goal.y), static_cast<double>(furthest->requested_goal.z));
-        out += "; the end stands " + number_text(furthest->requested_distance) +
-               " MMD units from the requested goal (" + requested + ")";
-    }
-    return out;
+    return bytes;
 }
 
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
@@ -234,24 +257,26 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
         IkApplyEntry entry;
         entry.constraint = base.name;
         entry.controller = base.goal_controller;
+        entry.model = evaluation.model_index;
 
         IkPole pole;
         if (base.has_pole()) {
             Vec3 position;
-            if (world_position_of_reading(model_identity, asset, evaluation.bones, controllers.of(base.pole_controller),
-                                          candidate, base.pole_controller, &position, nullptr)) {
+            if (world_position_of_reading(model_identity, asset, evaluation.bones,
+                                          controllers.of(base.pole_controller).reading, candidate, base.pole_controller,
+                                          &position, nullptr)) {
                 pole.has = true;
                 pole.position = position;
             }
         }
 
-        const ControllerReading goal_reading = controllers.of(base.goal_controller);
+        const TheFrameControllers::Reading goal_reading = controllers.of(base.goal_controller);
         const bool held = held_candidate(candidate, model_identity, base.goal_controller) != nullptr;
         Vec3 goal;
         IkTurn turn;
-        if (!world_position_of_reading(model_identity, asset, evaluation.bones, goal_reading, candidate,
+        if (!world_position_of_reading(model_identity, asset, evaluation.bones, goal_reading.reading, candidate,
                                        base.goal_controller, &goal, &turn) ||
-            (!goal_reading.has_key && !held)) {
+            (!goal_reading.has_a_value && !held)) {
             entry.has_value = false;
             ++out.without_a_value;
             out.entries.push_back(std::move(entry));
@@ -335,6 +360,16 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
                                       ? world_of(pose[static_cast<std::size_t>(parent)])
                                       : mat4_identity();
         slot.local = mat4_mul(mat4_inverse_rigid(parent_world), world);
+    }
+    //   The links the solver turned carry that turn in the cells a key writes, as the model's own IK does on its own
+    //   links: the bones under them follow their parent and keep the local values they had, so their keys do not move.
+    for (const BoneIndex bone : chain_links) {
+        const std::size_t index = static_cast<std::size_t>(bone);
+        if (index >= evaluation.bones.size())
+            continue;
+        BonePose &slot = evaluation.bones[index];
+        slot.translate = Vec3{slot.local.m[3], slot.local.m[7], slot.local.m[11]};
+        slot.rotate = quat_from_mat4(slot.local);
     }
     return out;
 }

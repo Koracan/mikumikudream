@@ -71,6 +71,25 @@ out["first"] = call("ik_chains", model=out["before"].get("model_identity"))
 out["second"] = call("ik_chains")
 out["after"] = state()
 
+def chain_of(frame, name):
+    call("set_frame", frame=frame)
+    for chain in (call("ik_chains")["data"] or {}).get("chains") or []:
+        if chain.get("name") == name:
+            return chain
+    return {}
+
+
+def world_at(frame):
+    path = __WHERE__ + "/drive-%d.jsonl" % frame
+    call("set_frame", frame=frame)
+    call("dump_bones", output=path)
+    out = {}
+    for line in open(path, encoding="utf-8"):
+        row = json.loads(line)
+        out[row["bone"]] = [row["m"][3], row["m"][7], row["m"][11]]
+    return out
+
+
 for label, motion in (("off", __OFF__), ("on", __ON__)):
     opened(__LEG__, motion)
     readings = {}
@@ -78,6 +97,28 @@ for label, motion in (("off", __OFF__), ("on", __ON__)):
         call("set_frame", frame=frame)
         readings[str(frame)] = call("ik_chains")
     out[label] = readings
+
+# C：两个目标键之间的每一帧都解算；够不到时读数说出还差多远；开关记录保持到下一条。
+opened(__BOTH__, __BOTH_MOTION__)
+arm = next(chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
+           if chain.get("kind") == "generated")
+name = arm.get("name")
+wrist = arm.get("end_bone")
+goal = arm.get("goal_world") or [0.0, 0.0, 0.0]
+out["drive_rest"] = world_at(5).get(wrist)
+target = [goal[0] + 1.0, goal[1] - 2.0, goal[2] - 3.0]
+call("ik_key", chain=name, frame=0, goal=target)
+call("ik_key", chain=name, frame=10, goal=target)
+out["drive"] = {}
+for frame in (0, 5, 10):
+    out["drive"][str(frame)] = chain_of(frame, name)
+out["drive_wrist_5"] = world_at(5).get(wrist)
+far = [goal[0] + 40.0, goal[1] + 40.0, goal[2] + 40.0]
+call("ik_key", chain=name, frame=20, goal=far)
+out["far"] = chain_of(20, name)
+call("ik_key", chain=name, frame=10, driven=False)
+call("ik_key", chain=name, frame=20, driven=True)
+out["switch"] = {str(frame): chain_of(frame, name).get("driven") for frame in (10, 15, 19, 20)}
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -87,6 +128,14 @@ def fold(text, limit=900):
     return " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())[:limit]
 
 
+def at_most(value):
+    return float(value) if value is not None else float("inf")
+
+
+def distance(left, right):
+    return sum((float(a) - float(b)) ** 2 for a, b in zip(left, right)) ** 0.5
+
+
 class IkChainsReadTheModelTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -94,7 +143,8 @@ class IkChainsReadTheModelTest(unittest.TestCase):
         cls.host = PortOnAHostWithNoWindow(label="t490-chains")
         script = (SCRIPT.replace("__BOTH__", repr(BOTH)).replace("__BOTH_MOTION__", repr(BOTH_MOTION))
                   .replace("__LEG__", repr(LEG)).replace("__OFF__", repr(OFF)).replace("__ON__", repr(ON))
-                  .replace("__FRAMES__", repr(list(FRAMES))).replace("__MARK__", repr(MARK)))
+                  .replace("__FRAMES__", repr(list(FRAMES))).replace("__MARK__", repr(MARK))
+                  .replace("__WHERE__", repr(TMP)))
         cls.answer = run_code(cls.host.port, script)
         cls.reading = None
         if cls.answer.get("status") == "ok":
@@ -161,13 +211,41 @@ class IkChainsReadTheModelTest(unittest.TestCase):
         for chain in bone_chains:
             self.assertEqual(chain.get("kind"), "derived", "模型自带的链是骨型目标")
 
-    def test_the_frame_is_driven_the_way_the_motions_switch_says(self):
+    def test_a_chain_solves_on_every_frame_its_goal_carries_a_value(self):
+        reading = self.read()
+        for frame in ("0", "5", "10"):
+            chain = reading["drive"][frame]
+            self.assertIs(chain.get("driven"), True,
+                          "第 %s 帧的这条链由 IK 驱动: %s" % (frame, fold(json.dumps(chain, ensure_ascii=False))))
+            self.assertIs(chain.get("solved"), True,
+                          "第 %s 帧解出来了: %s" % (frame, fold(json.dumps(chain, ensure_ascii=False))))
+            self.assertEqual(chain.get("outcome"), "converged",
+                             "第 %s 帧解到了目标上: %s" % (frame, fold(json.dumps(chain, ensure_ascii=False))))
+            self.assertLessEqual(at_most(chain.get("residual")), 1.0e-3, fold(json.dumps(chain, ensure_ascii=False)))
+        moved = distance(reading["drive_wrist_5"], reading["drive_rest"])
+        self.assertGreater(moved, 0.5, "两个键之间的第 5 帧跟着解算，不是静置的 FK: 只挪了 %r" % moved)
+
+    def test_a_goal_out_of_reach_says_how_far_short_the_chain_stands(self):
+        far = self.read()["far"]
+        self.assertIs(far.get("driven"), True, fold(json.dumps(far, ensure_ascii=False)))
+        self.assertGreater(at_most(far.get("requested_distance")), 1.0,
+                           "够不到时读数说出还差多远: %s" % fold(json.dumps(far, ensure_ascii=False)))
+
+    def test_a_switch_record_holds_until_the_next_record(self):
+        switches = self.read()["switch"]
+        for frame in ("10", "15", "19"):
+            self.assertIs(switches[frame], False, "第 %s 帧这条链是关的" % frame)
+        self.assertIs(switches["20"], True, "第 20 帧的记录把它打开")
+
+    def test_the_frame_is_driven_the_way_the_motions_switch_and_its_value_say(self):
         chains = self.chains_of(self.read()["first"])
         generated = [chain for chain in chains if chain.get("kind") == "generated"]
         self.assertTrue(generated)
         for chain in generated:
             self.assertEqual(chain.get("switch_keys"), [], "这条动作没有写过这条链的 IK 开关")
-            self.assertIs(chain.get("driven"), True, "没有 IK 轨时按开答")
+            self.assertIs(chain.get("driven"), False,
+                          "这条动作也没写过它的目标，所以这一帧它不解算: %s"
+                          % fold(json.dumps(chain, ensure_ascii=False)))
 
         readings = self.read()
         off_chain = self.only_derived_chains(readings["off"]["0"])[0]

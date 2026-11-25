@@ -4,8 +4,8 @@
 
 模型值里不再有约束图那段文本，工程文件里也没有对应成员；读一份还带着这个字段的工程被点名拒绝。建图的两条门
 （build_ik_graph / build_controllers）与图的两条读数（ik_graph / controller_value）连同 set_controller_value
-一起消失：它们的职责已经在 ik_chains / ik_key / ik_collapse 里。求值那一半读的是同一份链计划，所以冷启动的
-画面与折出来的键是同一个答案。
+一起消失：它们的职责已经在 ik_chains / ik_key 里。求值那一半读的是同一份链计划，所以冷启动的第一帧画面就是
+解算的姿势。
 """
 import json
 import os
@@ -104,13 +104,8 @@ out["a_chain_before"] = chain_at(10, "left_arm_ik")
 goal = out["a_chain_before"].get("goal_world") or [0.0, 0.0, 0.0]
 out["a_target"] = [goal[0] + 1.0, goal[1] + 0.5, goal[2]]
 out["a_key"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["a_target"])
+out["a_after_key"] = chain_at(10, "left_arm_ik")
 out["a_save_driving"] = call("save_project", path=__DRIVING__, encoding="text")
-out["a_state_before_fold"] = state()
-out["a_fold"] = call("ik_collapse")
-call("push_checkpoint", label="fold")
-out["a_state_fold"] = state()
-out["a_chain_folded"] = chain_at(10, "left_arm_ik")
-out["a_save"] = call("save_project", path=__PROJECT__, encoding="text")
 
 # B：链的目标与极向量各是控制器那一组里的一行。
 out["b_rows_before"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
@@ -181,12 +176,7 @@ for frame in (9, 10):
     out["half_%d" % frame] = ((call("derived_store")["data"] or {}).get("ik_half") or {})
 out["chain"] = next((chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
                      if chain.get("name") == "left_arm_ik"), {})
-call("set_frame", frame=10)
-out["fold"] = call("ik_collapse")
-out["dump_after"] = call("dump_bones", output=WHERE + "/bones-after.jsonl")
-out["before"] = worlds(WHERE + "/bones-9.jsonl")
 out["at_ten"] = worlds(WHERE + "/bones-10.jsonl")
-out["after"] = worlds(WHERE + "/bones-after.jsonl")
 out["state"] = call("state")["data"]
 print(MARK + json.dumps(out, ensure_ascii=False))
 """
@@ -269,44 +259,30 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertEqual((answer.get("data") or {}).get("instances"), 1,
                          "打开的是那一份工程，不多不少: %s" % fold(answer))
 
-    def test_a_chain_is_read_written_and_folded_with_no_build_call(self):
+    def test_a_chain_is_read_and_written_with_no_build_call(self):
         reading = self.read()
         self.assertTrue(reading["a_chains"].get("ok"), fold(reading["a_chains"]))
         self.assertTrue(any(chain.get("name") == "left_arm_ik"
                             for chain in (reading["a_chains"].get("data") or {}).get("chains") or []))
         self.assertTrue(reading["a_key"].get("ok"), fold(reading["a_key"]))
         self.assertIs((reading["a_key"].get("data") or {}).get("written"), True, fold(reading["a_key"]))
-        fold_data = (reading["a_fold"].get("data") or {})
-        self.assertTrue(reading["a_fold"].get("ok"), fold(reading["a_fold"]))
-        self.assertIs(fold_data.get("written"), True, fold(fold_data))
-        self.assertGreaterEqual(int(fold_data.get("chains") or 0), 1, fold(fold_data))
-        self.assertGreaterEqual(int(fold_data.get("solves") or 0), 1, fold(fold_data))
-        self.assertEqual(reading["a_chain_folded"].get("goal_keys"), [], "折过的帧不再带目标键")
-        self.assertIs(reading["a_chain_folded"].get("driven"), False, "折过的帧开关是关")
-        self.assertGreater(reading["a_state_fold"].get("undo_depth") or 0,
-                           reading["a_state_before_fold"].get("undo_depth") or 0, "折链是一步")
+        self.assertEqual(reading["a_after_key"].get("goal_keys"), [10],
+                         "写下的目标就是这一帧的一个键: %s" % fold(reading["a_after_key"]))
+        self.assertTrue(reading["a_save_driving"].get("ok"), fold(reading["a_save_driving"]))
 
-    def test_a_cold_start_solves_the_chain_and_the_fold_writes_that_pose(self):
+    def test_a_cold_start_solves_the_chain_and_the_frame_shows_that_pose(self):
         cold = self.cold_read()
         self.assertTrue(cold["open"].get("ok"), fold(cold["open"]))
         chain = cold["chain"]
         self.assertTrue(chain, "冷启动也要读到这条链")
         wrist = chain.get("end_bone")
-        half_nine = cold["half_9"]
-        half_ten = cold["half_10"]
-        self.assertEqual(int(half_nine.get("solved") or 0), 0, "第 9 帧没有东西可解")
-        self.assertGreaterEqual(int(half_ten.get("solved") or 0), 1,
-                                "冷启动的第一次读就把这一帧解了: %s" % fold(half_ten))
-        self.assertLessEqual(at_most(half_ten.get("max_residual")), 1.0e-3, fold(half_ten))
-        moved = distance(translation(cold["at_ten"][wrist]), translation(cold["before"][wrist]))
-        self.assertGreater(moved, 1.0, "画面上的腕站在解算的姿势上，不是作者那一帧的 FK: 只挪了 %r" % moved)
-        fold_data = cold["fold"].get("data") or {}
-        self.assertIs(fold_data.get("written"), True, fold(fold_data))
-        self.assertLessEqual(at_most(fold_data.get("worst_replay")), 1.0e-3, fold(fold_data))
-        self.assertLessEqual(at_most(fold_data.get("worst_residual")), 1.0e-3, fold(fold_data))
-        after = distance(translation(cold["after"][wrist]), translation(cold["at_ten"][wrist]))
-        self.assertLessEqual(after, 1.0e-3,
-                             "折出来的键重放的就是冷启动画面上的那个姿势: 差 %r" % after)
+        for frame in ("9", "10"):
+            half = cold["half_%s" % frame]
+            self.assertGreaterEqual(int(half.get("solved") or 0), 1,
+                                    "冷启动的第一次读就把第 %s 帧解了: %s" % (frame, fold(half)))
+            self.assertLessEqual(at_most(half.get("max_residual")), 1.0e-3, fold(half))
+        stood = distance(translation(cold["at_ten"][wrist]), chain.get("goal_world") or [0.0, 0.0, 0.0])
+        self.assertLessEqual(stood, 1.0e-3, "画面上的腕站在解算的目标上: 差 %r" % stood)
 
     def test_the_ledger_keeps_the_chain_plan_and_no_graph_cell(self):
         reading = self.read()
