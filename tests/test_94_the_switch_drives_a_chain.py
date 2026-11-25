@@ -138,9 +138,7 @@ for preview in ("export", "real-time"):
     a_session(__ARMS__, __ARMS_MOTION__)
     call("set_preview", name=preview)
     call("set_frame", frame=10)
-    goal = chain_at(10, "left_arm_ik").get("goal_world") or [0.0, 0.0, 0.0]
-    out["b_value_" + preview] = call("ik_key", chain="left_arm_ik", frame=10,
-                                     goal=[goal[0] + 1.0, goal[1], goal[2]])
+    out["b_value_" + preview] = call("motion_set_key", name="left_arm_ik", frame=10, translation=[1.0, 0.0, 0.0])
     chain = chain_at(10, "left_arm_ik")
     out["b_chain_" + preview] = chain
     row = bone_row(chain.get("switch_bone") or "")

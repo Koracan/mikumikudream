@@ -285,8 +285,9 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 landing = std::move(written.edit());
             }
         }
-        //   The controller the selection names is written by the door that owns chains: the cell is the one the plan
-        //   gave that controller, and the point is where this frame (the gesture's candidate included) shows it.
+        //   The controller the selection names is written by the door a motion key is written through: the point is
+        //   where this frame (the gesture's candidate included) shows it, and the value that lands there is the one that
+        //   puts it on that point, in the space its own capture names.
         if (controller_chain != nullptr) {
             const std::vector<ModelEvaluation> &poses = gizmo_detail::pose_before_write_back(edit, view, at);
             if (cells.index >= poses.size())
@@ -302,21 +303,28 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                                            selection.controller, &world))
                 return refused(op + ": refusing: the controller '" + selection.controller +
                                "' cannot be read on this frame; nothing was written");
-            const Operator &chain_op = operator_named("ik_key");
-            //   A parameter holds a view of the text it was handed, so both strings outlive the call that reads them.
-            const std::string token = ik_chain_token(chains, *controller_chain);
+            IkValuePlace place;
+            place.in_a_bone = !controller_is_pole && controller_chain->goal_home == IkGoalKind::kBone;
+            place.name = controller_is_pole ? controller_chain->pole : controller_chain->goal;
+            place.capture_bone = controller_chain->capture_bone;
+            place.rest = controller_is_pole ? controller_chain->pole_rest : controller_chain->goal_rest;
+            Vec3 value;
+            std::string why_not;
+            if (!ik_value_landing_at(*cells.asset, poses[cells.index], place, world, &value, why_not))
+                return refused(op + ": refusing: " + why_not + "; nothing was written");
+            const Operator &key_op = operator_named("motion_set_key");
             const std::string model_cell = model_identity_cell(edit, cells.index);
             Params key;
-            put_param(key, chain_op, "chain", token);
-            put_param(key, chain_op, "frame", static_cast<long long>(at));
-            put_param(key, chain_op, "model", model_cell);
+            put_param(key, key_op, "name", selection.controller);
+            put_param(key, key_op, "frame", static_cast<long long>(at));
+            put_param(key, key_op, "model", model_cell);
             Numbers numbers;
-            numbers.value = {world.x, world.y, world.z, 0.0};
+            numbers.value = {value.x, value.y, value.z, 0.0};
             numbers.count = 3;
-            put_param(key, chain_op, controller_is_pole ? "pole" : "goal", numbers);
+            put_param(key, key_op, "translation", numbers);
             const bool held = candidate.controller_at(selection.controller) != nullptr &&
                               candidate.controller_at(selection.controller)->holds();
-            AnswerWith<EditData> written = ik_key_written(key, OperatorData{}, landing, view, history);
+            AnswerWith<EditData> written = named_key_set(key, OperatorData{}, landing, view, history);
             if (!written.ok)
                 return refused(written.error);
             changed = changed || written.edit().identity() != landing.identity();

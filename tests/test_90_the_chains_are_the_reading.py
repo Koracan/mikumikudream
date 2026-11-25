@@ -103,18 +103,18 @@ opened(__BOTH__, __BOTH_MOTION__)
 arm = next(chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
            if chain.get("kind") == "generated")
 name = arm.get("name")
+goal_name = arm.get("goal")
 wrist = arm.get("end_bone")
-goal = arm.get("goal_world") or [0.0, 0.0, 0.0]
 out["drive_rest"] = world_at(5).get(wrist)
-target = [goal[0] + 1.0, goal[1] - 2.0, goal[2] - 3.0]
-call("ik_key", chain=name, frame=0, goal=target)
-call("ik_key", chain=name, frame=10, goal=target)
+target = [1.0, -2.0, -3.0]
+call("motion_set_key", name=goal_name, frame=0, translation=target)
+call("motion_set_key", name=goal_name, frame=10, translation=target)
 out["drive"] = {}
 for frame in (0, 5, 10):
     out["drive"][str(frame)] = chain_of(frame, name)
 out["drive_wrist_5"] = world_at(5).get(wrist)
-far = [goal[0] + 40.0, goal[1] + 40.0, goal[2] + 40.0]
-call("ik_key", chain=name, frame=20, goal=far)
+far = [40.0, 40.0, 40.0]
+call("motion_set_key", name=goal_name, frame=20, translation=far)
 out["far"] = chain_of(20, name)
 call("ik_key", chain=name, frame=10, driven=False)
 call("ik_key", chain=name, frame=20, driven=True)
