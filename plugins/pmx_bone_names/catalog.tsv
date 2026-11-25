@@ -1,0 +1,76 @@
+# This plugin's own words: key<TAB>lang<TAB>text, appended through the host's add_catalog.
+# Rows are sorted by (key, lang) with en before zh, and every row ends with LF.
+plugin.pmx_bone_names.browse	en	Browse…
+plugin.pmx_bone_names.browse	zh	浏览…
+plugin.pmx_bone_names.check_failed	en	the written model did not read back correctly, so nothing was written: %s
+plugin.pmx_bone_names.check_failed	zh	写出的模型读回不正确，所以什么都没写：%s
+plugin.pmx_bone_names.close	en	Close
+plugin.pmx_bone_names.close	zh	关闭
+plugin.pmx_bone_names.column.becomes	en	Becomes
+plugin.pmx_bone_names.column.becomes	zh	变成
+plugin.pmx_bone_names.column.bones	en	Bones
+plugin.pmx_bone_names.column.bones	zh	骨骼
+plugin.pmx_bone_names.column.names	en	Names now
+plugin.pmx_bone_names.column.names	zh	现在的名字
+plugin.pmx_bone_names.column.rigid	en	On bodies
+plugin.pmx_bone_names.column.rigid	zh	带刚体
+plugin.pmx_bone_names.column.stem	en	New stem
+plugin.pmx_bone_names.column.stem	zh	新词干
+plugin.pmx_bone_names.column.take	en	Take
+plugin.pmx_bone_names.column.take	zh	改
+plugin.pmx_bone_names.counts	en	%s bones, %s names cannot pass VMD, %s of them sit on a rigid body
+plugin.pmx_bone_names.counts	zh	%s 根骨骼，%s 个名字不能通过VMD，其中 %s 个带刚体
+plugin.pmx_bone_names.counts.none	en	%s bones, and every one of their names can pass VMD
+plugin.pmx_bone_names.counts.none	zh	%s 根骨骼，名字都可以通过 VMD
+plugin.pmx_bone_names.filter	en	PMX Model (*.pmx)
+plugin.pmx_bone_names.filter	zh	PMX 模型 (*.pmx)
+plugin.pmx_bone_names.in_place	en	Replace the original file, keeping it as .bak
+plugin.pmx_bone_names.in_place	zh	覆盖原文件，原文件存成 .bak
+plugin.pmx_bone_names.invented	en	no word recognized in the old one, so type the name you want
+plugin.pmx_bone_names.invented	zh	旧名里没有找到可自动识别的词，自己填写名称
+plugin.pmx_bone_names.kept	en	nothing was written: the file at %s was left as it stood
+plugin.pmx_bone_names.kept	zh	什么都没写：%s 保持原样
+plugin.pmx_bone_names.morphs	en	%s morph name(s) cannot pass VMD either, and this window writes bone names only
+plugin.pmx_bone_names.morphs	zh	另有 %s 个表情名不能通过 VMD 传递，这里只写骨名
+plugin.pmx_bone_names.note	en	A VMD carries a bone name in 15 bytes of CP932. A name CP932 cannot spell or over 15 bytes can not pass VMD
+plugin.pmx_bone_names.note	zh	VMD 的骨名字段只有 15 字节 CP932。CP932 不能解析或者超过 15 字节的名字无法通过 VMD 传递
+plugin.pmx_bone_names.nothing	en	no bone name changes
+plugin.pmx_bone_names.nothing	zh	没有骨名改动
+plugin.pmx_bone_names.open.caption	en	Open a PMX file
+plugin.pmx_bone_names.open.caption	zh	打开 PMX 文件
+plugin.pmx_bone_names.output	en	Write to
+plugin.pmx_bone_names.output	zh	写到
+plugin.pmx_bone_names.overwrite.question	en	%s already stands there. Write over it?
+plugin.pmx_bone_names.overwrite.question	zh	%s 已经在那儿了，要覆盖它吗？
+plugin.pmx_bone_names.overwrite.title	en	Write over that file
+plugin.pmx_bone_names.overwrite.title	zh	要覆盖那份文件吗
+plugin.pmx_bone_names.problems	en	%s row(s) cannot be written yet: %s
+plugin.pmx_bone_names.problems	zh	%s 行无法写出：%s
+plugin.pmx_bone_names.read_failed	en	no PMX was read: %s
+plugin.pmx_bone_names.read_failed	zh	没有读到 PMX：%s
+plugin.pmx_bone_names.ready	en	%s bone name(s) in %s group(s) will change
+plugin.pmx_bone_names.ready	zh	将改动 %s 个骨名，涉及 %s 组
+plugin.pmx_bone_names.reason.duplicate	en	this name would duplicate with another bone
+plugin.pmx_bone_names.reason.duplicate	zh	名字和其他骨重复
+plugin.pmx_bone_names.reason.empty	en	the name is empty
+plugin.pmx_bone_names.reason.empty	zh	名字是空的
+plugin.pmx_bone_names.reason.not-ascii	en	a character outside ASCII
+plugin.pmx_bone_names.reason.not-ascii	zh	有不是 ASCII 的字符
+plugin.pmx_bone_names.reason.too-long	en	more than the 15 bytes a VMD name holds
+plugin.pmx_bone_names.reason.too-long	zh	超过 VMD 名字的 15 字节限制
+plugin.pmx_bone_names.row	en	Make Bone Names ASCII…
+plugin.pmx_bone_names.row	zh	骨名 ASCII 化…
+plugin.pmx_bone_names.save.caption	en	Write the PMX with ASCII bone names
+plugin.pmx_bone_names.save.caption	zh	写出带 ASCII 骨名的 PMX
+plugin.pmx_bone_names.source	en	PMX file
+plugin.pmx_bone_names.source	zh	PMX 文件
+plugin.pmx_bone_names.title	en	Make Bone Names ASCII
+plugin.pmx_bone_names.title	zh	骨名 ASCII 化
+plugin.pmx_bone_names.write	en	Write
+plugin.pmx_bone_names.write	zh	写出
+plugin.pmx_bone_names.write_failed	en	the file was not written: %s
+plugin.pmx_bone_names.write_failed	zh	没有写出文件：%s
+plugin.pmx_bone_names.written	en	wrote %s: renamed %s bone name(s)
+plugin.pmx_bone_names.written	zh	已写出 %s：修改 %s 个骨名
+plugin.pmx_bone_names.written.left	en	%s bone name(s) still illegal
+plugin.pmx_bone_names.written.left	zh	还有 %s 个非法骨名

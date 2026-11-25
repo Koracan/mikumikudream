@@ -1,0 +1,39 @@
+# The words this window swaps in when it makes a bone name ASCII: kind, source, ASCII.
+# A source may be longer than one character, and the longest source wins.
+# side rows drop the character they name and stand their ASCII in front of the stem.
+side	左	L_
+side	右	R_
+word	帽流苏	hattassel
+word	帽带	hatband
+word	后发	bkhair
+word	侧发	sdhair
+word	前发	frhair
+word	后摆	sway
+word	前摆	fsway
+word	裙摆	skirt
+word	披风	cape
+word	披肩	shawl
+word	物理	physics
+word	发	hair
+word	髪	hair
+word	帽	hat
+word	带	belt
+word	裙	skirt
+word	スカート	skirt
+word	袖	sleeve
+word	胸	bust
+word	辫	braid
+word	齿上	toothU
+word	齿下	toothD
+word	尾	tail
+word	耳	ear
+word	羽	wing
+word	领	collar
+word	绳	cord
+word	链	chain
+word	骨	bone
+word	摆	sway
+word	衣	cloth
+word	鞋	shoe
+word	袜	sock
+word	手	hand
