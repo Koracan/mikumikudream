@@ -14,7 +14,7 @@
 
 ## Comments
 
-子代理落地，根代理独立核过；两次提交并进主干时与票 07 在 `_ROWS`、`catalog.tsv`、`test_120` 三处各有一处小冲突，根代理按最终次序 move、scale、reverse、sample、mirror、fold 手落，合并成 `9385b2d5`，快档 538/538 绿。改动只有 `plugins/mmd_keyedit/`（两条 run 与文案）与 `test_120` 的行清单；库与 C++ 一行未动。
+子代理落地，根代理独立核过；两次提交并进主干时与票 07 在 `_ROWS`、`catalog.tsv`、`test_120` 三处各有一处小冲突，根代理按最终次序 move、scale、reverse、sample、mirror、fold 手落，合并成 `9385b2d5`，快档 538/538 绿。改动只有 `plugins/keyedit/`（两条 run 与文案）与 `test_120` 的行清单；库与 C++ 一行未动。
 
 根代理自己那一跑的读数（离屏窗口 + 控制端口）：
 
@@ -27,4 +27,4 @@
 1. 问句的最小值是 1，所以"步长不大于零"在界面上走不到；那一支在库与判据里成立（子代理在驱动里替换 `mmdm_dialogs.integer` 取到那条读数），界面上等价于"取消"。
 2. 折叠那一行的"值不变"没法用 `motion_key` 读（一帧两条记录时它只答 `records`），子代理用求值器自己的 `dump_bones` 前后对照。根代理用"折叠后逐字段等于规范次序第一条"这一读数替代。
 3. 取样落在 IK 关节骨上或窗口里有重复记录帧时由库的判词整批拒；判据用的骨没有链与重复，所以这两支只有库层面的读数。
-4. 失败形状沿用票 05 那条既有插件失败路（"一条命令失败：failed: plugin 'mmd_keyedit': row 'sample' failed: <库原句>"），句子只有库那一份。
+4. 失败形状沿用票 05 那条既有插件失败路（"一条命令失败：failed: plugin 'keyedit': row 'sample' failed: <库原句>"），句子只有库那一份。
