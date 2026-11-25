@@ -30,7 +30,9 @@ const char *kind_key(values::RowClass one) {
     case values::RowClass::Camera:
         return "structure.kind.camera";
     case values::RowClass::Controller:
-        return "structure.kind.controller";
+        //   A controller is a bone the model does not carry: its row says what a bone's row says, and only the group it
+        //   stands under tells a reader that the model has no bone of that name.
+        return "structure.kind.bone";
     }
     return "structure.kind.model";
 }

@@ -123,12 +123,14 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                                              ": the model the selection stands on names no skeleton and no motion this"
                                              " scene parsed, so there is no pose to hold");
     const BoneIndex bone = view.selection().main_bone();
-    if (bone < 0 || static_cast<std::size_t>(bone) >= cells.asset->skeleton.bones.size())
+    const std::string controller = view.selection().controller;
+    if ((bone < 0 || static_cast<std::size_t>(bone) >= cells.asset->skeleton.bones.size()) && controller.empty())
         return a_component_refusal(
             view,
             "edit_pose: refusing: " + what +
-                ": NO BONE IS SELECTED YET - on which bone should this number be held? (click a bone in the viewport,"
-                " or click a bone row in the structure view; the model row is the MODEL, not a bone)");
+                ": NO ROW IS SELECTED YET - on which bone or controller should this number be held? (click a bone or a"
+                " controller marker in the viewport, or a bone row or a controller row in the structure view; the model"
+                " row is the MODEL)");
     const int slot = pose_component_slot(component);
     if (slot < 0)
         return a_component_refusal(view, "edit_pose: refusing: " + what + ": that is not a pose component (only " +
@@ -136,6 +138,33 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     if (!std::isfinite(value))
         return a_component_refusal(view, "edit_pose: refusing: " + what +
                                              ": that is not a finite number, and a pose component has to be one");
+    if (bone < 0 || static_cast<std::size_t>(bone) >= cells.asset->skeleton.bones.size()) {
+        const FrameIndex frame = frame_number_lands_on(edit, view);
+        const ControllerReading reading =
+            read_controller_value(*cells.asset, *cells.motion, planned_controllers_of(*cells.asset), controller, frame);
+        if (reading.place.kind != ControllerKind::Controller)
+            return a_component_refusal(view, "edit_pose: refusing: " + what + ": the selected controller '" +
+                                                 controller +
+                                                 "' is not one this model's own chains name, so there is no"
+                                                 " value to hold a component of");
+        const int translation_slots = pose_translation_component_count();
+        GestureOverrideController entry;
+        entry.name = controller;
+        if (slot < translation_slots) {
+            entry.has_position = true;
+            entry.position = reading.value;
+            (&entry.position.x)[slot] = static_cast<float>(value);
+        } else {
+            //   A controller has no bits and no fixed axis: the typed rotation is the one it holds, whole.
+            entry.has_rotation = true;
+            entry.rotation = Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w};
+            (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
+        }
+        GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
+        candidate.put_controller(entry);
+        write_pose_component_data(data, controller, frame, component, value, FixedAxisProjection{});
+        return a_component_answer(session::write_candidate(view, candidate));
+    }
     const Bone &bone_here = cells.asset->skeleton.bones[static_cast<std::size_t>(bone)];
     const bool rotates = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
     const std::string bone_name = bone_here.name;
@@ -280,7 +309,8 @@ template <class Implementation> Operator a_component_write(const char *name, Imp
 void register_gesture_writes() {
     Operator pose = a_component_write("edit_pose", pose_component_written);
     pose.summary =
-        "hold one pose component of the selected bone as the gesture candidate: edit_pose(component, value). The"
+        "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate:"
+        " edit_pose(component, value). The"
         " evaluation reads the candidate over the motion, so the picture moves and no key is written; one Return"
         " (keypose) is what lands the keys of every selected row, at exactly the number this candidate shows. A number"
         " the bone's own bits say it cannot take is refused by name, and a rotation is projected onto the bone's fixed"

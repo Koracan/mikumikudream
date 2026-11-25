@@ -78,10 +78,6 @@ ScreenPoint square_corner(float half, int corner) {
     return ScreenPoint{half * signs[corner][0], half * signs[corner][1]};
 }
 
-ScreenPoint diamond_corner(float radius, int corner) {
-    return on_circle(radius, kPi * 0.25f + kPi * 0.5f * static_cast<float>(corner));
-}
-
 void push_corner(std::vector<float> &vertices, const ScreenPoint &point, float slot) {
     vertices.push_back(point.x);
     vertices.push_back(point.y);
@@ -150,26 +146,6 @@ void push_square_solid(std::vector<float> &vertices, float half, float slot) {
     const ScreenPoint b = square_corner(half, 1);
     const ScreenPoint c = square_corner(half, 2);
     const ScreenPoint d = square_corner(half, 3);
-    push_triangle(vertices, a, b, c, slot);
-    push_triangle(vertices, a, c, d, slot);
-}
-
-void push_diamond_ring(std::vector<float> &vertices, float outer, float inner, float slot) {
-    for (int at = 0; at < 4; at++) {
-        const ScreenPoint outer_from = diamond_corner(outer, at);
-        const ScreenPoint outer_to = diamond_corner(outer, (at + 1) % 4);
-        const ScreenPoint inner_to = diamond_corner(inner, (at + 1) % 4);
-        const ScreenPoint inner_from = diamond_corner(inner, at);
-        push_triangle(vertices, outer_from, outer_to, inner_to, slot);
-        push_triangle(vertices, outer_from, inner_to, inner_from, slot);
-    }
-}
-
-void push_diamond_solid(std::vector<float> &vertices, float radius, float slot) {
-    const ScreenPoint a = diamond_corner(radius, 0);
-    const ScreenPoint b = diamond_corner(radius, 1);
-    const ScreenPoint c = diamond_corner(radius, 2);
-    const ScreenPoint d = diamond_corner(radius, 3);
     push_triangle(vertices, a, b, c, slot);
     push_triangle(vertices, a, c, d, slot);
 }
@@ -482,15 +458,6 @@ bool BoneOverlayLayer::build_template(float scale) {
         case kCross:
             push_cross(template_vertices_, cross_reach, cross_half, 2.0f);
             break;
-        case kDiamondStroke:
-            push_diamond_ring(template_vertices_, outer, stroke_inner, 0.0f);
-            break;
-        case kDiamondFill:
-            push_diamond_ring(template_vertices_, stroke_inner, gap_inner, 1.0f);
-            break;
-        case kDiamondSolid:
-            push_diamond_solid(template_vertices_, solid_half, 2.0f);
-            break;
         case kBoneLine:
             push_bone_line(template_vertices_);
             break;
@@ -620,7 +587,7 @@ void BoneOverlayLayer::build_stream(const mmdm::values::BoneOverlayFacts &facts,
         }
     }
 
-    //   控制器自成那一档：菱形。形状由 session/bone_overlay.h 的 mmdm::values::kControllerMarkerShape 说。
+    //   控制器画成能平移的骨那一档：同一个方、同三层（外描边、空隙、中间那块实心）。
     for (const mmdm::values::BoneOverlayControllerFacts &controller : facts.controllers) {
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, controller.position, &head))
@@ -628,10 +595,10 @@ void BoneOverlayLayer::build_stream(const mmdm::values::BoneOverlayFacts &facts,
         const bool selected = facts.selected_controller == controller.name;
         const float *stroke = selected ? mmdm::values::kSelectedColour : mmdm::values::kPlainColour;
         const std::size_t record = push_record(stream->records, head, ScreenPoint{0.0f, 0.0f}, ScreenPoint{0.0f, 0.0f},
-                                               stroke, mmdm::values::kPlainColour, stroke);
-        add_draw(kDiamondStroke, record, stroke);
-        add_draw(kDiamondFill, record, mmdm::values::kPlainColour);
-        add_draw(kDiamondSolid, record, stroke);
+                                               stroke, mmdm::values::kIkColour, stroke);
+        add_draw(kSquareStroke, record, stroke);
+        add_draw(kSquareFill, record, mmdm::values::kIkColour);
+        add_draw(kSquareSolid, record, stroke);
     }
 
     for (std::size_t at = 0; at < facts.bones.size(); at++) {

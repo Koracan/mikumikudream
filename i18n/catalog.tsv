@@ -224,8 +224,8 @@ curve.paste	en	Paste
 curve.paste	zh	粘贴
 curve.reading	en	frame %1: time %2% -> value %3%
 curve.reading	zh	第 %1 帧：时间 %2% -> 值 %3%
-curve.title.bone	en	model %1 bone '%2'
-curve.title.bone	zh	模型 %1 骨 '%2'
+curve.title.row	en	model %1 '%2'
+curve.title.row	zh	模型 %1 '%2'
 curve.title.camera	en	the scene camera
 curve.title.camera	zh	场景相机
 curve.title.first	en	%1, first key at frame %2
@@ -372,8 +372,8 @@ prop.no_bone	en	No bone selected
 prop.no_bone	zh	未选中骨
 prop.none	en	none
 prop.none	zh	没有
-prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3
-prop.pose_line	zh	骨 #%1 '%2' 第 %3 帧的位置 / 旋转
+prop.pose_line	en	'%1' position / rotation at frame %2
+prop.pose_line	zh	'%1' 第 %2 帧的位置 / 旋转
 prop.pose_unreadable	en	the pose cannot be read
 prop.pose_unreadable	zh	位姿读不出来
 prop.selected_bone	en	Selected bone #%1 '%2'
@@ -400,8 +400,6 @@ structure.kind.bone	en	Bone
 structure.kind.bone	zh	骨
 structure.kind.camera	en	Camera
 structure.kind.camera	zh	相机
-structure.kind.controller	en	Controller
-structure.kind.controller	zh	控制器
 structure.kind.controllers	en	Controllers
 structure.kind.controllers	zh	控制器组
 structure.kind.display_frame	en	Display frame

@@ -2,7 +2,6 @@
 
 #include "core/gesture_override.h"
 #include "core/log_line.h"
-#include "eval/ik_apply.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
@@ -203,20 +202,10 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         }
         const std::vector<std::string> morphs =
             named.empty() ? selection.morphs.to_a_sequence() : std::vector<std::string>();
-        //   A controller's key is the value of the chain that names it, written through the door that owns chains: the
-        //   selection says which controller, the plan says which chain and which of its two cells it is.
-        IkChainList chains;
-        const IkChain *controller_chain = nullptr;
-        bool controller_is_pole = false;
-        if (bones.empty() && morphs.empty() && !selection.controller.empty()) {
-            if (const ChainPlanLookup planned = chains_planned_for(*cells.asset); planned.plan != nullptr)
-                ik_chains_of(*planned.plan, chains);
-            controller_chain = chain_naming_controller(chains, selection.controller, &controller_is_pole);
-            if (controller_chain == nullptr)
-                return refused(op + ": refusing: the selection is the controller '" + selection.controller +
-                               "', which belongs to no IK chain of model '" + cells.asset->name +
-                               "', so there is no chain whose goal or pole that value would be; nothing was written");
-        } else if (bones.empty() && morphs.empty()) {
+        //   A controller's key is one record too, and it is written by the same name-addressed door a bone's is: the
+        //   selection says which controller, and the plan says whether that name is one at all.
+        const std::string controller = bones.empty() && morphs.empty() ? selection.controller : std::string();
+        if (bones.empty() && morphs.empty() && controller.empty()) {
             return refused("keypose: refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is"
                            " no row to write the pose seen on this frame into (click a bone in the viewport, or click a"
                            " bone row, a morph row, a controller row or the camera row in the structure view; the"
@@ -285,51 +274,39 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 landing = std::move(written.edit());
             }
         }
-        //   The controller the selection names is written by the door a motion key is written through: the point is
-        //   where this frame (the gesture's candidate included) shows it, and the value that lands there is the one that
-        //   puts it on that point, in the space its own capture names.
-        if (controller_chain != nullptr) {
-            const std::vector<ModelEvaluation> &poses = gizmo_detail::pose_before_write_back(edit, view, at);
-            if (cells.index >= poses.size())
-                return refused(op + ": refusing: this frame's evaluation carries no row for model '" +
-                               cells.asset->name + "', so the controller '" + selection.controller +
-                               "' stands nowhere on it; nothing was written");
-            GestureOverride candidate = view.candidate();
-            if (!candidate.belongs_to(cells.model->model_identity()))
-                candidate = GestureOverride{};
-            Vec3 world;
-            if (!controller_world_position(cells.model->model_identity(), *cells.asset, *cells.motion,
-                                           planned_controllers_of(*cells.asset), poses[cells.index], at, candidate,
-                                           selection.controller, &world))
-                return refused(op + ": refusing: the controller '" + selection.controller +
-                               "' cannot be read on this frame; nothing was written");
-            IkValuePlace place;
-            place.in_a_bone = !controller_is_pole && controller_chain->goal_home == IkGoalKind::kBone;
-            place.name = controller_is_pole ? controller_chain->pole : controller_chain->goal;
-            place.capture_bone = controller_chain->capture_bone;
-            place.rest = controller_is_pole ? controller_chain->pole_rest : controller_chain->goal_rest;
-            Vec3 value;
-            std::string why_not;
-            if (!ik_value_landing_at(*cells.asset, poses[cells.index], place, world, &value, why_not))
-                return refused(op + ": refusing: " + why_not + "; nothing was written");
-            const Operator &key_op = operator_named("motion_set_key");
-            const std::string model_cell = model_identity_cell(edit, cells.index);
-            Params key;
-            put_param(key, key_op, "name", selection.controller);
-            put_param(key, key_op, "frame", static_cast<long long>(at));
-            put_param(key, key_op, "model", model_cell);
-            Numbers numbers;
-            numbers.value = {value.x, value.y, value.z, 0.0};
-            numbers.count = 3;
-            put_param(key, key_op, "translation", numbers);
-            const bool held = candidate.controller_at(selection.controller) != nullptr &&
-                              candidate.controller_at(selection.controller)->holds();
-            AnswerWith<EditData> written = named_key_set(key, OperatorData{}, landing, view, history);
-            if (!written.ok)
-                return refused(written.error);
-            changed = changed || written.edit().identity() != landing.identity();
-            rows.push_back(RowWritten{"controller", selection.controller, at, held});
-            landing = std::move(written.edit());
+        //   The controller's own seven cells, written into its own track: the numbers are what this frame reads, and
+        //   the ones the gesture holds when it holds any - the picture's own value is the value the key takes.
+        if (!controller.empty()) {
+            const ControllerReading reading = read_controller_value(
+                *cells.asset, *cells.motion, planned_controllers_of(*cells.asset), controller, at);
+            if (reading.place.kind != ControllerKind::Controller)
+                return refused(op + ": refusing: the selection is the controller '" + controller +
+                               "', which is not one this model's own chains name (it is not a bone of it either), so"
+                               " there is no value standing where that name did; nothing was written");
+            BoneKeyNumbers numbers;
+            numbers.has_translation = true;
+            numbers.translation = reading.value;
+            numbers.has_rotation = true;
+            numbers.rotation = reading.rotation;
+            bool held = false;
+            const GestureOverrideController *candidate =
+                candidate_is_here ? view.candidate().controller_at(controller) : nullptr;
+            if (candidate != nullptr && candidate->holds()) {
+                held = true;
+                if (candidate->has_position)
+                    numbers.translation = candidate->position;
+                if (candidate->has_rotation)
+                    numbers.rotation = Vec4{candidate->rotation.x, candidate->rotation.y, candidate->rotation.z,
+                                            candidate->rotation.w};
+            }
+            BoneKeyOutcome outcome =
+                motion_key_written(landing, cells, op, BoneKeyEditKind::Set, controller, at, numbers);
+            if (!outcome.ok)
+                return refused(outcome.refusal);
+            changed = changed || outcome.changed;
+            rows.push_back(RowWritten{"controller", controller, at, held});
+            if (outcome.changed)
+                landing = std::move(*outcome.value);
         }
     }
     write_pinned_rows_data(data, rows, changed);
@@ -361,7 +338,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         values::RowIdentity identity;
         std::size_t model = 0;
         std::string name;
-        enum class Writer { Bone, Morph, Camera } writer = Writer::Bone;
+        enum class Writer { Bone, Morph, Camera, Controller } writer = Writer::Bone;
     };
     std::vector<PlannedKey> plan;
     for (const session::SelectedKey &one : selected) {
@@ -381,19 +358,33 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             plan.push_back(std::move(planned));
             continue;
         }
-        if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph)
+        if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph &&
+            planned.identity.kind != values::RowKind::Controller)
             return refused("delete_key: refusing: the selected key is on the row '" + asked +
-                           "', and this layer deletes bone keys, morph keys and the scene camera's key; a chain's IK"
-                           " switch is not a key of this selection, and a controller's own key is deleted by its name"
-                           " (motion_delete_key) rather than by a selected key, so nothing was done rather than"
-                           " deleting something else");
+                           "', and this layer deletes bone keys, morph keys, a controller's own key and the scene"
+                           " camera's key; a chain's IK switch is not a key of this selection, and a model row or a"
+                           " group row folds the keys beneath it rather than carrying one, so nothing was done rather"
+                           " than deleting something else");
         planned.model = static_cast<std::size_t>(planned.identity.model);
         const ModelAsset *asset = asset_of(edit, planned.model);
         const MotionValue *motion = edit.motion_of(planned.model);
         if (asset == nullptr || motion == nullptr)
             return refused("delete_key: refusing: the selected key (row '" + asked +
                            "') names a model with no skeleton or no action this scene can reach; nothing was done");
-        if (planned.identity.kind == values::RowKind::Morph) {
+        if (planned.identity.kind == values::RowKind::Controller) {
+            const PlannedControllers controllers = planned_controllers_of(*asset);
+            if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= controllers.size())
+                return refused("delete_key: refusing: the selected key names a controller of " +
+                               model_cell(edit, asset, planned.model) +
+                               ", and this model's own chains name no such controller any more; nothing was done");
+            planned.name = controllers[static_cast<std::size_t>(planned.identity.index)].name;
+            planned.writer = PlannedKey::Writer::Controller;
+            const ControllerTrackValue *track = controller_track_named(*motion, planned.name);
+            if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
+                return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
+                               std::to_string(one.frame) +
+                               ") is not in this session any more (the motion changed under it); nothing was done");
+        } else if (planned.identity.kind == values::RowKind::Morph) {
             if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= asset->morphs.size())
                 return refused("delete_key: refusing: the selected key names a morph of " +
                                model_cell(edit, asset, planned.model) +
@@ -456,12 +447,15 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
             return refused("delete_key: refusing: the selected key (" + where +
                            ") names a model with no skeleton or no action this scene can reach; nothing was done");
+        //   A bone's key and a controller's key are one record, and one name-addressed door deletes both: the row
+        //   said which kind it was, and the name is all the door needs.
         BoneKeyOutcome outcome =
-            bone_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name, one.key.frame, BoneKeyNumbers{});
+            motion_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name, one.key.frame, BoneKeyNumbers{});
         if (!outcome.ok)
             return refused(outcome.refusal);
         landing = std::move(*outcome.value);
-        rows.push_back(RowWritten{"bone", one.name, one.key.frame, false});
+        rows.push_back(RowWritten{one.writer == PlannedKey::Writer::Controller ? "controller" : "bone", one.name,
+                                  one.key.frame, false});
     }
     write_deleted_rows_data(data, rows);
     return an_answer(std::move(landing));

@@ -59,10 +59,48 @@ void name_cells_this_bone_can_hold(const ModelAsset &asset, int bone, PoseReadin
 
 Vec3 world_position(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
 
-//   One bone's seven cells: the translation and the rotation its keys carry, read in key space, which is the space the
-//   panel writes them back in.
-PoseReading pose_of_one_bone(const EditData &edit, const session::View &view, FrameIndex frame,
-                             bool frame_has_to_be_computed) {
+//   The seven cells of one controller: the translation and the rotation its own key carries, with the gesture candidate
+//   the picture follows put over them. False when this model's plan names no such controller, so the caller says why.
+bool controller_numbers(const EditData &edit, const session::View &view, const ModelAsset &asset,
+                        const MotionValue &motion, std::size_t model, const std::string &name, FrameIndex frame,
+                        PoseReading *pose) {
+    const ControllerReading reading = read_controller_value(asset, motion, planned_controllers_of(asset), name, frame);
+    if (reading.place.kind != ControllerKind::Controller)
+        return false;
+    //   The name the cells belong to is the controller's own name: it is the address its key is written under and the
+    //   only word by which the panel's sentence tells this subject from a bone.
+    pose->bone_name = name;
+    pose->tx = reading.value.x;
+    pose->ty = reading.value.y;
+    pose->tz = reading.value.z;
+    pose->rx = reading.rotation.x;
+    pose->ry = reading.rotation.y;
+    pose->rz = reading.rotation.z;
+    pose->rw = reading.rotation.w;
+    const ModelValue *held = edit.model_at(model);
+    const GestureOverrideController *candidate = view.candidate().controller_at(name);
+    if (held == nullptr || candidate == nullptr || !candidate->holds() ||
+        !view.candidate().belongs_to(held->model_identity()))
+        return true;
+    if (candidate->has_position) {
+        pose->tx = candidate->position.x;
+        pose->ty = candidate->position.y;
+        pose->tz = candidate->position.z;
+    }
+    if (candidate->has_rotation) {
+        pose->rx = candidate->rotation.x;
+        pose->ry = candidate->rotation.y;
+        pose->rz = candidate->rotation.z;
+        pose->rw = candidate->rotation.w;
+    }
+    return true;
+}
+
+//   One subject's seven cells: the translation and the rotation its keys carry, read in key space, which is the space
+//   the panel writes them back in. A controller stands on the same seven cells as a bone - its value is the key its own
+//   track holds - and only the name its sentence carries differs.
+PoseReading pose_of_the_selection(const EditData &edit, const session::View &view, FrameIndex frame,
+                                  bool frame_has_to_be_computed) {
     PoseReading pose;
     pose.frame = static_cast<int>(frame);
     pose.bone = view.selection().main_bone();
@@ -79,9 +117,30 @@ PoseReading pose_of_one_bone(const EditData &edit, const session::View &view, Fr
         return pose;
     }
     name_cells_this_bone_can_hold(*asset, pose.bone, &pose);
+    const std::string controller = view.selection().controller;
+    if (pose.bone < 0 && !controller.empty()) {
+        const MotionValue *motion = edit.motion_of(model);
+        if (motion == nullptr) {
+            pose.problem = "the model this session stands on carries no action, so there is no key a controller's value"
+                           " could be read off";
+            return pose;
+        }
+        if (!controller_numbers(edit, view, *asset, *motion, model, controller, frame, &pose)) {
+            pose.problem = "the selected controller '" + controller +
+                           "' is not one this model's own chains name, so there is no value standing where it did";
+            return pose;
+        }
+        //   A controller is not a bone of the model, so no bone's bits and no fixed axis have anything to say about it:
+        //   its two halves are writable and the rotation is its own.
+        pose.can_translate = true;
+        pose.can_rotate = true;
+        pose.ok = true;
+        return pose;
+    }
     if (pose.bone < 0) {
-        pose.problem = "no bone selected (click a bone in the viewport, or a bone row in the structure view; the model"
-                       " row is the MODEL)";
+        pose.problem =
+            "nothing is selected (click a bone in the viewport, a controller marker there, or a bone row or a"
+            " controller row in the structure view; the model row is the MODEL)";
         return pose;
     }
     if (!frame_has_to_be_computed && !pose_answers_this_frame(edit, view, frame)) {
@@ -608,8 +667,8 @@ Answer properties_of_selection(const Params &, OperatorData data, const EditData
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     PropertiesReading reading;
-    reading.pose = pose_of_one_bone(edit, view, frame, true);
-    reading.computed = pose_of_one_bone(edit, view, frame, false);
+    reading.pose = pose_of_the_selection(edit, view, frame, true);
+    reading.computed = pose_of_the_selection(edit, view, frame, false);
     reading.morph = morph_weight_of(edit, view, frame);
     reading.camera = camera_framing_of(edit, view, frame);
     reading.ik = ik_switch_of(edit, view, frame);
@@ -687,10 +746,11 @@ const char *const kTheModelThisCallNames =
 void register_rig_family() {
     Operator properties = a_rig_reading("properties", OperatorVisibility::Visible, properties_of_selection);
     properties.summary =
-        "the numbers the properties panel shows for the selection at this frame, read now: the selected bone's seven"
-        " cells (as they stand, and only if this frame has been computed), the selected morph's weight, the scene"
-        " camera's framing, and the IK switch cell the selection stands on (the one chain whose goal that bone or that"
-        " goal controller is, whether this frame drives it, and the frames that carry that chain's record, which lives"
+        "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the"
+        " selected bone (as they stand, and only if this frame has been computed) or of the selected controller (the"
+        " value its own key holds at this frame, with the gesture candidate over it), the selected morph's weight, the"
+        " scene camera's framing, and the IK switch cell the selection stands on (the one chain whose goal that bone or"
+        " that controller is, whether this frame drives it, and the frames that carry that chain's record, which lives"
         " on the switch bone even when the cell does not). Reading them assembles nothing: a frame that has not been"
         " computed says so instead";
     properties.declares_data = [](io::DataSink &sink) {

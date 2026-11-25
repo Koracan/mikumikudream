@@ -37,14 +37,13 @@ constexpr float kCameraPlainColour[3] = {90.0f / 255.0f, 90.0f / 255.0f, 120.0f 
 
 //   骨两档：能平移的骨是方，不能平移的是圆；两者都在屏幕平面上，所以形状本身就是那个多边形。
 //   中间那块的记号另有一档：资产写下了固定轴的骨画一个叉，没写的画那块实心（session/selection.cpp 填这一位，
-//   画它的仍是同一处）。控制器自成一档（菱形：转了 45 度的方）。画出来的那一处（gpu_render/render_core.cpp）
-//   与点得中的那一处（session/selection.cpp）读的都是这两个函数，于是"画多大、画成什么样"与"点多大、点到什么"
-//   是同一个数。
-enum class BoneMarkerShape { Circle, Square, Diamond };
+//   画它的仍是同一处）。控制器是模型没有的一根骨，于是它画成能平移的骨那一档：方。画出来的那一处
+//   （gpu_render/render_core.cpp）与点得中的那一处（session/selection.cpp）读的都是这两个函数，于是"画多大、
+//   画成什么样"与"点多大、点到什么"是同一个数。
+enum class BoneMarkerShape { Circle, Square };
 constexpr BoneMarkerShape marker_shape_of(bool movable) {
     return movable ? BoneMarkerShape::Square : BoneMarkerShape::Circle;
 }
-constexpr BoneMarkerShape kControllerMarkerShape = BoneMarkerShape::Diamond;
 const char *marker_shape_name(BoneMarkerShape shape);
 
 //   一个非骨控制器在这一层上的那一份：名字是它的身份（0029），位置是它这一帧的世界位置。
@@ -91,7 +90,7 @@ struct BoneOverlayCameraGaze {
 //   一层的事实：每根骨的那几格，加上整组的一份（哪几根标成选中、主选中是哪一根）与本拍自己数出来的那几格。
 struct BoneOverlayFacts {
     std::vector<BoneOverlayBoneFacts> bones;
-    //   这一层上的非骨控制器：每一条控制器轨道一个标记，形状是 kControllerMarkerShape。
+    //   这一层上的非骨控制器：每一条控制器轨道一个标记，形状与能平移的骨相同。
     std::vector<BoneOverlayControllerFacts> controllers;
     //   整组选中里被画出来的那几个号：被滤掉的骨不在这一层，也不算标成选中。
     std::vector<int> selected;
@@ -108,7 +107,6 @@ struct BoneOverlayFacts {
     int squares = 0;
     //   画了叉的那几根（固定轴的骨）：它们没有中间那块实心，于是 crosses 与 solids 加起来才是画出来的标记数。
     int crosses = 0;
-    int diamonds = 0;
     int solids = 0;
     int cone_lines = 0;
     int ik_fills = 0;

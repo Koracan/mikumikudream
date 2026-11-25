@@ -181,8 +181,7 @@ void fill_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsse
                          ", squares " + std::to_string(facts.squares) + ", crosses " + std::to_string(facts.crosses) +
                          ", centre solids " + std::to_string(facts.solids) + ", cone lines " +
                          std::to_string(facts.cone_lines) + ", ik fills " + std::to_string(facts.ik_fills) +
-                         ", diamonds " + std::to_string(facts.diamonds) + ", controller markers " +
-                         std::to_string(facts.controllers.size()) + ", selected controller " +
+                         ", controller markers " + std::to_string(facts.controllers.size()) + ", selected controller " +
                          (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller) +
                          ", overlay model " + std::to_string(model_identity));
 }
@@ -483,8 +482,8 @@ bool same_bone_overlay(const values::BoneOverlayFacts &a, const values::BoneOver
     if (a.refusal != b.refusal || a.selected != b.selected || a.selected_controller != b.selected_controller ||
         a.main != b.main || a.drawn != b.drawn || a.controllers.size() != b.controllers.size() ||
         a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.crosses != b.crosses ||
-        a.diamonds != b.diamonds || a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills ||
-        a.ik_bones != b.ik_bones || a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
+        a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills || a.ik_bones != b.ik_bones ||
+        a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
         return false;
     if (a.gaze.drawn != b.gaze.drawn || a.gaze.selected != b.gaze.selected || a.gaze.look_at.x != b.gaze.look_at.x ||
         a.gaze.look_at.y != b.gaze.look_at.y || a.gaze.look_at.z != b.gaze.look_at.z)
