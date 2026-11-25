@@ -20,9 +20,10 @@ def the_keys_of_the_selection():
                           " holds (the model or its action changed under the selection); nothing was written"
                           % (frame, row))
         if where['kind'] not in mmdm_key_value.KINDS:
-            raise Refused("the selected key is on the row '%s' (%s '%s'), and this action reads bone keys, morph keys"
-                          " and the scene camera's key only: a chain's goal row and switch row have no key reader here,"
-                          " so leave those rows out of the selection; nothing was written"
+            raise Refused("the selected key is on the row '%s' (%s '%s'), and this action reads the keys of bones,"
+                          " controllers, morphs and the scene camera only: the model row and the display-frame groups"
+                          " stand for every key below them and carry none of their own, so leave those rows out of the"
+                          " selection; nothing was written"
                           % (row, where['kind'], where['name']))
         if where['kind'] in mmdm_key_value.MODEL_KINDS and where['model'] != current:
             raise Refused("the selected key is on the row '%s', which belongs to model %s while this session stands on"
@@ -54,13 +55,17 @@ def frames_inside(keys):
                       " nothing was written" % (key['kind'], key['name'], key['frame'], FRAME_END))
 
 
-def the_same_model(keys, current):
-    others = sorted({key['model'] for key in keys
-                     if key['kind'] in mmdm_key_value.MODEL_KINDS and key['model'] != current})
-    if others:
-        raise Refused("the key clipboard was filled in model %s and this session stands on model %s, so this clipboard"
-                      " does not belong here: a clipboard crosses no model; nothing was written"
-                      % (_quoted(others), current))
+#   The two models are named by the label the readings give them (identity and the asset's own name): a clipboard
+#   filled in one model lands in that one model, and a person reading the refusal has to see which two it means.
+def the_same_model(keys, state, source):
+    if not any(key['kind'] in mmdm_key_value.MODEL_KINDS and key['model'] != state['model_identity']
+               for key in keys):
+        return
+    raise Refused("the key clipboard was filled in model %s and this session stands on model %s, so this clipboard does"
+                  " not belong here: a clipboard crosses no model, and a controller key lands only where that model's"
+                  " own plan names its controller; nothing was written"
+                  % (_model_label(source['model'], source['name']),
+                     _model_label(state['model_identity'], state['model_name'])))
 
 
 def the_row_of_a_key(key, current, held):
@@ -72,69 +77,30 @@ def the_row_of_a_key(key, current, held):
                   % (current, key['kind'], key['name'], key['model']))
 
 
+#   The batch asks the one judgement the write gate asks, per key, before the first one lands: ik_driving answers which
+#   chain produces that bone's local rotation on that frame, whichever of the two sources it comes from. A controller is
+#   not a bone of the model, so no chain drives one and none is asked about here.
 def ik_locks(keys):
     moving = [key for key in keys
               if key['kind'] == mmdm_key_value.BONE and not mmdm_key_value.stands_where_it_was(key)]
     if not moving:
         return
-    cursor = mmdm_key_writes.state()['frame']
-    moved = False
     hits = []
-    try:
-        for model in sorted({key['model'] for key in moving}):
-            chains = _chains(model)
-            if not chains:
-                continue
-            walking = {}
-            for key in moving:
-                if key['model'] != model:
-                    continue
-                naming = [chain for chain in chains if key['name'] in chain['bones']]
-                for chain in naming:
-                    if not chain['switch_keys']:
-                        hits.append((key['name'], chain['name'], key['frame']))
-                if naming and all(chain['switch_keys'] for chain in naming):
-                    walking.setdefault(key['frame'], set()).add(key['name'])
-            for frame in sorted(walking):
-                try:
-                    mmdm_key_writes.call('set_frame', frame=frame)
-                except Refused:
-                    continue
-                moved = True
-                hits.extend(_locked_at(model, sorted(walking[frame])))
-    finally:
-        if moved:
-            mmdm_key_writes.call('set_frame', frame=cursor)
+    for key in moving:
+        answer = mmdm_key_writes.call('ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
+        if answer['driven']:
+            hits.append((key['name'], answer['chain'], key['frame']))
     if hits:
-        raise Refused("the local rotation of %s at %s is produced by the model's own IK %s, which this motion has"
-                      " switched on there: switch that chain's IK off at those frames with ik_key, or leave those rows"
-                      " out of the selection; nothing was written"
+        raise Refused("the local rotation of %s at %s is produced by the chain %s, which this motion has switched on"
+                      " there: switch that chain's IK off at those frames with ik_key, or leave those rows out of the"
+                      " selection; nothing was written"
                       % (_quoted(sorted({one[0] for one in hits})),
                          _span(sorted({one[2] for one in hits})),
                          _quoted(sorted({one[1] for one in hits}))))
 
 
-def _chains(model):
-    try:
-        reading = mmdm_key_writes.call('ik_chains', model=model)
-    except Refused:
-        return []
-    return [chain for chain in reading['chains'] if chain['kind'] == 'derived']
-
-
-def _locked_at(model, names):
-    try:
-        reading = mmdm_key_writes.call('ik_chains', model=model)
-    except Refused:
-        return []
-    hits = []
-    for chain in reading['chains']:
-        if chain['kind'] != 'derived' or not chain['driven']:
-            continue
-        for name in names:
-            if name in chain['bones']:
-                hits.append((name, chain['name'], reading['frame']))
-    return hits
+def _model_label(identity, name):
+    return identity if not name else "%s '%s'" % (identity, name)
 
 
 def _quoted(names):

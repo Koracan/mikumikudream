@@ -103,8 +103,8 @@ def fold_repeated_records():
 def mirror_keys():
     reading = key_actions.mirror_keys()
     _say('plugin.keyedit.mirror.done',
-         'mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph or camera key(s)'
-         ' alone' % (reading['mirrored'], reading['in_place'], reading['untouched']),
+         'mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph, camera or'
+         ' controller key(s) alone' % (reading['mirrored'], reading['in_place'], reading['untouched']),
          reading['mirrored'], reading['in_place'], reading['untouched'])
 
 

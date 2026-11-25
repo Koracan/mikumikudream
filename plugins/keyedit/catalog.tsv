@@ -10,8 +10,8 @@ plugin.keyedit.fold.none	en	no frame held more than one record, so there was not
 plugin.keyedit.fold.none	zh	没有一帧带着一条以上的记录，没有可折的
 plugin.keyedit.mirror	en	Mirror Keys
 plugin.keyedit.mirror	zh	镜像键
-plugin.keyedit.mirror.done	en	mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph or camera key(s) alone
-plugin.keyedit.mirror.done	zh	镜像了 %d 条键到对照骨上，原地取反 %d 条，形态键与镜头键没动 %d 条
+plugin.keyedit.mirror.done	en	mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph, camera or controller key(s) alone
+plugin.keyedit.mirror.done	zh	镜像了 %d 条键到对照骨上，原地取反 %d 条，形态键、镜头键与控制器键没动 %d 条
 plugin.keyedit.move	en	Move Keys…
 plugin.keyedit.move	zh	移动键…
 plugin.keyedit.move.done	en	moved %d key(s) by %d frame(s)

@@ -51,7 +51,7 @@ def row_of(kind, name, model, held=None):
 
 
 def read_one(where, frame):
-    if where['kind'] == mmdm_key_value.BONE:
+    if where['kind'] in mmdm_key_value.MOTION_KINDS:
         return call('motion_key', name=where['name'], frame=frame, model=where['model'])
     if where['kind'] == mmdm_key_value.MORPH:
         return call('motion_morph_key', morph=where['name'], frame=frame, model=where['model'])
@@ -60,7 +60,7 @@ def read_one(where, frame):
 
 def write_one(key):
     params = mmdm_key_value.params_of(key)
-    if key['kind'] == mmdm_key_value.BONE:
+    if key['kind'] in mmdm_key_value.MOTION_KINDS:
         return call('motion_set_key', name=key['name'], model=key['model'], **params)
     if key['kind'] == mmdm_key_value.MORPH:
         return call('motion_set_morph_key', morph=key['name'], **params)
@@ -68,7 +68,7 @@ def write_one(key):
 
 
 def delete_one(key):
-    if key['kind'] == mmdm_key_value.BONE:
+    if key['kind'] in mmdm_key_value.MOTION_KINDS:
         return call('motion_delete_key', name=key['name'], frame=key['frame'])
     if key['kind'] == mmdm_key_value.MORPH:
         return call('motion_delete_morph_key', morph=key['name'], frame=key['frame'])

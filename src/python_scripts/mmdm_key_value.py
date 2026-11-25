@@ -1,12 +1,19 @@
 BONE = 'bone'
 MORPH = 'morph'
 CAMERA = 'camera'
+CONTROLLER = 'controller'
 
-KINDS = (BONE, MORPH, CAMERA)
-MODEL_KINDS = (BONE, MORPH)
+#   The keys that live in a motion track: a bone's own track and a controller's carry the same record, and one door
+#   addressed by name reads and writes both, so a key of either kind is one motion key here.
+MOTION_KINDS = (BONE, CONTROLLER)
+KINDS = (BONE, MORPH, CAMERA, CONTROLLER)
+MODEL_KINDS = (BONE, MORPH, CONTROLLER)
+
+MOTION_FIELDS = ('translation', 'rotation', 'interpolation')
 
 FIELDS = {
-    BONE: ('translation', 'rotation', 'interpolation'),
+    BONE: MOTION_FIELDS,
+    CONTROLLER: MOTION_FIELDS,
     MORPH: ('weight',),
     CAMERA: ('look_at', 'rotation', 'distance', 'fov', 'perspective', 'interpolation'),
 }
