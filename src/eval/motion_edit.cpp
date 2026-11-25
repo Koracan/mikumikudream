@@ -192,10 +192,12 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
     }
 
     //   非骨控制器的住处是计划：捕获骨与捕获位置由骨架说出来，动作里那条轨道只带"写过之后的偏移"。
+    //   The curves a draft key gives go to the sample the way they go to a bone's: the caller's sampler is the same
+    //   cell both halves ask, and a caller with none reads the motion's own curves.
     const PlannedController &planned_one = *named_controller(planned, name);
     const ControllerTrackValue *track = find_controller_track(motion, name);
     SampledController value;
-    sample_controller_track(motion, name, frame, &value);
+    sample_controller_track(motion, name, frame, &value, sampler != nullptr ? sampler->curves_of(name) : nullptr);
     out.has_key = track != nullptr && track->keyframes.count_at(frame) != 0;
     out.value = value.offset;
     out.rotation = value.rotation;

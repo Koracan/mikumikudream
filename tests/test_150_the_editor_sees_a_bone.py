@@ -33,6 +33,8 @@ PREV = 0
 LAST = 100
 BETWEEN = 50
 NEXT = 51
+#: 两键之间的一帧：曲线草稿改的是这一段，所以这一帧的位姿要跟着草稿走。
+IN_SEGMENT = 75
 #: 键入七格里的数：它只是候选，落笔之后键上就是它。
 TYPED_X = 1.5
 #: 键入旋转格里的数：候选上原样站着，落盘之后读回的是同一个旋转（单位化的写法）。
@@ -55,6 +57,7 @@ PREV = __PREV__
 LAST = __LAST__
 BETWEEN = __BETWEEN__
 NEXT = __NEXT__
+IN_SEGMENT = __IN_SEGMENT__
 TYPED_X = __TYPED_X__
 TYPED_RZ = __TYPED_RZ__
 TYPED_X1 = __TYPED_X1__
@@ -256,10 +259,17 @@ def report():
     one = shot.get("point1") or {}
     out["curve_drag_start"] = [one.get("x"), one.get("y")]
     if one.get("x"):
+        #   草稿改的是这一段的插值，所以立在两键之间的那一帧读到的位姿要跟着草稿走，而键自己的四个数不动。
+        call("set_frame", frame=IN_SEGMENT)
+        call("refresh_widgets")
+        call("beat_viewport")
+        out["preview_before"] = {"pose": pose(), "wrist": head_of(world_of(WRIST)), "key": key_of(GOAL, LAST)}
         press(one.get("x"), one.get("y"))
         move(one.get("x") + 14.0, one.get("y") + 20.0)
+        call("beat_viewport")
         out["curve_dragging"] = {"draft": curve().get("draft"), "x1": curve().get("x1"), "y1": curve().get("y1"),
-                                 "key": key_of(GOAL, LAST)}
+                                 "key": key_of(GOAL, LAST), "pose": pose(),
+                                 "wrist": head_of(world_of(WRIST))}
         release(one.get("x") + 14.0, one.get("y") + 20.0)
         out["key_after_drag"] = key_of(GOAL, LAST)
         out["curve_dragged"] = {one: curve().get(one) for one in ("x1", "y1", "x2", "y2", "draft", "problem")}
@@ -320,7 +330,8 @@ def script_of():
     for token, value in (("__GOAL__", repr(GOAL)), ("__WRIST__", repr(WRIST)),
                          ("__GOAL_ROW__", repr(GOAL_ROW)), ("__WRIST_ROW__", repr(WRIST_ROW)),
                          ("__PREV__", str(PREV)), ("__LAST__", str(LAST)), ("__BETWEEN__", str(BETWEEN)),
-                         ("__NEXT__", str(NEXT)), ("__TYPED_X__", repr(TYPED_X)),
+                         ("__NEXT__", str(NEXT)), ("__IN_SEGMENT__", str(IN_SEGMENT)),
+                         ("__TYPED_X__", repr(TYPED_X)),
                          ("__TYPED_RZ__", repr(TYPED_RZ)), ("__TYPED_X1__", str(TYPED_X1)),
                          ("__ARMS__", repr(ARMS)), ("__TMP__", repr(TMP)), ("__MARK__", repr(MARK))):
         body = body.replace(token, value)
@@ -506,9 +517,31 @@ def the_curve_problems(reading):
         problems.append("拖动期间那一段没有举着草稿：%r" % (dragging.get("draft"),))
     if (dragging.get("key") or {}).get("interpolation", {}).get("translation_x", [None])[0] == dragging.get("x1"):
         problems.append("拖动期间键自己就被写了：%r" % (dragging.get("key"),))
+    problems.extend(the_preview_problems(reading))
     dragged = (reading.get("key_after_drag") or {}).get("interpolation") or {}
     if (dragged.get("translation_x") or [None])[0] == TYPED_X1:
         problems.append("松开之后键上的第一个数还是 %r：拖动没有落键" % (TYPED_X1,))
+    return problems
+
+
+def the_preview_problems(reading):
+    """段内那一帧：草稿在手里的时候位姿跟着它走，键自己的四个数一个都没动。"""
+    before = reading.get("preview_before") or {}
+    held = reading.get("curve_dragging") or {}
+    was = before.get("pose") or {}
+    now = held.get("pose") or {}
+    if was.get("ok") is not True or now.get("ok") is not True:
+        return ["段内第 %d 帧的位姿读不出来：%r / %r" % (IN_SEGMENT, was, now)]
+    problems = []
+    if now.get("translation") == was.get("translation"):
+        problems.append("举着草稿时段内第 %d 帧的位姿还是 %r：画面没有跟着草稿走"
+                        % (IN_SEGMENT, was.get("translation")))
+    if before.get("wrist") and before.get("wrist") == held.get("wrist"):
+        problems.append("举着草稿时腕还站在 %r：画面没有跟着草稿走" % (held.get("wrist"),))
+    if (held.get("key") or {}).get("interpolation") != (before.get("key") or {}).get("interpolation"):
+        problems.append("举着草稿时键自己的四个数就变了：%r -> %r"
+                        % ((before.get("key") or {}).get("interpolation"),
+                           (held.get("key") or {}).get("interpolation")))
     return problems
 
 

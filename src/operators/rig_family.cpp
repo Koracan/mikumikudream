@@ -5,6 +5,7 @@
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
+#include "eval/motion_sampler.h"
 #include "io/json_writer.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
@@ -64,7 +65,14 @@ Vec3 world_position(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], 
 bool controller_numbers(const EditData &edit, const session::View &view, const ModelAsset &asset,
                         const MotionValue &motion, std::size_t model, const std::string &name, FrameIndex frame,
                         PoseReading *pose) {
-    const ControllerReading reading = read_controller_value(asset, motion, planned_controllers_of(asset), name, frame);
+    //   The curves a draft key gives reach this sample the way they reach the evaluator's, so the cells read what the
+    //   picture reads while a curve is being dragged.
+    const ModelValue *held = edit.model_at(model);
+    MotionSampler sampler(asset, motion);
+    if (held != nullptr)
+        sampler.hold_curves(view.candidate().curves_for(held->model_identity()));
+    const ControllerReading reading =
+        read_controller_value(asset, motion, planned_controllers_of(asset), name, frame, &sampler);
     if (reading.place.kind != ControllerKind::Controller)
         return false;
     //   The name the cells belong to is the controller's own name: it is the address its key is written under and the
@@ -77,7 +85,6 @@ bool controller_numbers(const EditData &edit, const session::View &view, const M
     pose->ry = reading.rotation.y;
     pose->rz = reading.rotation.z;
     pose->rw = reading.rotation.w;
-    const ModelValue *held = edit.model_at(model);
     const GestureOverrideController *candidate = view.candidate().controller_at(name);
     if (held == nullptr || candidate == nullptr || !candidate->holds() ||
         !view.candidate().belongs_to(held->model_identity()))
