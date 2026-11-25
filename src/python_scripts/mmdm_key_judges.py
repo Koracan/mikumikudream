@@ -3,13 +3,6 @@ import mmdm_key_writes
 from mmdm_key_writes import Refused
 
 FRAME_END = 1000000
-SHOWN = 3
-
-
-class Collision(Refused):
-    def __init__(self, sentence, count):
-        super().__init__(sentence)
-        self.count = count
 
 
 def the_keys_of_the_selection():
@@ -61,31 +54,6 @@ def frames_inside(keys):
                       " nothing was written" % (key['kind'], key['name'], key['frame'], FRAME_END))
 
 
-def one_frame_twice(keys, action):
-    seen = {}
-    for key in keys:
-        place = (key['row'], key['frame'])
-        if place in seen:
-            raise Refused("%s puts %s '%s' frame %d and frame %d on one frame (%d), and two keys on one frame have no"
-                          " single value to carry; nothing was written"
-                          % (action, key['kind'], key['name'], seen[place]['from_frame'], key['from_frame'],
-                             key['frame']))
-        seen[place] = key
-
-
-def keys_in_the_way(landing, moving, action):
-    held = set()
-    for row in mmdm_key_writes.rows():
-        for frame in row['key_frames']:
-            held.add((row['identity'], frame))
-    standing = {(key['from_row'], key['from_frame']) for key in moving}
-    blocked = [key for key in landing
-               if (key['row'], key['frame']) in held and (key['row'], key['frame']) not in standing]
-    if blocked:
-        raise Collision("%s would land on %d key(s) this action does not carry (%s); nothing was written"
-                        % (action, len(blocked), _places(blocked)), len(blocked))
-
-
 def the_same_model(keys, current):
     others = sorted({key['model'] for key in keys
                      if key['kind'] in mmdm_key_value.MODEL_KINDS and key['model'] != current})
@@ -102,14 +70,6 @@ def the_row_of_a_key(key, current, held):
     raise Refused("model %s has no %s named '%s', so the key copied from model %s cannot land here (a key is matched"
                   " by name); nothing was written"
                   % (current, key['kind'], key['name'], key['model']))
-
-
-def the_counterpart_of_a_bone(name, partner, model, held):
-    row = mmdm_key_writes.row_of(mmdm_key_value.BONE, partner, model, held)
-    if row:
-        return row
-    raise Refused("the bone '%s' pairs with '%s' by its name, and model %s carries no bone by that name: a mirrored"
-                  " key landing nowhere would be a key dropped; nothing was written" % (name, partner, model))
 
 
 def ik_locks(keys):
@@ -175,12 +135,6 @@ def _locked_at(model, names):
             if name in chain['bones']:
                 hits.append((name, chain['name'], reading['frame']))
     return hits
-
-
-def _places(keys):
-    shown = ["%s '%s' at frame %d" % (key['kind'], key['name'], key['frame']) for key in keys[:SHOWN]]
-    more = '' if len(keys) <= SHOWN else ' and %d more' % (len(keys) - SHOWN)
-    return ', '.join(shown) + more
 
 
 def _quoted(names):

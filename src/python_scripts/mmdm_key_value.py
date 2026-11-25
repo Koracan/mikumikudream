@@ -32,22 +32,6 @@ def onto(key, row, name):
     return moved
 
 
-def with_value(key, value):
-    moved = dict(key)
-    moved['value'] = value
-    return moved
-
-
-def curves_of(key):
-    return key['value'].get('interpolation', {})
-
-
-def with_curves(key, curves):
-    value = dict(key['value'])
-    value['interpolation'] = curves
-    return with_value(key, value)
-
-
 def params_of(key):
     written = dict(key['value'])
     written['frame'] = key['frame']

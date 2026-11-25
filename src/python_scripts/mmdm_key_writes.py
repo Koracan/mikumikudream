@@ -85,10 +85,15 @@ def select(keys):
         call('select_key', row=key['row'], frame=key['frame'], mode='add')
 
 
-def select_rows(rows):
-    for index, row in enumerate(rows):
-        call('select_row', row=row, mode='replace' if index == 0 else 'add')
-
-
-def keypose(frame):
-    return call('keypose', frame=frame)
+def land(keys):
+    written = 0
+    unchanged = 0
+    for key in keys:
+        data = write_one(key)
+        if data.get('no_op'):
+            unchanged += 1
+        else:
+            written += 1
+    select(keys)
+    frames = [key['frame'] for key in keys]
+    return {'keys': len(keys), 'written': written, 'no_op': unchanged, 'frames': [min(frames), max(frames)]}
