@@ -1,0 +1,46 @@
+# 插件自己的文案目录：与 i18n/catalog.tsv 同一种形状（key<TAB>lang<TAB>text），由插件的 add_catalog 追加进宿主。
+# 行按 (key, lang) 排死、en 在 zh 前面；行尾恒 LF。
+plugin.keyedit.cancel	en	Cancel
+plugin.keyedit.cancel	zh	取消
+plugin.keyedit.fold	en	Fold Repeated Records
+plugin.keyedit.fold	zh	折叠重复记录
+plugin.keyedit.fold.done	en	folded %d record(s) away
+plugin.keyedit.fold.done	zh	折掉了 %d 条记录
+plugin.keyedit.fold.none	en	no frame held more than one record, so there was nothing to fold
+plugin.keyedit.fold.none	zh	没有一帧带着一条以上的记录，没有可折的
+plugin.keyedit.mirror	en	Mirror Keys
+plugin.keyedit.mirror	zh	镜像键
+plugin.keyedit.mirror.done	en	mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph or camera key(s) alone
+plugin.keyedit.mirror.done	zh	镜像了 %d 条键到对照骨上，原地取反 %d 条，形态键与镜头键没动 %d 条
+plugin.keyedit.move	en	Move Keys…
+plugin.keyedit.move	zh	移动键…
+plugin.keyedit.move.done	en	moved %d key(s) by %d frame(s)
+plugin.keyedit.move.done	zh	移动了 %d 条键，%d 帧
+plugin.keyedit.move.label	en	Frames to move by
+plugin.keyedit.move.label	zh	移动的帧数
+plugin.keyedit.move.overwrite	en	%d key(s) already stand where this move would land the selection. Overwrite them?
+plugin.keyedit.move.overwrite	zh	这次移动的落点上已经站着 %d 条键，要覆盖它们吗？
+plugin.keyedit.move.title	en	Move Keys
+plugin.keyedit.move.title	zh	移动键
+plugin.keyedit.overwrite	en	Overwrite
+plugin.keyedit.overwrite	zh	覆盖
+plugin.keyedit.reverse	en	Reverse Keys in Time
+plugin.keyedit.reverse	zh	时间上反转键
+plugin.keyedit.reverse.done	en	reversed %d key(s) in time
+plugin.keyedit.reverse.done	zh	在时间上反转了 %d 条键
+plugin.keyedit.sample	en	Sample Keys…
+plugin.keyedit.sample	zh	取样键…
+plugin.keyedit.sample.done	en	sampled %d key(s) on %d row(s) over frames %d to %d at a step of %d; the row selection stays on the rows that were sampled
+plugin.keyedit.sample.done	zh	取样了 %d 条键，%d 行，帧 %d 到 %d，步长 %d；行选择停在受取样的行上
+plugin.keyedit.sample.label	en	Frames between samples
+plugin.keyedit.sample.label	zh	取样间隔的帧数
+plugin.keyedit.sample.title	en	Sample Keys
+plugin.keyedit.sample.title	zh	取样键
+plugin.keyedit.scale	en	Scale Keys in Time…
+plugin.keyedit.scale	zh	时间缩放键…
+plugin.keyedit.scale.done	en	scaled %d key(s) to %d percent
+plugin.keyedit.scale.done	zh	把 %d 条键缩放到 %d%%
+plugin.keyedit.scale.label	en	Percent
+plugin.keyedit.scale.label	zh	百分比
+plugin.keyedit.scale.title	en	Scale Keys in Time
+plugin.keyedit.scale.title	zh	时间缩放键
