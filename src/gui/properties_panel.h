@@ -75,6 +75,7 @@ class PropertiesPanel : public QObject {
     Q_PROPERTY(QString perspectiveLabel READ perspective_label_q NOTIFY changed)
     Q_PROPERTY(bool perspective READ perspective NOTIFY changed)
     Q_PROPERTY(QString ikLabel READ ik_label_q NOTIFY changed)
+    Q_PROPERTY(QString ikRecords READ ik_records_q NOTIFY changed)
     Q_PROPERTY(bool ikSwitch READ ik_switch NOTIFY changed)
     Q_PROPERTY(bool ikPage READ ik_page_is_shown NOTIFY changed)
     Q_PROPERTY(bool bonePage READ bone_page_is_shown NOTIFY changed)
@@ -103,7 +104,7 @@ class PropertiesPanel : public QObject {
     static std::string field_object_name(const std::string &component);
     static bool is_a_camera_component(const std::string &component);
     static std::string morph_component();
-    //   The one cell that is a switch and not a number: the IK switch of the chain the selected bone carries.
+    //   The one cell that is a switch and not a number: the IK switch of the chain whose goal the selection is.
     static std::string ik_switch_component();
     //   The number a person reads turned back into the number the data layer stores: the inverse of the conversion the
     //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
@@ -144,11 +145,14 @@ class PropertiesPanel : public QObject {
         std::string camera_line;
         bool camera_perspective = false;
         std::vector<Cell> camera_values;
-        //   The IK switch cell: which chain the selected bone switches, and whether that frame drives it.
+        //   The IK switch cell: which chain's goal the selection is, whether that frame drives it, the frames that
+        //   carry the chain's record and the line the panel prints them on.
         bool ik_shown = false;
         std::string ik_chain;
         std::string ik_bone;
         bool ik_driven = true;
+        std::vector<FrameIndex> ik_frames;
+        std::string ik_records;
         std::string problem;
     };
 
@@ -215,6 +219,7 @@ class PropertiesPanel : public QObject {
     QString perspective_label_q() const { return QString::fromStdString(perspective_label_); }
     bool perspective() const { return perspective_; }
     QString ik_label_q() const { return QString::fromStdString(ik_label_); }
+    QString ik_records_q() const { return QString::fromStdString(ik_records_); }
     bool ik_switch() const { return ik_driven_; }
     bool ik_page_is_shown() const { return ik_shown_; }
     bool bone_page_is_shown() const { return visible_.bone; }
@@ -260,11 +265,14 @@ class PropertiesPanel : public QObject {
     //   blur confirms nothing a second time.
     std::string closed_;
     bool perspective_ = false;
-    //   The IK switch cell: whether it stands on the panel at all, and the state the frame it was read on holds.
+    //   The IK switch cell: whether it stands on the panel at all, the state the frame it was read on holds, and the
+    //   frames that carry the chain's record with the line that says them.
     bool ik_shown_ = false;
     bool ik_driven_ = true;
     std::string ik_chain_;
     std::string ik_bone_;
+    std::vector<FrameIndex> ik_frames_;
+    std::string ik_records_;
     PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
     std::function<bool(const std::string &, double, const std::string &, std::string *)> commit_;

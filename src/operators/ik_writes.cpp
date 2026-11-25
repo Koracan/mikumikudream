@@ -25,34 +25,15 @@ namespace operators {
 
 namespace {
 
-//   The cells one ik_key call may write, as the table spells them. A call names at least one of them, and every cell it
-//   does not name keeps the value this frame already shows.
+//   The cells one ik_key call may write, as the table spells them. Every cell the call does not name keeps the value
+//   this frame already shows, and a call that names no cell at all takes this frame's switch record out.
 constexpr const char *kDrivenCell = "driven";
 constexpr const char *kGoalCell = "goal";
 constexpr const char *kPoleCell = "pole";
-constexpr const char *kTheIkKeyCells[] = {kDrivenCell, kGoalCell, kPoleCell};
-
-//   The cell names as one list, so the refusal a call that names none gets is spelled from the same array the rule and
-//   the write read.
-std::string ik_key_cell_names() {
-    std::string text;
-    for (const char *cell : kTheIkKeyCells)
-        text += (text.empty() ? "--" : ", --") + std::string(cell);
-    return text;
-}
-
-std::string ik_key_cell_rule(const Params &params) {
-    for (const char *cell : kTheIkKeyCells) {
-        if (param_named(params, cell))
-            return {};
-    }
-    return "ik_key: refusing: name at least one of " + ik_key_cell_names() +
-           " (a cell this call does not name keeps the value this frame shows); nothing was written";
-}
 
 //   What one call wrote: the chain it named, the frame, the switch this frame now shows with the bone it lives on, the
-//   goal and the pole this frame now names with the home each value lives in, and whether this call landed a cell or the
-//   frame already stood there.
+//   goal and the pole this frame now names with the home each value lives in, whether this call took the frame's record
+//   out, and whether this call landed a cell or the frame already stood there.
 struct IkKeyReading {
     std::string model;
     std::string model_name;
@@ -67,6 +48,7 @@ struct IkKeyReading {
     std::string pole;
     std::string pole_home;
     Vec3 pole_value;
+    bool cleared = false;
     bool written = false;
 };
 
@@ -96,6 +78,8 @@ void write_ik_key_data(OperatorData &data, const IkKeyReading &reading) {
         data.key("written").truth(true);
     else
         data.key("no_op").truth(true);
+    if (reading.cleared)
+        data.key("cleared").truth(true);
 }
 
 //   Where one of a chain's two values lives: a bone's own key, or a controller's own track together with the space a
@@ -243,8 +227,11 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     const IkChain &chain = chains.chains[which];
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
     const MotionValue &motion = held->motion();
+    const bool names_driven = param_named(params, kDrivenCell);
     const bool names_goal = param_named(params, kGoalCell);
     const bool names_pole = param_named(params, kPoleCell);
+    //   一格也不点名就是清掉这一帧的开关记录：记录不在，链从这一帧起回到"没有记录就是开"。
+    const bool clearing = !names_driven && !names_goal && !names_pole;
     if (names_pole && chain.pole.empty())
         return a_refusal(edit, op + ": refusing: the chain '" + chain.name +
                                    "' has no pole: a chain the model derives carries an IK target and no polar"
@@ -310,8 +297,24 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     reading.pole = chain.pole;
     reading.pole_home = chain.pole.empty() ? std::string() : ik_goal_kind_name(IkGoalKind::kController);
     reading.pole_value = pole_value;
-    reading.driven = param_named(params, kDrivenCell) ? param_switch(params, kDrivenCell) : now;
-    if (reading.driven != now) {
+    reading.driven = names_driven ? param_switch(params, kDrivenCell) : now;
+    if (clearing) {
+        IkSwitchWrite write;
+        write.model = model;
+        write.bone = chain.switch_bone;
+        write.frame = frame;
+        write.has_key = false;
+        WrittenEdit written = an_ik_switch_written(next, write);
+        if (!written.landed())
+            return a_refusal(edit, op + ": refusing: this frame's switch record on '" + chain.switch_bone +
+                                       "' could not be cleared: " + written.problem + "; nothing was written");
+        next = std::move(written.value);
+        changed = true;
+        reading.cleared = true;
+        //   清掉之后这一帧读的是剩下那些记录说的值：这一格答的是这一帧的样子，不是这次请求的样子。
+        const MotionValue *left = next.motion_of(model);
+        reading.driven = left != nullptr ? read_ik_switch(*asset, *left, chain.switch_bone, frame).enabled : now;
+    } else if (names_driven && reading.driven != now) {
         IkSwitchWrite write;
         write.model = model;
         write.bone = chain.switch_bone;
@@ -336,9 +339,10 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
 
 namespace {
 
-//   The switch of the chain one selected bone carries, on one frame: the bone says which chain (the plan's own answer,
-//   so no caller names a chain), and the write goes through the one door that owns a switch record. A bone no chain
-//   switches, or a frame the caller puts outside the timeline, is refused by name; nothing else is written.
+//   The switch of the chain one selection carries the cell of, on one frame: the selected bone or goal controller says
+//   which chain (the plan's own answer, so no caller names a chain), and the write goes through the one door that owns a
+//   switch record. A selection that is no chain's goal, or a frame the caller puts outside the timeline, is refused by
+//   name; nothing else is written.
 AnswerWith<EditData> switch_set_by_the_selection(const Params &params, OperatorData data, const EditData &edit,
                                                  const session::View &view, const session::EditStack &history) {
     const std::string op = "ik_switch_set";
@@ -357,8 +361,8 @@ AnswerWith<EditData> switch_set_by_the_selection(const Params &params, OperatorD
     const BoneIndex bone = view.selection().main_bone();
     const bool a_bone_stands = bone >= 0 && static_cast<std::size_t>(bone) < asset->skeleton.bones.size();
     if (!a_bone_stands && view.selection().controller.empty())
-        return a_refusal(edit, op + ": refusing: NO BONE IS SELECTED - a switch belongs to the chain one bone of this"
-                                    " model carries, or to the chain a selected controller names; nothing was written");
+        return a_refusal(edit, op + ": refusing: NO BONE IS SELECTED - a switch belongs to the chain whose goal is the"
+                                    " selected bone, or whose goal is the selected controller; nothing was written");
     const std::string bone_name =
         a_bone_stands ? asset->skeleton.bones[static_cast<std::size_t>(bone)].name : std::string();
     const ChainPlanLookup planned = chains_planned_for(*asset);
@@ -367,15 +371,14 @@ AnswerWith<EditData> switch_set_by_the_selection(const Params &params, OperatorD
                                    "; nothing was written");
     IkChainList chains;
     ik_chains_of(*planned.plan, chains);
-    const IkChain *chain = a_bone_stands ? chain_switched_by_bone(chains, bone_name)
-                                         : chain_naming_controller(chains, view.selection().controller, nullptr);
+    const IkChain *chain = chain_of_the_switch_cell(view, *asset, chains);
     if (chain == nullptr)
         return a_refusal(edit, op + ": refusing: " +
                                    (a_bone_stands ? "the selected bone '" + bone_name +
-                                                        "' switches no chain of this"
-                                                        " model"
+                                                        "' is no chain's goal of this model, so its switch cell"
+                                                        " stands nowhere"
                                                   : "the selected controller '" + view.selection().controller +
-                                                        "' names no chain of this model") +
+                                                        "' is no chain's goal of this model") +
                                    ", so there is no record to write; nothing was written");
     const FrameIndex frame = param_named(params, "frame") ? static_cast<FrameIndex>(param_integer(params, "frame"))
                                                           : frame_this_session_stands_on(edit, view);
@@ -417,7 +420,9 @@ void register_ik_writes() {
         " each one's home carries - a chain the model derives keeps its goal in that bone's own key, a generated chain"
         " keeps both in their own controller tracks, and the first write brings a track that is not there yet. A cell"
         " this call does not name keeps the value this frame already shows, and asking for the state the frame already"
-        " has writes nothing (no_op); written says this call landed a cell."
+        " has writes nothing (no_op); written says this call landed a cell. A call that names no cell at all takes this"
+        " frame's switch record out (cleared), so the chain reads on from that frame the way a track with no record"
+        " does, and driven is the state the frame reads after the call."
         " ik_key(chain, frame, driven=true|false, goal=x,y,z, pole=x,y,z)";
     key.params = {
         OperatorParam{"chain", true,
@@ -427,7 +432,7 @@ void register_ik_writes() {
         OperatorParam{"frame", true, "the frame whose cells this call writes", "", ParamType::Integer},
         OperatorParam{"driven", false,
                       "true = this frame is driven by that chain's IK, false = it is not; left out means keep what the"
-                      " frame shows",
+                      " frame shows, and a call that names no cell at all clears this frame's record instead",
                       "true,false", ParamType::Switch},
         OperatorParam{
             "goal", false,
@@ -440,7 +445,6 @@ void register_ik_writes() {
                       " controller's own track); left out means keep the point this frame already shows",
                       "", ParamType::Numbers, 3},
         OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
-    key.rules_of_call = ik_key_cell_rule;
     key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkKeyReading written;
@@ -448,15 +452,19 @@ void register_ik_writes() {
         write_ik_key_data(data, written);
         IkKeyReading left_alone;
         write_ik_key_data(data, left_alone);
+        IkKeyReading cleared;
+        cleared.cleared = true;
+        write_ik_key_data(data, cleared);
     };
     add_operator(key);
 
     Operator switch_set{"ik_switch_set", OperatorVisibility::Internal};
     switch_set.set_implementation(switch_set_by_the_selection);
     switch_set.summary =
-        "set the IK switch of the chain the selected bone carries, on the frame this call names (the session's own"
-        " frame when it names none): the bone says which chain, so no caller names one, and the record is the motion's"
-        " own IK track for that bone - the one ik_key writes. Asking for the state the frame already has writes nothing"
+        "set the IK switch of the chain whose goal the selection is, on the frame this call names (the session's own"
+        " frame when it names none): the selected bone or goal controller says which chain, so no caller names one, and"
+        " the record is the motion's own IK track for that chain's switch bone - the one ik_key writes. Asking for the"
+        " state the frame already has writes nothing"
         " (no_op); written says this call landed the record. ik_switch_set(driven=true|false, frame=)";
     switch_set.params = {
         OperatorParam{"driven", true, "true = this frame is driven by that chain's IK, false = it is not", "true,false",

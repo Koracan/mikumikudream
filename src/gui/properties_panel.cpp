@@ -7,6 +7,7 @@
 #include "core/math.h"
 
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 
 #include <cmath>
 #include <cstdlib>
@@ -331,6 +332,27 @@ void PropertiesPanel::refresh_lines() {
     perspective_label_ = mmdm::gui::tr("prop.camera_perspective").toStdString();
     ik_label_ = mmdm::gui::tr("prop.ik_switch").toStdString();
 
+    //   The IK switch cell's own line: which chain the selection is the goal of, and on which frames that chain carries
+    //   a record. The box says this frame; the line says every frame, so the user sees which stretch is off.
+    const std::string ik = section(properties_reading_, "ik");
+    ik_frames_.clear();
+    for (const double frame : numbers_cell(ik, "switch_keys"))
+        ik_frames_.push_back(static_cast<FrameIndex>(frame));
+    if (!truth_cell(ik, "selected")) {
+        ik_records_.clear();
+    } else {
+        const QString chain = QString::fromStdString(text_cell(ik, "chain"));
+        if (ik_frames_.empty()) {
+            ik_records_ = mmdm::gui::tr("prop.ik_records_none").arg(chain).toStdString();
+        } else {
+            QStringList frames;
+            for (const FrameIndex frame : ik_frames_)
+                frames.push_back(QString::number(frame));
+            ik_records_ =
+                mmdm::gui::tr("prop.ik_records").arg(chain).arg(frames.join(QStringLiteral(", "))).toStdString();
+        }
+    }
+
     const std::string source = text_cell(camera, "source");
     camera_line_ = truth_cell(camera, "selected")
                        ? mmdm::gui::tr("prop.camera_line")
@@ -393,9 +415,9 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
     }
     perspective_ = camera_selected && truth_cell(camera, "perspective");
 
-    //   The IK switch stands under the bone page, on the one chain whose switch is the selected bone or on the chain the
-    //   selected controller names: something that switches nothing has no such cell, so the box is not on the panel at
-    //   all rather than a box about nothing.
+    //   The IK switch stands under the bone page, on the one chain whose goal the selection is - the IK bone of a chain
+    //   the model derives, the goal controller of a chain this tool planned - and a selection that is no chain's goal
+    //   has no such cell, so the box is not on the panel at all rather than a box about nothing.
     const std::string ik = section(properties_reading, "ik");
     ik_shown_ = truth_cell(ik, "selected");
     ik_driven_ = truth_cell(ik, "driven");
@@ -456,6 +478,8 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.ik_chain = ik_chain_;
     live.ik_bone = ik_bone_;
     live.ik_driven = ik_driven_;
+    live.ik_frames = ik_frames_;
+    live.ik_records = ik_records_;
     for (const char *one : kTheCameraComponents) {
         Cell cell = a_cell(one);
         cell.enabled = visible_.camera;

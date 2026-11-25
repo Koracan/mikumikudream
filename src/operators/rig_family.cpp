@@ -432,6 +432,10 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
     data.key("switch_bone").text(ik.switch_bone);
     data.key("frame").integer(ik.frame);
     data.key("driven").truth(ik.driven);
+    data.key("switch_keys").begin_array();
+    for (const FrameIndex key : ik.switch_keys)
+        data.integer(static_cast<long long>(key));
+    data.end_array();
     data.key("problem").text(ik.problem);
 }
 
@@ -551,9 +555,9 @@ void write_bones_data(OperatorData data, const BonesReading &bones) {
 
 }
 
-//   The IK switch the selection carries: the one chain whose switch is the selected bone, or - when the selection is a
-//   controller - the chain that names it. Both read the plan the structure view and ik_key read. A bone no chain
-//   switches, and a controller no chain names, are not a switch cell at all and say no problem for it.
+//   The IK switch cell the selection stands on: the chain whose goal is the selected bone, or the chain whose goal is
+//   the selected controller. Both read the plan the structure view and ik_key read. The bone a generated chain's record
+//   lives on is its wrist, which is not its goal, so selecting that wrist carries no cell - one fact, one place.
 IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view, FrameIndex frame) {
     IkSwitchCellReading out;
     out.frame = static_cast<int>(frame);
@@ -583,17 +587,19 @@ IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view
     }
     IkChainList chains;
     ik_chains_of(*planned.plan, chains);
-    const IkChain *chain = nullptr;
-    if (a_bone_stands)
-        chain = chain_switched_by_bone(chains, asset->skeleton.bones[static_cast<std::size_t>(bone)].name);
-    else
-        chain = chain_naming_controller(chains, view.selection().controller, nullptr);
+    const IkChain *chain = chain_of_the_switch_cell(view, *asset, chains);
     if (chain == nullptr)
         return out;
     out.selected = true;
     out.chain = ik_chain_token(chains, *chain);
     out.switch_bone = chain->switch_bone;
     out.driven = read_ik_switch(*asset, *motion, chain->switch_bone, frame).enabled;
+    if (const IkTrackValue *switches = ik_track_named(*motion, chain->switch_bone)) {
+        switches->keyframes.for_each([&out](const IkKeyframe &key) {
+            if (out.switch_keys.empty() || out.switch_keys.back() != key.frame)
+                out.switch_keys.push_back(key.frame);
+        });
+    }
     return out;
 }
 
@@ -683,9 +689,10 @@ void register_rig_family() {
     properties.summary =
         "the numbers the properties panel shows for the selection at this frame, read now: the selected bone's seven"
         " cells (as they stand, and only if this frame has been computed), the selected morph's weight, the scene"
-        " camera's framing, and the IK switch the selected bone carries (the one chain whose switch that bone is, and"
-        " whether this frame drives it). Reading them assembles nothing: a frame that has not been computed says so"
-        " instead";
+        " camera's framing, and the IK switch cell the selection stands on (the one chain whose goal that bone or that"
+        " goal controller is, whether this frame drives it, and the frames that carry that chain's record, which lives"
+        " on the switch bone even when the cell does not). Reading them assembles nothing: a frame that has not been"
+        " computed says so instead";
     properties.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_properties_data(data, PropertiesReading{});

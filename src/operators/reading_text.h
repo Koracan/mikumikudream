@@ -42,12 +42,15 @@ struct MorphWeightReading {
     std::string problem;
 };
 
-//   The IK switch the selected bone carries at one frame: the one chain whose switch is that bone, and whether this
-//   frame drives it. A bone no chain switches answers selected=false and names no chain.
+//   The IK switch cell the selection stands on at one frame: the one chain whose goal the selection names, whether
+//   this frame drives it, and the frames that carry that chain's record. The cell stands on the goal, and the record
+//   lives on the switch bone, which is another bone for a chain this tool planned - so the switch bone is named beside
+//   the chain and never instead of it. A selection that is no chain's goal answers selected=false and names no chain.
 struct IkSwitchCellReading {
     bool selected = false;
     std::string chain;
     std::string switch_bone;
+    std::vector<FrameIndex> switch_keys;
     int frame = 0;
     bool driven = true;
     std::string problem;

@@ -180,8 +180,8 @@ void write_a_cell_row(OperatorData &data, const PropertiesPanel::Cell &cell, boo
 }
 
 //   The properties panel's own cells: which of its four pages it shows, the seven pose rows with the one bit that says
-//   whether a row can be typed into, the two lines it prints, the camera's numbers, the IK switch cell the selected bone
-//   carries, and the sentence the last field call refused with.
+//   whether a row can be typed into, the two lines it prints, the camera's numbers, the IK switch cell the selection is
+//   the goal of with the frames that carry its chain's record, and the sentence the last field call refused with.
 void write_properties_panel(OperatorData &data, const PropertiesPanel::LiveFields &live) {
     data.key("visible").begin_object();
     data.key("bone").truth(live.visible.bone);
@@ -214,6 +214,11 @@ void write_properties_panel(OperatorData &data, const PropertiesPanel::LiveField
     data.key("chain").text(live.ik_chain);
     data.key("bone").text(live.ik_bone);
     data.key("driven").truth(live.ik_driven);
+    data.key("frames").begin_array();
+    for (const auto frame : live.ik_frames)
+        data.integer(static_cast<long long>(frame));
+    data.end_array();
+    data.key("records").text(live.ik_records);
     data.end_object();
     data.key("problem").text(live.problem);
 }

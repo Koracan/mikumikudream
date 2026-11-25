@@ -12,6 +12,10 @@
 #include <vector>
 
 namespace mmdm {
+
+struct IkChain;
+struct IkChainList;
+
 namespace operators {
 
 //   The arithmetic the three values carry and the readouts read the same way: where the keys reach, which frame the
@@ -63,6 +67,12 @@ std::vector<std::string> morph_names_of(const std::vector<int> &indices, const M
 //   The candidate a gesture is holding: it belongs to one model, so another model's candidate is not this model's.
 std::vector<std::string> candidate_bone_names(const session::View &view, const ModelAsset *standing);
 std::vector<std::string> candidate_morph_names(const session::View &view);
+
+//   The chain one selection carries the IK switch cell of: the chain whose goal the selection names, and no other
+//   chain. A bone is its own controller, so a chain the model derives answers to the IK bone itself and a chain this
+//   tool planned answers to its goal controller. A pole and the bone a chain's switch record lives on are not goals,
+//   so a cell standing there would be the same fact in a second place.
+const IkChain *chain_of_the_switch_cell(const session::View &view, const ModelAsset &asset, const IkChainList &chains);
 
 }
 }

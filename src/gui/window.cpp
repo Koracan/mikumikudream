@@ -909,7 +909,7 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
 }
 
 //   The one cell of the properties panel that writes a record instead of holding a candidate: the door resolves the
-//   chain from the selected bone and the frame from the cursor, so this window names neither.
+//   chain from the selection and the frame from the cursor, so this window names neither.
 bool MainWindow::land_the_ik_switch(bool checked, std::string *problem) {
     operators::Params params;
     operators::put_param(params, "ik_switch_set", "driven", checked);
