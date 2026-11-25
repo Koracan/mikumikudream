@@ -19,4 +19,4 @@
 
 lead 独立验收：选中控制器后 `properties.pose` 答案 `{ok:true, bone:-1, bone_name:"left_arm_ik", translation:[0,0,0.5], can_translate:true, can_rotate:true}`；键入 `rx=0.4` 举候选、回车落笔后 `motion_key(name=left_arm_ik, frame=0)` 读到 `rotation [0.4,0,0,1]`（候选的就是键里的），链随即 `driven/solved/converged`、`goal_keys [0]`；时间视图删除控制器键 → `found false`，undo 回 `true`，redo 再 `false`。曲线段落、结构视图标签、视口方形标记与那句只差名字的句子由 `test_150` 在窗口上覆盖（绿）。
 
-一处遗留：控制器键的曲线**拖动预览**不动画面（`sample_controller_track` 不读 `GestureOverrideCurve`），拖完松手照样落到那条键上；补它要动 `eval/motion_edit.cpp`，是上一批就定下来的文件，没有在这一票里重开。
+一处遗留已补（79a1ed86，合并提交 3447f21e）：控制器键的曲线草稿现在与骨键走同一格——`sample_controller_track` 收可选候选曲线，`read_controller_value` 把调用方采样器的那份草稿递进去，`bone_curve_read` 是两条路共用的读数。没有草稿时它答的就是键自己的曲线，所以既有读数与烘焙一个字节没动。`test_150` 里加的那一段在按着时要求七格与末端都动、键本身不动；把候选那一格临时去掉它就红。
