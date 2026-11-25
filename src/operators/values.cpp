@@ -5,6 +5,7 @@
 #include "operators/derived_store.h"
 #include "session/edit_data_write.h"
 #include "core/editor_camera.h"
+#include "eval/ik_chains.h"
 
 #include "session/undo.h"
 #include "session/view_write.h"
@@ -270,6 +271,16 @@ std::vector<std::string> candidate_morph_names(const session::View &view) {
             names.push_back(entry.name);
     }
     return names;
+}
+
+const IkChain *chain_of_the_switch_cell(const session::View &view, const ModelAsset &asset, const IkChainList &chains) {
+    const BoneIndex bone = view.selection().main_bone();
+    const bool a_bone_stands = bone >= 0 && static_cast<std::size_t>(bone) < asset.skeleton.bones.size();
+    const std::string name =
+        a_bone_stands ? asset.skeleton.bones[static_cast<std::size_t>(bone)].name : view.selection().controller;
+    bool a_pole = false;
+    const IkChain *chain = chain_naming_controller(chains, name, &a_pole);
+    return chain != nullptr && !a_pole ? chain : nullptr;
 }
 
 }

@@ -135,16 +135,33 @@ PanelFrame {
 
                 }
 
-                //   The switch of the chain the selection stands on: it follows the bone's page and also stands on its
-                //   own when a controller is the whole selection (a controller has no page of its own), so it belongs to
-                //   no page.
-                PanelCheckBox {
-                    id: ikSwitch
-                    objectName: "mmdm_prop_ik_switch"
-                    text: panel.view.ikLabel
+                //   The switch of the chain the selection is the goal of: it follows the bone's page and also stands on
+                //   its own when a goal controller is the whole selection (a controller has no page of its own), so it
+                //   belongs to no page. The line under it says which frames carry that chain's record.
+                Column {
+                    width: parent.width
+                    spacing: 2
                     visible: panel.view.ikPage
-                    onClicked: panel.view.ik_switch_toggled(checked)
-                    Component.onCompleted: backend.register_named("mmdm_prop_ik_switch", ikSwitch)
+                    height: visible ? implicitHeight : 0
+
+                    PanelCheckBox {
+                        id: ikSwitch
+                        objectName: "mmdm_prop_ik_switch"
+                        text: panel.view.ikLabel
+                        onClicked: panel.view.ik_switch_toggled(checked)
+                        Component.onCompleted: backend.register_named("mmdm_prop_ik_switch", ikSwitch)
+                    }
+
+                    Label {
+                        objectName: "mmdm_prop_ik_records"
+                        x: backend.panelInset
+                        width: parent.width - 2 * backend.panelInset
+                        wrapMode: Text.Wrap
+                        color: backend.colorWindowText
+                        visible: text.length > 0
+                        text: panel.view.ikRecords
+                        Component.onCompleted: backend.register_named("mmdm_prop_ik_records", this)
+                    }
                 }
 
                 Column {
