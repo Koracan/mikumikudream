@@ -22,7 +22,7 @@ struct BoneOverlayReading {
     std::size_t capacity_bytes = 0;
 };
 
-//   叠加层：两半，画法不同但只在这一处画。骨标记那一半是一块模板（圆环 / 方块 / 菱形 / 叉 / 一段线角）加每骨
+//   叠加层：两半，画法不同但只在这一处画。骨标记那一半是一块模板（圆环 / 方块 / 叉 / 一段线角）加每骨
 //   一份记录，由 GPU 把模板贴到每份记录上；场景相机那只视锥是另一条管线（世界里的线段、过深度）。输入没变就
 //   一次也不重建。
 class BoneOverlayLayer {
@@ -56,9 +56,6 @@ class BoneOverlayLayer {
         kSquareFill,
         kSquareSolid,
         kCross,
-        kDiamondStroke,
-        kDiamondFill,
-        kDiamondSolid,
         kBoneLine,
         kCameraGaze,
         kPieceCount

@@ -312,8 +312,9 @@ void PropertiesPanel::refresh_lines() {
     const std::string morph = section(properties_reading_, "morph");
     const std::string camera = section(properties_reading_, "camera");
     const std::string pose_problem = text_cell(pose, "problem");
+    //   The one sentence over the seven cells: the name the numbers belong to and the frame they stand on. A bone row and
+    //   a controller row are one sentence here, because the cells and the write behind them are one thing.
     pose_line_ = (truth_cell(pose, "ok") ? mmdm::gui::tr("prop.pose_line")
-                                               .arg(integer_cell(pose, "bone", -1))
                                                .arg(QString::fromStdString(text_cell(pose, "bone_name")))
                                                .arg(integer_cell(pose, "frame", -1))
                                          : (pose_problem.empty() ? mmdm::gui::tr("prop.pose_unreadable")

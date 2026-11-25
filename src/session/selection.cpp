@@ -227,7 +227,8 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
         if (!selected_controller.empty() && selected_controller == one.name)
             facts.selected_controller = one.name;
         facts.controllers.push_back(std::move(controller));
-        facts.diamonds += 1;
+        //   一根控制器画成能平移的骨那一档：同一个形状、同一份数。
+        facts.squares += 1;
         facts.solids += 1;
     }
     //  IK 链上的骨：被某条打开的 IK 约束写进连接表的那几根。宿主自己不在那张表里，于是两档可以同时为真。
@@ -409,7 +410,7 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
         one.sequence = static_cast<int>(result.candidates.size());
         one.name = controller.name;
         one.controller = controller.name;
-        one.shape = values::kControllerMarkerShape;
+        one.shape = values::marker_shape_of(true);
         one.pickable = true;
         one.marker_radius = values::kOuterRadiusLogicalPixels;
         one.marker_reach = one.marker_radius;

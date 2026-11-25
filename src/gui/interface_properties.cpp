@@ -7,6 +7,8 @@
 
 #include "core/gesture_override.h"
 #include "core/math.h"
+#include "eval/motion_edit.h"
+#include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
 #include "session/selection.h"
@@ -74,12 +76,48 @@ double cell_number(const PropertiesPanel &panel, const char *component) {
 //   (keypose) is what writes the keys, and the confirm is the one moment four cells have to be one rotation. It is the
 //   fixed axis that is projected on every press and not only on the confirm: dropping the swing changes the rotation the
 //   picture shows, while a quaternion and its unit spelling are the one rotation and can wait for the confirm.
+//   The rotation four cells carry, as the subject they are held on takes it. A bone that wrote down a fixed axis turns
+//   around no other one, so the projection is what its cells mean - while they are being typed as well, because the swing
+//   it drops is a rotation the hand would otherwise see and then lose; the projection makes the quaternion unit itself,
+//   so the confirm cannot normalize a second time. A controller has no axis and takes the rotation whole. Typing otherwise
+//   holds the number as it stands, and only the confirm makes it unit.
+std::string rotation_of_the_cells(const Bone *subject, const Quat &cells, bool confirming, ThePoseHeld *pose,
+                                  Quat *out) {
+    if (subject != nullptr) {
+        pose->projection = session::project_onto_fixed_axis(*subject, cells);
+        if (pose->projection.applied) {
+            *out = pose->projection.rotation;
+            return std::string();
+        }
+    }
+    if (!confirming) {
+        *out = cells;
+        return std::string();
+    }
+    if (size_of(cells) < kTheShortestRotation)
+        return "the four rotation cells hold the zero quaternion, which is no rotation at all";
+    *out = quat_normalize(cells);
+    return std::string();
+}
+
 std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &edit, const session::View &view,
                                 const std::string &component, bool confirming, session::View *out, ThePoseHeld *pose) {
     const ModelAsset *asset = operators::gizmo_detail::standing_asset(edit, view);
     const BoneIndex bone = view.selection().main_bone();
-    if (asset == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size())
-        return "no bone is selected, so there is no pose field to hold";
+    const bool a_bone_stands =
+        bone >= 0 && asset != nullptr && static_cast<std::size_t>(bone) < asset->skeleton.bones.size();
+    const std::string controller = view.selection().controller;
+    if (asset == nullptr)
+        return "the model this session stands on names no file this session parsed, so there is no pose field to hold";
+    if (!a_bone_stands && controller.empty())
+        return "no bone and no controller is selected, so there is no pose field to hold";
+    //   A controller is not a bone of the model: the plan is what says whether that name still stands, and its two halves
+    //   are writable without asking any bone's bits.
+    if (!a_bone_stands &&
+        locate_controller(asset->skeleton, operators::planned_controllers_of(*asset), controller).kind !=
+            ControllerKind::Controller)
+        return "the selected controller '" + controller +
+               "' is not one this model's own chains name any more, so there is no value to hold";
     const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
     int axis = 0;
     bool rotation = false;
@@ -88,40 +126,38 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
     const Quat rotation_cells{
         static_cast<float>(cell_number(panel, "rx")), static_cast<float>(cell_number(panel, "ry")),
         static_cast<float>(cell_number(panel, "rz")), static_cast<float>(cell_number(panel, "rw"))};
-    GestureOverrideBone entry;
-    entry.bone = bone;
+    const Vec3 position_cells{static_cast<float>(cell_number(panel, "px")),
+                              static_cast<float>(cell_number(panel, "py")),
+                              static_cast<float>(cell_number(panel, "pz"))};
+    Quat rotation_held = rotation_cells;
     if (rotation) {
-        const Quat turn = rotation_cells;
-        pose->projection =
-            session::project_onto_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], turn);
-        if (pose->projection.applied) {
-            //   A bone that wrote down a fixed axis turns around no other one, so the projection is what its four cells
-            //   mean: it is the candidate while they are being typed as well, because the swing it drops is a rotation
-            //   the hand would otherwise see and then lose. It makes the quaternion unit itself, so the confirm does not
-            //   normalize a second time and the two corrections cannot fight.
-            entry.rotation = pose->projection.rotation;
-        } else if (!confirming) {
-            //   Typing holds the number as it stands: a quaternion and its unit spelling are the same rotation, so the
-            //   picture is the one the confirm lands, and the cells stay as editable as they were typed.
-            entry.rotation = turn;
-        } else if (size_of(turn) < kTheShortestRotation) {
-            return "the four rotation cells hold the zero quaternion, which is no rotation at all";
-        } else {
-            entry.rotation = quat_normalize(turn);
-        }
-        entry.has_rotation = true;
-    } else {
-        entry.has_translation = true;
-        entry.translation =
-            Vec3{static_cast<float>(cell_number(panel, "px")), static_cast<float>(cell_number(panel, "py")),
-                 static_cast<float>(cell_number(panel, "pz"))};
+        const Bone *subject = a_bone_stands ? &asset->skeleton.bones[static_cast<std::size_t>(bone)] : nullptr;
+        const std::string problem = rotation_of_the_cells(subject, rotation_cells, confirming, pose, &rotation_held);
+        if (!problem.empty())
+            return problem;
     }
-    pose->rotation = entry.has_rotation ? entry.rotation : rotation_cells;
+    pose->rotation = rotation_held;
     GestureOverride candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))
         candidate = GestureOverride{};
     candidate = candidate.placed_on(frame, view.selection().model_identity);
-    candidate.put(entry);
+    if (!a_bone_stands) {
+        GestureOverrideController entry;
+        entry.name = controller;
+        entry.has_rotation = rotation;
+        entry.rotation = rotation_held;
+        entry.has_position = !rotation;
+        entry.position = position_cells;
+        candidate.put_controller(entry);
+    } else {
+        GestureOverrideBone entry;
+        entry.bone = bone;
+        entry.has_rotation = rotation;
+        entry.rotation = rotation_held;
+        entry.has_translation = !rotation;
+        entry.translation = position_cells;
+        candidate.put(entry);
+    }
     *out = session::write_candidate(view, candidate);
     return std::string();
 }

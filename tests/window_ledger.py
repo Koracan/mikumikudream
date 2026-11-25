@@ -231,6 +231,12 @@ WINDOW_COLD_START_BUDGETS = {
         " console operator answers only where a window stands, and the window's own run has to be judged against the"
         " command line's on the same failing script. A second launch would be another session whose reading the next arm"
         " would inherit, so one window serves the whole module (one launch; the number is the bound)"),
+    "test_150_the_editor_sees_a_bone": (1, "ONE control port carries the whole string (one model, two controller keys,"
+        " the typing into the panel's cells, the returns that land them, the escape and the frame change that drop the"
+        " candidate, one click into a curve cell, one drag of the plot's handle, the time view's delete with its undo,"
+        " and the two selections the panel's sentence and the viewport's marker are read on) because the panel, its"
+        " curve section, the selection and the history are one window's own session: a second launch would be another"
+        " panel, another plot pixel, another selection and another history"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -456,6 +462,12 @@ WINDOW_HOST_REASONS = {
         " window's own control port answering a run that raised, read back through that window's session. A host with no"
         " window refuses the console call and has no window run to compare with the command line's, so this row stays on"
         " the window host and pays for its one launch",
+    "test_150_the_editor_sees_a_bone": "[window-run] what it judges is a window's own hand on its own panel and its"
+        " own views: the seven cells and the sentence above them are that window's publish, the numbers are typed into"
+        " its cell items and landed by its viewport's Return, the curve section's plot and cells are the pixels that"
+        " window published, the structure rows' labels are the words its delegates drew, the time view's Delete is its"
+        " own key, and the controller's marker is the shape its picking answers for one of its viewport pixels. A host"
+        " with no window has no panel, no plot, no delegate, no time view and no picking at all",
     "test_115_the_camera_rows_menu_attaches_the_view": "[window-run] what it judges is the structure view's own"
         " right-click menu: the camera row it opens, the catalog-backed label of the item it holds, and the cell"
         " choosing that item turns are all that window's own tree and session, and no host without a window builds a"

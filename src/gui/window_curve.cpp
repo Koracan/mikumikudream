@@ -105,16 +105,19 @@ CurveReading MainWindow::curve_reading_now() {
     reading.model = row->identity.model;
     reading.name = row->name;
 
-    const bool bone = row->identity.kind == values::RowKind::Bone;
-    if (!bone && row->identity.kind != values::RowKind::Camera) {
+    //   A row whose key carries the four curves: a bone's own row and a controller's own row are one record, so the
+    //   section reads, drafts and writes them through one road.
+    const bool four_curves =
+        row->identity.kind == values::RowKind::Bone || row->identity.kind == values::RowKind::Controller;
+    if (!four_curves && row->identity.kind != values::RowKind::Camera) {
         reading.subject = CurveSubject::NoCurve;
         reading.problem = mmdm::gui::tr("curve.no_curve").toStdString();
         return reading;
     }
-    reading.subject = bone ? CurveSubject::Bone : CurveSubject::Camera;
-    reading.has_file_block = bone;
+    reading.subject = four_curves ? CurveSubject::Bone : CurveSubject::Camera;
+    reading.has_file_block = four_curves;
 
-    if (bone) {
+    if (four_curves) {
         const ModelValue *model = the.edit().model_at(static_cast<std::size_t>(reading.model));
         if (model != nullptr)
             reading.model_identity = model_identity_text(model->model_identity());
@@ -123,9 +126,9 @@ CurveReading MainWindow::curve_reading_now() {
     //   The address of the key stands whatever the read below answers: a frame with two records still says which key
     //   this was going to be.
     const QString address =
-        bone ? mmdm::gui::tr("curve.title.bone")
-                   .arg(QString::fromStdString(reading.model_identity), QString::fromStdString(reading.name))
-             : mmdm::gui::tr("curve.title.camera");
+        four_curves ? mmdm::gui::tr("curve.title.row")
+                          .arg(QString::fromStdString(reading.model_identity), QString::fromStdString(reading.name))
+                    : mmdm::gui::tr("curve.title.camera");
     const int before = reading.previous_key_frame;
     reading.title = (before < 0 ? mmdm::gui::tr("curve.title.first").arg(address).arg(reading.key_frame)
                                 : mmdm::gui::tr("curve.title.segment").arg(address).arg(before).arg(reading.key_frame))
@@ -136,8 +139,8 @@ CurveReading MainWindow::curve_reading_now() {
                             .toStdString();
 
     operators::Params params;
-    const char *entry = bone ? "motion_key" : "camera_key";
-    if (bone) {
+    const char *entry = four_curves ? "motion_key" : "camera_key";
+    if (four_curves) {
         operators::put_param(params, entry, "name", reading.name);
         if (!reading.model_identity.empty())
             operators::put_param(params, entry, "model", reading.model_identity);
@@ -161,8 +164,8 @@ CurveReading MainWindow::curve_reading_now() {
         reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
         return reading;
     }
-    read_the_channels(&reading, section(text, "interpolation"), bone);
-    reading.from_file = bone && truth_cell(text, "interpolation_from_file");
+    read_the_channels(&reading, section(text, "interpolation"), four_curves);
+    reading.from_file = four_curves && truth_cell(text, "interpolation_from_file");
     reading.editable = true;
     return reading;
 }
@@ -181,17 +184,17 @@ bool MainWindow::hold_the_candidate_curve(bool hold, const std::string &channel,
         return false;
     }
     const CurveReading &reading = section->reading();
-    const bool bone = reading.subject == CurveSubject::Bone;
-    if (!bone && reading.subject != CurveSubject::Camera) {
+    const bool four_curves = reading.subject == CurveSubject::Bone;
+    if (!four_curves && reading.subject != CurveSubject::Camera) {
         if (problem != nullptr)
             *problem = "no key stands on this row, so there is no curve to hold";
         return false;
     }
-    const char *entry = bone ? "hold_bone_curve" : "hold_camera_curve";
+    const char *entry = four_curves ? "hold_bone_curve" : "hold_camera_curve";
     operators::Params params;
     operators::put_param(params, entry, "phase", hold ? "hold" : "drop");
     operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
-    if (bone) {
+    if (four_curves) {
         operators::put_param(params, entry, "bone", reading.name);
         if (!reading.model_identity.empty())
             operators::put_param(params, entry, "model", reading.model_identity);
@@ -219,16 +222,16 @@ bool MainWindow::write_the_curve(const std::string &channel, InterpolationCurve 
         return false;
     }
     const CurveReading &reading = section->reading();
-    const bool bone = reading.subject == CurveSubject::Bone;
-    if (!bone && reading.subject != CurveSubject::Camera) {
+    const bool four_curves = reading.subject == CurveSubject::Bone;
+    if (!four_curves && reading.subject != CurveSubject::Camera) {
         if (problem != nullptr)
             *problem = "no key stands on this row, so nothing was written";
         return false;
     }
-    const char *entry = bone ? "motion_set_key" : "camera_set_key";
+    const char *entry = four_curves ? "motion_set_key" : "camera_set_key";
     operators::Params params;
     operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
-    if (bone) {
+    if (four_curves) {
         operators::put_param(params, entry, "name", reading.name);
         if (!reading.model_identity.empty())
             operators::put_param(params, entry, "model", reading.model_identity);

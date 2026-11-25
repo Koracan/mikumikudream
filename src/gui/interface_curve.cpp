@@ -91,8 +91,8 @@ View without_a_candidate_curve(const View &view) {
     return session::write_candidate(view, candidate.holds() ? candidate : GestureOverride{});
 }
 
-//   One bone key's candidate curve: the view holds it, and the evaluation reads the channels it names on the key it
-//   names at exactly the section they cover. The key itself is untouched, so nothing enters the undo history.
+//   One four-curve key's candidate curve: the view holds it, and the evaluation reads the channels it names on the key
+//   it names at exactly the section they cover. The key itself is untouched, so nothing enters the undo history.
 AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                  const session::EditStack &) {
     const std::string op = "hold_bone_curve";
@@ -116,11 +116,11 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     std::string why;
     if (!operators::model_of_this_call(params, edit, view, &cells, &why))
         return a_view_refusal(view, op + ": refusing: " + why + "; nothing was held");
-    const BoneIndex bone = cells.asset->skeleton.find(held.bone);
-    if (bone < 0)
-        return a_view_refusal(view, op + ": refusing: bone '" + held.bone + "' is not in model '" + cells.asset->name +
-                                        "' (" + operators::bone_name_list(cells.asset->skeleton) +
-                                        "); nothing was held");
+    //   A key that carries the four curves is one record, so the candidate names the row it belongs to by that row's own
+    //   name: a bone's, or a controller the plan names. The one judge of which of the two it is decides whether there is
+    //   anything to hold at all.
+    if (operators::place_of_a_name(*cells.asset, held.bone).kind == ControllerKind::Missing)
+        return a_view_refusal(view, operators::name_refused(op, *cells.asset, held.bone, "nothing was held"));
     const ChannelCurves *given = operators::param_curves(params, "interpolation");
     if (given == nullptr)
         return a_view_refusal(view, op + ": refusing: this call gave no channel of the key's interpolation, so the"
