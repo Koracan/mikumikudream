@@ -29,8 +29,6 @@ const char *kind_key(values::RowClass one) {
         return "structure.kind.morph";
     case values::RowClass::Camera:
         return "structure.kind.camera";
-    case values::RowClass::Ik:
-        return "structure.kind.ik";
     case values::RowClass::Controller:
         return "structure.kind.controller";
     }

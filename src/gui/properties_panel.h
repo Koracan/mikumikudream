@@ -74,6 +74,9 @@ class PropertiesPanel : public QObject {
     Q_PROPERTY(QString cameraLine READ camera_line_q NOTIFY changed)
     Q_PROPERTY(QString perspectiveLabel READ perspective_label_q NOTIFY changed)
     Q_PROPERTY(bool perspective READ perspective NOTIFY changed)
+    Q_PROPERTY(QString ikLabel READ ik_label_q NOTIFY changed)
+    Q_PROPERTY(bool ikSwitch READ ik_switch NOTIFY changed)
+    Q_PROPERTY(bool ikPage READ ik_page_is_shown NOTIFY changed)
     Q_PROPERTY(bool bonePage READ bone_page_is_shown NOTIFY changed)
     Q_PROPERTY(bool transformPage READ transform_page_is_shown NOTIFY changed)
     Q_PROPERTY(bool morphPage READ morph_page_is_shown NOTIFY changed)
@@ -100,6 +103,8 @@ class PropertiesPanel : public QObject {
     static std::string field_object_name(const std::string &component);
     static bool is_a_camera_component(const std::string &component);
     static std::string morph_component();
+    //   The one cell that is a switch and not a number: the IK switch of the chain the selected bone carries.
+    static std::string ik_switch_component();
     //   The number a person reads turned back into the number the data layer stores: the inverse of the conversion the
     //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
     //   handed the data layer's own spelling.
@@ -139,6 +144,11 @@ class PropertiesPanel : public QObject {
         std::string camera_line;
         bool camera_perspective = false;
         std::vector<Cell> camera_values;
+        //   The IK switch cell: which chain the selected bone switches, and whether that frame drives it.
+        bool ik_shown = false;
+        std::string ik_chain;
+        std::string ik_bone;
+        bool ik_driven = true;
         std::string problem;
     };
 
@@ -149,6 +159,9 @@ class PropertiesPanel : public QObject {
     set_commit_callback(std::function<bool(const std::string &, double, const std::string &, std::string *)> callback);
     void set_step_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_cancel_callback(std::function<void(const std::string &)> callback);
+    //   The IK switch is not a number and holds no candidate: a click writes the frame's record on the one frame the
+    //   session stands on, and the reading is what puts the box back, so a refusal leaves it showing what the frame has.
+    void set_ik_switch_callback(std::function<bool(bool, std::string *)> callback);
 
     //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
     //   of the selection, so the panel shows what those answers say instead of a second copy of them.
@@ -187,6 +200,7 @@ class PropertiesPanel : public QObject {
     //   plot's two axes are read in, so no language shows that name.
     Q_INVOKABLE QString curve_cell_label(const QString &component) const;
     Q_INVOKABLE void perspective_toggled(bool checked);
+    Q_INVOKABLE void ik_switch_toggled(bool checked);
 
     QObject *model() { return model_; }
     QObject *pose_model() { return pose_rows_; }
@@ -200,6 +214,9 @@ class PropertiesPanel : public QObject {
     QString camera_line_q() const { return QString::fromStdString(camera_line_); }
     QString perspective_label_q() const { return QString::fromStdString(perspective_label_); }
     bool perspective() const { return perspective_; }
+    QString ik_label_q() const { return QString::fromStdString(ik_label_); }
+    bool ik_switch() const { return ik_driven_; }
+    bool ik_page_is_shown() const { return ik_shown_; }
     bool bone_page_is_shown() const { return visible_.bone; }
     bool transform_page_is_shown() const { return visible_.transform; }
     bool morph_page_is_shown() const { return visible_.morph; }
@@ -233,6 +250,7 @@ class PropertiesPanel : public QObject {
     std::string morph_line_;
     std::string camera_line_;
     std::string perspective_label_;
+    std::string ik_label_;
     std::string problem_;
     //   The morph this weight cell belongs to: the one the cell was filled from, kept while the cell holds the
     //   keyboard so a click into another row does not move a half-typed number onto another morph.
@@ -242,11 +260,17 @@ class PropertiesPanel : public QObject {
     //   blur confirms nothing a second time.
     std::string closed_;
     bool perspective_ = false;
+    //   The IK switch cell: whether it stands on the panel at all, and the state the frame it was read on holds.
+    bool ik_shown_ = false;
+    bool ik_driven_ = true;
+    std::string ik_chain_;
+    std::string ik_bone_;
     PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
     std::function<bool(const std::string &, double, const std::string &, std::string *)> commit_;
     std::function<bool(const std::string &, double, std::string *)> step_;
     std::function<void(const std::string &)> cancel_;
+    std::function<bool(bool, std::string *)> ik_switch_;
 };
 
 }

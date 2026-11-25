@@ -42,6 +42,17 @@ struct MorphWeightReading {
     std::string problem;
 };
 
+//   The IK switch the selected bone carries at one frame: the one chain whose switch is that bone, and whether this
+//   frame drives it. A bone no chain switches answers selected=false and names no chain.
+struct IkSwitchCellReading {
+    bool selected = false;
+    std::string chain;
+    std::string switch_bone;
+    int frame = 0;
+    bool driven = true;
+    std::string problem;
+};
+
 //   The scene camera's framing at one frame: which track answered, where it looks and how it is shaped.
 struct CameraFramingReading {
     bool selected = false;
@@ -59,6 +70,7 @@ struct PropertiesReading {
     PoseReading computed;
     MorphWeightReading morph;
     CameraFramingReading camera;
+    IkSwitchCellReading ik;
 };
 
 //   The camera this viewport lays a frame out by: the editor camera when that is the one looking, the scene camera's

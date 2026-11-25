@@ -435,6 +435,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
     //   doors of their own, so their step lands as the number the panel moved the cell to.
     bool step_a_field(const std::string &component, double notches, std::string *problem);
+    //   The IK switch cell of the properties panel: one click writes the frame's record through the door that owns it.
+    bool land_the_ik_switch(bool checked, std::string *problem);
     ScriptInterpreter &interpreter();
     void start_beat();
     void stop_beat();

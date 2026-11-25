@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <map>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -117,8 +116,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             track_frames(motion.bone_tracks(), [](const BoneTrackValue &track) { return track.bone_name; });
         const std::map<std::string, std::vector<FrameIndex>> morph_keys =
             track_frames(motion.morph_tracks(), [](const MorphTrackValue &track) { return track.morph_name; });
-        const std::map<std::string, std::vector<FrameIndex>> ik_keys =
-            track_frames(motion.ik_tracks(), [](const IkTrackValue &track) { return track.bone_name; });
 
         std::vector<bool> in_a_frame(skeleton.bones.size(), false);
         std::vector<bool> already_row(skeleton.bones.size(), false);
@@ -220,25 +217,16 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
         motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
             controller_keys[track.name] = key_frames_of(track.keyframes);
         });
-        //   The plan is what says which chains and which controllers this model carries; both groups below read it once.
-        IkChainList chains;
+        //   The plan is what says which controllers this model carries: every one it names has its row here, whether a
+        //   chain's goal or a pole, and a controller's identity is its name; the frames are the ones the motion wrote,
+        //   and none until it writes the first one.
         PlannedControllers controllers;
-        if (const ChainPlanLookup planned = chains_planned_for(*asset); planned.plan != nullptr) {
+        if (const ChainPlanLookup planned = chains_planned_for(*asset); planned.plan != nullptr)
             planned_controllers(*planned.plan, controllers);
-            ik_chains_of(*planned.plan, chains);
-        }
         {
-            //   A chain's goal already has that chain's goal row, so it is not a second row here: this group carries the
-            //   controllers no chain owns (the poles), which have no other row. A controller's identity is its name;
-            //   the frames are the ones the motion wrote, and none until it writes the first one.
-            std::set<std::string> goals;
-            for (const IkChain &chain : chains.chains)
-                goals.insert(chain.goal);
             std::vector<values::Row> children;
             for (std::size_t at = 0; at < controllers.size(); ++at) {
                 const std::string &name = controllers[at].name;
-                if (goals.count(name) != 0)
-                    continue;
                 values::Row child;
                 child.identity =
                     values::RowIdentity{values::RowKind::Controller, static_cast<int>(at), std::string(), which};
@@ -257,30 +245,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                 group.parent = model_text;
                 append_group(tree, counts, std::move(group), std::move(children));
             }
-        }
-
-        //   Two rows per chain: the goal row carries the frames its own value holds (that bone's keys or that
-        //   controller's track), and the switch row carries the frames of the IK track of the bone the chain names.
-        for (std::size_t slot = 0; slot < chains.chains.size(); ++slot) {
-            const IkChain &chain = chains.chains[slot];
-            values::Row goal;
-            goal.identity = values::RowIdentity{values::RowKind::IkGoal, static_cast<int>(slot), std::string(), which};
-            goal.name = chain.name;
-            goal.level = 1;
-            goal.parent = model_text;
-            goal.key_frames = chain.goal_home == IkGoalKind::kBone ? frames_named(bone_keys, chain.goal)
-                                                                   : frames_named(controller_keys, chain.goal);
-            tree.push_back(std::move(goal));
-            ++counts.ik_rows;
-            values::Row toggle;
-            toggle.identity =
-                values::RowIdentity{values::RowKind::IkSwitch, static_cast<int>(slot), std::string(), which};
-            toggle.name = chain.switch_bone;
-            toggle.level = 1;
-            toggle.parent = model_text;
-            toggle.key_frames = frames_named(ik_keys, chain.switch_bone);
-            tree.push_back(std::move(toggle));
-            ++counts.ik_rows;
         }
 
         for (const values::Row &row : tree) {
@@ -345,39 +309,6 @@ const values::RowModel &rows_of(const EditData &edit) {
     return derived.row_model.rows;
 }
 
-ChainRow chain_row_of(const EditData &edit, const values::RowIdentity &identity) {
-    ChainRow out;
-    out.model = static_cast<std::size_t>(identity.model);
-    bind_assets(edit);
-    const ModelAsset *asset = asset_of(edit, out.model);
-    if (asset == nullptr) {
-        out.problem = "the row names model " + std::to_string(out.model) + ", which names no file this session parsed";
-        return out;
-    }
-    const ChainPlanLookup planned = chains_planned_for(*asset);
-    if (planned.plan == nullptr) {
-        out.problem = "this model's own IK cannot be read as chains: " + planned.problem;
-        return out;
-    }
-    IkChainList chains;
-    ik_chains_of(*planned.plan, chains);
-    if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= chains.chains.size()) {
-        out.problem = "the row names chain #" + std::to_string(identity.index) + ", and this model carries " +
-                      std::to_string(chains.chains.size()) + " chain(s)";
-        return out;
-    }
-    out.ik_chain = chains.chains[static_cast<std::size_t>(identity.index)];
-    out.is_switch = identity.kind == values::RowKind::IkSwitch;
-    std::size_t same_name = 0;
-    for (const IkChain &one : chains.chains) {
-        if (one.name == out.ik_chain.name)
-            ++same_name;
-    }
-    out.token = same_name == 1 ? out.ik_chain.name : out.ik_chain.constraint;
-    out.ok = true;
-    return out;
-}
-
 namespace {
 
 //   The rows this value shows, as the values they are: the roots in the order they stand in, then every row with its
@@ -423,7 +354,6 @@ void write_rows_data(OperatorData &data, const values::RowModel &rows) {
     data.key("bone_rows").integer(static_cast<long long>(rows.bone_rows));
     data.key("morph_rows").integer(static_cast<long long>(rows.morph_rows));
     data.key("camera_rows").integer(static_cast<long long>(rows.camera_rows));
-    data.key("ik_rows").integer(static_cast<long long>(rows.ik_rows));
     data.key("controller_rows").integer(static_cast<long long>(rows.controller_rows));
     data.key("ungrouped_bones").integer(static_cast<long long>(rows.ungrouped_bones));
     data.key("duplicate_bone_items").integer(static_cast<long long>(rows.duplicate_bone_items));
@@ -472,9 +402,9 @@ void register_rows_family() {
     rows.set_implementation(rows_this_value_shows);
     rows.summary =
         "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"
-        " category / morph / camera / controller (the controllers group holds the controllers that are not bones, one"
-        " row each; a controller that is also a bone is only its bone row), and two rows per IK chain - its goal and its"
-        " switch - each with its stable identity,"
+        " category / morph / camera / controller (the controllers group holds every controller the plan names - a"
+        " chain's goal and its pole - one row each; a controller that is also a bone is only its bone row), each with its"
+        " stable identity,"
         " its display name, its level and the frames it holds a key on. It renders every model of the session and the"
         " scene's own camera lane: the camera row and one row per model sit at the top level, and a later model's rows"
         " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). Rows"

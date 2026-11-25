@@ -508,9 +508,8 @@ AnswerWith<View> model_selection_stands_on(const Params &params, OperatorData da
     return view_this_call_wrote(std::move(answer), written);
 }
 
-//   One row of the row model: a model row selects the model itself, a bone row selects that bone, a chain row selects
-//   what its value stands on (the switch bone, or the goal's bone or controller), a morph, a controller and the camera
-//   row select themselves, and a group row stands for no selection at all.
+//   One row of the row model: a model row selects the model itself, a bone row selects that bone, a morph, a
+//   controller and the camera row select themselves, and a group row stands for no selection at all.
 AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                      const session::EditStack &) {
     AnswerWith<View> answer;
@@ -534,14 +533,13 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
                          "select_row: refusing: there is no row '" + asked + "' in this session's row model (it has " +
                              std::to_string(rows.rows.size()) +
                              " row(s): the camera lane's row, one root row per model, one row per display-frame"
-                             " group, one ungrouped group, the morph categories, two rows per IK chain (its goal and"
-                             " its switch), plus the bones and morphs under those groups); nothing was done");
+                             " group, one ungrouped group, the morph categories, the controllers group, plus the bones,"
+                             " morphs and controllers under those groups); nothing was done");
     bind_assets(edit);
     const values::RowKind kind = found->identity.kind;
     const session::CurrentModel standing = current_model(edit, view);
-    const bool a_model_object = kind == values::RowKind::Bone || kind == values::RowKind::IkGoal ||
-                                kind == values::RowKind::IkSwitch || kind == values::RowKind::Morph ||
-                                kind == values::RowKind::Controller;
+    const bool a_model_object =
+        kind == values::RowKind::Bone || kind == values::RowKind::Morph || kind == values::RowKind::Controller;
     const int row_model = found->identity.model;
     if (a_model_object && standing.present && row_model != static_cast<int>(standing.index) &&
         mode != SelectMode::Replace)
@@ -575,40 +573,6 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
         write_row_selected_data(data, asked, kind, mode, main_bone_name(written, asset_of(edit, model)),
                                 found->identity.index, std::string(), written, asset_of(edit, model),
                                 written.identity() != view.identity());
-        return view_this_call_wrote(std::move(answer), written);
-    }
-    case values::RowKind::IkGoal:
-    case values::RowKind::IkSwitch: {
-        //   A chain row selects what its value stands on: a switch is that bone, a goal is the bone its key lives on or
-        //   the controller its track names. The row itself is not a selection of its own.
-        const std::size_t model = static_cast<std::size_t>(row_model);
-        const ChainRow chain = chain_row_of(edit, found->identity);
-        if (!chain.ok)
-            return keep_view(std::move(answer), view,
-                             "select_row: refusing: the row '" + asked +
-                                 "' names an IK chain this session cannot resolve: " + chain.problem +
-                                 "; nothing was done");
-        const ModelAsset *asset = asset_of(edit, model);
-        if (asset == nullptr)
-            return keep_view(std::move(answer), view,
-                             "select_row: refusing: the row '" + asked +
-                                 "' belongs to a model this session could not parse; nothing was done");
-        Selection next = selection_on_row_model(edit, view.selection(), row_model);
-        BoneIndex bone = -1;
-        if (kind == values::RowKind::IkSwitch || chain.ik_chain.goal_home == IkGoalKind::kBone) {
-            bone = asset->skeleton.find(kind == values::RowKind::IkSwitch ? chain.ik_chain.switch_bone
-                                                                          : chain.ik_chain.goal);
-            if (bone < 0)
-                return keep_view(std::move(answer), view,
-                                 "select_row: refusing: the row '" + asked +
-                                     "' names a bone this model's skeleton does not carry; nothing was done");
-            next = session::selection_after_a_bone_click(next, bone, mode);
-        } else {
-            next = session::selection_after_a_controller_click(next, chain.ik_chain.goal, mode);
-        }
-        const View written = session::write_selection(view, next);
-        write_row_selected_data(data, asked, kind, mode, main_bone_name(written, asset), bone, std::string(), written,
-                                asset, written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     case values::RowKind::Morph: {

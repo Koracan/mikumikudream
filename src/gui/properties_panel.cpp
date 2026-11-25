@@ -180,6 +180,7 @@ const std::vector<std::string> &PropertiesPanel::components() {
         for (const char *one : kTheCameraComponents)
             out.push_back(one);
         out.push_back("camera_perspective");
+        out.push_back(ik_switch_component());
         return out;
     }();
     return names;
@@ -210,6 +211,8 @@ double PropertiesPanel::as_stored(const std::string &component, double shown) {
 }
 
 std::string PropertiesPanel::morph_component() { return "morph"; }
+
+std::string PropertiesPanel::ik_switch_component() { return "ik_switch"; }
 
 //   A number inside one unit (a translation, a weight, a quaternion component) is a count and steps by the hundredth; a
 //   framing number that is a whole degree or a whole unit steps by one.
@@ -273,6 +276,10 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
     cancel_ = std::move(callback);
 }
 
+void PropertiesPanel::set_ik_switch_callback(std::function<bool(bool, std::string *)> callback) {
+    ik_switch_ = std::move(callback);
+}
+
 //   The summary is four cells of the state answer: which model the session stands on with its bone count, the frame it
 //   stands on against the last frame, the undo cursor against the depth with the selection beside it, and the bone count
 //   on its own. A scene with no model says so instead of naming an empty model or zero bones. The two lines of the
@@ -322,6 +329,7 @@ void PropertiesPanel::refresh_lines() {
                       .toStdString();
 
     perspective_label_ = mmdm::gui::tr("prop.camera_perspective").toStdString();
+    ik_label_ = mmdm::gui::tr("prop.ik_switch").toStdString();
 
     const std::string source = text_cell(camera, "source");
     camera_line_ = truth_cell(camera, "selected")
@@ -385,6 +393,15 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
     }
     perspective_ = camera_selected && truth_cell(camera, "perspective");
 
+    //   The IK switch stands under the bone page, on the one chain whose switch is the selected bone or on the chain the
+    //   selected controller names: something that switches nothing has no such cell, so the box is not on the panel at
+    //   all rather than a box about nothing.
+    const std::string ik = section(properties_reading, "ik");
+    ik_shown_ = truth_cell(ik, "selected");
+    ik_driven_ = truth_cell(ik, "driven");
+    ik_chain_ = text_cell(ik, "chain");
+    ik_bone_ = text_cell(ik, "switch_bone");
+
     visible_.bone = pose_ok;
     visible_.transform = pose_ok;
     visible_.morph = morph_selected;
@@ -435,6 +452,10 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     }
     live.camera_line = camera_line_;
     live.camera_perspective = perspective_;
+    live.ik_shown = ik_shown_;
+    live.ik_chain = ik_chain_;
+    live.ik_bone = ik_bone_;
+    live.ik_driven = ik_driven_;
     for (const char *one : kTheCameraComponents) {
         Cell cell = a_cell(one);
         cell.enabled = visible_.camera;
@@ -588,6 +609,15 @@ QString PropertiesPanel::curve_cell_label(const QString &component) const {
 void PropertiesPanel::perspective_toggled(bool checked) {
     std::string problem;
     commit("camera_perspective", checked ? 1.0 : 0.0, "commit", &problem);
+}
+
+//   One click, one record: the door writes the frame's switch and the reading puts the box back, so a refusal leaves
+//   the box showing the state the frame still has and the sentence of the refusal above the pages.
+void PropertiesPanel::ik_switch_toggled(bool checked) {
+    std::string refused;
+    const bool landed = ik_switch_ ? ik_switch_(checked, &refused) : false;
+    say_problem(landed ? std::string() : refused);
+    emit changed();
 }
 
 bool PropertiesPanel::step_cell(const std::string &component, double notches, double *landed) {

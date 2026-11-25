@@ -74,6 +74,15 @@ const PlannedController *named_controller(const PlannedControllers &planned, con
 //   picks one. False with the reason when the token names none of them or leaves a tie standing.
 bool ik_resolve_chain(const IkChainList &chains, const std::string &token, std::size_t &out, std::string &error);
 
+//   哪个控制器属于哪条链，以及它站在那条链的哪一格：目标是 false、极向量是 true。一个计划之外的控制器没有链。
+const IkChain *chain_naming_controller(const IkChainList &chains, const std::string &name, bool *pole);
+
+//   哪条链的开关记在这根骨上：开关的住处只有链自己说的那一根骨，所以一根骨最多指向一条链。
+const IkChain *chain_switched_by_bone(const IkChainList &chains, const std::string &bone);
+
+//   一次调用点名一条链时说的那个名字：链自己的名字，两条链同名时说约束的名字。
+std::string ik_chain_token(const IkChainList &chains, const IkChain &chain);
+
 //   The bone whose IK track carries one constraint's switch: the IK bone of a chain the model derives, the end bone of a
 //   chain this tool planned. A chain's write and its solve read this one name, and a track with no key at all says on.
 const std::string &ik_switch_bone_name(const IkConstraint &constraint);

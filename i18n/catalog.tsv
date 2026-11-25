@@ -362,6 +362,8 @@ prop.curve_y1	en	y1
 prop.curve_y1	zh	y1
 prop.curve_y2	en	y2
 prop.curve_y2	zh	y2
+prop.ik_switch	en	IK switch
+prop.ik_switch	zh	IK 开关
 prop.no_bone	en	No bone selected
 prop.no_bone	zh	未选中骨
 prop.none	en	none
@@ -400,8 +402,6 @@ structure.kind.controllers	en	Controllers
 structure.kind.controllers	zh	控制器组
 structure.kind.display_frame	en	Display frame
 structure.kind.display_frame	zh	表示枠
-structure.kind.ik	en	Bone (IK)
-structure.kind.ik	zh	骨（IK）
 structure.kind.model	en	PMX model
 structure.kind.model	zh	PMX 模型
 structure.kind.morph	en	Morph

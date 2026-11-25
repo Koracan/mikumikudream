@@ -132,6 +132,19 @@ PanelFrame {
                         color: backend.colorWindowText
                         text: panel.view.poseLine
                     }
+
+                }
+
+                //   The switch of the chain the selection stands on: it follows the bone's page and also stands on its
+                //   own when a controller is the whole selection (a controller has no page of its own), so it belongs to
+                //   no page.
+                PanelCheckBox {
+                    id: ikSwitch
+                    objectName: "mmdm_prop_ik_switch"
+                    text: panel.view.ikLabel
+                    visible: panel.view.ikPage
+                    onClicked: panel.view.ik_switch_toggled(checked)
+                    Component.onCompleted: backend.register_named("mmdm_prop_ik_switch", ikSwitch)
                 }
 
                 Column {
@@ -217,50 +230,29 @@ PanelFrame {
                         }
                     }
 
-                    CheckBox {
+                    PanelCheckBox {
                         id: perspective
                         objectName: "mmdm_prop_camera_perspective"
                         text: panel.view.perspectiveLabel
-                        leftPadding: backend.panelInset
                         visible: cameraPage.visible
                         onClicked: panel.view.perspective_toggled(checked)
                         Component.onCompleted: backend.register_named("mmdm_prop_camera_perspective", perspective)
-
-                        //   The box is the window's other checked control, and it wears the same pair of roles the
-                        //   timeline's filters wear: the accent fill with the ink the platform puts on it while it is
-                        //   on, the canvas and its hairline while it is off. The style's own indicator reads neither, so
-                        //   it is drawn here.
-                        indicator: Rectangle {
-                            x: perspective.leftPadding
-                            y: perspective.topPadding + (perspective.availableHeight - height) / 2
-                            implicitWidth: 14
-                            implicitHeight: 14
-                            radius: 2
-                            color: perspective.checked ? backend.colorCheckFill : backend.colorBase
-                            border.width: perspective.checked ? 0 : 1
-                            border.color: backend.colorMid
-
-                            ColorImage {
-                                anchors.centerIn: parent
-                                visible: perspective.checked
-                                color: backend.colorCheckText
-                                source: "qrc:/qt-project.org/imports/QtQuick/Controls/Fusion/images/checkmark.png"
-                            }
-                        }
                     }
                 }
             }
         }
     }
 
-    //   The switch is not a number: a click hands the door the two numbers it takes for one (1 is on, 0 is off), and
-    //   the reading is what puts the box back, so a refusal leaves it showing the framing the frame still has.
+    //   A switch is not a number: one click writes the record the frame it stands on takes, and the reading is what puts
+    //   the box back, so a refusal leaves it showing the state the frame still has.
     Connections {
         target: panel.view
 
         function onChanged() {
             if (perspective.checked !== panel.view.perspective)
                 perspective.checked = panel.view.perspective;
+            if (ikSwitch.checked !== panel.view.ikSwitch)
+                ikSwitch.checked = panel.view.ikSwitch;
         }
     }
 

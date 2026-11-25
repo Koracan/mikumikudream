@@ -312,6 +312,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
+    properties_->set_ik_switch_callback(
+        [this](bool checked, std::string *problem) { return this->land_the_ik_switch(checked, problem); });
     properties_->curve()->set_candidate_callback(
         [this](const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *problem) {
             return this->hold_the_candidate_curve(hold, channel, curve, all, problem);
@@ -904,6 +906,21 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
         return false;
     }
     return land_a_field(component, landed, "step", problem);
+}
+
+//   The one cell of the properties panel that writes a record instead of holding a candidate: the door resolves the
+//   chain from the selected bone and the frame from the cursor, so this window names neither.
+bool MainWindow::land_the_ik_switch(bool checked, std::string *problem) {
+    operators::Params params;
+    operators::put_param(params, "ik_switch_set", "driven", checked);
+    operators::OperatorResult answer;
+    const operators::CallStatus status = call("ik_switch_set", params, answer);
+    if (status != operators::CallStatus::Ran || !answer.ok) {
+        if (problem != nullptr)
+            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
+        return false;
+    }
+    return true;
 }
 
 std::vector<RowMenuItem> MainWindow::menu_of_row(const std::string &identity) const {

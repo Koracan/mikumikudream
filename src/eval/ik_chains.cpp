@@ -166,6 +166,45 @@ bool ik_resolve_chain(const IkChainList &chains, const std::string &raw_token, s
     return false;
 }
 
+const IkChain *chain_naming_controller(const IkChainList &chains, const std::string &name, bool *pole) {
+    if (name.empty())
+        return nullptr;
+    for (const IkChain &chain : chains.chains) {
+        if (chain.goal != name)
+            continue;
+        if (pole != nullptr)
+            *pole = false;
+        return &chain;
+    }
+    for (const IkChain &chain : chains.chains) {
+        if (chain.pole.empty() || chain.pole != name)
+            continue;
+        if (pole != nullptr)
+            *pole = true;
+        return &chain;
+    }
+    return nullptr;
+}
+
+const IkChain *chain_switched_by_bone(const IkChainList &chains, const std::string &bone) {
+    if (bone.empty())
+        return nullptr;
+    for (const IkChain &chain : chains.chains) {
+        if (chain.switch_bone == bone)
+            return &chain;
+    }
+    return nullptr;
+}
+
+std::string ik_chain_token(const IkChainList &chains, const IkChain &chain) {
+    std::size_t same_name = 0;
+    for (const IkChain &one : chains.chains) {
+        if (one.name == chain.name)
+            ++same_name;
+    }
+    return same_name == 1 ? chain.name : chain.constraint;
+}
+
 const std::string &ik_switch_bone_name(const IkConstraint &constraint) {
     return constraint.source == IkConstraintSource::kModel ? constraint.goal_bone_name : constraint.end_name;
 }

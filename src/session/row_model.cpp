@@ -56,10 +56,6 @@ const char *row_kind_name(RowKind kind) {
         return "morph";
     case RowKind::Camera:
         return "camera";
-    case RowKind::IkGoal:
-        return "ik_goal";
-    case RowKind::IkSwitch:
-        return "ik_switch";
     case RowKind::Controller:
         return "controller";
     }
@@ -67,8 +63,8 @@ const char *row_kind_name(RowKind kind) {
 }
 
 bool row_kind_named(const std::string &name, RowKind *out) {
-    for (const RowKind kind : {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera,
-                               RowKind::IkGoal, RowKind::IkSwitch, RowKind::Controller}) {
+    for (const RowKind kind :
+         {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera, RowKind::Controller}) {
         if (name == row_kind_name(kind)) {
             *out = kind;
             return true;
@@ -97,9 +93,6 @@ RowClass row_class_of(const Row &row) {
         return RowClass::Morph;
     case RowKind::Camera:
         return RowClass::Camera;
-    case RowKind::IkGoal:
-    case RowKind::IkSwitch:
-        return RowClass::Ik;
     case RowKind::Controller:
         return RowClass::Controller;
     }
@@ -123,8 +116,7 @@ std::string row_identity_text(RowKind kind, int index, const std::string &tag, i
 std::string RowIdentity::text() const { return row_identity_text(kind, index, tag, model); }
 
 std::string row_identity_syntax_text() {
-    return "a row is addressed as model:0, bone:<index>, ik_goal:<chain>, ik_switch:<chain>, group:<display frame"
-           " index>,"
+    return "a row is addressed as model:0, bone:<index>, group:<display frame index>,"
            " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 (the scene's own"
            " camera lane: a top-level row beside the models), and a row of a later model carries that model's"
            " prefix (model:1/bone:3; model:1 is that model's own row)";
@@ -391,7 +383,6 @@ std::string row_model_json(const RowModel &model) {
         json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
         json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
         json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
-        json::quote("ik_rows") + ":" + json::integer(static_cast<long long>(model.ik_rows)) + "," +
         json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
         json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
         json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +

@@ -3,6 +3,7 @@
 #include "core/editor_camera.h"
 #include "core/path_text.h"
 #include "eval/ik_apply.h"
+#include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "operators/derived_store.h"
@@ -425,6 +426,15 @@ void write_camera_framing_data(OperatorData data, const CameraFramingReading &ca
     data.key("perspective").truth(camera.perspective);
 }
 
+void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik) {
+    data.key("selected").truth(ik.selected);
+    data.key("chain").text(ik.chain);
+    data.key("switch_bone").text(ik.switch_bone);
+    data.key("frame").integer(ik.frame);
+    data.key("driven").truth(ik.driven);
+    data.key("problem").text(ik.problem);
+}
+
 void write_properties_data(OperatorData data, const PropertiesReading &reading) {
     data.key("pose").begin_object();
     write_pose_data(data, reading.pose);
@@ -437,6 +447,9 @@ void write_properties_data(OperatorData data, const PropertiesReading &reading) 
     data.end_object();
     data.key("camera").begin_object();
     write_camera_framing_data(data, reading.camera);
+    data.end_object();
+    data.key("ik").begin_object();
+    write_ik_switch_cell_data(data, reading.ik);
     data.end_object();
 }
 
@@ -538,6 +551,52 @@ void write_bones_data(OperatorData data, const BonesReading &bones) {
 
 }
 
+//   The IK switch the selection carries: the one chain whose switch is the selected bone, or - when the selection is a
+//   controller - the chain that names it. Both read the plan the structure view and ik_key read. A bone no chain
+//   switches, and a controller no chain names, are not a switch cell at all and say no problem for it.
+IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view, FrameIndex frame) {
+    IkSwitchCellReading out;
+    out.frame = static_cast<int>(frame);
+    if (edit.models() == 0) {
+        out.problem = "this scene holds no model - an IK switch is one chain's record on one bone of a model, so there"
+                      " is nothing here to drive";
+        return out;
+    }
+    const std::size_t model = current_model(edit, view).index;
+    const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
+    const MotionValue *motion = edit.motion_of(model);
+    if (asset == nullptr || motion == nullptr) {
+        out.problem = "the model this session stands on names no file this session parsed, so there is no chain to read"
+                      " a switch off";
+        return out;
+    }
+    const BoneIndex bone = view.selection().main_bone();
+    const bool a_bone_stands = bone >= 0 && static_cast<std::size_t>(bone) < asset->skeleton.bones.size();
+    if (!a_bone_stands && view.selection().controller.empty()) {
+        out.problem = "no bone selected (click a bone in the viewport, or a bone row in the structure view)";
+        return out;
+    }
+    const ChainPlanLookup planned = chains_planned_for(*asset);
+    if (planned.plan == nullptr) {
+        out.problem = "this model's own IK cannot be read as chains: " + planned.problem;
+        return out;
+    }
+    IkChainList chains;
+    ik_chains_of(*planned.plan, chains);
+    const IkChain *chain = nullptr;
+    if (a_bone_stands)
+        chain = chain_switched_by_bone(chains, asset->skeleton.bones[static_cast<std::size_t>(bone)].name);
+    else
+        chain = chain_naming_controller(chains, view.selection().controller, nullptr);
+    if (chain == nullptr)
+        return out;
+    out.selected = true;
+    out.chain = ik_chain_token(chains, *chain);
+    out.switch_bone = chain->switch_bone;
+    out.driven = read_ik_switch(*asset, *motion, chain->switch_bone, frame).enabled;
+    return out;
+}
+
 Answer properties_of_selection(const Params &, OperatorData data, const EditData &edit, const session::View &view,
                                const session::EditStack &) {
     bind_assets(edit);
@@ -547,6 +606,7 @@ Answer properties_of_selection(const Params &, OperatorData data, const EditData
     reading.computed = pose_of_one_bone(edit, view, frame, false);
     reading.morph = morph_weight_of(edit, view, frame);
     reading.camera = camera_framing_of(edit, view, frame);
+    reading.ik = ik_switch_of(edit, view, frame);
     write_properties_data(data, reading);
     return Answer();
 }
@@ -622,8 +682,10 @@ void register_rig_family() {
     Operator properties = a_rig_reading("properties", OperatorVisibility::Visible, properties_of_selection);
     properties.summary =
         "the numbers the properties panel shows for the selection at this frame, read now: the selected bone's seven"
-        " cells (as they stand, and only if this frame has been computed), the selected morph's weight, and the scene"
-        " camera's framing. Reading them assembles nothing: a frame that has not been computed says so instead";
+        " cells (as they stand, and only if this frame has been computed), the selected morph's weight, the scene"
+        " camera's framing, and the IK switch the selected bone carries (the one chain whose switch that bone is, and"
+        " whether this frame drives it). Reading them assembles nothing: a frame that has not been computed says so"
+        " instead";
     properties.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_properties_data(data, PropertiesReading{});

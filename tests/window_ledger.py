@@ -222,6 +222,11 @@ WINDOW_COLD_START_BUDGETS = {
         " exe directory hold the same name once, and the host module is then broken in that copy). A restart is by"
         " definition another process, and the exe-directory root cannot be exercised without an exe directory of its own"
         " (measured 2026-11-22); the number is the bound"),
+    "test_144_the_ik_switch_is_a_cell": (1, "ONE control port carries the whole string (one model, the wrist's row,"
+        " the box's own pixels from that window's publish, the two clicks that write the frame and put it back, and the"
+        " third selection whose bone switches nothing) because the box, the reading that fills it and the record each"
+        " click writes are one window's own session and one panel: a second launch would be another panel, another row"
+        " and another session"),
     "test_142_a_script_that_fails_lands_nothing": (1, "ONE control port carries every arm that needs a window: the"
         " console operator answers only where a window stands, and the window's own run has to be judged against the"
         " command line's on the same failing script. A second launch would be another session whose reading the next arm"
@@ -235,6 +240,11 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
+    "test_144_the_ik_switch_is_a_cell": "[window-run] what it judges is a cell of a window's own properties panel:"
+        " the box's pixels come from that window's publish, the click is a press and a release into its item tree, and"
+        " the checked state it is compared against is that scene's own item. A host with no window has no panel, no"
+        " cell and no pointer delivery at all (ik_switch_set is registered everywhere, but the cell is not), so this row"
+        " stays on the window host and pays for its one launch",
     "test_91_the_covered_operator_names_are_gone": "[window-run] the names it judges are the window program's own: the"
         " interface layer registers them, so the table that can still carry one is that program's --api-json, and the"
         " refusal a removed name earns is that program's Python entry. A host with no window carries neither, so this"

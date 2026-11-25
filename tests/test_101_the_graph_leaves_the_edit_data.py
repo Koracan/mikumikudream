@@ -112,16 +112,16 @@ out["a_state_fold"] = state()
 out["a_chain_folded"] = chain_at(10, "left_arm_ik")
 out["a_save"] = call("save_project", path=__PROJECT__, encoding="text")
 
-# B：极向量的控制器行留着，链的目标不再出第二行。
+# B：链的目标与极向量各是控制器那一组里的一行。
 out["b_rows_before"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
-                        if row.get("kind") in ("ik_goal", "ik_switch", "controller", "group")]
+                        if row.get("kind") in ("controller", "group")]
 pole_target = [goal[0], goal[1] + 1.0, goal[2]]
 out["b_pole"] = call("ik_key", chain="left_arm_ik", frame=10, pole=pole_target)
-out["b_goal_row"] = row_of("ik_goal", "left_arm_ik")
+out["b_goal_row"] = row_of("controller", "left_arm_ik")
 out["b_controllers"] = controller_names()
 out["b_pole_row"] = row_of("controller", "left_elbow_pole")
 out["b_rows_after"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
-                       if row.get("kind") in ("ik_goal", "ik_switch", "controller", "group")]
+                       if row.get("kind") in ("controller", "group")]
 
 # C：逐格账上不再有图的格子，链计划那一格在。
 ledger = call("derived_store")["data"] or {}
@@ -321,25 +321,28 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertIn("left_elbow_pole", reading["e_controllers"],
                       "一个键都没写，极向量也在控制器那一组里有自己的一行: %s" % fold(reading["e_controllers"]))
         self.assertIn("right_elbow_pole", reading["e_controllers"], fold(reading["e_controllers"]))
-        self.assertNotIn("left_arm_ik", reading["e_controllers"],
-                         "链的目标仍然只是它自己那一行: %s" % fold(reading["e_controllers"]))
+        self.assertIn("left_arm_ik", reading["e_controllers"],
+                      "链的目标就是一个控制器，所以它也在那一组里有自己的一行: %s" % fold(reading["e_controllers"]))
         self.assertEqual(reading["e_pole_row"].get("key_frames"), [], fold(reading["e_pole_row"]))
         selected = reading["e_select_pole"]
         self.assertTrue(selected.get("ok"), fold(selected))
         self.assertEqual((selected.get("data") or {}).get("controller"), "left_elbow_pole",
                          "这一行点得中，选中的就是它: %s" % fold(selected))
 
-    def test_the_controller_rows_carry_only_what_no_chain_owns(self):
+    def test_the_controller_rows_carry_the_goal_and_the_pole(self):
         reading = self.read()
         self.assertTrue(reading["b_pole"].get("ok"), fold(reading["b_pole"]))
         self.assertIs((reading["b_pole"].get("data") or {}).get("written"), True, fold(reading["b_pole"]))
         goal_row = reading["b_goal_row"]
-        self.assertEqual(goal_row.get("kind"), "ik_goal", fold(goal_row))
+        self.assertEqual(goal_row.get("kind"), "controller", fold(goal_row))
         self.assertEqual(goal_row.get("name"), "left_arm_ik")
+        self.assertEqual(goal_row.get("parent"), "group:controller", "目标那一行就在控制器组里: %s" % fold(goal_row))
+        self.assertEqual(reading["b_pole_row"].get("key_frames"), [10],
+                         "写过的极向量键落在极向量自己那一行上: %s" % fold(reading["b_pole_row"]))
         self.assertIn("left_elbow_pole", reading["b_controllers"], "极向量在控制器那一组里有自己的一行: %s"
                       % fold(reading["b_controllers"]))
-        self.assertNotIn("left_arm_ik", reading["b_controllers"],
-                         "链的目标不再在控制器组里出第二行: %s" % fold(reading["b_controllers"]))
+        self.assertIn("left_arm_ik", reading["b_controllers"],
+                      "链的目标也在那一组里，而且只有这一行: %s" % fold(reading["b_controllers"]))
         self.assertEqual(reading["b_pole_row"].get("kind"), "controller", fold(reading["b_pole_row"]))
 
 
