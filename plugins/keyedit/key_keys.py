@@ -3,11 +3,17 @@ import mmdm
 BONE = 'bone'
 MORPH = 'morph'
 CAMERA = 'camera'
+CONTROLLER = 'controller'
 
-KINDS = (BONE, MORPH, CAMERA)
-MODEL_KINDS = (BONE, MORPH)
+#   The keys that live in a motion track: a bone's own track and a controller's carry the same record, and one door
+#   addressed by name reads and writes both, so a key of either kind is one motion key here.
+MOTION_KINDS = (BONE, CONTROLLER)
+KINDS = (BONE, MORPH, CAMERA, CONTROLLER)
+MODEL_KINDS = (BONE, MORPH, CONTROLLER)
+MOTION_FIELDS = ('translation', 'rotation', 'interpolation')
 FIELDS = {
-    BONE: ('translation', 'rotation', 'interpolation'),
+    BONE: MOTION_FIELDS,
+    CONTROLLER: MOTION_FIELDS,
     MORPH: ('weight',),
     CAMERA: ('look_at', 'rotation', 'distance', 'fov', 'perspective', 'interpolation'),
 }
@@ -120,7 +126,7 @@ def row_of(kind, name, model, held=None):
 
 
 def read_one(where, frame):
-    if where['kind'] == BONE:
+    if where['kind'] in MOTION_KINDS:
         return call('motion_key', name=where['name'], frame=frame, model=where['model'])
     if where['kind'] == MORPH:
         return call('motion_morph_key', morph=where['name'], frame=frame, model=where['model'])
@@ -129,7 +135,7 @@ def read_one(where, frame):
 
 def write_one(key):
     params = params_of(key)
-    if key['kind'] == BONE:
+    if key['kind'] in MOTION_KINDS:
         return call('motion_set_key', name=key['name'], model=key['model'], **params)
     if key['kind'] == MORPH:
         return call('motion_set_morph_key', morph=key['name'], **params)
@@ -137,7 +143,7 @@ def write_one(key):
 
 
 def delete_one(key):
-    if key['kind'] == BONE:
+    if key['kind'] in MOTION_KINDS:
         return call('motion_delete_key', name=key['name'], frame=key['frame'])
     if key['kind'] == MORPH:
         return call('motion_delete_morph_key', morph=key['name'], frame=key['frame'])
@@ -174,9 +180,10 @@ def the_keys_of_the_selection():
                           " holds (the model or its action changed under the selection); nothing was written"
                           % (frame, row))
         if where['kind'] not in KINDS:
-            raise Refused("the selected key is on the row '%s' (%s '%s'), and this action reads bone keys, morph keys"
-                          " and the scene camera's key only: a chain's goal row and switch row have no key reader here,"
-                          " so leave those rows out of the selection; nothing was written"
+            raise Refused("the selected key is on the row '%s' (%s '%s'), and this action reads the keys of bones,"
+                          " controllers, morphs and the scene camera only: the model row and the display-frame groups"
+                          " stand for every key below them and carry none of their own, so leave those rows out of the"
+                          " selection; nothing was written"
                           % (row, where['kind'], where['name']))
         if where['kind'] in MODEL_KINDS and where['model'] != current:
             raise Refused("the selected key is on the row '%s', which belongs to model %s while this session stands on"
@@ -242,7 +249,8 @@ def the_counterpart_of_a_bone(name, partner, model, held):
 
 
 #   A bone key whose value carries a rotation: the one claim a chain's own solve would overwrite. A key that names no
-#   value at all is the one keypose writes, which is the frame's whole pose, rotation included.
+#   value at all is the one keypose writes, which is the frame's whole pose, rotation included. A controller is not a
+#   bone of the model, so no chain drives one and its rotation is nobody's but its own.
 def carries_a_rotation(key):
     if key['kind'] != BONE:
         return False

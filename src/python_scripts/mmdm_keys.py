@@ -39,7 +39,7 @@ def _pasted(relative):
     current = state['model_identity']
     movement = state['frame'] - sheet['anchor'] if relative else 0
     landed = [mmdm_key_value.at(key, key['from_frame'] + movement) for key in sheet['keys']]
-    mmdm_key_judges.the_same_model(landed, current)
+    mmdm_key_judges.the_same_model(landed, state, sheet['source'])
     mmdm_key_judges.frames_inside(landed)
     held = mmdm_key_writes.rows()
     placed = [key if key['kind'] not in mmdm_key_value.MODEL_KINDS

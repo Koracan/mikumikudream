@@ -138,6 +138,11 @@ WINDOW_COLD_START_BUDGETS = {
         " session with no history, the combinations and the session each of them moves, and the row deliberately renamed"
         " so that its key has no target left are all cells of one window's tree; a second launch would be another scene"
         " with another history and another keymap"),
+    "test_147_the_clipboard_carries_one_motion_key": (1, "one control port carries the whole question: the scene"
+        " the keys stand on, the four clipboard scripts' own lines, the values the pastes land, the two models the"
+        " cross-model refusal names and the driven link the precheck and the write gate both refuse are all cells of"
+        " one window's session, its history and its clipboard; a second launch would be another clipboard (it is that"
+        " session's own, never on disk) and another history to step back through"),
     "test_115_the_camera_rows_menu_attaches_the_view": (1, "one control port carries the whole question: the"
         " camera row's menu in both languages, the item it holds and the cell choosing it turns, and the bone and"
         " model rows' menus that must not carry it are all cells of one window's structure view and one session, and"
@@ -371,6 +376,11 @@ WINDOW_HOST_REASONS = {
         " combinations land on, the session those presses move, the sentence a key with no target leaves on the status"
         " line and on stderr. A host with no window has no scene, no Action and no keyboard, so this row stays on the"
         " window host and pays for its one launch",
+    "test_147_the_clipboard_carries_one_motion_key": "[window-run] what it reads is a window's own key entry and"
+        " its own clipboard: the selection is the time view's (time_view is registered by the window, not by the"
+        " operator layer), the four clipboard scripts are that window's menu rows' implementations, and the undo it"
+        " steps back through is that window's history. A host with no window has no time view and no clipboard, so"
+        " this row stays on the window host and pays for its one launch",
     "test_135_the_elided_sentence_and_the_expand_key": "[window-run] what it judges is the shape of that window's"
         " own rows: the elision is measured with the font the scene draws with, the key is an item of that scene's tree,"
         " and the informational row's clock is that window's timer. A host with no window has no stack, no item tree and"
