@@ -4,7 +4,8 @@ import QtQuick.Controls
 //   One row of any of the four menus: its words on the left, the combination the keymap answered for it on the right,
 //   and the height the platform's own menu gave a row (the font's own height and four above it, four below it). The key
 //   text is a hint beside the row, never a second way in: no shortcut is registered, so the keyboard still reaches this
-//   window through one entry.
+//   window through one entry. A row the moment cannot take is drawn in the disabled ink, the one the step arrows and the
+//   structure panel's chevrons wear, so a row that would do nothing stands apart from the rows that would.
 MenuItem {
     id: theItem
 
@@ -39,7 +40,8 @@ MenuItem {
             y: (parent.height - height) / 2
             text: theItem.text
             font: theItem.font
-            color: theItem.down || theItem.highlighted ? backend.colorHighlightedText : backend.colorText
+            color: !theItem.enabled ? backend.colorDisabledText
+                : theItem.down || theItem.highlighted ? backend.colorHighlightedText : backend.colorText
         }
 
         Text {

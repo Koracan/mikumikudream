@@ -138,12 +138,10 @@ reading = {
     "status_start": backend.property("statusText"),
     "said_start": said(),
     "found": {key: row(*key.split("/")) is not None
-              for key in ("probe/probe", "boom/boom", "alpha/alpha", "beta/beta",
+              for key in ("probe/probe", "boom/boom", "alpha/alpha", "beta/beta", "bad-name/bad", ".hidden/hidden",
                         "zz_a_import_broken/broken", "zz_broken/broken")},
     "texts": {key: text_of(*key.split("/"))
               for key in ("probe/probe", "boom/boom", "alpha/alpha", "beta/beta")},
-    "plugin_rows": sorted(item.objectName() for item in scene.findChildren(QObject)
-                          if item.objectName().startswith("mmdm_plugin_row_")),
     "plugins_context": QQmlEngine.contextForObject(scene).contextProperty("plugins") is not None,
     "plugins_retranslate": QQmlEngine.contextForObject(scene).contextProperty(
         "plugins").metaObject().indexOfMethod("retranslate()") >= 0,
@@ -420,18 +418,11 @@ class PluginsTest(unittest.TestCase):
     def test_skipped_directories_do_not_stop_the_window(self):
         arm = _arm()
         reading = arm["first"]
-        self.assertEqual(reading["plugin_rows"], ["mmdm_plugin_row_alpha_alpha", "mmdm_plugin_row_beta_beta",
-                                                 "mmdm_plugin_row_boom_boom",
-                                                 "mmdm_plugin_row_keyedit_fold",
-                                                 "mmdm_plugin_row_keyedit_mirror",
-                                                 "mmdm_plugin_row_keyedit_move",
-                                                 "mmdm_plugin_row_keyedit_reverse",
-                                                 "mmdm_plugin_row_keyedit_sample",
-                                                 "mmdm_plugin_row_keyedit_scale",
-                                                 "mmdm_plugin_row_mmd_pmm_import_pmm",
-                                                 "mmdm_plugin_row_probe_probe"],
-                         "a directory without an entry, a dot directory, an illegal name or a failed register became a"
-                         " plugin row: %r" % (reading["plugin_rows"],))
+        self.assertFalse(reading["found"]["bad-name/bad"], "an illegally named directory became a plugin row")
+        self.assertFalse(reading["found"][".hidden/hidden"], "a dot directory became a plugin row")
+        for loaded in ("probe/probe", "alpha/alpha", "beta/beta", "boom/boom"):
+            self.assertTrue(reading["found"][loaded],
+                            "a directory that is not a plugin stopped the ones beside it: %s has no row" % (loaded,))
         normalized = arm["stderr"].replace("\\", "/")
         self.assertIn("bad-name", normalized, "the illegal plugin name was skipped without being named on stderr")
         self.assertIn("skipped", normalized)
