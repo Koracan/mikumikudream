@@ -60,32 +60,6 @@ struct GestureStep {
     bool moved_camera = false;
 };
 
-//   The chain fold: the frames its controller keys drove, the pose each of those frames solved to, and the keys a
-//   plain-FK replay needs so the picture does not move. The same fields the old timeline reported, named here because
-//   the answer's text is written from them.
-struct ControllerFold {
-    bool ok = false;
-    std::string problem;
-    std::size_t chains = 0;
-    std::size_t driven_frames = 0;
-    std::size_t folded_frames = 0;
-    std::size_t solves = 0;
-    std::size_t bone_keys = 0;
-    std::size_t controller_keys = 0;
-    std::size_t switch_records = 0;
-    std::vector<std::string> bones;
-    std::vector<std::string> controllers;
-    std::vector<std::string> switch_bones;
-    float worst_residual = 0.0f;
-    Vec3 requested_goal;
-    float worst_requested_distance = 0.0f;
-    std::size_t replay_samples = 0;
-    float worst_replay = 0.0f;
-    std::vector<std::string> skipped;
-    EditData edit;
-    bool changed = false;
-};
-
 //   The gizmo machine: the algorithms a gesture and the two calls that consume it are made of. It owns no value and
 //   holds no cache: every cell it reads is one of the three values, and the answers it computes are the store's to keep
 //   (the pose table, the gesture step). It is one per process, like the state and the store, and it is asked by the
@@ -117,12 +91,6 @@ class GizmoMachine {
     //   A reading: the two families of handles, drawn where this frame puts them.
     values::GizmoHandleDrawing handles_to_draw(const GestureAt &request, const EditData &edit,
                                                const session::View &view) const;
-
-    //   Fold every controller-driven chain of one model into plain FK keys: the bone keys, the switch records that say
-    //   OFF on those frames, and the controller keys it drops, all on one value. The chains are the plan the model's own
-    //   skeleton carries, so nothing has to be built first. The written keys are replayed before they are handed out, so
-    //   a fold that would not reproduce the solved pose writes nothing.
-    ControllerFold controllers_are_collapsed(std::size_t model, const EditData &edit) const;
 };
 
 GizmoMachine &gizmo_machine();

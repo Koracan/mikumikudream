@@ -336,16 +336,6 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
 
 namespace {
 
-//   Collapsing is a step of baking, so this door writes nothing any more: the chains are folded where the delivery is
-//   made, into one pure FK action, and the call says that much by name instead of folding a copy of it in the editor.
-AnswerWith<EditData> chains_folded(const Params &, OperatorData, const EditData &edit, const session::View &,
-                                   const session::EditStack &) {
-    return a_refusal(edit,
-                     "ik_collapse: refusing: collapsing is a step of baking - the controller chains are folded into"
-                     " plain FK by the bake that writes the delivery, so there is nothing to fold here; nothing"
-                     " was written");
-}
-
 //   The switch of the chain one selected bone carries, on one frame: the bone says which chain (the plan's own answer,
 //   so no caller names a chain), and the write goes through the one door that owns a switch record. A bone no chain
 //   switches, or a frame the caller puts outside the timeline, is refused by name; nothing else is written.
@@ -402,16 +392,13 @@ AnswerWith<EditData> switch_set_by_the_selection(const Params &params, OperatorD
 
 using IkKeyWrite = decltype(&ik_key_written);
 using SwitchWrite = decltype(&switch_set_by_the_selection);
-using FoldWrite = decltype(&chains_folded);
 
 //   The face and the form are read off the implementations and never written in a declaration: either of these two may
 //   write the edit data, and neither writes the view or the history nor touches a cell of this layer's state.
 static_assert(writes_of_implementation<IkKeyWrite> == Writes{true, false, false});
 static_assert(writes_of_implementation<SwitchWrite> == Writes{true, false, false});
-static_assert(writes_of_implementation<FoldWrite> == Writes{true, false, false});
 static_assert(!touches_state_of_implementation<IkKeyWrite>);
 static_assert(!touches_state_of_implementation<SwitchWrite>);
-static_assert(!touches_state_of_implementation<FoldWrite>);
 
 template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
     Operator op{name, OperatorVisibility::Visible};
@@ -486,14 +473,6 @@ void register_ik_writes() {
         write_ik_key_data(data, left_alone);
     };
     add_operator(switch_set);
-
-    Operator fold = a_rule_write("ik_collapse", chains_folded);
-    fold.summary =
-        "refuse by name: collapsing is a step of baking, so the controller chains are folded into plain FK by the bake"
-        " that writes the delivery and this door folds nothing in the editor; nothing is written. ik_collapse(model)";
-    fold.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
-    fold.declares_data = [](io::DataSink &) {};
-    add_operator(fold);
 }
 
 }

@@ -8,6 +8,8 @@
 #include "core/switch.h"
 #include "core/value_doors.h"
 #include "eval/append_source.h"
+#include "eval/ik_chains.h"
+#include "eval/internal_ik.h"
 #include "eval/key_space.h"
 #include "core/math.h"
 #include "eval/motion_sampler.h"
@@ -253,13 +255,17 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
     return text;
 }
 
+//   The frame a walk keeps, handed over as the two rows the walk wrote for it: the animated cells a key is written
+//   from and the pose the evaluator published, whose own local cells carry the answer for the bones a controller chain
+//   moved (their animated cells are not where the half left it).
+using KeptFrame = std::function<void(FrameIndex, const std::vector<LocalPose> &, const std::vector<BonePose> &)>;
+
 //   Everything one bake pass reads, named one by one: the shared asset (bones, morphs, rigid bodies, joints), the
 //   action value it samples, where the model stands, and the pose table the pass fills. The two per-call tables the
 //   evaluator and the stepper take are built here out of those three, and nowhere else in this layer.
 EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, InstanceTransform transform,
                           PoseSet &poses, PhysicsStepper *stepper, const PhysicsProfile &profile, int substeps,
-                          long long seed, long long to, long long keep_from,
-                          const std::function<void(FrameIndex, const std::vector<LocalPose> &)> &keep_frame,
+                          long long seed, long long to, long long keep_from, const KeptFrame &keep_frame,
                           bool want_worlds, bool report_progress = false) {
     EvalOutput out;
     const DeformSkeleton &skeleton = asset.skeleton;
@@ -282,6 +288,9 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     walk.pose_of_frame = [&evaluator, &poses, &models](FrameIndex frame) {
         evaluator.evaluate(models, poses, frame, GestureOverride{});
     };
+    //   The row the frame just walked published, kept for the keep callback that runs right after it on that same frame:
+    //   the publish of the next frame is what overwrites it, and that one is a frame later.
+    const std::vector<BonePose> *published = nullptr;
     walk.frame_is_walked = [&](FrameIndex frame, FrameStep) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - seed + 1, walk_count);
@@ -297,6 +306,7 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
         if (evaluator.results().empty())
             return;
         const std::vector<BonePose> &bones = evaluator.results()[0].bones;
+        published = &bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         std::vector<LocalPose> &row = out.poses[at];
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
@@ -330,9 +340,10 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
                 out.worlds[at][i] = bone.world;
         }
     };
-    walk.keep_frame = [&out, &keep_frame, seed](FrameIndex frame) {
+    static const std::vector<BonePose> kNoPublishedPose;
+    walk.keep_frame = [&out, &keep_frame, &published, seed](FrameIndex frame) {
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
-        keep_frame(frame, out.poses[at]);
+        keep_frame(frame, out.poses[at], published != nullptr ? *published : kNoPublishedPose);
     };
     const std::vector<PhysicsModelSource> physics_models = {{&asset, &motion, transform}};
     walk_frames(physics, physics_models, poses, walk);
@@ -370,11 +381,17 @@ struct DenseReasons {
     bool ik_link = false;
     bool after_physics = false;
     bool append = false;
+    //   A bone one of this model's controller-driven chains moves: the chain's links, the twist bones between them, and
+    //   the end bone when the goal's own value turns it. The plan says which bones those are, and the half solves the
+    //   chain on the pose this frame shows, so the bone has an answer for every frame that its own source keys cannot
+    //   carry.
+    bool controller_chain = false;
     //   A bone that would otherwise keep its own keys, except that a source key lies outside the write window: the
     //   window would then cut the curve that key bends, so this bone's frames are sampled instead.
     bool source_outside_window = false;
     bool any() const {
-        return physics_driver || physics_child || ik_link || after_physics || append || source_outside_window;
+        return physics_driver || physics_child || ik_link || after_physics || append || controller_chain ||
+               source_outside_window;
     }
 };
 
@@ -723,6 +740,43 @@ BakedProduct bake_model(const BakeRequest &request) {
             }
         }
     }
+    //   The chains a controller drives, bone by bone, from the one plan the evaluator solves the same chains from: a
+    //   chain whose goal carries no value on any frame drives nothing, so it adds no bone here -- which is what keeps a
+    //   motion without a controller key baking to the bytes it baked to before the controller half existed.
+    std::size_t controller_chains = 0;
+    {
+        IkChainPlan chain_plan;
+        std::string chain_plan_problem;
+        if (ik_plan_chains(skeleton, chain_plan, chain_plan_problem)) {
+            const auto mark = [&dense](BoneIndex bone) {
+                if (bone >= 0 && static_cast<std::size_t>(bone) < dense.size())
+                    dense[static_cast<std::size_t>(bone)].controller_chain = true;
+            };
+            for (const GeneratedArmChain &arm : chain_plan.generated.chains) {
+                if (!arm.usable)
+                    continue;
+                const ControllerTrackValue *track = find_controller_track(motion, arm.goal_controller);
+                if (track == nullptr || !track->keyframes.last_frame().has_value())
+                    continue;
+                controller_chains++;
+                mark(arm.arm);
+                mark(arm.elbow);
+                for (const std::string &twist : arm.twist_names)
+                    mark(skeleton.find(twist));
+                //   The end bone's own local is the only cell a goal's rotation moves, and an identity one moves nothing:
+                //   the same judgement the solve makes, asked once of every key the track carries.
+                bool turns_the_end = false;
+                track->keyframes.for_each([&turns_the_end](const BoneKeyframe &keyframe) {
+                    const Quat own = quat_normalize(
+                        Quat{keyframe.rotation.x, keyframe.rotation.y, keyframe.rotation.z, keyframe.rotation.w});
+                    if (ik_turn_of_value(own, mat4_identity()).has)
+                        turns_the_end = true;
+                });
+                if (turns_the_end)
+                    mark(arm.wrist);
+            }
+        }
+    }
     for (const std::string &name : ik_bone_names) {
         const std::size_t bytes = io::utf8_to_ansi(name).size();
         if (bytes > 15) {
@@ -759,6 +813,7 @@ BakedProduct bake_model(const BakeRequest &request) {
     std::size_t count_ik_link = 0;
     std::size_t count_after_physics = 0;
     std::size_t count_append = 0;
+    std::size_t count_controller_chain = 0;
     for (std::size_t i = 0; i < bone_count; i++) {
         if (dense[i].physics_driver)
             count_physics_driver++;
@@ -770,6 +825,8 @@ BakedProduct bake_model(const BakeRequest &request) {
             count_after_physics++;
         if (dense[i].append)
             count_append++;
+        if (dense[i].controller_chain)
+            count_controller_chain++;
     }
 
     std::vector<std::vector<BakedKey>> baked(bone_count);
@@ -831,7 +888,8 @@ BakedProduct bake_model(const BakeRequest &request) {
     //   The frame the write window keeps, written as keys the moment the walk has walked it: the pose of that frame
     //   is the one the driver just handed back, so the bake never walks the frames twice and never keeps a pose of
     //   its own besides the keys it writes here.
-    const auto write_keys_of_frame = [&](FrameIndex frame, const std::vector<LocalPose> &pose_of_frame) {
+    const auto write_keys_of_frame = [&](FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
+                                         const std::vector<BonePose> &published) {
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         const std::size_t out_at = static_cast<std::size_t>(static_cast<long long>(frame) - from);
         for (BoneIndex ordered : write_order) {
@@ -845,6 +903,17 @@ BakedProduct bake_model(const BakeRequest &request) {
             const LocalPose &truth = pose_of_frame[i];
             BakedKey key;
             key.frame = frame;
+            Vec3 local_translate = truth.translate;
+            Quat local_rotate = truth.rotate;
+            //   A bone a controller chain moves carries its answer in the published local, not in the animated cells: the
+            //   half wrote the world the solver answered and the local that decomposes out of it, and the cells a key
+            //   reads are the ones the FK pass filled. The two agree for a chain link and for a twist bone the chain
+            //   turned with its parent, and differ for the end bone a goal's own rotation turned.
+            if (dense[i].controller_chain && i < published.size()) {
+                const Mat4 &local = published[i].local;
+                local_translate = Vec3{local.m[3], local.m[7], local.m[11]};
+                local_rotate = quat_from_mat4(local);
+            }
             Vec3 append_translate = truth.append_translate;
             Quat append_rotate = truth.append_rotate;
             if (read_written_parent) {
@@ -865,8 +934,8 @@ BakedProduct bake_model(const BakeRequest &request) {
                 append_translate = append_translate_from(source, append);
                 append_rotate = append_rotate_from(source, append);
             }
-            key.pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
-            key.rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
+            key.pos = key_space_translate(local_translate, truth.base_translate, append_translate);
+            key.rot = key_space_rotation(local_rotate, append_rotate, truth.base_rotate);
             for (int channel = 0; channel < 4; channel++)
                 key.curve[channel] = io::VmdBezier{};
             baked[i].push_back(key);
@@ -979,11 +1048,12 @@ BakedProduct bake_model(const BakeRequest &request) {
 
     std::snprintf(buffer, sizeof(buffer),
                   "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "
-                  "%zu, ik link %zu, deform-after-physics %zu, append %zu, source keys outside the write window %zu; "
-                  "categories overlap) | %zu FK bones keep the source motion's own %zu sparse keys | %zu bones have no "
-                  "keys at all (rest pose)",
+                  "%zu, ik link %zu, deform-after-physics %zu, append %zu, controller chain %zu of %zu chain(s), "
+                  "source keys outside the write window %zu; categories overlap) | %zu FK bones keep the source "
+                  "motion's own %zu sparse keys | %zu bones have no keys at all (rest pose)",
                   dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
-                  count_after_physics, count_append, outside_bones, sparse_bones, sparse_keys_out, empty_bones);
+                  count_after_physics, count_append, count_controller_chain, controller_chains, outside_bones,
+                  sparse_bones, sparse_keys_out, empty_bones);
     info(buffer);
     if (!motion.ik_tracks().empty()) {
         warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(motion.ik_tracks().size()) +

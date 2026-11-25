@@ -30,17 +30,23 @@ PIVOT = "\u652f\u70b9"
 MARK = "[T088] "
 TOLERANCE = 1e-5
 
-#: Three fixtures and one frame each. The first one's left bound sits inside the largest keyed frame: the product
+#: Four fixtures and one frame each. The first one's left bound sits inside the largest keyed frame: the product
 #: is cut at frame 50 while the motion carries keys up to 100, so the frame the two sides are compared on is a
-#: frame the bake had to walk and collapse, not one it copied.
+#: frame the bake had to walk and collapse, not one it copied. The last one is driven by two controller keys and
+#: the frame it is read on carries neither of them, so what is compared there is the chain the half solved
+#: between two goals.
 CASES = (
     {"name": "a-pendulum-that-swings", "model": "single-joint-pendulum", "motion": "single-joint-pendulum",
-     "push": {"bone": PIVOT, "frame": 100, "translation": [0.3, 0.0, 0.0]},
+     "push": [("motion_set_key", {"bone": PIVOT, "frame": 100, "translation": [0.3, 0.0, 0.0]})],
      "first": 50, "last": 100, "frame": 60},
     {"name": "a-chain-that-hangs", "model": "chain-hang", "motion": "chain-hang",
      "push": None, "first": 0, "last": 60, "frame": 30},
     {"name": "an-append-host-under-physics", "model": "append-physics-host", "motion": "append-physics-host",
      "push": None, "first": 0, "last": 30, "frame": 20},
+    {"name": "an-arm-a-controller-drives", "model": "arms-without-ik", "motion": "arms-without-ik",
+     "push": [("ik_key", {"chain": "left_arm_ik", "frame": 0, "goal": [4.6, 27.1, 0.4]}),
+              ("ik_key", {"chain": "left_arm_ik", "frame": 20, "goal": [3.4, 26.6, 1.4]})],
+     "first": 0, "last": 30, "frame": 15},
 )
 
 CALLS = """
@@ -163,7 +169,8 @@ def the_arm():
             for stale in (product, preview_out, source_out, baked_out):
                 if os.path.isfile(stale):
                     os.remove(stale)
-            push = "None" if case["push"] is None else "call(%r, **%r)" % ("motion_set_key", case["push"])
+            push = "None" if case["push"] is None else "\n".join(
+                "call(%r, **%r)" % (op, params) for op, params in case["push"])
             prepared = ran(host, script_of(PREVIEW, MODEL=model, MOTION=motion, PUSH=push, FRAME=case["frame"],
                                            PREVIEW=preview_out),
                            "the %s session" % name)

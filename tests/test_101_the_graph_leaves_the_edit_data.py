@@ -125,6 +125,7 @@ out["c_held"] = sorted((ledger.get("held") or {}).keys())
 out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
 
 # D：一份带着本仓不写的成员的工程照常打开，那一格没人读。
+call("save_project", path=__PROJECT__, encoding="text")
 with open(__PROJECT__, encoding="utf-8") as handle:
     document = json.load(handle)
 out["d_model_members"] = sorted(document["project"]["scene"]["models"][0].keys())
@@ -246,7 +247,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         names = [entry["name"] for entry in document["operators"]]
         for gone in GONE:
             self.assertNotIn(gone, names, "%s 还在表里" % gone)
-        for kept in ("ik_chains", "ik_key", "ik_collapse", "delete_key", "keypose"):
+        for kept in ("ik_chains", "ik_key", "delete_key", "keypose"):
             self.assertIn(kept, names, kept)
         reading = self.read()
         self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference", "transform"],

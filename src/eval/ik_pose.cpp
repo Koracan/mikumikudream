@@ -36,15 +36,6 @@ std::vector<BoneIndex> sanitized_parents(const DeformSkeleton &skeleton) {
 
 }
 
-std::vector<IkBoneTransform> ik_world_pose_from_evaluation(const std::vector<BonePose> &bones) {
-    std::vector<IkBoneTransform> pose(bones.size());
-    for (std::size_t i = 0; i < bones.size(); i++) {
-        pose[i].position = Vec3{bones[i].world.m[3], bones[i].world.m[7], bones[i].world.m[11]};
-        pose[i].rotation = quat_normalize(quat_from_mat4(bones[i].world));
-    }
-    return pose;
-}
-
 std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton) {
     const std::vector<BoneIndex> parent = sanitized_parents(skeleton);
     const std::size_t count = skeleton.bones.size();
@@ -124,17 +115,6 @@ std::string ik_bone_label(const DeformSkeleton &skeleton, BoneIndex bone) {
     }
     const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;
     return "'" + (name.empty() ? std::string("(unnamed)") : name) + "' (index " + std::to_string(bone) + ")";
-}
-
-float ik_rotation_angle(const Quat &a, const Quat &b) {
-    const float dot_value = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    const float sign = dot_value < 0.0f ? -1.0f : 1.0f;
-    const float dx = a.x - sign * b.x;
-    const float dy = a.y - sign * b.y;
-    const float dz = a.z - sign * b.z;
-    const float dw = a.w - sign * b.w;
-    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
-    return 4.0f * std::asin(std::fmin(1.0f, 0.5f * distance));
 }
 
 }
