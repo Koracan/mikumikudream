@@ -314,13 +314,6 @@ bool switched_on(const ModelAsset &asset, const IkConstraint &constraint, const 
     return bone < 0 || ik_switch_on(switches, bone);
 }
 
-//   Whether this frame carries a goal value at all: a non-bone controller has one while its own track carries a key, its
-//   two ends extrapolated the way a PMX IK bone's position is, and a chain no value stands on is not solved.
-bool a_goal_stands_at(const MotionValue &motion, const IkConstraint &constraint) {
-    const ControllerTrackValue *track = find_controller_track(motion, constraint.goal_controller);
-    return track != nullptr && track->keyframes.last_frame().has_value();
-}
-
 }
 
 IkDrivingChain ik_chain_driving_at(const ModelAsset &asset, const IkChainPlan *plan, const MotionValue &motion,
@@ -361,7 +354,8 @@ IkDrivingChain ik_chain_driving_at(const ModelAsset &asset, const IkChainPlan *p
             ik_switches_at(asset, motion, frame, switches);
             switches_read = true;
         }
-        if (!switched_on(asset, constraint, switches) || !a_goal_stands_at(motion, constraint))
+        if (!switched_on(asset, constraint, switches) ||
+            !an_ik_goal_carries_a_value(motion, constraint.goal_controller, constraint.goal_kind == IkGoalKind::kBone))
             continue;
         out.driving = true;
         out.from_the_model = false;
@@ -372,6 +366,13 @@ IkDrivingChain ik_chain_driving_at(const ModelAsset &asset, const IkChainPlan *p
         return out;
     }
     return out;
+}
+
+bool an_ik_goal_carries_a_value(const MotionValue &motion, const std::string &goal, bool the_goal_is_a_bone) {
+    if (the_goal_is_a_bone)
+        return true;
+    const ControllerTrackValue *track = find_controller_track(motion, goal);
+    return track != nullptr && track->keyframes.last_frame().has_value();
 }
 
 const std::string &ik_switch_bone_name(const IkConstraint &constraint) {

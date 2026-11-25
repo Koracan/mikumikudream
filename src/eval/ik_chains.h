@@ -73,6 +73,12 @@ struct IkDrivingChain {
 IkDrivingChain ik_chain_driving_at(const ModelAsset &asset, const IkChainPlan *plan, const MotionValue &motion,
                                    FrameIndex frame, BoneIndex bone);
 
+//   Whether a chain's goal carries a value on this frame: a goal that lives on a bone always does, because a bone stands
+//   somewhere on every frame; a goal that lives on a controller only while its own track carries a key, its two ends
+//   extrapolated the way a PMX IK bone's position is. The controller half, the write gate and the reading ask this one
+//   question, so all three agree on which frames a chain runs on.
+bool an_ik_goal_carries_a_value(const MotionValue &motion, const std::string &goal, bool the_goal_is_a_bone);
+
 //   The two halves spelled as one list: the single place a chain is named, so the reading and every later call that
 //   names one chain agree.
 void ik_chains_of(const IkChainPlan &plan, IkChainList &out);
