@@ -54,7 +54,7 @@ constexpr std::size_t kCurveCandidateAtMost = 6;
 struct GestureOverrideCurve {
     bool held = false;
     bool on_camera = false;
-    std::string bone;
+    std::string name;
     FrameIndex frame = 0;
     std::array<InterpolationCurve, kCurveCandidateAtMost> curves{};
     std::uint8_t given = 0;

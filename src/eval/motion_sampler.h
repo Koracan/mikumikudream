@@ -97,7 +97,7 @@ class MotionSampler {
     //   The candidate curve one row's key gives, or nothing: the one judge of which draft belongs to which name, so a
     //   bone's sample and a controller's ask the same cell.
     const GestureOverrideCurve *curves_of(const std::string &name) const {
-        return curves_.holds() && !curves_.on_camera && curves_.bone == name ? &curves_ : nullptr;
+        return curves_.holds() && !curves_.on_camera && curves_.name == name ? &curves_ : nullptr;
     }
 
   private:

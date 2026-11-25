@@ -206,31 +206,6 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
     return out;
 }
 
-MotionValue motion_with_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore, bool *ok,
-                                           std::string &error) {
-    if (ok != nullptr)
-        *ok = true;
-    MotionValue motion = old;
-    if (!restore.track_present) {
-        motion = motion.without_controller_track(restore.name);
-        return motion;
-    }
-    const ControllerTrackValue *held = controller_track_named(motion, restore.name);
-    ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
-    track.name = restore.name;
-    if (held == nullptr)
-        track.keyframes = PersistentKeyMap<BoneKeyframe>::from_a_sequence(restore.keys, frame_key_order<BoneKeyframe>);
-    if (restore.frame >= 0) {
-        std::size_t removed = 0;
-        track.keyframes = restore.record_present ? track.keyframes.set(restore.record)
-                                                 : track.keyframes.erase(restore.frame, &removed);
-    }
-    motion = motion.with_controller_track(track);
-    return motion;
-}
-
-namespace {}
-
 IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motion, const std::string &bone,
                                FrameIndex frame) {
     IkSwitchReading out;

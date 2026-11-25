@@ -72,24 +72,6 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
                                         const PlannedControllers &planned, const std::string &name, FrameIndex frame,
                                         const MotionSampler *sampler = nullptr);
 
-// 撤销那一笔落成的对象：一条控制器轨道在不在，以及这一帧有没有键。
-struct ControllerKeyRestore {
-    std::size_t model = 0;
-    std::string name;
-    bool track_present = false;
-    // < 0 = 这一笔只说了轨道的存在，不碰任何键。
-    FrameIndex frame = -1;
-    bool record_present = false;
-    BoneKeyframe record;
-    // 轨道要重新出现时它带着的那一份键（丢掉一整条轨道的那一笔用它）。
-    std::vector<BoneKeyframe> keys;
-};
-
-//   One action in, one action out: the restore of a controller track landed on the motion it names.
-//   A refusal hands the same motion back and says why in ok/error.
-MotionValue motion_with_controller_restore(const MotionValue &motion, const ControllerKeyRestore &restore, bool *ok,
-                                           std::string &error);
-
 //   \u6a21\u578b\u81ea\u5e26 IK \u7684\u5f00\u5173\uff08Motion::ik_tracks\uff09\uff1a\u4e00\u6b21\u8bfb\u3001\u4e00\u6b21\u5199\uff0c\u90fd\u662f\u8fd9\u4e00\u4efd\u3002
 struct IkSwitchReading {
     bool bone_found = false;

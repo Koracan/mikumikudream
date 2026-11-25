@@ -35,7 +35,7 @@ struct CurveHeld {
     bool held = false;
     std::string phase;
     FrameIndex frame = 0;
-    std::string bone;
+    std::string name;
     std::vector<std::string> channels;
 };
 
@@ -43,7 +43,7 @@ void write_curve_held_data(OperatorData &data, const CurveHeld &held) {
     data.key("held").truth(held.held);
     data.key("phase").text(held.phase);
     data.key("frame").integer(static_cast<long long>(held.frame));
-    data.key("bone").text(held.bone);
+    data.key("bone").text(held.name);
     data.key("channels").begin_array();
     for (const std::string &channel : held.channels)
         data.text(channel);
@@ -99,7 +99,7 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     CurveHeld held;
     held.phase = std::string(operators::param_text(params, "phase"));
     held.frame = static_cast<FrameIndex>(operators::param_integer(params, "frame"));
-    held.bone = std::string(operators::param_text(params, "bone"));
+    held.name = std::string(operators::param_text(params, "bone"));
     bool hold = false;
     if (!phase_is_known(held.phase, &hold))
         return a_view_refusal(view, op + ": refusing: phase '" + held.phase + "' is not a phase this call has (" +
@@ -119,15 +119,15 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     //   A key that carries the four curves is one record, so the candidate names the row it belongs to by that row's own
     //   name: a bone's, or a controller the plan names. The one judge of which of the two it is decides whether there is
     //   anything to hold at all.
-    if (operators::place_of_a_name(*cells.asset, held.bone).kind == ControllerKind::Missing)
-        return a_view_refusal(view, operators::name_refused(op, *cells.asset, held.bone, "nothing was held"));
+    if (operators::place_of_a_name(*cells.asset, held.name).kind == ControllerKind::Missing)
+        return a_view_refusal(view, operators::name_refused(op, *cells.asset, held.name, "nothing was held"));
     const ChannelCurves *given = operators::param_curves(params, "interpolation");
     if (given == nullptr)
         return a_view_refusal(view, op + ": refusing: this call gave no channel of the key's interpolation, so the"
                                          " candidate would hold nothing: nothing was held");
     GestureOverrideCurve curve;
     curve.held = true;
-    curve.bone = held.bone;
+    curve.name = held.name;
     curve.frame = held.frame;
     const std::string problem = land_the_curves<BoneCurveChannel>(op, *given, kBoneCurveChannelCount,
                                                                   bone_curve_channel_name, &curve, &held.channels);
