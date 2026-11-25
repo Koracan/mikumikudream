@@ -41,12 +41,14 @@ void write_a_point(OperatorData data, const Vec3 &point) {
 }
 
 //   One chain: the facts the plan spells, and the answers this frame gives - the frames that carry the goal's keys, the
-//   switch's keys, whether the switch drives the chain here, and where the goal and the pole stand now (a chain with no
-//   pole answers the zero point, which its empty pole name says is no point at all). The switch is the motion's own IK
-//   track for the bone the plan names, and a track that carries nothing at all says on, which is what a motion that never
-//   wrote that switch means.
+//   switch's keys, whether this frame drives the chain, and where the goal and the pole stand now (a chain with no pole
+//   answers the zero point, which its empty pole name says is no point at all). The switch is the motion's own IK track
+//   for the bone the plan names, and a track that carries nothing at all says on, which is what a motion that never wrote
+//   that switch means. A chain driven here is one whose value stands on this frame and whose switch is on: a bone's value
+//   stands on every frame, a controller's only while its own track carries a key, its ends extrapolated the way a PMX IK
+//   bone's position is.
 void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue &motion, FrameIndex frame,
-                     const Vec3 &goal_world, const Vec3 &pole_world) {
+                     const Vec3 &goal_world, const Vec3 &pole_world, const IkApplyEntry *solved) {
     std::vector<FrameIndex> goal_keys;
     if (chain.goal_home == IkGoalKind::kBone) {
         if (const BoneTrackValue *track = bone_track_named(motion, chain.goal))
@@ -58,7 +60,10 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
     std::vector<FrameIndex> switch_keys;
     if (switches != nullptr)
         note_key_frames(switches->keyframes, switch_keys);
-    const bool driven = switches == nullptr || ik_switch_at(*switches, frame);
+    const bool switch_says_on = switches == nullptr || ik_switch_at(*switches, frame);
+    const bool has_a_value = chain.goal_home == IkGoalKind::kBone || (solved != nullptr && solved->has_value);
+    const bool driven = switch_says_on && has_a_value;
+    const bool was_solved = solved != nullptr ? solved->applied : driven;
 
     data.begin_object();
     data.key("name").text(chain.name);
@@ -87,6 +92,13 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
         data.text(bone);
     data.end_array();
     data.key("driven").truth(driven);
+    data.key("solved").truth(was_solved);
+    data.key("outcome").text(solved != nullptr ? solved->outcome : std::string());
+    data.key("residual").number(solved != nullptr ? solved->residual : 0.0f);
+    data.key("requested_distance").number(solved != nullptr ? solved->requested_distance : 0.0f);
+    data.key("requested_goal");
+    write_a_point(data, solved != nullptr ? solved->requested_goal : Vec3{});
+    data.key("problem").text(solved != nullptr ? solved->problem : std::string());
     data.key("goal_keys").begin_array();
     for (const FrameIndex key : goal_keys)
         data.integer(static_cast<long long>(key));
@@ -111,9 +123,12 @@ struct IkChainsReading {
     //   一条链一格：这一帧目标与极向量各自站在世界的哪一点。
     std::vector<Vec3> goal_world;
     std::vector<Vec3> pole_world;
+    //   一条链一格：控制器半这一帧给它的结算在读数里的第几条（-1 = 这一半没解这条链）。
+    std::vector<long long> solve_of_chain;
 };
 
-void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion) {
+void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion,
+                          const IkApplyReadings &half) {
     std::size_t derived = 0;
     for (const IkChain &chain : reading.list.chains)
         derived += chain.from_the_model ? 1 : 0;
@@ -132,7 +147,11 @@ void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, con
     for (std::size_t i = 0; i < reading.list.chains.size(); i++) {
         const Vec3 goal = i < reading.goal_world.size() ? reading.goal_world[i] : Vec3{};
         const Vec3 pole = i < reading.pole_world.size() ? reading.pole_world[i] : Vec3{};
-        write_one_chain(data, reading.list.chains[i], motion, reading.frame, goal, pole);
+        const long long at = i < reading.solve_of_chain.size() ? reading.solve_of_chain[i] : -1;
+        const IkApplyEntry *solved = at >= 0 && static_cast<std::size_t>(at) < half.entries.size()
+                                         ? &half.entries[static_cast<std::size_t>(at)]
+                                         : nullptr;
+        write_one_chain(data, reading.list.chains[i], motion, reading.frame, goal, pole, solved);
     }
     data.end_array();
 }
@@ -193,7 +212,19 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
             reading.pole_world.push_back(pole);
         }
     }
-    write_ik_chains_data(data, reading, held->motion());
+    //   这一帧的结算来自求值的那一步：姿态是这一帧算出来的，读数就带着算出它的那一次控制器半。
+    const IkApplyReadings &half = derived_store().ik_half();
+    reading.solve_of_chain.assign(reading.list.chains.size(), -1);
+    for (std::size_t at = 0; at < reading.list.chains.size(); at++) {
+        for (std::size_t entry = 0; entry < half.entries.size(); entry++) {
+            if (half.entries[entry].model != model ||
+                half.entries[entry].constraint != reading.list.chains[at].constraint)
+                continue;
+            reading.solve_of_chain[at] = static_cast<long long>(entry);
+            break;
+        }
+    }
+    write_ik_chains_data(data, reading, held->motion(), half);
     return answer;
 }
 
@@ -221,7 +252,10 @@ void register_ik_chains_family() {
         " controller, the space the controllers are captured in with both captured positions, the bones it drives, the"
         " twists beside them, the bone whose motion IK switch says whether this frame drives it, the point the goal and"
         " the pole stand on in the world now (the zero point for a chain with no pole), the frames that carry the goal's"
-        " keys and the switch's keys, and whether this frame drives the chain; plus how many chains each kind"
+        " keys and the switch's keys, whether this frame drives the chain (its value stands here and its switch is on),"
+        " and what the controller half made of it this frame - solved, the solver's outcome, the residual, the authored"
+        " goal with the distance the end stands short of it, and the reason a solve was refused; plus how many chains"
+        " each kind"
         " has, the sides the arm plan could not recognize, and whether this call was answered by the store's cell (hit)"
         " or planned those chains now (builds). Nothing is written: ik_chains(model)";
     chains.params = {
@@ -237,7 +271,9 @@ void register_ik_chains_family() {
         sample.list.refused.push_back(std::string());
         sample.goal_world.push_back(Vec3{});
         sample.pole_world.push_back(Vec3{});
-        write_ik_chains_data(data, sample, MotionValue{});
+        sample.solve_of_chain.push_back(0);
+        const IkApplyReadings half;
+        write_ik_chains_data(data, sample, MotionValue{}, half);
     };
     add_operator(chains);
 }

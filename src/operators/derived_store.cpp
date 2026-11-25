@@ -101,88 +101,31 @@ const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, 
         rig.frame = frame;
         rig.holds = true;
         rig.changes += 1;
-        rig.solved = false;
+        //   The evaluation ends with the controller half, so the pose it left is the solved one.
+        rig.solved = true;
     }
-    //   The half is keyed by the pose it ran on: a key that moved computes the pose again and the half runs again, so a
-    //   solve is never handed out under a value, a candidate or a frame it was not made for.
-    if (!rig.solved)
+    //   The half is keyed by the pose it ran on: a trip that derived that pose again after the evaluation (the physics
+    //   write-back) clears the bit, and the half runs once more here, so a solve is never handed out under a value, a
+    //   candidate or a frame it was not made for.
+    if (!rig.solved) {
         solve_controller_half(edit, view, frame);
+        rig.solved = true;
+    }
     return rig.machine->results();
 }
 
-namespace {
-
-//   One model's readings folded into the frame's: every count is a sum, and the residual is the worst one with the
-//   constraint it belongs to.
-void fold_readings(const IkApplyReadings &one, IkApplyReadings *into) {
-    if (!into->ran) {
-        *into = one;
-        return;
-    }
-    into->constraints += one.constraints;
-    into->controller_sourced += one.controller_sourced;
-    into->without_a_value += one.without_a_value;
-    into->switched_off += one.switched_off;
-    into->solved += one.solved;
-    into->refused += one.refused;
-    into->pose_copies += one.pose_copies;
-    into->sampler_builds += one.sampler_builds;
-    into->controller_samples += one.controller_samples;
-    into->hierarchy_builds += one.hierarchy_builds;
-    into->internal_pose_copies += one.internal_pose_copies;
-    if (one.max_residual >= into->max_residual) {
-        into->max_residual = one.max_residual;
-        into->worst = one.worst;
-    }
-    into->entries.insert(into->entries.end(), one.entries.begin(), one.entries.end());
-}
-
-}
-
-//   Evaluation done, skinning not yet: the chains this model's plan names are solved on this frame's pose, and the
-//   rows that wrote go into the pose table's channel, which is the pose the world places its bodies on and writes back
-//   into. The plan is the same one ik_chains reads and ik_collapse folds, so a cold start and a fold stand on one answer:
-//   the half a skeleton derives has no controller constraint and therefore solves nothing.
 void DerivedStore::solve_controller_half(const EditData &edit, const session::View &view, FrameIndex frame) {
-    rig.ik = IkApplyReadings{};
-    rig.solved = true;
-    ik_half_run_count += 1;
     if (rig.machine == nullptr)
         return;
-    std::vector<ModelEvaluation> &poses = rig.machine->pose_for_ik_half();
-    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, assets);
-    bool pose_moved = false;
-    std::vector<IkConstraint> constraints;
-    for (std::size_t model = 0; model < poses.size() && model < models.size(); model++) {
-        const ModelAsset *asset = models[model].asset;
-        const MotionValue *motion = models[model].motion;
-        if (asset == nullptr || motion == nullptr)
-            continue;
-        const ChainPlanLookup planned = chains_planned_for(*asset);
-        if (planned.plan == nullptr)
-            continue;
-        constraints = planned.plan->derived;
-        constraints.insert(constraints.end(), planned.plan->generated.constraints.begin(),
-                           planned.plan->generated.constraints.end());
-        if (constraints.empty())
-            continue;
-        //   The sampler the beat sampled this model with: borrowed, never built a second time for one frame.
-        const MotionSampler *sampler = rig.machine->sampler_of_beat(model);
-        PlannedControllers controllers;
-        planned_controllers(*planned.plan, controllers);
-        const IkApplyReadings one = apply_controller_ik(constraints, models[model].model_identity, *asset, *motion,
-                                                        controllers, frame, view.candidate(), poses[model], sampler);
-        if (!one.ran)
-            continue;
-        fold_readings(one, &rig.ik);
-        if (one.solved == 0)
-            continue;
-        pose_moved = true;
-        rig.machine->note_pose_half_wrote(model);
-    }
-    if (pose_moved)
-        rig.machine->publish_pose_world_reads(models, rig.poses);
+    rig.machine->solve_controller_half(evaluation_model_sources_of(edit, assets), rig.poses, frame, view.candidate());
 }
+
+const IkApplyReadings &DerivedStore::ik_half() const {
+    static const IkApplyReadings nothing_ran;
+    return rig.machine == nullptr ? nothing_ran : rig.machine->ik_half();
+}
+
+long long DerivedStore::ik_half_runs() const { return rig.machine == nullptr ? 0 : rig.machine->ik_half_runs(); }
 
 const SkeletonEvaluator *DerivedStore::rig_machine() const { return rig.machine.get(); }
 
