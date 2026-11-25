@@ -225,6 +225,50 @@ GestureOverride candidate_a_drag_holds(const View &view, const GizmoGesture &ges
     return held.placed_on(static_cast<FrameIndex>(gesture.frame), identity);
 }
 
+//   The candidate a drag started on: the one it holds now with its own channel put back to the number the drag began
+//   with. The other channel was never the drag's to change, so a key that replaces the drag leaves it where it stands.
+GestureOverride candidate_a_drag_started_from(const View &view, const GizmoGesture &gesture) {
+    GestureOverride candidate = candidate_a_drag_holds(view, gesture);
+    if (gesture.drags_camera) {
+        GestureOverrideCamera entry;
+        entry.held = true;
+        entry.camera = gesture.camera_drag_start;
+        candidate.put_camera(entry);
+        return candidate;
+    }
+    const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
+    if (gesture.drags_a_controller) {
+        GestureOverrideController entry;
+        if (const GestureOverrideController *held = candidate.controller_at(gesture.drag_controller.name))
+            entry = *held;
+        entry.name = gesture.drag_controller.name;
+        if (rotates) {
+            entry.has_rotation = true;
+            entry.rotation = gesture.drag_controller.key_space.rotate;
+        } else {
+            entry.has_position = true;
+            entry.position = gesture.drag_controller.key_space.translate;
+        }
+        candidate.put_controller(entry);
+        return candidate;
+    }
+    for (const GizmoDragBone &one : gesture.drag_bones) {
+        GestureOverrideBone entry;
+        if (const GestureOverrideBone *held = candidate.at(one.bone))
+            entry = *held;
+        entry.bone = one.bone;
+        if (rotates) {
+            entry.has_rotation = true;
+            entry.rotation = one.key_space.rotate;
+        } else {
+            entry.has_translation = true;
+            entry.translation = one.key_space.translate;
+        }
+        candidate.put(entry);
+    }
+    return candidate;
+}
+
 bool hold_controller_candidate(const EditData &edit, const View &view, GizmoGesture &gesture, View &next,
                                GestureStep &result) {
     const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
@@ -704,6 +748,12 @@ GestureStep GizmoMachine::gesture_begins_a_modal_drag(const ModalDrag &request, 
     GestureStep result;
     result.view = view;
     GizmoGesture gesture = view.gesture();
+    //   A key that replaces a running drag begins on the state that drag started from: the candidate goes back to the
+    //   numbers the drag began with, so neither the key under it nor the drag's unfinished move is what the new drag
+    //   stands on, and the state the last left press left is still held.
+    const bool replaces_a_drag = gesture.dragging;
+    const GestureOverride started_on =
+        replaces_a_drag ? candidate_a_drag_started_from(view, gesture) : GestureOverride{};
     //   A modal drag starts from nothing: the flag it leaves standing is what every later press reads as "this one
     //   drags too", so a begin that fails hands back a gesture whose drag is over.
     gesture.dragging = false;
@@ -712,6 +762,8 @@ GestureStep GizmoMachine::gesture_begins_a_modal_drag(const ModalDrag &request, 
     FrameIndex frame = 0;
     ensure_frame(edit, view, gesture, &frame);
     View starting = session::write_gesture(view, gesture);
+    if (replaces_a_drag)
+        starting = session::write_candidate(starting, started_on.placed_on(frame, view.selection().model_identity));
     evaluate_at(edit, starting, frame);
     Ray ray;
     std::string error;
