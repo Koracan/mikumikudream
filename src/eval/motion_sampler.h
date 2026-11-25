@@ -65,10 +65,10 @@ struct SampledController {
 // 按名字找一条控制器轨道（找不到 = nullptr）。这个名字是不是一根骨不在这里判。
 const ControllerTrackValue *find_controller_track(const MotionValue &motion, const std::string &name);
 
-// 这一帧控制器的值：读这条键自己的四条曲线（与骨采样同一处映射），平移逐通道线性、旋转 slerp，两头取最近的那个键。
-// 轨道在、键一个都没有 = has_keys false 与零偏移。False = 动作里没有这条轨道。
+// 这一帧控制器的值：读这条键自己的四条曲线（与骨采样同一处映射，也读同一份候选），平移逐通道线性、旋转 slerp，
+// 两头取最近的那个键。轨道在、键一个都没有 = has_keys false 与零偏移。False = 动作里没有这条轨道。
 bool sample_controller_track(const MotionValue &motion, const std::string &name, FrameIndex frame,
-                             SampledController *out);
+                             SampledController *out, const GestureOverrideCurve *candidate = nullptr);
 
 struct ControllerWorld {
     Vec3 position;
@@ -94,11 +94,13 @@ class MotionSampler {
     //   what a sampler is built from, so a candidate that moves reads through the sampler the beat already has.
     void hold_curves(const GestureOverrideCurve &curves) { curves_ = curves; }
 
-  private:
-    const GestureOverrideCurve *curves_of(const std::string &bone) const {
-        return curves_.holds() && !curves_.on_camera && curves_.bone == bone ? &curves_ : nullptr;
+    //   The candidate curve one row's key gives, or nothing: the one judge of which draft belongs to which name, so a
+    //   bone's sample and a controller's ask the same cell.
+    const GestureOverrideCurve *curves_of(const std::string &name) const {
+        return curves_.holds() && !curves_.on_camera && curves_.bone == name ? &curves_ : nullptr;
     }
 
+  private:
     const ModelAsset &asset_;
     const MotionValue &motion_;
     GestureOverrideCurve curves_;

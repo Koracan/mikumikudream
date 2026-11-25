@@ -275,7 +275,7 @@ const ControllerTrackValue *find_controller_track(const MotionValue &motion, con
 }
 
 bool sample_controller_track(const MotionValue &motion, const std::string &name, FrameIndex frame,
-                             SampledController *out) {
+                             SampledController *out, const GestureOverrideCurve *candidate) {
     *out = SampledController{};
     const ControllerTrackValue *track = find_controller_track(motion, name);
     if (track == nullptr)
@@ -294,10 +294,10 @@ bool sample_controller_track(const MotionValue &motion, const std::string &name,
     const BoneKeyframe &k1 = *near.after;
     const float range = static_cast<float>(k1.frame - k0.frame);
     const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
-    const float yx = curve_fraction(bone_curve_of(k1, BoneCurveChannel::TranslationX), time);
-    const float yy = curve_fraction(bone_curve_of(k1, BoneCurveChannel::TranslationY), time);
-    const float yz = curve_fraction(bone_curve_of(k1, BoneCurveChannel::TranslationZ), time);
-    const float yr = curve_fraction(bone_curve_of(k1, BoneCurveChannel::Rotation), time);
+    const float yx = curve_fraction(bone_curve_read(k1, BoneCurveChannel::TranslationX, candidate), time);
+    const float yy = curve_fraction(bone_curve_read(k1, BoneCurveChannel::TranslationY, candidate), time);
+    const float yz = curve_fraction(bone_curve_read(k1, BoneCurveChannel::TranslationZ, candidate), time);
+    const float yr = curve_fraction(bone_curve_read(k1, BoneCurveChannel::Rotation, candidate), time);
     out->offset = Vec3{k0.translation.x + (k1.translation.x - k0.translation.x) * yx,
                        k0.translation.y + (k1.translation.y - k0.translation.y) * yy,
                        k0.translation.z + (k1.translation.z - k0.translation.z) * yz};
