@@ -198,11 +198,14 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 } // namespace
 
 values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                                               const PlannedControllers &planned, const ModelEvaluation &evaluation,
+                                               const IkChainPlan *plan, const ModelEvaluation &evaluation,
                                                FrameIndex frame, const GestureOverride &candidate,
                                                const std::vector<int> &selected, const std::string &selected_controller,
                                                int main) {
     values::BoneOverlayFacts facts;
+    PlannedControllers planned;
+    if (plan != nullptr)
+        planned_controllers(*plan, planned);
     const std::vector<Bone> &skeleton = asset.skeleton.bones;
     if (skeleton.empty())
         return facts;
@@ -231,6 +234,8 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
         facts.solids += 1;
     }
     //  IK 链上的骨：被某条打开的 IK 约束写进连接表的那几根。宿主自己不在那张表里，于是两档可以同时为真。
+    //  本工具计划出来的手臂链，链上骨是它自己的两条连接，与 PMX IK 的连接表同义：画成同一档，因为对写门而言两者
+    //  是同一件事。
     std::vector<char> ik_link(skeleton.size(), 0);
     for (const Bone &host : skeleton) {
         if (!host.ik.enabled)
@@ -238,6 +243,14 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
         for (const IkJointLimit &limit : host.ik.joint_limits) {
             if (limit.bone >= 0 && static_cast<std::size_t>(limit.bone) < skeleton.size())
                 ik_link[static_cast<std::size_t>(limit.bone)] = 1;
+        }
+    }
+    if (plan != nullptr) {
+        for (const IkConstraint &constraint : plan->generated.constraints) {
+            for (const IkConstraintLink &link : constraint.links) {
+                if (link.bone >= 0 && static_cast<std::size_t>(link.bone) < skeleton.size())
+                    ik_link[static_cast<std::size_t>(link.bone)] = 1;
+            }
         }
     }
     std::vector<char> chosen(skeleton.size(), 0);

@@ -2,7 +2,10 @@
 
 #include "eval/ik_cli_text.h"
 #include "eval/ik_derive.h"
+#include "eval/motion_edit.h"
+#include "eval/motion_sampler.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -46,6 +49,71 @@ std::string a_bone_takes_this_name(const DeformSkeleton &skeleton, const std::st
     if (name.empty() || skeleton.find(name) < 0)
         return std::string();
     return "'" + name + "' is a bone of this model and also where this chain's " + cell + " controller would stand";
+}
+
+//   A chain as a sentence names it: the name a caller passes to ik_key, and the constraint that carries it.
+std::string named_chain(const IkConstraint &constraint) {
+    return "'" + ik_constraint_controller_name(constraint) + "' (the constraint '" + constraint.name + "')";
+}
+
+//   The links of a planned chain, root first: the first of them is where its subtree begins.
+std::string link_line(const IkConstraint &constraint) {
+    std::string text;
+    for (const IkConstraintLink &link : constraint.links)
+        text += (text.empty() ? "" : " -> ") + ("'" + link.bone_name + "'");
+    return text;
+}
+
+//   The first bone both subtrees hold, which is the outermost one because each of them is in skeleton order; -1 when
+//   they meet nowhere.
+BoneIndex a_shared_bone(const std::vector<BoneIndex> &one, const std::vector<BoneIndex> &other) {
+    for (std::size_t i = 0, j = 0; i < one.size() && j < other.size();) {
+        if (one[i] < other[j]) {
+            ++i;
+        } else if (other[j] < one[i]) {
+            ++j;
+        } else {
+            return one[i];
+        }
+    }
+    return -1;
+}
+
+//   The overlaps of this plan, named rather than resolved: two chains that solve one bone leave whichever ran last as
+//   the pose, and a chain whose own goal or end stands inside another chain's subtree is moved by it on every frame.
+//   Naming them is what this layer can honestly do; deciding which of the two a model means is not a reading's call.
+void name_the_overlaps(const DeformSkeleton &skeleton, IkChainPlan &plan) {
+    plan.overlaps.clear();
+    std::vector<std::vector<BoneIndex>> subtrees;
+    subtrees.reserve(plan.derived.size());
+    for (const IkConstraint &constraint : plan.derived)
+        subtrees.push_back(ik_bones_under(skeleton, std::vector<IkConstraint>{constraint}));
+    for (std::size_t one = 0; one < plan.derived.size(); one++) {
+        for (std::size_t other = one + 1; other < plan.derived.size(); other++) {
+            const BoneIndex shared = a_shared_bone(subtrees[one], subtrees[other]);
+            if (shared < 0)
+                continue;
+            plan.overlaps.push_back("the chains " + named_chain(plan.derived[one]) + " and " +
+                                    named_chain(plan.derived[other]) + " both reach '" +
+                                    skeleton.bones[static_cast<std::size_t>(shared)].name +
+                                    "': both write it, so the one that solves last is the one seen");
+        }
+    }
+    for (const IkConstraint &generated : plan.generated.constraints) {
+        const std::vector<BoneIndex> under = ik_bones_under(skeleton, std::vector<IkConstraint>{generated});
+        for (const IkConstraint &derived : plan.derived) {
+            for (const std::pair<BoneIndex, const char *> cell :
+                 {std::pair<BoneIndex, const char *>{derived.goal_bone, "goal"},
+                  std::pair<BoneIndex, const char *>{derived.end_bone, "end"}}) {
+                if (cell.first < 0 || std::find(under.begin(), under.end(), cell.first) == under.end())
+                    continue;
+                plan.overlaps.push_back("the chain " + named_chain(derived) + " keeps its " + cell.second + " '" +
+                                        skeleton.bones[static_cast<std::size_t>(cell.first)].name +
+                                        "' inside the chain " + named_chain(generated) + " (" + link_line(generated) +
+                                        "): that chain moves this bone on every frame it solves");
+            }
+        }
+    }
 }
 
 //   A generated chain is addressed by its two controller names, and so is every bone of the model: one name cannot say
@@ -94,11 +162,13 @@ bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::strin
     }
     ik_plan_controllers(skeleton, out.derived, out.generated);
     refuse_the_sides_named_like_a_bone(skeleton, out.generated);
+    name_the_overlaps(skeleton, out);
     return true;
 }
 
 void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
     out = IkChainList{};
+    out.refused = plan.overlaps;
     for (const IkConstraint &constraint : plan.derived) {
         IkChain chain;
         chain.name = constraint.goal_bone_name;
@@ -243,6 +313,75 @@ std::string ik_chain_token(const IkChainList &chains, const IkChain &chain) {
             ++same_name;
     }
     return same_name == 1 ? chain.name : chain.constraint;
+}
+
+namespace {
+
+//   Whether the constraint's own switch says it drives this frame: the one record ik_key writes, and a track with no key
+//   at all says on.
+bool switched_on(const ModelAsset &asset, const IkConstraint &constraint, const SampledIk &switches) {
+    const BoneIndex bone = asset.skeleton.find(ik_switch_bone_name(constraint));
+    return bone < 0 || ik_switch_on(switches, bone);
+}
+
+//   Whether this frame carries a goal value at all: a non-bone controller has one while its own track carries a key, its
+//   two ends extrapolated the way a PMX IK bone's position is, and a chain no value stands on is not solved.
+bool a_goal_stands_at(const MotionValue &motion, const IkConstraint &constraint) {
+    const ControllerTrackValue *track = find_controller_track(motion, constraint.goal_controller);
+    return track != nullptr && track->keyframes.last_frame().has_value();
+}
+
+}
+
+IkDrivingChain ik_chain_driving_at(const ModelAsset &asset, const IkChainPlan *plan, const MotionValue &motion,
+                                   FrameIndex frame, BoneIndex bone) {
+    IkDrivingChain out;
+    if (bone < 0 || static_cast<std::size_t>(bone) >= asset.skeleton.bones.size())
+        return out;
+    //   The model's own IK first: one walk answers which of its chains produces this bone's local rotation at this frame,
+    //   append transforms included, and that walk is the one the gate has always read.
+    const BoneIndex ik_bone = ik_bone_driving_at(asset, motion, frame, bone);
+    if (ik_bone >= 0) {
+        const Bone &host = asset.skeleton.bones[static_cast<std::size_t>(ik_bone)];
+        out.driving = true;
+        out.from_the_model = true;
+        out.chain = host.name;
+        out.switch_bone = host.name;
+        out.goal = host.ik.target >= 0 && static_cast<std::size_t>(host.ik.target) < asset.skeleton.bones.size()
+                       ? asset.skeleton.bones[static_cast<std::size_t>(host.ik.target)].name
+                       : std::string();
+        if (plan != nullptr) {
+            for (const IkConstraint &constraint : plan->derived) {
+                if (constraint.goal_bone == ik_bone)
+                    out.constraint = constraint.name;
+            }
+        }
+        return out;
+    }
+    if (plan == nullptr)
+        return out;
+    SampledIk switches;
+    bool switches_read = false;
+    for (const IkConstraint &constraint : plan->generated.constraints) {
+        const bool a_link = std::any_of(constraint.links.begin(), constraint.links.end(),
+                                        [bone](const IkConstraintLink &link) { return link.bone == bone; });
+        if (!a_link)
+            continue;
+        if (!switches_read) {
+            ik_switches_at(asset, motion, frame, switches);
+            switches_read = true;
+        }
+        if (!switched_on(asset, constraint, switches) || !a_goal_stands_at(motion, constraint))
+            continue;
+        out.driving = true;
+        out.from_the_model = false;
+        out.chain = ik_constraint_controller_name(constraint);
+        out.constraint = constraint.name;
+        out.goal = out.chain;
+        out.switch_bone = ik_switch_bone_name(constraint);
+        return out;
+    }
+    return out;
 }
 
 const std::string &ik_switch_bone_name(const IkConstraint &constraint) {

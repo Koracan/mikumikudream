@@ -59,8 +59,9 @@ GestureScope gesture_scope_of(const Bone &bone, bool gesture_rotates, const Vec3
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
 //  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。
+//  链条的静态事实来自计划那一份（控制器站在哪、哪些骨是链上骨），nullptr = 这份模型没有可读的计划。
 values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                                               const PlannedControllers &planned, const ModelEvaluation &evaluation,
+                                               const IkChainPlan *plan, const ModelEvaluation &evaluation,
                                                FrameIndex frame, const GestureOverride &candidate,
                                                const std::vector<int> &selected, const std::string &selected_controller,
                                                int main);

@@ -323,6 +323,26 @@ bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
     return moved;
 }
 
+//   The refusal one rotation key on a driven link gets: the chain that produces the bone's local rotation is named with
+//   its goal, and the one call that switches it off at this frame is spelled out, because that is the only way the same
+//   write lands. A chain the model brings and a chain this tool planned are named as the two different things they are.
+std::string driven_link_refused(const std::string &op, const std::string &bone, FrameIndex frame,
+                                const IkDrivingChain &chain) {
+    std::string text = op + ": refusing to write a key on '" + bone + "' at frame " + std::to_string(frame) +
+                       ": its local rotation at this frame is produced by ";
+    if (chain.from_the_model) {
+        text += "the model's own IK '" + chain.chain + "' (target '" + chain.goal +
+                "'), which this motion has switched"
+                " on at this frame. Key the IK bone's own translate handle instead, or";
+    } else {
+        text += "the arm chain this tool generated '" + chain.constraint + "' (goal controller '" + chain.goal +
+                "', its switch recorded on '" + chain.switch_bone +
+                "'), which this motion has switched on at this frame. Key that chain's goal controller instead, or";
+    }
+    return text + " switch that chain's IK off at this frame with ik_key('" + chain.chain +
+           "', frame, driven=false) and then write this key; nothing was written";
+}
+
 //   The refusal one call that asks for a zero quaternion gets, whichever subject it named: a zero quaternion is not an
 //   orientation, and neither branch normalizes or substitutes one.
 std::string degenerate_rotation_refused(const std::string &op, const Vec4 &rotation) {
@@ -419,21 +439,18 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         }
     }
 
-    //   The model's own IK decides this frame's local rotation on the links it drives: a rotation written there could
-    //   not carry the pose a reader sees, so the write is refused and the IK bone's own handle is named instead. A key
-    //   written without a rotation - a translation, or only curves - lands, because it claims nothing about that
-    //   rotation.
-    const BoneIndex driver = ik_bone_driving_at(*cells.asset, *cells.motion, frame, bone_index);
-    if (driver >= 0 && kind == BoneKeyEditKind::Set && numbers.has_rotation) {
-        const Bone &ik_bone = skeleton.bones[static_cast<std::size_t>(driver)];
-        out.refusal = op + ": refusing to write a key on '" + bone + "' at frame " + std::to_string(frame) +
-                      ": its local rotation at this frame is produced by the model's own IK '" + ik_bone.name +
-                      "' (target '" + skeleton.bones[static_cast<std::size_t>(ik_bone.ik.target)].name +
-                      "'), which this"
-                      " motion has switched on at this frame. Key the IK bone's own translate handle instead, or"
-                      " switch that chain's IK off at this frame with ik_key(chain, frame, driven=false) and then"
-                      " write this key; nothing was written";
-        return out;
+    //   A chain decides this frame's local rotation on the links it drives, whatever its source: a rotation written
+    //   there could not carry the pose a reader sees, so the write is refused and the chain's own handle is named
+    //   instead. A key written without a rotation - a translation, or only curves - lands, because it claims nothing
+    //   about that rotation.
+    if (kind == BoneKeyEditKind::Set && numbers.has_rotation) {
+        const ChainPlanLookup planned = chains_planned_for(*cells.asset);
+        const IkDrivingChain driving =
+            ik_chain_driving_at(*cells.asset, planned.plan, *cells.motion, frame, bone_index);
+        if (driving.driving) {
+            out.refusal = driven_link_refused(op, bone, frame, driving);
+            return out;
+        }
     }
 
     if (kind == BoneKeyEditKind::Delete) {

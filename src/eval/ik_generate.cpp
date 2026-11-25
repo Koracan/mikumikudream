@@ -19,9 +19,11 @@ constexpr float kBendGate = 0.03f;
 // 父骨空间与模型空间只差一个平移，于是这个常量在两个空间里是同一个方向。
 constexpr Vec3 kFallbackPoleDirection{0.0f, -0.35f, 1.0f};
 
+}
+
 //   Every bone the constraints below a link reach: the link's own subtree. A planned chain may not stand on one of
 //   them, because the model's own IK already moves it.
-std::vector<BoneIndex> affected_bones(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
+std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
     const std::size_t count = skeleton.bones.size();
     std::vector<BoneIndex> parent(count, -1);
     std::vector<std::vector<BoneIndex>> children(count);
@@ -73,6 +75,9 @@ std::vector<BoneIndex> affected_bones(const DeformSkeleton &skeleton, const std:
     }
     return out;
 }
+
+namespace {
+
 constexpr int kGeneratedIterations = 40;
 
 struct SideNames {
@@ -196,7 +201,7 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
     chain.insert(chain.end(), twist_bones.begin(), twist_bones.end());
     for (const IkConstraint &constraint : derived) {
         const std::vector<IkConstraint> single{constraint};
-        const std::vector<BoneIndex> covered = affected_bones(skeleton, single);
+        const std::vector<BoneIndex> covered = ik_bones_under(skeleton, single);
         for (const BoneIndex bone : chain) {
             bool hit = constraint.end_bone == bone || constraint.goal_bone == bone;
             for (const IkConstraintLink &link : constraint.links) {

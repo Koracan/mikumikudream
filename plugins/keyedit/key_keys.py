@@ -241,68 +241,32 @@ def the_counterpart_of_a_bone(name, partner, model, held):
                   " key landing nowhere would be a key dropped; nothing was written" % (name, partner, model))
 
 
+#   A bone key whose value carries a rotation: the one claim a chain's own solve would overwrite. A key that names no
+#   value at all is the one keypose writes, which is the frame's whole pose, rotation included.
+def carries_a_rotation(key):
+    if key['kind'] != BONE:
+        return False
+    return 'rotation' in key['value'] or not key['value']
+
+
+#   The batch asks the one judgement the write gate asks, per key, before the first one lands: ik_driving answers which
+#   chain produces that bone's local rotation on that frame, whichever of the two sources it comes from.
 def ik_locks(keys):
-    moving = [key for key in keys if key['kind'] == BONE and not stands_where_it_was(key)]
+    moving = [key for key in keys if carries_a_rotation(key) and not stands_where_it_was(key)]
     if not moving:
         return
-    cursor = state()['frame']
-    moved = False
     hits = []
-    try:
-        for model in sorted({key['model'] for key in moving}):
-            chains = _chains(model)
-            if not chains:
-                continue
-            walking = {}
-            for key in moving:
-                if key['model'] != model:
-                    continue
-                naming = [chain for chain in chains if key['name'] in chain['bones']]
-                for chain in naming:
-                    if not chain['switch_keys']:
-                        hits.append((key['name'], chain['name'], key['frame']))
-                if naming and all(chain['switch_keys'] for chain in naming):
-                    walking.setdefault(key['frame'], set()).add(key['name'])
-            for frame in sorted(walking):
-                try:
-                    call('set_frame', frame=frame)
-                except Refused:
-                    continue
-                moved = True
-                hits.extend(_locked_at(model, sorted(walking[frame])))
-    finally:
-        if moved:
-            call('set_frame', frame=cursor)
+    for key in moving:
+        answer = call('ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
+        if answer['driven']:
+            hits.append((key['name'], answer['chain'], key['frame']))
     if hits:
-        raise Refused("the local rotation of %s at %s is produced by the model's own IK %s, which this motion has"
-                      " switched on there: switch that chain's IK off at those frames with ik_key, or leave those rows"
-                      " out of the selection; nothing was written"
+        raise Refused("the local rotation of %s at %s is produced by the chain %s, which this motion has switched on"
+                      " there: switch that chain's IK off at those frames with ik_key, or leave those rows out of the"
+                      " selection; nothing was written"
                       % (_quoted(sorted({one[0] for one in hits})),
                          _span(sorted({one[2] for one in hits})),
                          _quoted(sorted({one[1] for one in hits}))))
-
-
-def _chains(model):
-    try:
-        reading = call('ik_chains', model=model)
-    except Refused:
-        return []
-    return [chain for chain in reading['chains'] if chain['kind'] == 'derived']
-
-
-def _locked_at(model, names):
-    try:
-        reading = call('ik_chains', model=model)
-    except Refused:
-        return []
-    hits = []
-    for chain in reading['chains']:
-        if chain['kind'] != 'derived' or not chain['driven']:
-            continue
-        for name in names:
-            if name in chain['bones']:
-                hits.append((name, chain['name'], reading['frame']))
-    return hits
 
 
 def _places(keys):

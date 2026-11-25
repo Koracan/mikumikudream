@@ -8,6 +8,7 @@
 #include "operators/gesture_writes.h"
 #include "operators/history_family.h"
 #include "operators/ik_chains_family.h"
+#include "operators/ik_driving.h"
 #include "operators/ik_writes.h"
 #include "operators/key_reads.h"
 #include "operators/ledger_family.h"
@@ -31,6 +32,7 @@ void register_every_family() {
     register_ledger_family();
     register_history_family();
     register_ik_chains_family();
+    register_ik_driving();
     register_writing_family();
     register_loaders_family();
     register_scene_family();
