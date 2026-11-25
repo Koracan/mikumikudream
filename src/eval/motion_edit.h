@@ -47,6 +47,12 @@ struct ControllerPlace {
     BoneIndex bone = -1;
 };
 
+//   「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里；否则它是计划认得的那个
+//   非骨控制器（值住在它自己那份控制器轨道里，没写过就是零偏移），两处都问到就是 Missing。每一个按名字读写
+//   一根键的地方都从这里问，因为「这个名字说的是哪一种主语」不能有第二份答案。
+ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedControllers &planned,
+                                  const std::string &name);
+
 struct ControllerReading {
     ControllerPlace place;
     // 这一帧有没有这个控制器自己的键（「这一帧由控制器驱动」就是它）。
@@ -60,10 +66,8 @@ struct ControllerReading {
     Vec3 rest;
 };
 
-//  「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里；否则它是计划认得的那个
-//  非骨控制器（值住在它自己那一份控制器轨道里，没写过就是零偏移），两处都问到就是 Missing。
-//   A caller that already samples this model hands that sampler over instead of paying for a second one; the
-//   sample is the same bytes either way.
+//   Where this name stands, and the value it holds there. A caller that already samples this model hands that
+//   sampler over instead of paying for a second one; the sample is the same bytes either way.
 ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion,
                                         const PlannedControllers &planned, const std::string &name, FrameIndex frame,
                                         const MotionSampler *sampler = nullptr);

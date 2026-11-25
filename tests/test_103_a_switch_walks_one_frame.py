@@ -52,8 +52,8 @@ call("add_model", path=__MODEL__)
 call("switch_physics", on=True)
 call("set_preview", name=__PREVIEW__)
 call("select_row", row="model:0")
-call("motion_set_key", bone=__PIVOT__, frame=0, translation=[0.0, 0.0, 0.0])
-call("motion_set_key", bone=__PIVOT__, frame=__SECOND_KEY__, translation=[0.3, 0.0, 0.0])
+call("motion_set_key", name=__PIVOT__, frame=0, translation=[0.0, 0.0, 0.0])
+call("motion_set_key", name=__PIVOT__, frame=__SECOND_KEY__, translation=[0.3, 0.0, 0.0])
 reading = {"start": call("set_frame", frame=0)}
 for name, frame in __MOVES__:
     reading[name] = call("set_frame", frame=frame)

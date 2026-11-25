@@ -32,9 +32,9 @@ MODEL = %r
 MORPH = %r
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         return {"ok": False, "data": None, "error": str(exc)}

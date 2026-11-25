@@ -30,9 +30,9 @@ import json
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -45,10 +45,10 @@ call("new_project")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 out = {}
-first = call("motion_set_key", bone=__BONE__, frame=7, translation=[0.25, 0.0, 0.0])
+first = call("motion_set_key", name=__BONE__, frame=7, translation=[0.25, 0.0, 0.0])
 out["first"] = first
 out["after_first"] = call("state")["data"]
-second = call("motion_set_key", bone=__BONE__, frame=7, translation=[0.25, 0.0, 0.0])
+second = call("motion_set_key", name=__BONE__, frame=7, translation=[0.25, 0.0, 0.0])
 out["second"] = second
 out["after_second"] = call("state")["data"]
 out["still_here"] = call("timeline")["data"]

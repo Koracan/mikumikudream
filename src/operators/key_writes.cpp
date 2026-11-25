@@ -22,9 +22,10 @@
 namespace mmdm {
 namespace operators {
 
-//   The key one delete took away: the bone it belonged to, the frame, and how many keys the track it left behind holds.
-void write_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame, std::size_t keys_left) {
-    data.key("bone").text(bone);
+//   The key one delete took away: the name it was keyed under, the frame, and how many keys the track it left behind
+//   holds. A zero says both that this was the last key and that the track went with it.
+void write_deleted_key_data(OperatorData &data, const std::string &name, FrameIndex frame, std::size_t keys_left) {
+    data.key("name").text(name);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("keys_left").integer(static_cast<long long>(keys_left));
 }
@@ -61,9 +62,9 @@ void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &
     data.end_array();
 }
 
-//   ---- one bone key: set, delete and the pose the motion's own sampling says -----------------------------------
-AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const EditData &edit,
-                                  const session::View &view, const session::EditStack &) {
+//   ---- one key of one name: set, delete and the pose the motion's own sampling says ----------------------------
+AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, const EditData &edit,
+                                   const session::View &view, const session::EditStack &) {
     const std::string op = "motion_set_key";
     ModelCells cells;
     std::string why;
@@ -81,33 +82,36 @@ AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const
     if (const ChannelCurves *curves = param_curves(params, "interpolation"); curves != nullptr)
         numbers.curves = *curves;
     const long long frame = param_integer(params, "frame");
-    const std::string bone{param_text(params, "bone")};
+    const std::string name{param_text(params, "name")};
     const BoneKeyOutcome outcome =
-        bone_key_written(edit, cells, op, BoneKeyEditKind::Set, bone, static_cast<FrameIndex>(frame), numbers);
+        motion_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     if (data.writing())
-        write_bone_key_set_data(data, bone, outcome);
+        write_key_set_data(data, name, outcome);
     return an_answer(std::move(*outcome.value));
 }
 
-AnswerWith<EditData> bone_key_deleted(const Params &params, OperatorData data, const EditData &edit,
-                                      const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> named_key_deleted(const Params &params, OperatorData data, const EditData &edit,
+                                       const session::View &view, const session::EditStack &) {
     const std::string op = "motion_delete_key";
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
     const long long frame = param_integer(params, "frame");
-    const std::string bone{param_text(params, "bone")};
-    BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone,
-                                              static_cast<FrameIndex>(frame), BoneKeyNumbers{});
+    const std::string name{param_text(params, "name")};
+    BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Delete, name,
+                                                static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     const MotionValue *after = outcome.value->motion_of(cells.index);
-    const BoneTrackValue *track = after == nullptr ? nullptr : bone_track_named(*after, bone);
-    write_deleted_bone_key_data(data, bone, static_cast<FrameIndex>(frame),
-                                track == nullptr ? 0 : track->keyframes.size());
+    const BoneTrackValue *bone_track = after == nullptr ? nullptr : bone_track_named(*after, name);
+    const ControllerTrackValue *controller_track = after == nullptr ? nullptr : controller_track_named(*after, name);
+    const std::size_t left = bone_track != nullptr
+                                 ? bone_track->keyframes.size()
+                                 : (controller_track == nullptr ? 0 : controller_track->keyframes.size());
+    write_deleted_key_data(data, name, static_cast<FrameIndex>(frame), left);
     return an_answer(std::move(*outcome.value));
 }
 
@@ -372,8 +376,9 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph)
             return refused("delete_key: refusing: the selected key is on the row '" + asked +
                            "', and this layer deletes bone keys, morph keys and the scene camera's key; a chain's IK"
-                           " switch and a controller track's key have no row and no writer here, so nothing was done"
-                           " rather than deleting something else");
+                           " switch is not a key of this selection, and a controller's own key is deleted by its name"
+                           " (motion_delete_key) rather than by a selected key, so nothing was done rather than"
+                           " deleting something else");
         planned.model = static_cast<std::size_t>(planned.identity.model);
         const ModelAsset *asset = asset_of(edit, planned.model);
         const MotionValue *motion = edit.motion_of(planned.model);
@@ -453,8 +458,8 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     write_deleted_rows_data(data, rows);
     return an_answer(std::move(landing));
 }
-using BoneKeySetWriter = decltype(&bone_key_set);
-using BoneKeyDeleteWriter = decltype(&bone_key_deleted);
+using BoneKeySetWriter = decltype(&named_key_set);
+using BoneKeyDeleteWriter = decltype(&named_key_deleted);
 using PoseWriter = decltype(&pose_pinned);
 using KeyDeleteWriter = decltype(&selected_key_deleted);
 static_assert(writes_of_implementation<BoneKeySetWriter> == Writes{true, false, false});

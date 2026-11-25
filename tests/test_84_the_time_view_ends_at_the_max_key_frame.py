@@ -33,9 +33,9 @@ import json
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -58,7 +58,7 @@ def state():
 
 
 def a_key(frame):
-    return call("motion_set_key", bone=__BONE__, frame=frame, translation=[0.1, 0.0, 0.0])
+    return call("motion_set_key", name=__BONE__, frame=frame, translation=[0.1, 0.0, 0.0])
 
 
 def a_grid():

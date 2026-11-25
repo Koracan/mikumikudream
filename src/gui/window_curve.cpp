@@ -138,7 +138,7 @@ CurveReading MainWindow::curve_reading_now() {
     operators::Params params;
     const char *entry = bone ? "motion_key" : "camera_key";
     if (bone) {
-        operators::put_param(params, entry, "bone", reading.name);
+        operators::put_param(params, entry, "name", reading.name);
         if (!reading.model_identity.empty())
             operators::put_param(params, entry, "model", reading.model_identity);
     }
@@ -229,7 +229,7 @@ bool MainWindow::write_the_curve(const std::string &channel, InterpolationCurve 
     operators::Params params;
     operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
     if (bone) {
-        operators::put_param(params, entry, "bone", reading.name);
+        operators::put_param(params, entry, "name", reading.name);
         if (!reading.model_identity.empty())
             operators::put_param(params, entry, "model", reading.model_identity);
     }

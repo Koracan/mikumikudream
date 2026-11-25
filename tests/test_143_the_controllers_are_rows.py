@@ -95,7 +95,7 @@ out["goal_row_after_pole"] = row_of("controller", __GOAL__)
 out["chain_after_pole"] = chain_named(__GOAL__)
 
 # 一次 delete_key 跨骨与 morph 两行仍是一步撤销：删键那一侧随链行一起去掉了两档写门，骨与 morph 两档还在。
-call("motion_set_key", bone=__SPINE__, frame=__MULTI_FRAME__, translation=[0.0, 0.0, 0.0])
+call("motion_set_key", name=__SPINE__, frame=__MULTI_FRAME__, translation=[0.0, 0.0, 0.0])
 call("motion_set_morph_key", morph=__MORPH__, frame=__MULTI_FRAME__, weight=0.5)
 out["multi_bone_before"] = row_of("bone", __SPINE__)
 out["multi_morph_before"] = row_of("morph", __MORPH__)

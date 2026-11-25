@@ -298,7 +298,7 @@ class TheExportedSchemaIsTheWrittenProjectTest(unittest.TestCase):
         deep = ("mmdm.invoke_operator('add_model', path=%r)\n" % MODEL +
                 "rows = mmdm.invoke_operator('row_model')['data']['rows']\n"
                 "bone = next(row['name'] for row in rows if row['kind'] == 'bone')\n"
-                "mmdm.invoke_operator('motion_set_key', bone=bone, frame=12, translation=[1, 2, 3])\n"
+                "mmdm.invoke_operator('motion_set_key', name=bone, frame=12, translation=[1, 2, 3])\n"
                 "mmdm.invoke_operator('camera_set_key', frame=12)\n")
         cls.deep = save_project("deep", deep) if os.path.isfile(MODEL) else None
 

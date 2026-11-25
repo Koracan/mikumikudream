@@ -29,9 +29,9 @@ import mmdm
 MODEL, MORPH = sys.argv[1], sys.argv[2]
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         return {"ok": False, "data": None, "error": str(exc)}
@@ -84,7 +84,7 @@ report["selection"] = {"rows": selected["rows"], "direct": direct, "same_identit
                        "keys_after": morph_row()["key_frames"]}
 
 fresh()
-report["bone"] = {"missing": call("motion_delete_key", bone="no-such-bone", frame=10)}
+report["bone"] = {"missing": call("motion_delete_key", name="no-such-bone", frame=10)}
 report["camera"] = {"missing": call("camera_delete_key", frame=10)}
 
 print("REPORT " + json.dumps(report, sort_keys=True))
@@ -169,7 +169,7 @@ class TheMorphDeleteDoor(unittest.TestCase):
 
     def test_the_bone_and_camera_doors_kept_their_answer(self):
         self.assertEqual([field["name"] for field in self.declared("motion_delete_key")["data"]["fields"]],
-                         ["bone", "frame", "keys_left"])
+                         ["name", "frame", "keys_left"])
         self.assertEqual([field["name"] for field in self.declared("camera_delete_key")["data"]["fields"]],
                          ["frame", "keys_left"])
         self.assertFalse(self.report["bone"]["missing"]["ok"], "the bone door answered a missing key yes")

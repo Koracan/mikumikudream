@@ -151,8 +151,6 @@ const char *controller_kind_name(ControllerKind kind) {
     return "missing";
 }
 
-namespace {
-
 ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedControllers &planned,
                                   const std::string &name) {
     ControllerPlace place;
@@ -165,8 +163,6 @@ ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedC
     if (named_controller(planned, name) != nullptr)
         place.kind = ControllerKind::Controller;
     return place;
-}
-
 }
 
 ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion,

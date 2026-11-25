@@ -48,9 +48,9 @@ import json
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)

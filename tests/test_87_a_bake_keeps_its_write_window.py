@@ -65,9 +65,9 @@ import os
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -87,7 +87,7 @@ if __START__:
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 out["motion"] = call("open_motion", path=__MOTION__)
-out["key"] = call("motion_set_key", bone=__PIVOT__, frame=__LAST_KEY__, translation=[0.3, 0.0, 0.0])
+out["key"] = call("motion_set_key", name=__PIVOT__, frame=__LAST_KEY__, translation=[0.3, 0.0, 0.0])
 out["morph_keys"] = [call("motion_set_morph_key", morph=__MORPH__, frame=frame, weight=weight)
                      for frame, weight in __MORPH_KEYS__]
 out["timeline"] = call("timeline")

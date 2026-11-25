@@ -66,9 +66,9 @@ CAMERA_FAR = __CAMERA_FAR__
 BENT = __BENT__
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -110,7 +110,7 @@ def cursor():
 
 
 def bone_key():
-    return call("motion_key", bone=BONE, frame=KEY)["data"] or {}
+    return call("motion_key", name=BONE, frame=KEY)["data"] or {}
 
 
 def camera_key():

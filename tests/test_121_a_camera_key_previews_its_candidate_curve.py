@@ -56,9 +56,9 @@ SECOND_END = __SECOND_END__
 BONE = "\u68d2"
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -107,10 +107,10 @@ def two_models():
     call("new_project")
     call("add_model", path=MODEL)
     call("add_model", path=MODEL)
-    call("motion_set_key", bone=BONE, frame=PREV, translation=[0.0, 0.0, 0.0], model="#1")
-    call("motion_set_key", bone=BONE, frame=KEY, translation=[FIRST_END, 0.0, 0.0], model="#1")
-    call("motion_set_key", bone=BONE, frame=PREV, translation=[0.0, 0.0, 0.0], model="#2")
-    call("motion_set_key", bone=BONE, frame=KEY, translation=[SECOND_END, 0.0, 0.0], model="#2")
+    call("motion_set_key", name=BONE, frame=PREV, translation=[0.0, 0.0, 0.0], model="#1")
+    call("motion_set_key", name=BONE, frame=KEY, translation=[FIRST_END, 0.0, 0.0], model="#1")
+    call("motion_set_key", name=BONE, frame=PREV, translation=[0.0, 0.0, 0.0], model="#2")
+    call("motion_set_key", name=BONE, frame=KEY, translation=[SECOND_END, 0.0, 0.0], model="#2")
     call("camera_set_key", frame=PREV, look_at=[0.0, 10.0, 0.0], distance=NEAR, fov=30)
     call("camera_set_key", frame=KEY, look_at=[0.0, 10.0, 0.0], distance=FAR, fov=30,
          interpolation={"distance": KEY_CURVE})

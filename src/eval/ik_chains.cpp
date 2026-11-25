@@ -3,6 +3,7 @@
 #include "eval/ik_cli_text.h"
 #include "eval/ik_derive.h"
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +39,44 @@ std::string ik_constraint_controller_name(const IkConstraint &constraint) {
     return std::string();
 }
 
+namespace {
+
+//   One controller name said as a collision, empty when that name is no bone of this model.
+std::string a_bone_takes_this_name(const DeformSkeleton &skeleton, const std::string &name, const char *cell) {
+    if (name.empty() || skeleton.find(name) < 0)
+        return std::string();
+    return "'" + name + "' is a bone of this model and also where this chain's " + cell + " controller would stand";
+}
+
+//   A generated chain is addressed by its two controller names, and so is every bone of the model: one name cannot say
+//   two subjects, so a side whose controller name is also a bone of this model is refused whole and by name. The
+//   constraint goes with the chain - a chain no reader can name is not one the evaluator may solve behind their back,
+//   and a bone's own key stays what it was.
+void refuse_the_sides_named_like_a_bone(const DeformSkeleton &skeleton, IkControllerPlan &plan) {
+    for (GeneratedArmChain &arm : plan.chains) {
+        if (!arm.usable)
+            continue;
+        std::string taken = a_bone_takes_this_name(skeleton, arm.goal_controller, "goal");
+        const std::string pole = a_bone_takes_this_name(skeleton, arm.pole_controller, "pole");
+        if (!pole.empty())
+            taken += (taken.empty() ? "" : ", ") + pole;
+        if (taken.empty())
+            continue;
+        arm.usable = false;
+        arm.refusal = taken + ": one name cannot be a bone and a controller at once, so this side was left alone";
+        if (plan.usable != 0)
+            --plan.usable;
+        for (std::size_t at = 0; at < plan.constraints.size(); at++) {
+            if (plan.constraints[at].name != arm.constraint_name)
+                continue;
+            plan.constraints.erase(plan.constraints.begin() + static_cast<std::ptrdiff_t>(at));
+            break;
+        }
+    }
+}
+
+}
+
 bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::string &problem) {
     out = IkChainPlan{};
     problem.clear();
@@ -54,6 +93,7 @@ bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::strin
             return false;
     }
     ik_plan_controllers(skeleton, out.derived, out.generated);
+    refuse_the_sides_named_like_a_bone(skeleton, out.generated);
     return true;
 }
 

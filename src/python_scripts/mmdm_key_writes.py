@@ -6,8 +6,8 @@ class Refused(Exception):
     exit_code = 2
 
 
-def call(name, **params):
-    answer = mmdm.invoke_operator(name, **params)
+def call(_operator, **params):
+    answer = mmdm.invoke_operator(_operator, **params)
     if answer['error']:
         raise Refused(answer['error'])
     return answer['data']
@@ -52,7 +52,7 @@ def row_of(kind, name, model, held=None):
 
 def read_one(where, frame):
     if where['kind'] == mmdm_key_value.BONE:
-        return call('motion_key', bone=where['name'], frame=frame, model=where['model'])
+        return call('motion_key', name=where['name'], frame=frame, model=where['model'])
     if where['kind'] == mmdm_key_value.MORPH:
         return call('motion_morph_key', morph=where['name'], frame=frame, model=where['model'])
     return call('camera_key', frame=frame)
@@ -61,7 +61,7 @@ def read_one(where, frame):
 def write_one(key):
     params = mmdm_key_value.params_of(key)
     if key['kind'] == mmdm_key_value.BONE:
-        return call('motion_set_key', bone=key['name'], model=key['model'], **params)
+        return call('motion_set_key', name=key['name'], model=key['model'], **params)
     if key['kind'] == mmdm_key_value.MORPH:
         return call('motion_set_morph_key', morph=key['name'], **params)
     return call('camera_set_key', **params)
@@ -69,7 +69,7 @@ def write_one(key):
 
 def delete_one(key):
     if key['kind'] == mmdm_key_value.BONE:
-        return call('motion_delete_key', bone=key['name'], frame=key['frame'])
+        return call('motion_delete_key', name=key['name'], frame=key['frame'])
     if key['kind'] == mmdm_key_value.MORPH:
         return call('motion_delete_morph_key', morph=key['name'], frame=key['frame'])
     return call('camera_delete_key', frame=key['frame'])

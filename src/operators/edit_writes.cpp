@@ -83,6 +83,23 @@ std::string controller_name_list(const MotionValue &motion, std::size_t cap) {
     return text;
 }
 
+//   The controllers a plan names, spelled the way the other name lists are: what a name could have been, said beside the
+//   bones when neither reading answers.
+std::string planned_controller_name_list(const PlannedControllers &planned, std::size_t cap) {
+    if (planned.empty())
+        return "(none)";
+    std::string text;
+    const std::size_t shown = planned.size() < cap ? planned.size() : cap;
+    for (std::size_t i = 0; i < shown; i++) {
+        if (i != 0)
+            text += ", ";
+        text += "'" + planned[i].name + "'";
+    }
+    if (planned.size() > shown)
+        text += ", ... (" + std::to_string(planned.size() - shown) + " more)";
+    return text;
+}
+
 std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap) {
     std::string text;
     std::size_t shown = 0;
@@ -147,8 +164,8 @@ void write_one_curve(OperatorData data, const char *channel, const Interpolation
 
 }
 
-void write_bone_key_facts(OperatorData &data, const std::string &bone, const BoneKeyframe &key) {
-    data.key("bone").text(bone);
+void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyframe &key) {
+    data.key("name").text(name);
     data.key("frame").integer(static_cast<long long>(key.frame));
     data.key("translation")
         .begin_array()
@@ -172,8 +189,8 @@ void write_bone_key_facts(OperatorData &data, const std::string &bone, const Bon
     data.key("interpolation_from_file").truth(key.file_record >= 0);
 }
 
-void write_bone_key_set_data(OperatorData &data, const std::string &bone, const BoneKeyOutcome &outcome) {
-    write_bone_key_facts(data, bone, outcome.key);
+void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyOutcome &outcome) {
+    write_key_facts(data, name, outcome.key);
     if (!outcome.changed)
         data.key("no_op").truth(true);
     else
@@ -243,9 +260,25 @@ std::string model_refused(const std::string &op, const std::string &why) {
     return op + ": refusing: " + why + "; nothing was written";
 }
 
+ControllerPlace place_of_a_name(const ModelAsset &asset, const std::string &name) {
+    return locate_controller(asset.skeleton, planned_controllers_of(asset), name);
+}
+
+//   A name that is neither: both readings are named, because the caller wrote one name and cannot tell which of the two
+//   it meant. A name is what a key is addressed by, so naming a third thing here would be inventing a subject.
+std::string name_refused(const std::string &op, const ModelAsset &asset, const std::string &name, const char *nothing) {
+    const PlannedControllers planned = planned_controllers_of(asset);
+    return op + ": refusing: '" + name + "' is not a bone of model '" + asset.name + "' (" +
+           std::to_string(asset.skeleton.bones.size()) + " bones: " + bone_name_list(asset.skeleton) +
+           ") and not a controller its chain plan names (" + std::to_string(planned.size()) +
+           " controller(s): " + planned_controller_name_list(planned, 16) +
+           "); a key is addressed by a name that is one of those two, and this name is neither; " + nothing;
+}
+
 //   The record a key carries: two halves, the frame it lands on, the curves an inserted key takes from its neighbours
-//   and the file record it no longer has (an edited key is not the file's own record any more).
-BoneKeyframe key_from_neighbours(const BoneTrackValue *track, FrameIndex frame) {
+//   and the file record it no longer has (an edited key is not the file's own record any more). A bone's track and a
+//   controller's track carry the same keys, so both branches read their neighbours here.
+template <class Track> BoneKeyframe key_from_neighbours(const Track *track, FrameIndex frame) {
     BoneKeyframe key;
     key.frame = frame;
     key.file_record = -1;
@@ -288,6 +321,21 @@ bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
         key->file_record = -1;
     }
     return moved;
+}
+
+//   The refusal one call that asks for a zero quaternion gets, whichever subject it named: a zero quaternion is not an
+//   orientation, and neither branch normalizes or substitutes one.
+std::string degenerate_rotation_refused(const std::string &op, const Vec4 &rotation) {
+    char buffer[512];
+    std::snprintf(
+        buffer, sizeof(buffer),
+        "%s: --rotation is degenerate (norm %.9g < %.3g): a zero quaternion is not an orientation, and"
+        " this operator never silently normalizes or substitutes one -- nothing was written",
+        op.c_str(),
+        std::sqrt(static_cast<double>(rotation.x) * rotation.x + static_cast<double>(rotation.y) * rotation.y +
+                  static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w),
+        kRotationDegenerateNorm);
+    return buffer;
 }
 
 }
@@ -430,18 +478,8 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         return out;
     }
 
-    const Vec4 &rotation = numbers.rotation;
-    if (numbers.has_rotation && rotation_is_degenerate(rotation)) {
-        char buffer[512];
-        std::snprintf(
-            buffer, sizeof(buffer),
-            "%s: --rotation is degenerate (norm %.9g < %.3g): a zero quaternion is not an orientation, and"
-            " this operator never silently normalizes or substitutes one -- nothing was written",
-            op.c_str(),
-            std::sqrt(static_cast<double>(rotation.x) * rotation.x + static_cast<double>(rotation.y) * rotation.y +
-                      static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w),
-            kRotationDegenerateNorm);
-        out.refusal = buffer;
+    if (numbers.has_rotation && rotation_is_degenerate(numbers.rotation)) {
+        out.refusal = degenerate_rotation_refused(op, numbers.rotation);
         return out;
     }
 
@@ -491,7 +529,222 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     return out;
 }
 
-//   The answer of one bone key: a refusal in its own words, a call that moved nothing, or the value it landed.
+namespace {
+
+//   The controller track a name stands on and the record it holds at this frame: the two facts the controller branch
+//   reads before it judges anything.
+struct AtTheController {
+    const ControllerTrackValue *track = nullptr;
+    const BoneKeyframe *key = nullptr;
+    std::size_t records = 0;
+};
+
+AtTheController controller_at(const MotionValue &motion, const std::string &name, FrameIndex frame) {
+    AtTheController out;
+    out.track = controller_track_named(motion, name);
+    if (out.track == nullptr)
+        return out;
+    out.records = out.track->keyframes.count_at(frame);
+    if (out.records == 1)
+        out.key = out.track->keyframes.find(frame);
+    return out;
+}
+
+}
+
+//   One controller key: the very record a bone key is, standing in the track the plan's name answers. The fixed axes,
+//   the movable slots and the IK chain's protection belong to the bone branch, because they are facts about a bone of
+//   the model; a controller is not a bone of it, so nothing here asks them.
+BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
+                                      BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
+                                      const BoneKeyNumbers &numbers) {
+    BoneKeyOutcome out;
+    if (const std::string outside = frame_refused(op, frame); !outside.empty()) {
+        out.refusal = outside;
+        return out;
+    }
+    const AtTheController here = controller_at(*cells.motion, name, frame);
+    if (here.records >= 2) {
+        std::string records;
+        here.track->keyframes.records_at(frame, [&records](const BoneKeyframe &key) {
+            if (!records.empty())
+                records += ", ";
+            records += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
+        });
+        out.refusal = op + ": refusing: the controller '" + name + "' has " + std::to_string(here.records) +
+                      " records at frame " + std::to_string(frame) + " (" + records +
+                      "). The key at this frame is AMBIGUOUS: the evaluator takes the frame's first record in canonical"
+                      " order, so this operator refuses instead of picking for you -- nothing was written";
+        return out;
+    }
+    if (kind == BoneKeyEditKind::Set) {
+        for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
+            if (!numbers.curves.named(slot))
+                continue;
+            const std::string why =
+                curve_problem(bone_curve_channel_name(static_cast<BoneCurveChannel>(slot)), numbers.curves.value[slot]);
+            if (!why.empty()) {
+                out.refusal = op + ": refusing: " + why + "; nothing was written";
+                return out;
+            }
+        }
+    }
+
+    BoneKeyframe key;
+    if (kind == BoneKeyEditKind::Set && here.records != 0) {
+        key = *here.key;
+        const BoneKeyframe before = key;
+        if (numbers.has_translation)
+            key.translation = numbers.translation;
+        if (numbers.has_rotation)
+            key.rotation = numbers.rotation;
+        const bool curves_moved = land_curves(&key, numbers.curves);
+        const bool moved =
+            (numbers.has_translation &&
+             (before.translation.x != key.translation.x || before.translation.y != key.translation.y ||
+              before.translation.z != key.translation.z)) ||
+            (numbers.has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
+                                      before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w)) ||
+            curves_moved;
+        if (!moved) {
+            out.value = edit;
+            out.ok = true;
+            out.changed = false;
+            out.key = key;
+            return out;
+        }
+    }
+
+    if (kind == BoneKeyEditKind::Delete) {
+        if (here.records == 0) {
+            FrameIndex previous = -1;
+            FrameIndex next = -1;
+            std::size_t count = 0;
+            if (here.track != nullptr) {
+                count = here.track->keyframes.size();
+                const KeyNeighbourhoodOf<BoneKeyframe> near = here.track->keyframes.neighbourhood_of(frame);
+                if (near.at_or_before != nullptr)
+                    previous = near.at_or_before->frame;
+                if (near.after != nullptr)
+                    next = near.after->frame;
+            }
+            const std::string nearest =
+                count == 0 ? std::string("the track has no keys at all")
+                           : ("the nearest frames are " +
+                              (previous >= 0 ? std::to_string(previous) : std::string("(none below)")) + " and " +
+                              (next >= 0 ? std::to_string(next) : std::string("(none above)")));
+            out.refusal = op + ": refusing: the controller '" + name + "' has no key at frame " +
+                          std::to_string(frame) + " (" + std::to_string(count) + " key(s) in this track; " + nearest +
+                          "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that never"
+                          " happened";
+            return out;
+        }
+        ControllerKeyWrite write;
+        write.model = cells.index;
+        write.name = name;
+        write.has_track = false;
+        write.frame = frame;
+        write.has_key = false;
+        WrittenEdit written = a_controller_key_written(edit, write);
+        if (!written.landed()) {
+            out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+            return out;
+        }
+        out.value = controller_track_dropped_if_empty(std::move(written.value), cells.index, name);
+        out.ok = true;
+        out.changed = true;
+        out.removed = true;
+        return out;
+    }
+
+    if (numbers.has_rotation && rotation_is_degenerate(numbers.rotation)) {
+        out.refusal = degenerate_rotation_refused(op, numbers.rotation);
+        return out;
+    }
+
+    if (here.records != 0) {
+        ControllerKeyWrite write;
+        write.model = cells.index;
+        write.name = name;
+        write.has_track = true;
+        write.frame = frame;
+        write.has_key = true;
+        write.key = key;
+        WrittenEdit written = a_controller_key_written(edit, write);
+        if (!written.landed()) {
+            out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+            return out;
+        }
+        out.value = std::move(written.value);
+        out.ok = true;
+        out.changed = true;
+        out.key = key;
+        return out;
+    }
+
+    key = key_from_neighbours(here.track, frame);
+    //   A half the call left out keeps the motion's own value at that frame, which is the value the insert is pinning.
+    SampledController sample;
+    sample_controller_track(*cells.motion, name, frame, &sample);
+    key.translation = numbers.has_translation ? numbers.translation : sample.offset;
+    key.rotation = numbers.has_rotation ? numbers.rotation : sample.rotation;
+    land_curves(&key, numbers.curves);
+    ControllerKeyWrite write;
+    write.model = cells.index;
+    write.name = name;
+    write.has_track = true;
+    write.frame = frame;
+    write.has_key = true;
+    write.key = key;
+    WrittenEdit written = a_controller_key_written(edit, write);
+    if (!written.landed()) {
+        out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+        return out;
+    }
+    out.value = std::move(written.value);
+    out.ok = true;
+    out.changed = true;
+    out.inserted = true;
+    out.key = key;
+    return out;
+}
+
+//   A name says which subject, and there is no third answer: the model's own bone first, the controllers its chain plan
+//   names second, and a name that is neither is refused with both readings named.
+BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
+                                  BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
+                                  const BoneKeyNumbers &numbers) {
+    switch (place_of_a_name(*cells.asset, name).kind) {
+    case ControllerKind::Bone:
+        return bone_key_written(edit, cells, op, kind, name, frame, numbers);
+    case ControllerKind::Controller:
+        return controller_key_written(edit, cells, op, kind, name, frame, numbers);
+    case ControllerKind::Missing:
+        break;
+    }
+    BoneKeyOutcome out;
+    out.refusal = name_refused(op, *cells.asset, name, "nothing was written");
+    return out;
+}
+
+//   A controller track that loses its last key leaves the action: the plan, not the track, is what says this controller
+//   exists, so nothing becomes unreachable and an empty track carries nothing a reader could ask for.
+EditData controller_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &name) {
+    const MotionValue *after = edit.motion_of(model);
+    if (after == nullptr)
+        return edit;
+    const ControllerTrackValue *track = controller_track_named(*after, name);
+    if (track == nullptr || !track->keyframes.empty())
+        return edit;
+    ControllerTrackDrop drop;
+    drop.model = model;
+    drop.name = name;
+    WrittenEdit written = a_controller_track_dropped(edit, drop);
+    if (!written.landed())
+        return edit;
+    return std::move(written.value);
+}
+
 //   A morph track that loses its last key leaves the motion: the action goes back to what it was before that key was
 //   written, and an empty track is not a thing the file had.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph) {
@@ -543,16 +796,23 @@ template <class Implementation> Operator a_write(const char *name, Implementatio
 }
 
 void register_edit_writes_family() {
-    Operator set_key = a_write("motion_set_key", bone_key_set);
+    Operator set_key = a_write("motion_set_key", named_key_set);
     set_key.summary =
-        "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: this call writes that"
-        " key's translation, its rotation and any number of its channel curves, and a part it leaves out keeps what the"
-        " key already reads - a frame with no key reads the motion's own sampling there, curves included. A curve that"
-        " really differs from the key's own drops the VMD interpolation block the file gave it. Its data is the key as"
-        " it now reads, plus action (inserted or replaced); no_op means the key already read exactly these numbers and"
-        " curves, so nothing was written: motion_set_key(bone, frame, translation, rotation, interpolation, model)";
+        "insert or replace one key at (--name, --frame), leaving every other key untouched: a name that is a bone of"
+        " the model writes that bone's key, and a name the model's chain plan names writes that controller's own key -"
+        " one record either way, with the same four curves. This call writes the key's translation, its rotation and any"
+        " number of its channel curves, and a part it leaves out keeps what the key already reads - a frame with no key"
+        " reads the motion's own sampling there, curves included. A curve that really differs from the key's own drops"
+        " the VMD interpolation block the file gave it. A name that is neither is refused with both readings named. Its"
+        " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
+        " these numbers and curves, so nothing was written:"
+        " motion_set_key(name, frame, translation, rotation, interpolation, model)";
     set_key.params = {
-        a_param("bone", true, "the bone name, matched the way MMD matches it", ParamType::Text),
+        a_param(
+            "name", true,
+            "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
+            " a bone's name",
+            ParamType::Text),
         a_param("frame", true,
                 "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
                 " extends the motion there",
@@ -571,19 +831,25 @@ void register_edit_writes_family() {
         BoneKeyOutcome written;
         written.changed = true;
         written.inserted = true;
-        write_bone_key_set_data(data, std::string(), written);
-        write_bone_key_set_data(data, std::string(), BoneKeyOutcome{});
+        write_key_set_data(data, std::string(), written);
+        write_key_set_data(data, std::string(), BoneKeyOutcome{});
     };
     add_operator(set_key);
 
-    Operator delete_key_row = a_write("motion_delete_key", bone_key_deleted);
-    delete_key_row.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched: deleting the"
-                             " last key of a track takes the track with it";
-    delete_key_row.params = {a_param("bone", true, "the bone name, matched the way MMD matches it", ParamType::Text),
-                             a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
+    Operator delete_key_row = a_write("motion_delete_key", named_key_deleted);
+    delete_key_row.summary = "delete one key at (--name, --frame), leaving every other key untouched: a name that is a"
+                             " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
+                             " that controller's own key, and deleting the last key of a track takes the track with it";
+    delete_key_row.params = {
+        a_param(
+            "name", true,
+            "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
+            " a bone's name",
+            ParamType::Text),
+        a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
     delete_key_row.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_deleted_bone_key_data(data, std::string(), 0, 0);
+        write_deleted_key_data(data, std::string(), 0, 0);
     };
     add_operator(delete_key_row);
 
