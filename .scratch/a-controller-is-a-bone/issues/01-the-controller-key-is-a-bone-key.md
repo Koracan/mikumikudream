@@ -4,11 +4,19 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (ee081960)
 
-- [ ] 用现有的写口写一条控制器键，保存后工程里那条键带 frame / translation / rotation / 四条曲线，重新打开读回一致
-- [ ] 一份新号的工程里控制器键带非默认曲线时，`ik_chains` 在这一帧读到的 `goal_world` 按曲线走，不是线性中点
-- [ ] 没有显式曲线的控制器键，在键与键之间读到的 `goal_world` 与今天逐位相同
-- [ ] 带旧格式号的工程被拒绝，拒绝里点名文件里的号与本建构写的号
-- [ ] 导出的 VMD 里没有控制器轨，也没有模型自带 IK 的 IK 轨
-- [ ] 算子表的名字与参数这一票不变（`--api-json` 的形状不动）
+- [x] 用现有的写口写一条控制器键，保存后工程里那条键带 frame / translation / rotation / 四条曲线，重新打开读回一致
+- [x] 一份新号的工程里控制器键带非默认曲线时，`ik_chains` 在这一帧读到的 `goal_world` 按曲线走，不是线性中点
+- [x] 没有显式曲线的控制器键，在键与键之间读到的 `goal_world` 与今天逐位相同
+- [x] 带旧格式号的工程被拒绝，拒绝里点名文件里的号与本建构写的号
+- [x] 导出的 VMD 里没有控制器轨，也没有模型自带 IK 的 IK 轨
+- [x] 算子表的名字与参数这一票不变（`--api-json` 的形状不动）
+
+## Comments
+
+ee081960 落地，fast 档 551/551。工程文本文本里控制器键的布局与骨键同一套（frame / translation / rotation / ix / iy / iz / irotation / physics / file_record / raw_*），格式号 f00effb8（旧号 6ac2c441 被点名拒绝）。
+
+"导出的 VMD 里没有 IK 轨"按 ADR 0002 读：产物带一条首帧全关的 IK 记录（ADR 0002 要求），源动作里的 IK 开关动画不被带进来。控制器轨在 VMD 里没有可写的位置。
+
+控制器采样在 MMD 线性曲线上走帧自身的比例，不经过 vmd_bezier_eval：后者的二分停在 1e-5 的容差上，走它会把键与键之间的每个读数挪动约 1e-4，与"与今天逐位相同"冲突；改 vmd_bezier_eval 则会移动已烘焙的骨键字节。两条路的分叉是有意的，不是待清理的重复。
