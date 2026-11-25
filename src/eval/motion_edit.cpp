@@ -220,7 +220,7 @@ MotionValue motion_with_controller_restore(const MotionValue &old, const Control
         track.keyframes = PersistentKeyMap<BoneKeyframe>::from_a_sequence(restore.keys, frame_key_order<BoneKeyframe>);
     if (restore.frame >= 0) {
         std::size_t removed = 0;
-        track.keyframes = restore.record_present ? track.keyframes.set(restore.frame, restore.record)
+        track.keyframes = restore.record_present ? track.keyframes.set(restore.record)
                                                  : track.keyframes.erase(restore.frame, &removed);
     }
     motion = motion.with_controller_track(track);
