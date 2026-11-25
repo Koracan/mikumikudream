@@ -47,7 +47,7 @@ def call_set_frame(index):
 
 def call_motion_set_key(index):
     written[0] += 1
-    return mmdm.invoke_operator('motion_set_key', bone=bone['name'], frame=frame,
+    return mmdm.invoke_operator('motion_set_key', name=bone['name'], frame=frame,
                                 translation=[0.01 + written[0] * 1e-6, 0.0, 0.0])
 
 

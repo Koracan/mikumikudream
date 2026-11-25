@@ -15,6 +15,10 @@ namespace mmdm {
 struct IkChainPlan {
     std::vector<IkConstraint> derived;
     IkControllerPlan generated;
+    //   The overlaps this plan names instead of deciding: two chains that reach one bone, or one chain whose goal or
+    //   end stands where another one moves it. Each line names the chains by the name a caller passes and the bone they
+    //   meet on, because the reader of a plan is the one who has to choose which of them to switch off.
+    std::vector<std::string> overlaps;
 };
 
 //   One chain as a caller names it: the model's own IK bone, or the goal controller of an arm chain this tool planned.
@@ -37,15 +41,37 @@ struct IkChain {
 };
 
 //   The chains a plan carries in one list: the half the model brings, then the half this tool plans, and one line per
-//   side the plan could not recognize.
+//   side the plan could not recognize or overlap it names.
 struct IkChainList {
     std::vector<IkChain> chains;
     std::vector<std::string> refused;
 };
 
 //   The chains one skeleton carries. False when the model's own IK cannot be derived at all, with the reason; a model
-//   that carries no IK of its own is an empty derived half and not a failure.
+//   that carries no IK of its own is an empty derived half and not a failure. An overlap between chains is not a
+//   failure: the plan names it in overlaps and stays the plan every reader of that model uses.
 bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::string &problem);
+
+//   The chain that produces one bone's local rotation on one frame, whichever of the two sources it comes from: the
+//   model's own PMX IK, answered by the one walk the write gate and the reading share, or an arm chain this tool planned,
+//   answered by that chain's own switch and the goal value it solves towards. One judgement, because a rotation key
+//   written over a driven link is the same lost edit either way. A bone no chain drives, and a frame every chain that
+//   does is switched off on, are both not driving.
+struct IkDrivingChain {
+    bool driving = false;
+    bool from_the_model = true;
+    //   The name a caller passes: the model's own IK bone, or the goal controller of a planned chain.
+    std::string chain;
+    std::string constraint;
+    //   Where that chain pulls to: the IK bone's target, or the controller the planned chain solves towards.
+    std::string goal;
+    //   The bone whose IK track carries this chain's switch, which is the record a caller clears with ik_key.
+    std::string switch_bone;
+};
+//   The plan is the one the evaluator solves with; nullptr answers the model's own half alone, which is the whole answer
+//   for a model whose chains this build cannot plan.
+IkDrivingChain ik_chain_driving_at(const ModelAsset &asset, const IkChainPlan *plan, const MotionValue &motion,
+                                   FrameIndex frame, BoneIndex bone);
 
 //   The two halves spelled as one list: the single place a chain is named, so the reading and every later call that
 //   names one chain agree.
@@ -76,9 +102,6 @@ bool ik_resolve_chain(const IkChainList &chains, const std::string &token, std::
 
 //   哪个控制器属于哪条链，以及它站在那条链的哪一格：目标是 false、极向量是 true。一个计划之外的控制器没有链。
 const IkChain *chain_naming_controller(const IkChainList &chains, const std::string &name, bool *pole);
-
-//   哪条链的开关记在这根骨上：开关的住处只有链自己说的那一根骨，所以一根骨最多指向一条链。
-const IkChain *chain_switched_by_bone(const IkChainList &chains, const std::string &bone);
 
 //   一次调用点名一条链时说的那个名字：链自己的名字，两条链同名时说约束的名字。
 std::string ik_chain_token(const IkChainList &chains, const IkChain &chain);
