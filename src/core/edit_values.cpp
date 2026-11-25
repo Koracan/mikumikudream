@@ -464,7 +464,7 @@ MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, co
     }
     BoneTrackValue track = held ? tracks.at(at) : BoneTrackValue{};
     track.bone_name = bone;
-    track.keyframes = track.keyframes.set(frame, key);
+    track.keyframes = track.keyframes.set(key);
     return old.with_bone_track_at(at, std::move(track));
 }
 
@@ -485,7 +485,7 @@ MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &m
     }
     MorphTrackValue track = held != nullptr ? *held : MorphTrackValue{};
     track.morph_name = morph;
-    track.keyframes = track.keyframes.set(frame, key);
+    track.keyframes = track.keyframes.set(key);
     return old.with_morph_track(std::move(track));
 }
 
@@ -506,7 +506,7 @@ MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bon
     }
     IkTrackValue track = held != nullptr ? *held : IkTrackValue{};
     track.bone_name = bone;
-    track.keyframes = track.keyframes.set(frame, key);
+    track.keyframes = track.keyframes.set(key);
     return old.with_ik_track(std::move(track));
 }
 
@@ -527,7 +527,7 @@ MotionValue motion_with_a_controller_key(const MotionValue &old, const std::stri
     }
     ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
     track.name = name;
-    track.keyframes = track.keyframes.set(frame, key);
+    track.keyframes = track.keyframes.set(key);
     return old.with_controller_track(std::move(track));
 }
 

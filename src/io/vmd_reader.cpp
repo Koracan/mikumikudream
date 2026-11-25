@@ -331,6 +331,34 @@ void set_bone_track_name(BoneTrack &track, const std::string &name) { track.bone
 void set_morph_track_name(MorphTrack &track, const std::string &name) { track.morph_name = name; }
 void set_ik_track_name(IkTrack &track, const std::string &name) { track.bone_name = name; }
 
+template <class Key> bool a_key_before_zero(const std::vector<Key> &keys) {
+    for (const Key &key : keys) {
+        if (key.frame < 0)
+            return true;
+    }
+    return false;
+}
+
+//   The one sentence a track whose keys hold a frame below zero is refused with: the file spells a frame as a 32-bit
+//   index, so a frame past the top of the signed range reads as a negative one, and no track can place it.
+std::string a_negative_frame_refused(const mmdm::Motion &motion, const mmdm::Motion &camera) {
+    for (const BoneTrack &track : motion.bone_tracks) {
+        if (a_key_before_zero(track.keyframes))
+            return "bone track '" + track.bone_name + "' has a negative frame index";
+    }
+    for (const MorphTrack &track : motion.morph_tracks) {
+        if (a_key_before_zero(track.keyframes))
+            return "morph track '" + track.morph_name + "' has a negative frame index";
+    }
+    for (const IkTrack &track : motion.ik_tracks) {
+        if (a_key_before_zero(track.keyframes))
+            return "IK track '" + track.bone_name + "' has a negative frame index";
+    }
+    if (a_key_before_zero(camera.camera_keyframes))
+        return "the camera track has a negative frame index";
+    return std::string();
+}
+
 }
 
 bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Motion &motion_out,
@@ -655,13 +683,9 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
         error = "the motion has no bone, morph or camera tracks at all";
         return false;
     }
-    for (const auto &track : result.bone_tracks) {
-        for (const auto &keyframe : track.keyframes) {
-            if (keyframe.frame < 0) {
-                error = "bone track '" + track.bone_name + "' has a negative frame index";
-                return false;
-            }
-        }
+    if (std::string refused = a_negative_frame_refused(result, camera_out); !refused.empty()) {
+        error = std::move(refused);
+        return false;
     }
     if (invalid_bone_names > 0) {
         warn("vmd.bone_name_not_cp932",

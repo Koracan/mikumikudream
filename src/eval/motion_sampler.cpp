@@ -92,14 +92,14 @@ float curve_fraction(const InterpolationCurve &curve, float time) {
 SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame,
                                  const GestureOverrideCurve *candidate) {
     SampledBoneMotion out;
-    const KeyNeighbourhoodOf<BoneKeyframe> near = keys.neighbourhood_of(frame);
-    if (near.first == nullptr)
+    if (keys.empty())
         return out;
+    const KeyNeighbourhoodOf<BoneKeyframe> near = keys.neighbourhood_of(frame);
     out.has_keys = true;
     if (near.at_or_before == nullptr) {
-        out.translate = near.first->translation;
-        out.rotate = quat_normalize(
-            Quat{near.first->rotation.x, near.first->rotation.y, near.first->rotation.z, near.first->rotation.w});
+        const BoneKeyframe &first = *near.after;
+        out.translate = first.translation;
+        out.rotate = quat_normalize(Quat{first.rotation.x, first.rotation.y, first.rotation.z, first.rotation.w});
         return out;
     }
     if (near.after == nullptr) {
@@ -199,13 +199,12 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
                             const GestureOverrideCurve *candidate) {
     SampledCamera out;
     out.camera.frame = frame;
-    const KeyNeighbourhoodOf<CameraKeyframe> near = keys.neighbourhood_of(frame);
-    if (near.first == nullptr) {
+    if (keys.empty())
         return out;
-    }
+    const KeyNeighbourhoodOf<CameraKeyframe> near = keys.neighbourhood_of(frame);
     out.has_keys = true;
 
-    const CameraKeyframe *k0 = near.at_or_before != nullptr ? near.at_or_before : near.first;
+    const CameraKeyframe *k0 = near.at_or_before != nullptr ? near.at_or_before : near.after;
     const CameraKeyframe *k1 = near.at_or_before != nullptr ? near.after : nullptr;
 
     out.camera.perspective = k0->perspective;
@@ -244,11 +243,11 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
 }
 
 float morph_weight_at(const MorphTrackValue &track, FrameIndex frame) {
-    const KeyNeighbourhoodOf<MorphKeyframe> near = track.keyframes.neighbourhood_of(frame);
-    if (near.first == nullptr)
+    if (track.keyframes.empty())
         return 0.0f;
+    const KeyNeighbourhoodOf<MorphKeyframe> near = track.keyframes.neighbourhood_of(frame);
     if (near.at_or_before == nullptr)
-        return near.first->weight;
+        return near.after->weight;
     if (near.after == nullptr)
         return near.at_or_before->weight;
     const MorphKeyframe &k0 = *near.at_or_before;
@@ -259,10 +258,10 @@ float morph_weight_at(const MorphTrackValue &track, FrameIndex frame) {
 }
 
 bool ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
-    const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
-    if (near.first == nullptr)
+    if (track.keyframes.empty())
         return true;
-    return near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
+    const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
+    return near.at_or_before != nullptr ? near.at_or_before->enabled : near.after->enabled;
 }
 
 bool ik_switch_on(const SampledIk &switches, BoneIndex ik_bone) {
@@ -281,12 +280,12 @@ bool sample_controller_track(const MotionValue &motion, const std::string &name,
     const ControllerTrackValue *track = find_controller_track(motion, name);
     if (track == nullptr)
         return false;
-    const KeyNeighbourhoodOf<BoneKeyframe> near = track->keyframes.neighbourhood_of(frame);
-    if (near.first == nullptr)
+    if (track->keyframes.empty())
         return true;
+    const KeyNeighbourhoodOf<BoneKeyframe> near = track->keyframes.neighbourhood_of(frame);
     out->has_keys = true;
     if (near.at_or_before == nullptr || near.after == nullptr) {
-        const BoneKeyframe &key = near.at_or_before != nullptr ? *near.at_or_before : *near.first;
+        const BoneKeyframe &key = near.at_or_before != nullptr ? *near.at_or_before : *near.after;
         out->offset = key.translation;
         out->rotation = key.rotation;
         return true;

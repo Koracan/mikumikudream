@@ -71,7 +71,7 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
     const bool had_key = track.keyframes.find(write.frame) != nullptr;
     if (write.has_key) {
         track.morph_name = write.morph;
-        track.keyframes = track.keyframes.set(write.frame, write.key);
+        track.keyframes = track.keyframes.set(write.key);
     } else if (had_key) {
         track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
@@ -96,7 +96,7 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
     const bool had_key = track.keyframes.find(write.frame) != nullptr;
     if (write.has_key) {
         track.bone_name = write.bone;
-        track.keyframes = track.keyframes.set(write.frame, write.key);
+        track.keyframes = track.keyframes.set(write.key);
     } else if (had_key) {
         track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
@@ -127,7 +127,7 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     if (write.frame >= 0) {
         const bool had_key = track.keyframes.find(write.frame) != nullptr;
         if (write.has_key) {
-            track.keyframes = track.keyframes.set(write.frame, write.key);
+            track.keyframes = track.keyframes.set(write.key);
         } else if (had_key) {
             track.keyframes = track.keyframes.erase(write.frame, removed);
         } else {
@@ -189,7 +189,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
     const PersistentKeyMap<CameraKeyframe> &keys = old.camera_keys();
     PersistentKeyMap<CameraKeyframe> next;
     if (write.has_key) {
-        next = keys.set(write.frame, write.key);
+        next = keys.set(write.key);
     } else {
         if (keys.find(write.frame) == nullptr) {
             refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
