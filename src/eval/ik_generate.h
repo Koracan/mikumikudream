@@ -26,7 +26,6 @@ struct IkControllerPlan {
     // 看过的每一侧都在里面（可用的与点名拒绝的），所以「认不出的部位点名」有话说。
     std::vector<GeneratedArmChain> chains;
     std::vector<IkConstraint> constraints;
-    std::vector<ControllerTrack> tracks;
     std::size_t usable = 0;
 };
 

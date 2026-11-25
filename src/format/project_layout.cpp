@@ -210,8 +210,7 @@ bool finite_real(const Path &at, float value, std::string *error) {
     if (std::isfinite(value))
         return true;
     *error = "the field '" + at.text() +
-             "' is not a finite float (NaN or infinity): a number no float can hold is"
-             " refused rather than written or read as a stand-in";
+             "' is not a finite float (NaN or infinity): a number no float can hold is neither written nor read";
     return false;
 }
 
@@ -414,14 +413,6 @@ std::string canonical_text() {
     io::TextBuilder out;
     canonical_rows<ProjectDocument>(out);
     return out.take();
-}
-
-const char *gone_member_reason(std::string_view member) {
-    if (member == "ik_graph") {
-        return "a model's constraint graph is derived from its skeleton and its controllers now (the ik_chains reading"
-               " names the chains), so a stored one would be a second copy of a fact this document does not own";
-    }
-    return nullptr;
 }
 
 }

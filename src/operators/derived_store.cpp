@@ -168,8 +168,10 @@ void DerivedStore::solve_controller_half(const EditData &edit, const session::Vi
             continue;
         //   The sampler the beat sampled this model with: borrowed, never built a second time for one frame.
         const MotionSampler *sampler = rig.machine->sampler_of_beat(model);
+        PlannedControllers controllers;
+        planned_controllers(*planned.plan, controllers);
         const IkApplyReadings one = apply_controller_ik(constraints, models[model].model_identity, *asset, *motion,
-                                                        frame, view.candidate(), poses[model], sampler);
+                                                        controllers, frame, view.candidate(), poses[model], sampler);
         if (!one.ran)
             continue;
         fold_readings(one, &rig.ik);
@@ -273,6 +275,14 @@ ChainPlanLookup chains_planned_for(const ModelAsset &asset) {
     }
     out.plan = cell->plan.get();
     out.builds = cell->builds;
+    return out;
+}
+
+PlannedControllers planned_controllers_of(const ModelAsset &asset) {
+    PlannedControllers out;
+    const ChainPlanLookup planned = chains_planned_for(asset);
+    if (planned.plan != nullptr)
+        planned_controllers(*planned.plan, out);
     return out;
 }
 

@@ -85,6 +85,13 @@ def controller_names():
 
 out = {}
 
+# E：极向量在刚打开的模型上就已经在那儿：一个键都没写，也没有建图这个动作。
+call("new_project")
+call("add_model", path=__ARMS__)
+out["e_controllers"] = controller_names()
+out["e_pole_row"] = row_of("controller", "left_elbow_pole")
+out["e_select_pole"] = call("select_row", row=out["e_pole_row"].get("identity") or "controller:1")
+
 # A：从零开始的一条链：看 -> 写 -> 折，全程没有建图这个动作。
 call("new_project")
 call("open_session", start=0)
@@ -122,7 +129,7 @@ out["c_version"] = ledger.get("version")
 out["c_held"] = sorted((ledger.get("held") or {}).keys())
 out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
 
-# D：一份带着图字段的旧工程被点名拒绝。
+# D：一份带着本仓不写的成员的工程照常打开，那一格没人读。
 with open(__PROJECT__, encoding="utf-8") as handle:
     document = json.load(handle)
 out["d_model_members"] = sorted(document["project"]["scene"]["models"][0].keys())
@@ -255,15 +262,12 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference", "transform"],
                          "工程文件里没有图那个成员: %s" % fold(reading["d_model_members"]))
 
-    def test_a_project_that_still_carries_a_graph_is_refused_by_name(self):
+    def test_a_project_that_still_carries_a_graph_still_opens(self):
         reading = self.read()
         answer = reading["d_open"]
-        self.assertIs(answer.get("ok"), False, "带图字段的旧工程不被读: %s" % fold(answer))
-        text = answer.get("text") or ""
-        self.assertIn("ik_graph", text, fold(text))
-        self.assertIn("derived", text, "拒绝语说的是图现在是派生的: %s" % fold(text))
-        self.assertIn("project.scene.models[0].ik_graph", text, "拒绝语点名是哪个模型的哪个成员: %s"
-                      % fold(text))
+        self.assertIs(answer.get("ok"), True, "带着本仓不写的成员也照常打开: %s" % fold(answer))
+        self.assertEqual((answer.get("data") or {}).get("instances"), 1,
+                         "打开的是那一份工程，不多不少: %s" % fold(answer))
 
     def test_a_chain_is_read_written_and_folded_with_no_build_call(self):
         reading = self.read()
@@ -311,6 +315,19 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         for gone in ("parsed_graphs", "derived_graphs", "controller_graph"):
             self.assertNotIn(gone, reading["c_held"], gone)
             self.assertNotIn(gone, reading["c_dropped"], gone)
+
+    def test_the_poles_are_there_before_a_single_key_is_written(self):
+        reading = self.read()
+        self.assertIn("left_elbow_pole", reading["e_controllers"],
+                      "一个键都没写，极向量也在控制器那一组里有自己的一行: %s" % fold(reading["e_controllers"]))
+        self.assertIn("right_elbow_pole", reading["e_controllers"], fold(reading["e_controllers"]))
+        self.assertNotIn("left_arm_ik", reading["e_controllers"],
+                         "链的目标仍然只是它自己那一行: %s" % fold(reading["e_controllers"]))
+        self.assertEqual(reading["e_pole_row"].get("key_frames"), [], fold(reading["e_pole_row"]))
+        selected = reading["e_select_pole"]
+        self.assertTrue(selected.get("ok"), fold(selected))
+        self.assertEqual((selected.get("data") or {}).get("controller"), "left_elbow_pole",
+                         "这一行点得中，选中的就是它: %s" % fold(selected))
 
     def test_the_controller_rows_carry_only_what_no_chain_owns(self):
         reading = self.read()

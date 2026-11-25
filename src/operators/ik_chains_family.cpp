@@ -174,21 +174,20 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, document_view, reading.frame);
     if (model < poses.size()) {
         const ModelEvaluation &pose = poses[model];
+        PlannedControllers controllers;
+        planned_controllers(*planned.plan, controllers);
         reading.goal_world.reserve(reading.list.chains.size());
         reading.pole_world.reserve(reading.list.chains.size());
         for (const IkChain &chain : reading.list.chains) {
-            const IkValuePlace goal_place{chain.goal_home == IkGoalKind::kBone, chain.goal, chain.capture_bone,
-                                          chain.goal_rest};
             Vec3 goal;
-            if (!ik_value_world(held->model_identity(), *asset, held->motion(), pose, reading.frame, GestureOverride{},
-                                goal_place, &goal))
+            if (!controller_world_position(held->model_identity(), *asset, held->motion(), controllers, pose,
+                                           reading.frame, GestureOverride{}, chain.goal, &goal))
                 goal = Vec3{};
             reading.goal_world.push_back(goal);
             Vec3 pole;
             if (!chain.pole.empty()) {
-                const IkValuePlace pole_place{false, chain.pole, chain.capture_bone, chain.pole_rest};
-                if (!ik_value_world(held->model_identity(), *asset, held->motion(), pose, reading.frame,
-                                    GestureOverride{}, pole_place, &pole))
+                if (!controller_world_position(held->model_identity(), *asset, held->motion(), controllers, pose,
+                                               reading.frame, GestureOverride{}, chain.pole, &pole))
                     pole = Vec3{};
             }
             reading.pole_world.push_back(pole);

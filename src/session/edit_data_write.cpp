@@ -123,8 +123,7 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
                "controller '" + write.name + "' is not in this model's action and this write does not bring it");
         return old;
     }
-    ControllerTrackValue track =
-        had_track ? *held : ControllerTrackValue{write.name, write.parent_bone, write.rest, {}};
+    ControllerTrackValue track = had_track ? *held : ControllerTrackValue{write.name, {}};
     if (write.frame >= 0) {
         const bool had_key = track.keyframes.find(write.frame) != nullptr;
         if (write.has_key) {
@@ -136,10 +135,6 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
                                 ", so there is nothing to delete");
             return old;
         }
-    }
-    if (!had_track) {
-        track.parent_bone = write.parent_bone;
-        track.rest = write.rest;
     }
     return old.with_model_at(slot, model_with(*model, motion.with_controller_track(std::move(track))));
 }

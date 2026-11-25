@@ -297,10 +297,9 @@ bool sample_controller_track(const MotionValue &motion, const std::string &name,
     return true;
 }
 
-ControllerWorld controller_in_world(const ControllerTrackValue &track, const SampledController &value,
-                                    const Mat4 &parent_world) {
+ControllerWorld controller_in_world(const Vec3 &rest, const SampledController &value, const Mat4 &parent_world) {
     ControllerWorld out;
-    out.position = mat4_transform_point(parent_world, track.rest + value.offset);
+    out.position = mat4_transform_point(parent_world, rest + value.offset);
     const Quat own = quat_normalize(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w});
     out.rotation = quat_normalize(quat_mul(quat_from_mat4(parent_world), own));
     return out;

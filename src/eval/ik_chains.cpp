@@ -97,6 +97,31 @@ void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
     }
 }
 
+void planned_controllers(const IkChainPlan &plan, PlannedControllers &out) {
+    out.clear();
+    const auto add = [&out](const std::string &name, const std::string &capture_bone, const Vec3 &rest) {
+        if (name.empty() || named_controller(out, name) != nullptr)
+            return;
+        out.push_back(PlannedController{name, capture_bone, rest});
+    };
+    for (const GeneratedArmChain &arm : plan.generated.chains) {
+        if (!arm.usable)
+            continue;
+        add(arm.goal_controller, arm.parent_bone, arm.goal_rest);
+        add(arm.pole_controller, arm.parent_bone, arm.pole_rest);
+    }
+}
+
+const PlannedController *named_controller(const PlannedControllers &planned, const std::string &name) {
+    if (name.empty())
+        return nullptr;
+    for (const PlannedController &one : planned) {
+        if (one.name == name)
+            return &one;
+    }
+    return nullptr;
+}
+
 bool ik_resolve_chain(const IkChainList &chains, const std::string &raw_token, std::size_t &out, std::string &error) {
     out = 0;
     const std::string token = ik_trim(raw_token);

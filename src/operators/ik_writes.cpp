@@ -135,7 +135,7 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
     }
     Vec3 value;
     std::string why;
-    if (!ik_value_landing_at(asset, held->motion(), pose, place, world, &value, why)) {
+    if (!ik_value_landing_at(asset, pose, place, world, &value, why)) {
         out.ok = false;
         out.problem = "ik_key: refusing: " + why + "; nothing was written";
         return out;
@@ -189,8 +189,6 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
     write.model = model;
     write.name = place.name;
     write.has_track = true;
-    write.parent_bone = track != nullptr ? track->parent_bone : place.capture_bone;
-    write.rest = track != nullptr ? track->rest : place.rest;
     write.frame = frame;
     write.has_key = true;
     write.key = key;
@@ -237,6 +235,8 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
                                    planned.problem + "; nothing was written");
     IkChainList chains;
     ik_chains_of(*planned.plan, chains);
+    PlannedControllers controllers;
+    planned_controllers(*planned.plan, controllers);
     std::size_t which = 0;
     std::string error;
     if (!ik_resolve_chain(chains, token, which, error))
@@ -271,8 +271,9 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
 
     EditData next = edit;
     bool changed = false;
-    Vec3 goal_value = read_controller_value(*asset, motion, chain.goal, frame).value;
-    Vec3 pole_value = chain.pole.empty() ? Vec3{} : read_controller_value(*asset, motion, chain.pole, frame).value;
+    Vec3 goal_value = read_controller_value(*asset, motion, controllers, chain.goal, frame).value;
+    Vec3 pole_value =
+        chain.pole.empty() ? Vec3{} : read_controller_value(*asset, motion, controllers, chain.pole, frame).value;
     if (names_goal) {
         ValueLanded landed = land_a_value(*asset, next, model, *pose, frame, value_place_of(chain, false),
                                           Vec3{static_cast<float>(goal_numbers[0]), static_cast<float>(goal_numbers[1]),

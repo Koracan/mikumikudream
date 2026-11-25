@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/model_asset.h"
+#include "eval/ik_chains.h"
 
 #include <cstddef>
 #include <string>
@@ -44,13 +45,7 @@ struct ControllerPlace {
     ControllerKind kind = ControllerKind::Missing;
     // Bone 时是那根骨的下标；其他时候是 -1。
     BoneIndex bone = -1;
-    // Controller 时是它在动作的控制器轨列表里的那一格；其他时候是 -1。
-    int track = -1;
 };
-
-// 「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里，否则问动作里有没有
-// 这一条控制器轨道。两处都问到就是 Missing（不在这份动作里，也不在这份骨架上）。
-ControllerPlace locate_controller(const DeformSkeleton &skeleton, const MotionValue &motion, const std::string &name);
 
 struct ControllerReading {
     ControllerPlace place;
@@ -65,19 +60,20 @@ struct ControllerReading {
     Vec3 rest;
 };
 
+//  「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里；否则它是计划认得的那个
+//  非骨控制器（值住在它自己那一份控制器轨道里，没写过就是零偏移），两处都问到就是 Missing。
 //   A caller that already samples this model hands that sampler over instead of paying for a second one; the
 //   sample is the same bytes either way.
-ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion, const std::string &name,
-                                        FrameIndex frame, const MotionSampler *sampler = nullptr);
+ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion,
+                                        const PlannedControllers &planned, const std::string &name, FrameIndex frame,
+                                        const MotionSampler *sampler = nullptr);
 
-// 撤销那一笔落成的对象：一条控制器轨道在不在、捕获在哪个父骨空间里，以及这一帧有没有键。
+// 撤销那一笔落成的对象：一条控制器轨道在不在，以及这一帧有没有键。
 struct ControllerKeyRestore {
     std::size_t model = 0;
     std::string name;
     bool track_present = false;
-    std::string parent_bone;
-    Vec3 rest;
-    // < 0 = 这一笔只说了轨道的存在与形状，不碰任何键。
+    // < 0 = 这一笔只说了轨道的存在，不碰任何键。
     FrameIndex frame = -1;
     bool record_present = false;
     ControllerKeyframe record;

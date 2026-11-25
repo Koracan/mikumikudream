@@ -376,12 +376,9 @@ struct IkTrack {
     std::vector<IkKeyframe> keyframes;
 };
 
-// 非骨控制器自己那一份。rest 是生成时捕获的位置，活在 parent_bone 的空间里；parent_bone 空 = 世界。
-// 这一帧的世界位置 = parent 的世界变换 * (rest + 键的 position)。
+// 非骨控制器自己那一份：一条键是相对捕获位置的偏移，捕获位置与它所在的骨空间由骨架算出来（链的计划）。
 struct ControllerTrack {
     std::string name;
-    std::string parent_bone;
-    Vec3 rest;
     std::vector<ControllerKeyframe> keyframes;
 };
 

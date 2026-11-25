@@ -51,6 +51,25 @@ bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::strin
 //   names one chain agree.
 void ik_chains_of(const IkChainPlan &plan, IkChainList &out);
 
+//   One controller a plan names that is not a bone - a planned chain's goal or its pole - with the bone its capture
+//   stands in and the point there. That point is where the controller stands until the motion writes an offset of its
+//   own, so this pair is the whole answer to "which controllers this model carries, and where".
+struct PlannedController {
+    std::string name;
+    std::string capture_bone;
+    Vec3 rest;
+};
+
+using PlannedControllers = std::vector<PlannedController>;
+
+//   The plan's non-bone controllers in plan order: each usable arm chain's goal, then its pole. A name the plan names
+//   twice stands here once, because a controller is one thing whatever names it.
+void planned_controllers(const IkChainPlan &plan, PlannedControllers &out);
+
+//   The one controller of that list a name stands for; null when the plan names none, and then no other place answers
+//   for it either.
+const PlannedController *named_controller(const PlannedControllers &planned, const std::string &name);
+
 //   The chain one caller's token names: a chain's own name, and when two chains share that name the constraint's name
 //   picks one. False with the reason when the token names none of them or leaves a tie standing.
 bool ik_resolve_chain(const IkChainList &chains, const std::string &token, std::size_t &out, std::string &error);

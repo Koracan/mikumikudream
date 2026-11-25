@@ -297,16 +297,6 @@ void ik_plan_controllers(const DeformSkeleton &skeleton, const std::vector<IkCon
         constraint.links.push_back(middle_link);
         plan.constraints.push_back(constraint);
 
-        ControllerTrack goal;
-        goal.name = chain.goal_controller;
-        goal.parent_bone = chain.parent_bone;
-        goal.rest = chain.goal_rest;
-        plan.tracks.push_back(goal);
-        ControllerTrack pole;
-        pole.name = chain.pole_controller;
-        pole.parent_bone = chain.parent_bone;
-        pole.rest = chain.pole_rest;
-        plan.tracks.push_back(pole);
         plan.chains.push_back(std::move(chain));
     }
 }

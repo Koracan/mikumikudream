@@ -147,8 +147,8 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
         const ModelValue *held = edit.model_at(model);
         const MotionValue *motion = edit.motion_of(model);
         if (asset == nullptr || held == nullptr || motion == nullptr || model >= rows.size() ||
-            !controller_world_position(held->model_identity(), *asset, *motion, rows[model], frame, view.candidate(),
-                                       view.selection().controller, &pivot)) {
+            !controller_world_position(held->model_identity(), *asset, *motion, planned_controllers_of(*asset),
+                                       rows[model], frame, view.candidate(), view.selection().controller, &pivot)) {
             if (error != nullptr)
                 *error = "[FAIL] gizmo hit: the selected controller '" + view.selection().controller +
                          "' has no position on this frame";

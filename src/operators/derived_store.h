@@ -97,8 +97,6 @@ inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
         for (const IkConstraintLink &link : constraint.links)
             bytes += static_cast<long long>(link.bone_name.size());
     }
-    for (const ControllerTrack &track : plan.generated.tracks)
-        bytes += static_cast<long long>(track.name.size() + track.parent_bone.size());
     return bytes;
 }
 
@@ -663,6 +661,10 @@ struct ChainPlanLookup {
     std::string problem;
 };
 ChainPlanLookup chains_planned_for(const ModelAsset &asset);
+
+//   The non-bone controllers that asset's plan names, as the one list every reading of them consults: rows, markers,
+//   pick candidates and the two doors that answer where a controller stands. Empty when its plan cannot be read at all.
+PlannedControllers planned_controllers_of(const ModelAsset &asset);
 
 //   The asset one position stands for: null when its record names no file this session could parse.
 const ModelAsset *asset_of(const EditData &edit, std::size_t index);

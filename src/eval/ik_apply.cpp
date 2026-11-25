@@ -34,16 +34,14 @@ std::vector<IkBoneTransform> world_pose_of(const ModelEvaluation &evaluation) {
 
 Mat4 world_of(const IkBoneTransform &transform) { return mat4_from_trs(transform.position, transform.rotation); }
 
-//  控制器捕获在哪个父骨的空间里：父骨这一帧的世界变换。父骨空 = 世界单位阵。
-Mat4 parent_world_of_controller(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
-                                const std::string &name) {
-    const ControllerTrackValue *track = find_controller_track(motion, name);
-    if (track == nullptr || track->parent_bone.empty())
+//  控制器捕获在哪个父骨的空间里：父骨这一帧的世界变换。捕获骨空 = 世界单位阵。
+Mat4 parent_world_of(const ModelAsset &asset, const std::vector<BonePose> &bones, const std::string &capture_bone) {
+    if (capture_bone.empty())
         return mat4_identity();
-    const BoneIndex parent = asset.skeleton.find(track->parent_bone);
-    if (parent < 0 || static_cast<std::size_t>(parent) >= evaluation.bones.size())
+    const BoneIndex parent = asset.skeleton.find(capture_bone);
+    if (parent < 0 || static_cast<std::size_t>(parent) >= bones.size())
         return mat4_identity();
-    return evaluation.bones[static_cast<std::size_t>(parent)].world;
+    return bones[static_cast<std::size_t>(parent)].world;
 }
 
 //  手势候选里这个控制器的那一格：只在这一帧真的握着候选值时才算数。归属按模型在文档里那个号判，不按它占的槽。
@@ -56,16 +54,16 @@ const GestureOverrideController *held_candidate(const GestureOverride &candidate
 //  这一帧这一份模型读过的控制器值：一个名字只采一次样，写进这一帧的多条约束（目标与极向量）共用那一份。
 class TheFrameControllers {
   public:
-    TheFrameControllers(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame,
-                        const MotionSampler &sampler)
-        : asset_(asset), motion_(motion), frame_(frame), sampler_(sampler) {}
+    TheFrameControllers(const ModelAsset &asset, const MotionValue &motion, const PlannedControllers &planned,
+                        FrameIndex frame, const MotionSampler &sampler)
+        : asset_(asset), motion_(motion), planned_(planned), frame_(frame), sampler_(sampler) {}
 
     ControllerReading of(const std::string &name) {
         for (const Row &row : rows_) {
             if (row.name == name)
                 return row.reading;
         }
-        rows_.push_back(Row{name, read_controller_value(asset_, motion_, name, frame_, &sampler_)});
+        rows_.push_back(Row{name, read_controller_value(asset_, motion_, planned_, name, frame_, &sampler_)});
         return rows_.back().reading;
     }
 
@@ -79,31 +77,29 @@ class TheFrameControllers {
 
     const ModelAsset &asset_;
     const MotionValue &motion_;
+    const PlannedControllers &planned_;
     FrameIndex frame_;
     const MotionSampler &sampler_;
     std::vector<Row> rows_;
 };
 
-//  一份已经采到的读数落在世界哪一点：骨型是那根骨的头，非骨控制器按 parent_bone 的空间把值搬过去。
+//  一份已经采到的读数落在世界哪一点：骨型是那根骨的头，非骨控制器按它的捕获骨把捕获位置与偏移搬过去。
 //  同一次落地也交出它的转：骨型控制器的值是那根骨的键，没有转这一档。
-bool world_position_of_reading(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                               const ModelEvaluation &evaluation, const ControllerReading &reading,
-                               const GestureOverride &candidate, const std::string &name, Vec3 *out, IkTurn *out_turn) {
+bool world_position_of_reading(int model_identity, const ModelAsset &asset, const std::vector<BonePose> &bones,
+                               const ControllerReading &reading, const GestureOverride &candidate,
+                               const std::string &name, Vec3 *out, IkTurn *out_turn) {
     if (reading.place.kind == ControllerKind::Missing)
         return false;
     if (reading.place.kind == ControllerKind::Bone) {
         const BoneIndex bone = reading.place.bone;
-        if (bone < 0 || static_cast<std::size_t>(bone) >= evaluation.bones.size())
+        if (bone < 0 || static_cast<std::size_t>(bone) >= bones.size())
             return false;
         if (out != nullptr) {
-            const Mat4 &world = evaluation.bones[static_cast<std::size_t>(bone)].world;
+            const Mat4 &world = bones[static_cast<std::size_t>(bone)].world;
             *out = Vec3{world.m[3], world.m[7], world.m[11]};
         }
         return true;
     }
-    const ControllerTrackValue *track = find_controller_track(motion, name);
-    if (track == nullptr)
-        return false;
     SampledController value;
     value.offset = reading.value;
     value.rotation = reading.rotation;
@@ -113,8 +109,8 @@ bool world_position_of_reading(int model_identity, const ModelAsset &asset, cons
         if (held->has_rotation)
             value.rotation = Vec4{held->rotation.x, held->rotation.y, held->rotation.z, held->rotation.w};
     }
-    const Mat4 parent_world = parent_world_of_controller(asset, motion, evaluation, name);
-    const ControllerWorld world = controller_in_world(*track, value, parent_world);
+    const Mat4 parent_world = parent_world_of(asset, bones, reading.parent_bone);
+    const ControllerWorld world = controller_in_world(reading.rest, value, parent_world);
     if (out != nullptr)
         *out = world.position;
     if (out_turn != nullptr) {
@@ -152,28 +148,16 @@ std::string ik_apply_text(const IkApplyReadings &readings) {
 }
 
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                               const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                               const std::string &name, Vec3 *out) {
+                               const PlannedControllers &planned, const std::vector<BonePose> &bones, FrameIndex frame,
+                               const GestureOverride &candidate, const std::string &name, Vec3 *out, IkTurn *out_turn) {
     if (name.empty())
         return false;
-    const ControllerReading reading = read_controller_value(asset, motion, name, frame);
-    return world_position_of_reading(model_identity, asset, motion, evaluation, reading, candidate, name, out, nullptr);
+    const ControllerReading reading = read_controller_value(asset, motion, planned, name, frame);
+    return world_position_of_reading(model_identity, asset, bones, reading, candidate, name, out, out_turn);
 }
 
-bool ik_value_world(int model_identity, const ModelAsset &asset, const MotionValue &motion,
-                    const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                    const IkValuePlace &place, Vec3 *out) {
-    if (place.in_a_bone)
-        return controller_world_position(model_identity, asset, motion, evaluation, frame, candidate, place.name, out);
-    //   轨道在：照控制器自己的值读；轨道还不在：它以后会长在捕获位置，这就是这一帧显示的点。
-    if (read_controller_value(asset, motion, place.name, frame).place.kind != ControllerKind::Missing)
-        return controller_world_position(model_identity, asset, motion, evaluation, frame, candidate, place.name, out);
-    *out = mat4_transform_point(parent_world_of_controller(asset, motion, evaluation, place.capture_bone), place.rest);
-    return true;
-}
-
-bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, const ModelEvaluation &evaluation,
-                         const IkValuePlace &place, const Vec3 &world, Vec3 *out, std::string &error) {
+bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
+                         const Vec3 &world, Vec3 *out, std::string &error) {
     const DeformSkeleton &skeleton = asset.skeleton;
     const auto world_of = [&evaluation](BoneIndex bone) {
         return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
@@ -193,16 +177,14 @@ bool ik_value_landing_at(const ModelAsset &asset, const MotionValue &motion, con
         *out = in_parent - (pose.base_translate + pose.append_translate);
         return true;
     }
-    const ControllerTrackValue *track = find_controller_track(motion, place.name);
-    const std::string &parent_bone = track != nullptr ? track->parent_bone : place.capture_bone;
-    const Vec3 rest = track != nullptr ? track->rest : place.rest;
-    const Mat4 parent_world = parent_bone.empty() ? Mat4{} : world_of(skeleton.find(parent_bone));
-    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - rest;
+    const Mat4 parent_world = place.capture_bone.empty() ? Mat4{} : world_of(skeleton.find(place.capture_bone));
+    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - place.rest;
     return true;
 }
 
 IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints, int model_identity,
-                                    const ModelAsset &asset, const MotionValue &motion, FrameIndex frame,
+                                    const ModelAsset &asset, const MotionValue &motion,
+                                    const PlannedControllers &planned, FrameIndex frame,
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
                                     const MotionSampler *sampler) {
     IkApplyReadings out;
@@ -245,7 +227,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
     SampledIk switches;
     ik_switches_at(asset, motion, frame, switches);
 
-    TheFrameControllers controllers(asset, motion, frame, *reader);
+    TheFrameControllers controllers(asset, motion, planned, frame, *reader);
     for (const IkConstraint &base : constraints) {
         if (base.source != IkConstraintSource::kController)
             continue;
@@ -256,9 +238,8 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
         IkPole pole;
         if (base.has_pole()) {
             Vec3 position;
-            if (world_position_of_reading(model_identity, asset, motion, evaluation,
-                                          controllers.of(base.pole_controller), candidate, base.pole_controller,
-                                          &position, nullptr)) {
+            if (world_position_of_reading(model_identity, asset, evaluation.bones, controllers.of(base.pole_controller),
+                                          candidate, base.pole_controller, &position, nullptr)) {
                 pole.has = true;
                 pole.position = position;
             }
@@ -268,7 +249,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
         const bool held = held_candidate(candidate, model_identity, base.goal_controller) != nullptr;
         Vec3 goal;
         IkTurn turn;
-        if (!world_position_of_reading(model_identity, asset, motion, evaluation, goal_reading, candidate,
+        if (!world_position_of_reading(model_identity, asset, evaluation.bones, goal_reading, candidate,
                                        base.goal_controller, &goal, &turn) ||
             (!goal_reading.has_key && !held)) {
             entry.has_value = false;

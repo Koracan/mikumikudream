@@ -38,12 +38,10 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
 struct ControllerKeyWrite {
     std::size_t model = 0;
     std::string name;
-    //   A controller that is not there yet comes with its shape: the parent bone it lives in and the rest position
-    //   captured at its generation.
+    //   A controller the motion does not carry yet grows a track here; where it is captured is the plan's fact, not
+    //   this write's.
     bool has_track = true;
-    std::string parent_bone;
-    Vec3 rest;
-    //   frame < 0 = this write only says the track exists and what shape it has; it writes no key.
+    //   frame < 0 = this write only says the track exists; it writes no key.
     FrameIndex frame = -1;
     bool has_key = true;
     ControllerKeyframe key;

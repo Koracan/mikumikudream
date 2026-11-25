@@ -220,34 +220,31 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
         motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
             controller_keys[track.name] = key_frames_of(track.keyframes);
         });
-        //   A chain's goal is already that chain's goal row, so it is not a second row here: this group carries the
-        //   controllers no chain owns (the poles, and any track still standing on its own), which have no other row.
-        std::set<std::string> goal_controllers;
-        {
-            const ChainPlanLookup planned = chains_planned_for(*asset);
-            if (planned.plan != nullptr) {
-                IkChainList chains;
-                ik_chains_of(*planned.plan, chains);
-                for (const IkChain &chain : chains.chains)
-                    goal_controllers.insert(chain.goal);
-            }
+        //   The plan is what says which chains and which controllers this model carries; both groups below read it once.
+        IkChainList chains;
+        PlannedControllers controllers;
+        if (const ChainPlanLookup planned = chains_planned_for(*asset); planned.plan != nullptr) {
+            planned_controllers(*planned.plan, controllers);
+            ik_chains_of(*planned.plan, chains);
         }
         {
-            //   A controller's identity is its name, and the value lives in its own track. A name that is also a bone
-            //   stays one bone row: its value lives in the bone keys, not in a controller track.
+            //   A chain's goal already has that chain's goal row, so it is not a second row here: this group carries the
+            //   controllers no chain owns (the poles), which have no other row. A controller's identity is its name;
+            //   the frames are the ones the motion wrote, and none until it writes the first one.
+            std::set<std::string> goals;
+            for (const IkChain &chain : chains.chains)
+                goals.insert(chain.goal);
             std::vector<values::Row> children;
-            for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
-                const ControllerTrackValue &track = motion.controller_tracks().at(slot);
-                if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
-                    continue;
-                if (goal_controllers.count(track.name) != 0)
+            for (std::size_t at = 0; at < controllers.size(); ++at) {
+                const std::string &name = controllers[at].name;
+                if (goals.count(name) != 0)
                     continue;
                 values::Row child;
                 child.identity =
-                    values::RowIdentity{values::RowKind::Controller, static_cast<int>(slot), std::string(), which};
-                child.name = track.name;
+                    values::RowIdentity{values::RowKind::Controller, static_cast<int>(at), std::string(), which};
+                child.name = name;
                 child.level = 2;
-                child.key_frames = frames_named(controller_keys, track.name);
+                child.key_frames = frames_named(controller_keys, name);
                 children.push_back(std::move(child));
                 ++counts.controller_rows;
             }
@@ -264,34 +261,26 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
 
         //   Two rows per chain: the goal row carries the frames its own value holds (that bone's keys or that
         //   controller's track), and the switch row carries the frames of the IK track of the bone the chain names.
-        {
-            const ChainPlanLookup planned = chains_planned_for(*asset);
-            if (planned.plan != nullptr) {
-                IkChainList chains;
-                ik_chains_of(*planned.plan, chains);
-                for (std::size_t slot = 0; slot < chains.chains.size(); ++slot) {
-                    const IkChain &chain = chains.chains[slot];
-                    values::Row goal;
-                    goal.identity =
-                        values::RowIdentity{values::RowKind::IkGoal, static_cast<int>(slot), std::string(), which};
-                    goal.name = chain.name;
-                    goal.level = 1;
-                    goal.parent = model_text;
-                    goal.key_frames = chain.goal_home == IkGoalKind::kBone ? frames_named(bone_keys, chain.goal)
-                                                                           : frames_named(controller_keys, chain.goal);
-                    tree.push_back(std::move(goal));
-                    ++counts.ik_rows;
-                    values::Row toggle;
-                    toggle.identity =
-                        values::RowIdentity{values::RowKind::IkSwitch, static_cast<int>(slot), std::string(), which};
-                    toggle.name = chain.switch_bone;
-                    toggle.level = 1;
-                    toggle.parent = model_text;
-                    toggle.key_frames = frames_named(ik_keys, chain.switch_bone);
-                    tree.push_back(std::move(toggle));
-                    ++counts.ik_rows;
-                }
-            }
+        for (std::size_t slot = 0; slot < chains.chains.size(); ++slot) {
+            const IkChain &chain = chains.chains[slot];
+            values::Row goal;
+            goal.identity = values::RowIdentity{values::RowKind::IkGoal, static_cast<int>(slot), std::string(), which};
+            goal.name = chain.name;
+            goal.level = 1;
+            goal.parent = model_text;
+            goal.key_frames = chain.goal_home == IkGoalKind::kBone ? frames_named(bone_keys, chain.goal)
+                                                                   : frames_named(controller_keys, chain.goal);
+            tree.push_back(std::move(goal));
+            ++counts.ik_rows;
+            values::Row toggle;
+            toggle.identity =
+                values::RowIdentity{values::RowKind::IkSwitch, static_cast<int>(slot), std::string(), which};
+            toggle.name = chain.switch_bone;
+            toggle.level = 1;
+            toggle.parent = model_text;
+            toggle.key_frames = frames_named(ik_keys, chain.switch_bone);
+            tree.push_back(std::move(toggle));
+            ++counts.ik_rows;
         }
 
         for (const values::Row &row : tree) {
