@@ -106,6 +106,10 @@ BUILD_KEEP_DIRS = {
         "clangd LSP cache",
     "generated":
         "cmake generated code",
+    "python_scripts":
+        "python scripts sit beside exe",
+    "plugins":
+        "plugins sit beside exe",
 }
 
 #: 整份保留的文件名（任何一层）-> 理由。
