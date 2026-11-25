@@ -9,7 +9,7 @@
 - [0005](0005-own-project-format-and-line-endings.md)：工程不嵌外部资产，行尾按路径钉
 - [0006](0006-two-layers-one-table-one-refusal.md)：两层各自一个出口，拒绝只有一个码
 - [0007](0007-space-conventions.md)：坐标与单位随 MMD，极向量自带兜底
-- [0008](0008-controllers-the-graph-and-takeover.md)：转换只建约束，动过的帧才改由 IK 驱动
+- [0008](0008-controllers-the-graph-and-takeover.md)：值按名字住进骨键，链带着值就解，写侧只有看链与写开关两门
 - [0009](0009-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，收尾时压成一格
 - [0010](0010-build-cache-and-runtime-location.md)：缓存按内容接 ccache，数据根贴着 exe
 - [0011](0011-what-a-criterion-may-read.md)：判据不看文档文本，PHILOSOPHY 在上
@@ -17,9 +17,9 @@
 - [0013](0013-interrupt-and-the-control-port.md)：打断的代价按类处置，端口以 kill 为出口
 - [0014](0014-identities-and-content-digests.md)：身份拼自两个种子，摘要仍是 SHA-256
 - [0015](0015-render-members-and-skinning.md)：装配只交身份与骨矩阵流，蒙皮归渲染器
-- [0016](0016-the-drag-is-an-overlay-and-the-write-back-keeps-its-pose.md)：手势只改覆盖，写回按记下的那份姿态搬
+- [0016](0016-the-drag-is-an-overlay-and-the-write-back-keeps-its-pose.md)：手势只改覆盖，落笔写一格的原生值，写回按记下的那份姿态搬
 - [0017](0017-interface-state-homes-and-a-new-project.md)：三档归属定死，新建项目只换编辑数据
-- [0018](0018-the-row-model-and-the-outline.md)：行按身份寻址，两块视图共用一份森林
+- [0018](0018-the-row-model-and-the-outline.md)：行按身份寻址，两块视图共用一份森林，一条链不出行
 - [0019](0019-operating-constraints-lock-the-editing-surface.md)：骨上的锁只挡编辑面，求值照旧
 - [0020](0020-the-window-is-a-projection.md)：菜单只是接线，一次只推一条正交命令
 - [0021](0021-the-world-is-one-resource-pushed-by-the-beat.md)：内存里只有一份，身份是键加路径

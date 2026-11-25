@@ -101,9 +101,8 @@ call("open_motion", path=__ARMS_MOTION__)
 call("set_frame", frame=10)
 out["a_chains"] = call("ik_chains")
 out["a_chain_before"] = chain_at(10, "left_arm_ik")
-goal = out["a_chain_before"].get("goal_world") or [0.0, 0.0, 0.0]
-out["a_target"] = [goal[0] + 1.0, goal[1] + 0.5, goal[2]]
-out["a_key"] = call("ik_key", chain="left_arm_ik", frame=10, goal=out["a_target"])
+out["a_target"] = [1.0, 0.5, 0.0]
+out["a_key"] = call("motion_set_key", name="left_arm_ik", frame=10, translation=out["a_target"])
 out["a_after_key"] = chain_at(10, "left_arm_ik")
 out["a_save_driving"] = call("save_project", path=__DRIVING__, encoding="text")
 out["a_save"] = call("save_project", path=__PROJECT__, encoding="text")
@@ -111,8 +110,8 @@ out["a_save"] = call("save_project", path=__PROJECT__, encoding="text")
 # B：链的目标与极向量各是控制器那一组里的一行。
 out["b_rows_before"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
                         if row.get("kind") in ("controller", "group")]
-pole_target = [goal[0], goal[1] + 1.0, goal[2]]
-out["b_pole"] = call("ik_key", chain="left_arm_ik", frame=10, pole=pole_target)
+pole_target = [0.0, 1.0, 0.0]
+out["b_pole"] = call("motion_set_key", name="left_elbow_pole", frame=10, translation=pole_target)
 out["b_goal_row"] = row_of("controller", "left_arm_ik")
 out["b_controllers"] = controller_names()
 out["b_pole_row"] = row_of("controller", "left_elbow_pole")
@@ -267,7 +266,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertTrue(any(chain.get("name") == "left_arm_ik"
                             for chain in (reading["a_chains"].get("data") or {}).get("chains") or []))
         self.assertTrue(reading["a_key"].get("ok"), fold(reading["a_key"]))
-        self.assertIs((reading["a_key"].get("data") or {}).get("written"), True, fold(reading["a_key"]))
+        self.assertEqual((reading["a_key"].get("data") or {}).get("action"), "inserted", fold(reading["a_key"]))
         self.assertEqual(reading["a_after_key"].get("goal_keys"), [10],
                          "写下的目标就是这一帧的一个键: %s" % fold(reading["a_after_key"]))
         self.assertTrue(reading["a_save_driving"].get("ok"), fold(reading["a_save_driving"]))
@@ -310,7 +309,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
     def test_the_controller_rows_carry_the_goal_and_the_pole(self):
         reading = self.read()
         self.assertTrue(reading["b_pole"].get("ok"), fold(reading["b_pole"]))
-        self.assertIs((reading["b_pole"].get("data") or {}).get("written"), True, fold(reading["b_pole"]))
+        self.assertEqual((reading["b_pole"].get("data") or {}).get("action"), "inserted", fold(reading["b_pole"]))
         goal_row = reading["b_goal_row"]
         self.assertEqual(goal_row.get("kind"), "controller", fold(goal_row))
         self.assertEqual(goal_row.get("name"), "left_arm_ik")
