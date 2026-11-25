@@ -65,7 +65,7 @@ struct SampledController {
 // 按名字找一条控制器轨道（找不到 = nullptr）。这个名字是不是一根骨不在这里判。
 const ControllerTrackValue *find_controller_track(const MotionValue &motion, const std::string &name);
 
-// 这一帧控制器的值：最近的一对键之间线性插值（位置线性、旋转 slerp），两头取最近的那个键。
+// 这一帧控制器的值：读这条键自己的四条曲线（与骨采样同一处映射），平移逐通道线性、旋转 slerp，两头取最近的那个键。
 // 轨道在、键一个都没有 = has_keys false 与零偏移。False = 动作里没有这条轨道。
 bool sample_controller_track(const MotionValue &motion, const std::string &name, FrameIndex frame,
                              SampledController *out);

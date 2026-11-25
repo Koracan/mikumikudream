@@ -34,7 +34,7 @@ constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 std::vector<FrameIndex> controller_key_frames(const MotionValue &motion, const std::string &name) {
     std::vector<FrameIndex> frames;
     if (const ControllerTrackValue *track = find_controller_track(motion, name))
-        track->keyframes.for_each([&frames](const ControllerKeyframe &key) { frames.push_back(key.frame); });
+        track->keyframes.for_each([&frames](const BoneKeyframe &key) { frames.push_back(key.frame); });
     std::sort(frames.begin(), frames.end());
     frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
     return frames;

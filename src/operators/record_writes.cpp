@@ -412,7 +412,7 @@ struct FoldPlan {
     std::vector<FoldedKey<BoneKeyframe>> bones;
     std::vector<FoldedKey<MorphKeyframe>> morphs;
     std::vector<FoldedKey<IkKeyframe>> ik_switches;
-    std::vector<FoldedKey<ControllerKeyframe>> controllers;
+    std::vector<FoldedKey<BoneKeyframe>> controllers;
     std::vector<FoldedKey<CameraKeyframe>> camera_keys;
 };
 
@@ -537,7 +537,7 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
             return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
         landing = std::move(written.value);
     }
-    for (const FoldedKey<ControllerKeyframe> &one : plan.controllers) {
+    for (const FoldedKey<BoneKeyframe> &one : plan.controllers) {
         ControllerKeyWrite write;
         write.model = one.model;
         write.name = one.track;

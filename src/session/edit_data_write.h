@@ -44,7 +44,7 @@ struct ControllerKeyWrite {
     //   frame < 0 = this write only says the track exists; it writes no key.
     FrameIndex frame = -1;
     bool has_key = true;
-    ControllerKeyframe key;
+    BoneKeyframe key;
 };
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, std::size_t *removed = nullptr,
                                 std::string *problem = nullptr);

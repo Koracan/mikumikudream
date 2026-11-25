@@ -79,6 +79,14 @@ InterpolationCurve camera_curve_read(const CameraKeyframe &key, CameraCurveChann
     return camera_curve_of(key, channel);
 }
 
+//   How far along a key pair one frame stands, as the later key's own curve measures it. MMD's linear curve is the
+//   identity map, and vmd_bezier_eval's bisection stops within a tolerance of the number it was given rather than on it,
+//   so the linear curve answers the frame's own fraction: a key that carries no curve of its own then interpolates as
+//   the plain lerp it replaces, and not within 1e-5 of it.
+float curve_fraction(const InterpolationCurve &curve, float time) {
+    return curve.linear() ? time : vmd_bezier_eval(curve, time);
+}
+
 //   The interpolation a bone key pair carries: one bone's value at one frame, read off that bone's own track.
 //   Both the one-bone query and the whole-pose sample call this, so the curves and the slerp live in one place.
 SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame,
@@ -273,26 +281,30 @@ bool sample_controller_track(const MotionValue &motion, const std::string &name,
     const ControllerTrackValue *track = find_controller_track(motion, name);
     if (track == nullptr)
         return false;
-    const KeyNeighbourhoodOf<ControllerKeyframe> near = track->keyframes.neighbourhood_of(frame);
+    const KeyNeighbourhoodOf<BoneKeyframe> near = track->keyframes.neighbourhood_of(frame);
     if (near.first == nullptr)
         return true;
     out->has_keys = true;
     if (near.at_or_before == nullptr || near.after == nullptr) {
-        const ControllerKeyframe &key = near.at_or_before != nullptr ? *near.at_or_before : *near.first;
-        out->offset = key.position;
+        const BoneKeyframe &key = near.at_or_before != nullptr ? *near.at_or_before : *near.first;
+        out->offset = key.translation;
         out->rotation = key.rotation;
         return true;
     }
-    const ControllerKeyframe &k0 = *near.at_or_before;
-    const ControllerKeyframe &k1 = *near.after;
+    const BoneKeyframe &k0 = *near.at_or_before;
+    const BoneKeyframe &k1 = *near.after;
     const float range = static_cast<float>(k1.frame - k0.frame);
     const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
-    out->offset = Vec3{k0.position.x + (k1.position.x - k0.position.x) * time,
-                       k0.position.y + (k1.position.y - k0.position.y) * time,
-                       k0.position.z + (k1.position.z - k0.position.z) * time};
+    const float yx = curve_fraction(bone_curve_of(k1, BoneCurveChannel::TranslationX), time);
+    const float yy = curve_fraction(bone_curve_of(k1, BoneCurveChannel::TranslationY), time);
+    const float yz = curve_fraction(bone_curve_of(k1, BoneCurveChannel::TranslationZ), time);
+    const float yr = curve_fraction(bone_curve_of(k1, BoneCurveChannel::Rotation), time);
+    out->offset = Vec3{k0.translation.x + (k1.translation.x - k0.translation.x) * yx,
+                       k0.translation.y + (k1.translation.y - k0.translation.y) * yy,
+                       k0.translation.z + (k1.translation.z - k0.translation.z) * yz};
     const Quat q0 = quat_normalize(Quat{k0.rotation.x, k0.rotation.y, k0.rotation.z, k0.rotation.w});
     const Quat q1 = quat_normalize(Quat{k1.rotation.x, k1.rotation.y, k1.rotation.z, k1.rotation.w});
-    const Quat mixed = quat_slerp(q0, q1, time);
+    const Quat mixed = quat_slerp(q0, q1, yr);
     out->rotation = Vec4{mixed.x, mixed.y, mixed.z, mixed.w};
     return true;
 }

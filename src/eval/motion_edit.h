@@ -76,9 +76,9 @@ struct ControllerKeyRestore {
     // < 0 = 这一笔只说了轨道的存在，不碰任何键。
     FrameIndex frame = -1;
     bool record_present = false;
-    ControllerKeyframe record;
+    BoneKeyframe record;
     // 轨道要重新出现时它带着的那一份键（丢掉一整条轨道的那一笔用它）。
-    std::vector<ControllerKeyframe> keys;
+    std::vector<BoneKeyframe> keys;
 };
 
 //   One action in, one action out: the restore of a controller track landed on the motion it names.

@@ -376,10 +376,10 @@ struct IkTrack {
     std::vector<IkKeyframe> keyframes;
 };
 
-// 非骨控制器自己那一份：一条键是相对捕获位置的偏移，捕获位置与它所在的骨空间由骨架算出来（链的计划）。
+// 非骨控制器自己那一份：键就是骨键，一条键是相对捕获位置的偏移，捕获位置与它所在的骨空间由骨架算出来（链的计划）。
 struct ControllerTrack {
     std::string name;
-    std::vector<ControllerKeyframe> keyframes;
+    std::vector<BoneKeyframe> keyframes;
 };
 
 struct Motion {

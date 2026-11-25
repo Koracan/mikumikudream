@@ -25,9 +25,9 @@ MotionValue value_of_a_loaded_motion(const Motion &loaded) {
     std::vector<ControllerTrackValue> controller_tracks;
     controller_tracks.reserve(loaded.controller_tracks.size());
     for (const ControllerTrack &track : loaded.controller_tracks)
-        controller_tracks.push_back(
-            ControllerTrackValue{track.name, PersistentKeyMap<ControllerKeyframe>::from_a_sequence(
-                                                 track.keyframes, frame_key_order<ControllerKeyframe>)});
+        controller_tracks.push_back(ControllerTrackValue{
+            track.name,
+            PersistentKeyMap<BoneKeyframe>::from_a_sequence(track.keyframes, frame_key_order<BoneKeyframe>)});
     return MotionValue(PersistentVector<BoneTrackValue>::from_a_sequence(bone_tracks),
                        PersistentVector<MorphTrackValue>::from_a_sequence(morph_tracks),
                        PersistentVector<IkTrackValue>::from_a_sequence(ik_tracks),

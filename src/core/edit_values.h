@@ -24,9 +24,6 @@ template <> struct VectorElementBytes<MorphKeyframe> {
 template <> struct VectorElementBytes<IkKeyframe> {
     static void write(CanonicalBytes &out, const IkKeyframe &value);
 };
-template <> struct VectorElementBytes<ControllerKeyframe> {
-    static void write(CanonicalBytes &out, const ControllerKeyframe &value);
-};
 template <> struct VectorElementBytes<CameraKeyframe> {
     static void write(CanonicalBytes &out, const CameraKeyframe &value);
 };
@@ -43,9 +40,11 @@ struct IkTrackValue {
     std::string bone_name;
     PersistentKeyMap<IkKeyframe> keyframes;
 };
+//   A controller's key is a bone key: one record, the same four curves. What makes it a controller's is the track it
+//   stands in and the plan that names that track's capture, not the record.
 struct ControllerTrackValue {
     std::string name;
-    PersistentKeyMap<ControllerKeyframe> keyframes;
+    PersistentKeyMap<BoneKeyframe> keyframes;
 };
 template <> struct VectorElementBytes<BoneTrackValue> {
     static void write(CanonicalBytes &out, const BoneTrackValue &value);
@@ -148,7 +147,7 @@ MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &m
 MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
                                   const IkKeyframe &key, bool has_key, std::size_t *removed);
 MotionValue motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
-                                         const ControllerKeyframe &key, bool has_key, std::size_t *removed);
+                                         const BoneKeyframe &key, bool has_key, std::size_t *removed);
 
 //   One file's action folded into the one a model already carries: every track is matched by its name, every key moves
 //   by the same amount, and a key that lands at a frame an old key stands on replaces that record whole. A track the

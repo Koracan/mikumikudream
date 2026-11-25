@@ -46,12 +46,6 @@ void VectorElementBytes<IkKeyframe>::write(CanonicalBytes &out, const IkKeyframe
     out.flag(value.enabled);
 }
 
-void VectorElementBytes<ControllerKeyframe>::write(CanonicalBytes &out, const ControllerKeyframe &value) {
-    out.i64(value.frame);
-    out.vec3(value.position);
-    out.vec4(value.rotation);
-}
-
 void VectorElementBytes<CameraKeyframe>::write(CanonicalBytes &out, const CameraKeyframe &value) {
     out.i64(value.frame);
     out.vec3(value.look_at);
@@ -402,11 +396,11 @@ std::optional<FrameIndex> a_key_out_of_range(const PersistentVector<Track> &trac
 }
 
 MotionValue motion_merged_at_shift(const MotionValue &onto, const MotionValue &from, FrameIndex shift) {
-    return MotionValue(tracks_merged<BoneTrackValue, BoneKeyframe>(onto.bone_tracks(), from.bone_tracks(), shift),
-                       tracks_merged<MorphTrackValue, MorphKeyframe>(onto.morph_tracks(), from.morph_tracks(), shift),
-                       tracks_merged<IkTrackValue, IkKeyframe>(onto.ik_tracks(), from.ik_tracks(), shift),
-                       tracks_merged<ControllerTrackValue, ControllerKeyframe>(onto.controller_tracks(),
-                                                                               from.controller_tracks(), shift));
+    return MotionValue(
+        tracks_merged<BoneTrackValue, BoneKeyframe>(onto.bone_tracks(), from.bone_tracks(), shift),
+        tracks_merged<MorphTrackValue, MorphKeyframe>(onto.morph_tracks(), from.morph_tracks(), shift),
+        tracks_merged<IkTrackValue, IkKeyframe>(onto.ik_tracks(), from.ik_tracks(), shift),
+        tracks_merged<ControllerTrackValue, BoneKeyframe>(onto.controller_tracks(), from.controller_tracks(), shift));
 }
 
 PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_shift(const PersistentKeyMap<CameraKeyframe> &onto,
@@ -435,7 +429,7 @@ std::optional<FrameIndex> shift_pushing_a_key_out_of_range(const MotionValue &fr
         return morph;
     if (const std::optional<FrameIndex> ik = a_key_out_of_range<IkKeyframe>(from.ik_tracks(), shift); ik.has_value())
         return ik;
-    return a_key_out_of_range<ControllerKeyframe>(from.controller_tracks(), shift);
+    return a_key_out_of_range<BoneKeyframe>(from.controller_tracks(), shift);
 }
 
 std::optional<FrameIndex> shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
@@ -517,7 +511,7 @@ MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bon
 }
 
 MotionValue motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
-                                         const ControllerKeyframe &key, bool has_key, std::size_t *removed) {
+                                         const BoneKeyframe &key, bool has_key, std::size_t *removed) {
     if (removed != nullptr)
         *removed = 0;
     const ControllerTrackValue *held = controller_track_named(old, name);

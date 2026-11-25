@@ -131,10 +131,6 @@ template <> struct TagOf<IkTrack> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "ik-track";
 };
-template <> struct TagOf<ControllerKeyframe> {
-    static constexpr Tag tag = Tag::Object;
-    static constexpr std::string_view name = "controller-key";
-};
 template <> struct TagOf<ControllerTrack> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "controller-track";
@@ -254,12 +250,6 @@ template <class Visitor> void describe(const IkKeyframe &v, Visitor &f) {
 template <class Visitor> void describe(const ControllerTrack &v, Visitor &f) {
     f.field("name", &ControllerTrack::name, f.text());
     f.field("keys", &ControllerTrack::keyframes);
-}
-
-template <class Visitor> void describe(const ControllerKeyframe &v, Visitor &f) {
-    f.field("frame", &ControllerKeyframe::frame);
-    f.field("position", &ControllerKeyframe::position);
-    f.field("rotation", &ControllerKeyframe::rotation);
 }
 
 template <class Visitor> void describe(const ProjectTimeline &v, Visitor &f) {

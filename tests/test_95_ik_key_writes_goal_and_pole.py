@@ -248,14 +248,14 @@ class IkKeyWritesGoalAndPoleTest(unittest.TestCase):
         track = [one for one in reading["b_tracks_first"] if one.get("name") == "left_arm_ik"]
         self.assertEqual(len(track), 1, "落盘的工程里这一条控制器轨道在")
         self.assertEqual([key.get("frame") for key in track[0]["keys"]], [10])
-        self.near_point(track[0]["keys"][0].get("position"), first.get("goal_value"), "落盘轨道上的键值")
+        self.near_point(track[0]["keys"][0].get("translation"), first.get("goal_value"), "落盘轨道上的键值")
 
         second = self.written(reading["b_goal_again"])
         self.assertEqual(second.get("goal_home"), "controller")
         track = [one for one in reading["b_tracks_replaced"] if one.get("name") == "left_arm_ik"]
         self.assertEqual([key.get("frame") for key in track[0]["keys"]], [10],
                          "同一帧再写是替换，不是第二条记录")
-        self.near_point(track[0]["keys"][0].get("position"), second.get("goal_value"), "替换之后落盘的键值")
+        self.near_point(track[0]["keys"][0].get("translation"), second.get("goal_value"), "替换之后落盘的键值")
         self.near_point(reading["b_chain_replaced"].get("goal_world"), reading["b_target_again"],
                         "ik_chains 读回替换后的世界点")
 

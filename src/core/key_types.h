@@ -90,13 +90,6 @@ struct IkKeyframe {
     bool enabled = true;
 };
 
-// 控制器的值与骨键同义：一条键是「相对捕获位置的偏移」；捕获位置与它所在的骨空间由骨架算出来，不在键里。
-struct ControllerKeyframe {
-    FrameIndex frame = 0;
-    Vec3 position;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
-};
-
 //   The canonical order of one track's records: frame ascending, and two records at one frame decided by the record
 //   they came from (a key an edit wrote carries none and comes after the ones a file carried).
 template <class Key> bool frame_key_order(const Key &a, const Key &b) { return a.frame < b.frame; }

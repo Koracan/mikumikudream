@@ -221,8 +221,7 @@ MotionValue motion_with_controller_restore(const MotionValue &old, const Control
     ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
     track.name = restore.name;
     if (held == nullptr)
-        track.keyframes =
-            PersistentKeyMap<ControllerKeyframe>::from_a_sequence(restore.keys, frame_key_order<ControllerKeyframe>);
+        track.keyframes = PersistentKeyMap<BoneKeyframe>::from_a_sequence(restore.keys, frame_key_order<BoneKeyframe>);
     if (restore.frame >= 0) {
         std::size_t removed = 0;
         track.keyframes = restore.record_present ? track.keyframes.set(restore.frame, restore.record)

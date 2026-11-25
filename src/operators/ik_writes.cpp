@@ -172,17 +172,17 @@ ValueLanded land_a_value(const ModelAsset &asset, const EditData &current, std::
                       " written";
         return out;
     }
-    ControllerKeyframe key;
+    BoneKeyframe key;
     if (count != 0) {
         key = *track->keyframes.find(frame);
-        if (key.position.x == value.x && key.position.y == value.y && key.position.z == value.z)
+        if (key.translation.x == value.x && key.translation.y == value.y && key.translation.z == value.z)
             return out;
-        key.position = value;
+        key.translation = value;
     } else {
         SampledController sampled;
         sample_controller_track(held->motion(), place.name, frame, &sampled);
         key.frame = frame;
-        key.position = value;
+        key.translation = value;
         key.rotation = sampled.rotation;
     }
     ControllerKeyWrite write;
