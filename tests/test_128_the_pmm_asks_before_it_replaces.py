@@ -53,7 +53,7 @@ def open_path(caption, filters):
     return plan["pmm"]
 
 
-def choice(title_key, question_key, buttons, values=()):
+def choice(title_key, question_key, buttons):
     asked.append({"title": title_key, "question": question_key, "buttons": [one[0] for one in buttons],
                   "labels": [one[1] for one in buttons]})
     return plan["answer"]
