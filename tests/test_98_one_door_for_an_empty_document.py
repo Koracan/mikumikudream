@@ -39,9 +39,9 @@ NAMES = json.loads(sys.argv[2])
 GONE, NEVER = NAMES[0], NAMES[1]
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": "", "raised": "", "exit_code": None}
     except BaseException as exc:
         return {"ok": False, "data": None, "error": str(exc), "raised": type(exc).__name__,

@@ -51,9 +51,9 @@ OTHER_END = __OTHER_END__
 SECOND_END = __SECOND_END__
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -71,7 +71,7 @@ def properties():
 
 
 def a_key(bone, frame):
-    return call("motion_key", bone=bone, frame=frame)["data"] or {}
+    return call("motion_key", name=bone, frame=frame)["data"] or {}
 
 
 def translation():
@@ -102,7 +102,7 @@ def drop():
 
 
 def a_key_on(bone, frame, end, model=None):
-    params = {"bone": bone, "frame": frame, "translation": [end, 0.0, 0.0]}
+    params = {"name": bone, "frame": frame, "translation": [end, 0.0, 0.0]}
     if model is not None:
         params["model"] = model
     return params

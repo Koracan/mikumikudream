@@ -43,9 +43,9 @@ import mmdm
 MODEL, MOTION, MARK = sys.argv[1], sys.argv[2], sys.argv[3]
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)

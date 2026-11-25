@@ -43,9 +43,9 @@ import json
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -74,19 +74,19 @@ def a_bone_arm():
     call("add_model", path=__MODEL__)
     call("select_row", row="model:0")
     call("open_motion", path=__MOTION__)
-    call("motion_set_key", bone=__BONE__, frame=__THIRD__, translation=[0.2, 0.0, 0.0])
+    call("motion_set_key", name=__BONE__, frame=__THIRD__, translation=[0.2, 0.0, 0.0])
     out = {}
     out["select_one"] = call("select_key", row=__BONE_ROW__, frame=__SECOND__)
     out["one"] = a_snapshot()
-    out["key_one"] = call("motion_key", bone=__BONE__, frame=__SECOND__)["data"]
+    out["key_one"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
     out["select_two"] = call("select_key", row=__BONE_ROW__, frame=__THIRD__, mode="add")
     out["two"] = a_snapshot()
-    out["key_two"] = call("motion_key", bone=__BONE__, frame=__THIRD__)["data"]
+    out["key_two"] = call("motion_key", name=__BONE__, frame=__THIRD__)["data"]
     out["select_back"] = call("select_key", row=__BONE_ROW__, frame=__SECOND__, mode="add")
     out["back"] = a_snapshot()
     call("select_key", row=__BONE_ROW__, frame=__FIRST__)
     out["first"] = a_snapshot()
-    out["key_first"] = call("motion_key", bone=__BONE__, frame=__FIRST__)["data"]
+    out["key_first"] = call("motion_key", name=__BONE__, frame=__FIRST__)["data"]
     return out
 
 
@@ -114,7 +114,7 @@ def a_two_record_arm():
     out = {"open": call("open_motion", path=__TWICE_PATH__)}
     out["select"] = call("select_key", row=__BONE_ROW__, frame=__TWICE__)
     out["shot"] = a_snapshot()
-    out["key"] = call("motion_key", bone=__BONE__, frame=__TWICE__)["data"]
+    out["key"] = call("motion_key", name=__BONE__, frame=__TWICE__)["data"]
     return out
 
 

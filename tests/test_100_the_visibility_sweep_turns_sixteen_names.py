@@ -54,9 +54,9 @@ MODEL = %r
 WHERE = %r
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "keys": sorted((answer.get("data") or {}).keys()), "error": ""}
     except BaseException as exc:
         return {"ok": False, "keys": [], "error": str(exc)[:300]}

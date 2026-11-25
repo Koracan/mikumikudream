@@ -58,9 +58,9 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -124,11 +124,11 @@ def a_session(model, motion):
 
 out = {}
 a_session(__MODEL__, __MOTION__)
-call("motion_set_key", bone=__BONE__, frame=__THIRD__, translation=[0.2, 0.0, 0.0])
+call("motion_set_key", name=__BONE__, frame=__THIRD__, translation=[0.2, 0.0, 0.0])
 out["bone_select"] = call("select_key", row=__BONE_ROW__, frame=__SECOND__)
 call("set_frame", frame=__INSIDE__)
 out["bone"] = a_curve()
-out["bone_key"] = call("motion_key", bone=__BONE__, frame=__SECOND__)["data"]
+out["bone_key"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
 
 call("select_key", row=__BONE_ROW__, frame=__FIRST__)
 call("set_frame", frame=__INSIDE__)
@@ -141,7 +141,7 @@ out["channel_click"] = a_click(a_channel_box(out["before_channel"], __BENT__))
 out["after_channel"] = a_curve()
 out["all_click"] = a_click(out["after_channel"]["curve"].get("switch") or {})
 out["after_all"] = a_curve()
-out["key_after_all"] = call("motion_key", bone=__BONE__, frame=__SECOND__)["data"]
+out["key_after_all"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
 
 call("set_frame", frame=__AFTER__)
 out["outside"] = a_curve()
@@ -169,16 +169,16 @@ out["morph"] = a_curve()
 # ---- 一条已知的四条数：手柄站在求值器读的那一档上，曲线两端的切线与两条手柄的线是同一条 ----------
 out["known_select"] = call("select_key", row=__BONE_ROW__, frame=__SECOND__)
 call("set_frame", frame=__INSIDE__)
-out["known_write"] = call("motion_set_key", bone=__BONE__, frame=__SECOND__,
+out["known_write"] = call("motion_set_key", name=__BONE__, frame=__SECOND__,
                           interpolation={"translation_x": __KNOWN__})
-out["known_key"] = call("motion_key", bone=__BONE__, frame=__SECOND__)["data"]
+out["known_key"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
 out["known_before"] = a_curve()
 out["known_channel_click"] = a_click(a_channel_box(out["known_before"], "translation_x"))
 out["known_curve"] = a_curve()
 out["known_drawn"] = the_drawn_plot()
 
 # ---- 一条线性曲线：四个数落在对角线上，画出来的折线也就落在对角线上 ----------------------------------
-out["linear_write"] = call("motion_set_key", bone=__BONE__, frame=__SECOND__,
+out["linear_write"] = call("motion_set_key", name=__BONE__, frame=__SECOND__,
                            interpolation={"translation_x": __LINEAR__})
 call("refresh_widgets")
 out["linear_curve"] = a_curve()

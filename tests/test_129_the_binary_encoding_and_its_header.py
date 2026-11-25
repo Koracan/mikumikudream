@@ -47,9 +47,9 @@ import zlib
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         return {"ok": False, "data": None, "error": str(exc)[:400]}
@@ -139,9 +139,9 @@ out["off_set_wrote_nothing"] = not __os_path_exists__(__NEVER__)
 call("new_project")
 call("add_model", path=__PENDULUM__)
 call("select_row", row="model:0")
-call("motion_set_key", bone=__BONE__, frame=3, translation=[__THIRD__, -0.0, __TINY__],
+call("motion_set_key", name=__BONE__, frame=3, translation=[__THIRD__, -0.0, __TINY__],
     rotation=[-0.0, __HUGE__, -__HUGE__, 1.0])
-call("motion_set_key", bone=__BONE__, frame=4, translation=[-0.0, -0.0, -0.0],
+call("motion_set_key", name=__BONE__, frame=4, translation=[-0.0, -0.0, -0.0],
     rotation=[0.0, 0.0, 0.0, 1.0])
 out["floats_before"] = call("digest", scope="edit_data")["data"]["value"]
 out["float_save"] = call("save_project", path=__FLOATS__, encoding="binary")
@@ -180,7 +180,7 @@ out["kept"] = kept
 call("new_project")
 call("add_model", path=__PENDULUM__)
 call("select_row", row="model:0")
-call("motion_set_key", bone=__BONE__, frame=0, translation=[__OVERFLOWING__, 0.0, 0.0])
+call("motion_set_key", name=__BONE__, frame=0, translation=[__OVERFLOWING__, 0.0, 0.0])
 out["non_finite"] = {
     "text": call("save_project", path=__NON_FINITE_TEXT__, encoding="text"),
     "binary": call("save_project", path=__NON_FINITE_BINARY__, encoding="binary")}
@@ -188,7 +188,7 @@ out["non_finite"] = {
 call("new_project")
 call("add_model", path=__PENDULUM__)
 call("select_row", row="model:0")
-call("motion_set_key", bone=__BONE__, frame=0, translation=[__PLAIN_X__, 0.25, 0.125])
+call("motion_set_key", name=__BONE__, frame=0, translation=[__PLAIN_X__, 0.25, 0.125])
 out["plain_save"] = call("save_project", path=__PLAIN__, encoding="binary")
 with open(__PLAIN__, "rb") as handle:
     whole = handle.read()

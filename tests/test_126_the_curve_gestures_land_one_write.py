@@ -61,9 +61,9 @@ CAMERA_FAR = __CAMERA_FAR__
 BENT = __BENT__
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -90,8 +90,8 @@ def state():
 
 
 def a_shot(extra):
-    out = {"curve": curve(), "bone": call("motion_key", bone=BONE, frame=KEY)["data"] or {},
-           "bone_at_prev": call("motion_key", bone=BONE, frame=PREV)["data"] or {},
+    out = {"curve": curve(), "bone": call("motion_key", name=BONE, frame=KEY)["data"] or {},
+           "bone_at_prev": call("motion_key", name=BONE, frame=PREV)["data"] or {},
            "camera": call("camera_key", frame=CAMERA_KEY)["data"] or {},
            "depth": state().get("undo_depth"), "cursor": state().get("undo_cursor"),
            "identity": state().get("edit_identity")}

@@ -93,6 +93,9 @@ inline constexpr const char *kSampleBoneRigidBodyYes = "剛体あり";
 inline constexpr const char *kSampleBoneRigidBodyNo = "剛体なし";
 inline constexpr const char *kSampleBoneBrokenRigidBodyHost = "壊れた剛体の宿主";
 inline constexpr const char *kSampleBoneMixedScript = "abcd日本語ですテスト";
+//   A bone names itself the way this tool names a generated chain's goal controller: one name cannot stand for both, so a
+//   sample carries it to be refused.
+inline constexpr const char *kSampleBoneNamedLikeAController = "left_arm_ik";
 
 // 序号拼接出来的名字（"リンク" + i）：前缀是这里的那一份，序号留在调用点。
 inline constexpr const char *kSampleLinkPrefix = "リンク";

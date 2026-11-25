@@ -179,7 +179,7 @@ def refused(the_name, **params):
 call("new_project")
 call("add_model", path=__CHAIN__)
 call("select_row", row="model:0")
-refused("motion_set_key", bone="no-such-bone", frame=10, translation=[0, 0, 0])
+refused("motion_set_key", name="no-such-bone", frame=10, translation=[0, 0, 0])
 bone = ""
 morph = ""
 for refusal in [item["refusal"] for item in report if item["name"] == "motion_set_key"]:
@@ -193,8 +193,8 @@ for refusal in [item["refusal"] for item in report if item["name"] == "motion_se
         morph = head[1].split("'")[0]
 refused("set_profile", profile="no-such-profile")
 refused("camera_delete_key", frame=99)
-written("motion_set_key", bone=bone, frame=10, translation=[1, 2, 3], rotation=[0, 0, 0, 1])
-written("motion_set_key", bone=bone, frame=10, interpolation={"rotation": [10, 20, 30, 40]})
+written("motion_set_key", name=bone, frame=10, translation=[1, 2, 3], rotation=[0, 0, 0, 1])
+written("motion_set_key", name=bone, frame=10, interpolation={"rotation": [10, 20, 30, 40]})
 written("keypose", bone=bone, frame=11)
 written("camera_set_key", frame=30, look_at=[0, 10, 0], rotation=[0, 0, 0, 1], distance=-30, fov=30)
 written("camera_delete_key", frame=30)
@@ -204,7 +204,7 @@ after_the_switch = call("state")["data"]
 written("set_profile", profile="stable")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
 call("push_checkpoint")
-written("motion_delete_key", bone=bone, frame=10)
+written("motion_delete_key", name=bone, frame=10)
 call("select_key", row="morph:0", frame=20)
 written("delete_key")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)

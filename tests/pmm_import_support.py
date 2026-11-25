@@ -49,9 +49,9 @@ sys.path.insert(0, __PLUGIN__)
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        return {"ok": True, "data": mmdm.invoke_operator(name, **params)["data"], "error": ""}
+        return {"ok": True, "data": mmdm.invoke_operator(_operator, **params)["data"], "error": ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
         return {"ok": False, "data": None, "text": str(exc)[:400],

@@ -20,7 +20,9 @@ namespace {
 //   The highest frame an address can name: a frame beyond this one is not cast down to a frame it is not.
 constexpr long long kTheHighestFrame = std::numeric_limits<FrameIndex>::max();
 
-const char *const kTheBoneThisCallNames = "the bone name, matched the way MMD matches it";
+const char *const kTheNameThisCallReads =
+    "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches a bone's"
+    " name";
 const char *const kTheMorphThisCallNames = "the morph name, matched the way MMD matches it";
 const char *const kTheFrameThisCallReads = "the frame whose key is read, as a whole number";
 const char *const kTheModelThisCallReads =
@@ -38,11 +40,26 @@ std::string frame_refused(const std::string &op, const char *parameter, long lon
     return {};
 }
 
-std::string bone_refused(const std::string &op, const ModelAsset &asset, const std::string &bone) {
-    return op + ": refusing: bone '" + bone + "' is not in model '" + asset.name + "' (" +
-           std::to_string(asset.skeleton.bones.size()) + " bones: " + bone_name_list(asset.skeleton) +
-           "); refusing instead of reading a key nothing could reach (VMD tracks are matched by name); nothing was"
-           " read";
+//   The keys one name stands on: a bone's own track or a controller's own track, which carry the same keys, so a track
+//   that is not there and a track that carries nothing read alike. A name that is neither is refused by the writer's
+//   own sentence, because that is where both readings are named.
+const PersistentKeyMap<BoneKeyframe> *keys_of_this_name(const ModelAsset &asset, const MotionValue &motion,
+                                                        const std::string &name, std::string *refusal,
+                                                        const std::string &op) {
+    switch (place_of_a_name(asset, name).kind) {
+    case ControllerKind::Bone: {
+        const BoneTrackValue *track = bone_track_named(motion, name);
+        return track == nullptr ? nullptr : &track->keyframes;
+    }
+    case ControllerKind::Controller: {
+        const ControllerTrackValue *track = controller_track_named(motion, name);
+        return track == nullptr ? nullptr : &track->keyframes;
+    }
+    case ControllerKind::Missing:
+        break;
+    }
+    *refusal = name_refused(op, asset, name, "nothing was read");
+    return nullptr;
 }
 
 std::string morph_refused(const std::string &op, const ModelAsset &asset, const std::string &morph) {
@@ -53,12 +70,12 @@ std::string morph_refused(const std::string &op, const ModelAsset &asset, const 
 }
 
 //   Two records do not name one key, so no value is picked for the caller.
-void write_bone_key_reading(OperatorData data, const std::string &bone, FrameIndex frame, const BoneKeyframe *key,
-                            std::size_t records) {
+void write_key_reading(OperatorData data, const std::string &name, FrameIndex frame, const BoneKeyframe *key,
+                       std::size_t records) {
     if (key != nullptr) {
-        write_bone_key_facts(data, bone, *key);
+        write_key_facts(data, name, *key);
     } else {
-        data.key("bone").text(bone);
+        data.key("name").text(name);
         data.key("frame").integer(static_cast<long long>(frame));
     }
     data.key("found").truth(records >= 1);
@@ -87,18 +104,14 @@ void write_morph_key_reading(OperatorData data, const std::string &morph, FrameI
     data.key("records").integer(static_cast<long long>(records));
 }
 
-bool bone_of_this_call(const std::string &op, const Params &params, const EditData &edit, const session::View &view,
-                       ModelCells *cells, std::string *bone, std::string *refusal) {
+bool name_of_this_call(const std::string &op, const Params &params, const EditData &edit, const session::View &view,
+                       ModelCells *cells, std::string *name, std::string *refusal) {
     std::string why;
     if (!model_of_this_call(params, edit, view, cells, &why)) {
         *refusal = op + ": refusing: " + why + "; nothing was read";
         return false;
     }
-    *bone = std::string(param_text(params, "bone"));
-    if (cells->asset->skeleton.find(*bone) < 0) {
-        *refusal = bone_refused(op, *cells->asset, *bone);
-        return false;
-    }
+    *name = std::string(param_text(params, "name"));
     return true;
 }
 
@@ -118,14 +131,19 @@ bool morph_of_this_call(const std::string &op, const Params &params, const EditD
 
 }
 
-Answer a_bone_key_read(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                       const session::EditStack &) {
+Answer a_key_read(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
+                  const session::EditStack &) {
     const std::string op = "motion_key";
     Answer answer;
     ModelCells cells;
-    std::string bone;
+    std::string name;
     std::string refusal;
-    if (!bone_of_this_call(op, params, edit, view, &cells, &bone, &refusal)) {
+    if (!name_of_this_call(op, params, edit, view, &cells, &name, &refusal)) {
+        answer.refuse(refusal);
+        return answer;
+    }
+    const PersistentKeyMap<BoneKeyframe> *keys = keys_of_this_name(*cells.asset, *cells.motion, name, &refusal, op);
+    if (keys == nullptr && !refusal.empty()) {
         answer.refuse(refusal);
         return answer;
     }
@@ -135,9 +153,8 @@ Answer a_bone_key_read(const Params &params, OperatorData data, const EditData &
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
-    const BoneTrackValue *track = bone_track_named(*cells.motion, bone);
-    const std::size_t records = track == nullptr ? 0 : track->keyframes.count_at(at);
-    write_bone_key_reading(data, bone, at, records == 1 ? track->keyframes.find(at) : nullptr, records);
+    const std::size_t records = keys == nullptr ? 0 : keys->count_at(at);
+    write_key_reading(data, name, at, records == 1 ? keys->find(at) : nullptr, records);
     return answer;
 }
 
@@ -181,10 +198,10 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Every one of the three reads the three values and writes none of them.
-static_assert(writes_of_implementation<decltype(&a_bone_key_read)>.empty());
+static_assert(writes_of_implementation<decltype(&a_key_read)>.empty());
 static_assert(writes_of_implementation<decltype(&a_morph_key_read)>.empty());
 static_assert(writes_of_implementation<decltype(&a_camera_key_read)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&a_bone_key_read)>);
+static_assert(!touches_state_of_implementation<decltype(&a_key_read)>);
 static_assert(!touches_state_of_implementation<decltype(&a_morph_key_read)>);
 static_assert(!touches_state_of_implementation<decltype(&a_camera_key_read)>);
 
@@ -196,7 +213,7 @@ template <class Implementation> Operator a_key_reading(const char *name, Impleme
     return op;
 }
 
-OperatorParam bone_param() { return OperatorParam{"bone", true, kTheBoneThisCallNames, "", ParamType::Text}; }
+OperatorParam name_param() { return OperatorParam{"name", true, kTheNameThisCallReads, "", ParamType::Text}; }
 
 OperatorParam morph_param() { return OperatorParam{"morph", true, kTheMorphThisCallNames, "", ParamType::Text}; }
 
@@ -207,19 +224,21 @@ OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThis
 }
 
 void register_key_reads_family() {
-    Operator one = a_key_reading("motion_key", a_bone_key_read);
+    Operator one = a_key_reading("motion_key", a_key_read);
     one.summary =
-        "read one bone key at (bone, frame): its translation and rotation, each of its four curves, and whether it still"
-        " carries the VMD interpolation block the file gave it. Its data names the address, says whether a key stands"
-        " there (found) and how many records the frame carries (records), and gives the key's own fields only when"
-        " exactly one record stands there - two records do not name one key, so none is picked. A bone this model does"
-        " not carry is refused by name: motion_key(bone, frame, model)";
-    one.params = {bone_param(), frame_param(), model_param()};
+        "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
+        " chain plan names reads that controller's own key - the same record either way, so the same fields: its"
+        " translation and rotation, each of its four curves, and whether it still carries the VMD interpolation block"
+        " the file gave it. Its data names the address, says whether a key stands there (found) and how many records"
+        " the frame carries (records), and gives the key's own fields only when exactly one record stands there - two"
+        " records do not name one key, so none is picked. A name that is neither is refused with both readings named:"
+        " motion_key(name, frame, model)";
+    one.params = {name_param(), frame_param(), model_param()};
     one.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         const BoneKeyframe key;
-        write_bone_key_reading(data, std::string(), 0, &key, 1);
-        write_bone_key_reading(data, std::string(), 0, nullptr, 0);
+        write_key_reading(data, std::string(), 0, &key, 1);
+        write_key_reading(data, std::string(), 0, nullptr, 0);
     };
     add_operator(one);
 

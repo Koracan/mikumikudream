@@ -44,9 +44,9 @@ import json
 import mmdm
 
 
-def call(name, **params):
+def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(name, **params)
+        answer = mmdm.invoke_operator(_operator, **params)
         return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except BaseException as exc:
         held = getattr(exc, "result", None)
@@ -72,10 +72,10 @@ def bone_keys():
         if row.get("kind") != "bone" or not row.get("key_frames"):
             continue
         for frame in row["key_frames"]:
-            key = call("motion_key", bone=row["name"], frame=frame)["data"] or {}
+            key = call("motion_key", name=row["name"], frame=frame)["data"] or {}
             if not key.get("found") or "translation" not in key:
                 continue
-            keys.append({"track": key["bone"], "frame": key["frame"],
+            keys.append({"track": key["name"], "frame": key["frame"],
                          "translation": [round(float(value), 6) for value in key["translation"]]})
     keys.sort(key=lambda key: (key["track"], key["frame"]))
     return keys
