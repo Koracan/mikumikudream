@@ -1,8 +1,10 @@
 #pragma once
 
 #include "core/edit_values.h"
+#include "core/physics_profile.h"
 #include "core/switch.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,14 +21,14 @@ struct BakeRequest {
     std::string product_name;
     std::string profile;
     std::string profile_sha256;
-    std::string substeps;
+    std::optional<int> substeps;
     //   Three frames, never one: the seed is where the world is built and the walk begins, from/to are the window the
     //   product keeps, and the walk ends at to.
-    std::string seed;
-    std::string from;
-    std::string to;
-    std::string gravity;
-    std::string preroll;
+    std::optional<long long> seed;
+    std::optional<long long> from;
+    std::optional<long long> to;
+    std::optional<Vec3> gravity;
+    std::optional<PhysicsPrerollSettings> preroll;
     std::string ground_truth;
     Switch physics = Switch::On;
     bool stamp = false;

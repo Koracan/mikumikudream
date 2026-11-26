@@ -328,9 +328,9 @@ BakeRequest bake_request(const EditData &edit, const std::string &model_source, 
     request.motion = motion;
     request.output_dir = scratch;
     request.product_name = product_name;
-    request.seed = std::to_string(static_cast<int>(edit.start_frame()));
-    request.from = std::to_string(static_cast<int>(window.first));
-    request.to = std::to_string(static_cast<int>(window.last));
+    request.seed = static_cast<long long>(edit.start_frame());
+    request.from = static_cast<long long>(window.first);
+    request.to = static_cast<long long>(window.last);
     const ProjectSessionOptions &options = edit.project().session();
     if (!options.physics) {
         request.physics = Switch::Off;
@@ -341,9 +341,8 @@ BakeRequest bake_request(const EditData &edit, const std::string &model_source, 
     request.profile = profile.is_named_file() ? profile.source_path : options.profile;
     std::string digest_error;
     request.profile_sha256 = profile_source_sha256(profile, &digest_error);
-    const Vec3 &gravity = edit.project().gravity();
-    request.gravity = io::number_text(gravity.x) + "," + io::number_text(gravity.y) + "," + io::number_text(gravity.z);
-    request.substeps = std::to_string(options.substeps);
+    request.gravity = edit.project().gravity();
+    request.substeps = options.substeps;
     return request;
 }
 
