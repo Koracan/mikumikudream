@@ -1,5 +1,6 @@
 #include "operators/door.h"
 
+#include "io/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/registry.h"
 #include "operators/scope.h"
@@ -19,7 +20,7 @@ namespace {
 CallStatus gate(const std::string &name, const Params &params, const Operator **found_operator, std::string *reason) {
     *found_operator = Registry::instance().find(name);
     if (*found_operator == nullptr) {
-        *reason = "unknown operator: " + name;
+        io::refuse(reason, io::TextBuilder().literal("unknown operator: ").literal(name));
         return CallStatus::UnknownOperator;
     }
     if (const std::string why = validate_params(**found_operator, params); !why.empty()) {
@@ -36,13 +37,20 @@ CallStatus gate(const std::string &name, const Params &params, const Operator **
 }
 
 std::string no_implementation_text(const std::string &name) {
-    return "operator '" + name + "': refusing: this name carries no implementation; nothing was done";
+    return io::TextBuilder()
+        .literal("operator '")
+        .literal(name)
+        .literal("': refusing: this name carries no implementation; nothing was done")
+        .take();
 }
 
 std::string a_doomed_scope_text(const std::string &name) {
-    return "'" + name +
-           "': this layer already failed and is going to be rolled back, so nothing this call would land could stay;"
-           " nothing was done";
+    return io::TextBuilder()
+        .literal("'")
+        .literal(name)
+        .literal("': this layer already failed and is going to be rolled back, so nothing this call would land could"
+                 " stay; nothing was done")
+        .take();
 }
 
 //   What a throw said, for a verdict that is only ever read by a person.
@@ -153,7 +161,10 @@ void OperatorDoor::leave(Scope &scope) {
             //   A listener can neither refuse a close nor leave a half-done layer committed: its throw makes this layer
             //   a failure, the listeners behind it hear nothing of this close, and the value goes back the way it would
             //   have if the failure had come from a call.
-            scope.it_failed("a listener threw while this scope closed: " + what_a_throw_said(std::current_exception()));
+            scope.it_failed(io::TextBuilder()
+                                .literal("a listener threw while this scope closed: ")
+                                .literal(what_a_throw_said(std::current_exception()))
+                                .take());
             put_the_session_back(scope);
         }
     }
@@ -169,9 +180,9 @@ bool OperatorDoor::the_open_scope_is_doomed() const {
 CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
                                         io::DataSink *sink) {
     if (scope_ == nullptr) {
-        out.refuse("'" + name +
-                   "': no script is running, so nothing names the session this call would land on;"
-                   " nothing was done");
+        out.refuse(io::TextBuilder().literal("'").literal(name).literal(
+            "': no script is running, so nothing names the session this call would land on;"
+            " nothing was done"));
         return CallStatus::ContextRefused;
     }
     if (the_open_scope_is_doomed()) {
@@ -259,9 +270,9 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
     //   A run holds one session, so a call that names another one than the open layer stands on would land where no
     //   layer named: that is a second session arriving by the back door, and it is refused rather than obeyed.
     if (scope_ != nullptr && &session != &scope_->session()) {
-        out.refuse("'" + name +
-                   "': this run holds one session, and the layer that is open stands on another one, so this call would"
-                   " land where no layer named; nothing was done");
+        out.refuse(io::TextBuilder().literal("'").literal(name).literal(
+            "': this run holds one session, and the layer that is open stands on another one, so"
+            " this call would land where no layer named; nothing was done"));
         return CallStatus::ContextRefused;
     }
     CallIsRunning call_is_running{call_depth_};
@@ -295,7 +306,10 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         //   A call that threw, at any depth, poisons the one layer that is open: nothing it landed stays, and the
         //   exception carries on to the front end that asked, which is where a caller is told.
         if (scope_ != nullptr)
-            scope_->it_failed("a call threw inside this layer: " + what_a_throw_said(std::current_exception()));
+            scope_->it_failed(io::TextBuilder()
+                                  .literal("a call threw inside this layer: ")
+                                  .literal(what_a_throw_said(std::current_exception()))
+                                  .take());
         throw;
     }
     return status;

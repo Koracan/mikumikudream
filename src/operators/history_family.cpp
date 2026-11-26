@@ -74,7 +74,7 @@ AnswerWith<EditData, session::EditStack> a_step_of_cursor(bool undo_direction, O
     const char *action = undo_direction ? "undo" : "redo";
     const std::size_t depth = history.depth();
     const std::size_t cursor = history.cursor();
-    const auto refused = [&](const std::string &why) {
+    const auto refused = [&](const io::TextBuilder &why) {
         AnswerWith<EditData, session::EditStack> answer;
         answer.edit() = document;
         answer.history() = history;
@@ -84,16 +84,28 @@ AnswerWith<EditData, session::EditStack> a_step_of_cursor(bool undo_direction, O
     };
 
     if (document.identity() != history.history_cell_identity())
-        return refused(std::string("undo stack: there is no step to ") + action +
-                       " yet - this scope wrote the edit data and has not closed, and one step is one scope (a"
-                       " script pushes a checkpoint of its own by name to make one sooner) (depth=" +
-                       std::to_string(depth) + ", cursor=" + std::to_string(cursor) + ")");
+        return refused(
+            io::TextBuilder()
+                .literal("undo stack: there is no step to ")
+                .literal(action)
+                .literal(" yet - this scope wrote the edit data and has not closed, and one step is one scope"
+                         " (a script pushes a checkpoint of its own by name to make one sooner) (depth=")
+                .integer(static_cast<long long>(depth))
+                .literal(", cursor=")
+                .integer(static_cast<long long>(cursor))
+                .literal(")"));
 
     const session::UndoEntry *entry = undo_direction ? history.entry_above() : history.entry_below();
     const EditData *target = undo_direction ? history.value_above() : history.value_below();
     if (entry == nullptr || target == nullptr)
-        return refused(std::string("undo stack: there is nothing to ") + action + " (depth=" + std::to_string(depth) +
-                       ", cursor=" + std::to_string(cursor) + ")");
+        return refused(io::TextBuilder()
+                           .literal("undo stack: there is nothing to ")
+                           .literal(action)
+                           .literal(" (depth=")
+                           .integer(static_cast<long long>(depth))
+                           .literal(", cursor=")
+                           .integer(static_cast<long long>(cursor))
+                           .literal(")"));
 
     session::EditStack stepped = history;
     stepped.set_cursor(undo_direction ? cursor - 1 : cursor + 1);

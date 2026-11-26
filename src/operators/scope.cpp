@@ -1,5 +1,7 @@
 #include "operators/scope.h"
 
+#include "io/text_builder.h"
+
 #include <exception>
 #include <utility>
 
@@ -37,7 +39,7 @@ void Scope::it_failed(std::string why) {
         return;
     }
     if (!why.empty() && why != failure_)
-        failure_ += "; " + why;
+        failure_ = io::TextBuilder().literal(failure_).literal("; ").literal(why).take();
 }
 
 void Scope::it_is_about_to_land() {

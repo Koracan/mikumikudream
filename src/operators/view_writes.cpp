@@ -16,6 +16,7 @@
 #include "session/gizmo_gesture.h"
 #include "session/row_model.h"
 #include "operators/scene_camera.h"
+#include "operators/text_lists.h"
 #include "io/text_builder.h"
 #include "session/view.h"
 #include "session/view_write.h"
@@ -833,12 +834,13 @@ void register_view_writes() {
         " one cell of the view and not an edit: no dirty flag, and the cell does not travel with a"
         " project file; the world's start point is derived from this cell by the layer that walks a world. Its data is"
         " preview and whether this call moved the cell at all (written / no_op)";
-    preview.params = {OperatorParam{"name", true,
-                                    "which preview this session is in: export (bit-for-bit reproducible, what delivery"
-                                    " and criteria read) or real-time (the one you look at, it keeps going and is not"
-                                    " reproducible); a name outside the two is refused by name instead of guessed",
-                                    std::string(session::kPreviewExport) + "," + session::kPreviewRealTime,
-                                    ParamType::Text, false}};
+    preview.params = {OperatorParam{
+        "name", true,
+        "which preview this session is in: export (bit-for-bit reproducible, what delivery"
+        " and criteria read) or real-time (the one you look at, it keeps going and is not"
+        " reproducible); a name outside the two is refused by name instead of guessed",
+        io::TextBuilder().literal(session::kPreviewExport).literal(",").literal(session::kPreviewRealTime).take(),
+        ParamType::Text, false}};
     preview.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_preview_data(data, std::string(), true);
@@ -859,7 +861,7 @@ void register_view_writes() {
                                    "true = the viewport looks through the scene camera's framing of this frame and the"
                                    " mouse gestures write it, false = it goes back to the editor camera seated on that"
                                    " same framing; it is the state the call asks for, never a turn",
-                                   "true,false", ParamType::Switch}};
+                                   kSwitchValues, ParamType::Switch}};
     attach.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_attachment_data(data, false, 0, std::string(), true);
@@ -926,7 +928,7 @@ void register_view_writes() {
     playback.params = {OperatorParam{"playing", true,
                                      "true = the playback runs, false = it stands still; it is the state the call asks"
                                      " for, never a turn",
-                                     "true,false", ParamType::Switch}};
+                                     kSwitchValues, ParamType::Switch}};
     playback.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_playback_data(data, false, 0, false);
@@ -1067,7 +1069,7 @@ void register_view_writes() {
         OperatorParam{"on", true,
                       "true = show that panel, false = hide it - the target, not a change: asking for the state it"
                       " already has is not an error",
-                      "true,false", ParamType::Switch}};
+                      kSwitchValues, ParamType::Switch}};
     panel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
@@ -1087,16 +1089,16 @@ void register_view_writes() {
         OperatorParam{"gizmo", false,
                       "true = draw the handles over the selected bone, false = leave them out, and not naming it leaves"
                       " the switch as it is; name at least one of the four",
-                      "true,false", ParamType::Switch},
+                      kSwitchValues, ParamType::Switch},
         OperatorParam{"grid", false,
                       "true = draw the world grid, false = leave it out, and not naming it leaves the switch as it is;"
                       " name at least one of the four",
-                      "true,false", ParamType::Switch},
+                      kSwitchValues, ParamType::Switch},
         OperatorParam{
             "axes", false,
             "true = draw the three world axes (red x, green y, blue z), false = leave them out, and not naming"
             " it leaves the switch as it is; name at least one of the four",
-            "true,false", ParamType::Switch},
+            kSwitchValues, ParamType::Switch},
         OperatorParam{
             "overlay", false,
             "true = draw the overlay layer of the selected model (one bone marker per bone - a circle for a bone"
@@ -1105,7 +1107,7 @@ void register_view_writes() {
             " and the gaze dot at its look-at), false = leave both out (it is false unless somebody names it),"
             " and not naming it leaves the switch as it is; the gpu renderer draws it, the cpu renderer does"
             " not; name at least one of the four",
-            "true,false", ParamType::Switch}};
+            kSwitchValues, ParamType::Switch}};
     display.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_display_data(data, false, false, false, false, true);

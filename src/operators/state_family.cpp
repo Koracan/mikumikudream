@@ -279,8 +279,11 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
     EditProductEvidence product;
     const MotionValue *motion = edit.motion_of(model);
     if (motion == nullptr || asset == nullptr) {
-        product.problem = "this session holds " + std::to_string(edit.models()) +
-                          " model(s) and the one whose product was asked for is not one of them";
+        product.problem = io::TextBuilder()
+                              .literal("this session holds ")
+                              .integer(static_cast<long long>(edit.models()))
+                              .literal(" model(s) and the one whose product was asked for is not one of them")
+                              .take();
     } else {
         const VmdDraft draft = draft_from_motion(*motion, asset->name, std::vector<CameraKeyframe>());
         const io::VmdFile file = draft.to_vmd_file();
@@ -329,8 +332,9 @@ Answer phase_ledger(const Params &params, OperatorData data, const EditData &, c
     Answer answer;
     const long long samples = param_integer(params, "samples");
     if (samples < 0) {
-        answer.refuse("phases: refusing: 'samples' is how many of each phase's latest durations to answer and cannot be"
-                      " below zero; nothing was read");
+        answer.refuse(io::TextBuilder().literal(
+            "phases: refusing: 'samples' is how many of each phase's latest durations to answer"
+            " and cannot be below zero; nothing was read"));
         return answer;
     }
     write_phases_data(data, values::phase_totals(), static_cast<int>(samples));
@@ -350,7 +354,7 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse("evidence: refusing: " + refusal + "; nothing was read");
+        answer.refuse(io::TextBuilder().literal("evidence: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
     bind_assets(edit);
@@ -358,8 +362,12 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
     write_evidence_data(data, cells);
     const ModelAsset *asset = asset_of(edit, model);
     if (!cells.product_ok) {
-        answer.refuse("evidence: the product the motion of " + model_cell(edit, asset, model) +
-                      " encodes to right now cannot be produced (" + cells.problem + "); nothing was done");
+        answer.refuse(io::TextBuilder()
+                          .literal("evidence: the product the motion of ")
+                          .literal(model_cell(edit, asset, model))
+                          .literal(" encodes to right now cannot be produced (")
+                          .literal(cells.problem)
+                          .literal("); nothing was done"));
         return answer;
     }
     return answer;
@@ -374,8 +382,12 @@ Answer render_device_this_run_asks_for(const Params &params, OperatorData data, 
     const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
     Answer answer;
     if (!why.empty()) {
-        answer.refuse("set_render_device: refusing: choosing '" + device + "' would not be honoured - " + why +
-                      " - nothing was done, and this layer holds no cell for the device to keep");
+        answer.refuse(io::TextBuilder()
+                          .literal("set_render_device: refusing: choosing '")
+                          .literal(device)
+                          .literal("' would not be honoured - ")
+                          .literal(why)
+                          .literal(" - nothing was done, and this layer holds no cell for the device to keep"));
         return answer;
     }
     data.key("device").text(device);
@@ -464,11 +476,15 @@ void register_state_family() {
     device.summary = "choose the renderer this run draws its frames with: set_render_device(device). It is not an edit"
                      " (no dirty flag) and it does not travel with the project file; the device"
                      " itself is the front end's cell, so this call answers which one is asked for";
-    device.params = {OperatorParam{"device", true,
-                                   "the renderer this run draws its frames with, one of the values cell (cpu or gpu);"
-                                   " a name this build of the program does not carry, or cannot bring up right now,"
-                                   " is refused by name",
-                                   session::render_device_names_text(","), ParamType::Text, false}};
+    device.params = {OperatorParam{
+        "device", true,
+        io::TextBuilder()
+            .literal("the renderer this run draws its frames with, one of ")
+            .literal(session::render_device_names_text(", "))
+            .literal("; a name this build of the program does not carry, or cannot bring up right now, is refused by"
+                     " name")
+            .take(),
+        session::render_device_names_text(","), ParamType::Text, false}};
     device.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("device").text(std::string());

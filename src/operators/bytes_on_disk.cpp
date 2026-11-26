@@ -2,6 +2,7 @@
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
+#include "io/text_builder.h"
 #include "io/text_encoding.h"
 
 #include <filesystem>
@@ -21,7 +22,7 @@ bool write_bytes(const std::string &path, const std::vector<std::uint8_t> &bytes
     std::ofstream file(path_of(path), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (error != nullptr)
-            *error = "cannot open for writing: " + path;
+            *error = io::TextBuilder().literal("cannot open for writing: ").literal(path).take();
         return false;
     }
     if (!bytes.empty())
@@ -29,22 +30,25 @@ bool write_bytes(const std::string &path, const std::vector<std::uint8_t> &bytes
     file.close();
     if (!file) {
         if (error != nullptr)
-            *error = "the write failed: " + path;
+            *error = io::TextBuilder().literal("the write failed: ").literal(path).take();
         return false;
     }
     return true;
 }
 
 bool install_bytes(const std::string &target, const std::vector<std::uint8_t> &bytes, std::string *problem) {
-    const std::string part_path = target + "." + unique_suffix("part");
+    const std::string part_path = io::TextBuilder().literal(target).literal(".").literal(unique_suffix("part")).take();
     std::string write_error;
     std::error_code error;
     if (!write_bytes(part_path, bytes, &write_error)) {
         std::filesystem::remove(path_of(part_path), error);
         if (problem != nullptr)
-            *problem = "writing the bytes to disk failed:" + write_error +
-                       " (the part file has been deleted - no half product is left, and the file that was there is"
-                       " untouched)";
+            *problem = io::TextBuilder()
+                           .literal("writing the bytes to disk failed:")
+                           .literal(write_error)
+                           .literal(" (the part file has been deleted - no half product is left, and the file that was"
+                                    " there is untouched)")
+                           .take();
         return false;
     }
     std::filesystem::rename(path_of(part_path), path_of(target), error);
@@ -52,9 +56,12 @@ bool install_bytes(const std::string &target, const std::vector<std::uint8_t> &b
         const std::string why = system_error_text(error);
         std::filesystem::remove(path_of(part_path), error);
         if (problem != nullptr)
-            *problem = "renaming the part file onto the product failed:" + why +
-                       " (the part file has been deleted - no half product is left, and the file that was there is"
-                       " untouched)";
+            *problem = io::TextBuilder()
+                           .literal("renaming the part file onto the product failed:")
+                           .literal(why)
+                           .literal(" (the part file has been deleted - no half product is left, and the file that was"
+                                    " there is untouched)")
+                           .take();
         return false;
     }
     return true;

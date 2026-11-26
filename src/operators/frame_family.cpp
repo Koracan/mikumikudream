@@ -88,9 +88,14 @@ AnswerWith<EditData, session::View> start_frame_written(const Params &params, Op
         AnswerWith<EditData, session::View> answer;
         answer.edit() = edit;
         answer.view() = view;
-        answer.refuse(op + ": refusing: the start frame " + std::to_string(asked) +
-                      " is not a frame this timeline can hold (the range is 0 to " + std::to_string(most) +
-                      "); nothing was written, and both the start frame and the cursor are kept as they were");
+        answer.refuse(io::TextBuilder()
+                          .literal(op)
+                          .literal(": refusing: the start frame ")
+                          .integer(asked)
+                          .literal(" is not a frame this timeline can hold (the range is 0 to ")
+                          .integer(most)
+                          .literal("); nothing was written, and both the start frame and the cursor are kept as they"
+                                   " were"));
         return answer;
     }
     const FrameIndex start = static_cast<FrameIndex>(asked);
@@ -125,10 +130,13 @@ AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorD
     if (frame < start) {
         AnswerWith<session::View> answer;
         answer.view() = view;
-        answer.refuse("set_frame: refusing: frame " + std::to_string(frame) + " is earlier than the start frame " +
-                      std::to_string(start) +
-                      " (the timeline begins there, and a scrub before it must not be silently clamped); nothing was"
-                      " done");
+        answer.refuse(io::TextBuilder()
+                          .literal("set_frame: refusing: frame ")
+                          .integer(frame)
+                          .literal(" is earlier than the start frame ")
+                          .integer(start)
+                          .literal(" (the timeline begins there, and a scrub before it must not be silently clamped);"
+                                   " nothing was done"));
         return answer;
     }
     const bool moved = display_frame(edit, view) != asked;
@@ -148,8 +156,9 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
     if (frames == 0) {
         AnswerWith<session::View> answer;
         answer.view() = view;
-        answer.refuse("step_frame: refusing: --frames 0 walks nowhere (a press that changes nothing is refused rather"
-                      " than counted as a step); nothing was done");
+        answer.refuse(
+            io::TextBuilder().literal("step_frame: refusing: --frames 0 walks nowhere (a press that changes nothing is"
+                                      " refused rather than counted as a step); nothing was done"));
         return answer;
     }
     const FrameIndex start = edit.start_frame();

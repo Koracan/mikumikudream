@@ -56,21 +56,21 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(model_refused(op, why)));
     const std::string morph{param_text(params, "morph")};
-    if (!model_carries_morph(*cells.asset, morph))
-        return keep_document(
-            AnswerWith<EditData>{}, edit,
-            io::TextBuilder()
-                .literal(op)
-                .literal(": refusing: morph '")
-                .literal(morph)
-                .literal("' is not in model '")
-                .literal(cells.asset->name)
-                .literal("' (")
-                .integer(static_cast<long long>(cells.asset->morphs.size()))
-                .literal(" morph(s): ")
-                .literal(morph_name_list(cells.asset))
-                .literal("); refusing instead of writing a key nothing can reach (VMD tracks are matched by name, and"
-                         " creating a morph is a separate operation)"));
+    if (!model_carries_morph(*cells.asset, morph)) {
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": refusing: morph '")
+            .literal(morph)
+            .literal("' is not in model '")
+            .literal(cells.asset->name)
+            .literal("' (")
+            .integer(static_cast<long long>(cells.asset->morphs.size()))
+            .literal(" morph(s): ");
+        write_morph_name_list(why, cells.asset);
+        return keep_document(AnswerWith<EditData>{}, edit,
+                             why.literal("); refusing instead of writing a key nothing can reach (VMD tracks are"
+                                         " matched by name, and creating a morph is a separate operation)"));
+    }
     const long long frame = param_integer(params, "frame");
     if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
         return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(outside));
@@ -172,21 +172,21 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
                              io::TextBuilder().literal(op).literal(
                                  ": refusing: it has to name the morph whose key is deleted -- a morph key is"
                                  " keyed by the morph's own name; nothing was written"));
-    if (!model_carries_morph(*cells.asset, morph))
-        return keep_document(
-            AnswerWith<EditData>{}, edit,
-            io::TextBuilder()
-                .literal(op)
-                .literal(": refusing: morph '")
-                .literal(morph)
-                .literal("' is not in model '")
-                .literal(cells.asset->name)
-                .literal("' (")
-                .integer(static_cast<long long>(cells.asset->morphs.size()))
-                .literal(" morph(s): ")
-                .literal(morph_name_list(cells.asset))
-                .literal("); refusing instead of deleting a key nothing can reach (VMD tracks are matched by name);"
-                         " nothing was written"));
+    if (!model_carries_morph(*cells.asset, morph)) {
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": refusing: morph '")
+            .literal(morph)
+            .literal("' is not in model '")
+            .literal(cells.asset->name)
+            .literal("' (")
+            .integer(static_cast<long long>(cells.asset->morphs.size()))
+            .literal(" morph(s): ");
+        write_morph_name_list(why, cells.asset);
+        return keep_document(AnswerWith<EditData>{}, edit,
+                             why.literal("); refusing instead of deleting a key nothing can reach (VMD tracks are"
+                                         " matched by name); nothing was written"));
+    }
     const long long frame = param_integer(params, "frame");
     if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
         return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(outside));

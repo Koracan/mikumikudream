@@ -17,6 +17,7 @@
 #include "physics/physics_profile_load.h"
 #include "format/project_format.h"
 #include "operators/project_file.h"
+#include "operators/text_lists.h"
 #include "io/text_builder.h"
 #include "io/text_spelling.h"
 
@@ -29,19 +30,6 @@ namespace mmdm {
 namespace operators {
 
 namespace {
-
-//   The spelling this layer needs and the old session header owns: it declares it beside the session class the new
-//   layers exist to replace, so it is written here as the name a value carries, until that header dies.
-
-std::string joined(const std::vector<std::string> &lines) {
-    io::TextBuilder out;
-    for (std::size_t at = 0; at < lines.size(); at++) {
-        if (at != 0)
-            out.literal(" | ");
-        out.literal(lines[at]);
-    }
-    return out.take();
-}
 
 //   An empty document that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
 //   the substep count and the stepper the run already stands on; every other cell is a new document's own, except the
@@ -140,17 +128,17 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         value = std::move(landed);
     }
     if (!unreadable.empty()) {
-        load.problem = io::TextBuilder()
-                           .literal("opening project ")
-                           .literal(io::quote(path))
-                           .literal(" failed: the file names ")
-                           .integer(static_cast<long long>(doc.scene.models.size()))
-                           .literal(" model reference(s) and ")
-                           .integer(static_cast<long long>(unreadable.size()))
-                           .literal(" of them cannot be read: ")
-                           .literal(joined(unreadable))
-                           .literal(" (every reference the file names has to be loaded: taking only the ones that"
-                                    " happen to be readable would be a silent downgrade of the scene)")
+        io::TextBuilder why;
+        why.literal("opening project ")
+            .literal(io::quote(path))
+            .literal(" failed: the file names ")
+            .integer(static_cast<long long>(doc.scene.models.size()))
+            .literal(" model reference(s) and ")
+            .integer(static_cast<long long>(unreadable.size()))
+            .literal(" of them cannot be read: ");
+        write_joined(why, unreadable, " | ");
+        load.problem = why.literal(" (every reference the file names has to be loaded: taking only the ones that"
+                                   " happen to be readable would be a silent downgrade of the scene)")
                            .take();
         return load;
     }

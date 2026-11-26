@@ -1,14 +1,31 @@
 #include "operators/frame_cells.h"
 
+#include "io/text_builder.h"
+
 #include <string>
 
 namespace mmdm {
 namespace values {
 
 std::string TimelineFrameIdentity::text() const {
-    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/view:" + view.hex() + "/open:" + std::to_string(sequence) + "/edit:" + edit_version.hex() +
-           "/bones:" + std::to_string(bones) + "/vertices:" + std::to_string(vertices);
+    return io::TextBuilder()
+        .literal("frame:")
+        .integer(frame)
+        .literal("/start:")
+        .integer(start_frame)
+        .literal("/preview:")
+        .literal(preview)
+        .literal("/view:")
+        .literal(view.hex())
+        .literal("/open:")
+        .integer(sequence)
+        .literal("/edit:")
+        .literal(edit_version.hex())
+        .literal("/bones:")
+        .integer(static_cast<long long>(bones))
+        .literal("/vertices:")
+        .integer(static_cast<long long>(vertices))
+        .take();
 }
 
 } // namespace values
