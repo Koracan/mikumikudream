@@ -7,7 +7,10 @@
 #include "core/camera.h"
 #include "core/editor_camera.h"
 
+#include <cstddef>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -15,16 +18,37 @@ namespace values {
 
 CameraParameters viewport_default_camera(FrameIndex frame);
 
+//   Where a frame's framing came from. Two of these were read out of a file and carry its path beside the source; the
+//   only judgement anyone makes on the set is whether a gesture's candidate holds the frame.
+enum class SceneCameraSource { Track, Project, CameraFile, VmdKeyDefaults, Candidate, EditorCamera, kCount };
+
+inline constexpr const char *kSceneCameraSourceNames[] = {"track",     "project",      "camera", "vmd-key-defaults",
+                                                          "candidate", "editor-camera"};
+static_assert(std::size(kSceneCameraSourceNames) == static_cast<std::size_t>(SceneCameraSource::kCount));
+
+inline const char *scene_camera_source_name(SceneCameraSource source) {
+    return kSceneCameraSourceNames[static_cast<std::size_t>(source)];
+}
+
+//   A source a caller hands in as text, read back into the pair it names: the source itself, and the path the two file
+//   sources spell beside it.
+bool scene_camera_source_from(std::string_view label, SceneCameraSource *source, std::string *path);
+
 struct SceneCamera {
     CameraParameters camera;
     bool from_track = false;
-    std::string source;
+    SceneCameraSource source = SceneCameraSource::VmdKeyDefaults;
+    std::string source_path;
 };
 
 //   The framing this frame reads off the track, with the curves a candidate camera key gives put in their place: the
 //   pose candidate still wins over it, and a channel the candidate does not name stays the key's own.
-SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const std::string &source_label,
+SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, std::string_view source_label,
                             FrameIndex frame, const GestureOverrideCurve *curves = nullptr);
+
+//   Where this frame's framing came from, as an answer spells it: the source's name, and the file's path where the
+//   source was read out of one.
+std::string scene_camera_source_label(const SceneCamera &camera);
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 
