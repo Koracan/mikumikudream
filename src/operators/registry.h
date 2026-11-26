@@ -2,8 +2,10 @@
 
 #include "operators/operator.h"
 
+#include <functional>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -15,11 +17,11 @@ class Registry {
     static Registry &instance();
 
     bool add(const Operator &op);
-    const Operator *find(const std::string &name) const;
+    const Operator *find(std::string_view name) const;
     std::vector<std::string> names() const;
 
   private:
-    std::map<std::string, Operator> ops_;
+    std::map<std::string, Operator, std::less<>> ops_;
 };
 
 bool add_operator(const Operator &op);
