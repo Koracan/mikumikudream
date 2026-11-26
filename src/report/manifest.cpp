@@ -9,7 +9,6 @@
 
 #include <cerrno>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -120,13 +119,14 @@ bool read_entry(const Value &value, const std::string &manifest_path, const std:
                                .literal(where)
                                .literal(" must be an object"));
     }
-    if (!take_string(value, where + ".role", manifest_path, true, &out->role, err))
+    if (!take_string(value, TextBuilder().literal(where).literal(".role").take(), manifest_path, true, &out->role, err))
         return false;
-    if (!take_string(value, where + ".path", manifest_path, true, &out->path, err))
+    if (!take_string(value, TextBuilder().literal(where).literal(".path").take(), manifest_path, true, &out->path, err))
         return false;
-    if (!take_string(value, where + ".sha256", manifest_path, true, &out->sha256, err))
+    if (!take_string(value, TextBuilder().literal(where).literal(".sha256").take(), manifest_path, true, &out->sha256,
+                     err))
         return false;
-    if (!take_int(value, where + ".bytes", manifest_path, true, &out->bytes, err))
+    if (!take_int(value, TextBuilder().literal(where).literal(".bytes").take(), manifest_path, true, &out->bytes, err))
         return false;
     if (out->role.empty()) {
         return refuse(err, TextBuilder()
@@ -175,10 +175,10 @@ bool read_operator(const Value &value, const std::string &manifest_path, const s
                                .literal(where)
                                .literal(" must be an object"));
     }
-    if (!take_string(value, where + ".name", manifest_path, true, &out->name, err))
+    if (!take_string(value, TextBuilder().literal(where).literal(".name").take(), manifest_path, true, &out->name, err))
         return false;
     const Value *params = nullptr;
-    if (!take_object(value, where + ".params", manifest_path, true, &params, err))
+    if (!take_object(value, TextBuilder().literal(where).literal(".params").take(), manifest_path, true, &params, err))
         return false;
     for (const auto &kv : params->object) {
         if (!kv.second.is_string()) {
@@ -209,15 +209,18 @@ bool read_joint_box_family(const Value &value, const std::string &where, const s
     long long judged = 0;
     long long violating = 0;
     long long axis = 0;
-    if (!take_int(value, where + ".judged", manifest_path, true, &judged, err))
+    if (!take_int(value, TextBuilder().literal(where).literal(".judged").take(), manifest_path, true, &judged, err))
         return false;
-    if (!take_int(value, where + ".violating", manifest_path, true, &violating, err))
+    if (!take_int(value, TextBuilder().literal(where).literal(".violating").take(), manifest_path, true, &violating,
+                  err))
         return false;
-    if (!take_double(value, where + ".worst_excess", manifest_path, true, &out->worst_excess, err))
+    if (!take_double(value, TextBuilder().literal(where).literal(".worst_excess").take(), manifest_path, true,
+                     &out->worst_excess, err))
         return false;
-    if (!take_string(value, where + ".worst_joint", manifest_path, true, &out->worst_joint, err))
+    if (!take_string(value, TextBuilder().literal(where).literal(".worst_joint").take(), manifest_path, true,
+                     &out->worst_joint, err))
         return false;
-    if (!take_int(value, where + ".worst_axis", manifest_path, true, &axis, err))
+    if (!take_int(value, TextBuilder().literal(where).literal(".worst_axis").take(), manifest_path, true, &axis, err))
         return false;
     out->judged = static_cast<int>(judged);
     out->violating = static_cast<int>(violating);
@@ -251,18 +254,22 @@ bool read_joint_box_snapshot(const Value &value, const std::string &where, const
                                .literal(where)
                                .literal(" must be an object"));
     }
-    if (!take_int(value, where + ".frame", manifest_path, true, &out->frame, err))
+    if (!take_int(value, TextBuilder().literal(where).literal(".frame").take(), manifest_path, true, &out->frame, err))
         return false;
     const Value *translation = nullptr;
     const Value *angular = nullptr;
-    if (!take_object(value, where + ".translation", manifest_path, true, &translation, err))
+    if (!take_object(value, TextBuilder().literal(where).literal(".translation").take(), manifest_path, true,
+                     &translation, err))
         return false;
-    if (!take_object(value, where + ".angular", manifest_path, true, &angular, err))
+    if (!take_object(value, TextBuilder().literal(where).literal(".angular").take(), manifest_path, true, &angular,
+                     err))
         return false;
-    if (!read_joint_box_family(*translation, where + ".translation", manifest_path, &out->translation, err)) {
+    if (!read_joint_box_family(*translation, TextBuilder().literal(where).literal(".translation").take(), manifest_path,
+                               &out->translation, err)) {
         return false;
     }
-    if (!read_joint_box_family(*angular, where + ".angular", manifest_path, &out->angular, err))
+    if (!read_joint_box_family(*angular, TextBuilder().literal(where).literal(".angular").take(), manifest_path,
+                               &out->angular, err))
         return false;
     if (out->frame < 0) {
         return refuse(err, TextBuilder()
@@ -636,7 +643,7 @@ bool write_manifest(const std::string &path, const Manifest &manifest, bool stam
     if (!validate_for_write(manifest, err))
         return false;
     const std::string text = manifest_json(manifest, stamp);
-    const std::string staging = path + "." + unique_suffix("staging");
+    const std::string staging = TextBuilder().literal(path).literal(".").literal(unique_suffix("staging")).take();
     {
         std::ofstream out(fs_path(staging), std::ios::binary | std::ios::trunc);
         if (!out) {
@@ -1115,6 +1122,13 @@ bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, 
     return true;
 }
 
+//   A timestamp's fields are fixed width, which the digits of a number are not: only the padding is spelled here.
+TextBuilder &append_two_digits(TextBuilder &out, int value) {
+    if (value < 10)
+        out.push('0');
+    return out.integer(value);
+}
+
 std::string utc_now_iso8601() {
     const std::time_t now = std::time(nullptr);
     std::tm utc{};
@@ -1123,10 +1137,14 @@ std::string utc_now_iso8601() {
 #else
     gmtime_r(&now, &utc);
 #endif
-    char buffer[32];
-    std::snprintf(buffer, sizeof(buffer), "%04d-%02d-%02dT%02d:%02d:%02dZ", utc.tm_year + 1900, utc.tm_mon + 1,
-                  utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec);
-    return buffer;
+    TextBuilder out;
+    out.integer(utc.tm_year + 1900).push('-');
+    append_two_digits(out, utc.tm_mon + 1).push('-');
+    append_two_digits(out, utc.tm_mday).push('T');
+    append_two_digits(out, utc.tm_hour).push(':');
+    append_two_digits(out, utc.tm_min).push(':');
+    append_two_digits(out, utc.tm_sec).push('Z');
+    return out.take();
 }
 
 }

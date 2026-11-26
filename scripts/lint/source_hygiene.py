@@ -47,7 +47,16 @@ MIN_FILES_ALL = 50
 MIN_SPEC_FILES_ALL = 1
 
 #: 加号那条规则护着的目录：一片迁干净，就把那一片写进这里。
-TEXT_PLUS_DIRS = ("src/core/", "src/operators/", "src/session/")
+TEXT_PLUS_DIRS = (
+    "src/core/",
+    "src/operators/",
+    "src/session/",
+    "src/report/",
+    "src/host/",
+    "src/format/",
+    "src/bake/",
+    "src/runtime/",
+)
 
 #: 闭集那条规则护着的目录：取值清单从名字表来的地方。
 CLOSED_SET_DIRS = ("src/operators/", "src/session/")

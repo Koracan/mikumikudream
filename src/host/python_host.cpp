@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "runtime/runtime_home.h"
 
@@ -128,20 +129,22 @@ bool pth_line(const std::string &raw, const std::string &base, std::vector<std::
     if (text.empty() || text[0] == '#')
         return true;
     if (text.compare(0, 7, "import ") == 0) {
-        error = "the python3XX._pth holds an import line this implementation does not support (the official "
-                "embeddable package ships none): " +
-                text;
+        error = TextBuilder()
+                    .literal("the python3XX._pth holds an import line this implementation does not support (the "
+                             "official embeddable package ships none): ")
+                    .literal(text)
+                    .take();
         return false;
     }
     const bool absolute = (text.size() >= 2 && text[1] == ':') || text[0] == '/' || text[0] == '\\';
-    entries.push_back(absolute ? text : base + "/" + text);
+    entries.push_back(absolute ? text : TextBuilder().literal(base).literal("/").literal(text).take());
     return true;
 }
 
 bool read_pth(const std::string &path, std::vector<std::string> &entries, std::string &error) {
     std::FILE *fp = open_script(path);
     if (fp == nullptr) {
-        error = "cannot read python3XX._pth: " + path;
+        error = TextBuilder().literal("cannot read python3XX._pth: ").literal(path).take();
         return false;
     }
     const std::string base = path.substr(0, path.find_last_of('/'));
@@ -168,12 +171,10 @@ bool read_pth(const std::string &path, std::vector<std::string> &entries, std::s
 }
 
 std::string u8(const std::vector<std::string> &lines) {
-    std::string out;
-    for (const std::string &line : lines) {
-        out += line;
-        out += "\n";
-    }
-    return out;
+    TextBuilder out;
+    for (const std::string &line : lines)
+        out.literal(line).literal("\n");
+    return out.take();
 }
 
 // 官方包命名 python 主版本次版本直接相连，中间点去掉。
@@ -184,18 +185,22 @@ std::string pth_file_for(const std::string &home, const std::string &abi) {
     const std::size_t dot = abi.find('.');
     if (dot == std::string::npos || dot + 1 >= abi.size())
         return std::string();
-    std::string out = home;
-    out += static_cast<char>(47);
-    out += "python";
-    out += abi.substr(0, dot);
-    out += abi.substr(dot + 1);
-    out += "._pth";
-    return out;
+    TextBuilder out;
+    out.literal(home)
+        .push(static_cast<char>(47))
+        .literal("python")
+        .literal(abi.substr(0, dot))
+        .literal(abi.substr(dot + 1))
+        .literal("._pth");
+    return out.take();
 }
 
 std::string no_window_refusal_impl(const std::string &what) {
-    return what + ": refusing: this entry needs a window to run in and this front end has no window layer at all, so"
-                  " nothing was done";
+    return TextBuilder()
+        .literal(what)
+        .literal(": refusing: this entry needs a window to run in and this front end has no window layer at all, "
+                 "so nothing was done")
+        .take();
 }
 
 }
@@ -206,7 +211,11 @@ namespace {
 
 std::string register_python_modules() {
     if (PyImport_AppendInittab(python_module_name(), PyInit_mmdm) != 0) {
-        return "cannot register the embedded '" + std::string(python_module_name()) + "' module";
+        return TextBuilder()
+            .literal("cannot register the embedded '")
+            .literal(python_module_name())
+            .literal("' module")
+            .take();
     }
     return std::string();
 }
@@ -290,7 +299,11 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     std::FILE *fp = nullptr;
     if (from_stdin) {
         if (!read_standard_input(&source)) {
-            const std::string why = "python script: cannot read " + script_path + " from the standard input";
+            const std::string why = TextBuilder()
+                                        .literal("python script: cannot read ")
+                                        .literal(script_path)
+                                        .literal(" from the standard input")
+                                        .take();
             std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
             refuse_the_run(report, why);
             return operators::kRefused;
@@ -298,7 +311,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     } else {
         fp = open_script(script_path);
         if (fp == nullptr) {
-            const std::string why = "cannot open python script: " + script_path;
+            const std::string why = TextBuilder().literal("cannot open python script: ").literal(script_path).take();
             std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
             refuse_the_run(report, why);
             return operators::kRefused;
@@ -506,7 +519,10 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
 
     const std::string pth = pth_file_for(runtime.home, runtime.version);
     if (pth.empty()) {
-        return "the selected runtime's ABI cannot be read, so the ._pth name cannot be computed: " + runtime.home;
+        return TextBuilder()
+            .literal("the selected runtime's ABI cannot be read, so the ._pth name cannot be computed: ")
+            .literal(runtime.home)
+            .take();
     }
     if (!file_exists(pth))
         return std::string();
@@ -515,17 +531,25 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
     if (!read_pth(pth, entries, error))
         return error;
     if (entries.empty()) {
-        return "python3XX._pth holds no path at all: " + pth +
-               " (the standard library will not be found; that is a broken runtime, not something a fallback can repair)";
+        return TextBuilder()
+            .literal("python3XX._pth holds no path at all: ")
+            .literal(pth)
+            .literal(" (the standard library will not be found; that is a broken runtime, not something a fallback can "
+                     "repair)")
+            .take();
     }
     for (const std::string &entry : entries) {
         wchar_t *wide = Py_DecodeLocale(entry.c_str(), nullptr);
         if (wide == nullptr)
-            return "Py_DecodeLocale cannot decode this path: " + entry;
+            return TextBuilder().literal("Py_DecodeLocale cannot decode this path: ").literal(entry).take();
         if (PyStatus status = PyWideStringList_Append(&config->module_search_paths, wide); PyStatus_Exception(status)) {
             PyMem_RawFree(wide);
-            return std::string("cannot append to module_search_paths: ") + entry + ": " +
-                   (status.err_msg ? status.err_msg : "(no message)");
+            return TextBuilder()
+                .literal("cannot append to module_search_paths: ")
+                .literal(entry)
+                .literal(": ")
+                .literal(status.err_msg ? status.err_msg : "(no message)")
+                .take();
         }
     }
     config->module_search_paths_set = 1;

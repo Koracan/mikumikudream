@@ -1,5 +1,6 @@
 #include "format/project_codec.h"
 
+#include "core/text_builder.h"
 #include "format/project_format.h"
 #include "format/project_layout.h"
 
@@ -129,7 +130,11 @@ class BinaryEncoder : public Encoder {
 
     bool named(const Path &at, const ClosedSet &names, int ordinal) override {
         if (ordinal < 0 || static_cast<std::size_t>(ordinal) >= names.count) {
-            error_ = "internal error: the row '" + at.text() + "' holds an ordinal its closed set does not name";
+            error_ = TextBuilder()
+                         .literal("internal error: the row '")
+                         .literal(at.text())
+                         .literal("' holds an ordinal its closed set does not name")
+                         .take();
             return false;
         }
         target(at).push_back(static_cast<char>(ordinal));
@@ -173,7 +178,11 @@ class BinaryEncoder : public Encoder {
         if (!scope.object)
             return scope.body;
         if (at.row() >= scope.present.size()) {
-            error_ = "internal error: the row '" + at.text() + "' is past the rows its structure has";
+            error_ = TextBuilder()
+                         .literal("internal error: the row '")
+                         .literal(at.text())
+                         .literal("' is past the rows its structure has")
+                         .take();
             return scope.body;
         }
         scope.present[at.row()] = 1;
@@ -216,9 +225,15 @@ class BinaryDecoder : public Decoder {
 
     bool end_document() override {
         if (at_ != body_.size()) {
-            error_ = "the body ends at byte " + std::to_string(body_.size()) + " and the document stopped at byte " +
-                     std::to_string(at_) + ": the file carries " + std::to_string(body_.size() - at_) +
-                     " byte(s) past its end";
+            error_ = TextBuilder()
+                         .literal("the body ends at byte ")
+                         .integer(static_cast<long long>(body_.size()))
+                         .literal(" and the document stopped at byte ")
+                         .integer(static_cast<long long>(at_))
+                         .literal(": the file carries ")
+                         .integer(static_cast<long long>(body_.size() - at_))
+                         .literal(" byte(s) past its end")
+                         .take();
             return false;
         }
         return true;
@@ -251,9 +266,13 @@ class BinaryDecoder : public Decoder {
         if (!read_varint(at, &held))
             return false;
         if (held > (1ull << 32)) {
-            error_ = "the field '" + at.text() + "' says it holds " + std::to_string(held) +
-                     " elements: no array here"
-                     " is that long";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' says it holds ")
+                         .integer(static_cast<long long>(held))
+                         .literal(" elements: no array here is that long")
+                         .take();
             return false;
         }
         *count = static_cast<std::size_t>(held);
@@ -304,7 +323,13 @@ class BinaryDecoder : public Decoder {
             return false;
         const auto held = static_cast<unsigned char>(body_[at_++]);
         if (held > 1) {
-            error_ = "the field '" + at.text() + "' says " + std::to_string(held) + ", and a flag is one byte (0 or 1)";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' says ")
+                         .integer(static_cast<long long>(held))
+                         .literal(", and a flag is one byte (0 or 1)")
+                         .take();
             return false;
         }
         *out = held != 0;
@@ -320,8 +345,15 @@ class BinaryDecoder : public Decoder {
             return false;
         const auto held = static_cast<unsigned char>(body_[at_++]);
         if (held >= names.count) {
-            error_ = "the field '" + at.text() + "' says " + std::to_string(held) + ", and this member names " +
-                     std::to_string(names.count) + " value(s)";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' says ")
+                         .integer(static_cast<long long>(held))
+                         .literal(", and this member names ")
+                         .integer(static_cast<long long>(names.count))
+                         .literal(" value(s)")
+                         .take();
             return false;
         }
         *ordinal = static_cast<int>(held);
@@ -335,7 +367,11 @@ class BinaryDecoder : public Decoder {
             return true;
         const std::vector<char> &present = scopes_.back().present;
         if (at.row() >= present.size()) {
-            error_ = "internal error: the row '" + at.text() + "' is past the rows its structure has";
+            error_ = TextBuilder()
+                         .literal("internal error: the row '")
+                         .literal(at.text())
+                         .literal("' is past the rows its structure has")
+                         .take();
             return true;
         }
         return present[at.row()] != 0;
@@ -348,8 +384,15 @@ class BinaryDecoder : public Decoder {
   private:
     bool room(std::size_t count, const Path &at) {
         if (body_.size() - at_ < count) {
-            error_ = "the file stops in the middle of '" + at.text() + "': it carries " +
-                     std::to_string(body_.size() - at_) + " byte(s) where " + std::to_string(count) + " are needed";
+            error_ = TextBuilder()
+                         .literal("the file stops in the middle of '")
+                         .literal(at.text())
+                         .literal("': it carries ")
+                         .integer(static_cast<long long>(body_.size() - at_))
+                         .literal(" byte(s) where ")
+                         .integer(static_cast<long long>(count))
+                         .literal(" are needed")
+                         .take();
             return false;
         }
         return true;
@@ -367,7 +410,11 @@ class BinaryDecoder : public Decoder {
                 return true;
             }
         }
-        error_ = "the number at '" + at.text() + "' does not end: a varint holds at most ten bytes";
+        error_ = TextBuilder()
+                     .literal("the number at '")
+                     .literal(at.text())
+                     .literal("' does not end: a varint holds at most ten bytes")
+                     .take();
         return false;
     }
 
@@ -376,8 +423,15 @@ class BinaryDecoder : public Decoder {
         if (!read_varint(at, &count))
             return false;
         if (count > body_.size() - at_) {
-            error_ = "the field '" + at.text() + "' says " + std::to_string(count) + " byte(s) and the file holds " +
-                     std::to_string(body_.size() - at_) + " past this point";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' says ")
+                         .integer(static_cast<long long>(count))
+                         .literal(" byte(s) and the file holds ")
+                         .integer(static_cast<long long>(body_.size() - at_))
+                         .literal(" past this point")
+                         .take();
             return false;
         }
         out->assign(body_.data() + at_, static_cast<std::size_t>(count));
@@ -398,7 +452,7 @@ bool deflate_body(std::string_view body, std::string *out, std::string *error) {
         compress2(reinterpret_cast<Bytef *>(out->data()), &size, reinterpret_cast<const Bytef *>(body.data()),
                   static_cast<uLong>(body.size()), Z_DEFAULT_COMPRESSION);
     if (taken != Z_OK) {
-        *error = "compressing the body failed with zlib's code " + std::to_string(taken);
+        *error = TextBuilder().literal("compressing the body failed with zlib's code ").integer(taken).take();
         return false;
     }
     out->resize(size);
@@ -423,7 +477,11 @@ bool inflate_body(std::string_view body, std::string *out, std::string *error) {
             break;
         if (answer != Z_OK) {
             inflateEnd(&stream);
-            *error = "the compressed body is not readable (zlib's code " + std::to_string(answer) + ")";
+            *error = TextBuilder()
+                         .literal("the compressed body is not readable (zlib's code ")
+                         .integer(answer)
+                         .literal(")")
+                         .take();
             return false;
         }
         if (stream.avail_out != 0) {
@@ -435,7 +493,11 @@ bool inflate_body(std::string_view body, std::string *out, std::string *error) {
     const auto left = static_cast<std::size_t>(stream.avail_in);
     inflateEnd(&stream);
     if (left != 0) {
-        *error = "the file carries " + std::to_string(left) + " byte(s) past the end of its compressed body";
+        *error = TextBuilder()
+                     .literal("the file carries ")
+                     .integer(static_cast<long long>(left))
+                     .literal(" byte(s) past the end of its compressed body")
+                     .take();
         return false;
     }
     return true;
@@ -446,8 +508,8 @@ std::string header_of(unsigned char compression) {
     out.append(reinterpret_cast<const char *>(kMagic), sizeof(kMagic));
     const std::string number(format_number());
     for (std::size_t index = 0; index < 4; index++) {
-        const int high = number[index * 2] <= '9' ? number[index * 2] - '0' : number[index * 2] - 'a' + 10;
-        const int low = number[index * 2 + 1] <= '9' ? number[index * 2 + 1] - '0' : number[index * 2 + 1] - 'a' + 10;
+        const int high = number[index * 2] <= '9' ? number[index * 2] - '0' : number[index * 2] - ('a' - 10);
+        const int low = number[index * 2 + 1] <= '9' ? number[index * 2 + 1] - '0' : number[index * 2 + 1] - ('a' - 10);
         out.push_back(static_cast<char>((high << 4) | low));
     }
     out.push_back(static_cast<char>(compression));
@@ -469,22 +531,30 @@ std::string compression_name(unsigned char compression) {
         return "stored (0)";
     if (compression == kDeflated)
         return "zlib (1)";
-    return std::to_string(compression);
+    return TextBuilder().integer(compression).take();
 }
 
 }
 
 bool read_binary(const std::string &bytes, ProjectDocument *out, std::string *error) {
     if (bytes.size() < kHeaderBytes) {
-        *error = "this file is shorter than the 13 byte header a binary project starts with (" +
-                 std::to_string(bytes.size()) + " byte(s))";
+        *error = TextBuilder()
+                     .literal("this file is shorter than the 13 byte header a binary project starts with (")
+                     .integer(static_cast<long long>(bytes.size()))
+                     .literal(" byte(s))")
+                     .take();
         return false;
     }
     const std::string here = number_of(bytes);
     const std::string mine(format_number());
     if (here != mine) {
-        *error = "the file says format '" + here + "' and this build writes and reads '" + mine +
-                 "': a format number names one layout, so the file is not read";
+        *error = TextBuilder()
+                     .literal("the file says format '")
+                     .literal(here)
+                     .literal("' and this build writes and reads '")
+                     .literal(mine)
+                     .literal("': a format number names one layout, so the file is not read")
+                     .take();
         return false;
     }
     const auto compression = static_cast<unsigned char>(bytes[12]);
@@ -495,8 +565,11 @@ bool read_binary(const std::string &bytes, ProjectDocument *out, std::string *er
         if (!inflate_body(std::string_view(bytes).substr(kHeaderBytes), &body, error))
             return false;
     } else {
-        *error = "the header says compression " + compression_name(compression) +
-                 ", and this build reads stored (0) and zlib (1)";
+        *error = TextBuilder()
+                     .literal("the header says compression ")
+                     .literal(compression_name(compression))
+                     .literal(", and this build reads stored (0) and zlib (1)")
+                     .take();
         return false;
     }
     BinaryDecoder decoder(body);

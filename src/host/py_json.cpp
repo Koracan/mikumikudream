@@ -1,5 +1,7 @@
 #include "host/py_json.h"
 
+#include "core/text_builder.h"
+
 #include <Python.h>
 
 #include <cstdlib>
@@ -22,7 +24,7 @@ struct Reader {
 
     bool fail(const char *why) {
         if (err != nullptr)
-            *err = std::string(why) + " at offset " + std::to_string(at);
+            *err = TextBuilder().literal(why).literal(" at offset ").integer(static_cast<long long>(at)).take();
         return false;
     }
 

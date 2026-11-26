@@ -193,12 +193,26 @@ bool holds_default(SceneObject::Kind value, SceneObject::Kind def) { return valu
 
 bool check_integer(const Path &at, long long value, const Rules &rules, std::string *error) {
     if (rules.bounded && (value < rules.minimum || value > rules.maximum)) {
-        *error = "the field '" + at.text() + "' is " + std::to_string(value) + ", and this format allows " +
-                 std::to_string(rules.minimum) + ".." + std::to_string(rules.maximum);
+        *error = TextBuilder()
+                     .literal("the field '")
+                     .literal(at.text())
+                     .literal("' is ")
+                     .integer(value)
+                     .literal(", and this format allows ")
+                     .integer(rules.minimum)
+                     .literal("..")
+                     .integer(rules.maximum)
+                     .take();
         return false;
     }
     if (rules.positive && !(value > 0)) {
-        *error = "the field '" + at.text() + "' is " + std::to_string(value) + ", and it must be greater than 0";
+        *error = TextBuilder()
+                     .literal("the field '")
+                     .literal(at.text())
+                     .literal("' is ")
+                     .integer(value)
+                     .literal(", and it must be greater than 0")
+                     .take();
         return false;
     }
     return true;
@@ -209,14 +223,24 @@ bool check_integer(const Path &at, long long value, const Rules &rules, std::str
 bool finite_real(const Path &at, float value, std::string *error) {
     if (std::isfinite(value))
         return true;
-    *error = "the field '" + at.text() +
-             "' is not a finite float (NaN or infinity): a number no float can hold is neither written nor read";
+    *error = TextBuilder()
+                 .literal("the field '")
+                 .literal(at.text())
+                 .literal("' is not a finite float (NaN or infinity): a number no float can hold is neither written "
+                          "nor read")
+                 .take();
     return false;
 }
 
 bool check_real(const Path &at, float value, const Rules &rules, std::string *error) {
     if (rules.positive && !(value > 0.0f)) {
-        *error = "the field '" + at.text() + "' is " + json::number(value) + ", and it must be greater than 0";
+        *error = TextBuilder()
+                     .literal("the field '")
+                     .literal(at.text())
+                     .literal("' is ")
+                     .number(value)
+                     .literal(", and it must be greater than 0")
+                     .take();
         return false;
     }
     return true;

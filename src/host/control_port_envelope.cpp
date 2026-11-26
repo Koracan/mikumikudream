@@ -7,7 +7,6 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -49,10 +48,12 @@ long long now_ms() {
 
 std::string peer_name(const sockaddr_in &peer) {
     char host[64] = {0};
-    if (::inet_ntop(AF_INET, &peer.sin_addr, host, sizeof(host)) == nullptr) {
-        std::snprintf(host, sizeof(host), "(unreadable address)");
-    }
-    return TextBuilder().literal(host).push(':').integer(ntohs(peer.sin_port)).take();
+    const char *address = ::inet_ntop(AF_INET, &peer.sin_addr, host, sizeof(host));
+    return TextBuilder()
+        .literal(address != nullptr ? address : "(unreadable address)")
+        .push(':')
+        .integer(ntohs(peer.sin_port))
+        .take();
 }
 
 std::string first_line_of(const std::string &text, std::size_t limit) {
