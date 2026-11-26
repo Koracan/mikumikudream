@@ -4,8 +4,12 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 这些文档与线路消息都由同一个构建器写，不再有加号拼 JSON
-- [ ] 算子表文档仍是同一份声明渲染出来的，编辑与包内文档都不手写字段
-- [ ] 端口消息的字段集与改前一致
+- [x] 这些文档与线路消息都由同一个构建器写，不再有加号拼 JSON
+- [x] 算子表文档仍是同一份声明渲染出来的，编辑与包内文档都不手写字段
+- [x] 端口消息的字段集与改前一致
+
+## Comments
+
+- 852419aa one builder per document and per wire message; the manifest, the operator table document, the port declaration, the envelope and the port own lines all write into one buffer. Proof that the rewrite changed no shape: the api document is byte-identical, seven control port envelopes are byte-identical, and a real bake manifest is byte-identical.
