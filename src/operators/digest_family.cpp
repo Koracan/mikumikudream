@@ -1,6 +1,7 @@
 #include "operators/digest_family.h"
 
 #include "core/switch.h"
+#include "io/text_builder.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
@@ -45,24 +46,65 @@ const std::vector<ADigestScope> &scopes_of_digest() {
     return table;
 }
 
-std::string names_of_scopes(const char *separator) {
-    std::string out;
-    for (const ADigestScope &scope : scopes_of_digest()) {
-        if (!out.empty())
-            out += separator;
-        out += scope.name;
+std::string names_of_scopes(std::string_view separator) {
+    io::TextBuilder out;
+    for (std::size_t at = 0; at < scopes_of_digest().size(); at++) {
+        if (at != 0)
+            out.literal(separator);
+        out.literal(scopes_of_digest()[at].name);
     }
-    return out;
+    return out.take();
+}
+
+//   The previews a call may pin the digest to, beside the reserved word that means the call left the pin out.
+enum class PreviewPin { Export, RealTime, None, kCount };
+
+const char *const kPreviewPinNames[] = {session::kPreviewExport, session::kPreviewRealTime, reserved_none_text()};
+static_assert(std::size(kPreviewPinNames) == static_cast<std::size_t>(PreviewPin::kCount));
+
+bool preview_pin_from(std::string_view text, PreviewPin *out) {
+    for (std::size_t at = 0; at < static_cast<std::size_t>(PreviewPin::kCount); at++) {
+        if (text != kPreviewPinNames[at])
+            continue;
+        *out = static_cast<PreviewPin>(at);
+        return true;
+    }
+    return false;
+}
+
+bool a_pinned_preview_is_this_sessions(const session::View &view, std::string_view pinned) {
+    if (pinned.empty())
+        return true;
+    PreviewPin named = PreviewPin::None;
+    if (!preview_pin_from(pinned, &named))
+        return false;
+    if (named == PreviewPin::None)
+        return true;
+    PreviewPin standing = PreviewPin::None;
+    return preview_pin_from(view.preview(), &standing) && named == standing;
+}
+
+std::string preview_pins(std::string_view separator) {
+    io::TextBuilder out;
+    for (std::size_t at = 0; at < static_cast<std::size_t>(PreviewPin::kCount); at++) {
+        if (at != 0)
+            out.literal(separator);
+        out.literal(kPreviewPinNames[at]);
+    }
+    return out.take();
 }
 
 std::string help_of_scopes() {
-    std::string out = "which bytes of this session to digest (a content digest is sha256, 64 hex digits, and the"
-                      " edit_data scope answers this version's identity instead - 64 hex digits that are not sha256;"
-                      " the values are a closed set: " +
-                      names_of_scopes(" / ") + "). ";
+    io::TextBuilder out;
+    out.literal("which bytes of this session to digest (a content digest is sha256, 64 hex digits, and the edit_data"
+                " scope answers this version's identity instead - 64 hex digits that are not sha256; the values are a"
+                " closed set: ")
+        .literal(names_of_scopes(" / "))
+        .literal("). ");
     for (const ADigestScope &scope : scopes_of_digest())
-        out += std::string(scope.name) + " = " + scope.help + ". ";
-    return out + "A name outside that set is refused by name rather than guessed";
+        out.literal(scope.name).literal(" = ").literal(scope.help).literal(". ");
+    out.literal("A name outside that set is refused by name rather than guessed");
+    return out.take();
 }
 
 bool scope_this_call_names(const std::string &name, ScopeReport *scope) {
@@ -93,10 +135,6 @@ bool a_pinned_number(const Params &params, const char *name, long long *out) {
     return true;
 }
 
-std::string frame_text_of(int frame) {
-    return frame < 0 ? std::string("(no frame has been evaluated yet)") : std::to_string(frame);
-}
-
 bool a_sha256_shape(const std::string &text) {
     if (text.size() != 64)
         return false;
@@ -109,11 +147,10 @@ bool a_sha256_shape(const std::string &text) {
     return true;
 }
 
-std::string pin_problem(const std::string &what, const std::string &asked, const std::string &said) {
-    return "refusing: " + what + " says " + asked + " but this session says " + said +
-           " - the digest of a request is always the digest of the bytes this session is on (the frame, the start"
-           " frame and the preview are what those bytes are made of), so ask for the session's own value or make the"
-           " session be the one you mean first; nothing was computed";
+io::TextBuilder &pin_refused(io::TextBuilder &why) {
+    return why.literal(" - the digest of a request is always the digest of the bytes this session is on (the frame,"
+                       " the start frame and the preview are what those bytes are made of), so ask for the session's"
+                       " own value or make the session be the one you mean first; nothing was computed");
 }
 
 //   One scope of the three values reduced to its 64 hex digits. The edit data's digest is the identity the value was
@@ -188,51 +225,91 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     std::string named;
     if (!a_pinned_text(params, "scope", &named)) {
         out.ok = false;
-        out.refusal = op + ": refusing: --scope is required and it names which bytes to digest (it declares: " +
-                      names_of_scopes(" / ") + "); nothing was computed";
+        out.refusal = io::TextBuilder()
+                          .literal(op)
+                          .literal(": refusing: --scope is required and it names which bytes to digest (it declares: ")
+                          .literal(names_of_scopes(" / "))
+                          .literal("); nothing was computed")
+                          .take();
         return out;
     }
     ScopeReport scope = ScopeReport::EditData;
     if (!scope_this_call_names(named, &scope)) {
         out.ok = false;
-        out.refusal = op + ": refusing: '" + named +
-                      "' is not one of the scopes this operator digests (--scope declares: " + names_of_scopes(" / ") +
-                      ") - an unknown name is refused by name rather than guessed; nothing was computed";
+        out.refusal = io::TextBuilder()
+                          .literal(op)
+                          .literal(": refusing: '")
+                          .literal(named)
+                          .literal("' is not one of the scopes this operator digests (--scope declares: ")
+                          .literal(names_of_scopes(" / "))
+                          .literal(") - an unknown name is refused by name rather than guessed; nothing was computed")
+                          .take();
         return out;
     }
     const int standing = display_frame(edit, view);
     long long pin = 0;
     if (a_pinned_number(params, "frame", &pin) && pin != standing) {
+        io::TextBuilder why;
+        why.literal(op).literal(": refusing: --frame says ").integer(pin).literal(" but this session says ");
+        if (standing < 0)
+            why.literal("(no frame has been evaluated yet)");
+        else
+            why.integer(standing);
         out.ok = false;
-        out.refusal = op + ": " + pin_problem("--frame", std::to_string(pin), frame_text_of(standing));
+        out.refusal = pin_refused(why).take();
         return out;
     }
     if (a_pinned_number(params, "start_frame", &pin) && pin != static_cast<long long>(edit.start_frame())) {
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": refusing: --start_frame says ")
+            .integer(pin)
+            .literal(" but this session says ")
+            .integer(edit.start_frame());
         out.ok = false;
-        out.refusal = op + ": " + pin_problem("--start_frame", std::to_string(pin), std::to_string(edit.start_frame()));
+        out.refusal = pin_refused(why).take();
         return out;
     }
-    std::string pinned_preview;
-    if (a_pinned_text(params, "preview", &pinned_preview) && pinned_preview != view.preview()) {
+    const std::string_view pinned_preview = param_text(params, "preview");
+    if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": refusing: --preview says ")
+            .literal(pinned_preview)
+            .literal(" but this session says ")
+            .literal(view.preview());
         out.ok = false;
-        out.refusal = op + ": " + pin_problem("--preview", pinned_preview, view.preview());
+        out.refusal = pin_refused(why).take();
         return out;
     }
     const BytesOfOneScope bytes = bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
         out.ok = false;
-        out.refusal =
-            op + ": the " + named + " digest cannot be computed (" + bytes.problem + "); nothing was computed";
+        out.refusal = io::TextBuilder()
+                          .literal(op)
+                          .literal(": the ")
+                          .literal(named)
+                          .literal(" digest cannot be computed (")
+                          .literal(bytes.problem)
+                          .literal("); nothing was computed")
+                          .take();
         return out;
     }
     if (!a_sha256_shape(bytes.value)) {
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": the digest sources handed back something that is not a 64 digit lowercase hex value for the"
+                     " scope '")
+            .literal(named)
+            .literal("' (");
+        if (bytes.value.empty())
+            why.literal("an empty value");
+        else
+            why.literal(bytes.value);
+        why.literal(") - a value that is not 64 lowercase hex digits is not a digest this operator hands out, so it is"
+                    " refused instead of being handed out");
         out.ok = false;
-        out.refusal = op +
-                      ": the digest sources handed back something that is not a 64 digit lowercase hex value"
-                      " for the scope '" +
-                      named + "' (" + (bytes.value.empty() ? std::string("an empty value") : bytes.value) +
-                      ") - a value that is not 64 lowercase hex digits is not a digest this operator hands out, so it"
-                      " is refused instead of being handed out";
+        out.refusal = why.take();
         return out;
     }
     out.cells.scope = named;
@@ -309,9 +386,7 @@ std::vector<OperatorParam> params_of_a_digest() {
                                    " out for the preview this session is in. It is a pin: the other one is refused by"
                                    " name (the two advance the world differently, so the bytes behind the digest"
                                    " differ)",
-                                   std::string(session::kPreviewExport) + "," + session::kPreviewRealTime + "," +
-                                       reserved_none_text(),
-                                   ParamType::Text});
+                                   preview_pins(","), ParamType::Text});
     return params;
 }
 

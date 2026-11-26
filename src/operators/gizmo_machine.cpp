@@ -2,7 +2,7 @@
 
 #include "core/merkle.h"
 #include "eval/ik_apply.h"
-#include "io/json_writer.h"
+#include "io/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
@@ -67,31 +67,37 @@ Quat parent_world_rotation(const EditData &edit, const session::View &view, Fram
 
 bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame, float px,
                float py, session::Ray *out, std::string *error) {
-    if (!site.known()) {
-        if (error != nullptr)
-            *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(site.width) + "x" +
-                     std::to_string(site.height) +
-                     " (both width and height must be > 0) - without pixels there is no ray; the pair comes from the"
-                     " viewport widget that asked";
-        return false;
-    }
+    if (!site.known())
+        return io::refuse(error, io::TextBuilder()
+                                     .literal("[FAIL] gizmo: the pixels used for picking are ")
+                                     .integer(site.width)
+                                     .literal("x")
+                                     .integer(site.height)
+                                     .literal(" (both width and height must be > 0) - without pixels there is no ray;"
+                                              " the pair comes from the viewport widget that asked"));
     const float aspect = site.aspect();
     const CameraParameters camera = camera_viewport_looks_through(edit, view, frame).camera;
-    if (!viewport_pixel_ray(camera, aspect, site.width, site.height, px, py, out, error)) {
-        if (error != nullptr)
-            *error = "[FAIL] gizmo: no ray for pixel (" + json::number(px) + ", " + json::number(py) + "): " + *error;
-        return false;
-    }
+    if (!viewport_pixel_ray(camera, aspect, site.width, site.height, px, py, out, error))
+        return io::refuse(error, io::TextBuilder()
+                                     .literal("[FAIL] gizmo: no ray for pixel (")
+                                     .number(px)
+                                     .literal(", ")
+                                     .number(py)
+                                     .literal("): ")
+                                     .literal(error != nullptr ? *error : std::string()));
     return true;
 }
 
 Vec3 world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
 
 std::string transform_text(const Mat4 &matrix) {
-    std::string out;
-    for (int i = 0; i < 16; i++)
-        out += (i == 0 ? "" : ",") + json::number(matrix.m[i]);
-    return out;
+    io::TextBuilder out;
+    for (std::size_t at = 0; at < 16; at++) {
+        if (at != 0)
+            out.literal(",");
+        out.number(matrix.m[at]);
+    }
+    return out.take();
 }
 
 values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const session::View &view) {
@@ -118,19 +124,19 @@ values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const se
 
 bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
                     values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error) {
-    if (!site.known()) {
-        if (error != nullptr)
-            *error = "[FAIL] gizmo: the pixels used for the handles are " + std::to_string(site.width) + "x" +
-                     std::to_string(site.height) +
-                     " (both width and height must be > 0) - without a pixel pair there is no screen geometry";
-        return false;
-    }
-    if (view.selection().empty()) {
-        if (error != nullptr)
-            *error = "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of"
-                     " that bone, pick/select a bone first and only then read the handles";
-        return false;
-    }
+    if (!site.known())
+        return io::refuse(error, io::TextBuilder()
+                                     .literal("[FAIL] gizmo: the pixels used for the handles are ")
+                                     .integer(site.width)
+                                     .literal("x")
+                                     .integer(site.height)
+                                     .literal(" (both width and height must be > 0) - without a pixel pair there is no"
+                                              " screen geometry"));
+    if (view.selection().empty())
+        return io::refuse(
+            error, io::TextBuilder().literal("[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is"
+                                             " the world position of that bone, pick/select a bone first and only then"
+                                             " read the handles"));
     const std::size_t model = model_selection_stands_on(edit, view);
     const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
     const std::vector<ModelEvaluation> &rows = pose_before_write_back(edit, view, frame);
@@ -149,10 +155,10 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
         if (asset == nullptr || held == nullptr || motion == nullptr || model >= rows.size() ||
             !controller_world_position(held->model_identity(), *asset, *motion, planned_controllers_of(*asset),
                                        rows[model], frame, view.candidate(), view.selection().controller, &pivot)) {
-            if (error != nullptr)
-                *error = "[FAIL] gizmo hit: the selected controller '" + view.selection().controller +
-                         "' has no position on this frame";
-            return false;
+            return io::refuse(error, io::TextBuilder()
+                                         .literal("[FAIL] gizmo hit: the selected controller '")
+                                         .literal(view.selection().controller)
+                                         .literal("' has no position on this frame"));
         }
         request.pivot = pivot;
         if (view.gesture().grab_spec.space == values::GizmoSpace::Local)
@@ -160,20 +166,21 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
         *out = request;
         return true;
     }
-    if (asset == nullptr || model >= rows.size()) {
-        if (error != nullptr)
-            *error = "[FAIL] gizmo: the current model index " + std::to_string(model) +
-                     " is out of range: the scene has " + std::to_string(edit.models()) + " model instance(s)";
-        return false;
-    }
+    if (asset == nullptr || model >= rows.size())
+        return io::refuse(error, io::TextBuilder()
+                                     .literal("[FAIL] gizmo: the current model index ")
+                                     .integer(static_cast<long long>(model))
+                                     .literal(" is out of range: the scene has ")
+                                     .integer(static_cast<long long>(edit.models()))
+                                     .literal(" model instance(s)"));
     const int selected = view.selection().main_bone();
     const DeformSkeleton &skeleton = asset->skeleton;
     if (selected < 0 || static_cast<std::size_t>(selected) >= rows[model].bones.size() ||
-        static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
-        if (error != nullptr)
-            *error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
-        return false;
-    }
+        static_cast<std::size_t>(selected) >= skeleton.bones.size())
+        return io::refuse(error, io::TextBuilder()
+                                     .literal("[FAIL] gizmo hit: the selected bone index ")
+                                     .integer(selected)
+                                     .literal(" is out of range"));
     request.pivot = world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
     if (view.gesture().grab_spec.space == values::GizmoSpace::Local) {
         const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;

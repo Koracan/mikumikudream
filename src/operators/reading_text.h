@@ -13,9 +13,6 @@
 namespace mmdm {
 namespace operators {
 
-//   What the state reading answers: the cells the three values decide, plus the save point the layer's own state
-//   What the appearance reading answers: the version this session's picture is at, computed now from the three values
-//   (the value, the view's picture key, and the notebook's pose watermark of that frame). Which batch the widget holds
 //   One bone's seven cells at one frame, as the properties panel shows them: the translation and the rotation the keys
 //   carry, and the two permission bits that bone holds. A frame nobody computed is not this shape's answer.
 struct PoseReading {
@@ -184,16 +181,10 @@ struct ExportProgress {
     bool running() const { return started && !finished; }
 };
 
-//   What a render device call answers: the device this run is asked to draw its frames with. The cell itself is the
-//   What the two digest readings answer: one scope of this session's bytes reduced to the 64 hex digits of its
-//   What the timeline reading answers: the span the document's own cell carries and the end derived from the keys of
 //   The segments that drawing of the handles is made of: the two families the reading says are drawn, one segment per
 //   candidate (a ring for a handle that turns, the tip square for one that slides). A family the reading says is not
 //   drawn contributes nothing.
 std::vector<HandleWire> handle_wires(const HandlesReading &handles);
-//   The one sentence a log line and a refusal both read: the cells of the answer in prose, said once.
-//   What the row model answers: the panel's rows in the order it shows them, each with its identity, its level, its
-//   parent, the frames it holds a key on, and (for a morph row) whether a weight on it changes the picture.
 
 }
 }

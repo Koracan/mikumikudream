@@ -1,10 +1,9 @@
 #include "operators/model_usage_cells.h"
 
-#include "io/json_writer.h"
+#include "io/text_builder.h"
 
 namespace mmdm {
 namespace values {
-namespace {}
 
 ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator) {
     ModelUsageTotals totals;
@@ -41,31 +40,50 @@ std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
 }
 
 std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows) {
-    std::string out = "[";
+    io::TextBuilder out;
+    out.literal("[");
     for (std::size_t at = 0; at < rows.size(); at++) {
         if (at != 0)
-            out += ",";
-        out += "{\"index\": " + json::integer(static_cast<long long>(rows[at].index));
-        out += ", \"runtime_builds\": " + json::integer(rows[at].runtime_builds);
-        out += ", \"sampler_builds\": " + json::integer(rows[at].sampler_builds);
-        out += ", \"edit_version\": " + json::quote(rows[at].edit_version);
-        out += ", \"pose_serial\": " + json::integer(rows[at].pose_serial) + "}";
+            out.literal(",");
+        out.literal("{\"index\": ")
+            .integer(static_cast<long long>(rows[at].index))
+            .literal(", \"runtime_builds\": ")
+            .integer(rows[at].runtime_builds)
+            .literal(", \"sampler_builds\": ")
+            .integer(rows[at].sampler_builds)
+            .literal(", \"edit_version\": ")
+            .text(rows[at].edit_version)
+            .literal(", \"pose_serial\": ")
+            .integer(rows[at].pose_serial)
+            .literal("}");
     }
-    return out + "]";
+    out.literal("]");
+    return out.take();
 }
 
 std::string model_usage_rebuild_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals) {
-    std::string runtime;
-    std::string sampler;
+    io::TextBuilder runtime;
+    io::TextBuilder sampler;
     for (std::size_t at = 0; at < rows.size(); at++) {
-        const std::string separator = at == 0 ? std::string() : ",";
-        runtime += separator + std::to_string(rows[at].runtime_builds);
-        sampler += separator + std::to_string(rows[at].sampler_builds);
+        if (at != 0) {
+            runtime.literal(",");
+            sampler.literal(",");
+        }
+        runtime.integer(rows[at].runtime_builds);
+        sampler.integer(rows[at].sampler_builds);
     }
-    return "models=" + std::to_string(rows.size()) + " runtime_builds=" + std::to_string(totals.runtime_builds) +
-           " sampler_builds=" + std::to_string(totals.sampler_builds) +
-           " runtime_builds_per_model=" + (runtime.empty() ? std::string("-") : runtime) +
-           " sampler_builds_per_model=" + (sampler.empty() ? std::string("-") : sampler);
+    io::TextBuilder out;
+    out.literal("models=")
+        .integer(static_cast<long long>(rows.size()))
+        .literal(" runtime_builds=")
+        .integer(totals.runtime_builds)
+        .literal(" sampler_builds=")
+        .integer(totals.sampler_builds)
+        .literal(" runtime_builds_per_model=")
+        .literal(rows.empty() ? std::string_view("-") : runtime.value())
+        .literal(" sampler_builds_per_model=")
+        .literal(rows.empty() ? std::string_view("-") : sampler.value());
+    return out.take();
 }
 
 }
