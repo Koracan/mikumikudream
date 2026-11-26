@@ -4,6 +4,8 @@
 
 #include "cpu_render/raster.h"
 #include "core/math.h"
+#include "io/text_builder.h"
+#include "operators/text_lists.h"
 #include "session/phase_ledger.h"
 
 #include <QtCore/QElapsedTimer>
@@ -16,7 +18,10 @@
 #include <QtQuick/QQuickWindow>
 
 #include <cstddef>
+#include <iterator>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -24,14 +29,14 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string a_button_name(Qt::MouseButton button) {
+std::optional<ViewPointerButton> a_button_of(Qt::MouseButton button) {
     if (button == Qt::LeftButton)
-        return "left";
+        return ViewPointerButton::Left;
     if (button == Qt::RightButton)
-        return "right";
+        return ViewPointerButton::Right;
     if (button == Qt::MiddleButton)
-        return "middle";
-    return std::string();
+        return ViewPointerButton::Middle;
+    return std::nullopt;
 }
 
 //   The clear colour is the cpu renderer's own constant: both paths draw the same background, so the picture in the
@@ -61,6 +66,12 @@ RenderCoreWire handle_wire_of(const operators::HandleWire &handle, float ratio) 
     return wire;
 }
 
+}
+
+std::string pointer_button_values(std::string_view separator) {
+    io::TextBuilder values;
+    operators::write_joined(values, kViewPointerButtonNames, std::size(kViewPointerButtonNames), separator);
+    return values.take();
 }
 
 Viewport::Viewport(QQuickItem *parent) : QQuickRhiItem(parent) {
@@ -276,8 +287,8 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     if (window() != nullptr)
         grabMouse();
     PointerEvent one;
-    one.phase = "press";
-    one.button = a_button_name(event->button());
+    one.phase = ViewPointerPhase::Press;
+    one.button = a_button_of(event->button());
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
@@ -293,9 +304,9 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
     PointerEvent one;
-    one.phase = "move";
-    one.button = a_button_name(
-        static_cast<Qt::MouseButton>(static_cast<int>(event->buttons()) & ~static_cast<int>(Qt::NoButton)));
+    one.phase = ViewPointerPhase::Move;
+    one.button =
+        a_button_of(static_cast<Qt::MouseButton>(static_cast<int>(event->buttons()) & ~static_cast<int>(Qt::NoButton)));
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
@@ -313,8 +324,8 @@ void Viewport::hoverMoveEvent(QHoverEvent *event) {
         return;
     }
     PointerEvent one;
-    one.phase = "move";
-    one.button = a_button_name(Qt::NoButton);
+    one.phase = ViewPointerPhase::Move;
+    one.button = a_button_of(Qt::NoButton);
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
@@ -330,8 +341,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
         return;
     }
     PointerEvent one;
-    one.phase = "release";
-    one.button = a_button_name(event->button());
+    one.phase = ViewPointerPhase::Release;
+    one.button = a_button_of(event->button());
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
@@ -348,7 +359,7 @@ void Viewport::wheelEvent(QWheelEvent *event) {
         return;
     }
     PointerEvent one;
-    one.phase = "wheel";
+    one.phase = ViewPointerPhase::Wheel;
     one.x = event->position().x();
     one.y = event->position().y();
     one.steps = event->angleDelta().y() / 120;

@@ -4,7 +4,10 @@
 #include "core/camera.h"
 #include "core/math.h"
 
+#include <cstddef>
+#include <iterator>
 #include <string>
+#include <string_view>
 
 namespace mmdm {
 
@@ -41,8 +44,14 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy);
 EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int height);
 EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps);
 
-enum class ViewPointerButton { Left, Middle, Right, Other };
-enum class ViewPointerPhase { Press, Drag, Release, Wheel };
+enum class ViewPointerButton { Left, Middle, Right, kCount };
+inline constexpr const char *kViewPointerButtonNames[] = {"left", "middle", "right"};
+static_assert(std::size(kViewPointerButtonNames) == static_cast<std::size_t>(ViewPointerButton::kCount));
+
+enum class ViewPointerPhase { Press, Move, Release, Wheel, kCount };
+inline constexpr const char *kViewPointerPhaseNames[] = {"press", "move", "release", "wheel"};
+static_assert(std::size(kViewPointerPhaseNames) == static_cast<std::size_t>(ViewPointerPhase::kCount));
+
 enum class ViewGesture { Select, Orbit, Pan, Zoom, None };
 
 ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase);
@@ -61,7 +70,9 @@ const char *editor_camera_gesture_name(EditorCameraGesture gesture);
 bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *out);
 std::string editor_camera_gesture_names_text(const std::string &separator);
 const char *view_pointer_button_name(ViewPointerButton button);
+bool view_pointer_button_from(std::string_view text, ViewPointerButton *out);
 const char *view_pointer_phase_name(ViewPointerPhase phase);
+bool view_pointer_phase_from(std::string_view text, ViewPointerPhase *out);
 bool view_gesture_is_navigation(ViewGesture gesture);
 
 struct ViewNavigationEvent {

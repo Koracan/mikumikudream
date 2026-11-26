@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/display_options.h"
+#include "core/editor_camera.h"
 #include "core/viewport_site.h"
 #include "gpu_render/render_core.h"
 #include "operators/reading_text.h"
@@ -13,23 +14,29 @@
 
 #include <atomic>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
 namespace gui {
 
 //   The one pointer reading this layer takes: which phase of the pointer, which button, where, and the wheel's
-//   notches. It is the shape the calls of this layer name, so the item and the call table write it once.
+//   notches. It is the shape the calls of this layer name, so the item and the call table write it once. A pointer no
+//   event has named yet and a move that carries no button held both leave the cell empty.
 struct PointerEvent {
-    std::string phase;
-    std::string button;
+    std::optional<ViewPointerPhase> phase;
+    std::optional<ViewPointerButton> button;
     double x = 0.0;
     double y = 0.0;
     int steps = 0;
     bool shift = false;
     bool ctrl = false;
 };
+
+//   The buttons a pointer call may name, in the spelling a declaration lists them.
+std::string pointer_button_values(std::string_view separator);
 
 class ViewportRenderer;
 
