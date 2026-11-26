@@ -73,7 +73,8 @@ QVariant RowsModel::data(const QModelIndex &index, int role) const {
     const Cell &cell = cells_[static_cast<std::size_t>(index.row())];
     switch (role) {
     case IdentityRole:
-        return QString::fromStdString(cell.identity);
+        //   The one edge where a row names itself as text: QML only ever calls a row by this.
+        return QString::fromStdString(cell.identity.text());
     case NameRole:
         return QString::fromStdString(cell.name);
     case KindTextRole:
@@ -118,18 +119,19 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
             {AggregateRole, "aggregate"}, {MainKeyFrameRole, "mainKeyFrame"}};
 }
 
-void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main,
-                          const session::KeySelection &keys) {
+void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values::RowIdentity> &marked,
+                          const std::optional<values::RowIdentity> &main, const session::KeySelection &keys) {
     std::set<std::pair<std::string, int>> held;
     keys.keys.for_each([&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
     const session::SelectedKey main_key = keys.main();
     const bool a_main_key_stands = keys.present() && keys.holds(main_key);
+    std::unordered_set<values::RowIdentity, values::RowIdentityHash> marked_set(marked.begin(), marked.end());
     std::vector<Cell> next;
     next.reserve(rows.rows.size());
     for (const values::Row &row : rows.rows) {
         Cell cell;
-        cell.identity = row.identity.text();
-        cell.parent = row.parent ? row.parent->text() : std::string();
+        cell.identity = row.identity;
+        cell.parent = row.parent;
         cell.kind = values::row_class_of(row);
         cell.category = cell.kind == values::RowClass::MorphCategory ? static_cast<MorphCategory>(row.identity.index)
                                                                      : MorphCategory::Unknown;
@@ -141,26 +143,24 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         cell.expanded =
             flipped_.count(cell.identity) != 0 ? !open_by_default(cell.indent) : open_by_default(cell.indent);
         cell.aggregate = values::row_is_aggregate(row);
-        cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
-        cell.main = cell.identity == main;
+        cell.marked = marked_set.count(cell.identity) != 0;
+        cell.main = main && *main == cell.identity;
         cell.main_key_frame =
-            a_main_key_stands && cell.identity == main_key.row ? static_cast<int>(main_key.frame) : -1;
+            a_main_key_stands && cell.identity.text() == main_key.row ? static_cast<int>(main_key.frame) : -1;
         for (const FrameIndex frame : row.key_frames) {
             cell.key_frames.push_back(static_cast<int>(frame));
-            if (held.count({cell.identity, static_cast<int>(frame)}) != 0)
+            if (held.count({cell.identity.text(), static_cast<int>(frame)}) != 0)
                 cell.selected_key_frames.push_back(static_cast<int>(frame));
         }
         next.push_back(std::move(cell));
     }
-    for (std::size_t at = 0; at < next.size(); ++at) {
-        next[at].has_children = false;
-        for (const values::Row &row : rows.rows) {
-            if (row.parent && row.parent->text() == next[at].identity) {
-                next[at].has_children = true;
-                break;
-            }
-        }
+    std::unordered_set<values::RowIdentity, values::RowIdentityHash> parents;
+    for (const Cell &cell : next) {
+        if (cell.parent)
+            parents.insert(*cell.parent);
     }
+    for (Cell &cell : next)
+        cell.has_children = parents.count(cell.identity) != 0;
 
     const bool same_rows = next.size() == cells_.size() &&
                            std::equal(next.begin(), next.end(), cells_.begin(),
@@ -168,6 +168,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
     if (!same_rows) {
         beginResetModel();
         cells_ = std::move(next);
+        rebuild_index();
         ++rebuilds_;
         endResetModel();
         emit changed();
@@ -209,6 +210,13 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
     emit changed();
 }
 
+void RowsModel::rebuild_index() {
+    at_row_.clear();
+    at_row_.reserve(cells_.size());
+    for (std::size_t at = 0; at < cells_.size(); ++at)
+        at_row_.emplace(cells_[at].identity, static_cast<int>(at));
+}
+
 void RowsModel::retranslate() {
     for (std::size_t at = 0; at < cells_.size(); ++at) {
         Cell &cell = cells_[at];
@@ -232,18 +240,23 @@ void RowsModel::retranslate() {
     }
 }
 
-const std::string &RowsModel::identity_of(int row) const {
-    static const std::string empty;
+const values::RowIdentity &RowsModel::identity_of(int row) const {
+    static const values::RowIdentity none;
     if (row < 0 || row >= static_cast<int>(cells_.size()))
-        return empty;
+        return none;
     return cells_[static_cast<std::size_t>(row)].identity;
 }
 
-const std::string &RowsModel::parent_of(int row) const {
-    static const std::string empty;
+const std::optional<values::RowIdentity> &RowsModel::parent_of(int row) const {
+    static const std::optional<values::RowIdentity> none;
     if (row < 0 || row >= static_cast<int>(cells_.size()))
-        return empty;
+        return none;
     return cells_[static_cast<std::size_t>(row)].parent;
+}
+
+int RowsModel::row_of(const values::RowIdentity &identity) const {
+    const auto found = at_row_.find(identity);
+    return found == at_row_.end() ? -1 : found->second;
 }
 
 const std::vector<int> &RowsModel::key_frames_of(int row) const {
@@ -275,7 +288,7 @@ bool RowsModel::row_is_expanded(int row) const {
     return row < 0 || row >= static_cast<int>(cells_.size()) || cells_[static_cast<std::size_t>(row)].expanded;
 }
 
-void RowsModel::set_expanded(const std::string &identity, bool on) {
+void RowsModel::set_expanded(const values::RowIdentity &identity, bool on) {
     for (std::size_t at = 0; at < cells_.size(); ++at) {
         Cell &cell = cells_[at];
         if (cell.identity != identity)

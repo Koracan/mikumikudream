@@ -122,10 +122,10 @@ bool row_holds_a_key(const Row &row, int frame);
 std::vector<session::SelectedKey> keys_between(const RowModel &model, const session::SelectedKey &anchor,
                                                const session::SelectedKey &target);
 
-//  一份选择站在哪几行：整组选中的行身份，以及当家的那一行。
+//  一份选择站在哪几行：整组选中的行身份，以及当家的那一行（没有就是空）。
 struct SelectionRows {
-    std::vector<std::string> members;
-    std::string main;
+    std::vector<RowIdentity> members;
+    std::optional<RowIdentity> main;
 };
 
 //  选择里的四档各换成它自己那一行：骨、控制器与形态带模型维度（选择说的是模型的身份，行身份写的是它在池里的

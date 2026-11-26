@@ -284,17 +284,16 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("delete_key", params, answer);
     });
-    structure_->set_row_clicked([this](const std::string &identity, values::SelectMode mode) {
+    structure_->set_row_clicked([this](const values::RowIdentity &row, values::SelectMode mode) {
         operators::Params params;
-        operators::put_param(params, "select_row", "row", identity);
+        operators::put_param(params, "select_row", "row", row.text());
         operators::put_param(params, "select_row", "mode", select_mode_name(mode));
         operators::OperatorResult answer;
         call("select_row", params, answer);
     });
-    structure_->set_row_menu([this](const std::string &identity) { return this->menu_of_row(identity); },
-                             [this](const std::string &name, const std::string &identity) {
-                                 return this->run_row_menu_item(name, identity);
-                             });
+    structure_->set_row_menu(
+        [this](const values::RowIdentity &row) { return this->menu_of_row(row); },
+        [this](const std::string &name, const values::RowIdentity &row) { return this->run_row_menu_item(name, row); });
     properties_->set_commit_callback(
         [this](const std::string &component, double value, EditPhase phase, std::string *problem) {
             return this->land_a_field(component, value, phase, problem);
@@ -946,11 +945,8 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
     return land_a_field(component, landed, EditPhase::Step, problem);
 }
 
-std::vector<RowMenuItem> MainWindow::menu_of_row(const std::string &identity) const {
+std::vector<RowMenuItem> MainWindow::menu_of_row(const values::RowIdentity &row) const {
     std::vector<RowMenuItem> items;
-    values::RowIdentity row;
-    if (!values::parse_row_identity(identity, &row))
-        return items;
     if (row.kind == values::RowKind::Model) {
         if (row.index < 0 || static_cast<std::size_t>(row.index) >= host_.session().edit().models())
             return items;
@@ -965,14 +961,13 @@ std::vector<RowMenuItem> MainWindow::menu_of_row(const std::string &identity) co
     return items;
 }
 
-std::string MainWindow::run_row_menu_item(const std::string &name, const std::string &identity) {
+std::string MainWindow::run_row_menu_item(const std::string &name, const values::RowIdentity &row) {
     //   The camera row's attach item is this window's own call: it hands setAttached the state the view is not in.
     if (name == kAttachRowName) {
         setAttached(!host_.session().view().attached());
         return last_answer_command();
     }
-    values::RowIdentity row;
-    if (name == kDeleteModelName && values::parse_row_identity(identity, &row)) {
+    if (name == kDeleteModelName) {
         const ModelValue *model = host_.session().edit().model_at(static_cast<std::size_t>(row.index));
         if (model == nullptr)
             return std::string();

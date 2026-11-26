@@ -317,39 +317,39 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
     SelectionRows out;
     const bool has_model = edit.models() != 0;
     const int which = has_model ? slot_of_model(edit, selection.model_identity) : 0;
-    std::string controller_row;
-    std::string morph_row;
+    std::optional<RowIdentity> controller_row;
+    std::optional<RowIdentity> morph_row;
     if (has_model) {
         selection.bones.for_each([&](const BoneIndex bone) {
-            out.members.push_back(row_identity_text(RowKind::Bone, bone, RowGroup::None, which));
+            out.members.push_back(RowIdentity{RowKind::Bone, bone, RowGroup::None, which});
         });
         if (!selection.controller.empty()) {
             const Row *found = row_named(model, RowKind::Controller, which, selection.controller);
             if (found != nullptr) {
-                controller_row = found->identity.text();
-                out.members.push_back(controller_row);
+                controller_row = found->identity;
+                out.members.push_back(found->identity);
             }
         }
         selection.morphs.for_each([&](const std::string &name) {
             const Row *found = row_named(model, RowKind::Morph, which, name);
             if (found == nullptr)
                 return;
-            out.members.push_back(found->identity.text());
-            morph_row = found->identity.text();
+            out.members.push_back(found->identity);
+            morph_row = found->identity;
         });
     }
     if (selection.on_scene_camera) {
-        const std::string camera_row = row_identity_text(RowKind::Camera, 0, RowGroup::None, 0);
+        const RowIdentity camera_row{RowKind::Camera, 0, RowGroup::None, 0};
         out.members.push_back(camera_row);
         out.main = camera_row;
-    } else if (!controller_row.empty()) {
+    } else if (controller_row) {
         out.main = controller_row;
     } else if (has_model && selection.main_bone() >= 0) {
-        out.main = row_identity_text(RowKind::Bone, selection.main_bone(), RowGroup::None, which);
-    } else if (!morph_row.empty()) {
+        out.main = RowIdentity{RowKind::Bone, selection.main_bone(), RowGroup::None, which};
+    } else if (morph_row) {
         out.main = morph_row;
     } else if (has_model) {
-        out.main = row_identity_text(RowKind::Model, which, RowGroup::None, which);
+        out.main = RowIdentity{RowKind::Model, which, RowGroup::None, which};
     }
     return out;
 }

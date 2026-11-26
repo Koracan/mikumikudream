@@ -7,8 +7,10 @@
 #include <QtCore/QString>
 #include <QtCore/QVariant>
 
-#include <set>
+#include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace mmdm {
@@ -41,14 +43,16 @@ class RowsModel : public QAbstractListModel {
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main,
-                   const session::KeySelection &keys);
+    void show_rows(const values::RowModel &rows, const std::vector<values::RowIdentity> &marked,
+                   const std::optional<values::RowIdentity> &main, const session::KeySelection &keys);
     void retranslate();
 
     long long rebuilds() const { return rebuilds_; }
     int rows() const { return static_cast<int>(cells_.size()); }
-    const std::string &identity_of(int row) const;
-    const std::string &parent_of(int row) const;
+    const values::RowIdentity &identity_of(int row) const;
+    const std::optional<values::RowIdentity> &parent_of(int row) const;
+    //   这一条身份站在第几行（-1 = 这份表里没有它）：表在 show_rows 里填一次，之后只读。
+    int row_of(const values::RowIdentity &identity) const;
     const std::vector<int> &key_frames_of(int row) const;
     //   The frame of the key the last click landed on, on the row it stands on: -1 on every other row, and on all of them
     //   while that key is no longer in the set.
@@ -57,16 +61,18 @@ class RowsModel : public QAbstractListModel {
     bool row_is_marked(int row) const;
     bool row_is_main(int row) const;
     bool row_is_expanded(int row) const;
-    void set_expanded(const std::string &identity, bool on);
+    void set_expanded(const values::RowIdentity &identity, bool on);
 
   signals:
     void changed();
 
   private:
+    void rebuild_index();
+
     struct Cell {
-        std::string identity;
+        values::RowIdentity identity;
         std::string name;
-        std::string parent;
+        std::optional<values::RowIdentity> parent;
         values::RowClass kind = values::RowClass::Model;
         //   The category a morph category group stands for, and Unknown on every other row: the row model names that
         //   group by the category's number alone, so the word it is drawn with is this window's to find.
@@ -84,8 +90,9 @@ class RowsModel : public QAbstractListModel {
     };
 
     std::vector<Cell> cells_;
+    std::unordered_map<values::RowIdentity, int, values::RowIdentityHash> at_row_;
     //   The rows a reader opened or closed against what their own level says by default.
-    std::set<std::string> flipped_;
+    std::unordered_set<values::RowIdentity, values::RowIdentityHash> flipped_;
     long long rebuilds_ = 0;
 };
 

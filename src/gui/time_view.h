@@ -10,6 +10,7 @@
 class QTimer;
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -121,6 +122,7 @@ class TimeView : public QObject {
     int fps() const { return fps_; }
 
     void show_rows(int start_frame, int end_frame, int cursor_frame, bool playing, int fps);
+    void set_marked(const std::vector<values::RowIdentity> &marked, const std::optional<values::RowIdentity> &main);
     void show_frame(int frame);
     void retranslate();
 
@@ -149,14 +151,13 @@ class TimeView : public QObject {
     bool send_key(int key);
     long long delete_presses() const { return delete_presses_; }
 
-    void set_marked(const std::vector<std::string> &marked, const std::string &main);
     //   The rows this view shows, in the table's own order: how many the filter let through, and the identity the table
     //   gives the row one slot of that list stands on. A row's keys, its aggregate mark and the words beside it are read
     //   off that same table, so this is the filter's answer and not a second copy of any row.
     int drawn_count() const { return static_cast<int>(drawn_.size()); }
-    const std::string &drawn_identity(int slot) const;
-    const std::vector<std::string> &marked_rows() const { return marked_; }
-    const std::string &main_mark() const { return main_; }
+    std::string drawn_identity(int slot) const;
+    const std::vector<values::RowIdentity> &marked_rows() const { return marked_; }
+    std::string main_mark() const { return main_ ? main_->text() : std::string(); }
 
     int line_x() const { return line_x_; }
     bool band_active() const { return band_active_; }
@@ -301,7 +302,7 @@ class TimeView : public QObject {
     bool cell_of(int row, int frame) const;
     //   The row of the table a slot of this view's list stands on, -1 for a slot the list does not have.
     int table_row_of(int slot) const;
-    const std::string &identity_of_row(int row) const;
+    std::string identity_of_row(int row) const;
     const std::vector<int> &keys_of_row(int row) const;
     void choose_rows();
     void follow_cursor();
@@ -316,8 +317,8 @@ class TimeView : public QObject {
     //   ask: the grid draws the page it names from scroll_row_ on, and a press reads the slot back out of the same two.
     std::vector<int> drawn_;
     std::vector<int> drawn_at_;
-    std::vector<std::string> marked_;
-    std::string main_;
+    std::vector<values::RowIdentity> marked_;
+    std::optional<values::RowIdentity> main_;
     int start_ = 0;
     int max_key_frame_ = 0;
     int frame_ = 0;
