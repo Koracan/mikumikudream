@@ -3,14 +3,38 @@
 #include "core/model_asset.h"
 #include "eval/internal_ik.h"
 
+#include <cstddef>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
 
+//   The two sides an arm chain comes in: a side names the bones it is recognized by and the three names a planned chain
+//   answers with, so it is a closed set here and every one of those names is spelled off the table below.
+enum class ArmSide { Left, Right, kCount };
+
+inline constexpr const char *kArmSideNames[] = {"left", "right"};
+static_assert(std::size(kArmSideNames) == static_cast<std::size_t>(ArmSide::kCount));
+
+inline const char *arm_side_name(ArmSide side) { return kArmSideNames[static_cast<std::size_t>(side)]; }
+
+bool arm_side_from(std::string_view text, ArmSide *out);
+
+struct ArmSideNames {
+    std::string constraint;
+    std::string goal_controller;
+    std::string pole_controller;
+};
+
+//   The three names one side's planned chain answers with: the constraint it carries and the two controllers its goal
+//   and its pole stand on. A caller passes them to ik_key and the motion keeps them, so they are spelled once, here.
+ArmSideNames arm_side_names(ArmSide side);
+
 // 认出来的一条手臂链：链根是腕、末端是手首，肩在链之外；名字含捩的骨留在层级里，但不进链。
 struct GeneratedArmChain {
-    std::string side;
+    ArmSide side = ArmSide::Left;
     std::string arm_name, elbow_name, wrist_name, parent_bone;
     BoneIndex arm = -1, elbow = -1, wrist = -1;
     std::vector<std::string> twist_names;

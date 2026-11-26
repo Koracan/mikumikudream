@@ -77,24 +77,40 @@ std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std:
     return out;
 }
 
+ArmSideNames arm_side_names(ArmSide side) {
+    const char *name = arm_side_name(side);
+    ArmSideNames out;
+    out.constraint = TextBuilder().literal("arm_ik.").literal(name).take();
+    out.goal_controller = TextBuilder().literal(name).literal("_arm_ik").take();
+    out.pole_controller = TextBuilder().literal(name).literal("_elbow_pole").take();
+    return out;
+}
+
+bool arm_side_from(std::string_view text, ArmSide *out) {
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(ArmSide::kCount); slot++) {
+        if (text != kArmSideNames[slot])
+            continue;
+        *out = static_cast<ArmSide>(slot);
+        return true;
+    }
+    return false;
+}
+
 namespace {
 
 constexpr int kGeneratedIterations = 40;
 
-struct SideNames {
-    const char *side;
+struct StandardArmBones {
     const char *arm;
-    const char *twist;
     const char *elbow;
     const char *wrist;
 };
 
-const SideNames kSides[] = {
-    {"left", mmd::names::kMmdBoneLeftArm, mmd::names::kMmdBoneLeftArmTwist, mmd::names::kMmdBoneLeftElbow,
-     mmd::names::kMmdBoneLeftWrist},
-    {"right", mmd::names::kMmdBoneRightArm, mmd::names::kMmdBoneRightArmTwist, mmd::names::kMmdBoneRightElbow,
-     mmd::names::kMmdBoneRightWrist},
+const StandardArmBones kBonesOfSide[] = {
+    {mmd::names::kMmdBoneLeftArm, mmd::names::kMmdBoneLeftElbow, mmd::names::kMmdBoneLeftWrist},
+    {mmd::names::kMmdBoneRightArm, mmd::names::kMmdBoneRightElbow, mmd::names::kMmdBoneRightWrist},
 };
+static_assert(std::size(kBonesOfSide) == static_cast<std::size_t>(ArmSide::kCount));
 
 // 捩り骨的记号就是标准骨名比它的父骨多出来的那几个字：标准骨架里除了这根骨，没有别的骨长成那样。
 std::string twist_mark() {
@@ -121,15 +137,17 @@ void standard_chain_text(TextBuilder &line, const std::string &arm, const std::s
     line.literal("'").literal(arm).literal("' -> '").literal(elbow).literal("' -> '").literal(wrist).literal("'");
 }
 
-void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived, const SideNames &side,
+void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived, ArmSide side,
                GeneratedArmChain &out) {
-    out.side = side.side;
-    out.arm_name = side.arm;
-    out.elbow_name = side.elbow;
-    out.wrist_name = side.wrist;
-    out.constraint_name = TextBuilder().literal("arm_ik.").literal(side.side).take();
-    out.goal_controller = TextBuilder().literal(side.side).literal("_arm_ik").take();
-    out.pole_controller = TextBuilder().literal(side.side).literal("_elbow_pole").take();
+    const StandardArmBones &bones = kBonesOfSide[static_cast<std::size_t>(side)];
+    const ArmSideNames naming = arm_side_names(side);
+    out.side = side;
+    out.arm_name = bones.arm;
+    out.elbow_name = bones.elbow;
+    out.wrist_name = bones.wrist;
+    out.constraint_name = naming.constraint;
+    out.goal_controller = naming.goal_controller;
+    out.pole_controller = naming.pole_controller;
     const auto refuse = [&out](const TextBuilder &text) {
         out.usable = false;
         out.refusal = std::string(text.value());
@@ -318,9 +336,9 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
 void ik_plan_controllers(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived,
                          IkControllerPlan &plan) {
     plan = IkControllerPlan{};
-    for (const SideNames &side : kSides) {
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(ArmSide::kCount); slot++) {
         GeneratedArmChain chain;
-        plan_side(skeleton, derived, side, chain);
+        plan_side(skeleton, derived, static_cast<ArmSide>(slot), chain);
         if (!chain.usable) {
             plan.chains.push_back(std::move(chain));
             continue;

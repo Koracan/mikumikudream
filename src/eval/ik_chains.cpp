@@ -217,7 +217,8 @@ void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
     }
     for (const GeneratedArmChain &arm : plan.generated.chains) {
         if (!arm.usable) {
-            out.refused.push_back(TextBuilder().literal(arm.side).literal(": ").literal(arm.refusal).take());
+            out.refused.push_back(
+                TextBuilder().literal(arm_side_name(arm.side)).literal(": ").literal(arm.refusal).take());
             continue;
         }
         IkChain chain;

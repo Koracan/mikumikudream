@@ -85,7 +85,7 @@ inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
     }
     for (const GeneratedArmChain &chain : plan.generated.chains) {
         bytes +=
-            static_cast<long long>(chain.side.size() + chain.arm_name.size() + chain.elbow_name.size() +
+            static_cast<long long>(sizeof(chain.side) + chain.arm_name.size() + chain.elbow_name.size() +
                                    chain.wrist_name.size() + chain.parent_bone.size() + chain.constraint_name.size() +
                                    chain.goal_controller.size() + chain.pole_controller.size() + chain.refusal.size());
         bytes += bytes_of_texts(chain.twist_names);
