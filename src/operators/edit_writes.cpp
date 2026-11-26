@@ -12,6 +12,7 @@
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
+#include "operators/text_lists.h"
 #include "operators/values.h"
 #include "io/text_builder.h"
 
@@ -24,16 +25,6 @@
 
 namespace mmdm {
 namespace operators {
-
-std::string joined(const std::vector<std::string> &lines) {
-    io::TextBuilder out;
-    for (std::size_t i = 0; i < lines.size(); i++) {
-        if (i != 0)
-            out.literal(" | ");
-        out.literal(lines[i]);
-    }
-    return out.take();
-}
 
 void write_bone_name_list(io::TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap) {
     if (skeleton.bones.empty()) {
@@ -50,12 +41,6 @@ void write_bone_name_list(io::TextBuilder &out, const DeformSkeleton &skeleton, 
         out.literal(", ... (").integer(static_cast<long long>(skeleton.bones.size() - shown)).literal(" more)");
 }
 
-std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap) {
-    io::TextBuilder out;
-    write_bone_name_list(out, skeleton, cap);
-    return out.take();
-}
-
 void write_morph_name_list(io::TextBuilder &out, const ModelAsset *asset, std::size_t cap) {
     if (asset == nullptr || asset->morphs.empty()) {
         out.literal("(none)");
@@ -69,12 +54,6 @@ void write_morph_name_list(io::TextBuilder &out, const ModelAsset *asset, std::s
     }
     if (asset->morphs.size() > shown)
         out.literal(", ... (").integer(static_cast<long long>(asset->morphs.size() - shown)).literal(" more)");
-}
-
-std::string morph_name_list(const ModelAsset *asset, std::size_t cap) {
-    io::TextBuilder out;
-    write_morph_name_list(out, asset, cap);
-    return out.take();
 }
 
 bool model_carries_morph(const ModelAsset &asset, const std::string &morph) {
@@ -915,9 +894,12 @@ void register_edit_writes_family() {
         a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
         a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4),
         OperatorParam{"interpolation", false,
-                      "the curves this call writes, one per channel it names: four whole numbers in " +
-                          curve_range_text() +
-                          ", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own curve",
+                      io::TextBuilder()
+                          .literal("the curves this call writes, one per channel it names: four whole numbers in ")
+                          .literal(curve_range_text())
+                          .literal(", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own"
+                                   " curve")
+                          .take(),
                       bone_curve_channel_names(), ParamType::ChannelCurves},
         a_param("model", false, "which model this call writes into, by the identity the readings report (#3)",
                 ParamType::Text)};
@@ -1072,7 +1054,7 @@ void register_edit_writes_family() {
         " the real name; no_op when the document's physics cell already stood where the call puts it, written when it"
         " turned";
     physics.params = {OperatorParam{"on", true, "true = the named physics profile, false = no physics (pure FK/IK)",
-                                    "true,false", ParamType::Switch}};
+                                    kSwitchValues, ParamType::Switch}};
     physics.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_physics_data(data, true, std::string(), 0, true);

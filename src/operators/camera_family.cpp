@@ -6,6 +6,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
+#include "operators/text_lists.h"
 
 namespace mmdm {
 namespace operators {
@@ -56,7 +57,7 @@ void register_camera_family() {
         OperatorParam{"perspective", false,
                       "true for the perspective camera, false for the orthographic one; left out keeps the key's own"
                       " projection",
-                      "true,false", ParamType::Switch},
+                      kSwitchValues, ParamType::Switch},
         OperatorParam{"interpolation", false,
                       io::TextBuilder()
                           .literal("the curves this call writes, one per channel it names: four whole numbers in ")

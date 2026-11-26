@@ -5,6 +5,7 @@
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
+#include "operators/text_lists.h"
 #include "operators/values.h"
 #include "physics/physics_profile_load.h"
 #include "io/text_spelling.h"
@@ -51,9 +52,15 @@ AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const 
     int substeps = kTheSubstepsWithoutPhysics;
     if (physics) {
         const PhysicsProfileLoad loaded = resolve_physics_profile(profile);
-        if (!loaded.ok())
-            return a_refusal(edit, op + ": refusing: the physics profile " + io::quote(profile) +
-                                       " cannot be used:" + joined(loaded.errors) + "; nothing was written");
+        if (!loaded.ok()) {
+            io::TextBuilder why;
+            why.literal(op)
+                .literal(": refusing: the physics profile ")
+                .literal(io::quote(profile))
+                .literal(" cannot be used:");
+            write_joined(why, loaded.errors, " | ");
+            return a_refusal(edit, why.literal("; nothing was written").take());
+        }
         substeps = loaded.profile.substeps;
         if (loaded.declares_gravity)
             project = project_with_gravity(project, loaded.gravity);
@@ -82,11 +89,17 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
     int substeps = kTheSubstepsWithoutPhysics;
     if (on) {
         const PhysicsProfileLoad loaded = resolve_physics_profile(options.profile);
-        if (!loaded.ok())
-            return a_refusal(edit, op + ": refusing: on=on asks for the profile " + io::quote(options.profile) +
-                                       " and that profile cannot be used:" + joined(loaded.errors) +
-                                       " (the physics cell and the profile the document carries are both kept as they"
-                                       " were); nothing was done");
+        if (!loaded.ok()) {
+            io::TextBuilder why;
+            why.literal(op)
+                .literal(": refusing: on=on asks for the profile ")
+                .literal(io::quote(options.profile))
+                .literal(" and that profile cannot be used:");
+            write_joined(why, loaded.errors, " | ");
+            return a_refusal(edit, why.literal(" (the physics cell and the profile the document carries are both kept"
+                                               " as they were); nothing was done")
+                                       .take());
+        }
         substeps = loaded.profile.substeps;
         if (loaded.declares_gravity)
             project = project_with_gravity(project, loaded.gravity);

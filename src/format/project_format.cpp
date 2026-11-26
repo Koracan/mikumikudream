@@ -57,17 +57,15 @@ bool check_document(const ProjectDocument &doc, std::string *why) {
 
 }
 
-const char *encoding_name(Encoding encoding) { return encoding == Encoding::Text ? "text" : "binary"; }
+const char *encoding_name(Encoding encoding) { return kEncodingNames[static_cast<std::size_t>(encoding)]; }
 
 bool encoding_from_name(std::string_view name, Encoding *encoding) {
     if (encoding == nullptr)
         return false;
-    if (name == "text") {
-        *encoding = Encoding::Text;
-        return true;
-    }
-    if (name == "binary") {
-        *encoding = Encoding::Binary;
+    for (std::size_t at = 0; at < std::size(kEncodingNames); at++) {
+        if (name != kEncodingNames[at])
+            continue;
+        *encoding = static_cast<Encoding>(at);
         return true;
     }
     return false;

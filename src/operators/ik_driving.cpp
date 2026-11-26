@@ -52,7 +52,12 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse(op + ": refusing: " + refusal + "; nothing was read");
+        answer.refuse(io::TextBuilder()
+                          .literal(op)
+                          .literal(": refusing: ")
+                          .literal(refusal)
+                          .literal("; nothing was"
+                                   " read"));
         return answer;
     }
     bind_assets(edit);
@@ -60,8 +65,9 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     const ModelAsset *asset = asset_of(edit, model);
     const ModelValue *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
-        answer.refuse(op + ": refusing: the model this call names names no file this session parsed, so there is no"
-                           " skeleton to read a chain from; nothing was read");
+        answer.refuse(io::TextBuilder().literal(op).literal(
+            ": refusing: the model this call names names no file this session parsed, so there"
+            " is no skeleton to read a chain from; nothing was read"));
         return answer;
     }
     if (const std::string outside = frame_refused(op, param_integer(params, "frame")); !outside.empty()) {
@@ -70,10 +76,18 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     }
     const BoneIndex bone = asset->skeleton.find(name);
     if (bone < 0) {
-        answer.refuse(
-            op + ": refusing: '" + name + "' is not a bone of model '" + asset->name + "' (" +
-            std::to_string(asset->skeleton.bones.size()) + " bones: " + bone_name_list(asset->skeleton) +
-            "); a chain produces the local rotation of a bone, and this name names no bone; nothing was read");
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": refusing: '")
+            .literal(name)
+            .literal("' is not a bone of model '")
+            .literal(asset->name)
+            .literal("' (")
+            .integer(static_cast<long long>(asset->skeleton.bones.size()))
+            .literal(" bones: ");
+        write_bone_name_list(why, asset->skeleton);
+        answer.refuse(why.literal("); a chain produces the local rotation of a bone, and this name names no bone;"
+                                  " nothing was read"));
         return answer;
     }
     const ChainPlanLookup planned = chains_planned_for(*asset);

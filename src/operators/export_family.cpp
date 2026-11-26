@@ -20,6 +20,7 @@
 #include "operators/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
+#include "io/text_builder.h"
 #include "io/text_spelling.h"
 
 #include <cstdint>
@@ -85,25 +86,45 @@ bool ask_flights_to_stop(ExportTable &table) {
 
 std::string cancel_landing(const ExportProgress &report) {
     if (report.frame_last <= 0)
-        return "before frame 1 of " + std::to_string(report.frame_total);
+        return io::TextBuilder().literal("before frame 1 of ").integer(report.frame_total).take();
     if (report.stages > 0 && !report.stage.empty() && report.frame_last >= report.frame_total) {
-        return "after frame " + std::to_string(report.frame_last) + " of " + std::to_string(report.frame_total) +
-               " (the frame bake was complete), inside the '" + report.stage + "' stage at step " +
-               std::to_string(report.stage_step) + "/" + std::to_string(report.stage_steps);
+        return io::TextBuilder()
+            .literal("after frame ")
+            .integer(report.frame_last)
+            .literal(" of ")
+            .integer(report.frame_total)
+            .literal(" (the frame bake was complete), inside the '")
+            .literal(report.stage)
+            .literal("' stage at step ")
+            .integer(report.stage_step)
+            .literal("/")
+            .integer(report.stage_steps)
+            .take();
     }
-    return "at frame " + std::to_string(report.frame_last) + " of " + std::to_string(report.frame_total);
+    return io::TextBuilder()
+        .literal("at frame ")
+        .integer(report.frame_last)
+        .literal(" of ")
+        .integer(report.frame_total)
+        .take();
 }
 
 std::string cancelled_verdict(const ExportFlight &flight, const ExportProgress &report) {
-    return "export baked VMD " + io::quote(report.product_path) + ": CANCELLED " + cancel_landing(report) +
-           " (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: the target " +
-           io::quote(report.product_path) +
-           (flight.target_existed ? " was not written by a single byte (the file that was already there still holds"
-                                    " the same bytes)"
-                                  : " was not created at all") +
-           ", no part file was left behind, and the temporary directory " + io::quote(report.scratch) +
-           " and the motion it held are deleted as the bake winds down; an export is not an undoable action, so none"
-           " of the three values was touched";
+    io::TextBuilder why;
+    why.literal("export baked VMD ")
+        .literal(io::quote(report.product_path))
+        .literal(": CANCELLED ")
+        .literal(cancel_landing(report))
+        .literal(" (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: the target ")
+        .literal(io::quote(report.product_path))
+        .literal(flight.target_existed
+                     ? " was not written by a single byte (the file that was already there still holds the same bytes)"
+                     : " was not created at all")
+        .literal(", no part file was left behind, and the temporary directory ")
+        .literal(io::quote(report.scratch))
+        .literal(" and the motion it held are deleted as the bake winds down; an export is not an undoable action, so"
+                 " none of the three values was touched");
+    return why.take();
 }
 
 //   The worker's only entry into the flight: fold one event into the record, and notice a cancel at the next frame
@@ -171,46 +192,74 @@ std::string install_baked_product(const BakedProduct &product, const std::filesy
                                   const std::filesystem::path &manifest_target, long long events, long long *bytes_out,
                                   std::string *sha_out) {
     if (!product.ok) {
-        return std::string("the bake did not run to a product (the verdict of the library call is negative: ") +
-               (product.problem.empty() ? std::string("it named no reason") : product.problem) +
-               "); NOT ONE BYTE WAS WRITTEN OUT";
+        return io::TextBuilder()
+            .literal("the bake did not run to a product (the verdict of the library call is negative: ")
+            .literal(product.problem.empty() ? "it named no reason" : product.problem)
+            .literal("); NOT ONE BYTE WAS WRITTEN OUT")
+            .take();
     }
     if (product.vmd_path.empty()) {
-        return "the bake reports success, yet it did NOT NAME which product it wrote - without that name there is"
-               " nothing to install, and success is not reported; NOT ONE BYTE WAS WRITTEN OUT";
+        return io::TextBuilder()
+            .literal("the bake reports success, yet it did NOT NAME which product it wrote - without that name there is"
+                     " nothing to install, and success is not reported; NOT ONE BYTE WAS WRITTEN OUT")
+            .take();
     }
     if (product.manifest_path.empty()) {
-        return "the bake reports success, yet it did NOT NAME the manifest that travels with its product - without it"
-               " the product does not say what it was baked from, so it is not installed; NOT ONE BYTE WAS WRITTEN"
-               " OUT";
+        return io::TextBuilder()
+            .literal("the bake reports success, yet it did NOT NAME the manifest that travels with its product -"
+                     " without it the product does not say what it was baked from, so it is not installed; NOT ONE"
+                     " BYTE WAS WRITTEN OUT")
+            .take();
     }
     std::vector<std::uint8_t> bytes;
     std::string read_error;
     if (!nanoem_support::read_binary_file(product.vmd_path, bytes, read_error)) {
-        return "the bake reports success, yet its product " + io::quote(product.vmd_path) +
-               " cannot be read back:" + read_error + "; NOT ONE BYTE WAS WRITTEN OUT";
+        return io::TextBuilder()
+            .literal("the bake reports success, yet its product ")
+            .literal(io::quote(product.vmd_path))
+            .literal(" cannot be read back:")
+            .literal(read_error)
+            .literal("; NOT ONE BYTE WAS WRITTEN OUT")
+            .take();
     }
     if (bytes.empty())
-        return "the product the bake wrote is an EMPTY file (0 bytes) - an empty product is not a product; NOT ONE"
-               " BYTE WAS WRITTEN OUT";
+        return io::TextBuilder()
+            .literal("the product the bake wrote is an EMPTY file (0 bytes) - an empty product is not a product; NOT"
+                     " ONE BYTE WAS WRITTEN OUT")
+            .take();
     std::vector<std::uint8_t> manifest_bytes;
     if (!nanoem_support::read_binary_file(product.manifest_path, manifest_bytes, read_error)) {
-        return "the bake reports success, yet its manifest " + io::quote(product.manifest_path) +
-               " cannot be read back:" + read_error + "; NOT ONE BYTE WAS WRITTEN OUT";
+        return io::TextBuilder()
+            .literal("the bake reports success, yet its manifest ")
+            .literal(io::quote(product.manifest_path))
+            .literal(" cannot be read back:")
+            .literal(read_error)
+            .literal("; NOT ONE BYTE WAS WRITTEN OUT")
+            .take();
     }
     if (manifest_bytes.empty())
-        return "the manifest the bake wrote is an EMPTY file (0 bytes) - a product without its manifest is not"
-               " installed; NOT ONE BYTE WAS WRITTEN OUT";
+        return io::TextBuilder()
+            .literal("the manifest the bake wrote is an EMPTY file (0 bytes) - a product without its manifest is not"
+                     " installed; NOT ONE BYTE WAS WRITTEN OUT")
+            .take();
     std::string problem;
     if (!install_bytes(to_utf8(manifest_target), manifest_bytes, &problem))
-        return "the manifest could not take its name " + io::quote(to_utf8(manifest_target)) + ":" + problem +
-               " (the product itself was not installed either)";
+        return io::TextBuilder()
+            .literal("the manifest could not take its name ")
+            .literal(io::quote(to_utf8(manifest_target)))
+            .literal(":")
+            .literal(problem)
+            .literal(" (the product itself was not installed either)")
+            .take();
     if (!install_bytes(to_utf8(target), bytes, &problem)) {
         std::error_code cleanup_error;
         std::filesystem::remove(manifest_target, cleanup_error);
-        return "the product could not take the target's name:" + problem +
-               " (the manifest this call had just written has been removed, so the two never disagree about which"
-               " file the document describes)";
+        return io::TextBuilder()
+            .literal("the product could not take the target's name:")
+            .literal(problem)
+            .literal(" (the manifest this call had just written has been removed, so the two never disagree about"
+                     " which file the document describes)")
+            .take();
     }
     const std::string sha = sha256_of_bytes(bytes);
     report_export_commit(to_utf8(target), static_cast<long long>(bytes.size()), sha, events);
@@ -295,21 +344,35 @@ bool bake_window(const Params &params, const EditData &edit, BakeWindow *window,
     if (param_named(params, "last_frame"))
         last = param_integer(params, "last_frame");
     if (first < start) {
-        *refusal = "the write window cannot begin at frame " + std::to_string(first) +
-                   ", which is before this session's start frame " + std::to_string(start) +
-                   " (the bake's world is seeded there and walked forward, so no earlier frame has a value to write)";
+        *refusal = io::TextBuilder()
+                       .literal("the write window cannot begin at frame ")
+                       .integer(first)
+                       .literal(", which is before this session's start frame ")
+                       .integer(start)
+                       .literal(" (the bake's world is seeded there and walked forward, so no earlier frame has a"
+                                " value to write)")
+                       .take();
         return false;
     }
     if (first > kFarthestFrame || last < 0 || last > kFarthestFrame) {
-        *refusal = "the write window first_frame..last_frame must be whole numbers in [0, " +
-                   std::to_string(kFarthestFrame) + "], got " + std::to_string(first) + ".." + std::to_string(last);
+        *refusal = io::TextBuilder()
+                       .literal("the write window first_frame..last_frame must be whole numbers in [0, ")
+                       .integer(kFarthestFrame)
+                       .literal("], got ")
+                       .integer(first)
+                       .literal("..")
+                       .integer(last)
+                       .take();
         return false;
     }
     if (last < first) {
-        *refusal = "the write window cannot end at frame " + std::to_string(last) +
-                   ", which is before the frame it"
-                   " begins at (" +
-                   std::to_string(first) + ")";
+        *refusal = io::TextBuilder()
+                       .literal("the write window cannot end at frame ")
+                       .integer(last)
+                       .literal(", which is before the frame it begins at (")
+                       .integer(first)
+                       .literal(")")
+                       .take();
         return false;
     }
     window->first = static_cast<FrameIndex>(first);
@@ -387,8 +450,9 @@ Answer export_progress(const Params &, OperatorData data, const EditData &, cons
     Answer answer;
     const ExportProgress report = last_report(state.exports);
     if (!report.started) {
-        answer.refuse("export_progress: refusing: no export has been started in this run, so there is no progress of"
-                      " one to read; nothing was read and nothing was written");
+        answer.refuse(io::TextBuilder().literal(
+            "export_progress: refusing: no export has been started in this run, so there is no"
+            " progress of one to read; nothing was read and nothing was written"));
         return answer;
     }
     write_export_progress_data(data, report);
@@ -400,8 +464,9 @@ Answer cancel_export(const Params &, OperatorData data, const EditData &, const 
     Answer answer;
     const bool asked = ask_flights_to_stop(state.exports);
     if (!asked) {
-        answer.refuse("cancel export: refusing: the export is not under way in this run (no bake is running), so there"
-                      " is nothing to cancel; nothing was done");
+        answer.refuse(
+            io::TextBuilder().literal("cancel export: refusing: the export is not under way in this run (no bake is"
+                                      " running), so there is nothing to cancel; nothing was done"));
         return answer;
     }
     write_export_progress_data(data, last_report(state.exports));
@@ -414,49 +479,61 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
     ExportTable &table = state.exports;
     const ExportProgress carried = last_report(table);
     if (one_in_flight(table) != nullptr) {
-        answer.refuse("export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one"
-                      " at a time, two bakes would land in the same temporary directory and trample the first"
-                      " product. Read export_progress for where it stands, or ask cancel_export to stop it, and come"
-                      " back once it has finished.");
+        answer.refuse(
+            io::TextBuilder().literal("export baked VMD: an export is ALREADY RUNNING (the previous one has not"
+                                      " finished) - only one at a time, two bakes would land in the same temporary"
+                                      " directory and trample the first product. Read export_progress for where it"
+                                      " stands, or ask cancel_export to stop it, and come back once it has finished."));
         return answer;
     }
     if (edit.models() == 0) {
-        answer.refuse("export baked VMD: this scene holds no model - what is baked is the motion of ONE model, named"
-                      " by the identity the readings report, so with no model there is nothing to collapse into pure"
-                      " FK. Import a .pmx first, or open a project that carries one.");
+        answer.refuse(
+            io::TextBuilder().literal("export baked VMD: this scene holds no model - what is baked is the motion of ONE"
+                                      " model, named by the identity the readings report, so with no model there is"
+                                      " nothing to collapse into pure FK. Import a .pmx first, or open a project that"
+                                      " carries one."));
         return answer;
     }
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse("export baked VMD: refusing: " + refusal + "; nothing was written");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: refusing: ")
+                          .literal(refusal)
+                          .literal("; nothing was written"));
         return answer;
     }
     const std::string resolved{param_text(params, "path")};
     if (resolved.empty()) {
-        answer.refuse("export baked VMD: refusing: this call names no path, and the product is written to a file -"
-                      " name one (nothing was written)");
+        answer.refuse(io::TextBuilder().literal(
+            "export baked VMD: refusing: this call names no path, and the product is written to"
+            " a file - name one (nothing was written)"));
         return answer;
     }
     const ModelValue *held = edit.model_at(model);
     if (held == nullptr) {
-        answer.refuse("export baked VMD: refusing: no model of this scene carries position " + std::to_string(model) +
-                      "; nothing was written");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: refusing: no model of this scene carries position ")
+                          .integer(static_cast<long long>(model))
+                          .literal("; nothing was written"));
         return answer;
     }
     if (held->motion().empty()) {
-        answer.refuse("export baked VMD: refusing: model " + std::to_string(model) +
-                      " carries no motion yet - what is baked is that model's OWN motion, and with no motion there is"
-                      " nothing to collapse into pure FK. Open a .vmd on it first, or open a project whose file"
-                      " carries that model's keys; nothing was written");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: refusing: model ")
+                          .integer(static_cast<long long>(model))
+                          .literal(" carries no motion yet - what is baked is that model's OWN motion, and with no"
+                                   " motion there is nothing to collapse into pure FK. Open a .vmd on it first, or open"
+                                   " a project whose file carries that model's keys; nothing was written"));
         return answer;
     }
     BakeWindow window;
     std::string window_refusal;
     if (!bake_window(params, edit, &window, &window_refusal)) {
-        answer.refuse("export baked VMD: refusing: " + window_refusal +
-                      "; nothing was written and no temporary"
-                      " directory was made");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: refusing: ")
+                          .literal(window_refusal)
+                          .literal("; nothing was written and no temporary directory was made"));
         return answer;
     }
     const std::filesystem::path target = from_utf8(resolved);
@@ -468,56 +545,81 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         last_dot != std::string::npos && (last_slash == std::string::npos || last_dot > last_slash)
             ? resolved.substr(0, last_dot)
             : resolved;
-    const std::filesystem::path manifest_target = from_utf8(product_stem + ".manifest.json");
+    const std::filesystem::path manifest_target =
+        from_utf8(io::TextBuilder().literal(product_stem).literal(".manifest.json").take());
     const std::string product_name = resolved.substr(last_slash == std::string::npos ? 0 : last_slash + 1);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
-        answer.refuse("export baked VMD " + io::quote(resolved) +
-                      ": the DIRECTORY to write into does not exist:" + io::quote(parent.string()) +
-                      " - create the directory first, then export; this layer does NOT create the directory for you,"
-                      " and leaves NO half product behind.");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD ")
+                          .literal(io::quote(resolved))
+                          .literal(": the DIRECTORY to write into does not exist:")
+                          .literal(io::quote(parent.string()))
+                          .literal(" - create the directory first, then export; this layer does NOT create the"
+                                   " directory for you, and leaves NO half product behind."));
         return answer;
     }
     if (std::filesystem::is_directory(target, error)) {
-        answer.refuse("export baked VMD " + io::quote(resolved) +
-                      ": the target is already a DIRECTORY, so nothing can be written into it - the product path"
-                      " must point at a file (this layer does not guess which one you meant).");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD ")
+                          .literal(io::quote(resolved))
+                          .literal(": the target is already a DIRECTORY, so nothing can be written into it - the"
+                                   " product path must point at a file (this layer does not guess which one you"
+                                   " meant)."));
         return answer;
     }
     std::error_code probe_error;
     const bool target_existed = std::filesystem::is_regular_file(target, probe_error);
     const std::string model_source = held->record().source_path();
     if (model_source.empty()) {
-        answer.refuse("export baked VMD " + io::quote(resolved) + ": model " + std::to_string(model) +
-                      " records no source file on disk, so the bones and shapes of that model cannot be read to bake"
-                      " them; nothing was written out.");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD ")
+                          .literal(io::quote(resolved))
+                          .literal(": model ")
+                          .integer(static_cast<long long>(model))
+                          .literal(" records no source file on disk, so the bones and shapes of that model cannot be"
+                                   " read to bake them; nothing was written out."));
         return answer;
     }
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
-        answer.refuse("export baked VMD: refusing: the source file model " + std::to_string(model) +
-                      " records cannot be read as a model (" + io::quote(model_source) + "); nothing was written out.");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: refusing: the source file model ")
+                          .integer(static_cast<long long>(model))
+                          .literal(" records cannot be read as a model (")
+                          .literal(io::quote(model_source))
+                          .literal("); nothing was written out."));
         return answer;
     }
     const std::filesystem::path temp_root = std::filesystem::temp_directory_path(error);
     if (error) {
-        answer.refuse("export baked VMD: cannot get the system temporary directory (" + system_error_text(error) +
-                      ") - the bake needs an output directory and without it there is nothing to run (not one byte"
-                      " was written out).");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: cannot get the system temporary directory (")
+                          .literal(system_error_text(error))
+                          .literal(") - the bake needs an output directory and without it there is nothing to run"
+                                   " (not one byte was written out)."));
         return answer;
     }
     std::error_code absolute_error;
     const std::filesystem::path absolute_target = std::filesystem::absolute(target, absolute_error);
     const std::string scratch_key = to_utf8(absolute_error ? target : absolute_target);
-    const std::filesystem::path scratch =
-        temp_root / ("mmdm-export-baked-vmd-" + sha256_of_text(scratch_key).substr(0, 16) + "-" + unique_suffix("run"));
+    const std::filesystem::path scratch = temp_root / io::TextBuilder()
+                                                          .literal("mmdm-export-baked-vmd-")
+                                                          .literal(sha256_of_text(scratch_key).substr(0, 16))
+                                                          .literal("-")
+                                                          .literal(unique_suffix("run"))
+                                                          .take();
     std::filesystem::remove_all(scratch, error);
     std::filesystem::create_directories(scratch, error);
     if (error) {
-        answer.refuse("export baked VMD: cannot create the temporary directory " + io::quote(scratch.string()) + ":" +
-                      system_error_text(error) + " (not one byte was written out)");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD: cannot create the temporary directory ")
+                          .literal(io::quote(scratch.string()))
+                          .literal(":")
+                          .literal(system_error_text(error))
+                          .literal(" (not one byte was written out)"));
         return answer;
     }
     const BakeRequest request =
@@ -547,10 +649,13 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         });
     } catch (const std::exception &thread_error) {
         std::filesystem::remove_all(scratch, error);
-        answer.refuse("export baked VMD " + io::quote(resolved) +
-                      ": cannot start the WORKER THREAD:" + thread_error.what() +
-                      " (the bake did not run - not one byte was written out by this run; the"
-                      " temporary directory has been deleted)");
+        answer.refuse(io::TextBuilder()
+                          .literal("export baked VMD ")
+                          .literal(io::quote(resolved))
+                          .literal(": cannot start the WORKER THREAD:")
+                          .literal(thread_error.what())
+                          .literal(" (the bake did not run - not one byte was written out by this run; the temporary"
+                                   " directory has been deleted)"));
         return answer;
     }
     {

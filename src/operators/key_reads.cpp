@@ -31,12 +31,25 @@ const char *const kTheModelThisCallReads =
 
 std::string frame_refused(const std::string &op, const char *parameter, long long frame) {
     if (frame < 0)
-        return op + ": refusing: " + parameter + " " + std::to_string(frame) +
-               " is negative: the timeline has no position below zero, so no key stands there; nothing was read";
+        return io::TextBuilder()
+            .literal(op)
+            .literal(": refusing: ")
+            .literal(parameter)
+            .literal(" ")
+            .integer(frame)
+            .literal(" is negative: the timeline has no position below zero, so no key stands there; nothing was read")
+            .take();
     if (frame > kTheHighestFrame)
-        return op + ": refusing: " + parameter + " " + std::to_string(frame) +
-               " is beyond the highest frame a frame number holds (" + std::to_string(kTheHighestFrame) +
-               "); nothing was read";
+        return io::TextBuilder()
+            .literal(op)
+            .literal(": refusing: ")
+            .literal(parameter)
+            .literal(" ")
+            .integer(frame)
+            .literal(" is beyond the highest frame a frame number holds (")
+            .integer(kTheHighestFrame)
+            .literal("); nothing was read")
+            .take();
     return {};
 }
 
@@ -63,10 +76,20 @@ const PersistentKeyMap<BoneKeyframe> *keys_of_this_name(const ModelAsset &asset,
 }
 
 std::string morph_refused(const std::string &op, const ModelAsset &asset, const std::string &morph) {
-    return op + ": refusing: morph '" + morph + "' is not in model '" + asset.name + "' (" +
-           std::to_string(asset.morphs.size()) + " morph(s): " + morph_name_list(&asset) +
-           "); refusing instead of reading a key nothing could reach (VMD tracks are matched by name); nothing was"
-           " read";
+    io::TextBuilder why;
+    why.literal(op)
+        .literal(": refusing: morph '")
+        .literal(morph)
+        .literal("' is not in model '")
+        .literal(asset.name)
+        .literal("' (")
+        .integer(static_cast<long long>(asset.morphs.size()))
+        .literal(" morph(s): ");
+    write_morph_name_list(why, &asset);
+    return why
+        .literal("); refusing instead of reading a key nothing could reach (VMD tracks are matched by name);"
+                 " nothing was read")
+        .take();
 }
 
 //   Two records do not name one key, so no value is picked for the caller.
@@ -108,7 +131,13 @@ bool name_of_this_call(const std::string &op, const Params &params, const EditDa
                        ModelCells *cells, std::string *name, std::string *refusal) {
     std::string why;
     if (!model_of_this_call(params, edit, view, cells, &why)) {
-        *refusal = op + ": refusing: " + why + "; nothing was read";
+        *refusal = io::TextBuilder()
+                       .literal(op)
+                       .literal(": refusing: ")
+                       .literal(why)
+                       .literal("; nothing was"
+                                " read")
+                       .take();
         return false;
     }
     *name = std::string(param_text(params, "name"));
@@ -119,7 +148,13 @@ bool morph_of_this_call(const std::string &op, const Params &params, const EditD
                         ModelCells *cells, std::string *morph, std::string *refusal) {
     std::string why;
     if (!model_of_this_call(params, edit, view, cells, &why)) {
-        *refusal = op + ": refusing: " + why + "; nothing was read";
+        *refusal = io::TextBuilder()
+                       .literal(op)
+                       .literal(": refusing: ")
+                       .literal(why)
+                       .literal("; nothing was"
+                                " read")
+                       .take();
         return false;
     }
     *morph = std::string(param_text(params, "morph"));

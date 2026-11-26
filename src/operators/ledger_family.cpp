@@ -91,17 +91,24 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
                          const session::EditStack &) {
     Answer answer;
     if (view.preview() != session::kPreviewRealTime) {
-        answer.refuse("reset_physics: refusing: this session is in the '" + view.preview() +
-                      "' preview and only the '" + session::kPreviewRealTime +
-                      "' preview has a world that carries its own history - in the '" + view.preview() +
-                      "' preview every read that needs the world replays it from the start frame, so there is nothing"
-                      " to reseed (switch with set_preview('" +
-                      session::kPreviewRealTime + "') first); nothing was done");
+        answer.refuse(io::TextBuilder()
+                          .literal("reset_physics: refusing: this session is in the '")
+                          .literal(view.preview())
+                          .literal("' preview and only the '")
+                          .literal(session::kPreviewRealTime)
+                          .literal("' preview has a world that carries its own history - in the '")
+                          .literal(view.preview())
+                          .literal("' preview every read that needs the world replays it from the start frame, so there"
+                                   " is nothing to reseed (switch with set_preview('")
+                          .literal(session::kPreviewRealTime)
+                          .literal("') first); nothing was done"));
         return answer;
     }
     if (!reset_world()) {
-        answer.refuse("reset_physics: refusing: this store holds no physics world (the document's physics cell is off,"
-                      " or no frame has been moved yet), so there is nothing to reseed; nothing was done");
+        answer.refuse(io::TextBuilder().literal(
+            "reset_physics: refusing: this store holds no physics world (the document's physics"
+            " cell is off, or no frame has been moved yet), so there is nothing to reseed;"
+            " nothing was done"));
         return answer;
     }
     data.key("written").truth(true);
@@ -128,9 +135,11 @@ Answer cap_of_store(const Params &params, OperatorData data, const EditData &, c
     const long long bytes = param_integer(params, "bytes");
     if (bytes <= 0) {
         Answer answer;
-        answer.refuse("derived_store_budget: refusing: a cap of '" + std::to_string(bytes) +
-                      "' bytes is not one - the store settles to a positive whole number of bytes, and a store with no"
-                      " cap is not this store; nothing was done");
+        answer.refuse(io::TextBuilder()
+                          .literal("derived_store_budget: refusing: a cap of '")
+                          .integer(bytes)
+                          .literal("' bytes is not one - the store settles to a positive whole number of bytes, and a"
+                                   " store with no cap is not this store; nothing was done"));
         return answer;
     }
     store.budget_bytes = bytes;

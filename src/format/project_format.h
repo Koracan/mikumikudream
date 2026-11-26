@@ -2,7 +2,9 @@
 
 #include "format/project_document.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,7 +14,11 @@ namespace format {
 
 //   The encodings one layout is written in. This build has the text one; it refuses the other by name rather than
 //   write a file the reader would refuse.
-enum class Encoding { Binary, Text };
+enum class Encoding { Binary, Text, kCount };
+
+//   The names they spell, in the order their ordinals run: every list of them is read off this one table.
+inline constexpr const char *kEncodingNames[] = {"binary", "text"};
+static_assert(std::size(kEncodingNames) == static_cast<std::size_t>(Encoding::kCount));
 
 const char *encoding_name(Encoding encoding);
 bool encoding_from_name(std::string_view name, Encoding *encoding);

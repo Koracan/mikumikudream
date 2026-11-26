@@ -23,6 +23,7 @@
 #include "report/digest.h"
 #include "format/project_format.h"
 #include "operators/project_file.h"
+#include "operators/text_lists.h"
 #include "io/text_builder.h"
 #include "io/text_spelling.h"
 
@@ -30,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -260,6 +262,13 @@ std::string target_is_a_directory(const std::string &what, const std::string &pa
         .take();
 }
 
+//   The two encodings a save may name, as the declaration's value list spells them, read off the one table.
+std::string encodings_a_call_may_name() {
+    io::TextBuilder values;
+    write_joined(values, format::kEncodingNames, std::size(format::kEncodingNames), ",");
+    return values.take();
+}
+
 //   A call that wrote nothing refuses in its own words: the answer carries no cell, so there is nothing to hand back.
 Answer refused_answer(Answer answer, const io::TextBuilder &why) {
     answer.refuse(why);
@@ -269,16 +278,6 @@ Answer refused_answer(Answer answer, const io::TextBuilder &why) {
 Answer refused_answer(Answer answer, const std::string &why) {
     answer.refuse(why);
     return answer;
-}
-
-std::string joined_text(const std::vector<std::string> &lines) {
-    io::TextBuilder out;
-    for (std::size_t at = 0; at < lines.size(); at++) {
-        if (at != 0)
-            out.literal(" | ");
-        out.literal(lines[at]);
-    }
-    return out.take();
 }
 
 Answer save_project(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
@@ -475,7 +474,11 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
     }
     write_fixtures_data(data, spec_dir, specs);
     answer.ok = problems.empty();
-    answer.error = joined_text(problems);
+    if (!problems.empty()) {
+        io::TextBuilder why;
+        write_joined(why, problems, " | ");
+        answer.refuse(why);
+    }
     return answer;
 }
 
@@ -509,12 +512,7 @@ void register_writing_family() {
         OperatorParam{"encoding", false,
                       "which of the two encodings to write: binary is the compressed one, text is the indented one"
                       " the same document is written in under the same format number",
-                      io::TextBuilder()
-                          .literal(format::encoding_name(format::Encoding::Binary))
-                          .literal(",")
-                          .literal(format::encoding_name(format::Encoding::Text))
-                          .take(),
-                      ParamType::Text, false}};
+                      encodings_a_call_may_name(), ParamType::Text, false}};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
