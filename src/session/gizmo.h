@@ -93,7 +93,6 @@ Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation);
 Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation);
 
 std::string gizmo_transform_sha256(const GizmoTransform &transform);
-std::string gizmo_transform_json(const GizmoTransform &transform);
 
 constexpr float kGizmoHandlePixels = 90.0f;
 constexpr float kGizmoHitTolerancePixels = 8.0f;
@@ -186,8 +185,6 @@ GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std:
                                       bool ignore_tolerance);
 
 GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py);
-
-std::string gizmo_hit_json(const GizmoHandleHit &hit);
 
 }
 }

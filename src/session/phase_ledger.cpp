@@ -1,7 +1,5 @@
 #include "session/phase_ledger.h"
 
-#include "io/json_writer.h"
-
 namespace mmdm {
 namespace values {
 namespace {
@@ -77,34 +75,6 @@ void phase_totals_reset() {
 }
 
 int phase_sample_count(Phase phase) { return index_stands(phase) ? accumulator().recent[index_of(phase)].count : 0; }
-
-std::string phase_totals_json(int samples_wanted) {
-    const Accumulator &one = accumulator();
-    //   一个读数只答它手里真有的那几条：要得再多也不补零，缺的那几条不是耗时为零的那几拍。
-    const int wanted = samples_wanted < kPhaseSamples ? samples_wanted : kPhaseSamples;
-    std::string out = "{";
-    for (int i = 0; i < kPhaseCount; i++) {
-        if (i != 0)
-            out += ",";
-        out += json::quote(kPhaseNames[i]) + ":{" + json::quote("calls") + ":" + json::integer(one.phase[i].calls) +
-               "," + json::quote("ms") + ":" + json::number(one.phase[i].ms);
-        if (wanted > 0) {
-            const Recent &ring = one.recent[i];
-            const int held = wanted < ring.count ? wanted : ring.count;
-            out += "," + json::quote("samples_us") + ":[";
-            for (int at = 0; at < held; at++) {
-                const int slot = (ring.at - held + at + kPhaseSamples) % kPhaseSamples;
-                if (at != 0)
-                    out += ",";
-                out += json::number(ring.us[slot]);
-            }
-            out += "]";
-        }
-        out += "}";
-    }
-    out += "}";
-    return out;
-}
 
 std::vector<double> phase_recent_us(Phase phase, int wanted) {
     std::vector<double> out;

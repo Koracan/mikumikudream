@@ -1,7 +1,5 @@
 #include "session/row_model.h"
 
-#include "io/json_writer.h"
-
 #include <map>
 #include <string>
 
@@ -328,78 +326,6 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
     } else if (has_model) {
         out.main = row_identity_text(RowKind::Model, which, std::string(), which);
     }
-    return out;
-}
-
-namespace {
-
-std::string frames_json(const std::vector<FrameIndex> &frames) {
-    std::string out = "[";
-    for (std::size_t index = 0; index < frames.size(); ++index) {
-        if (index != 0)
-            out += ",";
-        out += json::integer(frames[index]);
-    }
-    out += "]";
-    return out;
-}
-
-//  形态行的那一格：会 / 不会 / 这一行不是形态行（null）。
-std::string picture_json(MorphPicture picture) {
-    switch (picture) {
-    case MorphPicture::Changes:
-        return "true";
-    case MorphPicture::DoesNotChange:
-        return "false";
-    case MorphPicture::NotAMorph:
-        break;
-    }
-    return "null";
-}
-
-std::string strings_json(const std::vector<std::string> &values) {
-    std::string out = "[";
-    for (std::size_t index = 0; index < values.size(); ++index) {
-        if (index != 0)
-            out += ",";
-        out += json::quote(values[index]);
-    }
-    out += "]";
-    return out;
-}
-
-std::string row_json(const Row &row) {
-    return std::string("{") + json::quote("identity") + ":" + json::quote(row.identity.text()) + "," +
-           json::quote("kind") + ":" + json::quote(row_kind_name(row.identity.kind)) + "," + json::quote("name") + ":" +
-           json::quote(row.name) + "," + json::quote("level") + ":" + json::integer(row.level) + "," +
-           json::quote("parent") + ":" + json::quote(row.parent) + "," + json::quote("special") + ":" +
-           (row.special ? "true" : "false") + "," + json::quote("changes_the_picture") + ":" +
-           picture_json(row.picture) + "," + json::quote("key_frames") + ":" + frames_json(row.key_frames) + "}";
-}
-
-}
-
-std::string row_model_json(const RowModel &model) {
-    std::string rows = "[";
-    for (std::size_t index = 0; index < model.rows.size(); ++index) {
-        if (index != 0)
-            rows += ",";
-        rows += row_json(model.rows[index]);
-    }
-    rows += "]";
-    std::string out =
-        std::string("{") + json::quote("has_model") + ":" + (model.has_model ? "true" : "false") + "," +
-        json::quote("roots") + ":" + strings_json(model.roots) + "," + json::quote("rows") + ":" + rows + "," +
-        json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
-        json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
-        json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
-        json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
-        json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
-        json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
-        json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
-        json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
-        "," + json::quote("morph_items_under_display_frames") + ":" +
-        json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "}";
     return out;
 }
 

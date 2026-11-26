@@ -18,17 +18,6 @@ namespace {
 constexpr float kEpsilon = 1e-12f;
 
 std::string float_text(float value) { return json::number(value); }
-
-std::string jvec3(const Vec3 &v) {
-    return "[" + json::number(v.x) + "," + json::number(v.y) + "," + json::number(v.z) + "]";
-}
-
-std::string jvec2(const Vec2 &v) { return "[" + json::number(v.x) + "," + json::number(v.y) + "]"; }
-
-std::string jvec4(const Quat &q) {
-    return "[" + json::number(q.x) + "," + json::number(q.y) + "," + json::number(q.z) + "," + json::number(q.w) + "]";
-}
-
 }
 
 bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px, float py,
@@ -447,73 +436,6 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
     result.decision = decide_pick_core(result.candidates);
     result.ok = true;
     return result;
-}
-
-std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
-    std::string out = "[";
-    bool first = true;
-    for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable)
-            continue;
-        if (!first)
-            out += ",";
-        first = false;
-        out += "{\"bone\":" + json::integer(candidate.bone);
-        out += ",\"name\":" + json::quote(candidate.name);
-        out += ",\"controller\":" + json::quote(candidate.controller);
-        out += ",\"shape\":" + json::quote(marker_shape_name(candidate.shape));
-        out += ",\"head\":" + jvec3(candidate.joint);
-        out += ",\"marker_radius\":" + json::number(candidate.marker_radius);
-        out += ",\"marker\":" + jvec2(candidate.marker_center);
-        out += ",\"marker_reach\":" + json::number(candidate.marker_reach);
-        out += ",\"marker_hit\":" + std::string(candidate.inside ? "true" : "false");
-        out += ",\"pixel_distance\":" + json::number(candidate.pixel_distance);
-        out += ",\"t\":";
-        out += (candidate.t >= 0.0f) ? json::number(candidate.t) : std::string("null");
-        out += ",\"depth\":" + json::number(candidate.depth);
-        out += "}";
-    }
-    out += "]";
-    return out;
-}
-
-std::string pick_result_json(const PickResult &result) {
-    std::string out = "{";
-    out += "\"px\":" + json::number(result.px);
-    out += ",\"py\":" + json::number(result.py);
-    out += ",\"width\":" + json::integer(result.width);
-    out += ",\"height\":" + json::integer(result.height);
-    out += ",\"aspect\":" + json::number(result.aspect);
-    out += ",\"ray\":{\"origin\":" + jvec3(result.ray.origin) + ",\"direction\":" + jvec3(result.ray.direction) + "}";
-    out += ",\"camera\":{\"frame\":" + json::integer(result.camera.frame) +
-           ",\"look_at\":" + jvec3(result.camera.look_at) + ",\"rotation\":" + jvec4(result.camera.rotation) +
-           ",\"distance\":" + json::number(result.camera.distance) +
-           ",\"fov_degrees\":" + json::number(result.camera.fov_degrees) +
-           ",\"perspective\":" + std::string(result.camera.perspective ? "true" : "false") +
-           ",\"eye\":" + jvec3(result.camera.eye) + "}";
-    long long controllers = 0;
-    for (const PickCandidate &candidate : result.candidates) {
-        if (!candidate.controller.empty())
-            controllers += 1;
-    }
-    out += ",\"counts\":{\"bones\":" + json::integer(static_cast<long long>(result.candidates.size()) - controllers) +
-           ",\"controllers\":" + json::integer(controllers) +
-           ",\"pickable\":" + json::integer(static_cast<long long>(result.pickable_count)) +
-           ",\"hits\":" + json::integer(static_cast<long long>(result.hit_count)) + "}";
-    out += ",\"candidates\":" + pick_candidates_json(result.candidates);
-    out += ",\"decision\":{\"hit\":" + std::string(result.decision.hit ? "true" : "false") +
-           ",\"bone\":" + json::integer(result.decision.bone) + ",\"name\":" + json::quote(result.decision.name) +
-           ",\"controller\":" + json::quote(result.decision.controller) +
-           ",\"shape\":" + json::quote(marker_shape_name(result.decision.shape)) +
-           ",\"source\":" + json::quote(result.decision.source);
-    out += ",\"t\":";
-    out += (result.decision.t >= 0.0f) ? json::number(result.decision.t) : std::string("null");
-    out += ",\"pixel_distance\":" + json::number(result.decision.pixel_distance);
-    out += ",\"marker_reach\":" + json::number(result.decision.marker_reach);
-    out += "}";
-    out += ",\"error\":" + json::quote(result.error);
-    out += "}";
-    return out;
 }
 
 }
