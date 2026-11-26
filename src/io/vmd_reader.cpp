@@ -1,5 +1,6 @@
 #include "io/vmd_reader.h"
 
+#include "core/text_builder.h"
 #include "io/vmd_camera.h"
 
 #include "io/nanoem_support.h"
@@ -22,8 +23,13 @@ using namespace mmdm::nanoem_support;
 constexpr std::size_t kVmdHeaderSize = 30 + 20;
 bool check_header(const std::vector<std::uint8_t> &bytes, std::string &error) {
     if (bytes.size() < kVmdHeaderSize) {
-        error = "file is shorter than a VMD header (" + std::to_string(bytes.size()) + " bytes, need " +
-                std::to_string(kVmdHeaderSize) + ")";
+        error = TextBuilder()
+                    .literal("file is shorter than a VMD header (")
+                    .integer(static_cast<long long>(bytes.size()))
+                    .literal(" bytes, need ")
+                    .integer(static_cast<long long>(kVmdHeaderSize))
+                    .literal(")")
+                    .take();
         return false;
     }
     if (std::memcmp(bytes.data(), "Vocaloid Motion Data", 20) != 0) {
@@ -63,21 +69,38 @@ bool check_fixed_names(const std::vector<std::uint8_t> &bytes, std::size_t *inva
     std::size_t offset = kVmdHeaderSize;
     for (const auto &section : sections) {
         if (offset + 4 > bytes.size()) {
-            error = "the file ends before the " + std::string(section.what) + " keyframe count";
+            error = TextBuilder()
+                        .literal("the file ends before the ")
+                        .literal(section.what)
+                        .literal(" keyframe count")
+                        .take();
             return false;
         }
         const std::int32_t count = read_le_int32(bytes.data() + offset);
         offset += 4;
         if (count < 0) {
-            error = "the declared " + std::string(section.what) + " keyframe count is negative (" +
-                    std::to_string(count) + ")";
+            error = TextBuilder()
+                        .literal("the declared ")
+                        .literal(section.what)
+                        .literal(" keyframe count is negative (")
+                        .integer(static_cast<long long>(count))
+                        .literal(")")
+                        .take();
             return false;
         }
         const std::size_t needed = static_cast<std::size_t>(count) * section.stride;
         if (needed > bytes.size() - offset) {
-            error = "the file declares " + std::to_string(count) + " " + std::string(section.what) + " keyframes (" +
-                    std::to_string(needed) + " bytes) but only " + std::to_string(bytes.size() - offset) +
-                    " bytes are left: the keyframe count does not match the file size";
+            error = TextBuilder()
+                        .literal("the file declares ")
+                        .integer(static_cast<long long>(count))
+                        .literal(" ")
+                        .literal(section.what)
+                        .literal(" keyframes (")
+                        .integer(static_cast<long long>(needed))
+                        .literal(" bytes) but only ")
+                        .integer(static_cast<long long>(bytes.size() - offset))
+                        .literal(" bytes are left: the keyframe count does not match the file size")
+                        .take();
             return false;
         }
         std::size_t invalid = 0;
@@ -93,8 +116,14 @@ bool check_fixed_names(const std::vector<std::uint8_t> &bytes, std::size_t *inva
             }
         }
         if (count > 0 && invalid == static_cast<std::size_t>(count)) {
-            error = "every one of the " + std::to_string(count) + " " + std::string(section.what) +
-                    " keyframe name fields is invalid CP932: the fixed 15 byte name field cannot be decoded at all";
+            error = TextBuilder()
+                        .literal("every one of the ")
+                        .integer(static_cast<long long>(count))
+                        .literal(" ")
+                        .literal(section.what)
+                        .literal(" keyframe name fields is invalid CP932: the fixed 15 byte name field cannot be "
+                                 "decoded at all")
+                        .take();
             return false;
         }
         if (std::strcmp(section.what, "bone") == 0) {
@@ -344,15 +373,27 @@ template <class Key> bool a_key_before_zero(const std::vector<Key> &keys) {
 std::string a_negative_frame_refused(const mmdm::Motion &motion, const mmdm::Motion &camera) {
     for (const BoneTrack &track : motion.bone_tracks) {
         if (a_key_before_zero(track.keyframes))
-            return "bone track '" + track.bone_name + "' has a negative frame index";
+            return TextBuilder()
+                .literal("bone track '")
+                .literal(track.bone_name)
+                .literal("' has a negative frame index")
+                .take();
     }
     for (const MorphTrack &track : motion.morph_tracks) {
         if (a_key_before_zero(track.keyframes))
-            return "morph track '" + track.morph_name + "' has a negative frame index";
+            return TextBuilder()
+                .literal("morph track '")
+                .literal(track.morph_name)
+                .literal("' has a negative frame index")
+                .take();
     }
     for (const IkTrack &track : motion.ik_tracks) {
         if (a_key_before_zero(track.keyframes))
-            return "IK track '" + track.bone_name + "' has a negative frame index";
+            return TextBuilder()
+                .literal("IK track '")
+                .literal(track.bone_name)
+                .literal("' has a negative frame index")
+                .take();
     }
     if (a_key_before_zero(camera.camera_keyframes))
         return "the camera track has a negative frame index";
@@ -416,13 +457,18 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
         const std::size_t consumed = buffer.offset();
         const std::size_t total = buffer.length();
         if (!loaded || status != NANOEM_STATUS_SUCCESS) {
-            error = "nanoem rejected the motion: " + status_text(status);
+            error = TextBuilder().literal("nanoem rejected the motion: ").literal(status_text(status)).take();
             return false;
         }
         if (consumed != total) {
-            error = "nanoem consumed only " + std::to_string(consumed) + " of " + std::to_string(total) +
-                    " bytes: the declared keyframe counts do not add up to the file size (the rest would be silently "
-                    "dropped), so we refuse the file";
+            error = TextBuilder()
+                        .literal("nanoem consumed only ")
+                        .integer(static_cast<long long>(consumed))
+                        .literal(" of ")
+                        .integer(static_cast<long long>(total))
+                        .literal(" bytes: the declared keyframe counts do not add up to the file size (the rest "
+                                 "would be silently dropped), so we refuse the file")
+                        .take();
             return false;
         }
     }
@@ -615,11 +661,13 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
     }
     if (camera_interpolation_block_misses > 0) {
         warn("vmd.camera_interpolation_block_not_found",
-             std::to_string(camera_interpolation_block_misses) +
-                 " camera keyframes could not be paired with a raw 24 byte interpolation block (a file that "
-                 "repeats the same camera frame does this); those keys fall back to nanoem's column read, where "
-                 "one curve's four parameters are not the four bytes the file stores, so their curves are not "
-                 "the real ones");
+             TextBuilder()
+                 .integer(static_cast<long long>(camera_interpolation_block_misses))
+                 .literal(" camera keyframes could not be paired with a raw 24 byte interpolation block (a file "
+                          "that repeats the same camera frame does this); those keys fall back to nanoem's column "
+                          "read, where one curve's four parameters are not the four bytes the file stores, so "
+                          "their curves are not the real ones")
+                 .take());
     }
 
     std::map<std::string, std::size_t> ik_index_of;
@@ -661,20 +709,25 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
 
     if (order_fallbacks > 0) {
         warn("vmd.file_order_unavailable",
-             std::to_string(order_fallbacks) +
-                 " of the four keyframe classes could not be put back into the source file's order: nanoem's "
-                 "recorded file index disagrees with the records our own byte scan of the same file saw (or "
-                 "that scan failed). Those keys keep nanoem's order, which sorts every track's keys by frame "
-                 "index and may therefore reorder keys that share a frame or are not ascending in the file");
+             TextBuilder()
+                 .integer(static_cast<long long>(order_fallbacks))
+                 .literal(" of the four keyframe classes could not be put back into the source file's order: "
+                          "nanoem's recorded file index disagrees with the records our own byte scan of the same "
+                          "file saw (or that scan failed). Those keys keep nanoem's order, which sorts every "
+                          "track's keys by frame index and may therefore reorder keys that share a frame or are "
+                          "not ascending in the file")
+                 .take());
     }
 
     if (raw_record_mismatches > 0) {
         warn("vmd.raw_record_not_carried",
-             std::to_string(raw_record_mismatches) +
-                 " keyframe record(s) could not be paired with their raw record in the same file (the record "
-                 "index our byte scan and nanoem's file index agreed on points at a different frame): those "
-                 "keys keep the rebuilt name field / interpolation block, so 'load then write' is not byte for "
-                 "byte for them");
+             TextBuilder()
+                 .integer(static_cast<long long>(raw_record_mismatches))
+                 .literal(" keyframe record(s) could not be paired with their raw record in the same file (the "
+                          "record index our byte scan and nanoem's file index agreed on points at a different "
+                          "frame): those keys keep the rebuilt name field / interpolation block, so 'load then "
+                          "write' is not byte for byte for them")
+                 .take());
     }
 
     const auto t_convert = clock::now();
@@ -689,32 +742,45 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
     }
     if (invalid_bone_names > 0) {
         warn("vmd.bone_name_not_cp932",
-             std::to_string(invalid_bone_names) +
-                 " bone keyframe name fields are not valid CP932; the decoder maps them to private-use or "
-                 "replacement characters (Windows CP932 never fails), so the tracks made of those keyframes can "
-                 "never match a bone name and are inert for evaluation and baking (the rest of the file is used "
-                 "normally)");
+             TextBuilder()
+                 .integer(static_cast<long long>(invalid_bone_names))
+                 .literal(" bone keyframe name fields are not valid CP932; the decoder maps them to private-use "
+                          "or replacement characters (Windows CP932 never fails), so the tracks made of those "
+                          "keyframes can never match a bone name and are inert for evaluation and baking (the "
+                          "rest of the file is used normally)")
+                 .take());
     }
     if (invalid_morph_names > 0) {
         warn("vmd.morph_name_not_cp932",
-             std::to_string(invalid_morph_names) +
-                 " morph keyframe name fields are not valid CP932; the tracks made of them can never match a "
-                 "morph name");
+             TextBuilder()
+                 .integer(static_cast<long long>(invalid_morph_names))
+                 .literal(" morph keyframe name fields are not valid CP932; the tracks made of them can never "
+                          "match a morph name")
+                 .take());
     }
     if (empty_bone_names > 0) {
         warn("vmd.bone_keyframe_without_name",
-             std::to_string(empty_bone_names) + " bone keyframes carry an empty name field and were skipped");
+             TextBuilder()
+                 .integer(static_cast<long long>(empty_bone_names))
+                 .literal(" bone keyframes carry an empty name field and were skipped")
+                 .take());
     }
     if (empty_morph_names > 0) {
         warn("vmd.morph_keyframe_without_name",
-             std::to_string(empty_morph_names) + " morph keyframes carry an empty name field and were skipped");
+             TextBuilder()
+                 .integer(static_cast<long long>(empty_morph_names))
+                 .literal(" morph keyframes carry an empty name field and were skipped")
+                 .take());
     }
     if (interpolation_block_misses > 0) {
         warn("vmd.interpolation_block_not_found",
-             std::to_string(interpolation_block_misses) +
-                 " bone keyframes could not be paired with a raw 64 byte interpolation block (a file that "
-                 "repeats the same bone name and frame does this); those keys fall back to the first 16 bytes, "
-                 "where the Z translation and rotation x1 are not stored, so their curves are not the real ones");
+             TextBuilder()
+                 .integer(static_cast<long long>(interpolation_block_misses))
+                 .literal(" bone keyframes could not be paired with a raw 64 byte interpolation block (a file "
+                          "that repeats the same bone name and frame does this); those keys fall back to the "
+                          "first 16 bytes, where the Z translation and rotation x1 are not stored, so their "
+                          "curves are not the real ones")
+                 .take());
     }
     std::size_t unmatched_bones = 0;
     for (const auto &track : result.bone_tracks) {
@@ -724,9 +790,13 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
     }
     if (unmatched_bones > 0) {
         warn("vmd.bone_tracks_not_in_model",
-             std::to_string(unmatched_bones) + " of " + std::to_string(result.bone_tracks.size()) +
-                 " bone tracks name a bone that this model instance does not have; those tracks are kept "
-                 "(evaluation is name indexed) but they cannot affect this instance");
+             TextBuilder()
+                 .integer(static_cast<long long>(unmatched_bones))
+                 .literal(" of ")
+                 .integer(static_cast<long long>(result.bone_tracks.size()))
+                 .literal(" bone tracks name a bone that this model instance does not have; those tracks are "
+                          "kept (evaluation is name indexed) but they cannot affect this instance")
+                 .take());
     }
     std::size_t unmatched_morphs = 0;
     for (const auto &track : result.morph_tracks) {
@@ -743,12 +813,19 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
     }
     if (unmatched_morphs > 0) {
         warn("vmd.morph_tracks_not_in_model",
-             std::to_string(unmatched_morphs) + " morph tracks name a morph that this model instance does not have");
+             TextBuilder()
+                 .integer(static_cast<long long>(unmatched_morphs))
+                 .literal(" morph tracks name a morph that this model instance does not have")
+                 .take());
     }
     if (!result.target_model_name.empty() && !asset.name.empty() && result.target_model_name != asset.name) {
-        warn("vmd.target_model_name_mismatch", "the motion was recorded for model '" + result.target_model_name +
-                                                   "' but this instance is '" + asset.name +
-                                                   "'; tracks are matched by bone and morph name only");
+        warn("vmd.target_model_name_mismatch", TextBuilder()
+                                                   .literal("the motion was recorded for model '")
+                                                   .literal(result.target_model_name)
+                                                   .literal("' but this instance is '")
+                                                   .literal(asset.name)
+                                                   .literal("'; tracks are matched by bone and morph name only")
+                                                   .take());
     }
     if (!asset.skeleton.bones.empty() && result.bone_tracks.empty() && !camera_out.camera_keyframes.empty()) {
         warn("vmd.camera_only", "this motion only carries camera keyframes; the model instance is unaffected");

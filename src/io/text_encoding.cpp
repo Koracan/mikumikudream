@@ -1,5 +1,6 @@
 #include "io/text_encoding.h"
 
+#include "core/text_builder.h"
 #include "io/byte_sink.h"
 
 #include <cstring>
@@ -105,7 +106,9 @@ std::string ansi_to_utf8(const std::string &raw, unsigned int code_page) {
 
 namespace {
 
-std::string code_page_name(unsigned int code_page) { return "CP" + std::to_string(code_page); }
+std::string code_page_name(unsigned int code_page) {
+    return TextBuilder().literal("CP").integer(static_cast<long long>(code_page)).take();
+}
 
 // iconv refuses bytes it cannot map; each one becomes '?', the way WideCharToMultiByte above substitutes its
 // replacement string instead of dropping the rest of the text. step is one whole input character.

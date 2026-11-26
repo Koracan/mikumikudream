@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/text_builder.h"
 #include "io/data_sink.h"
 
 #include <string>
@@ -31,7 +32,7 @@ class DeclaringSink : public DataSink {
     void end_object() override { drop(); }
     void begin_array() override {
         const std::string at = note(kList);
-        frames_.push_back(Frame{true, at + "[]"});
+        frames_.push_back(Frame{true, TextBuilder().literal(at).literal("[]").take()});
     }
     void end_array() override { drop(); }
 

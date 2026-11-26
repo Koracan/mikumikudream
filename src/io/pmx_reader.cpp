@@ -1,6 +1,7 @@
 #include "io/pmx_reader.h"
 
 #include "core/path_text.h"
+#include "core/text_builder.h"
 #include "io/nanoem_support.h"
 
 #include <atomic>
@@ -58,7 +59,11 @@ struct PmxHeader {
 
 bool parse_header(const std::vector<std::uint8_t> &bytes, PmxHeader &header, std::string &error) {
     if (bytes.size() < 4) {
-        error = "file is too short to carry a model signature (" + std::to_string(bytes.size()) + " bytes)";
+        error = TextBuilder()
+                    .literal("file is too short to carry a model signature (")
+                    .integer(static_cast<long long>(bytes.size()))
+                    .literal(" bytes)")
+                    .take();
         return false;
     }
     const std::uint8_t *p = bytes.data();
@@ -75,31 +80,49 @@ bool parse_header(const std::vector<std::uint8_t> &bytes, PmxHeader &header, std
     }
     header.is_pmx = true;
     if (bytes.size() < 17) {
-        error = "PMX header is truncated: need at least 17 bytes, got " + std::to_string(bytes.size());
+        error = TextBuilder()
+                    .literal("PMX header is truncated: need at least 17 bytes, got ")
+                    .integer(static_cast<long long>(bytes.size()))
+                    .take();
         return false;
     }
     std::memcpy(&header.version, p + 4, 4);
     if (!(header.version >= 1.0f && header.version < 3.0f)) {
-        error = "PMX version " + std::to_string(header.version) + " is outside the supported range [1.0, 3.0)";
+        error = TextBuilder()
+                    .literal("PMX version ")
+                    .literal(std::to_string(header.version))
+                    .literal(" is outside the supported range [1.0, 3.0)")
+                    .take();
         return false;
     }
     header.info_length = p[8];
     // nanoem 对畸形 PMX（info_length != 8）会返回成功却给出空模型：必须自检。
 
     if (header.info_length != 8) {
-        error = "PMX header info_length is " + std::to_string(header.info_length) +
-                ", expected 8 -- nanoem reports success with an EMPTY model in this case, so we refuse the file";
+        error = TextBuilder()
+                    .literal("PMX header info_length is ")
+                    .integer(static_cast<long long>(header.info_length))
+                    .literal(", expected 8 -- nanoem reports success with an EMPTY model in this case, so we refuse "
+                             "the file")
+                    .take();
         return false;
     }
     header.text_encoding = p[9];
     if (header.text_encoding != 0 && header.text_encoding != 1) {
-        error = "PMX header text encoding flag is " + std::to_string(header.text_encoding) +
-                ", expected 0 (UTF-16LE) or 1 (UTF-8)";
+        error = TextBuilder()
+                    .literal("PMX header text encoding flag is ")
+                    .integer(static_cast<long long>(header.text_encoding))
+                    .literal(", expected 0 (UTF-16LE) or 1 (UTF-8)")
+                    .take();
         return false;
     }
     header.additional_uv_count = p[10];
     if (header.additional_uv_count < 0 || header.additional_uv_count > 4) {
-        error = "PMX header additional UV count is " + std::to_string(header.additional_uv_count) + ", expected 0..4";
+        error = TextBuilder()
+                    .literal("PMX header additional UV count is ")
+                    .integer(static_cast<long long>(header.additional_uv_count))
+                    .literal(", expected 0..4")
+                    .take();
         return false;
     }
     const char *names[6] = {"vertex", "texture", "material", "bone", "morph", "rigid body"};
@@ -107,8 +130,13 @@ bool parse_header(const std::vector<std::uint8_t> &bytes, PmxHeader &header, std
         const int size = p[11 + i];
         header.index_size[i] = size;
         if (size < 1 || size > 4) {
-            error =
-                std::string("PMX header ") + names[i] + " index size is " + std::to_string(size) + ", expected 1..4";
+            error = TextBuilder()
+                        .literal("PMX header ")
+                        .literal(names[i])
+                        .literal(" index size is ")
+                        .integer(static_cast<long long>(size))
+                        .literal(", expected 1..4")
+                        .take();
             return false;
         }
     }
@@ -188,7 +216,11 @@ void convert_vertices(nanoem_model_t *model, ModelAsset &out, std::string &error
             break;
         default:
             vertex.bone_type = VertexBoneType::Unknown;
-            error = "vertex " + std::to_string(i) + " has an unknown skinning type";
+            error = TextBuilder()
+                        .literal("vertex ")
+                        .integer(static_cast<long long>(i))
+                        .literal(" has an unknown skinning type")
+                        .take();
             return;
         }
         int weights = 1;
@@ -643,8 +675,14 @@ void convert_soft_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_
 
 bool check_reference(int value, std::size_t limit, const char *what, std::string &error) {
     if (value < -1 || (value >= 0 && static_cast<std::size_t>(value) >= limit)) {
-        error = std::string(what) + " refers to index " + std::to_string(value) + ", but that array has " +
-                std::to_string(limit) + " entries";
+        error = TextBuilder()
+                    .literal(what)
+                    .literal(" refers to index ")
+                    .integer(static_cast<long long>(value))
+                    .literal(", but that array has ")
+                    .integer(static_cast<long long>(limit))
+                    .literal(" entries")
+                    .take();
         return false;
     }
     return true;
@@ -666,13 +704,24 @@ bool validate_model(const ModelAsset &model, std::string &error) {
         return false;
     }
     if (model.indices.size() % 3 != 0) {
-        error = "vertex index count " + std::to_string(model.indices.size()) + " is not a multiple of 3";
+        error = TextBuilder()
+                    .literal("vertex index count ")
+                    .integer(static_cast<long long>(model.indices.size()))
+                    .literal(" is not a multiple of 3")
+                    .take();
         return false;
     }
     for (std::size_t i = 0; i < model.indices.size(); i++) {
         if (model.indices[i] >= num_vertices) {
-            error = "vertex index #" + std::to_string(i) + " is " + std::to_string(model.indices[i]) +
-                    ", but the model has only " + std::to_string(num_vertices) + " vertices";
+            error = TextBuilder()
+                        .literal("vertex index #")
+                        .integer(static_cast<long long>(i))
+                        .literal(" is ")
+                        .integer(static_cast<long long>(model.indices[i]))
+                        .literal(", but the model has only ")
+                        .integer(static_cast<long long>(num_vertices))
+                        .literal(" vertices")
+                        .take();
             return false;
         }
     }
@@ -691,14 +740,19 @@ bool validate_model(const ModelAsset &model, std::string &error) {
                 return false;
         }
         if (bone.name.empty()) {
-            error = "bone #" + std::to_string(i) + " has an empty name";
+            error =
+                TextBuilder().literal("bone #").integer(static_cast<long long>(i)).literal(" has an empty name").take();
             return false;
         }
     }
     for (std::size_t i = 0; i < num_vertices; i++) {
         const Vertex &vertex = model.vertices[i];
         if (vertex.bone_type == VertexBoneType::Unknown) {
-            error = "vertex #" + std::to_string(i) + " has an unknown skinning type";
+            error = TextBuilder()
+                        .literal("vertex #")
+                        .integer(static_cast<long long>(i))
+                        .literal(" has an unknown skinning type")
+                        .take();
             return false;
         }
         for (int k = 0; k < vertex.num_bone_weights; k++) {
@@ -713,11 +767,19 @@ bool validate_model(const ModelAsset &model, std::string &error) {
         if (!check_reference(body.bone, num_bones, "rigid_body.bone", error))
             return false;
         if (body.shape == RigidBodyShape::Unknown) {
-            error = "rigid body #" + std::to_string(i) + " has an unknown shape type";
+            error = TextBuilder()
+                        .literal("rigid body #")
+                        .integer(static_cast<long long>(i))
+                        .literal(" has an unknown shape type")
+                        .take();
             return false;
         }
         if (body.mode == RigidBodyMode::Unknown) {
-            error = "rigid body #" + std::to_string(i) + " has an unknown transform type";
+            error = TextBuilder()
+                        .literal("rigid body #")
+                        .integer(static_cast<long long>(i))
+                        .literal(" has an unknown transform type")
+                        .take();
             return false;
         }
     }
@@ -730,20 +792,38 @@ bool validate_model(const ModelAsset &model, std::string &error) {
     for (std::size_t i = 0; i < num_morphs; i++) {
         const Morph &morph = model.morphs[i];
         if (morph.type == MorphType::Unknown) {
-            error = "morph #" + std::to_string(i) + " has an unknown type";
+            error = TextBuilder()
+                        .literal("morph #")
+                        .integer(static_cast<long long>(i))
+                        .literal(" has an unknown type")
+                        .take();
             return false;
         }
         for (const auto &offset : morph.vertices) {
             if (offset.vertex >= num_vertices) {
-                error = "morph '" + morph.name + "' offsets vertex #" + std::to_string(offset.vertex) +
-                        ", but the model has only " + std::to_string(num_vertices) + " vertices";
+                error = TextBuilder()
+                            .literal("morph '")
+                            .literal(morph.name)
+                            .literal("' offsets vertex #")
+                            .integer(static_cast<long long>(offset.vertex))
+                            .literal(", but the model has only ")
+                            .integer(static_cast<long long>(num_vertices))
+                            .literal(" vertices")
+                            .take();
                 return false;
             }
         }
         for (const auto &offset : morph.uvs) {
             if (offset.vertex >= num_vertices) {
-                error = "morph '" + morph.name + "' offsets the UV of vertex #" + std::to_string(offset.vertex) +
-                        ", but the model has only " + std::to_string(num_vertices) + " vertices";
+                error = TextBuilder()
+                            .literal("morph '")
+                            .literal(morph.name)
+                            .literal("' offsets the UV of vertex #")
+                            .integer(static_cast<long long>(offset.vertex))
+                            .literal(", but the model has only ")
+                            .integer(static_cast<long long>(num_vertices))
+                            .literal(" vertices")
+                            .take();
                 return false;
             }
         }
@@ -787,15 +867,29 @@ bool validate_model(const ModelAsset &model, std::string &error) {
             if (!check_reference(anchor.rigid_body, num_rigid_bodies, "soft_body.anchors[].rigid_body", error))
                 return false;
             if (anchor.vertex >= num_vertices) {
-                error = "soft body '" + body.name + "' anchors vertex #" + std::to_string(anchor.vertex) +
-                        ", but the model has only " + std::to_string(num_vertices) + " vertices";
+                error = TextBuilder()
+                            .literal("soft body '")
+                            .literal(body.name)
+                            .literal("' anchors vertex #")
+                            .integer(static_cast<long long>(anchor.vertex))
+                            .literal(", but the model has only ")
+                            .integer(static_cast<long long>(num_vertices))
+                            .literal(" vertices")
+                            .take();
                 return false;
             }
         }
         for (std::uint32_t pinned : body.pinned_vertices) {
             if (pinned >= num_vertices) {
-                error = "soft body '" + body.name + "' pins vertex #" + std::to_string(pinned) +
-                        ", but the model has only " + std::to_string(num_vertices) + " vertices";
+                error = TextBuilder()
+                            .literal("soft body '")
+                            .literal(body.name)
+                            .literal("' pins vertex #")
+                            .integer(static_cast<long long>(pinned))
+                            .literal(", but the model has only ")
+                            .integer(static_cast<long long>(num_vertices))
+                            .literal(" vertices")
+                            .take();
                 return false;
             }
         }
@@ -810,14 +904,22 @@ void collect_warnings(ModelAsset &out) {
         if (++shown > kMaxPerKind)
             break;
         out.warn("pmx21.soft_body",
-                 "PMX 2.1 soft body '" + body.name + "' (" + std::to_string(body.anchors.size()) + " anchors, " +
-                     std::to_string(body.pinned_vertices.size()) +
-                     " pinned vertices): this build does not simulate soft bodies, so it stays at the rest pose; the "
-                     "anchors and pinned vertices are kept in the scene model for inspection only");
+                 TextBuilder()
+                     .literal("PMX 2.1 soft body '")
+                     .literal(body.name)
+                     .literal("' (")
+                     .integer(static_cast<long long>(body.anchors.size()))
+                     .literal(" anchors, ")
+                     .integer(static_cast<long long>(body.pinned_vertices.size()))
+                     .literal(" pinned vertices): this build does not simulate soft bodies, so it stays at the rest "
+                              "pose; the anchors and pinned vertices are kept in the scene model for inspection only")
+                     .take());
     }
     if (out.soft_bodies.size() > kMaxPerKind) {
-        out.warn("pmx21.soft_body.truncated",
-                 std::to_string(out.soft_bodies.size() - kMaxPerKind) + " more soft bodies are not listed");
+        out.warn("pmx21.soft_body.truncated", TextBuilder()
+                                                  .integer(static_cast<long long>(out.soft_bodies.size() - kMaxPerKind))
+                                                  .literal(" more soft bodies are not listed")
+                                                  .take());
     }
     shown = 0;
     for (const auto &morph : out.morphs) {
@@ -826,9 +928,12 @@ void collect_warnings(ModelAsset &out) {
         if (++shown > kMaxPerKind)
             break;
         out.warn("pmx21.flip_morph",
-                 "PMX 2.1 flip morph '" + morph.name +
-                     "': this build does not evaluate flip morphs, so a weight on it has no effect on the deform "
-                     "skeleton (its sub-morphs are kept for inspection only)");
+                 TextBuilder()
+                     .literal("PMX 2.1 flip morph '")
+                     .literal(morph.name)
+                     .literal("': this build does not evaluate flip morphs, so a weight on it has no effect on the "
+                              "deform skeleton (its sub-morphs are kept for inspection only)")
+                     .take());
     }
     shown = 0;
     for (const auto &morph : out.morphs) {
@@ -837,9 +942,12 @@ void collect_warnings(ModelAsset &out) {
         if (++shown > kMaxPerKind)
             break;
         out.warn("pmx21.impulse_morph",
-                 "PMX 2.1 impulse morph '" + morph.name +
-                     "': this build does not apply physics impulses from morphs, so the driven rigid bodies are not "
-                     "pushed");
+                 TextBuilder()
+                     .literal("PMX 2.1 impulse morph '")
+                     .literal(morph.name)
+                     .literal("': this build does not apply physics impulses from morphs, so the driven rigid bodies "
+                              "are not pushed")
+                     .take());
     }
     shown = 0;
     std::size_t joint_total = 0;
@@ -853,23 +961,36 @@ void collect_warnings(ModelAsset &out) {
         shown++;
         if (joint.type == JointType::Unknown) {
             out.warn("joint.type_unknown",
-                     "joint '" + joint.name + "' declares type byte " + std::to_string(joint.type_byte) +
-                         ", which is outside the PMX range 0..5: the physics layer cannot tell what MMD meant by it "
-                         "and falls back to a 6DOF spring constraint (the same mapping as type 0) -- the constraint "
-                         "is NOT dropped");
+                     TextBuilder()
+                         .literal("joint '")
+                         .literal(joint.name)
+                         .literal("' declares type byte ")
+                         .integer(static_cast<long long>(joint.type_byte))
+                         .literal(", which is outside the PMX range 0..5: the physics layer cannot tell what MMD "
+                                  "meant by it and falls back to a 6DOF spring constraint (the same mapping as type "
+                                  "0) -- the constraint is NOT dropped")
+                         .take());
         } else {
-            out.warn("joint.type_not_evaluated", "joint '" + joint.name + "' is a " + joint_type_name(joint.type) +
-                                                     " (type byte " + std::to_string(joint.type_byte) +
-                                                     "), not the usual 6DOF spring; the physics layer handles "
-                                                     "it as: " +
-                                                     joint_type_consequence(joint.type));
+            out.warn("joint.type_not_evaluated",
+                     TextBuilder()
+                         .literal("joint '")
+                         .literal(joint.name)
+                         .literal("' is a ")
+                         .literal(joint_type_name(joint.type))
+                         .literal(" (type byte ")
+                         .integer(static_cast<long long>(joint.type_byte))
+                         .literal("), not the usual 6DOF spring; the physics layer handles it as: ")
+                         .literal(joint_type_consequence(joint.type))
+                         .take());
         }
     }
     if (joint_total > kMaxPerKind) {
         out.warn("joint.type_not_evaluated.truncated",
-                 std::to_string(joint_total - kMaxPerKind) +
-                     " more joints are of a type other than 6DOF spring; the physics layer maps types 1..5 to the "
-                     "corresponding Bullet constraints (approximate) and reports each one itself");
+                 TextBuilder()
+                     .integer(static_cast<long long>(joint_total - kMaxPerKind))
+                     .literal(" more joints are of a type other than 6DOF spring; the physics layer maps types 1..5 "
+                              "to the corresponding Bullet constraints (approximate) and reports each one itself")
+                     .take());
     }
     shown = 0;
     std::size_t external_total = 0;
@@ -880,13 +1001,18 @@ void collect_warnings(ModelAsset &out) {
         if (++shown > kMaxPerKind)
             continue;
         out.warn("pmx.external_parent",
-                 "bone '" + bone.name +
-                     "' has an external parent (the append parent bone lives in another model): this build evaluates "
-                     "one model instance at a time, so that append is ignored");
+                 TextBuilder()
+                     .literal("bone '")
+                     .literal(bone.name)
+                     .literal("' has an external parent (the append parent bone lives in another model): this build "
+                              "evaluates one model instance at a time, so that append is ignored")
+                     .take());
     }
     if (external_total > kMaxPerKind) {
-        out.warn("pmx.external_parent.truncated",
-                 std::to_string(external_total - kMaxPerKind) + " more bones have an external parent");
+        out.warn("pmx.external_parent.truncated", TextBuilder()
+                                                      .integer(static_cast<long long>(external_total - kMaxPerKind))
+                                                      .literal(" more bones have an external parent")
+                                                      .take());
     }
 }
 
@@ -932,13 +1058,18 @@ bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, 
         const std::size_t consumed = buffer.offset();
         const std::size_t total = buffer.length();
         if (!loaded || status != NANOEM_STATUS_SUCCESS) {
-            error = "nanoem rejected the file: " + status_text(status);
+            error = TextBuilder().literal("nanoem rejected the file: ").literal(status_text(status)).take();
             return false;
         }
         if (header.is_pmx && consumed != total) {
-            error = "nanoem consumed only " + std::to_string(consumed) + " of " + std::to_string(total) +
-                    " bytes: the remaining data is something nanoem does not understand and would silently drop, so "
-                    "we refuse the file";
+            error = TextBuilder()
+                        .literal("nanoem consumed only ")
+                        .integer(static_cast<long long>(consumed))
+                        .literal(" of ")
+                        .integer(static_cast<long long>(total))
+                        .literal(" bytes: the remaining data is something nanoem does not understand and would "
+                                 "silently drop, so we refuse the file")
+                        .take();
             return false;
         }
     }
@@ -1000,7 +1131,12 @@ bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
     const std::filesystem::path absolute = std::filesystem::absolute(walked, here_problem);
     if (here_problem) {
         if (error != nullptr)
-            *error = " cannot resolve '" + path + "': " + here_problem.message();
+            *error = TextBuilder()
+                         .literal(" cannot resolve '")
+                         .literal(path)
+                         .literal("': ")
+                         .literal(here_problem.message())
+                         .take();
         return false;
     }
     wanted.path = to_utf8(absolute.lexically_normal().make_preferred());
@@ -1009,13 +1145,23 @@ bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
     const std::uintmax_t size = std::filesystem::file_size(on_disk, status);
     if (status) {
         if (error != nullptr)
-            *error = " cannot measure '" + path + "': " + status.message();
+            *error = TextBuilder()
+                         .literal(" cannot measure '")
+                         .literal(path)
+                         .literal("': ")
+                         .literal(status.message())
+                         .take();
         return false;
     }
     const std::filesystem::file_time_type written = std::filesystem::last_write_time(on_disk, status);
     if (status) {
         if (error != nullptr)
-            *error = " cannot read when '" + path + "' was written: " + status.message();
+            *error = TextBuilder()
+                         .literal(" cannot read when '")
+                         .literal(path)
+                         .literal("' was written: ")
+                         .literal(status.message())
+                         .take();
         return false;
     }
     wanted.size = size;

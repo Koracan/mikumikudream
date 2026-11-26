@@ -1,6 +1,7 @@
 #include "cli/script_entry.h"
 #include "cli/session_gesture.h"
 
+#include "core/text_builder.h"
 #include "format/project_format.h"
 #include "host/api_document.h"
 #include "host/python_script.h"
@@ -69,12 +70,16 @@ int run_data_dir_gesture() {
     for (const std::string &line : mmdm::render_data_dirs(dirs))
         std::cout << line << "\n";
     if (!dirs.error.empty()) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + dirs.error) << "\n";
+        mmdm::TextBuilder why;
+        why.literal("data dirs: ").literal(dirs.error);
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
         return mmdm::operators::kRefused;
     }
     std::string error;
     if (!mmdm::ensure_data_dirs(dirs, &error)) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + error) << "\n";
+        mmdm::TextBuilder why;
+        why.literal("data dirs: ").literal(error);
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
         return mmdm::operators::kRefused;
     }
     std::cout << "[OK] data dirs are usable: " << dirs.root << "\n";
@@ -85,32 +90,33 @@ int run_data_dir_gesture() {
 // flag for a missing feature.
 int old_script_spelling(const std::string &first) {
     const std::string gone = first == "--python" ? std::string("'--python <script.py>'") : "'-b --python <script.py>'";
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
-                                gone + " is gone: a script runs as 'python <script.py> [-- args...]'")
-              << "\n";
+    mmdm::TextBuilder why;
+    why.literal(gone).literal(" is gone: a script runs as 'python <script.py> [-- args...]'");
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
     return mmdm::operators::kRefused;
 }
 
 int no_such_command(const std::string &first) {
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
-                                "there is no command named '" + first + "', and no operator with that name either")
-              << "\n";
+    mmdm::TextBuilder why;
+    why.literal("there is no command named '").literal(first).literal("', and no operator with that name either");
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
     return mmdm::operators::kRefused;
 }
 
 //   no_entry means "this name is an operator and not a gesture": a script is the way to it, so this sentence names it.
 int an_operator_is_not_a_command(const std::string &name) {
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
-                                "'" + name +
-                                    "' is an operator, not one of this command line's gestures: run it in a"
-                                    " script ('python <script.py>', where mmdm.invoke_operator reaches it)")
-              << "\n";
+    mmdm::TextBuilder why;
+    why.literal("'").literal(name).literal(
+        "' is an operator, not one of this command line's gestures: run it in a script ('python "
+        "<script.py>', where mmdm.invoke_operator reaches it)");
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
     return mmdm::operators::kNoSuchName;
 }
 
 int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &surplus) {
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, flag + " takes no argument, and this one was given: " + surplus)
-              << "\n";
+    mmdm::TextBuilder why;
+    why.literal(flag).literal(" takes no argument, and this one was given: ").literal(surplus);
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
     return mmdm::operators::kRefused;
 }
 
@@ -149,7 +155,9 @@ int run_command_line(const std::vector<std::string> &args) {
         std::string schema;
         std::string error;
         if (!mmdm::format::project_schema(&schema, &error)) {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "project schema: " + error) << "\n";
+            mmdm::TextBuilder why;
+            why.literal("project schema: ").literal(error);
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
             return mmdm::operators::kRefused;
         }
         std::cout << schema;
@@ -171,7 +179,9 @@ int run_command_line(const std::vector<std::string> &args) {
     if (first == "-b" || first == "--batch" || first == "--python")
         return old_script_spelling(first);
     if (!first.empty() && first[0] == '-') {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";
+        mmdm::TextBuilder why;
+        why.literal("unknown global option: ").literal(first);
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
         return mmdm::operators::kRefused;
     }
     if (mmdm::operators::Registry::instance().find(first) != nullptr)

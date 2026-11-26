@@ -1,6 +1,7 @@
 #include "io/pmx_file.h"
 
 #include "core/path_text.h"
+#include "core/text_builder.h"
 #include "io/byte_sink.h"
 #include "io/text_encoding.h"
 
@@ -23,10 +24,10 @@ struct Writer {
     std::string err;
     bool ok = true;
 
-    void fail(const std::string &message) {
+    void fail(const TextBuilder &why) {
         if (ok) {
             ok = false;
-            err = message;
+            err.assign(why.value());
         }
     }
 
@@ -38,18 +39,23 @@ struct Writer {
 
     void index(std::int32_t value, std::uint8_t size, const char *what) {
         if (size != 1 && size != 2 && size != 4) {
-            fail(std::string(what) + ": index size must be 1, 2 or 4");
+            fail(TextBuilder().literal(what).literal(": index size must be 1, 2 or 4"));
             return;
         }
         if (!out.index(value, static_cast<int>(size))) {
-            fail(std::string(what) + ": index " + std::to_string(value) + " does not fit in " + std::to_string(size) +
-                 " bytes");
+            fail(TextBuilder()
+                     .literal(what)
+                     .literal(": index ")
+                     .integer(static_cast<long long>(value))
+                     .literal(" does not fit in ")
+                     .integer(static_cast<long long>(size))
+                     .literal(" bytes"));
         }
     }
 
     void count(std::size_t n, const char *what) {
         if (n > 0x7fffffffu)
-            fail(std::string(what) + ": count too large");
+            fail(TextBuilder().literal(what).literal(": count too large"));
         out.i32(static_cast<std::int32_t>(n));
     }
 
@@ -58,15 +64,20 @@ struct Writer {
 };
 
 void put_vertex(Writer &w, const PmxVertex &vertex, std::size_t vertex_index) {
-    std::string where = "vertex " + std::to_string(vertex_index);
+    const std::string where = TextBuilder().literal("vertex ").integer(static_cast<long long>(vertex_index)).take();
     w.vec3(vertex.position);
     w.vec3(vertex.normal);
     w.out.f32(vertex.uv[0]);
     w.out.f32(vertex.uv[1]);
     const std::size_t expected_uv = std::size_t(w.setting.additional_uv) * 4;
     if (vertex.additional_uv.size() != expected_uv) {
-        w.fail(where + ": additional_uv has " + std::to_string(vertex.additional_uv.size()) + " floats, expected " +
-               std::to_string(expected_uv) + " (setting.additional_uv * 4)");
+        w.fail(TextBuilder()
+                   .literal(where)
+                   .literal(": additional_uv has ")
+                   .integer(static_cast<long long>(vertex.additional_uv.size()))
+                   .literal(" floats, expected ")
+                   .integer(static_cast<long long>(expected_uv))
+                   .literal(" (setting.additional_uv * 4)"));
         return;
     }
     for (float value : vertex.additional_uv)
@@ -98,7 +109,7 @@ void put_vertex(Writer &w, const PmxVertex &vertex, std::size_t vertex_index) {
         w.vec3(skin.sdef_r1);
         break;
     case PmxSkinningType::QDef:
-        w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
+        w.fail(TextBuilder().literal(where).literal(": QDEF skinning is read-only; the write side refuses to emit it"));
         break;
     }
     w.out.f32(vertex.edge);
@@ -127,8 +138,7 @@ void put_material(Writer &w, const PmxMaterial &material) {
     w.out.i32(material.index_count);
 }
 
-void put_bone(Writer &w, const PmxBone &bone, std::size_t index) {
-    const std::string where = "bone " + std::to_string(index);
+void put_bone(Writer &w, const PmxBone &bone) {
     w.text(bone.name);
     w.text(bone.name_en);
     w.vec3(bone.position);
@@ -166,7 +176,6 @@ void put_bone(Writer &w, const PmxBone &bone, std::size_t index) {
                 w.vec3(link.limit_max);
             }
         }
-        (void)where;
     }
 }
 
@@ -175,7 +184,7 @@ void put_morph(Writer &w, const PmxMorph &morph, std::size_t index) {
     w.text(morph.name_en);
     w.out.u8(static_cast<std::uint8_t>(morph.category));
     w.out.u8(static_cast<std::uint8_t>(morph.type));
-    const std::string where = "morph " + std::to_string(index);
+    const std::string where = TextBuilder().literal("morph ").integer(static_cast<long long>(index)).take();
     switch (morph.type) {
     case PmxMorphType::Group:
         w.count(morph.group_offsets.size(), "group morph offset count");
@@ -227,7 +236,7 @@ void put_morph(Writer &w, const PmxMorph &morph, std::size_t index) {
         }
         break;
     case PmxMorphType::Material:
-        w.fail(where + ": material morphs are not supported by the write side");
+        w.fail(TextBuilder().literal(where).literal(": material morphs are not supported by the write side"));
         break;
     }
 }
@@ -393,7 +402,7 @@ bool write_pmx_bytes(const PmxFile &model, std::vector<std::uint8_t> &out, std::
     offsets.bones = w.out.size();
     w.count(model.bones.size(), "bone count");
     for (std::size_t i = 0; i < model.bones.size(); ++i) {
-        put_bone(w, model.bones[i], i);
+        put_bone(w, model.bones[i]);
         if (!w.ok)
             break;
     }
@@ -449,7 +458,7 @@ bool write_pmx(const std::string &path, const PmxFile &model, std::string *err, 
     std::ofstream file(from_utf8(path), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (err != nullptr)
-            *err = "cannot open for writing: " + path;
+            *err = TextBuilder().literal("cannot open for writing: ").literal(path).take();
         return false;
     }
     if (!bytes.empty())
@@ -457,7 +466,7 @@ bool write_pmx(const std::string &path, const PmxFile &model, std::string *err, 
     file.close();
     if (!file) {
         if (err != nullptr)
-            *err = "write failed: " + path;
+            *err = TextBuilder().literal("write failed: ").literal(path).take();
         return false;
     }
     return true;

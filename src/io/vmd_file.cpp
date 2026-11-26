@@ -1,6 +1,7 @@
 #include "io/vmd_file.h"
 
 #include "core/path_text.h"
+#include "core/text_builder.h"
 #include "io/byte_sink.h"
 #include "io/text_encoding.h"
 
@@ -191,7 +192,7 @@ bool write_vmd(const std::string &path, const VmdFile &motion, std::string *err,
     std::ofstream file(from_utf8(path), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (err != nullptr)
-            *err = "cannot open for writing: " + path;
+            *err = TextBuilder().literal("cannot open for writing: ").literal(path).take();
         return false;
     }
     if (!bytes.empty())
@@ -199,7 +200,7 @@ bool write_vmd(const std::string &path, const VmdFile &motion, std::string *err,
     file.close();
     if (!file) {
         if (err != nullptr)
-            *err = "write failed: " + path;
+            *err = TextBuilder().literal("write failed: ").literal(path).take();
         return false;
     }
     return true;
@@ -237,8 +238,17 @@ struct VmdCursor {
         if (offset + n <= size)
             return true;
         if (error.empty()) {
-            error = std::string("the file ends inside ") + what + " (offset " + std::to_string(offset) + ", " +
-                    std::to_string(n) + " bytes needed, " + std::to_string(size - offset) + " left)";
+            error = TextBuilder()
+                        .literal("the file ends inside ")
+                        .literal(what)
+                        .literal(" (offset ")
+                        .integer(static_cast<long long>(offset))
+                        .literal(", ")
+                        .integer(static_cast<long long>(n))
+                        .literal(" bytes needed, ")
+                        .integer(static_cast<long long>(size - offset))
+                        .literal(" left)")
+                        .take();
         }
         return false;
     }
@@ -282,15 +292,23 @@ struct VmdCursor {
     bool fits(std::size_t stride, const char *what, std::int32_t declared) {
         if (declared < 0) {
             if (error.empty())
-                error = std::string("the declared ") + what + " count is negative";
+                error = TextBuilder().literal("the declared ").literal(what).literal(" count is negative").take();
             return false;
         }
         const std::size_t n = static_cast<std::size_t>(declared);
         if (n != 0 && stride > (size - offset) / n) {
             if (error.empty()) {
-                error = "the declared " + std::to_string(declared) + " " + what + " records (" +
-                        std::to_string(n * stride) + " bytes) do not fit in the " + std::to_string(size - offset) +
-                        " bytes left";
+                error = TextBuilder()
+                            .literal("the declared ")
+                            .integer(static_cast<long long>(declared))
+                            .literal(" ")
+                            .literal(what)
+                            .literal(" records (")
+                            .integer(static_cast<long long>(n * stride))
+                            .literal(" bytes) do not fit in the ")
+                            .integer(static_cast<long long>(size - offset))
+                            .literal(" bytes left")
+                            .take();
             }
             return false;
         }
@@ -333,8 +351,13 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     };
     out = VmdFile();
     if (data == nullptr || size < kVmdSignatureSize + kVmdModelNameFieldSize) {
-        return fail("file is shorter than a VMD header (" + std::to_string(size) + " bytes, need " +
-                    std::to_string(kVmdSignatureSize + kVmdModelNameFieldSize) + ")");
+        return fail(TextBuilder()
+                        .literal("file is shorter than a VMD header (")
+                        .integer(static_cast<long long>(size))
+                        .literal(" bytes, need ")
+                        .integer(static_cast<long long>(kVmdSignatureSize + kVmdModelNameFieldSize))
+                        .literal(")")
+                        .take());
     }
     if (std::memcmp(data, "Vocaloid Motion Data", 20) != 0) {
         return fail("not a VMD file: the 30 byte signature is not 'Vocaloid Motion Data ...'");
@@ -469,9 +492,14 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
         return fail(c.error);
 
     if (c.offset != size) {
-        return fail("trailing bytes: parsed " + std::to_string(c.offset) + " of " + std::to_string(size) +
-                    " bytes: the declared section counts do not add up to the file size (the rest would be silently "
-                    "dropped), so we refuse the file");
+        return fail(TextBuilder()
+                        .literal("trailing bytes: parsed ")
+                        .integer(static_cast<long long>(c.offset))
+                        .literal(" of ")
+                        .integer(static_cast<long long>(size))
+                        .literal(" bytes: the declared section counts do not add up to the file size (the rest "
+                                 "would be silently dropped), so we refuse the file")
+                        .take());
     }
 
     if (warnings != nullptr) {
@@ -479,26 +507,32 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
         std::string write_error;
         std::vector<std::string> write_warnings;
         if (!write_vmd_bytes(out, again, &write_error, &write_warnings)) {
-            warnings->push_back("cannot re-encode this file (" + write_error +
-                                "): 'load then write' is not a byte "
-                                "for byte copy of it (VMD version " +
-                                std::to_string(out.version) +
-                                " is not the one "
-                                "this writer produces)");
+            warnings->push_back(TextBuilder()
+                                    .literal("cannot re-encode this file (")
+                                    .literal(write_error)
+                                    .literal("): 'load then write' is not a byte for byte copy of it (VMD version ")
+                                    .integer(static_cast<long long>(out.version))
+                                    .literal(" is not the one this writer produces)")
+                                    .take());
         } else if (again.size() != size || std::memcmp(again.data(), data, size) != 0) {
             std::size_t at = 0;
             const std::size_t common = again.size() < size ? again.size() : size;
             while (at < common && again[at] == data[at])
                 ++at;
-            warnings->push_back("re-encoding this file gives " + std::to_string(again.size()) +
-                                " bytes against the "
-                                "source file's " +
-                                std::to_string(size) + " and the first difference is at byte " + std::to_string(at) +
-                                ": 'load then write' is NOT byte for byte here. The 64 byte bone "
-                                "interpolation block, the fixed name fields and the model name field are carried "
-                                "verbatim (ticket 25), so what is left is: the VMD version (0001 is not the one this "
-                                "writer produces) and a non 0/1 visible/enabled byte in the model section, which the "
-                                "internal representation keeps as a bool and can therefore only write back as 0/1");
+            warnings->push_back(
+                TextBuilder()
+                    .literal("re-encoding this file gives ")
+                    .integer(static_cast<long long>(again.size()))
+                    .literal(" bytes against the source file's ")
+                    .integer(static_cast<long long>(size))
+                    .literal(" and the first difference is at byte ")
+                    .integer(static_cast<long long>(at))
+                    .literal(": 'load then write' is NOT byte for byte here. The 64 byte bone interpolation block, "
+                             "the fixed name fields and the model name field are carried verbatim (ticket 25), so "
+                             "what is left is: the VMD version (0001 is not the one this writer produces) and a non "
+                             "0/1 visible/enabled byte in the model section, which the internal representation keeps "
+                             "as a bool and can therefore only write back as 0/1")
+                    .take());
         }
     }
     return true;
@@ -508,7 +542,7 @@ bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std:
     std::ifstream file(from_utf8(path), std::ios::binary);
     if (!file) {
         if (err != nullptr)
-            *err = "cannot open for reading: " + path;
+            *err = TextBuilder().literal("cannot open for reading: ").literal(path).take();
         return false;
     }
     file.seekg(0, std::ios::end);
@@ -516,7 +550,7 @@ bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std:
     file.seekg(0, std::ios::beg);
     if (length < 0) {
         if (err != nullptr)
-            *err = "cannot measure the size of " + path;
+            *err = TextBuilder().literal("cannot measure the size of ").literal(path).take();
         return false;
     }
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
@@ -524,7 +558,7 @@ bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std:
         file.read(reinterpret_cast<char *>(bytes.data()), length);
     if (!file) {
         if (err != nullptr)
-            *err = "read failed: " + path;
+            *err = TextBuilder().literal("read failed: ").literal(path).take();
         return false;
     }
     return parse_vmd_bytes(bytes.data(), bytes.size(), out, err, warnings);
