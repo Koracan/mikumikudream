@@ -18,3 +18,5 @@
 - Why the second rule anchors on code shape rather than on the words in every name table: the same word is two different facts in two places (camera is a row kind, an operator name and a camera source; text is a parameter type and a file encoding). A word matcher would have produced tens of false hits on this very tree, and a rule that cannot tell facts apart gets switched off.
 
 - Fed the pre-refactor blobs, the rules fire: view_writes.cpp 58 hits, writing_family.cpp 28, gizmo.cpp 51.
+
+- The new floor first made one existing self-test case fail, and the fix is in the product: the whole-tree entry now reports every floor it could not read in one line instead of stopping at the first, so a tree that is missing both the operator sources and the spec text says both. Test 38 is green again with its own assertion unchanged.

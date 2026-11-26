@@ -326,18 +326,20 @@ def main(argv):
         whole_tree = mode == "all" and not args.paths
         sources = [path for path in scope if path.startswith("src/")]
         specs = [path for path in scope if path.startswith(SPEC_ROOT + "/")]
-        if whole_tree and len(sources) < MIN_FILES_ALL:
-            raise RuntimeError("only %d source file(s) under src/ were found (this tree is not that small): "
-                               "a scan that read nothing is not a clean tree" % len(sources))
         boundary = [path for path in sources if path.startswith(BOUNDARY_DIRS)]
+        empty = []
+        if whole_tree and len(sources) < MIN_FILES_ALL:
+            empty.append("only %d source file(s) under src/ were found (this tree is not that small): "
+                         "a scan that read nothing is not a clean tree" % len(sources))
         if whole_tree and len(boundary) < MIN_BOUNDARY_FILES_ALL:
-            raise RuntimeError("only %d source file(s) under %s were found (the operator chain and the readings"
-                               " assembly are more than that): a scan that read nothing is not a clean tree"
-                               % (len(boundary), " or ".join(BOUNDARY_DIRS)))
+            empty.append("only %d source file(s) under %s were found (the operator chain and the readings"
+                         " assembly are more than that): a scan that read nothing is not a clean tree"
+                         % (len(boundary), " or ".join(BOUNDARY_DIRS)))
         if whole_tree and len(specs) < MIN_SPEC_FILES_ALL:
-            raise RuntimeError("only %d spec file(s) under %s/ were found (the spec directory is part of this "
-                               "repository): a scan that read nothing is not a clean tree"
-                               % (len(specs), SPEC_ROOT))
+            empty.append("only %d spec file(s) under %s/ were found (the spec directory is part of this "
+                         "repository): a scan that read nothing is not a clean tree" % (len(specs), SPEC_ROOT))
+        if empty:
+            raise RuntimeError("; ".join(empty))
         hits = []
         for path in scope:
             text = read_staged(path) if mode == "staged" else read_worktree(path)
