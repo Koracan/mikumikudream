@@ -329,6 +329,18 @@ void check_data_sinks() {
         check(paths[7].path == "items[].name", "an object inside an array carries its element step");
         check(paths[9].path == "nested.deep", "an object's key is a dotted path");
     }
+    const std::string awkward = "a \"quote\", a \\ and \xf0\x9f\x98\x80";
+    mmdm::io::TextSink escaped;
+    escaped.key("name");
+    escaped.text(awkward);
+    mmdm::json::Value back;
+    std::string back_error;
+    const bool read_back = mmdm::json::parse(escaped.take(), &back, &back_error);
+    const mmdm::json::Value *handed_back = read_back ? back.find("name") : nullptr;
+    check(handed_back != nullptr && handed_back->text == awkward,
+          "the text the sink writes for a quote, a backslash and a star plane character reads back byte for byte (" +
+              (handed_back != nullptr ? handed_back->text : back_error) + ")");
+
     const mmdm::json::Value *items = nullptr;
     for (const auto &entry : root.object) {
         if (entry.first == "items")

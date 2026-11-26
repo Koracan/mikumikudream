@@ -1,7 +1,6 @@
 #include "host/python_module.h"
 
 #include "host/data_sink_python.h"
-#include "host/py_json.h"
 
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
@@ -26,15 +25,6 @@ namespace {
 PyObject *g_flag_scope_error = nullptr;
 PyObject *g_invalid_params_error = nullptr;
 PyObject *g_unknown_operator_error = nullptr;
-namespace {
-std::string not_one_json_object(const std::string &what) {
-    return TextBuilder()
-        .literal(what)
-        .literal(": the text it produced is not one JSON object (this front end builds that text itself, so that is "
-                 "a bug and not a caller error); it is refused rather than handed back as text")
-        .take();
-}
-}
 PyObject *g_context_refused_error = nullptr;
 
 }

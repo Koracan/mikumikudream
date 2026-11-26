@@ -18,7 +18,6 @@
 #include <string_view>
 #include <thread>
 #include <utility>
-#include <vector>
 
 #include "host/control_port_internal.h"
 
@@ -70,123 +69,6 @@ std::string first_line_of(const std::string &text, std::size_t limit) {
             return std::string();
         begin = end + 1;
     }
-}
-
-namespace {
-
-void skip_json_space(const std::string &text, std::size_t *at) {
-    while (*at < text.size() && (text[*at] == ' ' || text[*at] == '\t' || text[*at] == '\n' || text[*at] == '\r'))
-        ++*at;
-}
-
-bool read_a_json_string(const std::string &text, std::size_t *at, std::string *out) {
-    if (*at >= text.size() || text[*at] != '"')
-        return false;
-    ++*at;
-    out->clear();
-    while (*at < text.size()) {
-        const char c = text[(*at)++];
-        if (c == '"')
-            return true;
-        if (c != '\\') {
-            out->push_back(c);
-            continue;
-        }
-        if (*at >= text.size())
-            return false;
-        const char escape = text[(*at)++];
-        if (escape == 'n')
-            out->push_back('\n');
-        else if (escape == 't')
-            out->push_back('\t');
-        else if (escape == 'r')
-            out->push_back('\r');
-        else if (escape == 'u')
-            *at += 4;
-        else
-            out->push_back(escape);
-    }
-    return false;
-}
-
-//  一个值从哪里结束：截断的那一段可能停在任意一层里，跳不过去就说明后面的键名已经读不到了。
-
-void skip_a_json_value(const std::string &text, std::size_t *at) {
-    int depth = 0;
-    bool in_string = false;
-    bool escaped = false;
-    for (; *at < text.size(); ++*at) {
-        const char c = text[*at];
-        if (in_string) {
-            if (escaped) {
-                escaped = false;
-            } else if (c == '\\') {
-                escaped = true;
-            } else if (c == '"') {
-                in_string = false;
-                if (depth == 0) {
-                    ++*at;
-                    return;
-                }
-            }
-            continue;
-        }
-        if (c == '"') {
-            in_string = true;
-        } else if (c == '{' || c == '[') {
-            ++depth;
-        } else if (c == '}' || c == ']') {
-            if (depth == 0)
-                return;
-            --depth;
-            if (depth == 0) {
-                ++*at;
-                return;
-            }
-        } else if (depth == 0 && (c == ',' || c == '}')) {
-            return;
-        }
-    }
-}
-
-std::vector<std::string> top_level_keys_of(const std::string &text) {
-    std::vector<std::string> keys;
-    std::size_t at = 0;
-    skip_json_space(text, &at);
-    if (at >= text.size() || text[at] != '{')
-        return keys;
-    ++at;
-    for (;;) {
-        skip_json_space(text, &at);
-        std::string key;
-        if (!read_a_json_string(text, &at, &key))
-            return keys;
-        keys.push_back(key);
-        skip_json_space(text, &at);
-        if (at >= text.size() || text[at] != ':')
-            return keys;
-        ++at;
-        skip_json_space(text, &at);
-        skip_a_json_value(text, &at);
-        skip_json_space(text, &at);
-        if (at >= text.size() || text[at] != ',')
-            return keys;
-        ++at;
-    }
-}
-
-}
-
-//  超过限额的请求只留下开头那一小段，形状只能按这一段读得到的顶层键名认：type 与 code 只属于这门请求。
-
-bool a_new_shape_request_in_a_head(const std::string &head) {
-    bool named_type = false;
-    bool named_code = false;
-    for (const std::string &key : top_level_keys_of(head)) {
-        named_type = named_type || key == "type";
-        named_code = named_code || key == "code";
-    }
-    return named_type || named_code;
 }
 
 namespace {

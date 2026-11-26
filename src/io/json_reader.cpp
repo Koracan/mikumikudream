@@ -52,7 +52,7 @@ struct NotUtf8 {
 //   Every byte of the text is one UTF-8 sequence before any of it is read as JSON. A text whose bytes are not UTF-8 has a
 //   reading only through the hex channel a text encoding offers, so taking those bytes here and normalizing them on the
 //   way out would rewrite a file nobody asked this layer to change.
-bool first_not_utf8(const std::string &text, NotUtf8 *out) {
+bool first_not_utf8(std::string_view text, NotUtf8 *out) {
     const std::size_t size = text.size();
     const auto *const bytes = reinterpret_cast<const unsigned char *>(text.data());
     std::size_t at = 0;
@@ -470,6 +470,11 @@ const Value *Value::at(std::size_t index) const {
     if (kind != Kind::Array || index >= array.size())
         return nullptr;
     return &array[index];
+}
+
+bool text_is_utf8(std::string_view bytes) {
+    NotUtf8 broken;
+    return !first_not_utf8(bytes, &broken);
 }
 
 bool parse(const std::string &text, Value *out, std::string *err) {
