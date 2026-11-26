@@ -27,10 +27,6 @@ using namespace mmdm::control_port_detail;
 
 constexpr int kShutdownFlushTicks = 20;
 
-//  超过限额的请求留不下全文，只留开头：形状按这一段读得到的顶层键名认。
-
-constexpr std::size_t kOverflowHeadBytes = 4096;
-
 void ControlPort::Impl::set_non_blocking(SOCKET socket) {
 #ifdef _WIN32
     u_long mode = 1;
@@ -249,26 +245,11 @@ void ControlPort::Impl::read_client(Client &client) {
         const int got = static_cast<int>(::recv(client.socket, buffer, sizeof(buffer), 0));
         if (got > 0) {
             client.last_progress_ms = now_ms();
-            if (client.overflow) {
-                if (memchr(buffer, 0, static_cast<std::size_t>(got)) != nullptr)
-                    client.ready = true;
-                continue;
-            }
             if (client.incoming.size() + static_cast<std::size_t>(got) > control_port_max_request_bytes()) {
                 client.overflow = true;
-                if (client.head.size() < kOverflowHeadBytes) {
-                    const std::size_t room = kOverflowHeadBytes - client.head.size();
-                    client.head += client.incoming.substr(0, room);
-                    const std::size_t left = kOverflowHeadBytes - client.head.size();
-                    const std::size_t take =
-                        left < static_cast<std::size_t>(got) ? left : static_cast<std::size_t>(got);
-                    if (take > 0)
-                        client.head.append(buffer, take);
-                }
                 client.incoming.clear();
-                //  超限的请求当场认下来：它已经跑不成，而客户端手里那一段只能等答案出去之后再丢。
-                if (a_new_shape_request_in_a_head(client.head))
-                    client.ready = true;
+                //  超限的请求当场认下来，形状一个字节都不读：它跑不成，客户端手里那一段只能等答案出去之后再丢。
+                client.ready = true;
                 continue;
             }
             client.incoming.append(buffer, static_cast<std::size_t>(got));
@@ -287,13 +268,6 @@ void ControlPort::Impl::read_client(Client &client) {
     if (client.ready) {
         if (client.ready_ms == 0)
             client.ready_ms = now_ms();
-        return;
-    }
-    if (client.overflow) {
-        if (client.saw_eof) {
-            client.ready = true;
-            client.ready_ms = now_ms();
-        }
         return;
     }
     const std::size_t nul = client.incoming.find('\0');
@@ -347,7 +321,6 @@ void ControlPort::Impl::hand_requests_over() {
         item.peer = client.peer;
         item.read_ms = client.ready_ms;
         client.request.clear();
-        client.head.clear();
         client.answer_pending = true;
         client.refused_unfinished = client.overflow;
         hand_a_new_request_over(text, client.overflow, item);

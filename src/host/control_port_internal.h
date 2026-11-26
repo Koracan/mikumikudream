@@ -92,7 +92,6 @@ struct Client {
     std::string peer;
     std::string incoming;
     std::string request;
-    std::string head;
     bool overflow = false;
     bool saw_eof = false;
     bool ready = false;
@@ -125,7 +124,6 @@ ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
 std::string script_answer_json(const ScriptAnswer &answer);
 std::string interrupted_line(ScriptKiller killer);
 std::string dropped_from_queue_line(ScriptKiller killer);
-bool a_new_shape_request_in_a_head(const std::string &head);
 long long now_ms();
 std::string peer_name(const sockaddr_in &peer);
 std::string trim(const std::string &text);

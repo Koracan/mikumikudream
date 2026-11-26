@@ -417,7 +417,7 @@ class TheReadingAgreesWithCpythonTest(unittest.TestCase):
     def test_every_case_reads_the_way_the_judge_reads_it(self):
         for group in CORPUS:
             for one in group["cases"]:
-                with self.subTest(case=one["name"]):
+                with self.subTest(family=group["family"], case=one["name"]):
                     said = a_disagreement(one, self.readings)
                     self.assertIsNone(said, said)
 

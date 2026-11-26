@@ -7,7 +7,6 @@
 #include "core/text_builder.h"
 
 #include <cmath>
-#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -56,46 +55,6 @@ bool decode_hex(std::string_view text, std::string *out, std::string *error) {
             return false;
         }
         out->push_back(static_cast<char>((high << 4) | low));
-    }
-    return true;
-}
-
-bool utf8_is_valid(std::string_view bytes) {
-    const auto *p = reinterpret_cast<const unsigned char *>(bytes.data());
-    const std::size_t size = bytes.size();
-    std::size_t i = 0;
-    while (i < size) {
-        const unsigned char lead = p[i];
-        std::size_t extra = 0;
-        std::uint32_t code = 0;
-        if (lead < 0x80) {
-            i += 1;
-            continue;
-        }
-        if ((lead & 0xE0) == 0xC0) {
-            extra = 1;
-            code = lead & 0x1Fu;
-        } else if ((lead & 0xF0) == 0xE0) {
-            extra = 2;
-            code = lead & 0x0Fu;
-        } else if ((lead & 0xF8) == 0xF0) {
-            extra = 3;
-            code = lead & 0x07u;
-        } else {
-            return false;
-        }
-        if (i + extra >= size)
-            return false;
-        for (std::size_t k = 1; k <= extra; k++) {
-            if ((p[i + k] & 0xC0) != 0x80)
-                return false;
-            code = (code << 6) | (p[i + k] & 0x3Fu);
-        }
-        if ((extra == 1 && code < 0x80) || (extra == 2 && code < 0x800) || (extra == 3 && code < 0x10000) ||
-            code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
-            return false;
-        }
-        i += extra + 1;
     }
     return true;
 }
@@ -209,7 +168,7 @@ class TextEncoder : public Encoder {
     };
 
     bool spell(const Path &at, std::string_view bytes) {
-        const bool plain = utf8_is_valid(bytes);
+        const bool plain = json::text_is_utf8(bytes);
         if (!open(at, plain ? nullptr : "_hex"))
             return false;
         if (plain) {

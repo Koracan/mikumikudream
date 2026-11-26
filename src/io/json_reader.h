@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -33,6 +34,10 @@ struct Value {
 };
 
 bool parse(const std::string &text, Value *out, std::string *err);
+
+//   Whether these bytes are one UTF-8 text: the write side picks a channel by the judgement a reading applies, so a
+//   text no reader would take is not written as though it were one.
+bool text_is_utf8(std::string_view bytes);
 
 }
 }

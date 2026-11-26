@@ -8,6 +8,7 @@
 #include "host/session_host.h"
 #include "core/json_writer.h"
 #include "core/text_builder.h"
+#include "io/json_reader.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/scope.h"
@@ -137,30 +138,24 @@ bool named_number_in(const std::string &line, const char *name, long long *value
     return true;
 }
 
-bool named_text_in(const std::string &json, const char *name, std::string *value) {
-    const std::string needle = TextBuilder().literal("\"").literal(name).literal("\"").take();
-    std::size_t at = json.find(needle);
-    if (at == std::string::npos)
+bool a_member_of_one_object(const std::string &body, const char *name, std::string *value) {
+    const std::size_t end = body.find('\0');
+    json::Value root;
+    std::string problem;
+    if (!json::parse(end == std::string::npos ? body : body.substr(0, end), &root, &problem))
         return false;
-    std::size_t cursor = at + needle.size();
-    while (cursor < json.size() && (json[cursor] == ' ' || json[cursor] == ':'))
-        ++cursor;
-    if (cursor >= json.size())
+    const json::Value *member = root.find(name);
+    if (member == nullptr)
         return false;
-    if (json[cursor] == '"') {
-        const std::size_t end = json.find('"', cursor + 1);
-        if (end == std::string::npos)
-            return false;
-        *value = json.substr(cursor + 1, end - cursor - 1);
+    if (member->is_string()) {
+        *value = member->text;
         return true;
     }
-    std::size_t end = cursor;
-    while (end < json.size() && json[end] != ',' && json[end] != '}' && json[end] != '\n' && json[end] != ' ')
-        ++end;
-    if (end == cursor)
-        return false;
-    *value = json.substr(cursor, end - cursor);
-    return true;
+    if (member->is_number() && member->integral) {
+        *value = json::integer(member->integer);
+        return true;
+    }
+    return false;
 }
 
 //   The published port: one file under the portable data root, written by the host that holds the port and read by the
@@ -196,7 +191,7 @@ PortFile read_port_file() {
     std::string body;
     std::getline(input, body, '\0');
     std::string port_text;
-    if (!named_text_in(body, "port", &port_text)) {
+    if (!a_member_of_one_object(body, "port", &port_text)) {
         file.problem = TextBuilder()
                            .literal("the port file ")
                            .literal(file.path)
@@ -217,7 +212,7 @@ PortFile read_port_file() {
         return file;
     }
     std::string pid_text;
-    if (named_text_in(body, "pid", &pid_text))
+    if (a_member_of_one_object(body, "pid", &pid_text))
         file.pid = std::strtoll(pid_text.c_str(), nullptr, 10);
     file.readable = true;
     return file;
@@ -316,7 +311,7 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     }
     ::closesocket(sock);
     std::string status;
-    if (!named_text_in(body, "status", &status) || status != "error") {
+    if (!a_member_of_one_object(body, "status", &status) || status != "error") {
         *problem = TextBuilder()
                        .literal("what answered at ")
                        .literal(control_port_loopback_address())
@@ -378,7 +373,7 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     }
     ::close(sock);
     std::string status;
-    if (!named_text_in(body, "status", &status) || status != "error") {
+    if (!a_member_of_one_object(body, "status", &status) || status != "error") {
         *problem = TextBuilder()
                        .literal("what answered at ")
                        .literal(control_port_loopback_address())
