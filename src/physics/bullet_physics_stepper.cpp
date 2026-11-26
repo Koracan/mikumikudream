@@ -1,22 +1,21 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/instance_transform.h"
-#include "core/log_line.h"
+#include "io/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
-#include "physics/physics_text.h"
+#include "physics/physics_warning.h"
 
 #include <btBulletDynamicsCommon.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdarg>
-#include <cstdio>
 #include <cstdlib>
 #include <set>
 #include <string>
+#include <string_view>
 
 #include "physics/bullet_physics_stepper_internal.h"
 
@@ -97,30 +96,35 @@ void BulletPhysicsStepper::perform_rebuild(const std::vector<PhysicsModelSource>
     report_.bone_report_builds = bone_report_builds_;
     report_.world_rewound = note.previous_frame >= 0;
     if (note.previous_frame < 0) {
-        impl_->warn_once(
-            "world-first-build",
-            format_text("physics world built at frame %d on an explicit request: there was no world before this one,"
-                        " so nothing was discarded and no rewind happened (this is a first build, not a rebuild)",
-                        static_cast<int>(seed_frame)));
+        impl_->warn_once(WarningKey::world(WarningKind::WorldFirstBuild), [&](io::TextBuilder &out) {
+            out.literal("physics world built at frame ")
+                .integer(seed_frame)
+                .literal(" on an explicit request: there was no world before this one, so nothing was discarded and "
+                         "no rewind happened (this is a first build, not a rebuild)");
+        });
     } else if (seed_frame < note.previous_frame) {
-        impl_->warn_once(
-            "world-rewound",
-            format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
-                        "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
-                        "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
-                        "rewind)",
-                        static_cast<int>(seed_frame), static_cast<int>(note.previous_frame)));
+        impl_->warn_once(WarningKey::world(WarningKind::WorldRewound), [&](io::TextBuilder &out) {
+            out.literal("physics world rewound: evaluate restarted at frame ")
+                .integer(seed_frame)
+                .literal(" but the previous frame was ")
+                .integer(note.previous_frame)
+                .literal(", so the physics world was rebuilt from its initial state (this pass therefore reproduces "
+                         "a first pass over the same frames bit-for-bit; discarding the world state is the whole "
+                         "point of the rewind)");
+        });
     } else {
-        impl_->warn_once(
-            "world-inputs-changed",
-            format_text("physics world rebuilt at frame %d: the world inputs it was built with are not the ones "
-                        "asked for now (world inputs 0x%016llx -> 0x%016llx; the frame number did not go "
-                        "backwards, it was %d), so the world was discarded and rebuilt from its initial state "
-                        "under the new inputs -- this pass therefore reproduces a first pass under them "
-                        "bit-for-bit",
-                        static_cast<int>(seed_frame), static_cast<unsigned long long>(note.previous_inputs_digest),
-                        static_cast<unsigned long long>(note.wanted_inputs_digest),
-                        static_cast<int>(note.previous_frame)));
+        impl_->warn_once(WarningKey::world(WarningKind::WorldInputsChanged), [&](io::TextBuilder &out) {
+            out.literal("physics world rebuilt at frame ")
+                .integer(seed_frame)
+                .literal(": the world inputs it was built with are not the ones asked for now (world inputs ")
+                .integer(static_cast<long long>(note.previous_inputs_digest))
+                .literal(" -> ")
+                .integer(static_cast<long long>(note.wanted_inputs_digest))
+                .literal("; the frame number did not go backwards, it was ")
+                .integer(note.previous_frame)
+                .literal("), so the world was discarded and rebuilt from its initial state under the new inputs -- "
+                         "this pass therefore reproduces a first pass under them bit-for-bit");
+        });
     }
 }
 
@@ -166,9 +170,10 @@ void BulletPhysicsStepper::continue_substeps(const std::vector<PhysicsModelSourc
     if (count <= 0)
         return;
     if (!impl_->built) {
-        impl_->warn_once("continue-without-world",
-                         "continue_substeps() was called before the world was built: there is nothing to continue "
-                         "on, so no substep is taken (build_world() first)");
+        impl_->warn_once(WarningKey::world(WarningKind::ContinueWithoutWorld), [](io::TextBuilder &out) {
+            out.literal("continue_substeps() was called before the world was built: there is nothing to continue "
+                        "on, so no substep is taken (build_world() first)");
+        });
         return;
     }
     const FrameIndex frame = impl_->has_last_frame ? impl_->last_frame : 0;
@@ -225,27 +230,39 @@ PhysicsReportBuilds BulletPhysicsStepper::report_builds() const {
 void BulletPhysicsStepper::substep(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                    const PhysicsStepContext &context) {
     if (!impl_->built) {
-        impl_->warn_once("no-begin-frame",
-                         "substep() was called before begin_frame(); the world is built on the fly and mode-0 bodies "
-                         "stay at their initial pose for this frame");
+        impl_->warn_once(WarningKey::world(WarningKind::NoBeginFrame), [](io::TextBuilder &out) {
+            out.literal("substep() was called before begin_frame(); the world is built on the fly and mode-0 bodies "
+                        "stay at their initial pose for this frame");
+        });
         begin_frame(models, poses, context.frame);
     }
 
     if (context.substep_count < 1 || context.substep_index < 0 || context.substep_index >= context.substep_count) {
-        impl_->warn_once("bad-substep-range",
-                         format_text("invalid substep range: index %d of count %d -- the physics step is still taken "
-                                     "exactly once with the given step_seconds",
-                                     context.substep_index, context.substep_count));
+        impl_->warn_once(WarningKey::world(WarningKind::BadSubstepRange), [&](io::TextBuilder &out) {
+            out.literal("invalid substep range: index ")
+                .integer(context.substep_index)
+                .literal(" of count ")
+                .integer(context.substep_count)
+                .literal(" -- the physics step is still taken exactly once with the given step_seconds");
+        });
     }
     const double expected = profile_.step_seconds(context.substep_count > 0 ? context.substep_count : 1);
     if (!(bullet_stepper_detail::abs_of(context.step_seconds - expected) <=
           1e-12 * bullet_stepper_detail::max_of(1.0, bullet_stepper_detail::abs_of(expected)))) {
-        impl_->warn_once("bad-step-seconds",
-                         format_text("the evaluator asked for step_seconds=%.17g but the profile says 1/(%g fps * %d) "
-                                     "= %.17g; the physics advances exactly step_seconds per substep, so the simulated "
-                                     "time per frame is no longer 1/%g s",
-                                     context.step_seconds, static_cast<double>(profile_.frame_rate),
-                                     context.substep_count, expected, static_cast<double>(profile_.frame_rate)));
+        impl_->warn_once(WarningKey::world(WarningKind::BadStepSeconds), [&](io::TextBuilder &out) {
+            out.literal("the evaluator asked for step_seconds=")
+                .number(context.step_seconds)
+                .literal(" but the profile says 1/(")
+                .number(profile_.frame_rate)
+                .literal(" fps * ")
+                .integer(context.substep_count)
+                .literal(") = ")
+                .number(expected)
+                .literal("; the physics advances exactly step_seconds per substep, so the simulated time per frame "
+                         "is no longer 1/")
+                .number(profile_.frame_rate)
+                .literal(" s");
+        });
     }
 
     impl_->substeps = context.substep_count > 0 ? context.substep_count : 1;
@@ -280,26 +297,43 @@ void BulletPhysicsStepper::end_frame(const std::vector<PhysicsModelSource> &mode
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
         if (!bullet_stepper_detail::finite_of(body_world) || !bullet_stepper_detail::finite_of(bone_world)) {
             const ModelAsset &host = *models[binding->model].asset;
-            const std::string body_name =
-                static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies.size()
-                    ? host.rigid_bodies[static_cast<std::size_t>(binding->rigid_body_index)].name
-                    : std::string("(out of range)");
-            const std::string bone_name =
-                bone < host.skeleton.bones.size() ? host.skeleton.bones[bone].name : std::string("(out of range)");
             impl_->warn_once(
-                "non-finite-writeback:" + std::to_string(binding->model) + ":" +
-                    std::to_string(binding->rigid_body_index),
-                format_text("non-finite write-back refused at frame %d: model %zu '%s' rigid body %d '%s' (mode %s) "
-                            "would have written a non-finite value into bone %zu '%s' of the pose channel -- the "
-                            "rigid body's world transform is %s, and the write-back value (body * inverse offset) is "
-                            "%s (both halves -- origin and rotation -- are checked). The write-back for this body is "
-                            "SKIPPED for this frame: the pose channel and bone_pose keep the finite FK pose the "
-                            "evaluator published, and physics_driven stays 0 for that bone, so the non-finite input "
-                            "is named here and is NOT passed into the channel",
-                            static_cast<int>(frame), binding->model, host.name.c_str(), binding->rigid_body_index,
-                            body_name.c_str(), bullet_stepper_detail::mode_byte_name(binding->mode), bone,
-                            bone_name.c_str(), bullet_stepper_detail::finite_of(body_world) ? "finite" : "NOT finite",
-                            bullet_stepper_detail::finite_of(bone_world) ? "finite" : "NOT finite"));
+                WarningKey::body(WarningKind::WriteBackNotFinite, binding->model, binding->rigid_body_index),
+                [&](io::TextBuilder &out) {
+                    const std::string_view body_name =
+                        static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies.size()
+                            ? std::string_view(
+                                  host.rigid_bodies[static_cast<std::size_t>(binding->rigid_body_index)].name)
+                            : std::string_view("(out of range)");
+                    const std::string_view bone_name = bone < host.skeleton.bones.size()
+                                                           ? std::string_view(host.skeleton.bones[bone].name)
+                                                           : std::string_view("(out of range)");
+                    out.literal("non-finite write-back refused at frame ")
+                        .integer(frame)
+                        .literal(": model ")
+                        .integer(binding->model)
+                        .literal(" '")
+                        .literal(host.name)
+                        .literal("' rigid body ")
+                        .integer(binding->rigid_body_index)
+                        .literal(" '")
+                        .literal(body_name)
+                        .literal("' (mode ")
+                        .literal(bullet_stepper_detail::mode_byte_name(binding->mode))
+                        .literal(") would have written a non-finite value into bone ")
+                        .integer(static_cast<long long>(bone))
+                        .literal(" '")
+                        .literal(bone_name)
+                        .literal("' of the pose channel -- the rigid body's world transform is ")
+                        .literal(bullet_stepper_detail::finite_of(body_world) ? "finite" : "NOT finite")
+                        .literal(", and the write-back value (body * inverse offset) is ")
+                        .literal(bullet_stepper_detail::finite_of(bone_world) ? "finite" : "NOT finite")
+                        .literal(" (both halves -- origin and rotation -- are checked). The write-back "
+                                 "for this body is SKIPPED for this frame: the pose channel and "
+                                 "bone_pose keep the finite FK pose the evaluator published, and "
+                                 "physics_driven stays 0 for that bone, so the non-finite input is "
+                                 "named here and is NOT passed into the channel");
+                });
             continue;
         }
         btTransform &pose = impl_->bone_pose[binding->model][bone];

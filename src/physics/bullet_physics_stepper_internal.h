@@ -2,8 +2,10 @@
 
 #include "core/physics_stepper.h"
 #include "core/log_line.h"
+#include "io/text_builder.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
+#include "physics/physics_warning.h"
 #include "core/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
 
@@ -317,7 +319,7 @@ struct BulletPhysicsStepper::Impl {
     FrameIndex last_frame = 0;
     bool has_last_frame = false;
     std::vector<std::string> warnings;
-    std::set<std::string> warned;
+    std::set<WarningKey> warned;
 
     // 析构顺序：先 bodies/constraints 再 world，反序会让世界握着已释放的指针（实测）。
 
@@ -362,10 +364,12 @@ struct BulletPhysicsStepper::Impl {
 
     ~Impl() { reset_world(); }
 
-    void warn_once(const std::string &key, const std::string &message) {
-        if (warned.insert(key).second) {
-            warnings.push_back(log_line(LogLevel::Warn, message));
-        }
+    template <typename Say> void warn_once(const WarningKey &key, Say &&say) {
+        if (!warned.insert(key).second)
+            return;
+        io::TextBuilder line;
+        say(line);
+        warnings.push_back(log_line(LogLevel::Warn, line.take()));
     }
 
     void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,

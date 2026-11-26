@@ -4,13 +4,15 @@
 #include "core/instance_transform.h"
 #include "core/log_line.h"
 #include "core/physics_snapshot.h"
+#include "io/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_text.h"
+#include "physics/physics_warning.h"
 
 #include <btBulletDynamicsCommon.h>
 
 #include <chrono>
+#include <cstdlib>
 
 #include "physics/bullet_physics_stepper_contacts.h"
 #include "physics/bullet_physics_stepper_internal.h"
@@ -369,13 +371,15 @@ void BulletPhysicsStepper::set_world_snapshots(bool on) {
     impl_->snapshot_interval = on ? snapshot_interval_setting() : 0;
     impl_->snapshot_capacity = on ? snapshot_capacity_setting() : 0;
     if (on && (env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL") > 0 || env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY") > 0)) {
-        impl_->warn_once("snapshot-ring-shape",
-                         "$MMDM_PHYSICS_SNAPSHOT_INTERVAL / $MMDM_PHYSICS_SNAPSHOT_CAPACITY: the ring this world"
-                         " keeps is not its own shape (every " +
-                             std::to_string(impl_->snapshot_interval) + " frames, " +
-                             std::to_string(impl_->snapshot_capacity) +
-                             " of them). These switches exist only to show what another interval costs on a real"
-                             " asset; no production entry point sets them.");
+        impl_->warn_once(WarningKey::world(WarningKind::SnapshotRingShape), [&](io::TextBuilder &out) {
+            out.literal("$MMDM_PHYSICS_SNAPSHOT_INTERVAL / $MMDM_PHYSICS_SNAPSHOT_CAPACITY: the ring this world keeps "
+                        "is not its own shape (every ")
+                .integer(impl_->snapshot_interval)
+                .literal(" frames, ")
+                .integer(static_cast<long long>(impl_->snapshot_capacity))
+                .literal(" of them). These switches exist only to show what another interval costs on a real asset; "
+                         "no production entry point sets them.");
+        });
     }
     if (!on)
         impl_->snapshots.clear();
