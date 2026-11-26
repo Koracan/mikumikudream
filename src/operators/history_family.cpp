@@ -74,7 +74,7 @@ AnswerWith<EditData, session::EditStack> a_step_of_cursor(bool undo_direction, O
     const char *action = undo_direction ? "undo" : "redo";
     const std::size_t depth = history.depth();
     const std::size_t cursor = history.cursor();
-    const auto refused = [&](const io::TextBuilder &why) {
+    const auto refused = [&](const TextBuilder &why) {
         AnswerWith<EditData, session::EditStack> answer;
         answer.edit() = document;
         answer.history() = history;
@@ -85,7 +85,7 @@ AnswerWith<EditData, session::EditStack> a_step_of_cursor(bool undo_direction, O
 
     if (document.identity() != history.history_cell_identity())
         return refused(
-            io::TextBuilder()
+            TextBuilder()
                 .literal("undo stack: there is no step to ")
                 .literal(action)
                 .literal(" yet - this scope wrote the edit data and has not closed, and one step is one scope"
@@ -98,7 +98,7 @@ AnswerWith<EditData, session::EditStack> a_step_of_cursor(bool undo_direction, O
     const session::UndoEntry *entry = undo_direction ? history.entry_above() : history.entry_below();
     const EditData *target = undo_direction ? history.value_above() : history.value_below();
     if (entry == nullptr || target == nullptr)
-        return refused(io::TextBuilder()
+        return refused(TextBuilder()
                            .literal("undo stack: there is nothing to ")
                            .literal(action)
                            .literal(" (depth=")

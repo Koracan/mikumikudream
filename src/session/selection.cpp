@@ -3,7 +3,7 @@
 
 #include "eval/ik_apply.h"
 #include "eval/motion_edit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "session/bone_overlay.h"
 
 #include <algorithm>
@@ -28,10 +28,9 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
     if (out == nullptr)
         return fail("no output ray given");
     if (!(aspect > 0.0f))
-        return fail(
-            io::TextBuilder().literal("aspect must be > 0 (viewport width / height), got ").number(aspect).take());
+        return fail(TextBuilder().literal("aspect must be > 0 (viewport width / height), got ").number(aspect).take());
     if (width <= 0 || height <= 0)
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("viewport pixels must be non-zero, got ")
                         .integer(width)
                         .literal("x")
@@ -319,7 +318,7 @@ bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at,
     if (centre == nullptr)
         return fail("no output pixel given");
     if (width <= 0 || height <= 0)
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("the pixels used for the camera gizmo are ")
                         .integer(width)
                         .literal("x")
@@ -330,7 +329,7 @@ bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at,
     const CameraViewProjection matrices = camera_view_projection(view_camera, aspect);
     std::string why;
     if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, look_at, centre, &why))
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("the look-at point of the scene camera does not project onto this viewport:")
                         .literal(why)
                         .take());
@@ -343,7 +342,7 @@ CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 
     out.radius = values::kOuterRadiusLogicalPixels;
     std::string error;
     if (!camera_gaze_pixel(view_camera, look_at, width, height, &out.centre, &error)) {
-        out.error = io::TextBuilder().literal("[FAIL] camera gizmo: ").literal(error).take();
+        out.error = TextBuilder().literal("[FAIL] camera gizmo: ").literal(error).take();
         return out;
     }
     out.pixel_distance =
@@ -366,7 +365,7 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
 
     std::string error;
     if (!viewport_pixel_ray(camera, result.aspect, width, height, px, py, &result.ray, &error)) {
-        result.error = io::TextBuilder()
+        result.error = TextBuilder()
                            .literal("[FAIL] pick: no ray for pixel (")
                            .number(px)
                            .literal(", ")
@@ -378,7 +377,7 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
     }
     const DeformSkeleton &skeleton = asset.skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
-        result.error = io::TextBuilder()
+        result.error = TextBuilder()
                            .literal("[FAIL] pick: the evaluated result does not line up with the skeleton (")
                            .integer(static_cast<long long>(eval.bones.size()))
                            .literal(" vs ")

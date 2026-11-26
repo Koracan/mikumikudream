@@ -19,7 +19,7 @@ template <class Sink> void append_number(Sink &sink, double value);
 
 std::string quote(const std::string &value);
 
-// JSON 不允许 nan/inf：非有限值写 0 并在文本模式里警告。
+// JSON has no nan or inf: a non-finite value is written as 0.
 
 std::string number(double value);
 std::string number(float value);

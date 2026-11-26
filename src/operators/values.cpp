@@ -1,6 +1,6 @@
 #include "operators/values.h"
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include "operators/derived_store.h"
 #include "operators/text_lists.h"
@@ -136,7 +136,7 @@ bool identity_shaped(std::string_view text) {
 std::string identities_of(const std::vector<std::string> &order) {
     if (order.empty())
         return "(none)";
-    io::TextBuilder out;
+    TextBuilder out;
     write_joined(out, order, ",");
     return out.take();
 }
@@ -157,7 +157,7 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
             return true;
         }
         const std::vector<std::string> order = model_order(edit);
-        *refusal = io::TextBuilder()
+        *refusal = TextBuilder()
                        .literal("nobody named a model and this scene has no current model (it holds ")
                        .integer(static_cast<long long>(order.size()))
                        .literal(" model instance(s): ")
@@ -174,7 +174,7 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
     }
     const std::vector<std::string> order = model_order(edit);
     if (!identity_shaped(text)) {
-        *refusal = io::TextBuilder()
+        *refusal = TextBuilder()
                        .literal("'")
                        .literal(text)
                        .literal("' is not a model identity: a model is named the way the readings write it down"
@@ -186,7 +186,7 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
                        .take();
         return false;
     }
-    *refusal = io::TextBuilder()
+    *refusal = TextBuilder()
                    .literal("no model of this scene carries the identity ")
                    .literal(text)
                    .literal(" (the scene holds ")
@@ -201,7 +201,7 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
 std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index) {
     if (asset == nullptr)
         return std::string("no model");
-    io::TextBuilder text;
+    TextBuilder text;
     text.literal("model ")
         .integer(static_cast<long long>(index))
         .literal(" (identity ")

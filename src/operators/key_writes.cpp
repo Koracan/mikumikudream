@@ -5,7 +5,7 @@
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/row_model.h"
@@ -69,7 +69,7 @@ AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, cons
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(model_refused(op, why)));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const NumbersView translation_numbers = param_numbers(params, "translation");
     const NumbersView rotation_numbers = param_numbers(params, "rotation");
     BoneKeyNumbers numbers;
@@ -86,7 +86,7 @@ AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, cons
     const BoneKeyOutcome outcome =
         motion_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(outcome.refusal));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     if (data.writing())
         write_key_set_data(data, name, outcome);
     return an_answer(std::move(*outcome.value));
@@ -98,13 +98,13 @@ AnswerWith<EditData> named_key_deleted(const Params &params, OperatorData data, 
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(model_refused(op, why)));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const long long frame = param_integer(params, "frame");
     const std::string name{param_text(params, "name")};
     BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Delete, name,
                                                 static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(outcome.refusal));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     const MotionValue *after = outcome.value->motion_of(cells.index);
     const BoneTrackValue *bone_track = after == nullptr ? nullptr : bone_track_named(*after, name);
     const ControllerTrackValue *controller_track = after == nullptr ? nullptr : controller_track_named(*after, name);
@@ -149,11 +149,11 @@ AnswerWith<EditData, session::View> both_as_they_came(EditData edit, session::Vi
 AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorData data, const EditData &edit,
                                                 const session::View &view, const session::EditStack &history) {
     const std::string op = "keypose";
-    const auto refused = [&](const io::TextBuilder &why) {
+    const auto refused = [&](const TextBuilder &why) {
         return keep_both(AnswerWith<EditData, session::View>{}, edit, view, why);
     };
     if (view.playing())
-        return refused(io::TextBuilder().literal(op).literal(
+        return refused(TextBuilder().literal(op).literal(
             ": refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
             " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
             " the undo stack did not move"));
@@ -178,20 +178,20 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         AnswerWith<EditData> written =
             camera_key_written("keypose", framing_as_a_key(framing), OperatorData{}, landing, history);
         if (!written.ok)
-            return refused(io::TextBuilder().literal(written.error));
+            return refused(TextBuilder().literal(written.error));
         changed = written.edit().identity() != landing.identity();
         landing = std::move(written.edit());
         rows.push_back(RowWritten{"camera", std::string(), at, held});
     } else {
         if (edit.models() == 0)
-            return refused(io::TextBuilder().literal(op).literal(
+            return refused(TextBuilder().literal(op).literal(
                 ": refusing: this scene holds no model - a bone key and a morph key are written into one model's"
                 " motion, and there is none here (a scene camera key is written when the camera row is the"
                 " selection)"));
         ModelCells cells;
         std::string why;
         if (!model_of_this_call(params, edit, view, &cells, &why))
-            return refused(io::TextBuilder().literal(model_refused(op, why)));
+            return refused(TextBuilder().literal(model_refused(op, why)));
         std::vector<std::string> bones;
         if (!named.empty()) {
             bones.push_back(named);
@@ -207,7 +207,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         //   selection says which controller, and the plan says whether that name is one at all.
         const std::string controller = bones.empty() && morphs.empty() ? selection.controller : std::string();
         if (bones.empty() && morphs.empty() && controller.empty()) {
-            return refused(io::TextBuilder().literal(op).literal(
+            return refused(TextBuilder().literal(op).literal(
                 ": refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is no row to write"
                 " the pose seen on this frame into (click a bone in the viewport, or click a bone row, a morph row, a"
                 " controller row or the camera row in the structure view; the model row is the MODEL, not a row that"
@@ -239,7 +239,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             numbers.rotation = vec4(sample.rotate);
             BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, numbers);
             if (!outcome.ok)
-                return refused(io::TextBuilder().literal(outcome.refusal));
+                return refused(TextBuilder().literal(outcome.refusal));
             changed = changed || outcome.changed;
             rows.push_back(RowWritten{"bone", bone, at, held});
             if (outcome.changed)
@@ -251,7 +251,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             for (const std::string &morph : morphs) {
                 const int index = morph_named(*cells.asset, morph);
                 if (index < 0)
-                    return refused(io::TextBuilder()
+                    return refused(TextBuilder()
                                        .literal(op)
                                        .literal(": refusing: morph '")
                                        .literal(morph)
@@ -275,7 +275,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 put_param(key, morph_op, "model", model_identity_cell(edit, cells.index));
                 AnswerWith<EditData> written = morph_key_set(key, OperatorData{}, landing, view, history);
                 if (!written.ok)
-                    return refused(io::TextBuilder().literal(written.error));
+                    return refused(TextBuilder().literal(written.error));
                 changed = changed || written.edit().identity() != landing.identity();
                 rows.push_back(RowWritten{"morph", morph, at, held});
                 landing = std::move(written.edit());
@@ -287,7 +287,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             const ControllerReading reading = read_controller_value(
                 *cells.asset, *cells.motion, planned_controllers_of(*cells.asset), controller, at);
             if (reading.place.kind != ControllerKind::Controller)
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selection is the controller '")
                                    .literal(controller)
@@ -313,7 +313,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             BoneKeyOutcome outcome =
                 motion_key_written(landing, cells, op, BoneKeyEditKind::Set, controller, at, numbers);
             if (!outcome.ok)
-                return refused(io::TextBuilder().literal(outcome.refusal));
+                return refused(TextBuilder().literal(outcome.refusal));
             changed = changed || outcome.changed;
             rows.push_back(RowWritten{"controller", controller, at, held});
             if (outcome.changed)
@@ -335,10 +335,10 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
 AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, const EditData &edit,
                                           const session::View &view, const session::EditStack &) {
     const std::string op = "delete_key";
-    const auto refused = [&](const io::TextBuilder &why) { return keep_document(AnswerWith<EditData>{}, edit, why); };
+    const auto refused = [&](const TextBuilder &why) { return keep_document(AnswerWith<EditData>{}, edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
     if (selected.empty())
-        return refused(io::TextBuilder().literal(op).literal(
+        return refused(TextBuilder().literal(op).literal(
             ": refusing: NO KEY IS SELECTED - keys are selected by clicking their diamonds in the time view, and only"
             " the keys that are selected would be deleted (never a whole bone); nothing was done"));
 
@@ -356,7 +356,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         PlannedKey planned;
         planned.key = one;
         if (!values::parse_row_identity(one.row, &planned.identity))
-            return refused(io::TextBuilder()
+            return refused(TextBuilder()
                                .literal(op)
                                .literal(": refusing: the selected key names the row '")
                                .literal(one.row)
@@ -364,7 +364,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         const std::string asked = planned.identity.text();
         if (planned.identity.kind == values::RowKind::Camera) {
             if (camera_keys_at(edit, one.frame) == 0)
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key (row '")
                                    .literal(asked)
@@ -378,7 +378,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         }
         if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph &&
             planned.identity.kind != values::RowKind::Controller)
-            return refused(io::TextBuilder()
+            return refused(TextBuilder()
                                .literal(op)
                                .literal(": refusing: the selected key is on the row '")
                                .literal(asked)
@@ -390,7 +390,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         const ModelAsset *asset = asset_of(edit, planned.model);
         const MotionValue *motion = edit.motion_of(planned.model);
         if (asset == nullptr || motion == nullptr)
-            return refused(io::TextBuilder()
+            return refused(TextBuilder()
                                .literal(op)
                                .literal(": refusing: the selected key (row '")
                                .literal(asked)
@@ -399,7 +399,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         if (planned.identity.kind == values::RowKind::Controller) {
             const PlannedControllers controllers = planned_controllers_of(*asset);
             if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= controllers.size())
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key names a controller of ")
                                    .literal(model_cell(edit, asset, planned.model))
@@ -409,7 +409,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             planned.writer = PlannedKey::Writer::Controller;
             const ControllerTrackValue *track = controller_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key (row '")
                                    .literal(asked)
@@ -419,7 +419,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
                                             " was done"));
         } else if (planned.identity.kind == values::RowKind::Morph) {
             if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= asset->morphs.size())
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key names a morph of ")
                                    .literal(model_cell(edit, asset, planned.model))
@@ -428,7 +428,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             planned.writer = PlannedKey::Writer::Morph;
             const MorphTrackValue *track = morph_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key (row '")
                                    .literal(asked)
@@ -439,7 +439,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         } else {
             if (planned.identity.index < 0 ||
                 static_cast<std::size_t>(planned.identity.index) >= asset->skeleton.bones.size())
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key names a bone of ")
                                    .literal(model_cell(edit, asset, planned.model))
@@ -448,7 +448,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             planned.writer = PlannedKey::Writer::Bone;
             const BoneTrackValue *track = bone_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key (row '")
                                    .literal(asked)
@@ -463,7 +463,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     EditData landing = edit;
     std::vector<RowWritten> rows;
     for (const PlannedKey &one : plan) {
-        io::TextBuilder place;
+        TextBuilder place;
         place.literal("row '").literal(one.identity.text()).literal("', frame ").integer(one.key.frame);
         const std::string where = place.take();
         if (one.writer == PlannedKey::Writer::Camera) {
@@ -472,7 +472,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             write.has_key = false;
             WrittenEdit written = a_camera_key_written(landing, write);
             if (!written.landed())
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the write door did not delete the key (")
                                    .literal(where)
@@ -487,7 +487,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             EditData taken;
             const std::string problem = morph_key_taken_away(landing, one.model, one.name, one.key.frame, &taken);
             if (!problem.empty())
-                return refused(io::TextBuilder()
+                return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the write door did not delete the key (")
                                    .literal(where)
@@ -504,7 +504,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         cells.motion = landing.motion_of(one.model);
         cells.asset = asset_of(landing, one.model);
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
-            return refused(io::TextBuilder()
+            return refused(TextBuilder()
                                .literal(op)
                                .literal(": refusing: the selected key (")
                                .literal(where)
@@ -515,7 +515,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         BoneKeyOutcome outcome =
             motion_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name, one.key.frame, BoneKeyNumbers{});
         if (!outcome.ok)
-            return refused(io::TextBuilder().literal(outcome.refusal));
+            return refused(TextBuilder().literal(outcome.refusal));
         landing = std::move(*outcome.value);
         rows.push_back(RowWritten{one.writer == PlannedKey::Writer::Controller ? "controller" : "bone", one.name,
                                   one.key.frame, false});

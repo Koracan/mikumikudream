@@ -2,7 +2,7 @@
 
 #include "host/python_script.h"
 #include "host/control_port_declaration.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <atomic>
 #include <chrono>
@@ -52,7 +52,7 @@ std::string peer_name(const sockaddr_in &peer) {
     if (::inet_ntop(AF_INET, &peer.sin_addr, host, sizeof(host)) == nullptr) {
         std::snprintf(host, sizeof(host), "(unreadable address)");
     }
-    return io::TextBuilder().literal(host).push(':').integer(ntohs(peer.sin_port)).take();
+    return TextBuilder().literal(host).push(':').integer(ntohs(peer.sin_port)).take();
 }
 
 const JsonValue *member_of(const JsonValue &object, const std::string &name) {
@@ -71,7 +71,7 @@ std::string first_line_of(const std::string &text, std::size_t limit) {
         if (!line.empty()) {
             if (line.size() <= limit)
                 return line;
-            return io::TextBuilder().literal(std::string_view(line).substr(0, limit)).literal("...").take();
+            return TextBuilder().literal(std::string_view(line).substr(0, limit)).literal("...").take();
         }
         if (end == std::string::npos)
             return std::string();
@@ -229,7 +229,7 @@ std::string raised_line(const std::string &traceback) {
         raised = after_position;
     if (position.empty())
         return raised;
-    return io::TextBuilder().literal(raised).literal(" at ").literal(position).take();
+    return TextBuilder().literal(raised).literal(" at ").literal(position).take();
 }
 
 }
@@ -270,7 +270,7 @@ ScriptAnswer script_answer_of(const mmdm::ScriptReport &report) {
 
 std::string interrupted_line(ScriptKiller killer) {
     const std::string_view by = killer == ScriptKiller::Kill ? "a kill" : "an interrupt";
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("this run was interrupted by ")
         .literal(by)
         .literal(": an interpreter interrupt was raised while it was running and the run stopped on that, so this "
@@ -280,7 +280,7 @@ std::string interrupted_line(ScriptKiller killer) {
 
 std::string dropped_from_queue_line(ScriptKiller killer) {
     const std::string_view by = killer == ScriptKiller::Kill ? "a kill" : "an interrupt";
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("this request was dropped from the queue by ")
         .literal(by)
         .literal(" before it could run; its code never ran, so this error is not the script's own fault")
@@ -288,7 +288,7 @@ std::string dropped_from_queue_line(ScriptKiller killer) {
 }
 
 std::string script_answer_json(const ScriptAnswer &answer) {
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("{\"status\":")
         .text(answer.ok ? "ok" : "error")
         .literal(",\"result\":")

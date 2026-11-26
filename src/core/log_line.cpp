@@ -19,12 +19,12 @@ const char *log_tag(LogLevel level) {
 
 }
 
-io::TextBuilder &log_line(io::TextBuilder &line, LogLevel level) {
+TextBuilder &log_line(TextBuilder &line, LogLevel level) {
     return line.literal("[").literal(log_tag(level)).literal("] ");
 }
 
 std::string log_line(LogLevel level, std::string_view text) {
-    io::TextBuilder line;
+    TextBuilder line;
     log_line(line, level).literal(text);
     return line.take();
 }

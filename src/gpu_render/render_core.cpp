@@ -3,7 +3,7 @@
 #include "gpu_render/clip_space.h"
 #include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <QtCore/QElapsedTimer>
 
@@ -484,7 +484,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     HandOver hand_over(cb, batch);
     Upload tally;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
-    io::TextBuilder skipped;
+    TextBuilder skipped;
     std::size_t skipped_lines = 0;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
@@ -521,14 +521,14 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                     graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(count));
                 if (fresh == nullptr || !fresh->create()) {
                     delete fresh;
-                    io::refuse(failure, io::TextBuilder()
-                                            .literal("[FAIL] viewport: cannot create the ")
-                                            .literal(what)
-                                            .literal(" (")
-                                            .integer(static_cast<long long>(count))
-                                            .literal(" bytes, instance ")
-                                            .integer(static_cast<long long>(instance.index))
-                                            .literal(")"));
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: cannot create the ")
+                                        .literal(what)
+                                        .literal(" (")
+                                        .integer(static_cast<long long>(count))
+                                        .literal(" bytes, instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(")"));
                     return false;
                 }
                 batch->uploadStaticBuffer(fresh, bytes);
@@ -563,14 +563,14 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                            QSize(static_cast<int>(columns), static_cast<int>(rows)));
                 if (fresh == nullptr || !fresh->create()) {
                     delete fresh;
-                    io::refuse(failure, io::TextBuilder()
-                                            .literal("[FAIL] viewport: cannot create the morph offset texture (")
-                                            .integer(static_cast<long long>(columns))
-                                            .literal("x")
-                                            .integer(static_cast<long long>(rows))
-                                            .literal(", instance ")
-                                            .integer(static_cast<long long>(instance.index))
-                                            .literal(")"));
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: cannot create the morph offset texture (")
+                                        .integer(static_cast<long long>(columns))
+                                        .literal("x")
+                                        .integer(static_cast<long long>(rows))
+                                        .literal(", instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(")"));
                     return false;
                 }
                 //   最后一行只有前几段是真的：整张纹理按满行上传，尾巴补 0，读不到的段权重是 0。
@@ -614,25 +614,25 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                              ? std::string_view()
                                              : std::string_view(instance.bone_stream_version);
         if (instance.bone_count + 1 > kSkinBoneLimit) {
-            io::refuse(failure, io::TextBuilder()
-                                    .literal("[FAIL] viewport: instance ")
-                                    .integer(static_cast<long long>(instance.index))
-                                    .literal(" carries ")
-                                    .integer(static_cast<long long>(instance.bone_count))
-                                    .literal(" bone(s) and the bone matrix stream of one skeleton holds ")
-                                    .integer(static_cast<long long>(kSkinBoneLimit - 1))
-                                    .literal(": refuse to draw it with a stream that would be cut short"));
+            refuse(failure, TextBuilder()
+                                .literal("[FAIL] viewport: instance ")
+                                .integer(static_cast<long long>(instance.index))
+                                .literal(" carries ")
+                                .integer(static_cast<long long>(instance.bone_count))
+                                .literal(" bone(s) and the bone matrix stream of one skeleton holds ")
+                                .integer(static_cast<long long>(kSkinBoneLimit - 1))
+                                .literal(": refuse to draw it with a stream that would be cut short"));
             return false;
         }
         if (instance.morph_weight_count > kSkinMorphLimit) {
-            io::refuse(failure, io::TextBuilder()
-                                    .literal("[FAIL] viewport: instance ")
-                                    .integer(static_cast<long long>(instance.index))
-                                    .literal(" carries ")
-                                    .integer(static_cast<long long>(instance.morph_weight_count))
-                                    .literal(" morph weight(s) and the morph weight stream holds ")
-                                    .integer(static_cast<long long>(kSkinMorphLimit))
-                                    .literal(": refuse to draw it with a stream that would be cut short"));
+            refuse(failure, TextBuilder()
+                                .literal("[FAIL] viewport: instance ")
+                                .integer(static_cast<long long>(instance.index))
+                                .literal(" carries ")
+                                .integer(static_cast<long long>(instance.morph_weight_count))
+                                .literal(" morph weight(s) and the morph weight stream holds ")
+                                .integer(static_cast<long long>(kSkinMorphLimit))
+                                .literal(": refuse to draw it with a stream that would be cut short"));
             return false;
         }
         const std::size_t bone_bytes = (instance.bone_count + 1) * sizeof(Mat4);
@@ -652,12 +652,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 resident.bone_matrices = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
                                                               static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
                 if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
-                    io::refuse(failure, io::TextBuilder()
-                                            .literal("[FAIL] viewport: cannot create the bone matrix buffer (")
-                                            .integer(static_cast<long long>(kSkinBoneLimit * sizeof(Mat4)))
-                                            .literal(" bytes, instance ")
-                                            .integer(static_cast<long long>(instance.index))
-                                            .literal(")"));
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: cannot create the bone matrix buffer (")
+                                        .integer(static_cast<long long>(kSkinBoneLimit * sizeof(Mat4)))
+                                        .literal(" bytes, instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(")"));
                     return false;
                 }
                 tally.facts.created_beat_buffers += 1;
@@ -667,12 +667,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 resident.morph_weights = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
                                                               static_cast<quint32>(kSkinMorphRows * 4 * sizeof(float)));
                 if (resident.morph_weights == nullptr || !resident.morph_weights->create()) {
-                    io::refuse(failure, io::TextBuilder()
-                                            .literal("[FAIL] viewport: cannot create the morph weight buffer (")
-                                            .integer(static_cast<long long>(kSkinMorphRows * 4 * sizeof(float)))
-                                            .literal(" bytes, instance ")
-                                            .integer(static_cast<long long>(instance.index))
-                                            .literal(")"));
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: cannot create the morph weight buffer (")
+                                        .integer(static_cast<long long>(kSkinMorphRows * 4 * sizeof(float)))
+                                        .literal(" bytes, instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(")"));
                     return false;
                 }
                 tally.facts.created_beat_buffers += 1;
@@ -722,24 +722,24 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 QRhiBuffer *fresh = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer,
                                                          static_cast<quint32>(index_bytes));
                 if (!fresh->create()) {
-                    io::refuse(failure, io::TextBuilder()
-                                            .literal("[FAIL] viewport: cannot create the index buffer (")
-                                            .integer(static_cast<long long>(index_bytes))
-                                            .literal(" bytes, instance ")
-                                            .integer(static_cast<long long>(instance.index))
-                                            .literal(")"));
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: cannot create the index buffer (")
+                                        .integer(static_cast<long long>(index_bytes))
+                                        .literal(" bytes, instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(")"));
                     delete fresh;
                     return false;
                 }
                 if (static_cast<std::size_t>(fresh->size()) != index_bytes) {
-                    io::refuse(failure, io::TextBuilder()
-                                            .literal("[FAIL] viewport: instance ")
-                                            .integer(static_cast<long long>(instance.index))
-                                            .literal(" has index buffer size ")
-                                            .integer(static_cast<long long>(fresh->size()))
-                                            .literal(" which does not match the ")
-                                            .integer(static_cast<long long>(index_bytes))
-                                            .literal(" bytes about to be uploaded"));
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(" has index buffer size ")
+                                        .integer(static_cast<long long>(fresh->size()))
+                                        .literal(" which does not match the ")
+                                        .integer(static_cast<long long>(index_bytes))
+                                        .literal(" bytes about to be uploaded"));
                     delete fresh;
                     return false;
                 }

@@ -139,7 +139,7 @@ std::string device_this_call_names(const Params &params) {
 //   The names that may be written in a call's device cell: the renderer table this build carries, in the order a caller
 //   may name them. A build that links no graphics layer has no gpu cell, so its device cell declares one value less.
 std::string renderers_this_build_carries() {
-    io::TextBuilder names;
+    TextBuilder names;
     write_joined(names, cpu_render::RendererRegistry::instance().names(), ",");
     return names.take();
 }
@@ -162,7 +162,7 @@ std::string batch_of_this_picture(const EditData &edit, const session::View &vie
     request.camera_selected = view.selection().on_scene_camera;
     *scene = session::assemble_viewport_scene(request, edit, view);
     if (!scene->ok)
-        return io::TextBuilder()
+        return TextBuilder()
             .literal("render_frame: refusing: the batch this picture is drawn from was not assembled: ")
             .literal(scene->error)
             .take();
@@ -271,7 +271,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), model_named, &model, &refusal)) {
-        answer.refuse(io::TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
+        answer.refuse(TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
     reading.model = static_cast<int>(model);
@@ -280,7 +280,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("pick: refusing: the model this call names (")
                           .literal(reading.model_identity)
                           .literal(") names no file this session parsed, so there is no skeleton a pixel could be put"
@@ -292,7 +292,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     reading.frame = static_cast<int>(frame);
     const std::vector<ModelEvaluation> &poses = pose_picture_stands_on(edit, view, frame);
     if (model >= poses.size() || poses[model].bones.size() != asset->skeleton.bones.size()) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("pick: refusing: the pose this frame answers does not line up with the skeleton of ")
                           .literal(model_cell(edit, asset, model))
                           .literal(" (")
@@ -312,7 +312,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
                            static_cast<float>(reading.x), static_cast<float>(reading.y), frame, view.candidate());
     if (!pick.ok) {
         reading.problem = pick.error;
-        answer.refuse(io::TextBuilder().literal("pick: refusing: ").literal(pick.error));
+        answer.refuse(TextBuilder().literal("pick: refusing: ").literal(pick.error));
         return answer;
     }
     reading.candidates = pick.pickable_count;
@@ -357,7 +357,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     //   表里没有那一格就是具名拒绝：这一版没有它，就说没有它，不悄悄退回 cpu。
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
     if (const std::string why = table.why_not_available(device); !why.empty()) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("render_frame cannot draw with '")
                           .literal(device)
                           .literal("': ")
@@ -375,7 +375,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     const int width = canvas.width;
     const int height = canvas.height;
     if (width > values::kMaxScreenshotSide || height > values::kMaxScreenshotSide) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("render_frame: refusing: no side of a picture is longer than ")
                           .integer(values::kMaxScreenshotSide)
                           .literal(" pixels, and this call stands on ")
@@ -394,7 +394,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     const cpu_render::RenderRequest request = request_of(scene, width, height, view.display(), &texture_tables);
     const cpu_render::RenderImage image = renderer->render(request);
     if (!image.ok) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal("render_frame: refusing: the picture was not drawn:");
         if (image.problem.empty())
             why.literal(" the renderer drew nothing");
@@ -405,7 +405,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     }
     std::string problem;
     if (!cpu_render::write_png_rgb8(path, image.width, image.height, image.rgba8, &problem)) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("render_frame: refusing: the picture was drawn and not written:")
                           .literal(problem)
                           .literal("; nothing was written to disk"));
@@ -415,7 +415,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     const std::uintmax_t bytes = std::filesystem::file_size(from_utf8(path), error);
     const std::string sha256 = sha256_file(path, &problem);
     if (error || sha256.empty()) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("render_frame: refusing: the picture on disk cannot be read back ('")
                           .literal(path)
                           .literal("': ")
@@ -469,7 +469,7 @@ ViewportSite canvas_a_call_names(const Params &params, const std::string &op, st
     if (named_height)
         site.height = static_cast<int>(param_integer(params, "height"));
     if (!named_width || !named_height) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op).literal(": refusing: this call names no canvas (");
         if (!named_width)
             why.literal("width");
@@ -480,17 +480,17 @@ ViewportSite canvas_a_call_names(const Params &params, const std::string &op, st
         why.literal(
             " of the viewport that asked): a canvas belongs to the caller, so there is none to stand on; nothing"
             " was done");
-        io::refuse(refusal, why);
+        refuse(refusal, why);
         return ViewportSite();
     }
     if (!site.known()) {
-        io::refuse(refusal, io::TextBuilder()
-                                .literal(op)
-                                .literal(": refusing: the canvas this call names is ")
-                                .integer(site.width)
-                                .literal("x")
-                                .integer(site.height)
-                                .literal(" (both sides must be > 0), so it stands on no pixels; nothing was done"));
+        refuse(refusal, TextBuilder()
+                            .literal(op)
+                            .literal(": refusing: the canvas this call names is ")
+                            .integer(site.width)
+                            .literal("x")
+                            .integer(site.height)
+                            .literal(" (both sides must be > 0), so it stands on no pixels; nothing was done"));
         return ViewportSite();
     }
     return site;
@@ -563,7 +563,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     out.height = site.height;
     out.bone = bone;
     if (site.width <= 0 || site.height <= 0) {
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal("the pixels this call stands on are ")
                           .integer(site.width)
                           .literal("x")
@@ -574,7 +574,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     }
     const session::CurrentModel standing = current_model(edit, view);
     if (!standing.present) {
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal("nobody named a model and this scene has no current model (it holds ")
                           .integer(static_cast<long long>(edit.models()))
                           .literal(" model instance(s)), so no bone of this scene stands on a pixel")
@@ -587,7 +587,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     const ModelAsset *asset = asset_of(edit, standing.index);
     const MotionValue *motion = edit.motion_of(standing.index);
     if (asset == nullptr || motion == nullptr) {
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal("the model this session stands on (")
                           .literal(out.model_cell)
                           .literal(") names no file this run parsed, so it holds no skeleton and no bone of it stands"
@@ -596,7 +596,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
         return out;
     }
     if (bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size()) {
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal("no bone of ")
                           .literal(out.model_cell)
                           .literal(" carries the index ")
@@ -613,7 +613,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     const std::vector<ModelEvaluation> &poses = pose_picture_stands_on(edit, view, frame);
     if (standing.index >= poses.size() || poses[standing.index].bones.size() != asset->skeleton.bones.size()) {
         out.refusal =
-            io::TextBuilder()
+            TextBuilder()
                 .literal("the pose this frame answers does not line up with the skeleton of ")
                 .literal(out.model_cell)
                 .literal(" (")
@@ -636,7 +636,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
     }
     if (static_cast<std::size_t>(bone) >= pick.candidates.size()) {
         out.refusal =
-            io::TextBuilder().literal("the pick of this frame answered no candidate for bone ").integer(bone).take();
+            TextBuilder().literal("the pick of this frame answered no candidate for bone ").integer(bone).take();
         return out;
     }
     const session::PickCandidate &candidate = pick.candidates[static_cast<std::size_t>(bone)];

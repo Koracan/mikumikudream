@@ -3,7 +3,7 @@
 #include "core/gesture_override.h"
 #include "eval/camera_components.h"
 #include "eval/pose_components.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
@@ -34,7 +34,7 @@ using session::View;
 
 //   The value list a parameter declaration spells, from the closed set's own names.
 template <std::size_t Count> std::string values_of(const char *const (&names)[Count], std::string_view separator) {
-    io::TextBuilder values;
+    TextBuilder values;
     write_joined(values, names, Count, separator);
     return values.take();
 }
@@ -85,7 +85,7 @@ AnswerWith<View> a_component_answer(View view) {
     return answer;
 }
 
-AnswerWith<View> a_component_refusal(const View &view, const io::TextBuilder &why) {
+AnswerWith<View> a_component_refusal(const View &view, const TextBuilder &why) {
     AnswerWith<View> answer;
     answer.view() = view;
     answer.refuse(why);
@@ -120,7 +120,7 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                                         const session::EditStack &) {
     const std::string component{param_text(params, "component")};
     const double value = param_number(params, "value");
-    const std::string what = io::TextBuilder()
+    const std::string what = TextBuilder()
                                  .literal("edit_pose: refusing: hold number (")
                                  .literal(component)
                                  .literal(" = ")
@@ -128,12 +128,12 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                                  .literal(")")
                                  .take();
     if (edit.models() == 0)
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(
+        return a_component_refusal(view, TextBuilder().literal(what).literal(
                                              ": this scene holds no model - a candidate pose is a rotation of a"
                                              " bone, and this scene has none to hold it on"));
     const ModelCells cells = model_under_selection(edit, view);
     if (cells.asset == nullptr || cells.motion == nullptr)
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(
+        return a_component_refusal(view, TextBuilder().literal(what).literal(
                                              ": the model the selection stands on names no skeleton and no motion"
                                              " this scene parsed, so there is no pose to hold"));
     const BoneIndex bone = view.selection().main_bone();
@@ -141,13 +141,13 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     if ((bone < 0 || static_cast<std::size_t>(bone) >= cells.asset->skeleton.bones.size()) && controller.empty())
         return a_component_refusal(
             view,
-            io::TextBuilder().literal(what).literal(
+            TextBuilder().literal(what).literal(
                 ": NO ROW IS SELECTED YET - on which bone or controller should this number be held? (click a bone"
                 " or a controller marker in the viewport, or a bone row or a controller row in the structure view;"
                 " the model row is the MODEL)"));
     PoseComponent which = PoseComponent::Px;
     if (!pose_component_from(component, &which))
-        return a_component_refusal(view, io::TextBuilder()
+        return a_component_refusal(view, TextBuilder()
                                              .literal(what)
                                              .literal(": that is not a pose component (only ")
                                              .literal(values_of(kPoseComponentNames, " / "))
@@ -155,14 +155,14 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     const bool rotates = pose_component_is_a_rotation(which);
     const int axis = pose_component_axis(which);
     if (!std::isfinite(value))
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(
+        return a_component_refusal(view, TextBuilder().literal(what).literal(
                                              ": that is not a finite number, and a pose component has to be one"));
     if (bone < 0 || static_cast<std::size_t>(bone) >= cells.asset->skeleton.bones.size()) {
         const FrameIndex frame = frame_number_lands_on(edit, view);
         const ControllerReading reading =
             read_controller_value(*cells.asset, *cells.motion, planned_controllers_of(*cells.asset), controller, frame);
         if (reading.place.kind != ControllerKind::Controller)
-            return a_component_refusal(view, io::TextBuilder()
+            return a_component_refusal(view, TextBuilder()
                                                  .literal(what)
                                                  .literal(": the selected controller '")
                                                  .literal(controller)
@@ -189,7 +189,7 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     const std::string bone_name = bone_here.name;
     if (!session::gesture_applies_to(bone_here, rotates))
         return a_component_refusal(
-            view, io::TextBuilder()
+            view, TextBuilder()
                       .literal(what)
                       .literal(": refusing to hold the ")
                       .literal(rotates ? "rotation" : "translation")
@@ -206,7 +206,7 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     const FrameIndex frame = frame_number_lands_on(edit, view);
     const std::vector<ModelEvaluation> &poses = gizmo_detail::pose_before_write_back(edit, view, frame);
     if (cells.index >= poses.size() || static_cast<std::size_t>(bone) >= poses[cells.index].bones.size())
-        return a_component_refusal(view, io::TextBuilder()
+        return a_component_refusal(view, TextBuilder()
                                              .literal(what)
                                              .literal(": frame ")
                                              .integer(static_cast<int>(frame))
@@ -246,7 +246,7 @@ AnswerWith<View> camera_number_written(const Params &params, OperatorData data, 
                                        const session::EditStack &) {
     const std::string component{param_text(params, "component")};
     const double value = param_number(params, "value");
-    const std::string what = io::TextBuilder()
+    const std::string what = TextBuilder()
                                  .literal("edit_camera: refusing: hold a camera number (")
                                  .literal(component)
                                  .literal(" = ")
@@ -259,7 +259,7 @@ AnswerWith<View> camera_number_written(const Params &params, OperatorData data, 
     CameraComponent which = CameraComponent::LookAtX;
     std::string problem;
     if (!camera_component_from(component, &which)) {
-        io::TextBuilder refused;
+        TextBuilder refused;
         refused.literal("that is not one of the camera's numbers (only ")
             .literal(values_of(kCameraComponentNames, " / "))
             .literal(")");
@@ -268,7 +268,7 @@ AnswerWith<View> camera_number_written(const Params &params, OperatorData data, 
         set_camera_component(&framing, which, value, &problem);
     }
     if (!problem.empty())
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(": ").literal(problem).literal(
+        return a_component_refusal(view, TextBuilder().literal(what).literal(": ").literal(problem).literal(
                                              "; NOTHING was held, the undo stack did not move and the picture"
                                              " is the framing this frame already has"));
     GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
@@ -290,7 +290,7 @@ AnswerWith<View> morph_weight_written(const Params &params, OperatorData data, c
                                       const session::EditStack &) {
     const std::string morph{param_text(params, "morph")};
     const double asked = param_number(params, "weight");
-    const std::string what = io::TextBuilder()
+    const std::string what = TextBuilder()
                                  .literal("edit_morph: refusing: hold morph weight ('")
                                  .literal(morph)
                                  .literal("' = ")
@@ -298,11 +298,11 @@ AnswerWith<View> morph_weight_written(const Params &params, OperatorData data, c
                                  .literal(")")
                                  .take();
     if (edit.models() == 0)
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(
+        return a_component_refusal(view, TextBuilder().literal(what).literal(
                                              ": this scene holds no model - a morph belongs to one model, so there"
                                              " is no weight of it to hold"));
     if (!std::isfinite(asked))
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(
+        return a_component_refusal(view, TextBuilder().literal(what).literal(
                                              ": a morph weight that is not a finite number has no nearer end to be"
                                              " held at; NOTHING was held and the undo stack did not move"));
     const double weight = std::clamp(asked, 0.0, 1.0);
@@ -310,13 +310,13 @@ AnswerWith<View> morph_weight_written(const Params &params, OperatorData data, c
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return a_component_refusal(view, io::TextBuilder().literal(what).literal(": ").literal(why));
+        return a_component_refusal(view, TextBuilder().literal(what).literal(": ").literal(why));
     bool carries = false;
     for (const Morph &one : cells.asset->morphs)
         carries = carries || one.name == morph;
     if (!carries)
         return a_component_refusal(
-            view, io::TextBuilder()
+            view, TextBuilder()
                       .literal(what)
                       .literal(": ")
                       .literal(model_cell(edit, cells.asset, cells.index))

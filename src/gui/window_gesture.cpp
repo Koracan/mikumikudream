@@ -9,7 +9,7 @@
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
 #include "host/host_hooks.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/scope.h"
@@ -164,7 +164,7 @@ bool write_published_file(const std::string &path, const PortWireStart &wire) {
     std::ofstream output(path.c_str(), std::ios::binary | std::ios::trunc);
     if (!output.good())
         return false;
-    io::TextBuilder body;
+    TextBuilder body;
     body.literal("{");
     body.text("address").literal(":").text(wire.address);
     body.literal(",").text("port").literal(":").integer(wire.port);
@@ -181,7 +181,7 @@ bool write_published_file(const std::string &path, const PortWireStart &wire) {
 
 std::string port_line(bool listening, const PortWireStart &wire, const std::string &file, const std::string &source,
                       const std::string &reason) {
-    io::TextBuilder line;
+    TextBuilder line;
     line.literal("[PORT] listening=").literal(listening ? "1" : "0");
     line.literal(" address=")
         .literal(listening ? std::string_view(wire.address) : std::string_view(control_port_loopback_address()));

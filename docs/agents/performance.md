@@ -14,11 +14,11 @@
 
 ## TextBuilder
 
-`src/io/text_builder.h`。把文本写进自己的缓冲：起步是 256 字节内联空间，一次搬到按需倍增的堆块，写入是 memcpy 级，只有 `take()` 那一刻才产生 `std::string`。
+`src/core/text_builder.h`。把文本写进自己的缓冲：起步是 256 字节内联空间，一次搬到按需倍增的堆块，写入是 memcpy 级，只有 `take()` 那一刻才产生 `std::string`。
 
 适合：答案、读数、日志这类结构已知的文本；循环里累积的文本；任何“先拼成 string 再交出去”的地方。
 
-配套：JSON 的引号转义、整数与数的拼法都在 `src/io/json_writer.h`，只认 sink，TextBuilder 就是 sink。数的拼法只有那一处，不要另写。
+配套：JSON 的引号转义、整数与数的拼法都在 `src/core/json_writer.h`，只认 sink，TextBuilder 就是 sink。数的拼法只有那一处，不要另写。
 
 ## 算子调用链路上的拼串纪律
 

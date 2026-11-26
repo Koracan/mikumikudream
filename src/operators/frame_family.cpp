@@ -88,7 +88,7 @@ AnswerWith<EditData, session::View> start_frame_written(const Params &params, Op
         AnswerWith<EditData, session::View> answer;
         answer.edit() = edit;
         answer.view() = view;
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: the start frame ")
                           .integer(asked)
@@ -130,7 +130,7 @@ AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorD
     if (frame < start) {
         AnswerWith<session::View> answer;
         answer.view() = view;
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("set_frame: refusing: frame ")
                           .integer(frame)
                           .literal(" is earlier than the start frame ")
@@ -157,8 +157,8 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
         AnswerWith<session::View> answer;
         answer.view() = view;
         answer.refuse(
-            io::TextBuilder().literal("step_frame: refusing: --frames 0 walks nowhere (a press that changes nothing is"
-                                      " refused rather than counted as a step); nothing was done"));
+            TextBuilder().literal("step_frame: refusing: --frames 0 walks nowhere (a press that changes nothing is"
+                                  " refused rather than counted as a step); nothing was done"));
         return answer;
     }
     const FrameIndex start = edit.start_frame();

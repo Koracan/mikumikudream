@@ -279,7 +279,7 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
     EditProductEvidence product;
     const MotionValue *motion = edit.motion_of(model);
     if (motion == nullptr || asset == nullptr) {
-        product.problem = io::TextBuilder()
+        product.problem = TextBuilder()
                               .literal("this session holds ")
                               .integer(static_cast<long long>(edit.models()))
                               .literal(" model(s) and the one whose product was asked for is not one of them")
@@ -332,9 +332,9 @@ Answer phase_ledger(const Params &params, OperatorData data, const EditData &, c
     Answer answer;
     const long long samples = param_integer(params, "samples");
     if (samples < 0) {
-        answer.refuse(io::TextBuilder().literal(
-            "phases: refusing: 'samples' is how many of each phase's latest durations to answer"
-            " and cannot be below zero; nothing was read"));
+        answer.refuse(
+            TextBuilder().literal("phases: refusing: 'samples' is how many of each phase's latest durations to answer"
+                                  " and cannot be below zero; nothing was read"));
         return answer;
     }
     write_phases_data(data, values::phase_totals(), static_cast<int>(samples));
@@ -354,7 +354,7 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse(io::TextBuilder().literal("evidence: refusing: ").literal(refusal).literal("; nothing was read"));
+        answer.refuse(TextBuilder().literal("evidence: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
     bind_assets(edit);
@@ -362,7 +362,7 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
     write_evidence_data(data, cells);
     const ModelAsset *asset = asset_of(edit, model);
     if (!cells.product_ok) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("evidence: the product the motion of ")
                           .literal(model_cell(edit, asset, model))
                           .literal(" encodes to right now cannot be produced (")
@@ -382,7 +382,7 @@ Answer render_device_this_run_asks_for(const Params &params, OperatorData data, 
     const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
     Answer answer;
     if (!why.empty()) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("set_render_device: refusing: choosing '")
                           .literal(device)
                           .literal("' would not be honoured - ")
@@ -478,7 +478,7 @@ void register_state_family() {
                      " itself is the front end's cell, so this call answers which one is asked for";
     device.params = {OperatorParam{
         "device", true,
-        io::TextBuilder()
+        TextBuilder()
             .literal("the renderer this run draws its frames with, one of ")
             .literal(session::render_device_names_text(", "))
             .literal("; a name this build of the program does not carry, or cannot bring up right now, is refused by"

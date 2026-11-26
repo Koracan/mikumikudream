@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 
 #include <cstddef>
 #include <cstring>
@@ -9,7 +9,6 @@
 #include <string_view>
 
 namespace mmdm {
-namespace io {
 
 //   A text written where it is built: a buffer that starts inline and moves to one heap block that doubles, a cursor, and
 //   the writes an answer is made of. Nothing here hands back a std::string to be copied in, so one field costs its own
@@ -85,5 +84,4 @@ inline bool refuse(std::string *problem, const TextBuilder &why) {
     return false;
 }
 
-}
 }

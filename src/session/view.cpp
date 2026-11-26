@@ -1,6 +1,6 @@
 #include "session/view.h"
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <utility>
 
@@ -297,7 +297,7 @@ bool app_panel_from_name(const std::string &name, AppPanel *out) {
 }
 
 std::string app_panel_names_text(const std::string &separator) {
-    io::TextBuilder text;
+    TextBuilder text;
     for (AppPanel panel : app_panels()) {
         if (!text.value().empty())
             text.literal(separator);
@@ -307,7 +307,7 @@ std::string app_panel_names_text(const std::string &separator) {
 }
 
 std::string view_flags_text(const AppViewFlags &views) {
-    io::TextBuilder text;
+    TextBuilder text;
     for (AppPanel panel : app_panels()) {
         const bool *cell = panel_cell(&views, panel);
         if (cell == nullptr)

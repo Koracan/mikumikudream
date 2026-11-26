@@ -6,7 +6,7 @@
 #include "core/edit_values.h"
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/write_gates.h"
@@ -33,8 +33,8 @@ constexpr int kTheSubstepsWithoutPhysics = 2;
 constexpr const char *kTheDefaultProfileName = "stable";
 constexpr const char *kTheNoPhysicsSpelling = "none";
 
-void write_bone_name_list(io::TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap = 16);
-void write_morph_name_list(io::TextBuilder &out, const ModelAsset *asset, std::size_t cap = 16);
+void write_bone_name_list(TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap = 16);
+void write_morph_name_list(TextBuilder &out, const ModelAsset *asset, std::size_t cap = 16);
 //   Whether this model carries a morph of that name: a key nothing can reach is refused rather than written or read.
 bool model_carries_morph(const ModelAsset &asset, const std::string &morph);
 //   Whether two curves carry the same four numbers, and the sentence that refuses numbers a curve cannot carry: the VMD

@@ -1,7 +1,7 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/instance_transform.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
@@ -51,7 +51,7 @@ constexpr const char *kAngularDampingRemoved =
     "pow(1-0, dt) = 1, so there is no angular damping at all: the requested value has no effect and the body spins "
     "undamped.";
 
-void write_body_label(io::TextBuilder &out, std::size_t model_index, const ModelAsset &model, int rigid_body_index) {
+void write_body_label(TextBuilder &out, std::size_t model_index, const ModelAsset &model, int rigid_body_index) {
     const RigidBody &rb = model.rigid_bodies[static_cast<std::size_t>(rigid_body_index)];
     out.literal("model ")
         .integer(static_cast<long long>(model_index))
@@ -64,7 +64,7 @@ void write_body_label(io::TextBuilder &out, std::size_t model_index, const Model
         .literal("'");
 }
 
-void write_joint_label(io::TextBuilder &out, std::size_t model_index, const ModelAsset &model, int joint_index) {
+void write_joint_label(TextBuilder &out, std::size_t model_index, const ModelAsset &model, int joint_index) {
     const Joint &joint = model.joints[static_cast<std::size_t>(joint_index)];
     out.literal("model ")
         .integer(static_cast<long long>(model_index))
@@ -232,7 +232,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     case RigidBodyShape::Sphere:
         if (!(rb.size.x > 0.0f)) {
             warn_once(WarningKey::body(WarningKind::BodyShapeSkipped, model_index, rigid_body_index),
-                      [&](io::TextBuilder &out) {
+                      [&](TextBuilder &out) {
                           write_body_label(out, model_index, model, rigid_body_index);
                           out.literal(": sphere radius must be > 0, got ")
                               .number(rb.size.x)
@@ -246,7 +246,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     case RigidBodyShape::Box:
         if (!(rb.size.x >= 0.0f && rb.size.y >= 0.0f && rb.size.z >= 0.0f)) {
             warn_once(WarningKey::body(WarningKind::BodyShapeSkipped, model_index, rigid_body_index),
-                      [&](io::TextBuilder &out) {
+                      [&](TextBuilder &out) {
                           write_body_label(out, model_index, model, rigid_body_index);
                           out.literal(": box half extents must not be negative, got (")
                               .number(rb.size.x)
@@ -260,7 +260,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
         }
         if (rb.size.x == 0.0f || rb.size.y == 0.0f || rb.size.z == 0.0f) {
             warn_once(WarningKey::body(WarningKind::BoxDegenerate, model_index, rigid_body_index),
-                      [&](io::TextBuilder &out) {
+                      [&](TextBuilder &out) {
                           write_body_label(out, model_index, model, rigid_body_index);
                           out.literal(": box half extents (")
                               .number(rb.size.x)
@@ -279,7 +279,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     case RigidBodyShape::Capsule:
         if (!(rb.size.x > 0.0f && rb.size.y >= 0.0f)) {
             warn_once(WarningKey::body(WarningKind::BodyShapeSkipped, model_index, rigid_body_index),
-                      [&](io::TextBuilder &out) {
+                      [&](TextBuilder &out) {
                           write_body_label(out, model_index, model, rigid_body_index);
                           out.literal(": capsule radius must be > 0 and height >= 0, got (")
                               .number(rb.size.x)
@@ -293,7 +293,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
         break;
     case RigidBodyShape::Unknown:
         warn_once(WarningKey::body(WarningKind::BodyShapeSkipped, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_body_label(out, model_index, model, rigid_body_index);
                       out.literal(": unknown shape byte (RigidBodyShape::Unknown) -- the rigid body is skipped. "
                                   "Consequence: it does not participate in the simulation at all.");
@@ -306,16 +306,15 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
         bone_rest_world = translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin);
     } else {
         bone_rest_world = translation_transform(rb.origin);
-        warn_once(WarningKey::body(WarningKind::HostBoneMissing, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
-                      write_body_label(out, model_index, model, rigid_body_index);
-                      out.literal(": host bone index ")
-                          .integer(rb.bone)
-                          .literal(" is out of range -- treated as 'no host bone': the rigid body's own origin is "
-                                   "used as the bone pose, and there is nowhere to write the physics result back. "
-                                   "Consequence: mode-1/2 results for this body are visible in the physics report "
-                                   "but not in the deform skeleton.");
-                  });
+        warn_once(WarningKey::body(WarningKind::HostBoneMissing, model_index, rigid_body_index), [&](TextBuilder &out) {
+            write_body_label(out, model_index, model, rigid_body_index);
+            out.literal(": host bone index ")
+                .integer(rb.bone)
+                .literal(" is out of range -- treated as 'no host bone': the rigid body's own origin is "
+                         "used as the bone pose, and there is nowhere to write the physics result back. "
+                         "Consequence: mode-1/2 results for this body are visible in the physics report "
+                         "but not in the deform skeleton.");
+        });
     }
     const btTransform rb_mat_model = mmd_transform(rb.origin, rb.orientation);
     const btTransform offset = bone_rest_world.inverse() * rb_mat_model;
@@ -333,17 +332,16 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
         mass = rb.mass;
     }
     if (rb.mode != RigidBodyMode::FollowBone && !(rb.mass > 0.0f)) {
-        warn_once(WarningKey::body(WarningKind::MassNotPositive, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
-                      write_body_label(out, model_index, model, rigid_body_index);
-                      out.literal(": mode is ")
-                          .literal(bullet_stepper_detail::mode_byte_name(rb.mode))
-                          .literal(" but mass is ")
-                          .number(rb.mass)
-                          .literal(" -- Bullet treats mass 0 as an immovable body (inverseMass = 0). Consequence: "
-                                   "gravity and contacts will not move it, so it stays where it was put (only mode "
-                                   "0 is meant to be immovable).");
-                  });
+        warn_once(WarningKey::body(WarningKind::MassNotPositive, model_index, rigid_body_index), [&](TextBuilder &out) {
+            write_body_label(out, model_index, model, rigid_body_index);
+            out.literal(": mode is ")
+                .literal(bullet_stepper_detail::mode_byte_name(rb.mode))
+                .literal(" but mass is ")
+                .number(rb.mass)
+                .literal(" -- Bullet treats mass 0 as an immovable body (inverseMass = 0). Consequence: "
+                         "gravity and contacts will not move it, so it stays where it was put (only mode "
+                         "0 is meant to be immovable).");
+        });
     }
     btVector3 inertia(0.0f, 0.0f, 0.0f);
     if (mass > 0.0f) {
@@ -395,7 +393,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     int group = rb.collision_group;
     if (group < 0 || group > 15) {
         warn_once(WarningKey::body(WarningKind::CollisionGroupOutOfRange, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_body_label(out, model_index, model, rigid_body_index);
                       out.literal(": collision group ")
                           .integer(group)
@@ -407,7 +405,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     }
     if (rb.collision_mask == 0) {
         warn_once(WarningKey::body(WarningKind::CollisionMaskEmpty, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_body_label(out, model_index, model, rigid_body_index);
                       out.literal(": collision mask is 0. With Bullet/saba semantics (mask = the set of groups this "
                                   "body may collide with) the body collides with nothing and will pass through "
@@ -442,7 +440,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     const auto warn_if_not_finite = [&](WarningKind kind, const char *field, float value, bool is_finite) {
         if (is_finite)
             return;
-        warn_once(WarningKey::body(kind, model_index, rigid_body_index), [&](io::TextBuilder &out) {
+        warn_once(WarningKey::body(kind, model_index, rigid_body_index), [&](TextBuilder &out) {
             write_body_label(out, model_index, model, rigid_body_index);
             out.literal(": the PMX ")
                 .literal(field)
@@ -462,7 +460,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     const bool angular_clamped = angular_damping_finite && angular_damping_effective != rb.angular_damping;
     if (linear_clamped) {
         warn_once(WarningKey::body(WarningKind::LinearDampingClamped, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_body_label(out, model_index, model, rigid_body_index);
                       out.literal(": PMX linear damping ")
                           .number(rb.linear_damping)
@@ -474,7 +472,7 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
     }
     if (angular_clamped) {
         warn_once(WarningKey::body(WarningKind::AngularDampingClamped, model_index, rigid_body_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_body_label(out, model_index, model, rigid_body_index);
                       out.literal(": PMX angular damping ")
                           .number(rb.angular_damping)
@@ -493,27 +491,25 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
     const bullet_stepper_detail::JointRowShape row = bullet_stepper_detail::row_of_a_joint(joint);
 
     if (joint.rigid_body_a < 0 || joint.rigid_body_b < 0 || joint.rigid_body_a == joint.rigid_body_b) {
-        warn_once(WarningKey::joint(WarningKind::JointPairInvalid, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
-                      write_joint_label(out, model_index, model, joint_index);
-                      out.literal(": rigid body A/B are ")
-                          .integer(joint.rigid_body_a)
-                          .literal("/")
-                          .integer(joint.rigid_body_b)
-                          .literal(" (must be two different valid indices) -- the joint is skipped. Consequence: the "
-                                   "two bodies are unconstrained and drift apart.");
-                  });
+        warn_once(WarningKey::joint(WarningKind::JointPairInvalid, model_index, joint_index), [&](TextBuilder &out) {
+            write_joint_label(out, model_index, model, joint_index);
+            out.literal(": rigid body A/B are ")
+                .integer(joint.rigid_body_a)
+                .literal("/")
+                .integer(joint.rigid_body_b)
+                .literal(" (must be two different valid indices) -- the joint is skipped. Consequence: the "
+                         "two bodies are unconstrained and drift apart.");
+        });
         return;
     }
     btRigidBody *body_a = find_body(model_index, joint.rigid_body_a);
     btRigidBody *body_b = find_body(model_index, joint.rigid_body_b);
     if (body_a == nullptr || body_b == nullptr) {
-        warn_once(WarningKey::joint(WarningKind::JointBodySkipped, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
-                      write_joint_label(out, model_index, model, joint_index);
-                      out.literal(": one of the referenced rigid bodies was skipped earlier (invalid shape) -- the "
-                                  "joint is skipped. Consequence: the pair is unconstrained.");
-                  });
+        warn_once(WarningKey::joint(WarningKind::JointBodySkipped, model_index, joint_index), [&](TextBuilder &out) {
+            write_joint_label(out, model_index, model, joint_index);
+            out.literal(": one of the referenced rigid bodies was skipped earlier (invalid shape) -- the "
+                        "joint is skipped. Consequence: the pair is unconstrained.");
+        });
         return;
     }
 
@@ -527,33 +523,31 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
     const JointType spec_type =
         byte_available ? bullet_stepper_detail::spec_joint_type(joint.type_byte) : JointType::Unknown;
     if (byte_available && spec_type != joint.type) {
-        warn_once(WarningKey::joint(WarningKind::JointTypeMismatch, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
-                      write_joint_label(out, model_index, model, joint_index);
-                      out.literal(": the type byte ")
-                          .integer(joint.type_byte)
-                          .literal(" means ")
-                          .literal(joint_type_name(spec_type))
-                          .literal(" per the PMX spec, but the semantic reading (ticket 03) says ")
-                          .literal(joint_type_name(joint.type))
-                          .literal("; using the PMX spec meaning (the byte is what the file says).");
-                  });
+        warn_once(WarningKey::joint(WarningKind::JointTypeMismatch, model_index, joint_index), [&](TextBuilder &out) {
+            write_joint_label(out, model_index, model, joint_index);
+            out.literal(": the type byte ")
+                .integer(joint.type_byte)
+                .literal(" means ")
+                .literal(joint_type_name(spec_type))
+                .literal(" per the PMX spec, but the semantic reading (ticket 03) says ")
+                .literal(joint_type_name(joint.type))
+                .literal("; using the PMX spec meaning (the byte is what the file says).");
+        });
     }
 
     if (!byte_available) {
-        warn_once(WarningKey::joint(WarningKind::JointTypeFallback, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
-                      write_joint_label(out, model_index, model, joint_index);
-                      out.literal(": PMX joint type byte is unavailable (byte ")
-                          .integer(joint.type_byte)
-                          .literal(", semantic type ")
-                          .literal(joint_type_name(joint.type))
-                          .literal("). Falling back to a 6DOF spring constraint built from the file's limits. "
-                                   "Consequence: if the author meant a hinge/slider/cone-twist, its axis freedom is "
-                                   "replaced by a plain 6DOF limit set (e.g. a hinge with zero limits becomes a fully "
-                                   "locked pair). Ticket 02's fixture writer emits 6 for Hinge (PMX spec says 5) "
-                                   "which is exactly how a byte can get lost here.");
-                  });
+        warn_once(WarningKey::joint(WarningKind::JointTypeFallback, model_index, joint_index), [&](TextBuilder &out) {
+            write_joint_label(out, model_index, model, joint_index);
+            out.literal(": PMX joint type byte is unavailable (byte ")
+                .integer(joint.type_byte)
+                .literal(", semantic type ")
+                .literal(joint_type_name(joint.type))
+                .literal("). Falling back to a 6DOF spring constraint built from the file's limits. "
+                         "Consequence: if the author meant a hinge/slider/cone-twist, its axis freedom is "
+                         "replaced by a plain 6DOF limit set (e.g. a hinge with zero limits becomes a fully "
+                         "locked pair). Ticket 02's fixture writer emits 6 for Hinge (PMX spec says 5) "
+                         "which is exactly how a byte can get lost here.");
+        });
     }
 
     std::unique_ptr<btTypedConstraint> constraint;
@@ -587,7 +581,7 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
         dof->setAngularUpperLimit(to_bt(joint.angular_upper_limit));
         constraint = std::move(dof);
         warn_once(WarningKey::joint(WarningKind::JointMappingApproximate, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_joint_label(out, model_index, model, joint_index);
                       out.literal(": PMX type 1 (6DOF) is mapped to btGeneric6DofConstraint (approximate). "
                                   "Consequence: the limits are applied in the joint's own frame; MMD's conventions "
@@ -600,7 +594,7 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
             std::make_unique<btPoint2PointConstraint>(*body_a, *body_b, frame_a.getOrigin(), frame_b.getOrigin());
         constraint = std::move(p2p);
         warn_once(WarningKey::joint(WarningKind::JointMappingApproximate, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_joint_label(out, model_index, model, joint_index);
                       out.literal(": PMX type 2 (P2P) is mapped to btPoint2PointConstraint (approximate). "
                                   "Consequence: both bodies keep the joint point coincident, but the file's "
@@ -620,7 +614,7 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
         cone->setLimit(swing1, swing2, twist);
         constraint = std::move(cone);
         warn_once(WarningKey::joint(WarningKind::JointMappingApproximate, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_joint_label(out, model_index, model, joint_index);
                       out.literal(": PMX type 3 (cone twist) is mapped to btConeTwistConstraint (approximate). "
                                   "Consequence: which angle is the swing and which is the twist depends on the "
@@ -637,7 +631,7 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
         slider->setUpperAngLimit(joint.angular_upper_limit.x);
         constraint = std::move(slider);
         warn_once(WarningKey::joint(WarningKind::JointMappingApproximate, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_joint_label(out, model_index, model, joint_index);
                       out.literal(": PMX type 4 (slider) is mapped to btSliderConstraint (approximate). "
                                   "Consequence: only the frame's X axis can slide/rotate; Y and Z limits in the file "
@@ -653,7 +647,7 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
                                        joint.linear_lower_limit.z != 0.0f || joint.linear_upper_limit.x != 0.0f ||
                                        joint.linear_upper_limit.y != 0.0f || joint.linear_upper_limit.z != 0.0f;
         warn_once(WarningKey::joint(WarningKind::JointMappingApproximate, model_index, joint_index),
-                  [&](io::TextBuilder &out) {
+                  [&](TextBuilder &out) {
                       write_joint_label(out, model_index, model, joint_index);
                       out.literal(": PMX type 5 (hinge) is mapped to btHingeConstraint (approximate). Consequence: "
                                   "only the frame's X axis is a rotation axis and the angular X limits are used as "

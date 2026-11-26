@@ -1,6 +1,6 @@
 #include "operators/model_usage_cells.h"
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 namespace mmdm {
 namespace values {
@@ -40,7 +40,7 @@ std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
 }
 
 std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows) {
-    io::TextBuilder out;
+    TextBuilder out;
     out.literal("[");
     for (std::size_t at = 0; at < rows.size(); at++) {
         if (at != 0)
@@ -62,8 +62,8 @@ std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows) {
 }
 
 std::string model_usage_rebuild_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals) {
-    io::TextBuilder runtime;
-    io::TextBuilder sampler;
+    TextBuilder runtime;
+    TextBuilder sampler;
     for (std::size_t at = 0; at < rows.size(); at++) {
         if (at != 0) {
             runtime.literal(",");
@@ -72,7 +72,7 @@ std::string model_usage_rebuild_columns(const std::vector<ModelUsageRow> &rows, 
         runtime.integer(rows[at].runtime_builds);
         sampler.integer(rows[at].sampler_builds);
     }
-    io::TextBuilder out;
+    TextBuilder out;
     out.literal("models=")
         .integer(static_cast<long long>(rows.size()))
         .literal(" runtime_builds=")

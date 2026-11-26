@@ -1,7 +1,7 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/instance_transform.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
@@ -96,14 +96,14 @@ void BulletPhysicsStepper::perform_rebuild(const std::vector<PhysicsModelSource>
     report_.bone_report_builds = bone_report_builds_;
     report_.world_rewound = note.previous_frame >= 0;
     if (note.previous_frame < 0) {
-        impl_->warn_once(WarningKey::world(WarningKind::WorldFirstBuild), [&](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::WorldFirstBuild), [&](TextBuilder &out) {
             out.literal("physics world built at frame ")
                 .integer(seed_frame)
                 .literal(" on an explicit request: there was no world before this one, so nothing was discarded and "
                          "no rewind happened (this is a first build, not a rebuild)");
         });
     } else if (seed_frame < note.previous_frame) {
-        impl_->warn_once(WarningKey::world(WarningKind::WorldRewound), [&](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::WorldRewound), [&](TextBuilder &out) {
             out.literal("physics world rewound: evaluate restarted at frame ")
                 .integer(seed_frame)
                 .literal(" but the previous frame was ")
@@ -113,7 +113,7 @@ void BulletPhysicsStepper::perform_rebuild(const std::vector<PhysicsModelSource>
                          "point of the rewind)");
         });
     } else {
-        impl_->warn_once(WarningKey::world(WarningKind::WorldInputsChanged), [&](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::WorldInputsChanged), [&](TextBuilder &out) {
             out.literal("physics world rebuilt at frame ")
                 .integer(seed_frame)
                 .literal(": the world inputs it was built with are not the ones asked for now (world inputs ")
@@ -170,7 +170,7 @@ void BulletPhysicsStepper::continue_substeps(const std::vector<PhysicsModelSourc
     if (count <= 0)
         return;
     if (!impl_->built) {
-        impl_->warn_once(WarningKey::world(WarningKind::ContinueWithoutWorld), [](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::ContinueWithoutWorld), [](TextBuilder &out) {
             out.literal("continue_substeps() was called before the world was built: there is nothing to continue "
                         "on, so no substep is taken (build_world() first)");
         });
@@ -230,7 +230,7 @@ PhysicsReportBuilds BulletPhysicsStepper::report_builds() const {
 void BulletPhysicsStepper::substep(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                    const PhysicsStepContext &context) {
     if (!impl_->built) {
-        impl_->warn_once(WarningKey::world(WarningKind::NoBeginFrame), [](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::NoBeginFrame), [](TextBuilder &out) {
             out.literal("substep() was called before begin_frame(); the world is built on the fly and mode-0 bodies "
                         "stay at their initial pose for this frame");
         });
@@ -238,7 +238,7 @@ void BulletPhysicsStepper::substep(const std::vector<PhysicsModelSource> &models
     }
 
     if (context.substep_count < 1 || context.substep_index < 0 || context.substep_index >= context.substep_count) {
-        impl_->warn_once(WarningKey::world(WarningKind::BadSubstepRange), [&](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::BadSubstepRange), [&](TextBuilder &out) {
             out.literal("invalid substep range: index ")
                 .integer(context.substep_index)
                 .literal(" of count ")
@@ -249,7 +249,7 @@ void BulletPhysicsStepper::substep(const std::vector<PhysicsModelSource> &models
     const double expected = profile_.step_seconds(context.substep_count > 0 ? context.substep_count : 1);
     if (!(bullet_stepper_detail::abs_of(context.step_seconds - expected) <=
           1e-12 * bullet_stepper_detail::max_of(1.0, bullet_stepper_detail::abs_of(expected)))) {
-        impl_->warn_once(WarningKey::world(WarningKind::BadStepSeconds), [&](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::BadStepSeconds), [&](TextBuilder &out) {
             out.literal("the evaluator asked for step_seconds=")
                 .number(context.step_seconds)
                 .literal(" but the profile says 1/(")
@@ -299,7 +299,7 @@ void BulletPhysicsStepper::end_frame(const std::vector<PhysicsModelSource> &mode
             const ModelAsset &host = *models[binding->model].asset;
             impl_->warn_once(
                 WarningKey::body(WarningKind::WriteBackNotFinite, binding->model, binding->rigid_body_index),
-                [&](io::TextBuilder &out) {
+                [&](TextBuilder &out) {
                     const std::string_view body_name =
                         static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies.size()
                             ? std::string_view(

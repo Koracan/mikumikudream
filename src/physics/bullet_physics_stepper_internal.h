@@ -2,7 +2,7 @@
 
 #include "core/physics_stepper.h"
 #include "core/log_line.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_warning.h"
@@ -367,7 +367,7 @@ struct BulletPhysicsStepper::Impl {
     template <typename Say> void warn_once(const WarningKey &key, Say &&say) {
         if (!warned.insert(key).second)
             return;
-        io::TextBuilder line;
+        TextBuilder line;
         say(line);
         warnings.push_back(log_line(LogLevel::Warn, line.take()));
     }

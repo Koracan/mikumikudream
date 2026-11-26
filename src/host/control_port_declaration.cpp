@@ -53,7 +53,7 @@ int control_port_send_timeout_ms() { return kSendTimeoutMs; }
 int control_port_poll_interval_ms() { return kPollIntervalMs; }
 std::size_t control_port_max_clients() { return kMaxClients; }
 
-void write_control_port_limits(io::TextBuilder &out) {
+void write_control_port_limits(TextBuilder &out) {
     out.literal("{\"max_request_bytes\":").integer(static_cast<long long>(kMaxRequestBytes));
     out.literal(",\"client_timeout_ms\":").integer(kClientTimeoutMs);
     out.literal(",\"send_timeout_ms\":").integer(kSendTimeoutMs);
@@ -61,19 +61,19 @@ void write_control_port_limits(io::TextBuilder &out) {
 }
 
 std::string control_port_limits_json() {
-    io::TextBuilder out;
+    TextBuilder out;
     write_control_port_limits(out);
     return out.take();
 }
 
-void write_control_port_limits_text(io::TextBuilder &out) {
+void write_control_port_limits_text(TextBuilder &out) {
     out.literal("max_request_bytes=").integer(static_cast<long long>(kMaxRequestBytes));
     out.literal(" client_timeout_ms=").integer(kClientTimeoutMs);
     out.literal(" send_timeout_ms=").integer(kSendTimeoutMs);
 }
 
 std::string control_port_limits_text() {
-    io::TextBuilder out;
+    TextBuilder out;
     write_control_port_limits_text(out);
     return out.take();
 }

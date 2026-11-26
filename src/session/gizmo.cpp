@@ -2,7 +2,7 @@
 #include "core/env.h"
 
 #include "core/camera.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "report/digest.h"
 
 #include <cmath>
@@ -79,7 +79,7 @@ float snap_value(float value, float step) {
 GizmoConstraint effective_constraint(const GizmoDragRequest &request) { return request.constraint; }
 
 std::string vec3_text(const Vec3 &value) {
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("(")
         .number(value.x)
         .literal(", ")
@@ -217,7 +217,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
     if (!rotate) {
         if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
             outcome.error =
-                io::TextBuilder()
+                TextBuilder()
                     .literal("[FAIL] gizmo: the translation handle ")
                     .literal(gizmo_handle_name(request.handle))
                     .literal(" with constraint=axis is undefined (a plane handle has no single axis). Either use"
@@ -234,7 +234,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
             float u1 = 0.0f;
             if (!closest_axis_param(request.start_ray, request.pivot, axis, &u0) ||
                 !closest_axis_param(ray, request.pivot, axis, &u1)) {
-                outcome.error = io::TextBuilder()
+                outcome.error = TextBuilder()
                                     .literal("[FAIL] gizmo: the handle axis ")
                                     .literal(vec3_text(axis))
                                     .literal(" is parallel to the ray - the handle parameter cannot be computed"
@@ -253,7 +253,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
         } else if (effective == GizmoConstraint::Plane) {
             Vec3 p0, p1;
             if (!plane_hit(request.start_ray, request.pivot, axis, &p0) || !plane_hit(ray, request.pivot, axis, &p1)) {
-                outcome.error = io::TextBuilder()
+                outcome.error = TextBuilder()
                                     .literal("[FAIL] gizmo: the handle plane (normal ")
                                     .literal(vec3_text(axis))
                                     .literal(") is parallel to the ray or its intersection is behind - no point on"
@@ -277,7 +277,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
             } else {
                 const Vec3 projected = axis - forward * dot(forward, axis);
                 if (length(projected) < kEpsilon) {
-                    outcome.error = io::TextBuilder()
+                    outcome.error = TextBuilder()
                                         .literal("[FAIL] gizmo: the handle axis ")
                                         .literal(vec3_text(axis))
                                         .literal(" is parallel to the line of sight - projecting onto the view plane"
@@ -312,7 +312,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
     } else {
         outcome.rotates = true;
         if (request.handle == GizmoHandle::RotateView && request.constraint != GizmoConstraint::View) {
-            outcome.error = io::TextBuilder()
+            outcome.error = TextBuilder()
                                 .literal("[FAIL] gizmo: rotate_view only accepts constraint=view (it rotates the line"
                                          " of sight); constraint=")
                                 .literal(gizmo_constraint_name(request.constraint))
@@ -329,7 +329,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
         Vec3 v0, v1;
         if (!plane_hit(request.start_ray, request.pivot, world_axis, &v0) ||
             !plane_hit(ray, request.pivot, world_axis, &v1)) {
-            outcome.error = io::TextBuilder()
+            outcome.error = TextBuilder()
                                 .literal("[FAIL] gizmo: the rotation plane (normal ")
                                 .literal(vec3_text(world_axis))
                                 .literal(") is parallel to the ray or its intersection is behind - no angle can be"
@@ -480,14 +480,14 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
         return out;
     };
     if (!(request.handle_pixels > 0.0f)) {
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("[FAIL] gizmo hit: the handle length must be > 0 pixels (got ")
                         .number(request.handle_pixels)
                         .literal(")")
                         .take());
     }
     if (!(request.tolerance_pixels >= 0.0f)) {
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("[FAIL] gizmo hit: the hit tolerance must be >= 0 pixels (got ")
                         .number(request.tolerance_pixels)
                         .literal(")")
@@ -496,7 +496,7 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
     std::string why;
     if (!project_world_to_pixel(request.view, request.projection, request.width, request.height, request.pivot,
                                 &out.pivot_screen, &why)) {
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("[FAIL] gizmo hit: the pivot (")
                         .literal(vec3_text(request.pivot))
                         .literal(") does not project to screen coordinates:")
@@ -508,7 +508,7 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
 
     float world_per_pixel = 0.0f;
     if (!world_per_pixel_at(request.view, request.projection, request.height, request.pivot, &world_per_pixel, &why)) {
-        return fail(io::TextBuilder()
+        return fail(TextBuilder()
                         .literal("[FAIL] gizmo hit: the world length of the handle cannot be computed: ")
                         .literal(why)
                         .take());

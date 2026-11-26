@@ -31,7 +31,7 @@ const char *const kTheModelThisCallReads =
 
 std::string frame_refused(const std::string &op, const char *parameter, long long frame) {
     if (frame < 0)
-        return io::TextBuilder()
+        return TextBuilder()
             .literal(op)
             .literal(": refusing: ")
             .literal(parameter)
@@ -40,7 +40,7 @@ std::string frame_refused(const std::string &op, const char *parameter, long lon
             .literal(" is negative: the timeline has no position below zero, so no key stands there; nothing was read")
             .take();
     if (frame > kTheHighestFrame)
-        return io::TextBuilder()
+        return TextBuilder()
             .literal(op)
             .literal(": refusing: ")
             .literal(parameter)
@@ -76,7 +76,7 @@ const PersistentKeyMap<BoneKeyframe> *keys_of_this_name(const ModelAsset &asset,
 }
 
 std::string morph_refused(const std::string &op, const ModelAsset &asset, const std::string &morph) {
-    io::TextBuilder why;
+    TextBuilder why;
     why.literal(op)
         .literal(": refusing: morph '")
         .literal(morph)
@@ -131,7 +131,7 @@ bool name_of_this_call(const std::string &op, const Params &params, const EditDa
                        ModelCells *cells, std::string *name, std::string *refusal) {
     std::string why;
     if (!model_of_this_call(params, edit, view, cells, &why)) {
-        *refusal = io::TextBuilder()
+        *refusal = TextBuilder()
                        .literal(op)
                        .literal(": refusing: ")
                        .literal(why)
@@ -148,7 +148,7 @@ bool morph_of_this_call(const std::string &op, const Params &params, const EditD
                         ModelCells *cells, std::string *morph, std::string *refusal) {
     std::string why;
     if (!model_of_this_call(params, edit, view, cells, &why)) {
-        *refusal = io::TextBuilder()
+        *refusal = TextBuilder()
                        .literal(op)
                        .literal(": refusing: ")
                        .literal(why)

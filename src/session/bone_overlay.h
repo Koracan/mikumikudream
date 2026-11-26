@@ -2,7 +2,7 @@
 
 #include "cpu_render/renderer.h"
 #include "core/math.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <cstddef>
 #include <string>
@@ -60,7 +60,7 @@ constexpr std::size_t kAbsurdBoneCount = 65536;
 inline std::string bone_overlay_refusal(std::size_t bones) {
     if (bones <= kAbsurdBoneCount)
         return std::string();
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("the bone overlay was not drawn: this model has ")
         .integer(static_cast<long long>(bones))
         .literal(" bones to mark, past the ")

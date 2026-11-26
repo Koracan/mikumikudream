@@ -10,7 +10,7 @@
 #include "gui/window.h"
 
 #include "core/editor_camera.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -520,7 +520,7 @@ void write_key_press_data(OperatorData &data, const KeyPressFacts &facts) {
 
 //   The four phases a pointer of this window can be in, as the declaration's value list spells them.
 std::string phase_values(std::string_view separator) {
-    io::TextBuilder values;
+    TextBuilder values;
     operators::write_joined(values, kViewPointerPhaseNames, std::size(kViewPointerPhaseNames), separator);
     return values.take();
 }

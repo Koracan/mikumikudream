@@ -3,8 +3,8 @@
 #include "format/project_format.h"
 #include "format/project_layout.h"
 #include "io/json_reader.h"
-#include "io/json_writer.h"
-#include "io/text_builder.h"
+#include "core/json_writer.h"
+#include "core/text_builder.h"
 
 #include <cmath>
 #include <cstdint>
@@ -28,7 +28,7 @@ int hex_value(char c) {
     return -1;
 }
 
-void append_hex(io::TextBuilder &out, std::string_view bytes) {
+void append_hex(TextBuilder &out, std::string_view bytes) {
     for (char raw : bytes) {
         const unsigned char byte = static_cast<unsigned char>(raw);
         out.push(kHexDigits[byte >> 4]);
@@ -254,7 +254,7 @@ class TextEncoder : public Encoder {
             out_.push(' ');
     }
 
-    io::TextBuilder out_;
+    TextBuilder out_;
     std::vector<Scope> scopes_;
     std::string error_;
 };

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <cstddef>
 #include <string>
@@ -38,8 +38,8 @@ int control_port_send_timeout_ms();
 int control_port_poll_interval_ms();
 std::size_t control_port_max_clients();
 
-void write_control_port_limits(io::TextBuilder &out);
-void write_control_port_limits_text(io::TextBuilder &out);
+void write_control_port_limits(TextBuilder &out);
+void write_control_port_limits_text(TextBuilder &out);
 std::string control_port_limits_json();
 std::string control_port_limits_text();
 

@@ -9,7 +9,7 @@
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/view_orbit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/text_lists.h"
 #include "operators/scene_camera.h"
 #include "operators/values.h"
@@ -261,7 +261,7 @@ std::string phase_values(std::string_view separator) {
     std::vector<std::string> names;
     for (const ViewPointerPhase phase : kThePhases)
         names.push_back(view_pointer_phase_name(phase));
-    io::TextBuilder values;
+    TextBuilder values;
     operators::write_joined(values, names, separator);
     return values.take();
 }

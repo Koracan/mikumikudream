@@ -13,7 +13,7 @@
 
 #include "core/app_paths.h"
 #include "core/path_text.h"
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 #include "operators/answer.h"
 
 #include <Python.h>

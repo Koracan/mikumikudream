@@ -1,7 +1,7 @@
 #pragma once
 
 #include "io/data_sink.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "session/edit_data.h"
 #include "core/log_line.h"
 #include "session/undo.h"
@@ -108,7 +108,7 @@ struct AnswerCommon {
     std::string error;
 
     void refuse(const std::string &why);
-    void refuse(const io::TextBuilder &why);
+    void refuse(const TextBuilder &why);
 };
 
 //   A call that wrote nothing.
@@ -133,14 +133,14 @@ using OperatorResult = AnswerCommon;
 //   The answer a call that wrote nothing hands back: a landing has no way to skip a cell an answer wrote, so the only
 //   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
 AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
-AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const io::TextBuilder &why);
+AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const TextBuilder &why);
 
 //   The same for a call that writes two cells: a refusal hands both of them back as they came in, because a landing has
 //   no way to skip a cell an answer wrote.
 AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
                                               const session::View &view, const std::string &why);
 AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
-                                              const session::View &view, const io::TextBuilder &why);
+                                              const session::View &view, const TextBuilder &why);
 
 //   The face an answer type names: read off its own arguments, so a declaration has no second place to be wrong.
 template <class AnswerType> struct writes_of;

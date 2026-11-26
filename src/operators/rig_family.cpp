@@ -6,7 +6,7 @@
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "io/text_spelling.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
@@ -136,7 +136,7 @@ PoseReading pose_of_the_selection(const EditData &edit, const session::View &vie
             return pose;
         }
         if (!controller_numbers(edit, view, *asset, *motion, model, controller, frame, &pose)) {
-            pose.problem = io::TextBuilder()
+            pose.problem = TextBuilder()
                                .literal("the selected controller '")
                                .literal(controller)
                                .literal("' is not one this model's own chains name, so there is no value standing"
@@ -164,7 +164,7 @@ PoseReading pose_of_the_selection(const EditData &edit, const session::View &vie
     }
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).poses_before_write_back();
     if (model >= rows.size() || static_cast<std::size_t>(pose.bone) >= rows[model].bones.size()) {
-        pose.problem = io::TextBuilder().literal("this frame's evaluation carries no bone ").integer(pose.bone).take();
+        pose.problem = TextBuilder().literal("this frame's evaluation carries no bone ").integer(pose.bone).take();
         return pose;
     }
     const BonePose &one = rows[model].bones[static_cast<std::size_t>(pose.bone)];
@@ -200,11 +200,8 @@ MorphWeightReading morph_weight_of(const EditData &edit, const session::View &vi
     out.selected = true;
     out.index = selected.back();
     if (asset == nullptr || static_cast<std::size_t>(out.index) >= asset->morphs.size()) {
-        out.problem = io::TextBuilder()
-                          .literal("the morph #")
-                          .integer(out.index)
-                          .literal(" is not one this model carries")
-                          .take();
+        out.problem =
+            TextBuilder().literal("the morph #").integer(out.index).literal(" is not one this model carries").take();
         return out;
     }
     out.morph = asset->morphs[static_cast<std::size_t>(out.index)].name;
@@ -213,7 +210,7 @@ MorphWeightReading morph_weight_of(const EditData &edit, const session::View &vi
     //   go blank exactly while it is being typed.
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).results();
     if (model >= rows.size() || static_cast<std::size_t>(out.index) >= rows[model].morph_weights.size()) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the evaluated pose of frame ")
                           .integer(frame)
                           .literal(" carries no weight for morph #")
@@ -282,7 +279,7 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
     out.height = site.height;
     out.radius = values::kOuterRadiusLogicalPixels;
     if (!site.known()) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the real widget pixels of the viewport did not come with this call (now ")
                           .integer(site.width)
                           .literal("x")
@@ -296,7 +293,7 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
     std::string error;
     if (!session::camera_gaze_pixel(camera_viewport_looks_through(edit, view, frame).camera, scene.camera.look_at,
                                     site.width, site.height, &out.pixel, &error)) {
-        out.problem = io::TextBuilder().literal("camera gizmo: ").literal(error).take();
+        out.problem = TextBuilder().literal("camera gizmo: ").literal(error).take();
         return out;
     }
     out.ok = true;
@@ -360,7 +357,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         return out;
     }
     if (!format.empty() && format != kTheOneShapeTheBoneExitWrites) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit: --format '")
                           .literal(format)
                           .literal("' is not the one shape this entry writes ('")
@@ -376,7 +373,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     const std::size_t model = current_model(edit, view).index;
     if (model >= edit.models()) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
                           .literal(": the current model index ")
@@ -390,7 +387,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     const ModelValue *held = edit.model_at(model);
     const std::string standing = held == nullptr ? std::string() : held->record().source_path();
     if (!model_pin.empty() && model_pin != standing) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
                           .literal(": --model names ")
@@ -404,7 +401,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
                           .literal(": the model this session stands on names no file this session parsed, so there"
@@ -415,7 +412,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).results();
     if (model >= rows.size()) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
                           .literal(": the current model index ")
@@ -428,7 +425,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     const DeformSkeleton &skeleton = asset->skeleton;
     if (rows[model].bones.size() != skeleton.bones.size()) {
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
                           .literal(": the evaluated result does not match the skeleton (the skeleton has ")
@@ -440,7 +437,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         return out;
     }
     const std::vector<BonePose> &bones = rows[model].bones;
-    io::TextBuilder product;
+    TextBuilder product;
     for (std::size_t at = 0; at < bones.size(); at++) {
         product.literal("{\"frame\":")
             .integer(frame)
@@ -458,11 +455,11 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     const std::string text = product.take();
     const std::string digest = sha256_of_text(text);
-    const std::string part_path = io::TextBuilder().literal(path).literal(".part").take();
+    const std::string part_path = TextBuilder().literal(path).literal(".part").take();
     {
         std::ofstream file(from_utf8(part_path), std::ios::binary | std::ios::trunc);
         if (!file) {
-            out.problem = io::TextBuilder()
+            out.problem = TextBuilder()
                               .literal("the bone exit ")
                               .literal(io::quote(path))
                               .literal(": the temporary file ")
@@ -476,7 +473,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         if (!file) {
             std::error_code cleanup_error;
             std::filesystem::remove(from_utf8(part_path), cleanup_error);
-            out.problem = io::TextBuilder()
+            out.problem = TextBuilder()
                               .literal("the bone exit ")
                               .literal(io::quote(path))
                               .literal(": writing to disk failed (the temporary file ")
@@ -491,7 +488,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     if (fs_error) {
         std::error_code cleanup_error;
         std::filesystem::remove(from_utf8(part_path), cleanup_error);
-        out.problem = io::TextBuilder()
+        out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
                           .literal(": renaming the temporary file into the product failed: ")
@@ -711,7 +708,7 @@ IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr) {
         out.problem =
-            io::TextBuilder().literal("this model's own IK cannot be read as chains: ").literal(planned.problem).take();
+            TextBuilder().literal("this model's own IK cannot be read as chains: ").literal(planned.problem).take();
         return out;
     }
     IkChainList chains;
@@ -780,7 +777,7 @@ Answer bones_of_one_frame(const Params &params, OperatorData data, const EditDat
         bones_of(edit, view, std::string(param_text(params, "output")), std::string(param_text(params, "model")),
                  std::string(param_text(params, "format")));
     if (!reading.ok) {
-        answer.refuse(io::TextBuilder().literal("dump_bones: ").literal(reading.problem));
+        answer.refuse(TextBuilder().literal("dump_bones: ").literal(reading.problem));
         return answer;
     }
     write_bones_data(data, reading);
@@ -871,7 +868,7 @@ void register_rig_family() {
                       " evaluator",
                       "", ParamType::Text},
         OperatorParam{"format", false,
-                      io::TextBuilder()
+                      TextBuilder()
                           .literal(kTheOneShapeTheBoneExitWrites)
                           .literal(", the one shape this entry writes; any other value is refused by name")
                           .take(),
