@@ -127,7 +127,7 @@ bool Registry::add(const Operator &op) {
     return ops_.emplace(op.name, op).second;
 }
 
-const Operator *Registry::find(const std::string &name) const {
+const Operator *Registry::find(std::string_view name) const {
     const auto it = ops_.find(name);
     return it == ops_.end() ? nullptr : &it->second;
 }
@@ -202,7 +202,7 @@ std::string numbers_problem(const std::string &operator_name, const std::string 
 
 const Operator &operator_named(std::string_view name) {
     static const Operator nothing{"", OperatorVisibility::Internal};
-    const Operator *found = Registry::instance().find(std::string(name));
+    const Operator *found = Registry::instance().find(name);
     return found == nullptr ? nothing : *found;
 }
 

@@ -141,15 +141,14 @@ std::string identities_of(const std::vector<std::string> &order) {
 
 }
 
-bool model_a_call_names(const EditData &edit, const session::View &view, bool written, std::string_view text,
+bool model_a_call_names(const EditData &edit, const session::View &view, bool named, std::string_view text,
                         std::size_t *index, std::string *refusal) {
     if (index == nullptr || refusal == nullptr)
         return false;
     refusal->clear();
     //   The identities of the whole scene are the words of a refusal and the list a name is matched against; a call that
     //   names no model and stands on a current one never reads them.
-    const bool names_a_model = written && text != "None";
-    if (!names_a_model) {
+    if (!named) {
         const session::CurrentModel standing = current_model(edit, view);
         if (standing.present) {
             *index = standing.index;

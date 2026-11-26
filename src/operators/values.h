@@ -53,9 +53,10 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
 
 //   The names a selection holds. The asset is the one the standing model's record names; a session that stands on no
 //   model holds no selection, and a bone index the skeleton does not carry is not a name.
-//   Which model a call names: written the way the readings write it down (#3), or nothing for the model the selection
-//   stands on. A position is not an identity, so nothing here reads one as another.
-bool model_a_call_names(const EditData &edit, const session::View &view, bool written, std::string_view text,
+//   Which model a call names: named says whether it named one at all, and text is then the identity written the way
+//   the readings write it down (#3); a call that named none stands on the model the selection stands on. A position is
+//   not an identity, so nothing here reads one as another.
+bool model_a_call_names(const EditData &edit, const session::View &view, bool named, std::string_view text,
                         std::size_t *index, std::string *refusal);
 //   The answer's cell for "which model this is": the position, the identity and the name, all of one model.
 std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index);
