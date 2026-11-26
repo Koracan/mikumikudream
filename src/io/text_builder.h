@@ -23,26 +23,37 @@ class TextBuilder {
     TextBuilder(const TextBuilder &) = delete;
     TextBuilder &operator=(const TextBuilder &) = delete;
 
-    void push(char one) {
+    TextBuilder &push(char one) {
         if (size_ + 1 > capacity_)
             grow(1);
         data_mut()[size_++] = one;
+        return *this;
     }
 
-    void append(const char *bytes, std::size_t count) {
+    TextBuilder &append(const char *bytes, std::size_t count) {
         if (count == 0)
-            return;
+            return *this;
         if (size_ + count > capacity_)
             grow(count);
         std::memcpy(data_mut() + size_, bytes, count);
         size_ += count;
+        return *this;
     }
 
-    void literal(std::string_view text) { append(text.data(), text.size()); }
-    void text(std::string_view value) { json::append_quoted(*this, value); }
-    void integer(long long value) { json::append_integer(*this, value); }
-    void number(double value) { json::append_number(*this, value); }
-    void truth(bool value) { literal(value ? "true" : "false"); }
+    TextBuilder &literal(std::string_view text) { return append(text.data(), text.size()); }
+    TextBuilder &text(std::string_view value) {
+        json::append_quoted(*this, value);
+        return *this;
+    }
+    TextBuilder &integer(long long value) {
+        json::append_integer(*this, value);
+        return *this;
+    }
+    TextBuilder &number(double value) {
+        json::append_number(*this, value);
+        return *this;
+    }
+    TextBuilder &truth(bool value) { return literal(value ? "true" : "false"); }
 
     std::string_view value() const { return std::string_view(data(), size_); }
 
@@ -67,6 +78,12 @@ class TextBuilder {
     std::size_t capacity_ = kInline;
     std::size_t size_ = 0;
 };
+
+inline bool refuse(std::string *problem, const TextBuilder &why) {
+    if (problem != nullptr)
+        problem->assign(why.value());
+    return false;
+}
 
 }
 }

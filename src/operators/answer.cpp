@@ -12,10 +12,16 @@ void AnswerCommon::refuse(const std::string &why) {
     error = why;
 }
 
+void AnswerCommon::refuse(const io::TextBuilder &why) { refuse(std::string(why.value())); }
+
 AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
     answer.edit() = edit;
     answer.refuse(why);
     return answer;
+}
+
+AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const io::TextBuilder &why) {
+    return keep_document(std::move(answer), edit, std::string(why.value()));
 }
 
 AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
@@ -24,6 +30,11 @@ AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View
     answer.view() = view;
     answer.refuse(why);
     return answer;
+}
+
+AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
+                                              const session::View &view, const io::TextBuilder &why) {
+    return keep_both(std::move(answer), edit, view, std::string(why.value()));
 }
 
 int exit_code_of(CallStatus status, const AnswerCommon &answer) {

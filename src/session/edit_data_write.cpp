@@ -1,5 +1,7 @@
 #include "session/edit_data_write.h"
 
+#include "io/text_builder.h"
+
 #include <algorithm>
 #include <limits>
 #include <optional>
@@ -9,23 +11,21 @@ namespace mmdm {
 
 namespace {
 
-bool refuse(std::string *problem, const std::string &text) {
-    if (problem != nullptr)
-        *problem = text;
-    return false;
-}
-
 bool slot_of(const EditData &old, std::size_t position, std::size_t *slot, const ModelValue **model,
              std::string *problem) {
     if (position >= old.models()) {
-        refuse(problem, "there is no model " + std::to_string(position) + ": this value holds " +
-                            std::to_string(old.models()) + " model(s)");
-        return false;
+        return io::refuse(problem, io::TextBuilder()
+                                       .literal("there is no model ")
+                                       .integer(static_cast<long long>(position))
+                                       .literal(": this value holds ")
+                                       .integer(static_cast<long long>(old.models()))
+                                       .literal(" model(s)"));
     }
     *model = old.model_at(position);
     if (*model == nullptr) {
-        refuse(problem, "the order names no model at position " + std::to_string(position));
-        return false;
+        return io::refuse(problem, io::TextBuilder()
+                                       .literal("the order names no model at position ")
+                                       .integer(static_cast<long long>(position)));
     }
     *slot = static_cast<std::size_t>(old.order().at(position));
     return true;
@@ -48,8 +48,12 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, std::s
     const std::size_t position = write.track != kNoSuchTrack ? write.track : bone_track_position(motion, write.bone);
     if (!write.has_key && (position >= motion.bone_tracks().size() ||
                            motion.bone_tracks().at(position).keyframes.find(write.frame) == nullptr)) {
-        refuse(problem, "bone '" + write.bone + "' has no key at frame " + std::to_string(write.frame) +
-                            ", so there is nothing to delete");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("bone '")
+                                .literal(write.bone)
+                                .literal("' has no key at frame ")
+                                .integer(write.frame)
+                                .literal(", so there is nothing to delete"));
         return old;
     }
     const MotionValue next =
@@ -75,8 +79,12 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
     } else if (had_key) {
         track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
-        refuse(problem, "morph '" + write.morph + "' has no key at frame " + std::to_string(write.frame) +
-                            ", so there is nothing to delete");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("morph '")
+                                .literal(write.morph)
+                                .literal("' has no key at frame ")
+                                .integer(write.frame)
+                                .literal(", so there is nothing to delete"));
         return old;
     }
     return old.with_model_at(slot, model_with(*model, motion.with_morph_track(std::move(track))));
@@ -100,8 +108,12 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
     } else if (had_key) {
         track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
-        refuse(problem, "bone '" + write.bone + "' has no IK switch at frame " + std::to_string(write.frame) +
-                            ", so there is nothing to delete");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("bone '")
+                                .literal(write.bone)
+                                .literal("' has no IK switch at frame ")
+                                .integer(write.frame)
+                                .literal(", so there is nothing to delete"));
         return old;
     }
     return old.with_model_at(slot, model_with(*model, motion.with_ik_track(std::move(track))));
@@ -119,8 +131,10 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     const ControllerTrackValue *held = controller_track_named(motion, write.name);
     const bool had_track = held != nullptr;
     if (!had_track && !write.has_track) {
-        refuse(problem,
-               "controller '" + write.name + "' is not in this model's action and this write does not bring it");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("controller '")
+                                .literal(write.name)
+                                .literal("' is not in this model's action and this write does not bring it"));
         return old;
     }
     ControllerTrackValue track = had_track ? *held : ControllerTrackValue{write.name, {}};
@@ -131,8 +145,12 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
         } else if (had_key) {
             track.keyframes = track.keyframes.erase(write.frame, removed);
         } else {
-            refuse(problem, "controller '" + write.name + "' has no key at frame " + std::to_string(write.frame) +
-                                ", so there is nothing to delete");
+            io::refuse(problem, io::TextBuilder()
+                                    .literal("controller '")
+                                    .literal(write.name)
+                                    .literal("' has no key at frame ")
+                                    .integer(write.frame)
+                                    .literal(", so there is nothing to delete"));
             return old;
         }
     }
@@ -146,7 +164,10 @@ EditData drop_controller_track_named(const EditData &old, const ControllerTrackD
         return old;
     const ControllerTrackValue *held = controller_track_named(model->motion(), write.name);
     if (held == nullptr) {
-        refuse(problem, "controller '" + write.name + "' is not in this model's action, so there is no track to drop");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("controller '")
+                                .literal(write.name)
+                                .literal("' is not in this model's action, so there is no track to drop"));
         return old;
     }
     const MotionValue next = model->motion().without_controller_track(write.name);
@@ -170,11 +191,18 @@ EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::s
     if (const std::optional<FrameIndex> stuck = shift_pushing_a_key_out_of_range(write.motion, write.shift);
         stuck.has_value()) {
         const long long landed = static_cast<long long>(*stuck) + static_cast<long long>(write.shift);
-        refuse(problem, "at frame " + std::to_string(write.shift) + " every key of this action moves by " +
-                            std::to_string(write.shift) + " frames, and its key at frame " + std::to_string(*stuck) +
-                            " would land at frame " + std::to_string(landed) +
-                            ", past the highest frame a frame number holds (" +
-                            std::to_string(std::numeric_limits<FrameIndex>::max()) + ")");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("at frame ")
+                                .integer(write.shift)
+                                .literal(" every key of this action moves by ")
+                                .integer(write.shift)
+                                .literal(" frames, and its key at frame ")
+                                .integer(*stuck)
+                                .literal(" would land at frame ")
+                                .integer(landed)
+                                .literal(", past the highest frame a frame number holds (")
+                                .integer(std::numeric_limits<FrameIndex>::max())
+                                .literal(")"));
         return old;
     }
     const MotionValue landed = motion_merged_at_shift(model->motion(), write.motion, write.shift);
@@ -192,8 +220,10 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
         next = keys.set(write.key);
     } else {
         if (keys.find(write.frame) == nullptr) {
-            refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
-                                ", so there is nothing to delete");
+            io::refuse(problem, io::TextBuilder()
+                                    .literal("the camera track has no key at frame ")
+                                    .integer(write.frame)
+                                    .literal(", so there is nothing to delete"));
             return old;
         }
         std::size_t gone = 0;
@@ -214,11 +244,18 @@ EditData merge_camera_track(const EditData &old, const CameraTrackWrite &write, 
     if (const std::optional<FrameIndex> stuck = shift_pushing_a_camera_key_out_of_range(write.keys, write.shift);
         stuck.has_value()) {
         const long long landed = static_cast<long long>(*stuck) + static_cast<long long>(write.shift);
-        refuse(problem, "at frame " + std::to_string(write.shift) + " every camera key of this file moves by " +
-                            std::to_string(write.shift) + " frames, and its key at frame " + std::to_string(*stuck) +
-                            " would land at frame " + std::to_string(landed) +
-                            ", past the highest frame a frame number holds (" +
-                            std::to_string(std::numeric_limits<FrameIndex>::max()) + ")");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("at frame ")
+                                .integer(write.shift)
+                                .literal(" every camera key of this file moves by ")
+                                .integer(write.shift)
+                                .literal(" frames, and its key at frame ")
+                                .integer(*stuck)
+                                .literal(" would land at frame ")
+                                .integer(landed)
+                                .literal(", past the highest frame a frame number holds (")
+                                .integer(std::numeric_limits<FrameIndex>::max())
+                                .literal(")"));
         return old;
     }
     const PersistentKeyMap<CameraKeyframe> keys =
@@ -249,16 +286,22 @@ EditData with_order(const EditData &old, PersistentVector<int> order, Persistent
 
 EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::string *problem) {
     if (write.at > old.models()) {
-        refuse(problem, "there is no position " + std::to_string(write.at) + " to put a model at: this value holds " +
-                            std::to_string(old.models()) + " model(s)");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("there is no position ")
+                                .integer(static_cast<long long>(write.at))
+                                .literal(" to put a model at: this value holds ")
+                                .integer(static_cast<long long>(old.models()))
+                                .literal(" model(s)"));
         return old;
     }
     const int identity = write.has_an_identity ? write.identity : old.project().identity_cursor() + 1;
     for (std::size_t i = 0; i < old.model_slots().size(); i++) {
         if (old.model_slots().at(i).model_identity() == identity) {
-            refuse(problem, "model " + std::to_string(identity) +
-                                " is already in this value: a number names one "
-                                "model for the whole life of a project, so it is not handed out twice");
+            io::refuse(problem, io::TextBuilder()
+                                    .literal("model ")
+                                    .integer(identity)
+                                    .literal(" is already in this value: a number names one model for the whole ")
+                                    .literal("life of a project, so it is not handed out twice"));
             return old;
         }
     }
@@ -274,8 +317,12 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
 
 EditData remove_a_model(const EditData &old, std::size_t at, std::string *problem) {
     if (at >= old.models()) {
-        refuse(problem, "there is no model " + std::to_string(at) + ": this value holds " +
-                            std::to_string(old.models()) + " model(s)");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("there is no model ")
+                                .integer(static_cast<long long>(at))
+                                .literal(": this value holds ")
+                                .integer(static_cast<long long>(old.models()))
+                                .literal(" model(s)"));
         return old;
     }
     const int slot = old.order().at(at);
@@ -291,8 +338,14 @@ EditData remove_a_model(const EditData &old, std::size_t at, std::string *proble
 
 EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, std::string *problem) {
     if (from >= old.models() || to >= old.models()) {
-        refuse(problem, "this value holds " + std::to_string(old.models()) + " model(s), so a move from " +
-                            std::to_string(from) + " to " + std::to_string(to) + " names no two of them");
+        io::refuse(problem, io::TextBuilder()
+                                .literal("this value holds ")
+                                .integer(static_cast<long long>(old.models()))
+                                .literal(" model(s), so a move from ")
+                                .integer(static_cast<long long>(from))
+                                .literal(" to ")
+                                .integer(static_cast<long long>(to))
+                                .literal(" names no two of them"));
         return old;
     }
     if (from == to)
