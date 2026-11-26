@@ -175,8 +175,9 @@ CurveSection *MainWindow::curve() const { return properties_ != nullptr ? proper
 //   One curve gesture's candidate: the key's own subject decides which of the two calls carries it, and the section
 //   hands the channel (or All) and the four numbers. It writes the view and nothing else, so a drag that never lets go
 //   leaves the key where it was.
-bool MainWindow::hold_the_candidate_curve(bool hold, const std::string &channel, InterpolationCurve numbers, bool all,
-                                          std::string *problem) {
+bool MainWindow::hold_the_candidate_curve(CurvePhase phase, const std::string &channel, InterpolationCurve numbers,
+                                          bool all, std::string *problem) {
+    const bool hold = phase == CurvePhase::Hold;
     const CurveSection *section = curve();
     if (section == nullptr) {
         if (problem != nullptr)
@@ -192,7 +193,7 @@ bool MainWindow::hold_the_candidate_curve(bool hold, const std::string &channel,
     }
     const char *entry = four_curves ? "hold_bone_curve" : "hold_camera_curve";
     operators::Params params;
-    operators::put_param(params, entry, "phase", hold ? "hold" : "drop");
+    operators::put_param(params, entry, "phase", curve_phase_name(phase));
     operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
     if (four_curves) {
         operators::put_param(params, entry, "bone", reading.name);

@@ -3,6 +3,7 @@
 #include "core/gesture_override.h"
 #include "eval/camera_components.h"
 #include "eval/pose_components.h"
+#include "io/text_builder.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
@@ -10,6 +11,7 @@
 #include "operators/registry.h"
 #include "operators/values.h"
 #include "operators/scene_camera.h"
+#include "operators/text_lists.h"
 #include "session/selection.h"
 #include "session/view_write.h"
 
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -28,6 +31,13 @@ namespace {
 using session::CurrentModel;
 using session::FixedAxisProjection;
 using session::View;
+
+//   The value list a parameter declaration spells, from the closed set's own names.
+template <std::size_t Count> std::string values_of(const char *const (&names)[Count], std::string_view separator) {
+    io::TextBuilder values;
+    write_joined(values, names, Count, separator);
+    return values.take();
+}
 
 //   The facts of a held pose component: the bone, the frame and the number the candidate carries, and what the bone's
 //   fixed axis did with the rotation that number makes.
@@ -135,13 +145,15 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                 ": NO ROW IS SELECTED YET - on which bone or controller should this number be held? (click a bone"
                 " or a controller marker in the viewport, or a bone row or a controller row in the structure view;"
                 " the model row is the MODEL)"));
-    const int slot = pose_component_slot(component);
-    if (slot < 0)
+    PoseComponent which = PoseComponent::Px;
+    if (!pose_component_from(component, &which))
         return a_component_refusal(view, io::TextBuilder()
                                              .literal(what)
                                              .literal(": that is not a pose component (only ")
-                                             .literal(pose_component_names_text(" / "))
+                                             .literal(values_of(kPoseComponentNames, " / "))
                                              .literal(")"));
+    const bool rotates = pose_component_is_a_rotation(which);
+    const int axis = pose_component_axis(which);
     if (!std::isfinite(value))
         return a_component_refusal(view, io::TextBuilder().literal(what).literal(
                                              ": that is not a finite number, and a pose component has to be one"));
@@ -156,26 +168,24 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                                                  .literal(controller)
                                                  .literal("' is not one this model's own chains name, so there is no"
                                                           " value to hold a component of"));
-        const int translation_slots = pose_translation_component_count();
         GestureOverrideController entry;
         entry.name = controller;
-        if (slot < translation_slots) {
+        if (!rotates) {
             entry.has_position = true;
             entry.position = reading.value;
-            (&entry.position.x)[slot] = static_cast<float>(value);
+            (&entry.position.x)[axis] = static_cast<float>(value);
         } else {
             //   A controller has no bits and no fixed axis: the typed rotation is the one it holds, whole.
             entry.has_rotation = true;
             entry.rotation = Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w};
-            (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
+            (&entry.rotation.x)[axis] = static_cast<float>(value);
         }
         GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
         candidate.put_controller(entry);
-        write_pose_component_data(data, controller, frame, component, value, FixedAxisProjection{});
+        write_pose_component_data(data, controller, frame, pose_component_name(which), value, FixedAxisProjection{});
         return a_component_answer(session::write_candidate(view, candidate));
     }
     const Bone &bone_here = cells.asset->skeleton.bones[static_cast<std::size_t>(bone)];
-    const bool rotates = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
     const std::string bone_name = bone_here.name;
     if (!session::gesture_applies_to(bone_here, rotates))
         return a_component_refusal(
@@ -203,18 +213,17 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                                              .literal(" has no evaluated pose for bone #")
                                              .integer(bone));
     const BonePose &pose = poses[cells.index].bones[static_cast<std::size_t>(bone)];
-    const int translation_slots = pose_translation_component_count();
     Vec3 translation = pose.anim_translate;
     Quat rotation = pose.anim_rotate;
     bool holds_translation = false;
     bool holds_rotation = false;
     FixedAxisProjection projection;
-    if (slot < translation_slots) {
+    if (!rotates) {
         holds_translation = true;
-        (&translation.x)[slot] = static_cast<float>(value);
+        (&translation.x)[axis] = static_cast<float>(value);
     } else {
         holds_rotation = true;
-        (&rotation.x)[slot - translation_slots] = static_cast<float>(value);
+        (&rotation.x)[axis] = static_cast<float>(value);
         projection = session::project_onto_fixed_axis(bone_here, rotation);
         rotation = projection.rotation;
     }
@@ -226,7 +235,7 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     entry.rotation = rotation;
     GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
     candidate.put(entry);
-    write_pose_component_data(data, bone_name, frame, component, value, projection);
+    write_pose_component_data(data, bone_name, frame, pose_component_name(which), value, projection);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
@@ -247,8 +256,18 @@ AnswerWith<View> camera_number_written(const Params &params, OperatorData data, 
     const FrameIndex frame = frame_number_lands_on(edit, view);
     CameraParameters framing = scene_camera_at(edit, view, frame).camera;
     framing.frame = frame;
+    CameraComponent which = CameraComponent::LookAtX;
     std::string problem;
-    if (!set_camera_component(&framing, camera_component_slot(component), value, &problem))
+    if (!camera_component_from(component, &which)) {
+        io::TextBuilder refused;
+        refused.literal("that is not one of the camera's numbers (only ")
+            .literal(values_of(kCameraComponentNames, " / "))
+            .literal(")");
+        problem = refused.take();
+    } else {
+        set_camera_component(&framing, which, value, &problem);
+    }
+    if (!problem.empty())
         return a_component_refusal(view, io::TextBuilder().literal(what).literal(": ").literal(problem).literal(
                                              "; NOTHING was held, the undo stack did not move and the picture"
                                              " is the framing this frame already has"));
@@ -257,7 +276,7 @@ AnswerWith<View> camera_number_written(const Params &params, OperatorData data, 
     entry.held = true;
     entry.camera = framing;
     candidate.put_camera(entry);
-    write_held_camera_data(data, component, frame, value);
+    write_held_camera_data(data, camera_component_name(which), frame, value);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
@@ -353,7 +372,7 @@ void register_gesture_writes() {
         " the bone's own bits say it cannot take is refused by name, and a rotation is projected onto the bone's fixed"
         " axis, which the answer names";
     pose.params = {OperatorParam{"component", true, "which pose component of the selected bone to hold",
-                                 pose_component_names_text(","), ParamType::Text, false},
+                                 values_of(kPoseComponentNames, ","), ParamType::Text, false},
                    OperatorParam{"value", true, "the number to hold as that component, as a decimal number", "",
                                  ParamType::Number, false}};
     pose.declares_data = [](io::DataSink &sink) {
@@ -374,7 +393,7 @@ void register_gesture_writes() {
         " distance) lives in the window: this entry speaks only the data layer's language";
     camera.params = {
         OperatorParam{"component", true, "which number of the scene camera's framing to hold",
-                      camera_component_names_text(","), ParamType::Text, false},
+                      values_of(kCameraComponentNames, ","), ParamType::Text, false},
         OperatorParam{"value", true,
                       "the number to hold, in the data layer's own language: radians for an angle"
                       " (not degrees), the MMD camera's own distance (NEGATIVE means the eye stands in front"

@@ -3,6 +3,8 @@
 #include "core/gesture_override.h"
 #include "eval/motion_edit.h"
 #include "gui/interface_support.h"
+#include "gui/panel_fields.h"
+#include "io/text_builder.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -27,13 +29,11 @@ using operators::OperatorData;
 using operators::Params;
 using session::View;
 
-constexpr const char *kTheCurvePhases = "hold,drop";
-
 //   The facts of one candidate curve: whether the view holds one now, the phase that was asked, the key frame it names,
 //   the bone it belongs to (empty for the scene camera) and the channels it gives.
 struct CurveHeld {
     bool held = false;
-    std::string phase;
+    CurvePhase phase = CurvePhase::Hold;
     FrameIndex frame = 0;
     std::string name;
     std::vector<std::string> channels;
@@ -41,7 +41,7 @@ struct CurveHeld {
 
 void write_curve_held_data(OperatorData &data, const CurveHeld &held) {
     data.key("held").truth(held.held);
-    data.key("phase").text(held.phase);
+    data.key("phase").text(curve_phase_name(held.phase));
     data.key("frame").integer(static_cast<long long>(held.frame));
     data.key("bone").text(held.name);
     data.key("channels").begin_array();
@@ -50,15 +50,21 @@ void write_curve_held_data(OperatorData &data, const CurveHeld &held) {
     data.end_array();
 }
 
-bool phase_is_known(const std::string &phase, bool *hold) {
-    if (phase == "hold") {
-        *hold = true;
+//   The phase one of the two curve calls was driven in: the refusal is the answer itself, and it names every value the
+//   set has.
+bool a_curve_phase(const Params &params, const std::string &op, const View &view, CurvePhase *phase,
+                   AnswerWith<View> *refused) {
+    const std::string asked{operators::param_text(params, "phase")};
+    if (curve_phase_from(asked, phase))
         return true;
-    }
-    if (phase == "drop") {
-        *hold = false;
-        return true;
-    }
+    io::TextBuilder why;
+    why.literal(op)
+        .literal(": refusing: phase '")
+        .literal(asked)
+        .literal("' is not a phase this call has (")
+        .literal(curve_phase_values(","))
+        .literal("): nothing was held");
+    *refused = a_view_refusal(view, why.take());
     return false;
 }
 
@@ -97,18 +103,18 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
                                  const session::EditStack &) {
     const std::string op = "hold_bone_curve";
     CurveHeld held;
-    held.phase = std::string(operators::param_text(params, "phase"));
+    CurvePhase phase = CurvePhase::Hold;
+    AnswerWith<View> refused;
+    if (!a_curve_phase(params, op, view, &phase, &refused))
+        return refused;
+    held.phase = phase;
     held.frame = static_cast<FrameIndex>(operators::param_integer(params, "frame"));
     held.name = std::string(operators::param_text(params, "bone"));
-    bool hold = false;
-    if (!phase_is_known(held.phase, &hold))
-        return a_view_refusal(view, op + ": refusing: phase '" + held.phase + "' is not a phase this call has (" +
-                                        kTheCurvePhases + "): nothing was held");
     if (held.frame < 0 || held.frame > operators::kTheAbsurdFrameBound)
         return a_view_refusal(view, op + ": refusing: frame " + std::to_string(held.frame) +
                                         " is not a frame a key stands on (0.." +
                                         std::to_string(operators::kTheAbsurdFrameBound) + "): nothing was held");
-    if (!hold) {
+    if (phase == CurvePhase::Drop) {
         write_curve_held_data(data, held);
         return a_view_write(without_a_candidate_curve(view));
     }
@@ -151,17 +157,17 @@ AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, cons
                                    const session::EditStack &) {
     const std::string op = "hold_camera_curve";
     CurveHeld held;
-    held.phase = std::string(operators::param_text(params, "phase"));
+    CurvePhase phase = CurvePhase::Hold;
+    AnswerWith<View> refused;
+    if (!a_curve_phase(params, op, view, &phase, &refused))
+        return refused;
+    held.phase = phase;
     held.frame = static_cast<FrameIndex>(operators::param_integer(params, "frame"));
-    bool hold = false;
-    if (!phase_is_known(held.phase, &hold))
-        return a_view_refusal(view, op + ": refusing: phase '" + held.phase + "' is not a phase this call has (" +
-                                        kTheCurvePhases + "): nothing was held");
     if (held.frame < 0 || held.frame > operators::kTheAbsurdFrameBound)
         return a_view_refusal(view, op + ": refusing: frame " + std::to_string(held.frame) +
                                         " is not a frame a key stands on (0.." +
                                         std::to_string(operators::kTheAbsurdFrameBound) + "): nothing was held");
-    if (!hold) {
+    if (phase == CurvePhase::Drop) {
         write_curve_held_data(data, held);
         return a_view_write(without_a_candidate_curve(view));
     }
@@ -200,7 +206,7 @@ std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
         {"phase", true,
          "hold puts this draft curve into the view, drop takes it out again and leaves every other"
          " candidate where it is",
-         kTheCurvePhases, operators::ParamType::Text},
+         curve_phase_values(","), operators::ParamType::Text},
         {"frame", true,
          "the frame of the key this draft belongs to: a curve is a field of the key that follows it, so this is the"
          " end of the section the draft covers",
@@ -235,9 +241,7 @@ void register_curve_calls() {
         a_curve_face(false),
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            CurveHeld held;
-            held.phase = "hold";
-            write_curve_held_data(data, held);
+            write_curve_held_data(data, CurveHeld{});
         },
         bone_curve_held));
 
@@ -249,9 +253,7 @@ void register_curve_calls() {
         a_curve_face(true),
         [](io::DataSink &sink) {
             OperatorData data(sink);
-            CurveHeld held;
-            held.phase = "hold";
-            write_curve_held_data(data, held);
+            write_curve_held_data(data, CurveHeld{});
         },
         camera_curve_held));
 }

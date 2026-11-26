@@ -437,7 +437,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string run_row_menu_item(const std::string &name, const std::string &identity);
     //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
     std::string land_a_call(const std::string &name, const operators::Params &params);
-    bool land_a_field(const std::string &component, double value, const std::string &phase, std::string *problem);
+    bool land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
     //   doors of their own, so their step lands as the number the panel moved the cell to.
@@ -454,7 +454,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     CurveReading curve_reading_now();
     //   What a curve gesture makes: the candidate the picture follows (a view write) and the one key write that lands
     //   the numbers. The third drops a draft whose key is not the main key any more, before a publish and outside it.
-    bool hold_the_candidate_curve(bool hold, const std::string &channel, InterpolationCurve numbers, bool all,
+    bool hold_the_candidate_curve(CurvePhase phase, const std::string &channel, InterpolationCurve numbers, bool all,
                                   std::string *problem);
     bool write_the_curve(const std::string &channel, InterpolationCurve numbers, bool all, std::string *problem);
     void drop_the_curve_draft_if_its_key_left();
