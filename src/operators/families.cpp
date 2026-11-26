@@ -11,6 +11,7 @@
 #include "operators/ik_driving.h"
 #include "operators/ik_snapshot.h"
 #include "operators/ik_writes.h"
+#include "operators/json_echo.h"
 #include "operators/key_reads.h"
 #include "operators/ledger_family.h"
 #include "operators/loaders_family.h"
@@ -47,6 +48,7 @@ void register_every_family() {
     register_ik_writes();
     register_ik_snapshot();
     register_export_family();
+    register_json_echo();
 }
 
 }

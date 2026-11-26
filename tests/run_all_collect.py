@@ -258,6 +258,14 @@ SELF_TEST_ONLY = {
         " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
     "test_78_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
         " runner's orchestration and its self-reported scope",
+    "test_148_the_json_reading_agrees_with_cpython": "the JSON case corpus and its judge: the texts the RFC 8259"
+        " corners are made of, the differential judgement against CPython's json through the internal json_echo"
+        " operator (the judge is an implementation that is not ours), and the stricter rows a later ticket flips from"
+        " recorded to enforced refusals. What it holds is the case set and the judge themselves -- the acceptance"
+        " evidence for one reading of one text -- and not a product behaviour: no product change can turn it red"
+        " while the reader keeps agreeing with the judge, and the corpus is data a ticket has to be able to move. It"
+        " is in the self-test tier because the corpus is the repository's own evidence and because it carries the"
+        " rows that are recorded but not judged yet",
     "test_74_scratch_files_have_one_root": "the test tree's own landing discipline: the temp root (.tmp/test-tmp) has exactly one"
         " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
         " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
