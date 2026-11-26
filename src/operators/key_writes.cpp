@@ -174,7 +174,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         framing.frame = at;
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
-        const bool held = scene.source == values::SceneCameraSource::Candidate;
+        const bool held = scene.origin.source == SceneCameraSource::Candidate;
         AnswerWith<EditData> written =
             camera_key_written("keypose", framing_as_a_key(framing), OperatorData{}, landing, history);
         if (!written.ok)

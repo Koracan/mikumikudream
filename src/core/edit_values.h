@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -164,21 +165,39 @@ std::optional<FrameIndex> shift_pushing_a_key_out_of_range(const MotionValue &fr
 std::optional<FrameIndex> shift_pushing_a_camera_key_out_of_range(const std::vector<CameraKeyframe> &from,
                                                                   FrameIndex shift);
 
-//   The scene's own camera track: its keys by frame and the file they came from. One scene has one track.
+//   Where a frame's framing came from. Two of these were read out of a file and carry its path beside the source; the
+//   only judgement anyone makes on the set is whether a gesture's candidate holds the frame.
+enum class SceneCameraSource { Track, Project, CameraFile, VmdKeyDefaults, Candidate, EditorCamera, kCount };
+
+inline constexpr const char *kSceneCameraSourceNames[] = {"track",     "project",      "camera", "vmd-key-defaults",
+                                                          "candidate", "editor-camera"};
+static_assert(std::size(kSceneCameraSourceNames) == static_cast<std::size_t>(SceneCameraSource::kCount));
+
+inline const char *scene_camera_source_name(SceneCameraSource source) {
+    return kSceneCameraSourceNames[static_cast<std::size_t>(source)];
+}
+
+//   A source and the file it was read out of. The path means nothing beside any other source, so the two are one cell.
+struct SceneCameraOrigin {
+    SceneCameraSource source = SceneCameraSource::Track;
+    std::string path;
+};
+
+//   The scene's own camera track: its keys by frame and where they were read out of. One scene has one track.
 class CameraTrackValue {
   public:
     CameraTrackValue();
-    CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys);
+    CameraTrackValue(SceneCameraOrigin origin, PersistentKeyMap<CameraKeyframe> keys);
 
     const Identity &identity() const { return identity_; }
-    const std::string &source() const { return source_; }
+    const SceneCameraOrigin &origin() const { return origin_; }
     const PersistentKeyMap<CameraKeyframe> &keys() const { return keys_; }
 
   private:
     Identity compute() const;
 
     Identity identity_;
-    std::string source_;
+    SceneCameraOrigin origin_;
     PersistentKeyMap<CameraKeyframe> keys_;
 };
 

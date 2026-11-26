@@ -71,7 +71,7 @@ class EditData {
     const ModelValue *model_at(std::size_t position) const;
     const MotionValue *motion_of(std::size_t position) const;
     const PersistentKeyMap<CameraKeyframe> &camera_keys() const { return camera_track_.keys(); }
-    const std::string &camera_source() const { return camera_track_.source(); }
+    const SceneCameraOrigin &camera_origin() const { return camera_track_.origin(); }
     const ProjectValue &project() const { return project_; }
     FrameIndex start_frame() const { return project_.timeline().start_frame(); }
     int fps() const { return project_.timeline().fps(); }

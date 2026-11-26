@@ -82,7 +82,7 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     if (!doc.scene.camera_keys.empty()) {
         CameraTrackWrite track;
         track.keys = doc.scene.camera_keys;
-        track.source = io::TextBuilder().literal("project(").literal(path).literal(")").take();
+        track.origin = SceneCameraOrigin{SceneCameraSource::Project, path};
         value = write_camera_track(value, track);
     }
     std::vector<std::string> unreadable;
@@ -362,7 +362,7 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
     const FrameIndex shift = frame_this_session_stands_on(edit, view);
     CameraTrackWrite write;
     write.keys = read.camera.camera_keyframes;
-    write.source = io::TextBuilder().literal("camera(").literal(path).literal(")").take();
+    write.origin = SceneCameraOrigin{SceneCameraSource::CameraFile, path};
     write.shift = shift;
     WrittenEdit written = a_camera_track_merged(edit, write);
     if (!written.landed())

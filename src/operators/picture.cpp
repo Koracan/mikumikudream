@@ -301,7 +301,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
         return answer;
     }
     const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
-    reading.camera_source = values::scene_camera_source_label(camera);
+    reading.camera_source = values::scene_camera_source_label(camera.origin);
     //   A candidate pose names its model by the number the document gives it, so the pick is asked by that number.
     const ModelValue *held = edit.model_at(model);
     const session::PickResult pick =

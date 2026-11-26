@@ -150,7 +150,7 @@ void fill_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluation, 
 
 void fill_camera(ViewportScene *scene, const values::SceneCamera &scene_camera, float aspect) {
     scene->camera = scene_camera.camera;
-    scene->camera_source = values::scene_camera_source_label(scene_camera);
+    scene->camera_source = values::scene_camera_source_label(scene_camera.origin);
     scene->camera_from_track = scene_camera.from_track;
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }

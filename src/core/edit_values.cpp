@@ -533,13 +533,13 @@ MotionValue motion_with_a_controller_key(const MotionValue &old, const std::stri
 
 CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
 
-CameraTrackValue::CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys)
-    : source_(std::move(source)), keys_(std::move(keys)) {
+CameraTrackValue::CameraTrackValue(SceneCameraOrigin origin, PersistentKeyMap<CameraKeyframe> keys)
+    : origin_(std::move(origin)), keys_(std::move(keys)) {
     identity_ = compute();
 }
 
 //   The keys are the content; the source says which file they came from (this project, or the motion file they were
-//   read out of), a spelling that a save and an open rewrites.
+//   read out of), a cell that a save and an open rewrites.
 Identity CameraTrackValue::compute() const {
     const Identity children[1] = {keys_.identity()};
     CanonicalBytes payload;

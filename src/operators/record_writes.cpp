@@ -347,7 +347,7 @@ void camera_curves_from(CameraKeyframe *key, const CameraKeyframe &from) {
 //   The key a frame with no camera key starts from: the track's own framing there, and the curves of the key after it,
 //   else of the one before it, else the linear ones a fresh key carries.
 CameraKeyframe camera_key_of_the_track(const EditData &edit, FrameIndex frame) {
-    const CameraParameters framing = values::scene_camera_at(edit.camera_keys(), std::string(), frame).camera;
+    const CameraParameters framing = values::scene_camera_at(edit.camera_keys(), edit.camera_origin(), frame).camera;
     CameraKeyframe key;
     key.frame = frame;
     key.look_at = framing.look_at;
