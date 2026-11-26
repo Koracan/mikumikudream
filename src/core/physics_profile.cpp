@@ -1,6 +1,6 @@
 #include "core/physics_profile.h"
 
-#include <cstdio>
+#include "core/text_builder.h"
 
 namespace mmdm {
 
@@ -27,14 +27,15 @@ bool PhysicsProfile::allows_substeps(int substeps_value) const {
 }
 
 std::string PhysicsProfile::allowed_substeps_text() const {
-    std::string out = "[";
+    TextBuilder out;
+    out.literal("[");
     for (std::size_t i = 0; i < allowed_substeps.size(); ++i) {
         if (i != 0)
-            out += ", ";
-        out += std::to_string(allowed_substeps[i]);
+            out.literal(", ");
+        out.integer(allowed_substeps[i]);
     }
-    out += "]";
-    return out;
+    out.literal("]");
+    return out.take();
 }
 
 double PhysicsProfile::step_seconds(int substeps_value) const {
@@ -53,29 +54,45 @@ const PhysicsProfile &builtin_physics_profile() {
 }
 
 std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
-    char buffer[1024];
-    std::snprintf(
-        buffer, sizeof(buffer),
-        "mmdm.builtin.physics.profile\nname=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
-        "solver.iterations=%d\nsolver.split_impulse=%d\n"
-        "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
-        "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
-        "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
-        "additional_damping.factor=%.9g\nadditional_damping.linear_threshold_sqr=%.9g\n"
-        "additional_damping.angular_threshold_sqr=%.9g\n"
-        "joints.disable_collisions_between_linked_bodies=%d\n"
-        "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
-        profile.name.c_str(), static_cast<double>(profile.frame_rate), profile.substeps, profile.solver.iterations,
-        profile.solver.split_impulse ? 1 : 0, static_cast<double>(profile.solver.split_impulse_penetration_threshold),
-        static_cast<double>(profile.erp), static_cast<double>(profile.erp2),
-        static_cast<double>(profile.sleeping.linear_threshold),
-        static_cast<double>(profile.sleeping.angular_threshold_deg), profile.sleeping.disable_deactivation ? 1 : 0,
-        profile.additional_damping.enabled ? 1 : 0, static_cast<double>(profile.additional_damping.factor),
-        static_cast<double>(profile.additional_damping.linear_threshold_sqr),
-        static_cast<double>(profile.additional_damping.angular_threshold_sqr),
-        profile.joints.disable_collisions_between_linked_bodies ? 1 : 0, profile.preroll.blend_steps,
-        profile.preroll.hold_steps);
-    return std::string(buffer);
+    TextBuilder out;
+    out.literal("mmdm.builtin.physics.profile\nname=")
+        .literal(profile.name)
+        .literal("\nframe_rate=")
+        .number(static_cast<double>(profile.frame_rate))
+        .literal("\nsubsteps.default=")
+        .integer(profile.substeps)
+        .literal("\nsolver.iterations=")
+        .integer(profile.solver.iterations)
+        .literal("\nsolver.split_impulse=")
+        .integer(profile.solver.split_impulse ? 1 : 0)
+        .literal("\nsolver.split_impulse_penetration_threshold=")
+        .number(static_cast<double>(profile.solver.split_impulse_penetration_threshold))
+        .literal("\nerp=")
+        .number(static_cast<double>(profile.erp))
+        .literal("\nerp2=")
+        .number(static_cast<double>(profile.erp2))
+        .literal("\nsleeping.linear_threshold=")
+        .number(static_cast<double>(profile.sleeping.linear_threshold))
+        .literal("\nsleeping.angular_threshold_deg=")
+        .number(static_cast<double>(profile.sleeping.angular_threshold_deg))
+        .literal("\nsleeping.disable_deactivation=")
+        .integer(profile.sleeping.disable_deactivation ? 1 : 0)
+        .literal("\nadditional_damping.enabled=")
+        .integer(profile.additional_damping.enabled ? 1 : 0)
+        .literal("\nadditional_damping.factor=")
+        .number(static_cast<double>(profile.additional_damping.factor))
+        .literal("\nadditional_damping.linear_threshold_sqr=")
+        .number(static_cast<double>(profile.additional_damping.linear_threshold_sqr))
+        .literal("\nadditional_damping.angular_threshold_sqr=")
+        .number(static_cast<double>(profile.additional_damping.angular_threshold_sqr))
+        .literal("\njoints.disable_collisions_between_linked_bodies=")
+        .integer(profile.joints.disable_collisions_between_linked_bodies ? 1 : 0)
+        .literal("\npreroll.blend_steps=")
+        .integer(profile.preroll.blend_steps)
+        .literal("\npreroll.hold_steps=")
+        .integer(profile.preroll.hold_steps)
+        .literal("\n");
+    return out.take();
 }
 
 bool is_documented_builtin_profile_name(const std::string &name_or_path) {

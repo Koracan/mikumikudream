@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/text_builder.h"
+
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -24,8 +26,13 @@ inline unsigned long long process_id() {
 
 inline std::string unique_suffix(const char *tag) {
     static std::atomic<unsigned long long> counter{0};
-    return std::string(tag) + "-" + std::to_string(process_id()) + "-" +
-           std::to_string(counter.fetch_add(1, std::memory_order_relaxed));
+    return TextBuilder()
+        .literal(tag)
+        .literal("-")
+        .integer(static_cast<long long>(process_id()))
+        .literal("-")
+        .integer(static_cast<long long>(counter.fetch_add(1, std::memory_order_relaxed)))
+        .take();
 }
 
 // The text of an errno value (Windows: strerror_s, so the CRT's deprecation notice never fires).
@@ -42,7 +49,12 @@ inline std::string errno_text(int code) {
 inline std::string system_error_text(const std::error_code &code) {
     if (!code)
         return "the system reported no error code";
-    return code.message() + " (system error code " + std::to_string(code.value()) + ")";
+    return TextBuilder()
+        .literal(code.message())
+        .literal(" (system error code ")
+        .integer(code.value())
+        .literal(")")
+        .take();
 }
 
 }

@@ -10,7 +10,7 @@
 下限就红。raw string 的正文四条都不看：那是数据，不在这些规则管的东西里；注释里的中文不管。
 
 前两条判整棵 src/ 与 fixtures/specs 下的规格文本。后两条各有一张目录表：加号那条护着已经迁干净的目录，
-闭集那条护着取值清单由名字表生成的目录。两张表今天都是 src/operators 与 src/session。
+闭集那条护着取值清单由名字表生成的目录。两张表各自推进，今天不一样长。
 
 text-plus 判两种词法：加号紧挨着字符串或字符字面量（含加号在一行末、字面量在下一行的断行写法），以及 += 的
 右边从字面量起头。它不判紧挨着的两个字面量——那是拼接，不是加号；也不判 operator+ 之类身边没有字面量的加号，
@@ -47,7 +47,7 @@ MIN_FILES_ALL = 50
 MIN_SPEC_FILES_ALL = 1
 
 #: 加号那条规则护着的目录：一片迁干净，就把那一片写进这里。
-TEXT_PLUS_DIRS = ("src/operators/", "src/session/")
+TEXT_PLUS_DIRS = ("src/core/", "src/operators/", "src/session/")
 
 #: 闭集那条规则护着的目录：取值清单从名字表来的地方。
 CLOSED_SET_DIRS = ("src/operators/", "src/session/")
