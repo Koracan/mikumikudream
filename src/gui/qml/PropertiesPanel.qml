@@ -137,19 +137,71 @@ PanelFrame {
 
                 //   The switch of the chain the selection is the goal of: it follows the bone's page and also stands on
                 //   its own when a goal controller is the whole selection (a controller has no page of its own), so it
-                //   belongs to no page. The line under it says which frames carry that chain's record.
+                //   belongs to no page. Three cells say what this frame carries - on, off, and none for a frame with no
+                //   record - and the line under them says which frames carry that chain's record. The cell already
+                //   chosen asks for nothing, because that record is the one already there.
                 Column {
+                    id: ikPage
+
+                    readonly property int cellWidth: 34
+
                     width: parent.width
-                    spacing: 2
+                    spacing: 4
                     visible: panel.view.ikPage
                     height: visible ? implicitHeight : 0
 
-                    PanelCheckBox {
-                        id: ikSwitch
-                        objectName: "mmdm_prop_ik_switch"
-                        text: panel.view.ikLabel
-                        onClicked: panel.view.ik_switch_toggled(checked)
-                        Component.onCompleted: backend.register_named("mmdm_prop_ik_switch", ikSwitch)
+                    Row {
+                        id: ikCells
+
+                        x: backend.panelInset
+                        width: parent.width - 2 * backend.panelInset
+                        spacing: 4
+
+                        //   The name of this one row stands on the cells' own line, taking what they leave: the three
+                        //   words are one choice beside a label, not a section of three wide boxes.
+                        Label {
+                            objectName: "mmdm_prop_ik_label"
+                            width: Math.max(0, ikCells.width - 3 * ikPage.cellWidth - 3 * ikCells.spacing)
+                            height: ikOn.implicitHeight
+                            text: panel.view.ikLabel
+                            font.bold: true
+                            color: backend.colorWindowText
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+
+                        PanelChoice {
+                            id: ikOn
+
+                            objectName: "mmdm_prop_ik_on"
+                            text: panel.view.ikOnLabel
+                            width: ikPage.cellWidth
+                            active: panel.view.ikState === "ik_on"
+                            onClicked: if (!active) backend.ik_switch_on()
+                            Component.onCompleted: backend.register_named("mmdm_prop_ik_on", ikOn)
+                        }
+
+                        PanelChoice {
+                            id: ikOff
+
+                            objectName: "mmdm_prop_ik_off"
+                            text: panel.view.ikOffLabel
+                            width: ikPage.cellWidth
+                            active: panel.view.ikState === "ik_off"
+                            onClicked: if (!active) backend.ik_switch_off()
+                            Component.onCompleted: backend.register_named("mmdm_prop_ik_off", ikOff)
+                        }
+
+                        PanelChoice {
+                            id: ikNone
+
+                            objectName: "mmdm_prop_ik_none"
+                            text: panel.view.ikNoneLabel
+                            width: ikPage.cellWidth
+                            active: panel.view.ikState === "ik_none"
+                            onClicked: if (!active) backend.ik_switch_clear()
+                            Component.onCompleted: backend.register_named("mmdm_prop_ik_none", ikNone)
+                        }
                     }
 
                     Label {
@@ -261,15 +313,14 @@ PanelFrame {
     }
 
     //   A switch is not a number: one click writes the record the frame it stands on takes, and the reading is what puts
-    //   the box back, so a refusal leaves it showing the state the frame still has.
+    //   the box back, so a refusal leaves it showing the state the frame still has. The IK cells take no box back: their
+    //   fill is a binding of the panel's own state, so nothing here writes it.
     Connections {
         target: panel.view
 
         function onChanged() {
             if (perspective.checked !== panel.view.perspective)
                 perspective.checked = panel.view.perspective;
-            if (ikSwitch.checked !== panel.view.ikSwitch)
-                ikSwitch.checked = panel.view.ikSwitch;
         }
     }
 

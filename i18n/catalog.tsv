@@ -362,6 +362,12 @@ prop.curve_y1	en	y1
 prop.curve_y1	zh	y1
 prop.curve_y2	en	y2
 prop.curve_y2	zh	y2
+prop.ik_none	en	None
+prop.ik_none	zh	无
+prop.ik_off	en	Off
+prop.ik_off	zh	关
+prop.ik_on	en	On
+prop.ik_on	zh	开
 prop.ik_records	en	the chain '%1' keeps its switch record on frames %2
 prop.ik_records	zh	链 '%1' 的开关记录在 第 %2 帧
 prop.ik_records_none	en	the chain '%1' keeps no switch record, so it is on everywhere

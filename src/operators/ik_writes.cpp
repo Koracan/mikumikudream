@@ -147,69 +147,12 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
 
 namespace {
 
-//   The switch of the chain one selection carries the cell of, on one frame: the selected bone or goal controller says
-//   which chain (the plan's own answer, so no caller names a chain), and the write goes through the one door that owns a
-//   switch record. A selection that is no chain's goal, or a frame the caller puts outside the timeline, is refused by
-//   name; nothing else is written.
-AnswerWith<EditData> switch_set_by_the_selection(const Params &params, OperatorData data, const EditData &edit,
-                                                 const session::View &view, const session::EditStack &history) {
-    const std::string op = "ik_switch_set";
-    if (edit.models() == 0)
-        return a_refusal(edit, op + ": refusing: this scene holds no model, so no bone of it switches a chain; nothing"
-                                    " was written");
-    const session::CurrentModel standing = current_model(edit, view);
-    if (!standing.present || standing.index >= edit.models())
-        return a_refusal(edit, op + ": refusing: the selection stands on no model of this scene, so there is no chain"
-                                    " its bone could switch; nothing was written");
-    bind_assets(edit);
-    const ModelAsset *asset = asset_of(edit, standing.index);
-    if (asset == nullptr)
-        return a_refusal(edit, op + ": refusing: the model this session stands on names no file this session parsed, so"
-                                    " there is no chain to switch; nothing was written");
-    const BoneIndex bone = view.selection().main_bone();
-    const bool a_bone_stands = bone >= 0 && static_cast<std::size_t>(bone) < asset->skeleton.bones.size();
-    if (!a_bone_stands && view.selection().controller.empty())
-        return a_refusal(edit, op + ": refusing: NO BONE IS SELECTED - a switch belongs to the chain whose goal is the"
-                                    " selected bone, or whose goal is the selected controller; nothing was written");
-    const std::string bone_name =
-        a_bone_stands ? asset->skeleton.bones[static_cast<std::size_t>(bone)].name : std::string();
-    const ChainPlanLookup planned = chains_planned_for(*asset);
-    if (planned.plan == nullptr)
-        return a_refusal(edit, op + ": refusing: this model's own IK cannot be read as chains: " + planned.problem +
-                                   "; nothing was written");
-    IkChainList chains;
-    ik_chains_of(*planned.plan, chains);
-    const IkChain *chain = chain_of_the_switch_cell(view, *asset, chains);
-    if (chain == nullptr)
-        return a_refusal(edit, op + ": refusing: " +
-                                   (a_bone_stands ? "the selected bone '" + bone_name +
-                                                        "' is no chain's goal of this model, so its switch cell"
-                                                        " stands nowhere"
-                                                  : "the selected controller '" + view.selection().controller +
-                                                        "' is no chain's goal of this model") +
-                                   ", so there is no record to write; nothing was written");
-    const FrameIndex frame = param_named(params, "frame") ? static_cast<FrameIndex>(param_integer(params, "frame"))
-                                                          : frame_this_session_stands_on(edit, view);
-    if (const std::string outside = frame_refused(op, static_cast<long long>(frame)); !outside.empty())
-        return a_refusal(edit, outside);
-    const Operator &key_op = operator_named("ik_key");
-    const std::string token = ik_chain_token(chains, *chain);
-    Params key;
-    put_param(key, key_op, "chain", token);
-    put_param(key, key_op, "frame", static_cast<long long>(frame));
-    put_param(key, key_op, "driven", param_switch(params, "driven"));
-    return ik_key_written(key, data, edit, view, history);
-}
-
 using IkKeyWrite = decltype(&ik_key_written);
-using SwitchWrite = decltype(&switch_set_by_the_selection);
 
-//   The face and the form are read off the implementations and never written in a declaration: either of these two may
-//   write the edit data, and neither writes the view or the history nor touches a cell of this layer's state.
+//   The face and the form are read off the implementation and never written in a declaration: this write may write the
+//   edit data, and it writes neither the view nor the history nor touches a cell of this layer's state.
 static_assert(writes_of_implementation<IkKeyWrite> == Writes{true, false, false});
-static_assert(writes_of_implementation<SwitchWrite> == Writes{true, false, false});
 static_assert(!touches_state_of_implementation<IkKeyWrite>);
-static_assert(!touches_state_of_implementation<SwitchWrite>);
 
 template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
     Operator op{name, OperatorVisibility::Visible};
@@ -255,30 +198,6 @@ void register_ik_writes() {
         write_ik_key_data(data, cleared);
     };
     add_operator(key);
-
-    Operator switch_set{"ik_switch_set", OperatorVisibility::Internal};
-    switch_set.set_implementation(switch_set_by_the_selection);
-    switch_set.summary =
-        "set the IK switch of the chain whose goal the selection is, on the frame this call names (the session's own"
-        " frame when it names none): the selected bone or goal controller says which chain, so no caller names one, and"
-        " the record is the motion's own IK track for that chain's switch bone - the one ik_key writes. Asking for the"
-        " state the frame already has writes nothing"
-        " (no_op); written says this call landed the record. ik_switch_set(driven=true|false, frame=)";
-    switch_set.params = {
-        OperatorParam{"driven", true, "true = this frame is driven by that chain's IK, false = it is not", "true,false",
-                      ParamType::Switch},
-        OperatorParam{"frame", false,
-                      "the frame this switch is written on; left out means the frame the session stands on", "",
-                      ParamType::Integer}};
-    switch_set.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        IkKeyReading written;
-        written.written = true;
-        write_ik_key_data(data, written);
-        IkKeyReading left_alone;
-        write_ik_key_data(data, left_alone);
-    };
-    add_operator(switch_set);
 }
 
 }

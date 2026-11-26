@@ -9,6 +9,7 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
@@ -181,7 +182,8 @@ const std::vector<std::string> &PropertiesPanel::components() {
         for (const char *one : kTheCameraComponents)
             out.push_back(one);
         out.push_back("camera_perspective");
-        out.push_back(ik_switch_component());
+        for (const char *one : {ik_on_component(), ik_off_component(), ik_none_component()})
+            out.push_back(one);
         return out;
     }();
     return names;
@@ -212,8 +214,6 @@ double PropertiesPanel::as_stored(const std::string &component, double shown) {
 }
 
 std::string PropertiesPanel::morph_component() { return "morph"; }
-
-std::string PropertiesPanel::ik_switch_component() { return "ik_switch"; }
 
 //   A number inside one unit (a translation, a weight, a quaternion component) is a count and steps by the hundredth; a
 //   framing number that is a whole degree or a whole unit steps by one.
@@ -277,10 +277,6 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
     cancel_ = std::move(callback);
 }
 
-void PropertiesPanel::set_ik_switch_callback(std::function<bool(bool, std::string *)> callback) {
-    ik_switch_ = std::move(callback);
-}
-
 //   The summary is four cells of the state answer: which model the session stands on with its bone count, the frame it
 //   stands on against the last frame, the undo cursor against the depth with the selection beside it, and the bone count
 //   on its own. A scene with no model says so instead of naming an empty model or zero bones. The two lines of the
@@ -332,6 +328,9 @@ void PropertiesPanel::refresh_lines() {
 
     perspective_label_ = mmdm::gui::tr("prop.camera_perspective").toStdString();
     ik_label_ = mmdm::gui::tr("prop.ik_switch").toStdString();
+    ik_on_label_ = mmdm::gui::tr("prop.ik_on").toStdString();
+    ik_off_label_ = mmdm::gui::tr("prop.ik_off").toStdString();
+    ik_none_label_ = mmdm::gui::tr("prop.ik_none").toStdString();
 
     //   The IK switch cell's own line: which chain the selection is the goal of, and on which frames that chain carries
     //   a record. The box says this frame; the line says every frame, so the user sees which stretch is off.
@@ -424,6 +423,11 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
     ik_driven_ = truth_cell(ik, "driven");
     ik_chain_ = text_cell(ik, "chain");
     ik_bone_ = text_cell(ik, "switch_bone");
+    //   The three cells say which record this frame carries: a frame the line names holds the record the driven bit says,
+    //   and a frame it does not name carries none - which reads on, but is not the same fact as a record that says on.
+    ik_frame_ = static_cast<FrameIndex>(integer_cell(ik, "frame", 0));
+    const bool carries = ik_shown_ && std::find(ik_frames_.begin(), ik_frames_.end(), ik_frame_) != ik_frames_.end();
+    ik_state_ = !carries ? ik_none_component() : (ik_driven_ ? ik_on_component() : ik_off_component());
 
     visible_.bone = pose_ok;
     visible_.transform = pose_ok;
@@ -481,6 +485,8 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.ik_driven = ik_driven_;
     live.ik_frames = ik_frames_;
     live.ik_records = ik_records_;
+    live.ik_frame = ik_frame_;
+    live.ik_state = ik_state_;
     for (const char *one : kTheCameraComponents) {
         Cell cell = a_cell(one);
         cell.enabled = visible_.camera;
@@ -636,15 +642,6 @@ void PropertiesPanel::perspective_toggled(bool checked) {
     commit("camera_perspective", checked ? 1.0 : 0.0, "commit", &problem);
 }
 
-//   One click, one record: the door writes the frame's switch and the reading puts the box back, so a refusal leaves
-//   the box showing the state the frame still has and the sentence of the refusal above the pages.
-void PropertiesPanel::ik_switch_toggled(bool checked) {
-    std::string refused;
-    const bool landed = ik_switch_ ? ik_switch_(checked, &refused) : false;
-    say_problem(landed ? std::string() : refused);
-    emit changed();
-}
-
 bool PropertiesPanel::step_cell(const std::string &component, double notches, double *landed) {
     const int row = model_->row_of(component);
     const PropertiesModel::Row *cell = model_->row(row);
@@ -666,6 +663,11 @@ bool PropertiesPanel::a_rotation_cell_holds_keyboard() const { return is_a_rotat
 //   What a field's call refused with is a cell of this panel like any other: it stands until a field call lands, so a
 //   number that did not land is never a silence. A preview is answered the same way, because a weight or a framing the
 //   candidate could not hold leaves the picture standing where it was.
+void PropertiesPanel::show_problem(const std::string &problem) {
+    say_problem(problem);
+    emit changed();
+}
+
 bool PropertiesPanel::commit(const std::string &component, double value, const std::string &phase,
                              std::string *problem) {
     if (is_a_curve_component(component)) {

@@ -208,6 +208,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
     //   carries, which reads time_gesture and decides what to write. The window decides nothing itself.
     void run_time_gesture();
+    //   The same road for the IK switch's three cells: the script decides which chain the selection is the goal of and
+    //   what its frame's record is, and this window only runs it and says what it said when it did not land.
+    void run_ik_script(const char *script);
 
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
@@ -312,6 +315,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void resetPhysics();
     Q_INVOKABLE void helpUsage();
     Q_INVOKABLE void helpAbout();
+    //   The three cells of the IK switch, one script each: on and off write this frame's record and none takes it out.
+    Q_INVOKABLE void ik_switch_on();
+    Q_INVOKABLE void ik_switch_off();
+    Q_INVOKABLE void ik_switch_clear();
     //   The one quit road: the File menu's row, the key that lands on that row and the title bar's close all enter here,
     //   and the script at its end answers whether the window closes.
     Q_INVOKABLE void quit();
@@ -435,8 +442,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
     //   doors of their own, so their step lands as the number the panel moved the cell to.
     bool step_a_field(const std::string &component, double notches, std::string *problem);
-    //   The IK switch cell of the properties panel: one click writes the frame's record through the door that owns it.
-    bool land_the_ik_switch(bool checked, std::string *problem);
     ScriptInterpreter &interpreter();
     void start_beat();
     void stop_beat();

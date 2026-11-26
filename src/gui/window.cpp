@@ -312,8 +312,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
-    properties_->set_ik_switch_callback(
-        [this](bool checked, std::string *problem) { return this->land_the_ik_switch(checked, problem); });
     properties_->curve()->set_candidate_callback(
         [this](const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *problem) {
             return this->hold_the_candidate_curve(hold, channel, curve, all, problem);
@@ -681,6 +679,47 @@ void MainWindow::run_time_gesture() {
     }
 }
 
+//   The IK switch's own scripts, beside the executable as every script of this program is: on and off write this frame's
+//   record and none takes it out, and all three read the chain and the frame off the session's own reading. A script that
+//   is not there, or that did not land, says its one sentence on the panel the cells were clicked on, like every other
+//   refusal that panel's cells earn.
+void MainWindow::run_ik_script(const char *script) {
+    const std::string path = mmdm::executable_dir() + "/python_scripts/" + script;
+    ScriptReport report;
+    if (!mmdm::file_exists(path)) {
+        report.refused = true;
+        report.exit_code = operators::kRefused;
+        report.refusal = "the IK switch script is not beside this program (" + path + "), so nothing was written";
+        report.text = report.refusal;
+    } else {
+        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
+        report = interpreter().run_file(path);
+        if (scope != nullptr && !the_run_completed(report))
+            scope->it_failed(why_the_run_did_not_complete(report));
+    }
+    const bool landed = !report.refused && report.ran && report.exit_code == operators::kJudgedYes;
+    //   The panel prints one sentence, so a script that crashed hands it the line the crash is named by; the whole
+    //   traceback stays in this run's log, which is where a person reads why. A landed click clears that sentence.
+    std::string line;
+    if (!landed) {
+        line = report.refusal.empty() ? the_last_line_of(report.traceback) : report.refusal;
+        if (line.empty())
+            line = text_of_a_report(report);
+    }
+    if (properties_ != nullptr)
+        properties_->show_problem(line);
+    if (landed)
+        return;
+    std::fprintf(stderr, "[FAIL] %s\n", text_of_a_report(report).c_str());
+    std::fflush(stderr);
+}
+
+void MainWindow::ik_switch_on() { run_ik_script("ik_switch_on.py"); }
+
+void MainWindow::ik_switch_off() { run_ik_script("ik_switch_off.py"); }
+
+void MainWindow::ik_switch_clear() { run_ik_script("ik_switch_clear.py"); }
+
 //   A row the scene writes is an Action of the menu bar, and its name is the one a click and a key both give it: a
 //   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler. A greyed row is
 //   one neither road can act on.
@@ -906,21 +945,6 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
         return false;
     }
     return land_a_field(component, landed, "step", problem);
-}
-
-//   The one cell of the properties panel that writes a record instead of holding a candidate: the door resolves the
-//   chain from the selection and the frame from the cursor, so this window names neither.
-bool MainWindow::land_the_ik_switch(bool checked, std::string *problem) {
-    operators::Params params;
-    operators::put_param(params, "ik_switch_set", "driven", checked);
-    operators::OperatorResult answer;
-    const operators::CallStatus status = call("ik_switch_set", params, answer);
-    if (status != operators::CallStatus::Ran || !answer.ok) {
-        if (problem != nullptr)
-            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
-        return false;
-    }
-    return true;
 }
 
 std::vector<RowMenuItem> MainWindow::menu_of_row(const std::string &identity) const {

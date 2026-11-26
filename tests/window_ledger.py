@@ -251,11 +251,11 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
-    "test_144_the_ik_switch_is_a_cell": "[window-run] what it judges is a cell of a window's own properties panel:"
-        " the box's pixels come from that window's publish, the click is a press and a release into its item tree, and"
-        " the checked state it is compared against is that scene's own item. A host with no window has no panel, no"
-        " cell and no pointer delivery at all (ik_switch_set is registered everywhere, but the cell is not), so this row"
-        " stays on the window host and pays for its one launch",
+    "test_144_the_ik_switch_is_a_cell": "[window-run] what it judges is a row of cells of a window's own properties"
+        " panel: their pixels come from that window's publish, the click is a press and a release into its item tree, and"
+        " the fill it is compared against is that scene's own binding of the panel's state. The write is the window's own"
+        " script, which runs where that window runs, so a host with no window has no panel, no cell, no pointer delivery"
+        " and no script, and this row stays on the window host and pays for its one launch",
     "test_91_the_covered_operator_names_are_gone": "[window-run] the names it judges are the window program's own: the"
         " interface layer registers them, so the table that can still carry one is that program's --api-json, and the"
         " refusal a removed name earns is that program's Python entry. A host with no window carries neither, so this"

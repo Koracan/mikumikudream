@@ -214,6 +214,8 @@ void write_properties_panel(OperatorData &data, const PropertiesPanel::LiveField
     data.key("chain").text(live.ik_chain);
     data.key("bone").text(live.ik_bone);
     data.key("driven").truth(live.ik_driven);
+    data.key("frame").integer(static_cast<long long>(live.ik_frame));
+    data.key("state").text(live.ik_state);
     data.key("frames").begin_array();
     for (const auto frame : live.ik_frames)
         data.integer(static_cast<long long>(frame));
