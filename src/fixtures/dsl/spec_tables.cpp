@@ -1,5 +1,6 @@
 #include "fixtures/dsl/spec_language.h"
 
+#include "core/json_writer.h"
 #include "fixtures/dsl/spec_sections.h"
 #include "mmd/names.h"
 
@@ -72,7 +73,7 @@ std::string joined(const std::string &a, const std::string &b) { return a.empty(
 }
 
 std::string diagnostic_line(const SpecDiagnostic &diagnostic) {
-    return diagnostic.path + ":" + std::to_string(diagnostic.line) + ": " + diagnostic.text;
+    return diagnostic.path + ":" + json::integer(diagnostic.line) + ": " + diagnostic.text;
 }
 
 const FieldRow *find_field(const FieldTable &table, const std::string &name) {

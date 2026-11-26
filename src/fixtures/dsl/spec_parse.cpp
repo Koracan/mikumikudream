@@ -1,9 +1,10 @@
 #include "fixtures/dsl/spec_language.h"
 
+#include "core/json_writer.h"
+#include "fixtures/number_spelling.h"
 #include "fixtures/probe.h"
 
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -12,12 +13,6 @@ namespace mmdm {
 namespace fixtures {
 namespace dsl {
 namespace {
-
-std::string number_text(double value) {
-    char buffer[40];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-    return buffer;
-}
 
 bool number_char(char c) { return (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E'; }
 
@@ -64,7 +59,7 @@ std::string describe(const Value &value) {
     if (value.quoted)
         return "a quoted text";
     if (!value.numbers.empty())
-        return std::to_string(value.numbers.size()) + " number(s)";
+        return json::integer(value.numbers.size()) + " number(s)";
     if (!value.words.empty())
         return "the word(s) " + join_words(value.words);
     if (value.tuple)
@@ -239,7 +234,7 @@ bool put_small(const FieldRow &row, void *slot, std::int32_t value, std::string 
 
 bool put_numbers(const FieldRow &row, const Value &value, void *slot, std::string *why) {
     if (value.quoted || value.numbers.size() != row.count) {
-        *why = "takes " + std::to_string(row.count) + " number(s), got " + describe(value);
+        *why = "takes " + json::integer(row.count) + " number(s), got " + describe(value);
         return false;
     }
     float *target = static_cast<float *>(slot);
@@ -257,11 +252,11 @@ bool put_integers(const FieldRow &row, const Value &value, void *slot, std::stri
     }
     for (double raw : value.numbers) {
         if (std::floor(raw) != raw) {
-            *why = std::string("takes ") + what + ", got " + number_text(raw);
+            *why = std::string("takes ") + what + ", got " + spelled_number(raw);
             return false;
         }
         if (raw < low || raw > high) {
-            *why = std::string("is out of range for ") + what + ": " + number_text(raw);
+            *why = std::string("is out of range for ") + what + ": " + spelled_number(raw);
             return false;
         }
     }
@@ -450,7 +445,7 @@ bool apply_field(const FieldRow &row, const Value &value, void *slot, SpecFile &
         }
         for (double raw : value.numbers) {
             if (std::floor(raw) != raw || raw < 0.0 || raw > 255.0) {
-                *why = "a curve control point is a whole number in 0..255, got " + number_text(raw);
+                *why = "a curve control point is a whole number in 0..255, got " + spelled_number(raw);
                 return false;
             }
         }
@@ -538,8 +533,7 @@ bool parse_spec_text(const std::string &path, const std::string &text, SpecFile 
         if (head == "fixture") {
             if (fixture_line != 0)
                 return fail(error, path, line_number,
-                            "the fixture line comes once (the first one was line " + std::to_string(fixture_line) +
-                                ")");
+                            "the fixture line comes once (the first one was line " + json::integer(fixture_line) + ")");
             if (tokens.size() != 2)
                 return fail(error, path, line_number, "fixture takes one id, e.g. fixture one-bone-block");
             if (!valid_id(tokens[1]))

@@ -1,26 +1,29 @@
 #include "fixtures/probe.h"
 
+#include "core/json_writer.h"
 #include "core/path_text.h"
+#include "fixtures/number_spelling.h"
 #include "io/text_encoding.h"
 
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <type_traits>
 
 namespace mmdm {
 namespace fixtures {
 namespace {
 
-std::string str_of(double v) {
-    char buf[40];
-    std::snprintf(buf, sizeof(buf), "%.9g", v);
-    return buf;
+template <typename T> std::string spelled(const T &value) {
+    if constexpr (std::is_floating_point_v<T>)
+        return spelled_number(value);
+    else if constexpr (std::is_same_v<T, bool>)
+        return value ? "true" : "false";
+    else if constexpr (std::is_integral_v<T>)
+        return json::integer(value);
+    else
+        return "\"" + value + "\"";
 }
-std::string str_of(int v) { return std::to_string(v); }
-std::string str_of(unsigned v) { return std::to_string(v); }
-std::string str_of(bool v) { return v ? "true" : "false"; }
-std::string str_of(const std::string &v) { return "\"" + v + "\""; }
 
 struct Reader {
     const std::vector<std::uint8_t> &d;
@@ -33,18 +36,18 @@ struct Reader {
     explicit Reader(const std::vector<std::uint8_t> &bytes) : d(bytes) {}
 
     std::string where(const char *field) const {
-        return std::string(section) + "[" + std::to_string(item) + "]." + field;
+        return std::string(section) + "[" + json::integer(item) + "]." + field;
     }
     void fail(const char *field, const std::string &why) {
         if (bad)
             return;
         bad = true;
-        err = "at byte " + std::to_string(o) + " (" + where(field) + "): " + why;
+        err = "at byte " + json::integer(o) + " (" + where(field) + "): " + why;
     }
     bool need(std::size_t n, const char *field) {
         if (o + n > d.size()) {
-            fail(field, "needs " + std::to_string(n) + " bytes but only " +
-                            std::to_string(d.size() > o ? d.size() - o : 0) + " of " + std::to_string(d.size()) +
+            fail(field, "needs " + json::integer(n) + " bytes but only " +
+                            json::integer(d.size() > o ? d.size() - o : 0) + " of " + json::integer(d.size()) +
                             " remain (truncated?)");
             return false;
         }
@@ -97,13 +100,13 @@ struct Reader {
         }
         if (size == 4)
             return i32(field);
-        fail(field, "unsupported index size " + std::to_string(size));
+        fail(field, "unsupported index size " + json::integer(size));
         return -1;
     }
     std::string text(std::uint8_t encoding, const char *field) {
         const std::int32_t n = i32(field);
         if (n < 0) {
-            fail(field, "negative string length " + std::to_string(n));
+            fail(field, "negative string length " + json::integer(n));
             return std::string();
         }
         if (!need(static_cast<std::size_t>(n), field))
@@ -128,20 +131,20 @@ bool check_index_size(const std::uint8_t size, const char *what, std::string *er
     if (size == 1 || size == 2 || size == 4)
         return true;
     if (err != nullptr)
-        *err = std::string("header: ") + what + " must be 1, 2 or 4 (got " + std::to_string(size) + ")";
+        *err = std::string("header: ") + what + " must be 1, 2 or 4 (got " + json::integer(size) + ")";
     return false;
 }
 
 template <typename T>
 void eq(std::vector<std::string> &p, const std::string &ctx, const char *what, const T &got, const T &want) {
     if (!(got == want))
-        p.push_back(ctx + "." + what + ": got " + str_of(got) + ", want " + str_of(want));
+        p.push_back(ctx + "." + what + ": got " + spelled(got) + ", want " + spelled(want));
 }
 
 void eq_floats(std::vector<std::string> &p, const std::string &ctx, const char *what, const float *got,
                const float *want, int n) {
     for (int i = 0; i < n; ++i)
-        eq(p, ctx, (std::string(what) + "[" + std::to_string(i) + "]").c_str(), got[i], want[i]);
+        eq(p, ctx, (std::string(what) + "[" + json::integer(i) + "]").c_str(), got[i], want[i]);
 }
 
 std::string hex_of_bytes(const std::vector<std::uint8_t> &bytes) {
@@ -160,8 +163,7 @@ bool eq_size(std::vector<std::string> &p, const std::string &ctx, const char *wh
              const std::vector<T> &want) {
     if (got.size() == want.size())
         return true;
-    p.push_back(ctx + "." + what + ": count got " + std::to_string(got.size()) + ", want " +
-                std::to_string(want.size()));
+    p.push_back(ctx + "." + what + ": count got " + json::integer(got.size()) + ", want " + json::integer(want.size()));
     return false;
 }
 
@@ -217,7 +219,7 @@ bool parse_pmx(const std::vector<std::uint8_t> &bytes, io::PmxFile &out, std::st
     }
     if (out.version != 2.0f && out.version != 2.1f) {
         if (err != nullptr)
-            *err = "unsupported PMX version " + str_of(double(out.version));
+            *err = "unsupported PMX version " + spelled_number(out.version);
         return false;
     }
     if (static_cast<int>(out.setting.encoding) > 1) {
@@ -289,7 +291,7 @@ bool parse_pmx(const std::vector<std::uint8_t> &bytes, io::PmxFile &out, std::st
             r.vec(v.skinning.sdef_r1, 3, "sdef_r1");
             break;
         default:
-            r.fail("skinning_type", "unknown skinning type " + std::to_string(type));
+            r.fail("skinning_type", "unknown skinning type " + json::integer(type));
             break;
         }
         v.edge = r.f32("edge");
@@ -462,7 +464,7 @@ bool parse_pmx(const std::vector<std::uint8_t> &bytes, io::PmxFile &out, std::st
                 break;
             }
             default:
-                r.fail("type", "unsupported morph type " + std::to_string(type));
+                r.fail("type", "unsupported morph type " + json::integer(type));
                 break;
             }
         }
@@ -615,7 +617,7 @@ bool parse_pmx(const std::vector<std::uint8_t> &bytes, io::PmxFile &out, std::st
     }
     if (r.o != bytes.size()) {
         if (err != nullptr)
-            *err = "trailing bytes: consumed " + std::to_string(r.o) + " of " + std::to_string(bytes.size());
+            *err = "trailing bytes: consumed " + json::integer(r.o) + " of " + json::integer(bytes.size());
         return false;
     }
     return true;
@@ -720,7 +722,7 @@ bool parse_vmd(const std::vector<std::uint8_t> &bytes, io::VmdFile &out, std::st
     r.section = "self_shadow";
     const std::int32_t self_shadow_count = r.i32("count");
     if (self_shadow_count != 0) {
-        r.fail("count", "self shadow data is not supported (count " + std::to_string(self_shadow_count) + ")");
+        r.fail("count", "self shadow data is not supported (count " + json::integer(self_shadow_count) + ")");
     }
 
     r.section = "ik_keys";
@@ -752,7 +754,7 @@ bool parse_vmd(const std::vector<std::uint8_t> &bytes, io::VmdFile &out, std::st
     }
     if (r.o != bytes.size()) {
         if (err != nullptr)
-            *err = "trailing bytes: consumed " + std::to_string(r.o) + " of " + std::to_string(bytes.size());
+            *err = "trailing bytes: consumed " + json::integer(r.o) + " of " + json::integer(bytes.size());
         return false;
     }
     return true;
@@ -776,7 +778,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "vertices", g.vertices, w.vertices))
         for (std::size_t i = 0; i < g.vertices.size(); ++i) {
-            const std::string c = "vertices[" + std::to_string(i) + "]";
+            const std::string c = "vertices[" + json::integer(i) + "]";
             const io::PmxVertex &a = g.vertices[i];
             const io::PmxVertex &b = w.vertices[i];
             eq_floats(p, c, "position", a.position, b.position, 3);
@@ -785,7 +787,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
             eq(p, c, "additional_uv.size", unsigned(a.additional_uv.size()), unsigned(b.additional_uv.size()));
             if (a.additional_uv.size() == b.additional_uv.size())
                 for (std::size_t k = 0; k < a.additional_uv.size(); ++k)
-                    eq(p, c, ("additional_uv[" + std::to_string(k) + "]").c_str(), a.additional_uv[k],
+                    eq(p, c, ("additional_uv[" + json::integer(k) + "]").c_str(), a.additional_uv[k],
                        b.additional_uv[k]);
             eq(p, c, "skinning.type", int(a.skinning.type), int(b.skinning.type));
             eq(p, c, "skinning.bone_index[0]", a.skinning.bone_index[0], b.skinning.bone_index[0]);
@@ -806,14 +808,14 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
         }
     if (eq_size(p, "pmx", "indices", g.indices, w.indices))
         for (std::size_t i = 0; i < g.indices.size(); ++i)
-            eq(p, "pmx.indices[" + std::to_string(i) + "]", "value", g.indices[i], w.indices[i]);
+            eq(p, "pmx.indices[" + json::integer(i) + "]", "value", g.indices[i], w.indices[i]);
     if (eq_size(p, "pmx", "textures", g.textures, w.textures))
         for (std::size_t i = 0; i < g.textures.size(); ++i)
-            eq(p, "textures[" + std::to_string(i) + "]", "path", g.textures[i], w.textures[i]);
+            eq(p, "textures[" + json::integer(i) + "]", "path", g.textures[i], w.textures[i]);
 
     if (eq_size(p, "pmx", "materials", g.materials, w.materials))
         for (std::size_t i = 0; i < g.materials.size(); ++i) {
-            const std::string c = "materials[" + std::to_string(i) + "]";
+            const std::string c = "materials[" + json::integer(i) + "]";
             const io::PmxMaterial &a = g.materials[i];
             const io::PmxMaterial &b = w.materials[i];
             eq(p, c, "name", a.name, b.name);
@@ -836,7 +838,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "bones", g.bones, w.bones))
         for (std::size_t i = 0; i < g.bones.size(); ++i) {
-            const std::string c = "bones[" + std::to_string(i) + "]";
+            const std::string c = "bones[" + json::integer(i) + "]";
             const io::PmxBone &a = g.bones[i];
             const io::PmxBone &b = w.bones[i];
             eq(p, c, "name", a.name, b.name);
@@ -858,7 +860,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
             eq(p, c, "ik_angle_limit", a.ik_angle_limit, b.ik_angle_limit);
             if (eq_size(p, c, "ik_links", a.ik_links, b.ik_links))
                 for (std::size_t k = 0; k < a.ik_links.size(); ++k) {
-                    const std::string lc = c + ".ik_links[" + std::to_string(k) + "]";
+                    const std::string lc = c + ".ik_links[" + json::integer(k) + "]";
                     eq(p, lc, "bone_index", a.ik_links[k].bone_index, b.ik_links[k].bone_index);
                     eq(p, lc, "angle_limit", a.ik_links[k].angle_limit, b.ik_links[k].angle_limit);
                     eq_floats(p, lc, "limit_min", a.ik_links[k].limit_min, b.ik_links[k].limit_min, 3);
@@ -868,7 +870,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "morphs", g.morphs, w.morphs))
         for (std::size_t i = 0; i < g.morphs.size(); ++i) {
-            const std::string c = "morphs[" + std::to_string(i) + "]";
+            const std::string c = "morphs[" + json::integer(i) + "]";
             const io::PmxMorph &a = g.morphs[i];
             const io::PmxMorph &b = w.morphs[i];
             eq(p, c, "name", a.name, b.name);
@@ -915,7 +917,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "frames", g.frames, w.frames))
         for (std::size_t i = 0; i < g.frames.size(); ++i) {
-            const std::string c = "frames[" + std::to_string(i) + "]";
+            const std::string c = "frames[" + json::integer(i) + "]";
             const io::PmxFrame &a = g.frames[i];
             const io::PmxFrame &b = w.frames[i];
             eq(p, c, "name", a.name, b.name);
@@ -930,7 +932,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "rigid_bodies", g.rigid_bodies, w.rigid_bodies))
         for (std::size_t i = 0; i < g.rigid_bodies.size(); ++i) {
-            const std::string c = "rigid_bodies[" + std::to_string(i) + "]";
+            const std::string c = "rigid_bodies[" + json::integer(i) + "]";
             const io::PmxRigidBody &a = g.rigid_bodies[i];
             const io::PmxRigidBody &b = w.rigid_bodies[i];
             eq(p, c, "name", a.name, b.name);
@@ -952,7 +954,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "joints", g.joints, w.joints))
         for (std::size_t i = 0; i < g.joints.size(); ++i) {
-            const std::string c = "joints[" + std::to_string(i) + "]";
+            const std::string c = "joints[" + json::integer(i) + "]";
             const io::PmxJoint &a = g.joints[i];
             const io::PmxJoint &b = w.joints[i];
             eq(p, c, "name", a.name, b.name);
@@ -972,7 +974,7 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
 
     if (eq_size(p, "pmx", "soft_bodies", g.soft_bodies, w.soft_bodies))
         for (std::size_t i = 0; i < g.soft_bodies.size(); ++i) {
-            const std::string c = "soft_bodies[" + std::to_string(i) + "]";
+            const std::string c = "soft_bodies[" + json::integer(i) + "]";
             const io::PmxSoftBody &a = g.soft_bodies[i];
             const io::PmxSoftBody &b = w.soft_bodies[i];
             eq(p, c, "name", a.name, b.name);
@@ -1011,7 +1013,7 @@ bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::st
     eq(p, "vmd", "model_name", g.model_name, w.model_name);
     if (eq_size(p, "vmd", "bone_keys", g.bone_keys, w.bone_keys))
         for (std::size_t i = 0; i < g.bone_keys.size(); ++i) {
-            const std::string c = "bone_keys[" + std::to_string(i) + "]";
+            const std::string c = "bone_keys[" + json::integer(i) + "]";
             const io::VmdBoneKey &a = g.bone_keys[i];
             const io::VmdBoneKey &b = w.bone_keys[i];
             if (b.raw_name_field.empty()) {
@@ -1023,7 +1025,7 @@ bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::st
             eq_floats(p, c, "position", a.position, b.position, 3);
             eq_floats(p, c, "rotation", a.rotation, b.rotation, 4);
             for (int ch = 0; ch < 4; ++ch) {
-                const std::string cc = c + ".curve[" + std::to_string(ch) + "]";
+                const std::string cc = c + ".curve[" + json::integer(ch) + "]";
                 eq(p, cc, "x1", int(a.curve[ch].x1), int(b.curve[ch].x1));
                 eq(p, cc, "y1", int(a.curve[ch].y1), int(b.curve[ch].y1));
                 eq(p, cc, "x2", int(a.curve[ch].x2), int(b.curve[ch].x2));
@@ -1032,14 +1034,14 @@ bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::st
         }
     if (eq_size(p, "vmd", "morph_keys", g.morph_keys, w.morph_keys))
         for (std::size_t i = 0; i < g.morph_keys.size(); ++i) {
-            const std::string c = "morph_keys[" + std::to_string(i) + "]";
+            const std::string c = "morph_keys[" + json::integer(i) + "]";
             eq(p, c, "morph_name", g.morph_keys[i].morph_name, w.morph_keys[i].morph_name);
             eq(p, c, "frame", g.morph_keys[i].frame, w.morph_keys[i].frame);
             eq(p, c, "weight", g.morph_keys[i].weight, w.morph_keys[i].weight);
         }
     if (eq_size(p, "vmd", "camera_keys", g.camera_keys, w.camera_keys))
         for (std::size_t i = 0; i < g.camera_keys.size(); ++i) {
-            const std::string c = "camera_keys[" + std::to_string(i) + "]";
+            const std::string c = "camera_keys[" + json::integer(i) + "]";
             const io::VmdCameraKey &a = g.camera_keys[i];
             const io::VmdCameraKey &b = w.camera_keys[i];
             eq(p, c, "frame", a.frame, b.frame);
@@ -1047,7 +1049,7 @@ bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::st
             eq_floats(p, c, "position", a.position, b.position, 3);
             eq_floats(p, c, "rotation", a.rotation, b.rotation, 3);
             for (int ch = 0; ch < 6; ++ch) {
-                const std::string cc = c + ".curve[" + std::to_string(ch) + "]";
+                const std::string cc = c + ".curve[" + json::integer(ch) + "]";
                 eq(p, cc, "x1", int(a.curve[ch].x1), int(b.curve[ch].x1));
                 eq(p, cc, "y1", int(a.curve[ch].y1), int(b.curve[ch].y1));
                 eq(p, cc, "x2", int(a.curve[ch].x2), int(b.curve[ch].x2));
@@ -1058,14 +1060,14 @@ bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::st
         }
     if (eq_size(p, "vmd", "light_keys", g.light_keys, w.light_keys))
         for (std::size_t i = 0; i < g.light_keys.size(); ++i) {
-            const std::string c = "light_keys[" + std::to_string(i) + "]";
+            const std::string c = "light_keys[" + json::integer(i) + "]";
             eq(p, c, "frame", g.light_keys[i].frame, w.light_keys[i].frame);
             eq_floats(p, c, "color", g.light_keys[i].color, w.light_keys[i].color, 3);
             eq_floats(p, c, "position", g.light_keys[i].position, w.light_keys[i].position, 3);
         }
     if (eq_size(p, "vmd", "ik_keys", g.ik_keys, w.ik_keys))
         for (std::size_t i = 0; i < g.ik_keys.size(); ++i) {
-            const std::string c = "ik_keys[" + std::to_string(i) + "]";
+            const std::string c = "ik_keys[" + json::integer(i) + "]";
             eq(p, c, "frame", g.ik_keys[i].frame, w.ik_keys[i].frame);
             eq(p, c, "visible", g.ik_keys[i].visible, w.ik_keys[i].visible);
             if (eq_size(p, c, "ik_enables", g.ik_keys[i].ik_enables, w.ik_keys[i].ik_enables))
@@ -1089,8 +1091,8 @@ bool validate_pmx(const io::PmxFile &m, std::vector<std::string> &p) {
         p.push_back("indices: count is not a multiple of 3");
     for (std::size_t i = 0; i < m.indices.size(); ++i)
         if (m.indices[i] < 0 || m.indices[i] >= vertices)
-            p.push_back("indices[" + std::to_string(i) + "]: vertex index " + std::to_string(m.indices[i]) +
-                        " is out of range (vertex count " + std::to_string(vertices) + ")");
+            p.push_back("indices[" + json::integer(i) + "]: vertex index " + json::integer(m.indices[i]) +
+                        " is out of range (vertex count " + json::integer(vertices) + ")");
     for (std::size_t i = 0; i < m.vertices.size(); ++i) {
         const io::PmxSkinning &s = m.vertices[i].skinning;
         const int n = s.type == io::PmxSkinningType::BDef1
@@ -1098,42 +1100,42 @@ bool validate_pmx(const io::PmxFile &m, std::vector<std::string> &p) {
                           : (s.type == io::PmxSkinningType::BDef4 || s.type == io::PmxSkinningType::QDef ? 4 : 2);
         for (int k = 0; k < n; ++k)
             if (s.bone_index[k] < 0 || s.bone_index[k] >= bones)
-                p.push_back("vertices[" + std::to_string(i) + "].skinning.bone_index[" + std::to_string(k) +
-                            "]: " + std::to_string(s.bone_index[k]) + " is out of range (bone count " +
-                            std::to_string(bones) + ")");
+                p.push_back("vertices[" + json::integer(i) + "].skinning.bone_index[" + json::integer(k) +
+                            "]: " + json::integer(s.bone_index[k]) + " is out of range (bone count " +
+                            json::integer(bones) + ")");
     }
     for (std::size_t i = 0; i < m.materials.size(); ++i) {
         const io::PmxMaterial &mat = m.materials[i];
         if (mat.diffuse_texture_index >= textures)
-            p.push_back("materials[" + std::to_string(i) + "].diffuse_texture_index out of range");
+            p.push_back("materials[" + json::integer(i) + "].diffuse_texture_index out of range");
         if (mat.sphere_texture_index >= textures)
-            p.push_back("materials[" + std::to_string(i) + "].sphere_texture_index out of range");
+            p.push_back("materials[" + json::integer(i) + "].sphere_texture_index out of range");
     }
     for (std::size_t i = 0; i < m.bones.size(); ++i) {
         const io::PmxBone &b = m.bones[i];
-        const std::string c = "bones[" + std::to_string(i) + "]";
+        const std::string c = "bones[" + json::integer(i) + "]";
         if (b.name.empty())
             p.push_back(c + ".name is empty");
         if (b.parent_index >= bones)
-            p.push_back(c + ".parent_index " + std::to_string(b.parent_index) + " out of range");
+            p.push_back(c + ".parent_index " + json::integer(b.parent_index) + " out of range");
         if (b.parent_index == static_cast<std::int32_t>(i))
             p.push_back(c + ".parent_index points at itself");
         if ((b.flags & io::pmx_bone_flag::kTailIsBone) != 0 && (b.tail_bone_index < 0 || b.tail_bone_index >= bones))
             p.push_back(c + ".tail_bone_index out of range");
         if ((b.flags & (io::pmx_bone_flag::kAppendRotate | io::pmx_bone_flag::kAppendMove)) != 0 &&
             (b.append_parent_index < 0 || b.append_parent_index >= bones))
-            p.push_back(c + ".append_parent_index " + std::to_string(b.append_parent_index) +
-                        " out of range (bone count " + std::to_string(bones) + ")");
+            p.push_back(c + ".append_parent_index " + json::integer(b.append_parent_index) +
+                        " out of range (bone count " + json::integer(bones) + ")");
         if ((b.flags & io::pmx_bone_flag::kIk) != 0) {
             if (b.ik_target_bone_index < 0 || b.ik_target_bone_index >= bones)
                 p.push_back(c + ".ik_target_bone_index out of range");
             for (std::size_t k = 0; k < b.ik_links.size(); ++k)
                 if (b.ik_links[k].bone_index < 0 || b.ik_links[k].bone_index >= bones)
-                    p.push_back(c + ".ik_links[" + std::to_string(k) + "].bone_index out of range");
+                    p.push_back(c + ".ik_links[" + json::integer(k) + "].bone_index out of range");
         }
     }
     for (std::size_t i = 0; i < m.morphs.size(); ++i) {
-        const std::string c = "morphs[" + std::to_string(i) + "]";
+        const std::string c = "morphs[" + json::integer(i) + "]";
         if (m.morphs[i].name.empty())
             p.push_back(c + ".name is empty");
         for (const io::PmxMorphVertexOffset &o : m.morphs[i].vertex_offsets)
@@ -1155,38 +1157,37 @@ bool validate_pmx(const io::PmxFile &m, std::vector<std::string> &p) {
     for (std::size_t i = 0; i < m.frames.size(); ++i)
         for (const io::PmxFrameElement &e : m.frames[i].elements)
             if (e.target == 0 && (e.index < 0 || e.index >= bones))
-                p.push_back("frames[" + std::to_string(i) + "]: bone element out of range");
+                p.push_back("frames[" + json::integer(i) + "]: bone element out of range");
     for (std::size_t i = 0; i < m.rigid_bodies.size(); ++i) {
         const io::PmxRigidBody &r = m.rigid_bodies[i];
         if (r.bone_index < 0 || r.bone_index >= bones)
-            p.push_back("rigid_bodies[" + std::to_string(i) + "].bone_index " + std::to_string(r.bone_index) +
-                        " is out of range (bone count " + std::to_string(bones) + ")");
+            p.push_back("rigid_bodies[" + json::integer(i) + "].bone_index " + json::integer(r.bone_index) +
+                        " is out of range (bone count " + json::integer(bones) + ")");
         if (r.group > 15)
-            p.push_back("rigid_bodies[" + std::to_string(i) + "].group > 15");
+            p.push_back("rigid_bodies[" + json::integer(i) + "].group > 15");
     }
     for (std::size_t i = 0; i < m.joints.size(); ++i) {
         const io::PmxJoint &j = m.joints[i];
         for (int side = 0; side < 2; ++side) {
             const std::int32_t index = side == 0 ? j.rigidbody_a : j.rigidbody_b;
             if (index < 0 || index >= rigids)
-                p.push_back("joints[" + std::to_string(i) + "].rigidbody_" + std::string(side == 0 ? "a" : "b") + " " +
-                            std::to_string(index) + " is out of range (rigid body count " + std::to_string(rigids) +
-                            ")");
+                p.push_back("joints[" + json::integer(i) + "].rigidbody_" + std::string(side == 0 ? "a" : "b") + " " +
+                            json::integer(index) + " is out of range (rigid body count " + json::integer(rigids) + ")");
         }
     }
     for (std::size_t i = 0; i < m.soft_bodies.size(); ++i) {
         const io::PmxSoftBody &s = m.soft_bodies[i];
         if (s.material_index < 0 || s.material_index >= materials)
-            p.push_back("soft_bodies[" + std::to_string(i) + "].material_index out of range");
+            p.push_back("soft_bodies[" + json::integer(i) + "].material_index out of range");
         for (const io::PmxSoftBodyAnchor &a : s.anchors) {
             if (a.rigidbody_index < 0 || a.rigidbody_index >= rigids)
-                p.push_back("soft_bodies[" + std::to_string(i) + "].anchor.rigidbody_index out of range");
+                p.push_back("soft_bodies[" + json::integer(i) + "].anchor.rigidbody_index out of range");
             if (a.vertex_index < 0 || a.vertex_index >= vertices)
-                p.push_back("soft_bodies[" + std::to_string(i) + "].anchor.vertex_index out of range");
+                p.push_back("soft_bodies[" + json::integer(i) + "].anchor.vertex_index out of range");
         }
         for (std::int32_t v : s.pinned_vertices)
             if (v < 0 || v >= vertices)
-                p.push_back("soft_bodies[" + std::to_string(i) + "].pinned_vertex out of range");
+                p.push_back("soft_bodies[" + json::integer(i) + "].pinned_vertex out of range");
     }
     return p.empty();
 }
@@ -1194,10 +1195,10 @@ bool validate_pmx(const io::PmxFile &m, std::vector<std::string> &p) {
 bool validate_vmd(const io::VmdFile &m, std::vector<std::string> &p) {
     for (std::size_t i = 0; i < m.bone_keys.size(); ++i)
         if (m.bone_keys[i].bone_name.empty())
-            p.push_back("bone_keys[" + std::to_string(i) + "].bone_name is empty");
+            p.push_back("bone_keys[" + json::integer(i) + "].bone_name is empty");
     for (std::size_t i = 0; i < m.morph_keys.size(); ++i)
         if (m.morph_keys[i].morph_name.empty())
-            p.push_back("morph_keys[" + std::to_string(i) + "].morph_name is empty");
+            p.push_back("morph_keys[" + json::integer(i) + "].morph_name is empty");
     return p.empty();
 }
 
