@@ -4,10 +4,14 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 一处拒绝可以一行写清，且不再是加号拼接
-- [ ] 写门那一整片拒绝里不再有把一个数变成字符串再拼的写法
-- [ ] 同一批调用的前后答案说的是同一件事（人工比对，不落成快照）
-- [ ] 拒绝的条件与退出码不变；答复形状自检仍然干净
-- [ ] 不新增注释
+- [x] 一处拒绝可以一行写清，且不再是加号拼接
+- [x] 写门那一整片拒绝里不再有把一个数变成字符串再拼的写法
+- [x] 同一批调用的前后答案说的是同一件事（人工比对，不落成快照）
+- [x] 拒绝的条件与退出码不变；答复形状自检仍然干净
+- [x] 不新增注释
+
+## Comments
+
+- 732bec56 the refusal entry is io::refuse(std::string*, const io::TextBuilder&) in src/io/text_builder.h, with matching overloads on the answer side. All fifteen refusals of src/session/edit_data_write.cpp go through it; the pre-change binary and the new one answered nineteen probe calls byte for byte the same.
