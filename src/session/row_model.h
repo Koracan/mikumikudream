@@ -96,7 +96,6 @@ struct RowModel {
 //   "祖先"只读 Row::parent，行身份与行序都不参与；读的就是那一串行，所以读者给行序或给整份行模型都行。
 std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);
 std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities);
-std::string row_model_json(const RowModel &model);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const std::string &identity_text);
 //  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。

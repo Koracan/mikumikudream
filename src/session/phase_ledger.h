@@ -1,7 +1,6 @@
 #pragma once
 
 #include <chrono>
-#include <string>
 #include <vector>
 
 namespace mmdm {
@@ -48,9 +47,6 @@ struct PhaseTotals {
 
 PhaseTotals phase_totals();
 void phase_totals_reset();
-//   Each phase's cell, plus - when samples_wanted is above zero - the last that many durations of it in
-//   microseconds, oldest first. A mean cannot answer a median, so the samples travel with the cell.
-std::string phase_totals_json(int samples_wanted = 0);
 
 //   One reading of a phase the caller measured itself, in microseconds: the same count and duration the
 //   timer's own destructor records, for a phase whose stretch is measured somewhere else.

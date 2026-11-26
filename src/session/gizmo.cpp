@@ -364,13 +364,6 @@ std::string gizmo_transform_sha256(const GizmoTransform &transform) {
     return sha256_of_floats(values, 7);
 }
 
-std::string gizmo_transform_json(const GizmoTransform &transform) {
-    return "{\"translate\":[" + json::number(transform.translate.x) + "," + json::number(transform.translate.y) + "," +
-           json::number(transform.translate.z) + "],\"rotate\":[" + json::number(transform.rotate.x) + "," +
-           json::number(transform.rotate.y) + "," + json::number(transform.rotate.z) + "," +
-           json::number(transform.rotate.w) + "]}";
-}
-
 namespace {
 
 constexpr float kDegeneratePixels = 1.0f;
@@ -569,49 +562,6 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
     hit.winner_index = decided.winner_index;
     hit.ok = true;
     return hit;
-}
-
-std::string gizmo_hit_json(const GizmoHandleHit &hit) {
-    std::string out = "{";
-    out += "\"ok\":" + std::string(hit.ok ? "true" : "false");
-    out += ",\"mode\":" + json::quote(hit.mode_name);
-    out += ",\"px\":" + json::number(hit.px) + ",\"py\":" + json::number(hit.py);
-    out += ",\"width\":" + json::integer(hit.width) + ",\"height\":" + json::integer(hit.height);
-    out += ",\"handle_pixels\":" + json::number(hit.handle_pixels);
-    out += ",\"tolerance_pixels\":" + json::number(hit.tolerance_pixels);
-    out += ",\"pivot\":[" + json::number(hit.pivot.x) + "," + json::number(hit.pivot.y) + "," +
-           json::number(hit.pivot.z) + "]";
-    out += ",\"pivot_screen\":[" + json::number(hit.pivot_screen.x) + "," + json::number(hit.pivot_screen.y) + "]";
-    out += ",\"view_forward\":[" + json::number(hit.view_forward.x) + "," + json::number(hit.view_forward.y) + "," +
-           json::number(hit.view_forward.z) + "]";
-    out += ",\"hit\":" + std::string(hit.hit ? "true" : "false");
-    out += ",\"handle\":" + json::quote(hit.hit ? hit.handle_name : std::string());
-    out += ",\"distance\":";
-    out += (hit.distance >= 0.0f) ? json::number(hit.distance) : std::string("null");
-    out += ",\"winner_index\":" + json::integer(hit.winner_index);
-    out += ",\"degenerate_count\":" + json::integer(hit.degenerate_count);
-    out += ",\"candidates\":[";
-    for (std::size_t i = 0; i < hit.candidates.size(); i++) {
-        const GizmoHitCandidate &candidate = hit.candidates[i];
-        if (i != 0)
-            out += ",";
-        out += "{\"name\":" + json::quote(candidate.name);
-        out += ",\"index\":" + json::integer(static_cast<long long>(i));
-        out += ",\"axis\":[" + json::number(candidate.axis.x) + "," + json::number(candidate.axis.y) + "," +
-               json::number(candidate.axis.z) + "]";
-        out += ",\"screen_a\":[" + json::number(candidate.screen_a.x) + "," + json::number(candidate.screen_a.y) + "]";
-        out += ",\"screen_b\":[" + json::number(candidate.screen_b.x) + "," + json::number(candidate.screen_b.y) + "]";
-        out += ",\"radius\":";
-        out += (candidate.radius >= 0.0f) ? json::number(candidate.radius) : std::string("null");
-        out += ",\"distance\":";
-        out += (candidate.distance >= 0.0f) ? json::number(candidate.distance) : std::string("null");
-        out += ",\"degenerate\":" + std::string(candidate.degenerate ? "true" : "false");
-        out += "}";
-    }
-    out += "]";
-    out += ",\"error\":" + json::quote(hit.error);
-    out += "}";
-    return out;
 }
 
 }

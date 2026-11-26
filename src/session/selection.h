@@ -145,9 +145,5 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
                      const PlannedControllers &planned, const ModelEvaluation &eval, const CameraParameters &camera,
                      int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate);
 
-std::string pick_result_json(const PickResult &result);
-
-std::string pick_candidates_json(const std::vector<PickCandidate> &candidates);
-
 }
 }
