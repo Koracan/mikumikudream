@@ -1,7 +1,5 @@
 #include "host/control_port_declaration.h"
 
-#include "io/json_writer.h"
-
 #include <string>
 #include <vector>
 
@@ -55,25 +53,29 @@ int control_port_send_timeout_ms() { return kSendTimeoutMs; }
 int control_port_poll_interval_ms() { return kPollIntervalMs; }
 std::size_t control_port_max_clients() { return kMaxClients; }
 
-namespace {
-
-std::string limits_json() {
-    std::string out = "{";
-    out += "\"max_request_bytes\":" + json::integer(static_cast<long long>(kMaxRequestBytes));
-    out += ",\"client_timeout_ms\":" + json::integer(kClientTimeoutMs);
-    out += ",\"send_timeout_ms\":" + json::integer(kSendTimeoutMs);
-    out += "}";
-    return out;
+void write_control_port_limits(io::TextBuilder &out) {
+    out.literal("{\"max_request_bytes\":").integer(static_cast<long long>(kMaxRequestBytes));
+    out.literal(",\"client_timeout_ms\":").integer(kClientTimeoutMs);
+    out.literal(",\"send_timeout_ms\":").integer(kSendTimeoutMs);
+    out.literal("}");
 }
 
+std::string control_port_limits_json() {
+    io::TextBuilder out;
+    write_control_port_limits(out);
+    return out.take();
 }
 
-std::string control_port_limits_json() { return limits_json(); }
+void write_control_port_limits_text(io::TextBuilder &out) {
+    out.literal("max_request_bytes=").integer(static_cast<long long>(kMaxRequestBytes));
+    out.literal(" client_timeout_ms=").integer(kClientTimeoutMs);
+    out.literal(" send_timeout_ms=").integer(kSendTimeoutMs);
+}
 
 std::string control_port_limits_text() {
-    return "max_request_bytes=" + std::to_string(kMaxRequestBytes) +
-           " client_timeout_ms=" + std::to_string(kClientTimeoutMs) +
-           " send_timeout_ms=" + std::to_string(kSendTimeoutMs);
+    io::TextBuilder out;
+    write_control_port_limits_text(out);
+    return out.take();
 }
 
 }

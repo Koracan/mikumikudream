@@ -1,6 +1,7 @@
 #include "host/control_port.h"
 
 #include "host/control_port_declaration.h"
+#include "io/text_builder.h"
 
 #include <atomic>
 #include <chrono>
@@ -57,8 +58,15 @@ void ControlPort::Impl::stop_thread() {
 }
 
 std::string ControlPort::Impl::cannot_listen_message(int port_number, const std::string &why) const {
-    return "[FAIL] the control port cannot listen on " + std::string(control_port_loopback_address()) + ":" +
-           std::to_string(port_number) + ": " + why + "; nothing was done (the window did not start)";
+    return io::TextBuilder()
+        .literal("[FAIL] the control port cannot listen on ")
+        .literal(control_port_loopback_address())
+        .literal(":")
+        .integer(port_number)
+        .literal(": ")
+        .literal(why)
+        .literal("; nothing was done (the window did not start)")
+        .take();
 }
 
 void ControlPort::Impl::publish_startup_failure(const std::string &message) {
@@ -91,10 +99,14 @@ bool ControlPort::Impl::open_listener() {
     if (::bind(opened, reinterpret_cast<sockaddr *>(&local), sizeof(local)) != 0 || ::listen(opened, SOMAXCONN) != 0) {
         const int failure = WSAGetLastError();
         ::closesocket(opened);
-        const std::string why = failure == WSAEADDRINUSE
-                                    ? std::string("that port number is already in use")
-                                    : ("the socket refused to listen (" + std::string(kSocketErrorName) + " " +
-                                       std::to_string(failure) + ")");
+        const std::string why = failure == WSAEADDRINUSE ? std::string("that port number is already in use")
+                                                         : io::TextBuilder()
+                                                               .literal("the socket refused to listen (")
+                                                               .literal(kSocketErrorName)
+                                                               .literal(" ")
+                                                               .integer(failure)
+                                                               .literal(")")
+                                                               .take();
         publish_startup_failure(cannot_listen_message(wanted_port, why));
         return false;
     }
@@ -207,10 +219,13 @@ void ControlPort::Impl::accept_new() {
         clients.back().ready = true;
         clients.back().answer_pending = true;
         clients.back().refused_unfinished = true;
-        answer_a_new_request_error(client.sequence,
-                                   "control_port: refusing: " + std::to_string(control_port_max_clients()) +
-                                       " connections are already open on this port; this one was not run; "
-                                       "nothing was done");
+        answer_a_new_request_error(
+            client.sequence,
+            io::TextBuilder()
+                .literal("control_port: refusing: ")
+                .integer(static_cast<long long>(control_port_max_clients()))
+                .literal(" connections are already open on this port; this one was not run; nothing was done")
+                .take());
     }
 }
 
@@ -356,12 +371,14 @@ void ControlPort::Impl::timeout_clients() {
             continue;
         client.answer_pending = true;
         client.refused_unfinished = true;
-        answer_a_new_request_error(
-            client.sequence, "control_port: refusing: the client had not delivered a whole request within " +
-                                 std::to_string(control_port_client_timeout_ms()) + " ms (" +
-                                 control_port_limits_text() +
-                                 "); that limit is about delivering the request, not about how long the answer may "
-                                 "run; the connection was dropped and nothing was done");
+        io::TextBuilder refusal;
+        refusal.literal("control_port: refusing: the client had not delivered a whole request within ")
+            .integer(control_port_client_timeout_ms())
+            .literal(" ms (");
+        write_control_port_limits_text(refusal);
+        refusal.literal("); that limit is about delivering the request, not about how long the answer may run; the "
+                        "connection was dropped and nothing was done");
+        answer_a_new_request_error(client.sequence, refusal.take());
     }
 }
 

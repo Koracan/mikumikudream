@@ -4,67 +4,66 @@
 #include "host/python_module.h"
 #include "host/python_script.h"
 #include "io/data_sink_declaring.h"
-#include "io/json_writer.h"
+#include "io/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace mmdm {
 namespace {
 
-std::string quoted(const std::string &value) { return json::quote(value); }
-
-std::string boolean(bool value) { return value ? "true" : "false"; }
-
-std::string writes_json(const operators::Writes &writes) {
-    std::string out = "[";
+void write_writes(io::TextBuilder &out, const operators::Writes &writes) {
+    out.literal("[");
     if (writes.document)
-        out += "\"document\"";
+        out.literal("\"document\"");
     if (writes.document && writes.view)
-        out += ", ";
+        out.literal(", ");
     if (writes.view)
-        out += "\"view\"";
+        out.literal("\"view\"");
     if ((writes.document || writes.view) && writes.history)
-        out += ", ";
+        out.literal(", ");
     if (writes.history)
-        out += "\"history\"";
-    return out + "]";
+        out.literal("\"history\"");
+    out.literal("]");
 }
 
-std::string string_array(const std::vector<std::string> &values) {
-    std::string out = "[";
+void write_text_array(io::TextBuilder &out, const std::vector<std::string> &values) {
+    out.literal("[");
     for (std::size_t i = 0; i < values.size(); ++i) {
         if (i != 0)
-            out += ", ";
-        out += quoted(values[i]);
+            out.literal(", ");
+        out.text(values[i]);
     }
-    return out + "]";
+    out.literal("]");
 }
 
-std::string a_param(const operators::OperatorParam &param) {
-    std::string out = "{\"name\": " + quoted(param.name);
-    out += ", \"required\": " + boolean(param.required);
-    out += ", \"help\": " + quoted(param.help);
-    out += ", \"values\": " + string_array(operators::split_csv(param.values));
-    out += ", \"type\": " + quoted(operators::param_type_name(param.type)) + "}";
-    return out;
+void write_param(io::TextBuilder &out, const operators::OperatorParam &param) {
+    out.literal("{\"name\": ").text(param.name);
+    out.literal(", \"required\": ").truth(param.required);
+    out.literal(", \"help\": ").text(param.help);
+    out.literal(", \"values\": ");
+    write_text_array(out, operators::split_csv(param.values));
+    out.literal(", \"type\": ").text(operators::param_type_name(param.type));
+    out.literal("}");
 }
 
-void append_params(std::string &out, const operators::Operator &op) {
+void write_params(io::TextBuilder &out, const operators::Operator &op) {
     if (op.params.empty()) {
-        out += "[]";
+        out.literal("[]");
         return;
     }
-    out += "[\n";
+    out.literal("[\n");
     for (std::size_t i = 0; i < op.params.size(); ++i) {
-        out += "        " + a_param(op.params[i]);
-        out += (i + 1 == op.params.size()) ? "\n" : ",\n";
+        out.literal("        ");
+        write_param(out, op.params[i]);
+        out.literal((i + 1 == op.params.size()) ? "\n" : ",\n");
     }
-    out += "      ]";
+    out.literal("      ]");
 }
 
 //   One key of a declared shape, at any depth: the name, the kind, and the fields inside it.
@@ -121,59 +120,62 @@ void insert_declared_key(std::vector<DeclaredNode> &fields, const std::vector<st
     insert_declared_key(node->fields, segments, at + 1, type);
 }
 
-std::string declared_node_json(const DeclaredNode &node) {
-    std::string out = "{\"name\": " + quoted(node.name);
-    out += ", \"type\": " + quoted(node.type);
-    out += ", \"optional\": false, \"help\": \"\", \"fields\": [";
+void write_declared_node(io::TextBuilder &out, const DeclaredNode &node) {
+    out.literal("{\"name\": ").text(node.name);
+    out.literal(", \"type\": ").text(node.type);
+    out.literal(", \"optional\": false, \"help\": \"\", \"fields\": [");
     for (std::size_t i = 0; i < node.fields.size(); ++i) {
         if (i != 0)
-            out += ", ";
-        out += declared_node_json(node.fields[i]);
+            out.literal(", ");
+        write_declared_node(out, node.fields[i]);
     }
-    out += "]}";
-    return out;
+    out.literal("]}");
 }
 
 //   The shape an operator declares by writing it into a declaring sink: the answer's own code runs once against that
 //   sink and what it wrote is what this document publishes, so the two cannot drift apart.
-std::string declared_cell(const operators::Operator &op) {
+void write_declared_cell(io::TextBuilder &out, const operators::Operator &op) {
     io::DeclaringSink sink;
     op.declares_data(sink);
     std::vector<DeclaredNode> fields;
     for (const io::DeclaringSink::Written &written : sink.written())
         insert_declared_key(fields, segments_of_path(written.path), 0, written.type);
-    std::string out = "{\"purpose\": " + quoted(op.summary);
-    out += ", \"shapeless\": \"\", \"one_key_two_kinds\": \"\", \"fields\": [";
+    out.literal("{\"purpose\": ").text(op.summary);
+    out.literal(", \"shapeless\": \"\", \"one_key_two_kinds\": \"\", \"fields\": [");
     for (std::size_t i = 0; i < fields.size(); ++i) {
         if (i != 0)
-            out += ", ";
-        out += declared_node_json(fields[i]);
+            out.literal(", ");
+        write_declared_node(out, fields[i]);
     }
-    out += "]}";
-    return out;
+    out.literal("]}");
 }
 
-void append_operators(std::string &out) {
+void write_operators(io::TextBuilder &out) {
     const operators::Registry &registry = operators::Registry::instance();
     const std::vector<std::string> names = registry.names();
-    out += "[\n";
+    out.literal("[\n");
     for (std::size_t i = 0; i < names.size(); ++i) {
         const operators::Operator *op = registry.find(names[i]);
         if (op == nullptr)
             continue;
-        out += "    {\n";
-        out += "      \"name\": " + quoted(op->name) + ",\n";
-        out += "      \"summary\": " + quoted(op->summary) + ",\n";
-        out += "      \"visible\": " + boolean(op->declaration.visibility == operators::OperatorVisibility::Visible) +
-               ",\n";
-        out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
-        out += "      \"data\": " + declared_cell(*op) + ",\n";
-        out += "      \"params\": ";
-        append_params(out, *op);
-        out += "\n    }";
-        out += (i + 1 == names.size()) ? "\n" : ",\n";
+        out.literal("    {\n");
+        out.literal("      \"name\": ").text(op->name).literal(",\n");
+        out.literal("      \"summary\": ").text(op->summary).literal(",\n");
+        out.literal("      \"visible\": ")
+            .truth(op->declaration.visibility == operators::OperatorVisibility::Visible)
+            .literal(",\n");
+        out.literal("      \"writes\": ");
+        write_writes(out, op->declaration.writes);
+        out.literal(",\n");
+        out.literal("      \"data\": ");
+        write_declared_cell(out, *op);
+        out.literal(",\n");
+        out.literal("      \"params\": ");
+        write_params(out, *op);
+        out.literal("\n    }");
+        out.literal((i + 1 == names.size()) ? "\n" : ",\n");
     }
-    out += "  ]";
+    out.literal("  ]");
 }
 
 //   The four codes this front end answers with, in the order of the enumeration. The wording is the front end's own:
@@ -195,117 +197,117 @@ const ExitCodeRow kExitCodes[] = {
     {"no_entry", operators::kNoSuchName, "the names this front end has", "this front end has no such name"},
 };
 
-void append_exit_codes(std::string &out) {
+void write_exit_codes(io::TextBuilder &out) {
     const std::size_t count = sizeof(kExitCodes) / sizeof(kExitCodes[0]);
-    out += "[\n";
+    out.literal("[\n");
     for (std::size_t i = 0; i < count; ++i) {
         const ExitCodeRow &row = kExitCodes[i];
-        out += "    {\"name\": " + quoted(row.name);
-        out += ", \"code\": " + json::integer(row.code);
-        out += ", \"outcomes\": " + quoted(row.outcomes);
-        out += ", \"meaning\": " + quoted(row.meaning) + "}";
-        out += (i + 1 == count) ? "\n" : ",\n";
+        out.literal("    {\"name\": ").text(row.name);
+        out.literal(", \"code\": ").integer(row.code);
+        out.literal(", \"outcomes\": ").text(row.outcomes);
+        out.literal(", \"meaning\": ").text(row.meaning);
+        out.literal("}");
+        out.literal((i + 1 == count) ? "\n" : ",\n");
     }
-    out += "  ]";
+    out.literal("  ]");
 }
 
-void append_python_module(std::string &out) {
-    out += "{\n";
-    out += "    \"name\": " + quoted(python_module_name()) + ",\n";
-    out += "    \"entries\": [\n";
+void write_python_module(io::TextBuilder &out) {
+    out.literal("{\n");
+    out.literal("    \"name\": ").text(python_module_name()).literal(",\n");
+    out.literal("    \"entries\": [\n");
     const std::vector<PythonEntryDecl> &entries = python_module_entries();
     for (std::size_t i = 0; i < entries.size(); ++i) {
-        out += "      {\"name\": " + quoted(entries[i].name);
-        out += ", \"needs_context\": " + boolean(entries[i].needs_context);
-        out += ", \"summary\": " + quoted(entries[i].summary) + "}";
-        out += (i + 1 == entries.size()) ? "\n" : ",\n";
+        out.literal("      {\"name\": ").text(entries[i].name);
+        out.literal(", \"needs_context\": ").truth(entries[i].needs_context);
+        out.literal(", \"summary\": ").text(entries[i].summary).literal("}");
+        out.literal((i + 1 == entries.size()) ? "\n" : ",\n");
     }
-    out += "    ],\n";
-    out += "    \"refusals\": [\n";
+    out.literal("    ],\n");
+    out.literal("    \"refusals\": [\n");
     const std::vector<PythonRefusalDecl> &refusals = python_module_refusals();
     for (std::size_t i = 0; i < refusals.size(); ++i) {
-        out += "      {\"exception\": " + quoted(refusals[i].exception_name);
-        out += ", \"base_class\": " + quoted(refusals[i].base_class);
-        out += ", \"status\": " + quoted(operators::call_status_name(refusals[i].status));
-        out += ", \"exit_code\": " +
-               json::integer(operators::exit_code_of(refusals[i].status, operators::OperatorResult())) + "}";
-        out += (i + 1 == refusals.size()) ? "\n" : ",\n";
+        out.literal("      {\"exception\": ").text(refusals[i].exception_name);
+        out.literal(", \"base_class\": ").text(refusals[i].base_class);
+        out.literal(", \"status\": ").text(operators::call_status_name(refusals[i].status));
+        out.literal(", \"exit_code\": ")
+            .integer(operators::exit_code_of(refusals[i].status, operators::OperatorResult()))
+            .literal("}");
+        out.literal((i + 1 == refusals.size()) ? "\n" : ",\n");
     }
-    out += "    ]\n";
-    out += "  }";
+    out.literal("    ]\n");
+    out.literal("  }");
 }
 
-void append_rows(std::string &out, const std::vector<std::string> &rows, int indent) {
+void write_request(io::TextBuilder &out, const ControlPortRequestDecl &request) {
+    out.literal("{\"type\": ").text(request.type);
+    out.literal(", \"summary\": ").text(request.summary);
+    out.literal(", \"required\": ");
+    write_text_array(out, operators::split_csv(request.required));
+    out.literal(", \"optional\": ");
+    write_text_array(out, operators::split_csv(request.optional));
+    out.literal(", \"skips_the_queue\": ").truth(request.skips_queue);
+    out.literal(", \"why\": ").text(request.why);
+    out.literal("}");
+}
+
+void write_field(io::TextBuilder &out, const ControlPortField &field) {
+    out.literal("{\"name\": ").text(field.name);
+    out.literal(", \"required\": ").truth(field.required);
+    out.literal(", \"meaning\": ").text(field.meaning);
+    out.literal("}");
+}
+
+template <class Row, class One> void write_rows(io::TextBuilder &out, const std::vector<Row> &rows, One one) {
     if (rows.empty()) {
-        out += "[]";
+        out.literal("[]");
         return;
     }
-    const std::string pad(static_cast<std::size_t>(indent), ' ');
-    out += "[\n";
+    out.literal("[\n");
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        out += pad + rows[i];
-        out += (i + 1 == rows.size()) ? "\n" : ",\n";
+        out.literal("      ");
+        one(out, rows[i]);
+        out.literal((i + 1 == rows.size()) ? "\n" : ",\n");
     }
-    out += pad.substr(2) + "]";
+    out.literal("    ]");
 }
 
-std::string a_request(const ControlPortRequestDecl &request) {
-    std::string out = "{\"type\": " + quoted(request.type);
-    out += ", \"summary\": " + quoted(request.summary);
-    out += ", \"required\": " + string_array(operators::split_csv(request.required));
-    out += ", \"optional\": " + string_array(operators::split_csv(request.optional));
-    out += ", \"skips_the_queue\": " + boolean(request.skips_queue);
-    out += ", \"why\": " + quoted(request.why) + "}";
-    return out;
-}
-
-std::string a_field(const ControlPortField &field) {
-    std::string out = "{\"name\": " + quoted(field.name);
-    out += ", \"required\": " + boolean(field.required);
-    out += ", \"meaning\": " + quoted(field.meaning) + "}";
-    return out;
-}
-
-void append_control_port(std::string &out) {
-    out += "{\n";
-    std::vector<std::string> requests;
-    for (const ControlPortRequestDecl &request : control_port_requests())
-        requests.push_back(a_request(request));
-    out += "    \"requests\": ";
-    append_rows(out, requests, 6);
-    out += ",\n";
-    std::vector<std::string> fields;
-    for (const ControlPortField &field : control_port_response_fields())
-        fields.push_back(a_field(field));
-    out += "    \"response_fields\": ";
-    append_rows(out, fields, 6);
-    out += ",\n";
-    out += "    \"limits\": " + control_port_limits_json() + ",\n";
-    out += "    \"max_clients\": " + json::integer(static_cast<long long>(control_port_max_clients())) + ",\n";
-    out += "    \"poll_interval_ms\": " + json::integer(control_port_poll_interval_ms()) + "\n";
-    out += "  }";
+void write_control_port(io::TextBuilder &out) {
+    out.literal("{\n");
+    out.literal("    \"requests\": ");
+    write_rows(out, control_port_requests(), write_request);
+    out.literal(",\n");
+    out.literal("    \"response_fields\": ");
+    write_rows(out, control_port_response_fields(), write_field);
+    out.literal(",\n");
+    out.literal("    \"limits\": ");
+    write_control_port_limits(out);
+    out.literal(",\n");
+    out.literal("    \"max_clients\": ").integer(static_cast<long long>(control_port_max_clients())).literal(",\n");
+    out.literal("    \"poll_interval_ms\": ").integer(control_port_poll_interval_ms()).literal("\n");
+    out.literal("  }");
 }
 
 }
 
 std::string api_json_text(const std::string &version) {
-    std::string out;
-    out += "{\n";
-    out += "  \"schema\": " + quoted(MMDM_API_SCHEMA) + ",\n";
-    out += "  \"version\": " + quoted(version) + ",\n";
-    out += "  \"exit_codes\": ";
-    append_exit_codes(out);
-    out += ",\n";
-    out += "  \"python_module\": ";
-    append_python_module(out);
-    out += ",\n";
-    out += "  \"operators\": ";
-    append_operators(out);
-    out += ",\n";
-    out += "  \"control_port\": ";
-    append_control_port(out);
-    out += "\n}\n";
-    return out;
+    io::TextBuilder out;
+    out.literal("{\n");
+    out.literal("  \"schema\": ").text(MMDM_API_SCHEMA).literal(",\n");
+    out.literal("  \"version\": ").text(version).literal(",\n");
+    out.literal("  \"exit_codes\": ");
+    write_exit_codes(out);
+    out.literal(",\n");
+    out.literal("  \"python_module\": ");
+    write_python_module(out);
+    out.literal(",\n");
+    out.literal("  \"operators\": ");
+    write_operators(out);
+    out.literal(",\n");
+    out.literal("  \"control_port\": ");
+    write_control_port(out);
+    out.literal("\n}\n");
+    return out.take();
 }
 
 }
