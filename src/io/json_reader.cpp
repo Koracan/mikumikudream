@@ -35,6 +35,15 @@ std::string positioned(const std::string &text, std::size_t offset, std::string_
     return out.take();
 }
 
+//   A byte is spelled in hex and never copied into the sentence: a text that begins with a byte order mark is refused here,
+//   and a refusal that carried that byte would be a sentence no reader of this answer can decode.
+std::string an_unexpected_character(unsigned char byte) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    TextBuilder out;
+    out.literal("unexpected character 0x").push(kDigits[byte >> 4]).push(kDigits[byte & 0x0F]);
+    return out.take();
+}
+
 struct NotUtf8 {
     std::size_t at = 0;
     std::string clause;
@@ -153,7 +162,7 @@ class Parser {
         }
         if (text_[pos_] == '-' || (text_[pos_] >= '0' && text_[pos_] <= '9'))
             return parse_number(out, err);
-        return fail(err, std::string("unexpected character '") + text_[pos_] + "'");
+        return fail(err, an_unexpected_character(static_cast<unsigned char>(text_[pos_])));
     }
 
     bool parse_object(Value *out, int depth, std::string *err) {
