@@ -17,6 +17,7 @@
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/text_encoding.h"
+#include "io/text_spelling.h"
 #include "io/vmd_file.h"
 #include "mmdm_version.h"
 #include "core/progress.h"
@@ -31,7 +32,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -57,59 +57,6 @@ BakedProduct fail(const std::string &message) {
     result.log.push_back(line);
     std::cerr << line << std::endl;
     return result;
-}
-
-bool parse_gravity_text(const std::string &text, Vec3 &out, std::string &error) {
-    const auto bad = [&]() {
-        error = "--gravity expects x,y,z (MMD units), got '" + text + "'";
-        return false;
-    };
-    std::vector<std::string> parts;
-    std::string current;
-    for (char c : text) {
-        if (c == ',') {
-            parts.push_back(current);
-            current.clear();
-        } else {
-            current += c;
-        }
-    }
-    parts.push_back(current);
-    if (parts.size() != 3)
-        return bad();
-    float values[3] = {0.0f, 0.0f, 0.0f};
-    for (int i = 0; i < 3; i++) {
-        std::string part = parts[i];
-        const std::size_t first = part.find_first_not_of(" \t");
-        const std::size_t last = part.find_last_not_of(" \t");
-        if (first == std::string::npos)
-            return bad();
-        part = part.substr(first, last - first + 1);
-        char *end = nullptr;
-        const double value = std::strtod(part.c_str(), &end);
-        if (end == nullptr || *end != '\0')
-            return bad();
-        if (!std::isfinite(value)) {
-            // JSON profile 写不出 nan/inf，命令行通道能：非有限的重力会一路变成 NaN 姿态。
-
-            error = "--gravity expects three **finite** numbers (MMD units), got '" + text + "'";
-            return false;
-        }
-        values[i] = static_cast<float>(value);
-    }
-    out = Vec3{values[0], values[1], values[2]};
-    return true;
-}
-
-bool parse_int(const std::string &text, long long &out) {
-    if (text.empty())
-        return false;
-    char *end = nullptr;
-    const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0')
-        return false;
-    out = value;
-    return true;
 }
 
 std::string build_kind_text() {
@@ -626,12 +573,11 @@ BakedProduct bake_model(const BakeRequest &request) {
     }
 
     int substeps = profile.substeps;
-    if (!request.substeps.empty()) {
-        long long value = 0;
-        if (!parse_int(request.substeps, value) || value < 1 || value > 1024) {
-            return fail("--substeps must be an integer in [1, 1024], got '" + request.substeps + "'");
+    if (request.substeps.has_value()) {
+        if (*request.substeps < 1 || *request.substeps > 1024) {
+            return fail("--substeps must be in [1, 1024], got " + json::integer(*request.substeps));
         }
-        substeps = static_cast<int>(value);
+        substeps = *request.substeps;
     }
     if (!profile.allows_substeps(substeps)) {
         return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" + profile.name +
@@ -641,38 +587,24 @@ BakedProduct bake_model(const BakeRequest &request) {
     }
 
     std::string preroll_source = "profile";
-    if (!request.preroll.empty()) {
-        int blend_steps = 0;
-        int hold_steps = 0;
-        std::string preroll_error;
-        if (!parse_preroll_override(request.preroll, blend_steps, hold_steps, preroll_error)) {
-            return fail(preroll_error);
-        }
-        profile.preroll.blend_steps = blend_steps;
-        profile.preroll.hold_steps = hold_steps;
+    if (request.preroll.has_value()) {
+        profile.preroll.blend_steps = request.preroll->blend_steps;
+        profile.preroll.hold_steps = request.preroll->hold_steps;
         preroll_source = "override";
     }
-    //   The gravity this bake runs on: the one the profile file declares, or the one the command line names, or --
-    //   when neither says anything -- the value a document that says nothing starts from.
+    //   The gravity this bake runs on: the one the profile file declares, or the one the request names, or -- when
+    //   neither says anything -- the value a document that says nothing starts from.
     Vec3 gravity = profile_load.declares_gravity ? profile_load.gravity : kDefaultGravity;
     std::string gravity_source = profile_load.declares_gravity ? "profile" : "default";
-    if (!request.gravity.empty()) {
-        std::string gravity_error;
-        if (!parse_gravity_text(request.gravity, gravity, gravity_error))
-            return fail(gravity_error);
+    if (request.gravity.has_value()) {
+        gravity = *request.gravity;
         gravity_source = "override";
     }
-    const std::string substeps_source = request.substeps.empty() ? std::string("profile") : std::string("override");
+    const std::string substeps_source = request.substeps.has_value() ? "override" : "profile";
 
-    long long seed = 0;
-    if (!request.seed.empty() && !parse_int(request.seed, seed))
-        return fail("the seed frame must be an integer, got '" + request.seed + "'");
-    long long to = has_motion ? static_cast<long long>(motion.max_frame()) : 0;
-    if (!request.to.empty() && !parse_int(request.to, to))
-        return fail("the right bound of the write window must be an integer, got '" + request.to + "'");
-    long long from = seed;
-    if (!request.from.empty() && !parse_int(request.from, from))
-        return fail("the left bound of the write window must be an integer, got '" + request.from + "'");
+    const long long seed = request.seed.value_or(0);
+    const long long to = request.to.value_or(has_motion ? static_cast<long long>(motion.max_frame()) : 0);
+    const long long from = request.from.value_or(seed);
     if (seed < 0 || from < 0 || to < 0)
         return fail("the seed frame and the write window must not be negative");
     if (from < seed) {
@@ -958,15 +890,14 @@ BakedProduct bake_model(const BakeRequest &request) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }
 
+    const std::string gravity_text = io::vec3_text(gravity);
     std::snprintf(buffer, sizeof(buffer),
                   "bake: evaluated frames %lld..%lld (%lld frames), of which the write window %lld..%lld (%lld frames) "
-                  "is kept, x %zu bones | physics %s (profile '%s', %d substep(s), %lld step(s), gravity "
-                  "%.6g/%.6g/%.6g)",
+                  "is kept, x %zu bones | physics %s (profile '%s', %d substep(s), %lld step(s), gravity %s)",
                   seed, to, walk_count, from, to, frame_count, bone_count,
                   physics_on ? "on"
                              : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
-                  profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(gravity.x),
-                  static_cast<double>(gravity.y), static_cast<double>(gravity.z));
+                  profile.name.c_str(), substeps, ground_truth.physics_steps, gravity_text.c_str());
     info(buffer);
     if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
         std::snprintf(buffer, sizeof(buffer),
@@ -1291,14 +1222,14 @@ BakedProduct bake_model(const BakeRequest &request) {
         bake_op.params["motion_identity"] = motion.identity().hex();
     bake_op.params["profile"] = profile.name;
     bake_op.params["profile_origin"] = profile.origin_name();
-    bake_op.params["substeps"] = std::to_string(substeps);
+    bake_op.params["substeps"] = json::integer(substeps);
     if (preroll_source == "override") {
         bake_op.params["preroll"] =
-            std::to_string(profile.preroll.blend_steps) + "," + std::to_string(profile.preroll.hold_steps);
+            json::integer(profile.preroll.blend_steps) + "," + json::integer(profile.preroll.hold_steps);
     }
-    bake_op.params["seed"] = std::to_string(seed);
-    bake_op.params["from"] = std::to_string(from);
-    bake_op.params["to"] = std::to_string(to);
+    bake_op.params["seed"] = json::integer(seed);
+    bake_op.params["from"] = json::integer(from);
+    bake_op.params["to"] = json::integer(to);
     bake_op.params["physics"] = physics_on ? "on" : "off";
     manifest.operators.push_back(bake_op);
 
