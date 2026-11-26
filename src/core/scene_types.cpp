@@ -20,24 +20,6 @@ const char *vertex_bone_type_name(VertexBoneType type) {
     }
 }
 
-const char *morph_category_name(MorphCategory category) {
-    switch (category) {
-    case MorphCategory::System:
-        return "system";
-    case MorphCategory::Eyebrow:
-        return "eyebrow";
-    case MorphCategory::Eye:
-        return "eye";
-    case MorphCategory::Mouth:
-        return "mouth";
-    case MorphCategory::Other:
-        return "other";
-    case MorphCategory::Unknown:
-    default:
-        return "unknown";
-    }
-}
-
 const char *morph_type_name(MorphType type) {
     switch (type) {
     case MorphType::Group:

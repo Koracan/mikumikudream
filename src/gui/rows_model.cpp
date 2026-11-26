@@ -37,6 +37,28 @@ const char *kind_key(values::RowClass one) {
     return "structure.kind.model";
 }
 
+const char *morph_category_key(MorphCategory category) {
+    switch (category) {
+    case MorphCategory::System:
+        return "structure.morph_category.system";
+    case MorphCategory::Eyebrow:
+        return "structure.morph_category.eyebrow";
+    case MorphCategory::Eye:
+        return "structure.morph_category.eye";
+    case MorphCategory::Mouth:
+        return "structure.morph_category.mouth";
+    case MorphCategory::Other:
+        return "structure.morph_category.other";
+    case MorphCategory::Unknown:
+        break;
+    }
+    return "structure.kind.morph_category";
+}
+
+//   A model's own row stands open and every group under it stands closed: the tree opens on what the session holds, and
+//   a group is asked for one press at a time.
+bool open_by_default(int level) { return level == 0; }
+
 }
 
 RowsModel::RowsModel(QObject *parent) : QAbstractListModel(parent) {}
@@ -107,12 +129,17 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
     for (const values::Row &row : rows.rows) {
         Cell cell;
         cell.identity = row.identity.text();
-        cell.name = row.name;
         cell.parent = row.parent;
         cell.kind = values::row_class_of(row);
+        cell.category = cell.kind == values::RowClass::MorphCategory ? static_cast<MorphCategory>(row.identity.index)
+                                                                     : MorphCategory::Unknown;
+        cell.name = cell.category == MorphCategory::Unknown
+                        ? row.name
+                        : mmdm::gui::tr(morph_category_key(cell.category)).toStdString();
         cell.kind_text = mmdm::gui::tr(kind_key(cell.kind)).toStdString();
         cell.indent = row.level;
-        cell.expanded = folded_.count(cell.identity) == 0;
+        cell.expanded =
+            flipped_.count(cell.identity) != 0 ? !open_by_default(cell.indent) : open_by_default(cell.indent);
         cell.aggregate = values::row_is_aggregate(row);
         cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
         cell.main = cell.identity == main;
@@ -184,12 +211,24 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
 
 void RowsModel::retranslate() {
     for (std::size_t at = 0; at < cells_.size(); ++at) {
-        const std::string text = mmdm::gui::tr(kind_key(cells_[at].kind)).toStdString();
-        if (text == cells_[at].kind_text)
+        Cell &cell = cells_[at];
+        QList<int> moved;
+        const std::string kind_text = mmdm::gui::tr(kind_key(cell.kind)).toStdString();
+        if (kind_text != cell.kind_text) {
+            cell.kind_text = kind_text;
+            moved.push_back(KindTextRole);
+        }
+        if (cell.category != MorphCategory::Unknown) {
+            const std::string name = mmdm::gui::tr(morph_category_key(cell.category)).toStdString();
+            if (name != cell.name) {
+                cell.name = name;
+                moved.push_back(NameRole);
+            }
+        }
+        if (moved.isEmpty())
             continue;
-        cells_[at].kind_text = text;
         const QModelIndex at_row = index(static_cast<int>(at), 0);
-        emit dataChanged(at_row, at_row, {KindTextRole});
+        emit dataChanged(at_row, at_row, moved);
     }
 }
 
@@ -237,17 +276,17 @@ bool RowsModel::row_is_expanded(int row) const {
 }
 
 void RowsModel::set_expanded(const std::string &identity, bool on) {
-    if (on)
-        folded_.erase(identity);
-    else
-        folded_.insert(identity);
     for (std::size_t at = 0; at < cells_.size(); ++at) {
-        if (cells_[at].identity != identity)
+        Cell &cell = cells_[at];
+        if (cell.identity != identity)
             continue;
-        const bool now = folded_.count(identity) == 0;
-        if (cells_[at].expanded == now)
+        if (cell.expanded == on)
             return;
-        cells_[at].expanded = now;
+        if (on == open_by_default(cell.indent))
+            flipped_.erase(identity);
+        else
+            flipped_.insert(identity);
+        cell.expanded = on;
         const QModelIndex at_row = index(static_cast<int>(at), 0);
         emit dataChanged(at_row, at_row, {ExpandedRole});
         return;

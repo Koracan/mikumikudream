@@ -401,10 +401,7 @@ void register_structure_calls() {
     add_operator(a_call_with_data(
         "structure_row", "click one row of the structure view and answer the selection it left",
         {
-            {"row", true,
-             "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
-             " ik:<index>, group:<display frame index>, group:ungrouped, group:morph.<category> or"
-             " morph:<index>; a row of a later model carries that model's prefix, model:1/bone:3)",
+            {"row", true, std::string("which row to click, by its identity - ") + values::row_identity_syntax_text(),
              "", operators::ParamType::Text},
             {"mode", false,
              "how this click changes the selection: replace is the plain click (the set becomes this"

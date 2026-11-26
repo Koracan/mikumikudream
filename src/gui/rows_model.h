@@ -68,6 +68,9 @@ class RowsModel : public QAbstractListModel {
         std::string name;
         std::string parent;
         values::RowClass kind = values::RowClass::Model;
+        //   The category a morph category group stands for, and Unknown on every other row: the row model names that
+        //   group by the category's number alone, so the word it is drawn with is this window's to find.
+        MorphCategory category = MorphCategory::Unknown;
         std::string kind_text;
         int indent = 0;
         bool has_children = false;
@@ -81,7 +84,8 @@ class RowsModel : public QAbstractListModel {
     };
 
     std::vector<Cell> cells_;
-    std::set<std::string> folded_;
+    //   The rows a reader opened or closed against what their own level says by default.
+    std::set<std::string> flipped_;
     long long rebuilds_ = 0;
 };
 

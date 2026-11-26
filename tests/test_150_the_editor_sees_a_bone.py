@@ -185,6 +185,22 @@ def structure_rows():
     return []
 
 
+def open_every_group():
+    \"\"\"Open every group row: the panel opens with the model rows alone, so a folded group's rows are not drawn.\"\"\"
+    for row in (call("row_model").get("data") or {}).get("rows") or []:
+        if row.get("kind") == "group":
+            call("structure_row", row=row["identity"])
+    let_the_tree_draw()
+
+
+def let_the_tree_draw():
+    \"\"\"The rows a fold just added stand on the next beat of the scene, so hand it a few before reading them.\"\"\"
+    from PySide6.QtCore import QCoreApplication
+    call("refresh_widgets")
+    for _ in range(4):
+        QCoreApplication.processEvents()
+
+
 def report():
     out = {}
     call("new_project")
@@ -284,6 +300,7 @@ def report():
     out["undo_after"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
 
     call("refresh_widgets")
+    open_every_group()
     out["structure_rows_top"] = structure_rows()
     call("window_focus", widget="mmdm_structure_tree")
     call("window_key", key="end")

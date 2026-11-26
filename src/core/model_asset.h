@@ -214,7 +214,6 @@ enum class MorphType {
     Flip = 9,
     Impulse = 10,
 };
-const char *morph_category_name(MorphCategory category);
 const char *morph_type_name(MorphType type);
 //  这一种形态被权重驱动之后会不会改变画面：顶点形变、骨骼偏移与组形态会（三者都进求值），
 //  贴图、UV、材质、翻转、脉冲这一版不求值，于是不会。求值能力长出哪一类，就改这一张表。

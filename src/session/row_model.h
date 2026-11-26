@@ -18,7 +18,7 @@ enum class RowKind { Model, Group, Bone, Morph, Camera, Controller };
 const char *row_kind_name(RowKind kind);
 bool row_kind_named(const std::string &name, RowKind *out);
 
-//   一组身份的四个格子：哪一类、第几个、不属于"第几个"的那一类组的名字（未分组 / 形态的四个类别），
+//   一组身份的四个格子：哪一类、第几个、不属于"第几个"的那一类组的标签（未分组 / 控制器 / 形态类别），
 //   以及它属于哪一个模型。文本拼法只此一处：第一号模型是 <kind>:<number> 或 <kind>:<tag>（模型行就是
 //   model:0），之后的模型带自己的前缀 model:<n>/<kind>:...（它的模型行是 model:<n>）。
 //   寻址按这一串，不按可见位置。
@@ -33,6 +33,12 @@ struct RowIdentity {
 };
 
 std::string row_identity_text(RowKind kind, int index, const std::string &tag = std::string(), int model = 0);
+
+//   三类不按位置寻址的组：没有显示枠列出的那几根骨、控制器、以及形态的一个类别。形态类别按它自己的号寻址，
+//   所以形态类别组的 index 同时就是那个号，读者照 index 读出类别，不必再拼标签。
+inline constexpr const char *kUngroupedTag = "ungrouped";
+inline constexpr const char *kControllerGroupTag = "controller";
+std::string morph_group_tag(MorphCategory category);
 //  一条行身份怎么拼：那些拒绝里点名的那一串，只写这一处。
 std::string row_identity_syntax_text();
 bool parse_row_identity(const std::string &text, RowIdentity *out);

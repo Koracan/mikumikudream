@@ -414,6 +414,16 @@ structure.kind.special_frame	en	Special frame
 structure.kind.special_frame	zh	特殊枠
 structure.kind.ungrouped	en	Ungrouped
 structure.kind.ungrouped	zh	未分组
+structure.morph_category.eye	en	Eye
+structure.morph_category.eye	zh	眼
+structure.morph_category.eyebrow	en	Eyebrow
+structure.morph_category.eyebrow	zh	眉
+structure.morph_category.mouth	en	Mouth
+structure.morph_category.mouth	zh	口
+structure.morph_category.other	en	Other
+structure.morph_category.other	zh	其他
+structure.morph_category.system	en	System
+structure.morph_category.system	zh	系统
 structure.menu.delete_model	en	Delete Model
 structure.menu.delete_model	zh	删除模型
 time_view.filter_all	en	All rows

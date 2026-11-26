@@ -533,7 +533,8 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
                          "select_row: refusing: there is no row '" + asked + "' in this session's row model (it has " +
                              std::to_string(rows.rows.size()) +
                              " row(s): the camera lane's row, one root row per model, one row per display-frame"
-                             " group, one ungrouped group, the morph categories, the controllers group, plus the bones,"
+                             " group, one ungrouped group, the morph categories, the controllers group - a group only"
+                             " where it folds two rows or more - plus the bones,"
                              " morphs and controllers under those groups); nothing was done");
     bind_assets(edit);
     const values::RowKind kind = found->identity.kind;

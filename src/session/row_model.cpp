@@ -10,11 +10,8 @@ namespace values {
 
 namespace {
 
-const char *const kUngroupedTag = "ungrouped";
-//  控制器那一组的组标签（不是"第几个组"：它像形态的四个类别一样按名字寻址）。
-const char *const kControllerGroupTag = "controller";
-
-std::string morph_group_tag(MorphCategory category) { return std::string("morph.") + morph_category_name(category); }
+constexpr MorphCategory kCategories[] = {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
+                                         MorphCategory::Mouth, MorphCategory::Other};
 
 bool whole_number(const std::string &text, int *out) {
     if (text.empty() || text.size() > 9)
@@ -31,17 +28,25 @@ bool whole_number(const std::string &text, int *out) {
     return true;
 }
 
-bool known_group_tag(const std::string &tag) {
-    if (tag == kUngroupedTag || tag == kControllerGroupTag)
-        return true;
-    for (const MorphCategory category : {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
-                                         MorphCategory::Mouth, MorphCategory::Other}) {
-        if (tag == morph_group_tag(category))
+bool a_morph_group_tag(const std::string &tag, MorphCategory *out) {
+    for (const MorphCategory category : kCategories) {
+        if (tag == morph_group_tag(category)) {
+            *out = category;
             return true;
+        }
     }
     return false;
 }
 
+bool known_group_tag(const std::string &tag) {
+    MorphCategory category = MorphCategory::Unknown;
+    return tag == kUngroupedTag || tag == kControllerGroupTag || a_morph_group_tag(tag, &category);
+}
+
+}
+
+std::string morph_group_tag(MorphCategory category) {
+    return std::string("morph.") + std::to_string(static_cast<int>(category));
 }
 
 const char *row_kind_name(RowKind kind) {
@@ -84,8 +89,11 @@ RowClass row_class_of(const Row &row) {
             return RowClass::Ungrouped;
         if (row.identity.tag == kControllerGroupTag)
             return RowClass::Controllers;
-        if (row.identity.tag.rfind("morph.", 0) == 0)
-            return RowClass::MorphCategory;
+        {
+            MorphCategory category = MorphCategory::Unknown;
+            if (a_morph_group_tag(row.identity.tag, &category))
+                return RowClass::MorphCategory;
+        }
         return RowClass::DisplayFrame;
     case RowKind::Bone:
         return RowClass::Bone;
@@ -117,8 +125,8 @@ std::string RowIdentity::text() const { return row_identity_text(kind, index, ta
 
 std::string row_identity_syntax_text() {
     return "a row is addressed as model:0, bone:<index>, group:<display frame index>,"
-           " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 (the scene's own"
-           " camera lane: a top-level row beside the models), and a row of a later model carries that model's"
+           " group:ungrouped, group:morph.<category number>, morph:<index>, controller:<index>, camera:0 (the scene's"
+           " own camera lane: a top-level row beside the models), and a row of a later model carries that model's"
            " prefix (model:1/bone:3; model:1 is that model's own row)";
 }
 
@@ -154,10 +162,14 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
     identity.kind = kind;
     if (kind == RowKind::Group) {
         int index = 0;
+        MorphCategory category = MorphCategory::Unknown;
         if (whole_number(tail, &index)) {
             identity.index = index;
             identity.tag.clear();
-        } else if (known_group_tag(tail)) {
+        } else if (a_morph_group_tag(tail, &category)) {
+            identity.index = static_cast<int>(category);
+            identity.tag = tail;
+        } else if (tail == kUngroupedTag || tail == kControllerGroupTag) {
             identity.index = 0;
             identity.tag = tail;
         } else {

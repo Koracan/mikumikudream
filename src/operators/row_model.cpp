@@ -18,9 +18,6 @@ namespace operators {
 
 namespace {
 
-const char *const kUngroupedTag = "ungrouped";
-const char *const kControllerGroupTag = "controller";
-
 std::vector<FrameIndex> sorted_frames(std::vector<FrameIndex> frames) {
     std::sort(frames.begin(), frames.end());
     frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
@@ -64,8 +61,19 @@ std::vector<FrameIndex> frames_named(const std::map<std::string, std::vector<Fra
     return found == tracks.end() ? std::vector<FrameIndex>() : found->second;
 }
 
+//   A group row is there to fold what stands under it, so a group that folds fewer than two rows is not a row at all:
+//   nothing where it holds nothing, and the one row it holds in its own place where it holds one.
 void append_group(std::vector<values::Row> &tree, values::RowModel &counts, values::Row group,
                   std::vector<values::Row> children) {
+    if (children.empty())
+        return;
+    if (children.size() == 1) {
+        values::Row only = std::move(children.front());
+        only.level = group.level;
+        only.parent = group.parent;
+        tree.push_back(std::move(only));
+        return;
+    }
     const std::string identity = group.identity.text();
     group.key_frames = union_frames(children);
     tree.push_back(std::move(group));
@@ -75,8 +83,6 @@ void append_group(std::vector<values::Row> &tree, values::RowModel &counts, valu
         tree.push_back(std::move(child));
     }
 }
-
-std::string morph_group_tag(MorphCategory category) { return std::string("morph.") + morph_category_name(category); }
 
 bool a_standard_category(MorphCategory category) {
     return category == MorphCategory::System || category == MorphCategory::Eyebrow || category == MorphCategory::Eye ||
@@ -172,7 +178,7 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
         counts.ungrouped_bones = ungrouped.size();
         if (!ungrouped.empty()) {
             values::Row group;
-            group.identity = values::RowIdentity{values::RowKind::Group, 0, std::string(kUngroupedTag), which};
+            group.identity = values::RowIdentity{values::RowKind::Group, 0, std::string(values::kUngroupedTag), which};
             group.name = "ungrouped";
             group.level = 1;
             group.parent = model_text;
@@ -206,8 +212,8 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                 ++counts.morph_rows;
             }
             values::Row group;
-            group.identity = values::RowIdentity{values::RowKind::Group, 0, morph_group_tag(category), which};
-            group.name = morph_category_name(category);
+            group.identity = values::RowIdentity{values::RowKind::Group, static_cast<int>(category),
+                                                 values::morph_group_tag(category), which};
             group.level = 1;
             group.parent = model_text;
             append_group(tree, counts, std::move(group), std::move(children));
@@ -239,7 +245,7 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             if (!children.empty()) {
                 values::Row group;
                 group.identity =
-                    values::RowIdentity{values::RowKind::Group, 0, std::string(kControllerGroupTag), which};
+                    values::RowIdentity{values::RowKind::Group, 0, std::string(values::kControllerGroupTag), which};
                 group.name = "controllers";
                 group.level = 1;
                 group.parent = model_text;
@@ -405,9 +411,13 @@ void register_rows_family() {
         " category / morph / camera / controller (the controllers group holds every controller the plan names - a"
         " chain's goal and its pole - one row each; a controller that is also a bone is only its bone row), each with its"
         " stable identity,"
-        " its display name, its level and the frames it holds a key on. It renders every model of the session and the"
+        " its display name, its level and the frames it holds a key on. A group row stands only where it folds two rows"
+        " or more: the one row a group would fold takes that group's place and level. It renders every model of the"
+        " session and the"
         " scene's own camera lane: the camera row and one row per model sit at the top level, and a later model's rows"
-        " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). Rows"
+        " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). A morph"
+        " category group is addressed by its category number (group:morph.2) and carries no name of its own; the window"
+        " names it. Rows"
         " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
         " weight on it changes the picture";
     rows.declares_data = [](io::DataSink &sink) {
