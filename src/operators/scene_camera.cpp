@@ -2,6 +2,7 @@
 
 #include "eval/motion_sampler.h"
 #include "core/view_orbit.h"
+#include "io/text_builder.h"
 #include "report/digest.h"
 #include "session/bone_overlay.h"
 
@@ -21,19 +22,48 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
     return camera;
 }
 
-SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const std::string &source_label,
+bool scene_camera_source_from(std::string_view label, SceneCameraSource *source, std::string *path) {
+    if (label.empty())
+        return false;
+    std::string_view name = label;
+    std::string_view path_text;
+    if (const std::size_t open = label.find('('); open != std::string_view::npos) {
+        if (label.size() < open + 2 || label.back() != ')')
+            return false;
+        name = label.substr(0, open);
+        path_text = label.substr(open + 1, label.size() - open - 2);
+    }
+    for (std::size_t at = 0; at < static_cast<std::size_t>(SceneCameraSource::kCount); at++) {
+        if (name != kSceneCameraSourceNames[at])
+            continue;
+        *source = static_cast<SceneCameraSource>(at);
+        *path = std::string(path_text);
+        return true;
+    }
+    return false;
+}
+
+std::string scene_camera_source_label(const SceneCamera &camera) {
+    io::TextBuilder out;
+    out.literal(scene_camera_source_name(camera.source));
+    if (!camera.source_path.empty())
+        out.literal("(").literal(camera.source_path).literal(")");
+    return out.take();
+}
+
+SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, std::string_view source_label,
                             FrameIndex frame, const GestureOverrideCurve *curves) {
     SceneCamera out;
     const SampledCamera sampled = sample_camera(keys, frame, curves);
-    if (sampled.has_keys) {
-        out.camera = sampled.camera;
-        out.from_track = true;
-        out.source = source_label.empty() ? std::string("track") : source_label;
+    if (!sampled.has_keys) {
+        out.camera = viewport_default_camera(frame);
+        out.source = SceneCameraSource::VmdKeyDefaults;
         return out;
     }
-    out.camera = viewport_default_camera(frame);
-    out.from_track = false;
-    out.source = "vmd-key-defaults";
+    out.camera = sampled.camera;
+    out.from_track = true;
+    if (!scene_camera_source_from(source_label, &out.source, &out.source_path))
+        out.source = SceneCameraSource::Track;
     return out;
 }
 

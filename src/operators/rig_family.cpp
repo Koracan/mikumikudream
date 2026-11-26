@@ -231,7 +231,7 @@ CameraFramingReading camera_framing_of(const EditData &edit, const session::View
     out.selected = view.selection().on_scene_camera;
     out.frame = static_cast<int>(frame);
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
-    out.source = scene.source;
+    out.source = values::scene_camera_source_label(scene);
     out.look_at = scene.camera.look_at;
     out.rotation = scene.camera.rotation;
     out.distance = scene.camera.distance;
@@ -254,8 +254,8 @@ ViewCameraReading view_camera_of(const EditData &edit, const session::View &view
     out.distance = view.editor_camera().distance;
     const values::SceneCamera looking = camera_viewport_looks_through(edit, view, frame);
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
-    out.camera_source = looking.source;
-    out.scene_camera_source = scene.source;
+    out.camera_source = values::scene_camera_source_label(looking);
+    out.scene_camera_source = values::scene_camera_source_label(scene);
     if (site.known()) {
         const float aspect = site.aspect();
         out.assembly_camera_sha256 = values::scene_camera_matrix_sha256(looking.camera, aspect);
@@ -275,7 +275,7 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
     out.selected = view.selection().on_scene_camera;
     out.frame = static_cast<int>(frame);
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
-    out.camera_source = scene.source;
+    out.camera_source = values::scene_camera_source_label(scene);
     out.eye = scene.camera.eye;
     out.look_at = scene.camera.look_at;
     out.width = site.width;
