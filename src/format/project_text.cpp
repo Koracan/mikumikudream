@@ -22,9 +22,9 @@ int hex_value(char c) {
     if (c >= '0' && c <= '9')
         return c - '0';
     if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
+        return c - ('a' - 10);
     if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
+        return c - ('A' - 10);
     return -1;
 }
 
@@ -38,7 +38,11 @@ void append_hex(TextBuilder &out, std::string_view bytes) {
 
 bool decode_hex(std::string_view text, std::string *out, std::string *error) {
     if (text.size() % 2 != 0) {
-        *error = "the length " + std::to_string(text.size()) + " is odd (every byte needs two hex digits)";
+        *error = TextBuilder()
+                     .literal("the length ")
+                     .integer(static_cast<long long>(text.size()))
+                     .literal(" is odd (every byte needs two hex digits)")
+                     .take();
         return false;
     }
     out->clear();
@@ -47,7 +51,8 @@ bool decode_hex(std::string_view text, std::string *out, std::string *error) {
         const int high = hex_value(text[i]);
         const int low = hex_value(text[i + 1]);
         if (high < 0 || low < 0) {
-            *error = "the pair '" + std::string(text.substr(i, 2)) + "' is not hexadecimal";
+            *error =
+                TextBuilder().literal("the pair '").literal(text.substr(i, 2)).literal("' is not hexadecimal").take();
             return false;
         }
         out->push_back(static_cast<char>((high << 4) | low));
@@ -177,8 +182,13 @@ class TextEncoder : public Encoder {
 
     bool named(const Path &at, const ClosedSet &names, int ordinal) override {
         if (ordinal < 0 || static_cast<std::size_t>(ordinal) >= names.count) {
-            error_ = "the field '" + at.text() + "' carries the ordinal " + std::to_string(ordinal) +
-                     ", which is none of the names this set spells";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' carries the ordinal ")
+                         .integer(ordinal)
+                         .literal(", which is none of the names this set spells")
+                         .take();
             return false;
         }
         if (!open(at, nullptr))
@@ -229,9 +239,9 @@ class TextEncoder : public Encoder {
             if (suffix == nullptr) {
                 json::append_quoted(out_, at.name());
             } else {
-                std::string name(at.name());
-                name += suffix;
-                json::append_quoted(out_, name);
+                TextBuilder name;
+                name.literal(at.name()).literal(suffix);
+                json::append_quoted(out_, name.value());
             }
             out_.literal(": ");
         }
@@ -268,7 +278,7 @@ class TextDecoder : public Decoder {
     bool begin_document() override {
         std::string parse_error;
         if (!json::parse(text_, &root_, &parse_error)) {
-            error_ = "the text is not JSON:" + parse_error;
+            error_ = TextBuilder().literal("the text is not JSON:").literal(parse_error).take();
             return false;
         }
         if (!root_.is_object()) {
@@ -294,8 +304,13 @@ class TextDecoder : public Decoder {
             return false;
         }
         if (std::string_view(value.text) != format_number()) {
-            error_ = "the file says format '" + value.text + "' and this build writes and reads '" +
-                     std::string(format_number()) + "': a format number names one layout, so the file is not read";
+            error_ = TextBuilder()
+                         .literal("the file says format '")
+                         .literal(value.text)
+                         .literal("' and this build writes and reads '")
+                         .literal(format_number())
+                         .literal("': a format number names one layout, so the file is not read")
+                         .take();
             return false;
         }
         return true;
@@ -325,7 +340,8 @@ class TextDecoder : public Decoder {
 
     bool end_object(const Path &at) override {
         if (scopes_.size() < 2 || !scopes_.back().object) {
-            error_ = "internal error: no object is open at '" + at.text() + "'";
+            error_ =
+                TextBuilder().literal("internal error: no object is open at '").literal(at.text()).literal("'").take();
             return false;
         }
         scopes_.pop_back();
@@ -361,10 +377,14 @@ class TextDecoder : public Decoder {
         if (!node->is_array())
             return wrong_type(at, "an array", *node);
         if (node->array.size() != count) {
-            error_ = "the field '" + at.text() + "' wants " + std::to_string(count) +
-                     " numbers on one line, and it"
-                     " holds " +
-                     std::to_string(node->array.size());
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' wants ")
+                         .integer(static_cast<long long>(count))
+                         .literal(" numbers on one line, and it holds ")
+                         .integer(static_cast<long long>(node->array.size()))
+                         .take();
             return false;
         }
         Scope scope;
@@ -397,8 +417,12 @@ class TextDecoder : public Decoder {
             return wrong_type(at, "a number", *node);
         const float value = static_cast<float>(node->number);
         if (!std::isfinite(value)) {
-            error_ = "the field '" + at.text() +
-                     "' is not a finite float (NaN or infinity): a number no float can hold is not read";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' is not a finite float (NaN or infinity): a number no float can hold is not "
+                                  "read")
+                         .take();
             return false;
         }
         if (!check_real(at, value, rules, &error_))
@@ -425,17 +449,25 @@ class TextDecoder : public Decoder {
     bool spell(const Path &at, std::string *out) {
         Scope &scope = scopes_.back();
         if (!scope.object) {
-            error_ = "internal error: '" + at.text() + "' is not a member of an object";
+            error_ = TextBuilder()
+                         .literal("internal error: '")
+                         .literal(at.text())
+                         .literal("' is not a member of an object")
+                         .take();
             return false;
         }
         const std::size_t plain = index_of(at.name());
-        std::string hex_name(at.name());
-        hex_name += "_hex";
+        const std::string hex_name = TextBuilder().literal(at.name()).literal("_hex").take();
         const std::size_t encoded = index_of(hex_name);
         if (plain != npos && encoded != npos) {
-            error_ = "the field '" + at.text() + "' and '" + at.text() +
-                     "_hex' are both present: the carrier is"
-                     " either-or, and with both present there is no telling which one is the real one";
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("' and '")
+                         .literal(at.text())
+                         .literal("_hex' are both present: the carrier is either-or, and with both present there is "
+                                  "no telling which one is the real one")
+                         .take();
             return false;
         }
         if (plain != npos) {
@@ -446,19 +478,32 @@ class TextDecoder : public Decoder {
             return true;
         }
         if (encoded == npos) {
-            error_ = "required field '" + at.text() +
-                     "' is missing (a project file with a missing member is always refused: silently using a default"
-                     " would read a load record as a true value)";
+            error_ = TextBuilder()
+                         .literal("required field '")
+                         .literal(at.text())
+                         .literal("' is missing (a project file with a missing member is always refused: silently "
+                                  "using a default would read a load record as a true value)")
+                         .take();
             return false;
         }
         const json::Value &node = scope.node->object[encoded].second;
         if (!node.is_string()) {
-            error_ = "the field '" + at.text() + "_hex' wants a hex string, and it holds " + kind_name(node);
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("_hex' wants a hex string, and it holds ")
+                         .literal(kind_name(node))
+                         .take();
             return false;
         }
         std::string decode_error;
         if (!decode_hex(node.text, out, &decode_error)) {
-            error_ = "the field '" + at.text() + "_hex' is not a hex byte stream:" + decode_error;
+            error_ = TextBuilder()
+                         .literal("the field '")
+                         .literal(at.text())
+                         .literal("_hex' is not a hex byte stream:")
+                         .literal(decode_error)
+                         .take();
             return false;
         }
         return true;
@@ -481,12 +526,20 @@ class TextDecoder : public Decoder {
                 return true;
             }
         }
-        std::string allowed;
+        TextBuilder allowed;
         for (std::size_t i = 0; i < names.count; i++) {
-            allowed += (i == 0 ? "" : " / ");
-            allowed += names.names[i];
+            allowed.literal(i == 0 ? "" : " / ");
+            allowed.literal(names.names[i]);
         }
-        error_ = "the field '" + at.text() + "' = '" + node->text + "' is not recognised (only " + allowed + " are)";
+        error_ = TextBuilder()
+                     .literal("the field '")
+                     .literal(at.text())
+                     .literal("' = '")
+                     .literal(node->text)
+                     .literal("' is not recognised (only ")
+                     .literal(allowed.value())
+                     .literal(" are)")
+                     .take();
         return false;
     }
 
@@ -511,22 +564,30 @@ class TextDecoder : public Decoder {
 
     const json::Value *locate(const Path &at) {
         if (scopes_.empty()) {
-            error_ = "internal error: no level is open at '" + at.text() + "'";
+            error_ =
+                TextBuilder().literal("internal error: no level is open at '").literal(at.text()).literal("'").take();
             return nullptr;
         }
         Scope &scope = scopes_.back();
         if (!scope.object) {
             if (!at.is_element() || at.index() >= scope.node->array.size()) {
-                error_ = "internal error: '" + at.text() + "' names no element of the array above it";
+                error_ = TextBuilder()
+                             .literal("internal error: '")
+                             .literal(at.text())
+                             .literal("' names no element of the array above it")
+                             .take();
                 return nullptr;
             }
             return &scope.node->array[at.index()];
         }
         const std::size_t at_index = index_of(at.name());
         if (at_index == npos) {
-            error_ = "required field '" + at.text() +
-                     "' is missing (a project file with a missing member is always refused: silently using a default"
-                     " would read a load record as a true value)";
+            error_ = TextBuilder()
+                         .literal("required field '")
+                         .literal(at.text())
+                         .literal("' is missing (a project file with a missing member is always refused: silently "
+                                  "using a default would read a load record as a true value)")
+                         .take();
             return nullptr;
         }
         return &scope.node->object[at_index].second;
@@ -551,7 +612,14 @@ class TextDecoder : public Decoder {
     }
 
     bool wrong_type(const Path &at, const char *want, const json::Value &value) {
-        error_ = "the field '" + at.text() + "' wants " + want + ", and it holds " + kind_name(value);
+        error_ = TextBuilder()
+                     .literal("the field '")
+                     .literal(at.text())
+                     .literal("' wants ")
+                     .literal(want)
+                     .literal(", and it holds ")
+                     .literal(kind_name(value))
+                     .take();
         return false;
     }
 

@@ -3,6 +3,7 @@
 
 #include "core/app_paths.h"
 #include "core/path_text.h"
+#include "core/text_builder.h"
 
 #include <algorithm>
 #include <cctype>
@@ -35,7 +36,7 @@ std::string version_from_posix_lib_name(const std::string &name) {
         ++i;
     if (i == first || i != lowered.size())
         return std::string();
-    return "3." + lowered.substr(first, i - first);
+    return TextBuilder().literal("3.").literal(lowered.substr(first, i - first)).take();
 }
 
 std::string version_from_python3_name(const std::string &name) {
@@ -48,7 +49,7 @@ std::string version_from_python3_name(const std::string &name) {
         ++i;
     if (i == first)
         return std::string();
-    return "3." + lowered.substr(first, i - first);
+    return TextBuilder().literal("3.").literal(lowered.substr(first, i - first)).take();
 }
 
 #ifdef _WIN32
@@ -85,7 +86,7 @@ std::string join(const std::string &dir, const std::string &name) {
     const char last = dir.back();
     if (last == '/' || last == 0x5C)
         return dir + name;
-    return dir + "/" + name;
+    return TextBuilder().literal(dir).literal("/").literal(name).take();
 }
 
 std::string runtime_version_in(const std::string &dir) {
@@ -156,9 +157,13 @@ Usability usable_home(const std::string &home, const std::string &expected_abi) 
         return result;
     }
     if (!expected_abi.empty() && result.version != expected_abi) {
-        result.why = "the ABI does not match: this one calls itself " + result.version +
-                     ", while the exe was built against " + expected_abi +
-                     " (python3XX.dll must carry the same name and the same ABI)";
+        result.why = TextBuilder()
+                         .literal("the ABI does not match: this one calls itself ")
+                         .literal(result.version)
+                         .literal(", while the exe was built against ")
+                         .literal(expected_abi)
+                         .literal(" (python3XX.dll must carry the same name and the same ABI)")
+                         .take();
         return result;
     }
     result.usable = true;
@@ -166,10 +171,10 @@ Usability usable_home(const std::string &home, const std::string &expected_abi) 
 }
 
 std::string join_lines(const std::vector<std::string> &lines) {
-    std::string out;
+    TextBuilder out;
     for (const std::string &line : lines)
-        out += line + "\n";
-    return out;
+        out.literal(line).literal("\n");
+    return out.take();
 }
 
 }
@@ -197,10 +202,11 @@ std::string baked_python_abi() {
 std::vector<std::string> render_python_candidates(const std::vector<PythonCandidate> &candidates) {
     std::vector<std::string> lines;
     for (const PythonCandidate &candidate : candidates) {
-        std::string line = "  [candidate] " + (candidate.path.empty() ? std::string("(empty)") : candidate.path);
-        line += candidate.exists ? "  exists=yes" : "  exists=no";
-        line += "  abi=" + (candidate.version.empty() ? std::string("(unknown)") : candidate.version);
-        lines.push_back(line);
+        TextBuilder line;
+        line.literal("  [candidate] ").literal(candidate.path.empty() ? std::string("(empty)") : candidate.path);
+        line.literal(candidate.exists ? "  exists=yes" : "  exists=no");
+        line.literal("  abi=").literal(candidate.version.empty() ? std::string("(unknown)") : candidate.version);
+        lines.push_back(line.take());
     }
     return lines;
 }
@@ -221,29 +227,34 @@ PythonRuntime resolve_python_runtime() {
     const Usability portable_usable = usable_home(portable, expected_abi);
     const Usability baked_usable = usable_home(baked, expected_abi);
 
-    std::string expected_note = "the exe was built against";
+    TextBuilder expected_note;
+    expected_note.literal("the exe was built against");
     if (expected_abi.empty()) {
-        expected_note += " (it could not be read: ";
-        expected_note += baked.empty() ? "(no compile-time home, and no MMDM_PYTHON_ABI either)" : baked;
-        expected_note += ")";
+        expected_note.literal(" (it could not be read: ");
+        expected_note.literal(baked.empty() ? "(no compile-time home, and no MMDM_PYTHON_ABI either)" : baked);
+        expected_note.literal(")");
     } else if (baked.empty()) {
-        expected_note +=
-            expected_abi + " (**portable build**: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)";
+        expected_note.literal(expected_abi)
+            .literal(" (**portable build**: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)");
     } else {
-        expected_note += expected_abi;
+        expected_note.literal(expected_abi);
     }
 
     if (!portable.empty() && directory_exists(portable) && !portable_usable.usable) {
-        runtime.error = "[FAIL] the Python runtime next to the exe is on disk but unusable: " + portable +
-                        "\n"
-                        "  " +
-                        portable_usable.why + "\n  " + expected_note +
-                        "\n"
-                        "  paths that were looked at (in search order):\n" +
-                        join_lines(render_python_candidates(runtime.candidates)) +
-                        "  how to fix it: unpack the official embeddable package matching the pin into that"
-                        " directory (tools\\verify_python_pin.py is the only source of the pin), or delete"
-                        " that directory so the exe falls back to the one written in at build time.";
+        runtime.error = TextBuilder()
+                            .literal("[FAIL] the Python runtime next to the exe is on disk but unusable: ")
+                            .literal(portable)
+                            .literal("\n  ")
+                            .literal(portable_usable.why)
+                            .literal("\n  ")
+                            .literal(expected_note.value())
+                            .literal("\n  paths that were looked at (in search order):\n")
+                            .literal(join_lines(render_python_candidates(runtime.candidates)))
+                            .literal("  how to fix it: unpack the official embeddable package matching the pin into "
+                                     "that directory (tools\\verify_python_pin.py is the only source of the pin), or "
+                                     "delete that directory so the exe falls back to the one written in at build "
+                                     "time.")
+                            .take();
         return runtime;
     }
     if (portable_usable.usable) {
@@ -256,25 +267,32 @@ PythonRuntime resolve_python_runtime() {
         runtime.home = baked;
         runtime.source = "baked";
         runtime.version = baked_usable.version;
-        runtime.fallback_note = "fell back to the MMDM_PYTHON_HOME written in at build time (" + baked +
-                                "): there is no usable runtime directory next to the exe (" + portable +
-                                "). That only holds on a machine that has that Python installed; the released"
-                                " package does not depend on it.";
+        runtime.fallback_note = TextBuilder()
+                                    .literal("fell back to the MMDM_PYTHON_HOME written in at build time (")
+                                    .literal(baked)
+                                    .literal("): there is no usable runtime directory next to the exe (")
+                                    .literal(portable)
+                                    .literal("). That only holds on a machine that has that Python installed; the "
+                                             "released package does not depend on it.")
+                                    .take();
         return runtime;
     }
-    runtime.error = "[FAIL] no usable CPython runtime was found (at run time the exe looks for python/ next to"
-                    " itself first, and only falls back to the build-time path when that is missing)\n"
-                    "  portable candidate (next to the exe): " +
-                    portable_usable.why +
-                    "\n"
-                    "  fallback candidate (build time): " +
-                    baked_usable.why + "\n  " + expected_note +
-                    "\n"
-                    "  paths that were looked at (in search order):\n" +
-                    join_lines(render_python_candidates(runtime.candidates)) +
-                    "  the released package ships <next to the exe>/python/ itself; on a dev machine set"
-                    " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
-                    " prefix (see tools\\verify_python_pin.py).";
+    runtime.error = TextBuilder()
+                        .literal("[FAIL] no usable CPython runtime was found (at run time the exe looks for python/ "
+                                 "next to itself first, and only falls back to the build-time path when that is "
+                                 "missing)\n")
+                        .literal("  portable candidate (next to the exe): ")
+                        .literal(portable_usable.why)
+                        .literal("\n  fallback candidate (build time): ")
+                        .literal(baked_usable.why)
+                        .literal("\n  ")
+                        .literal(expected_note.value())
+                        .literal("\n  paths that were looked at (in search order):\n")
+                        .literal(join_lines(render_python_candidates(runtime.candidates)))
+                        .literal("  the released package ships <next to the exe>/python/ itself; on a dev machine set"
+                                 " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
+                                 " prefix (see tools\\verify_python_pin.py).")
+                        .take();
     return runtime;
 }
 
@@ -286,17 +304,30 @@ bool register_python_runtime_dll_dir(const PythonRuntime &runtime) {
 
 std::vector<std::string> render_python_runtime(const PythonRuntime &runtime) {
     std::vector<std::string> lines;
-    lines.push_back("[INFO] python home: " + (runtime.home.empty() ? std::string("(none)") : runtime.home));
-    lines.push_back("[INFO] python home source: " + (runtime.source.empty() ? std::string("none") : runtime.source));
-    lines.push_back("[INFO] python abi: " + (runtime.version.empty() ? std::string("(unknown)") : runtime.version));
-    lines.push_back("[INFO] baked MMDM_PYTHON_HOME: " +
-                    (baked_python_home().empty() ? std::string("(undefined)") : baked_python_home()));
-    lines.push_back("[INFO] baked MMDM_PYTHON_ABI: " +
-                    (baked_python_abi().empty() ? std::string("(undefined)") : baked_python_abi()));
+    lines.push_back(TextBuilder()
+                        .literal("[INFO] python home: ")
+                        .literal(runtime.home.empty() ? std::string("(none)") : runtime.home)
+                        .take());
+    lines.push_back(TextBuilder()
+                        .literal("[INFO] python home source: ")
+                        .literal(runtime.source.empty() ? std::string("none") : runtime.source)
+                        .take());
+    lines.push_back(TextBuilder()
+                        .literal("[INFO] python abi: ")
+                        .literal(runtime.version.empty() ? std::string("(unknown)") : runtime.version)
+                        .take());
+    lines.push_back(TextBuilder()
+                        .literal("[INFO] baked MMDM_PYTHON_HOME: ")
+                        .literal(baked_python_home().empty() ? std::string("(undefined)") : baked_python_home())
+                        .take());
+    lines.push_back(TextBuilder()
+                        .literal("[INFO] baked MMDM_PYTHON_ABI: ")
+                        .literal(baked_python_abi().empty() ? std::string("(undefined)") : baked_python_abi())
+                        .take());
     for (const std::string &line : render_python_candidates(runtime.candidates))
         lines.push_back(line);
     if (!runtime.fallback_note.empty())
-        lines.push_back("[WARN] " + runtime.fallback_note);
+        lines.push_back(TextBuilder().literal("[WARN] ").literal(runtime.fallback_note).take());
     return lines;
 }
 

@@ -30,8 +30,8 @@
 #include <LinearMath/btScalar.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -40,6 +40,7 @@
 #include <numeric>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef MMDM_BUILD_KIND
@@ -79,18 +80,30 @@ std::string join_path(const std::string &dir, const std::string &name) {
     const char last = dir[dir.size() - 1];
     if (last == '/' || last == '\\')
         return dir + name;
-    return dir + "/" + name;
+    return TextBuilder().literal(dir).literal("/").literal(name).take();
 }
 
-std::string jmatrix(const Mat4 &m) {
-    std::string out = "[";
+//   A reading a person compares against a limit is a fixed number of decimals, not the shortest form a JSON number is
+//   written in: this is the one other spelling in this layer, and only the two tolerance readings below use it.
+void append_fixed(TextBuilder &out, double value, int decimals) {
+    char buffer[64];
+    const std::to_chars_result written =
+        std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::fixed, decimals);
+    if (written.ec != std::errc()) {
+        out.push('0');
+        return;
+    }
+    out.append(buffer, static_cast<std::size_t>(written.ptr - buffer));
+}
+
+void append_matrix(TextBuilder &out, const Mat4 &m) {
+    out.literal("[");
     for (int i = 0; i < 16; i++) {
         if (i != 0)
-            out += ",";
-        out += json::number(m.m[i]);
+            out.literal(",");
+        out.number(static_cast<double>(m.m[i]));
     }
-    out += "]";
-    return out;
+    out.literal("]");
 }
 
 float quat_angle_between(const Quat &a, const Quat &b) {
@@ -126,7 +139,8 @@ bool write_staging_file(const std::string &path, const void *data, std::size_t s
     std::ofstream out(from_utf8(path), std::ios::binary | std::ios::trunc);
     if (!out) {
         if (error != nullptr)
-            *error = "cannot open the staging file '" + path + "' for writing";
+            *error =
+                TextBuilder().literal("cannot open the staging file '").literal(path).literal("' for writing").take();
         return false;
     }
     if (size != 0)
@@ -134,7 +148,7 @@ bool write_staging_file(const std::string &path, const void *data, std::size_t s
     out.flush();
     if (!out) {
         if (error != nullptr)
-            *error = "failed while writing the staging file '" + path + "'";
+            *error = TextBuilder().literal("failed while writing the staging file '").literal(path).literal("'").take();
         return false;
     }
     return true;
@@ -189,17 +203,21 @@ struct EvalOutput {
 };
 
 std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
-    std::string text =
-        std::string("bake: the evaluation range (") + pass + ") produced non-finite numbers: " + out.non_finite.front();
+    TextBuilder text;
+    text.literal("bake: the evaluation range (")
+        .literal(pass)
+        .literal(") produced non-finite numbers: ")
+        .literal(out.non_finite.front());
     for (std::size_t i = 1; i < out.non_finite.size(); i++) {
-        text += " | " + out.non_finite[i];
+        text.literal(" | ").literal(out.non_finite[i]);
     }
-    text += " -- " + std::to_string(out.non_finite_values) +
-            " non-finite value(s) in this pass. The bake STOPS here and writes NO product: a non-finite pose must "
-            "not be laundered into one (the baked VMD would carry NaN float bytes, and every JSON number printer "
-            "turns a non-finite value into a silent 0 -- see src/io/json_writer.cpp). Fix the input asset (or the "
-            "model/motion/profile) and bake again";
-    return text;
+    text.literal(" -- ")
+        .integer(out.non_finite_values)
+        .literal(" non-finite value(s) in this pass. The bake STOPS here and writes NO product: a non-finite pose "
+                 "must not be laundered into one (the baked VMD would carry NaN float bytes, and every JSON number "
+                 "printer turns a non-finite value into a silent 0 -- see src/core/json_writer.cpp). Fix the input "
+                 "asset (or the model/motion/profile) and bake again");
+    return text.take();
 }
 
 //   The frame a walk keeps, handed over as the two rows the walk wrote for it: the animated cells a key is written
@@ -264,16 +282,21 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
             if (!finite_position || !finite_rotation || !finite_world) {
                 out.non_finite_values++;
                 if (out.non_finite.size() < kMaxNonFiniteNames) {
-                    const std::string &bone_name = skeleton.bones[i].name;
-                    std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
-                                       std::to_string(i) + " '" + bone_name + "'";
+                    TextBuilder what;
+                    what.literal("frame ")
+                        .integer(static_cast<long long>(frame))
+                        .literal(" bone ")
+                        .integer(static_cast<long long>(i))
+                        .literal(" '")
+                        .literal(skeleton.bones[i].name)
+                        .literal("'");
                     if (!finite_position)
-                        what += " position";
+                        what.literal(" position");
                     if (!finite_rotation)
-                        what += " rotation";
+                        what.literal(" rotation");
                     if (!finite_world)
-                        what += " world";
-                    out.non_finite.push_back(what);
+                        what.literal(" world");
+                    out.non_finite.push_back(what.take());
                 }
                 continue;
             }
@@ -304,7 +327,8 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
             return;
         out.non_finite_values++;
         if (out.non_finite.size() < kMaxNonFiniteNames) {
-            out.non_finite.push_back(std::string("settling ") + field + " (reported and never judged)");
+            out.non_finite.push_back(
+                TextBuilder().literal("settling ").literal(field).literal(" (reported and never judged)").take());
         }
     };
     note_settling("max_linear_velocity", out.settling.max_linear_velocity);
@@ -484,8 +508,8 @@ void fill_bone_key(io::VmdBoneKey &key, const std::string &name, const BakedKey 
 
 BakedProduct bake_model(const BakeRequest &request) {
     BakedProduct result;
-    auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
-    auto warn = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
+    auto info = [&result](std::string_view text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+    auto warn = [&result](std::string_view text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
 
     const std::string model_path = request.model;
     if (model_path.empty())
@@ -502,23 +526,34 @@ BakedProduct bake_model(const BakeRequest &request) {
     std::string error;
     LoadStats load_stats;
     if (!load_model_file(model_path, model, error, &load_stats)) {
-        return fail("cannot read model '" + model_path + "': " + error);
+        return fail(
+            TextBuilder().literal("cannot read model '").literal(model_path).literal("': ").literal(error).take());
     }
     const MotionValue &motion = request.motion;
     const bool has_motion = !motion.empty();
     const std::size_t source_bone_keys = motion.bone_keyframe_count();
 
-    char buffer[1024];
-    std::snprintf(buffer, sizeof(buffer),
-                  "bake: model '%s' (%zu bones, %zu rigid bodies, %zu joints)%s, motion %s (%zu bone keys, "
-                  "%zu morph keys)",
-                  model.name.c_str(), model.skeleton.bones.size(), model.rigid_bodies.size(), model.joints.size(),
-                  has_motion ? "" : " and no motion (rest pose)",
-                  has_motion ? motion.identity().hex().c_str() : "(none)", source_bone_keys,
-                  motion.morph_keyframe_count());
-    info(buffer);
+    info(TextBuilder()
+             .literal("bake: model '")
+             .literal(model.name)
+             .literal("' (")
+             .integer(static_cast<long long>(model.skeleton.bones.size()))
+             .literal(" bones, ")
+             .integer(static_cast<long long>(model.rigid_bodies.size()))
+             .literal(" rigid bodies, ")
+             .integer(static_cast<long long>(model.joints.size()))
+             .literal(" joints)")
+             .literal(has_motion ? "" : " and no motion (rest pose)")
+             .literal(", motion ")
+             .literal(has_motion ? motion.identity().hex() : std::string("(none)"))
+             .literal(" (")
+             .integer(static_cast<long long>(source_bone_keys))
+             .literal(" bone keys, ")
+             .integer(static_cast<long long>(motion.morph_keyframe_count()))
+             .literal(" morph keys)")
+             .take());
     for (const LoadWarning &warning : model.warnings) {
-        warn(warning.code + ": " + warning.message);
+        warn(TextBuilder().literal(warning.code).literal(": ").literal(warning.message).take());
     }
 
     PhysicsProfileLoad profile_load;
@@ -540,15 +575,25 @@ BakedProduct bake_model(const BakeRequest &request) {
             result.log.push_back(log_line(LogLevel::Fail, line));
         for (const std::string &line : profile_load.errors)
             std::cerr << "[FAIL] " << line << std::endl;
-        for (const std::string &line : profile_load.errors)
-            result.problem += (result.problem.empty() ? "" : "; ") + line;
+        TextBuilder problem;
+        problem.literal(result.problem);
+        for (const std::string &line : profile_load.errors) {
+            if (!problem.value().empty())
+                problem.literal("; ");
+            problem.literal(line);
+        }
+        result.problem = problem.take();
         result.ok = false;
         return result;
     }
     PhysicsProfile profile = profile_load.profile;
     if (profile.origin == PhysicsProfile::Origin::BuiltinDefault && !profile_param.empty()) {
-        warn("bake.physics_profile_builtin_default: --profile '" + profile_param +
-             "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
+        warn(TextBuilder()
+                 .literal("bake.physics_profile_builtin_default: --profile '")
+                 .literal(profile_param)
+                 .literal("' could not be located as a file, so the built-in default was used instead (see the WARN "
+                          "above)")
+                 .take());
     }
 
     const std::string expected_profile_sha = request.profile_sha256;
@@ -556,34 +601,55 @@ BakedProduct bake_model(const BakeRequest &request) {
         std::string digest_error;
         const std::string actual_profile_sha = profile_source_sha256(profile, &digest_error);
         if (actual_profile_sha.empty()) {
-            return fail("cannot hash the physics profile this run resolved (" +
-                        (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
-                        "): " + digest_error);
+            return fail(
+                TextBuilder()
+                    .literal("cannot hash the physics profile this run resolved (")
+                    .literal(profile.source_path.empty() ? std::string("built-in default") : profile.source_path)
+                    .literal("): ")
+                    .literal(digest_error)
+                    .take());
         }
         if (actual_profile_sha != expected_profile_sha) {
-            return fail("--profile-sha256 expects " + expected_profile_sha + ", but the profile this run resolved (" +
-                        profile.origin_name() + ": " +
-                        (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
-                        ") is " + actual_profile_sha +
-                        " -- the profile the caller resolved and the one this run would read are not the same "
-                        "bytes (the file changed since, or the expectation is wrong); refusing instead of baking "
-                        "with a profile nobody asked for");
+            return fail(
+                TextBuilder()
+                    .literal("--profile-sha256 expects ")
+                    .literal(expected_profile_sha)
+                    .literal(", but the profile this run resolved (")
+                    .literal(profile.origin_name())
+                    .literal(": ")
+                    .literal(profile.source_path.empty() ? std::string("built-in default") : profile.source_path)
+                    .literal(") is ")
+                    .literal(actual_profile_sha)
+                    .literal(" -- the profile the caller resolved and the one this run would read are not the same "
+                             "bytes (the file changed since, or the expectation is wrong); refusing instead of baking "
+                             "with a profile nobody asked for")
+                    .take());
         }
-        info("bake: the profile digest handed over by the caller matches the one this run read: " + actual_profile_sha);
+        info(TextBuilder()
+                 .literal("bake: the profile digest handed over by the caller matches the one this run read: ")
+                 .literal(actual_profile_sha)
+                 .take());
     }
 
     int substeps = profile.substeps;
     if (request.substeps.has_value()) {
         if (*request.substeps < 1 || *request.substeps > 1024) {
-            return fail("--substeps must be in [1, 1024], got " + json::integer(*request.substeps));
+            return fail(
+                TextBuilder().literal("--substeps must be in [1, 1024], got ").integer(*request.substeps).take());
         }
         substeps = *request.substeps;
     }
     if (!profile.allows_substeps(substeps)) {
-        return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" + profile.name +
-                    "' (allowed " + profile.allowed_substeps_text() +
-                    "): the substep count is the physical discretisation, so a value outside the profile "
-                    "would make the result incomparable with anything recorded");
+        return fail(TextBuilder()
+                        .literal("--substeps ")
+                        .integer(substeps)
+                        .literal(" is not allowed by the profile '")
+                        .literal(profile.name)
+                        .literal("' (allowed ")
+                        .literal(profile.allowed_substeps_text())
+                        .literal("): the substep count is the physical discretisation, so a value outside the "
+                                 "profile would make the result incomparable with anything recorded")
+                        .take());
     }
 
     std::string preroll_source = "profile";
@@ -608,19 +674,35 @@ BakedProduct bake_model(const BakeRequest &request) {
     if (seed < 0 || from < 0 || to < 0)
         return fail("the seed frame and the write window must not be negative");
     if (from < seed) {
-        return fail("the write window (" + std::to_string(from) + ".." + std::to_string(to) +
-                    ") begins before the seed frame (" + std::to_string(seed) +
-                    "): the world is built there and walked forward, so no earlier frame can be written");
+        return fail(TextBuilder()
+                        .literal("the write window (")
+                        .integer(from)
+                        .literal("..")
+                        .integer(to)
+                        .literal(") begins before the seed frame (")
+                        .integer(seed)
+                        .literal("): the world is built there and walked forward, so no earlier frame can be "
+                                 "written")
+                        .take());
     }
     if (to < from) {
-        return fail("the write window ends (" + std::to_string(to) + ") before it begins (" + std::to_string(from) +
-                    ")");
+        return fail(TextBuilder()
+                        .literal("the write window ends (")
+                        .integer(to)
+                        .literal(") before it begins (")
+                        .integer(from)
+                        .literal(")")
+                        .take());
     }
     const long long walk_count = to - seed + 1;
     const long long frame_count = to - from + 1;
     const std::size_t bone_count = model.skeleton.bones.size();
     if (bone_count == 0)
-        return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
+        return fail(TextBuilder()
+                        .literal("bake: model '")
+                        .literal(model_path)
+                        .literal("' has no bones, there is nothing to bake")
+                        .take());
 
     const DeformSkeleton &skeleton = model.skeleton;
 
@@ -712,10 +794,16 @@ BakedProduct bake_model(const BakeRequest &request) {
     for (const std::string &name : ik_bone_names) {
         const std::size_t bytes = io::utf8_to_ansi(name).size();
         if (bytes > 15) {
-            warn("bake.ik_bone_name_too_long: the IK bone '" + name + "' needs " + std::to_string(bytes) +
-                 " CP932 bytes but the VMD IK name field keeps only 15, so the frame-0 IK-off key cannot name "
-                 "it: a consumer that matches IK bones by name will keep solving that chain, and the baked bone "
-                 "values are already the solved ones, so the chain would be solved twice");
+            warn(TextBuilder()
+                     .literal("bake.ik_bone_name_too_long: the IK bone '")
+                     .literal(name)
+                     .literal("' needs ")
+                     .integer(static_cast<long long>(bytes))
+                     .literal(" CP932 bytes but the VMD IK name field keeps only 15, so the frame-0 IK-off key "
+                              "cannot name it: a consumer that matches IK bones by name will keep solving that "
+                              "chain, and the baked bone values are already the solved ones, so the chain would be "
+                              "solved twice")
+                     .take());
         }
     }
 
@@ -734,10 +822,14 @@ BakedProduct bake_model(const BakeRequest &request) {
         }
     });
     if (unmatched_tracks > 0) {
-        warn("bake.motion_tracks_dropped: " + std::to_string(unmatched_tracks) + " of " +
-             std::to_string(motion.bone_tracks().size()) +
-             " bone tracks in the source motion name a bone this model does not have; they are inert for this "
-             "instance and are not copied into the baked file");
+        warn(TextBuilder()
+                 .literal("bake.motion_tracks_dropped: ")
+                 .integer(static_cast<long long>(unmatched_tracks))
+                 .literal(" of ")
+                 .integer(static_cast<long long>(motion.bone_tracks().size()))
+                 .literal(" bone tracks in the source motion name a bone this model does not have; they are inert "
+                          "for this instance and are not copied into the baked file")
+                 .take());
     }
 
     std::size_t count_physics_driver = 0;
@@ -891,72 +983,115 @@ BakedProduct bake_model(const BakeRequest &request) {
     }
 
     const std::string gravity_text = io::vec3_text(gravity);
-    std::snprintf(buffer, sizeof(buffer),
-                  "bake: evaluated frames %lld..%lld (%lld frames), of which the write window %lld..%lld (%lld frames) "
-                  "is kept, x %zu bones | physics %s (profile '%s', %d substep(s), %lld step(s), gravity %s)",
-                  seed, to, walk_count, from, to, frame_count, bone_count,
-                  physics_on ? "on"
-                             : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
-                  profile.name.c_str(), substeps, ground_truth.physics_steps, gravity_text.c_str());
-    info(buffer);
+    info(TextBuilder()
+             .literal("bake: evaluated frames ")
+             .integer(seed)
+             .literal("..")
+             .integer(to)
+             .literal(" (")
+             .integer(walk_count)
+             .literal(" frames), of which the write window ")
+             .integer(from)
+             .literal("..")
+             .integer(to)
+             .literal(" (")
+             .integer(frame_count)
+             .literal(" frames) is kept, x ")
+             .integer(static_cast<long long>(bone_count))
+             .literal(" bones | physics ")
+             .literal(physics_on ? "on"
+                                 : "OFF: no stepper was supplied, so physics driven bones stay at their animated "
+                                   "pose")
+             .literal(" (profile '")
+             .literal(profile.name)
+             .literal("', ")
+             .integer(substeps)
+             .literal(" substep(s), ")
+             .integer(ground_truth.physics_steps)
+             .literal(" step(s), gravity ")
+             .literal(gravity_text)
+             .literal(")")
+             .take());
     if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
-        std::snprintf(buffer, sizeof(buffer),
-                      "bake: seed frame %lld -- the physics world is seeded at the modeling rest pose, eases "
-                      "over %d physics step(s) with zero velocity at both ends to THIS frame's animated pose, "
-                      "holds %d step(s) (%s), and only then does this frame advance its own %d substep(s) like "
-                      "every other visible frame: the pre-roll is part of the world seed and never shows up in "
-                      "the frame numbers, so the delivered frame %lld is still the first visible frame",
-                      seed, profile.preroll.blend_steps, profile.preroll.hold_steps,
-                      preroll_source == "override" ? "overridden on the command line" : "from the profile", substeps,
-                      seed);
+        info(TextBuilder()
+                 .literal("bake: seed frame ")
+                 .integer(seed)
+                 .literal(" -- the physics world is seeded at the modeling rest pose, eases over ")
+                 .integer(profile.preroll.blend_steps)
+                 .literal(" physics step(s) with zero velocity at both ends to THIS frame's animated pose, holds ")
+                 .integer(profile.preroll.hold_steps)
+                 .literal(" step(s) (")
+                 .literal(preroll_source == "override" ? "overridden on the command line" : "from the profile")
+                 .literal("), and only then does this frame advance its own ")
+                 .integer(substeps)
+                 .literal(" substep(s) like every other visible frame: the pre-roll is part of the world seed and "
+                          "never shows up in the frame numbers, so the delivered frame ")
+                 .integer(seed)
+                 .literal(" is still the first visible frame")
+                 .take());
     } else {
-        std::snprintf(buffer, sizeof(buffer),
-                      "bake: seed frame %lld -- the physics world is rebuilt here from THIS frame's animated "
-                      "pose with zero velocities, and this frame then advances its substeps like every other "
-                      "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
-                      "first one that already carries physics",
-                      seed, seed);
+        info(TextBuilder()
+                 .literal("bake: seed frame ")
+                 .integer(seed)
+                 .literal(" -- the physics world is rebuilt here from THIS frame's animated pose with zero "
+                          "velocities, and this frame then advances its substeps like every other visible frame: "
+                          "every visible frame advances N substeps, so the delivered frame ")
+                 .integer(seed)
+                 .literal(" is the first one that already carries physics")
+                 .take());
     }
-    info(buffer);
     for (const std::string &line : ground_truth.stepper_warnings)
         result.log.push_back(line);
     for (const EvalWarning &warning : ground_truth.warnings) {
-        warn(warning.code + ": " + warning.message);
+        warn(TextBuilder().literal(warning.code).literal(": ").literal(warning.message).take());
     }
 
     if (physics_on) {
         const auto family_text = [](const char *family_label, const JointBoxFamily &family, bool angular) {
             const char *axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
-            char text[320];
+            TextBuilder out;
+            out.literal(family_label).literal(" ");
             if (family.violating == 0) {
-                std::snprintf(text, sizeof(text), "%s %d/%d in range", family_label, family.judged, family.judged);
-                return std::string(text);
+                out.integer(family.judged).literal("/").integer(family.judged).literal(" in range");
+                return out.take();
             }
+            out.integer(family.violating)
+                .literal("/")
+                .integer(family.judged)
+                .literal(" out of range (worst joint '")
+                .literal(family.worst_joint)
+                .literal("' axis ")
+                .literal(axis_name)
+                .literal(" by ");
             if (angular) {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst joint '%s' axis %s by %.3f degrees)",
-                              family_label, family.violating, family.judged, family.worst_joint.c_str(), axis_name,
-                              family.worst_excess * 180.0 / 3.14159265358979323846);
+                append_fixed(out, family.worst_excess * 180.0 / 3.14159265358979323846, 3);
+                out.literal(" degrees)");
             } else {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst joint '%s' axis %s by %.6f MMD units)",
-                              family_label, family.violating, family.judged, family.worst_joint.c_str(), axis_name,
-                              family.worst_excess);
+                append_fixed(out, family.worst_excess, 6);
+                out.literal(" MMD units)");
             }
-            return std::string(text);
+            return out.take();
         };
-        std::string feasibility_worst;
+        TextBuilder feasibility_worst;
         const auto snapshot_report = [&](const char *label, const PhysicsFeasibilitySnapshot &snapshot) {
-            const std::string line =
-                std::string("bake: start pose feasibility (zero tolerance, the boxes come from the asset), ") + label +
-                " frame " + std::to_string(snapshot.frame) + ": " +
-                family_text("translation", snapshot.boxes.translation, false) + " | " +
-                family_text("angular", snapshot.boxes.angular, true);
-            info(line);
+            info(TextBuilder()
+                     .literal("bake: start pose feasibility (zero tolerance, the boxes come from the asset), ")
+                     .literal(label)
+                     .literal(" frame ")
+                     .integer(snapshot.frame)
+                     .literal(": ")
+                     .literal(family_text("translation", snapshot.boxes.translation, false))
+                     .literal(" | ")
+                     .literal(family_text("angular", snapshot.boxes.angular, true))
+                     .take());
             if (snapshot.boxes.translation.violating > 0 || snapshot.boxes.angular.violating > 0) {
-                if (!feasibility_worst.empty())
-                    feasibility_worst += " | ";
-                feasibility_worst += std::string(label) + ": " +
-                                     family_text("translation", snapshot.boxes.translation, false) + ", " +
-                                     family_text("angular", snapshot.boxes.angular, true);
+                if (!feasibility_worst.value().empty())
+                    feasibility_worst.literal(" | ");
+                feasibility_worst.literal(label)
+                    .literal(": ")
+                    .literal(family_text("translation", snapshot.boxes.translation, false))
+                    .literal(", ")
+                    .literal(family_text("angular", snapshot.boxes.angular, true));
             }
         };
         if (ground_truth.preroll_end.recorded) {
@@ -965,43 +1100,76 @@ BakedProduct bake_model(const BakeRequest &request) {
         if (ground_truth.start_frame.recorded) {
             snapshot_report("visible start frame", ground_truth.start_frame);
         }
-        if (!feasibility_worst.empty()) {
-            warn("bake.start_pose_infeasible: at least one joint is outside its own limit box at zero "
-                 "tolerance -- " +
-                 feasibility_worst +
-                 ". A WARNING, never a failure: an infeasible start pose is the motion's or the model's "
-                 "business, and the pre-roll is never extended automatically. The two box families are judged "
-                 "separately on purpose: the translation box covers the joints whose two bodies follow bones, "
-                 "the angular box covers the joints that contain a physics-and-bone-position-aligned body, and "
-                 "the angular reading would report a flood of false positives for the first family.");
+        if (!feasibility_worst.value().empty()) {
+            warn(TextBuilder()
+                     .literal("bake.start_pose_infeasible: at least one joint is outside its own limit box at zero "
+                              "tolerance -- ")
+                     .literal(feasibility_worst.value())
+                     .literal(". A WARNING, never a failure: an infeasible start pose is the motion's or the "
+                              "model's business, and the pre-roll is never extended automatically. The two box "
+                              "families are judged separately on purpose: the translation box covers the joints "
+                              "whose two bodies follow bones, the angular box covers the joints that contain a "
+                              "physics-and-bone-position-aligned body, and the angular reading would report a "
+                              "flood of false positives for the first family.")
+                     .take());
         }
     }
 
-    std::snprintf(buffer, sizeof(buffer),
-                  "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "
-                  "%zu, ik link %zu, deform-after-physics %zu, append %zu, controller chain %zu of %zu chain(s), "
-                  "source keys outside the write window %zu; categories overlap) | %zu FK bones keep the source "
-                  "motion's own %zu sparse keys | %zu bones have no keys at all (rest pose)",
-                  dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
-                  count_after_physics, count_append, count_controller_chain, controller_chains, outside_bones,
-                  sparse_bones, sparse_keys_out, empty_bones);
-    info(buffer);
+    info(TextBuilder()
+             .literal("bake: key layout: ")
+             .integer(static_cast<long long>(dense_bones))
+             .literal(" of ")
+             .integer(static_cast<long long>(bone_count))
+             .literal(" bones need per-frame keys (physics driver ")
+             .integer(static_cast<long long>(count_physics_driver))
+             .literal(", physics child ")
+             .integer(static_cast<long long>(count_physics_child))
+             .literal(", ik link ")
+             .integer(static_cast<long long>(count_ik_link))
+             .literal(", deform-after-physics ")
+             .integer(static_cast<long long>(count_after_physics))
+             .literal(", append ")
+             .integer(static_cast<long long>(count_append))
+             .literal(", controller chain ")
+             .integer(static_cast<long long>(count_controller_chain))
+             .literal(" of ")
+             .integer(static_cast<long long>(controller_chains))
+             .literal(" chain(s), source keys outside the write window ")
+             .integer(static_cast<long long>(outside_bones))
+             .literal("; categories overlap) | ")
+             .integer(static_cast<long long>(sparse_bones))
+             .literal(" FK bones keep the source motion's own ")
+             .integer(static_cast<long long>(sparse_keys_out))
+             .literal(" sparse keys | ")
+             .integer(static_cast<long long>(empty_bones))
+             .literal(" bones have no keys at all (rest pose)")
+             .take());
     if (!motion.ik_tracks().empty()) {
-        warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(motion.ik_tracks().size()) +
-             " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame " +
-             std::to_string(from) +
-             ", the first frame the product carries, for every IK bone, because the baked "
-             "bone values are already the solved ones");
+        warn(TextBuilder()
+                 .literal("bake.ik_keys_replaced: the source motion carries ")
+                 .integer(static_cast<long long>(motion.ik_tracks().size()))
+                 .literal(" IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame ")
+                 .integer(from)
+                 .literal(", the first frame the product carries, for every IK bone, because the baked bone values "
+                          "are already the solved ones")
+                 .take());
     }
 
     std::error_code ec;
     std::filesystem::create_directories(from_utf8(output_dir), ec);
     if (ec)
-        return fail("cannot create output directory '" + output_dir + "': " + ec.message());
-    const std::string vmd_name =
-        request.product_name.empty() ? file_stem(model_path) + "_baked.vmd" : request.product_name;
+        return fail(TextBuilder()
+                        .literal("cannot create output directory '")
+                        .literal(output_dir)
+                        .literal("': ")
+                        .literal(ec.message())
+                        .take());
+    const std::string vmd_name = request.product_name.empty()
+                                     ? TextBuilder().literal(file_stem(model_path)).literal("_baked.vmd").take()
+                                     : request.product_name;
     const std::string vmd_path = join_path(output_dir, vmd_name);
-    const std::string vmd_staging_path = vmd_path + "." + unique_suffix("staging");
+    const std::string vmd_staging_path =
+        TextBuilder().literal(vmd_path).literal(".").literal(unique_suffix("staging")).take();
     auto fail_bake = [&](const std::string &message) {
         remove_staging_file(vmd_staging_path);
         return fail(message);
@@ -1063,12 +1231,18 @@ BakedProduct bake_model(const BakeRequest &request) {
         std::string write_error;
         std::vector<std::string> write_warnings;
         if (!io::write_vmd_bytes(build_file(baked), final_bytes, &write_error, &write_warnings)) {
-            return fail_bake("cannot encode the baked VMD for '" + vmd_path + "': " + write_error);
+            return fail_bake(TextBuilder()
+                                 .literal("cannot encode the baked VMD for '")
+                                 .literal(vmd_path)
+                                 .literal("': ")
+                                 .literal(write_error)
+                                 .take());
         }
         for (const std::string &text : write_warnings)
-            warn("vmd: " + text);
+            warn(TextBuilder().literal("vmd: ").literal(text).take());
         if (!write_staging_file(vmd_staging_path, final_bytes.data(), final_bytes.size(), &write_error)) {
-            return fail_bake("cannot write '" + vmd_path + "': " + write_error);
+            return fail_bake(
+                TextBuilder().literal("cannot write '").literal(vmd_path).literal("': ").literal(write_error).take());
         }
     }
 
@@ -1079,8 +1253,14 @@ BakedProduct bake_model(const BakeRequest &request) {
     std::error_code install_error;
     std::filesystem::rename(from_utf8(vmd_staging_path), from_utf8(vmd_path), install_error);
     if (install_error) {
-        return fail_bake("cannot install the baked VMD as '" + vmd_path + "': renaming '" + vmd_staging_path +
-                         "' failed: " + system_error_text(install_error));
+        return fail_bake(TextBuilder()
+                             .literal("cannot install the baked VMD as '")
+                             .literal(vmd_path)
+                             .literal("': renaming '")
+                             .literal(vmd_staging_path)
+                             .literal("' failed: ")
+                             .literal(system_error_text(install_error))
+                             .take());
     }
     report_export_commit(vmd_path, vmd_bytes, vmd_sha, export_report_events());
 
@@ -1088,14 +1268,31 @@ BakedProduct bake_model(const BakeRequest &request) {
     for (const std::vector<BakedKey> &keys : baked)
         baked_bone_keys += keys.size();
     const std::size_t dense_key_count = baked_bone_keys - sparse_keys_out;
-    std::snprintf(buffer, sizeof(buffer),
-                  "bake: wrote %s (%lld bytes, sha256 %s): %zu bone keys (%zu on %zu per-frame-dense bones, %zu on "
-                  "%zu FK bones), %zu morph keys, %zu IK-off key(s) covering %zu IK bone(s)",
-                  vmd_path.c_str(), vmd_bytes, vmd_sha.c_str(), baked_bone_keys, dense_key_count, dense_bones,
-                  sparse_keys_out, sparse_bones, motion.morph_keyframe_count(),
-                  ik_bone_names.empty() ? static_cast<std::size_t>(0) : static_cast<std::size_t>(1),
-                  ik_bone_names.size());
-    info(buffer);
+    info(TextBuilder()
+             .literal("bake: wrote ")
+             .literal(vmd_path)
+             .literal(" (")
+             .integer(vmd_bytes)
+             .literal(" bytes, sha256 ")
+             .literal(vmd_sha)
+             .literal("): ")
+             .integer(static_cast<long long>(baked_bone_keys))
+             .literal(" bone keys (")
+             .integer(static_cast<long long>(dense_key_count))
+             .literal(" on ")
+             .integer(static_cast<long long>(dense_bones))
+             .literal(" per-frame-dense bones, ")
+             .integer(static_cast<long long>(sparse_keys_out))
+             .literal(" on ")
+             .integer(static_cast<long long>(sparse_bones))
+             .literal(" FK bones), ")
+             .integer(static_cast<long long>(motion.morph_keyframe_count()))
+             .literal(" morph keys, ")
+             .integer(ik_bone_names.empty() ? 0 : 1)
+             .literal(" IK-off key(s) covering ")
+             .integer(static_cast<long long>(ik_bone_names.size()))
+             .literal(" IK bone(s)")
+             .take());
 
     result.vmd_path = vmd_path;
     result.vmd_bytes = vmd_bytes;
@@ -1105,25 +1302,25 @@ BakedProduct bake_model(const BakeRequest &request) {
         if (ground_truth.worlds.empty()) {
             return fail_bake("internal error: --ground-truth was requested but no world matrices were captured");
         }
-        std::string text;
-        text.reserve(static_cast<std::size_t>(walk_count * static_cast<long long>(bone_count)) * 256);
+        TextBuilder text;
         for (long long frame = seed; frame <= to; frame++) {
             const std::size_t at = static_cast<std::size_t>(frame - seed);
             for (std::size_t i = 0; i < bone_count; i++) {
-                text += "{\"frame\":";
-                text += json::integer(frame);
-                text += ",\"bone\":";
-                text += json::quote(skeleton.bones[i].name);
-                text += ",\"idx\":";
-                text += json::integer(static_cast<long long>(i));
-                text += ",\"m\":";
-                text += jmatrix(ground_truth.worlds[at][i]);
-                text += "}\n";
+                text.literal("{\"frame\":");
+                text.integer(frame);
+                text.literal(",\"bone\":");
+                text.text(skeleton.bones[i].name);
+                text.literal(",\"idx\":");
+                text.integer(static_cast<long long>(i));
+                text.literal(",\"m\":");
+                append_matrix(text, ground_truth.worlds[at][i]);
+                text.literal("}\n");
             }
         }
-        const std::string truth_staging_path = ground_truth_path + "." + unique_suffix("staging");
+        const std::string truth_staging_path =
+            TextBuilder().literal(ground_truth_path).literal(".").literal(unique_suffix("staging")).take();
         std::string truth_error;
-        if (!write_staging_file(truth_staging_path, text.data(), text.size(), &truth_error)) {
+        if (!write_staging_file(truth_staging_path, text.value().data(), text.value().size(), &truth_error)) {
             remove_staging_file(truth_staging_path);
             return fail_bake(truth_error);
         }
@@ -1131,12 +1328,22 @@ BakedProduct bake_model(const BakeRequest &request) {
         std::filesystem::rename(from_utf8(truth_staging_path), from_utf8(ground_truth_path), truth_install_error);
         if (truth_install_error) {
             remove_staging_file(truth_staging_path);
-            return fail_bake("cannot install the ground truth as '" + ground_truth_path + "': renaming '" +
-                             truth_staging_path + "' failed: " + system_error_text(truth_install_error));
+            return fail_bake(TextBuilder()
+                                 .literal("cannot install the ground truth as '")
+                                 .literal(ground_truth_path)
+                                 .literal("': renaming '")
+                                 .literal(truth_staging_path)
+                                 .literal("' failed: ")
+                                 .literal(system_error_text(truth_install_error))
+                                 .take());
         }
-        std::snprintf(buffer, sizeof(buffer), "bake: wrote the ground truth to %s (%zu bytes)",
-                      ground_truth_path.c_str(), text.size());
-        info(buffer);
+        info(TextBuilder()
+                 .literal("bake: wrote the ground truth to ")
+                 .literal(ground_truth_path)
+                 .literal(" (")
+                 .integer(static_cast<long long>(text.value().size()))
+                 .literal(" bytes)")
+                 .take());
     }
 
     Manifest manifest;
@@ -1159,9 +1366,13 @@ BakedProduct bake_model(const BakeRequest &request) {
 
     std::string profile_sha = profile_source_sha256(profile, &hash_error);
     if (profile_sha.empty()) {
-        return fail_bake("cannot hash the physics profile '" +
-                         (profile.source_path.empty() ? std::string("(built-in default)") : profile.source_path) +
-                         "': " + hash_error);
+        return fail_bake(
+            TextBuilder()
+                .literal("cannot hash the physics profile '")
+                .literal(profile.source_path.empty() ? std::string("(built-in default)") : profile.source_path)
+                .literal("': ")
+                .literal(hash_error)
+                .take());
     }
     if (profile.origin == PhysicsProfile::Origin::BuiltinDefault) {
         warn("bake.profile_sha256_from_builtin: the physics profile is the built-in default, so "
@@ -1207,7 +1418,7 @@ BakedProduct bake_model(const BakeRequest &request) {
     //   path to record, and the manifest names it by the identity of the bytes it was sampled from.
     ManifestEntry entry;
     if (!make_entry("model", model_path, &entry, &error))
-        return fail_bake("manifest: " + error);
+        return fail_bake(TextBuilder().literal("manifest: ").literal(error).take());
     manifest.inputs.push_back(entry);
     entry.role = "baked_motion";
     entry.sha256 = vmd_sha;
@@ -1225,7 +1436,7 @@ BakedProduct bake_model(const BakeRequest &request) {
     bake_op.params["substeps"] = json::integer(substeps);
     if (preroll_source == "override") {
         bake_op.params["preroll"] =
-            json::integer(profile.preroll.blend_steps) + "," + json::integer(profile.preroll.hold_steps);
+            TextBuilder().integer(profile.preroll.blend_steps).literal(",").integer(profile.preroll.hold_steps).take();
     }
     bake_op.params["seed"] = json::integer(seed);
     bake_op.params["from"] = json::integer(from);
@@ -1236,17 +1447,34 @@ BakedProduct bake_model(const BakeRequest &request) {
     result.manifest_path = join_path(output_dir, kManifestFileName);
     std::string manifest_error;
     if (!write_manifest(result.manifest_path, manifest, stamp, &manifest_error)) {
-        return fail_bake("cannot write '" + result.manifest_path + "': " + manifest_error);
+        return fail_bake(TextBuilder()
+                             .literal("cannot write '")
+                             .literal(result.manifest_path)
+                             .literal("': ")
+                             .literal(manifest_error)
+                             .take());
     }
     const std::string &manifest_path = result.manifest_path;
-    std::snprintf(buffer, sizeof(buffer), "bake: wrote %s", manifest_path.c_str());
-    info(buffer);
-    std::snprintf(buffer, sizeof(buffer),
-                  "bake (model '%s', %zu bones, write window %lld..%lld from a seed at frame %lld, profile '%s', %d "
-                  "substep(s), physics %s)",
-                  model.name.c_str(), bone_count, from, to, seed, profile.name.c_str(), substeps,
-                  physics_on ? "on" : "off");
-    result.log.push_back(log_line(LogLevel::Ok, buffer));
+    info(TextBuilder().literal("bake: wrote ").literal(manifest_path).take());
+    result.log.push_back(log_line(LogLevel::Ok, TextBuilder()
+                                                    .literal("bake (model '")
+                                                    .literal(model.name)
+                                                    .literal("', ")
+                                                    .integer(static_cast<long long>(bone_count))
+                                                    .literal(" bones, write window ")
+                                                    .integer(from)
+                                                    .literal("..")
+                                                    .integer(to)
+                                                    .literal(" from a seed at frame ")
+                                                    .integer(seed)
+                                                    .literal(", profile '")
+                                                    .literal(profile.name)
+                                                    .literal("', ")
+                                                    .integer(substeps)
+                                                    .literal(" substep(s), physics ")
+                                                    .literal(physics_on ? "on" : "off")
+                                                    .literal(")")
+                                                    .value()));
     result.ok = true;
     return result;
 }

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "core/text_builder.h"
 #include "operators/door.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -27,8 +28,11 @@ PyObject *g_invalid_params_error = nullptr;
 PyObject *g_unknown_operator_error = nullptr;
 namespace {
 std::string not_one_json_object(const std::string &what) {
-    return what + ": the text it produced is not one JSON object (this front end builds that text itself, so that is a"
-                  " bug and not a caller error); it is refused rather than handed back as text";
+    return TextBuilder()
+        .literal(what)
+        .literal(": the text it produced is not one JSON object (this front end builds that text itself, so that is "
+                 "a bug and not a caller error); it is refused rather than handed back as text")
+        .take();
 }
 }
 PyObject *g_context_refused_error = nullptr;
@@ -244,7 +248,7 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                          const operators::OperatorParam &spec, PyObject *value, operators::Params &out) {
     const operators::NativeValueKind kind = kind_of(value);
     const std::string what = kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0
-                                 ? "an empty " + kind_name(value)
+                                 ? TextBuilder().literal("an empty ").literal(kind_name(value)).take()
                                  : kind_name(value);
     if (const std::string problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
         !problem.empty()) {
@@ -298,7 +302,11 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                 refuse_call(g_invalid_params_error, operator_name,
                             operators::native_kind_problem(operator_name, spec.name, spec.type,
                                                            operators::NativeValueKind::Other,
-                                                           "a " + kind_name(value) + " that is not all numbers"));
+                                                           TextBuilder()
+                                                               .literal("a ")
+                                                               .literal(kind_name(value))
+                                                               .literal(" that is not all numbers")
+                                                               .take()));
                 return false;
             }
             numbers.value[static_cast<std::size_t>(at)] = number;
@@ -309,9 +317,14 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
     }
     case operators::ParamType::ChannelCurves: {
         const std::vector<std::string> channels = operators::split_csv(spec.values);
-        std::string names;
-        for (const std::string &one : channels)
-            names += (names.empty() ? "" : ", ") + one;
+        TextBuilder names;
+        bool first_channel = true;
+        for (const std::string &one : channels) {
+            if (!first_channel)
+                names.literal(", ");
+            first_channel = false;
+            names.literal(one);
+        }
         operators::ChannelCurves curves;
         PyObject *channel_key = nullptr;
         PyObject *numbers = nullptr;
@@ -319,9 +332,15 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
         while (PyDict_Next(value, &budget, &channel_key, &numbers)) {
             if (!PyUnicode_Check(channel_key)) {
                 refuse_call(g_invalid_params_error, operator_name,
-                            "operator '" + operator_name + "': refusing: --" + spec.name +
-                                " is a map whose channel names are str (got " + kind_name(channel_key) +
-                                "); nothing was done");
+                            TextBuilder()
+                                .literal("operator '")
+                                .literal(operator_name)
+                                .literal("': refusing: --")
+                                .literal(spec.name)
+                                .literal(" is a map whose channel names are str (got ")
+                                .literal(kind_name(channel_key))
+                                .literal("); nothing was done")
+                                .take());
                 return false;
             }
             Py_ssize_t name_size = 0;
@@ -339,21 +358,38 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
             }
             if (slot >= operators::kChannelCurvesAtMost) {
                 refuse_call(g_invalid_params_error, operator_name,
-                            "operator '" + operator_name + "': refusing: --" + spec.name + " has no channel '" +
-                                channel + "' (its channels are " + names + "); nothing was done");
+                            TextBuilder()
+                                .literal("operator '")
+                                .literal(operator_name)
+                                .literal("': refusing: --")
+                                .literal(spec.name)
+                                .literal(" has no channel '")
+                                .literal(channel)
+                                .literal("' (its channels are ")
+                                .literal(names.value())
+                                .literal("); nothing was done")
+                                .take());
                 return false;
             }
             const bool a_sequence = PyList_Check(numbers) || PyTuple_Check(numbers);
             const Py_ssize_t count = a_sequence ? PySequence_Size(numbers) : -1;
-            const std::string wanted =
-                " must be a list of " + std::to_string(operators::kCurveNumbers) + " numbers (got ";
+            TextBuilder wanted;
+            wanted.literal(" must be a list of ").integer(operators::kCurveNumbers).literal(" numbers (got ");
             if (count != static_cast<Py_ssize_t>(operators::kCurveNumbers)) {
-                refuse_call(
-                    g_invalid_params_error, operator_name,
-                    "operator '" + operator_name + "': refusing: --" + spec.name + " channel '" + channel + "'" +
-                        wanted +
-                        (a_sequence ? kind_name(numbers) + " of " + std::to_string(count) : kind_name(numbers)) +
-                        "); nothing was done");
+                TextBuilder why;
+                why.literal("operator '")
+                    .literal(operator_name)
+                    .literal("': refusing: --")
+                    .literal(spec.name)
+                    .literal(" channel '")
+                    .literal(channel)
+                    .literal("'")
+                    .literal(wanted.value())
+                    .literal(kind_name(numbers));
+                if (a_sequence)
+                    why.literal(" of ").integer(static_cast<long long>(count));
+                why.literal("); nothing was done");
+                refuse_call(g_invalid_params_error, operator_name, why.take());
                 return false;
             }
             for (Py_ssize_t at = 0; at < count; ++at) {
@@ -365,9 +401,19 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                 Py_DECREF(item);
                 if (!usable || PyErr_Occurred() != nullptr) {
                     refuse_call(g_invalid_params_error, operator_name,
-                                "operator '" + operator_name + "': refusing: --" + spec.name + " channel '" + channel +
-                                    "'" + wanted + "a " + kind_name(numbers) + " that is not all numbers" +
-                                    "); nothing was done");
+                                TextBuilder()
+                                    .literal("operator '")
+                                    .literal(operator_name)
+                                    .literal("': refusing: --")
+                                    .literal(spec.name)
+                                    .literal(" channel '")
+                                    .literal(channel)
+                                    .literal("'")
+                                    .literal(wanted.value())
+                                    .literal("a ")
+                                    .literal(kind_name(numbers))
+                                    .literal(" that is not all numbers); nothing was done")
+                                    .take());
                     return false;
                 }
                 curves.value[slot][static_cast<std::size_t>(at)] = number;
@@ -409,7 +455,12 @@ bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, oper
         }
         if (spec == nullptr) {
             refuse_call(g_invalid_params_error, operator_name,
-                        "operator '" + operator_name + "' has no parameter --" + std::string(given));
+                        TextBuilder()
+                            .literal("operator '")
+                            .literal(operator_name)
+                            .literal("' has no parameter --")
+                            .literal(given)
+                            .take());
             return false;
         }
         //   None is this call not naming the parameter at all: an optional one stays as it is, and a required one is
@@ -446,7 +497,8 @@ PyObject *make_result_dict(const operators::OperatorResult &result, PyObject *wr
 }
 
 void raise_operator_failure(const std::string &name, const operators::OperatorResult &result) {
-    const std::string message = "operator '" + name + "' failed: " + result.error;
+    const std::string message =
+        TextBuilder().literal("operator '").literal(name).literal("' failed: ").literal(result.error).take();
     PyObject *dict = make_result_dict(result, nullptr);
     PyObject *exc = PyObject_CallFunction(PyExc_RuntimeError, "s", message.c_str());
     if (exc != nullptr && dict != nullptr) {
@@ -476,8 +528,12 @@ void raise_refusal(PyObject *type, const std::string &, const operators::Operato
 const char kGoingToBeRolledBack[] = "; the layer it ran in is going to be rolled back";
 
 void raise_a_throw(const std::string &said) {
-    const std::string what = said.empty() ? std::string() : ": " + said;
-    PyErr_SetString(PyExc_RuntimeError, ("this call threw" + what + kGoingToBeRolledBack).c_str());
+    TextBuilder what;
+    what.literal("this call threw");
+    if (!said.empty())
+        what.literal(": ").literal(said);
+    what.literal(kGoingToBeRolledBack);
+    PyErr_SetString(PyExc_RuntimeError, what.take().c_str());
 }
 
 //   One call, made from inside a script: which session it lands on is the one the open scope stands on, so this side

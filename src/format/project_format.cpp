@@ -1,6 +1,7 @@
 #include "format/project_format.h"
 
 #include "core/sha256.h"
+#include "core/text_builder.h"
 #include "format/project_codec.h"
 #include "format/project_layout.h"
 
@@ -13,9 +14,13 @@ namespace format {
 
 namespace {
 
-std::string reading_failed(const std::string &why) { return "[FAIL] project: reading the project file failed: " + why; }
+std::string reading_failed(const std::string &why) {
+    return TextBuilder().literal("[FAIL] project: reading the project file failed: ").literal(why).take();
+}
 
-std::string writing_failed(const std::string &why) { return "[FAIL] project: writing the project file failed: " + why; }
+std::string writing_failed(const std::string &why) {
+    return TextBuilder().literal("[FAIL] project: writing the project file failed: ").literal(why).take();
+}
 
 bool fail(std::string *error, const std::string &why) {
     if (error != nullptr)
@@ -23,15 +28,21 @@ bool fail(std::string *error, const std::string &why) {
     return false;
 }
 
-std::string model_path(std::size_t index) { return "project.scene.models[" + std::to_string(index) + "]"; }
+std::string model_path(std::size_t index) {
+    return TextBuilder().literal("project.scene.models[").integer(static_cast<long long>(index)).literal("]").take();
+}
 
 //   The rules no single row can state: an identity names one model in the array, a reference names a file, and this
 //   build has one implementation of frame numbers.
 bool check_document(const ProjectDocument &doc, std::string *why) {
     if (doc.scene.timeline.fps != kTimelineFPS) {
-        *why = "the field 'project.scene.timeline.fps' is " + std::to_string(doc.scene.timeline.fps) +
-               ", and this build has one implementation of frame number -> time (" + std::to_string(kTimelineFPS) +
-               "): reading these frame numbers by another fps is refused";
+        *why = TextBuilder()
+                   .literal("the field 'project.scene.timeline.fps' is ")
+                   .integer(doc.scene.timeline.fps)
+                   .literal(", and this build has one implementation of frame number -> time (")
+                   .integer(kTimelineFPS)
+                   .literal("): reading these frame numbers by another fps is refused")
+                   .take();
         return false;
     }
     const std::vector<ProjectModel> &models = doc.scene.models;
@@ -39,16 +50,24 @@ bool check_document(const ProjectDocument &doc, std::string *why) {
         const ProjectModel &model = models[index];
         const std::string at = model_path(index);
         if (model.reference.empty()) {
-            *why = at + ".reference is an empty string: a model reference cannot be empty";
+            *why = TextBuilder()
+                       .literal(at)
+                       .literal(".reference is an empty string: a model reference cannot be empty")
+                       .take();
             return false;
         }
         for (std::size_t earlier = 0; earlier < index; earlier++) {
             if (models[earlier].identity != model.identity)
                 continue;
-            *why = at + ".identity=" + std::to_string(model.identity) + " is already the identity of " +
-                   model_path(earlier) +
-                   ": two model instances must not share one identity (the project, the undo record and the readings"
-                   " name a model by it, so one number would name two models)";
+            *why = TextBuilder()
+                       .literal(at)
+                       .literal(".identity=")
+                       .integer(model.identity)
+                       .literal(" is already the identity of ")
+                       .literal(model_path(earlier))
+                       .literal(": two model instances must not share one identity (the project, the undo record and "
+                                "the readings name a model by it, so one number would name two models)")
+                       .take();
             return false;
         }
     }

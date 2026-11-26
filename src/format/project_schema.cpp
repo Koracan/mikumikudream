@@ -133,12 +133,13 @@ template <class M> std::string constraint_text(const Rules &rules) {
 template <class M> void append_default_note(TextBuilder &out, const M &value, const Rules &rules) {
     TextBuilder rendered;
     append_instance<M>(rendered, value, rules, 0);
-    std::string note = "An absent member reads as ";
-    note += rendered.take();
-    note += " in the binary encoding, and that is outside the values this member allows (";
-    note += constraint_text<M>(rules);
-    note += "): a document must state a value.";
-    json::append_quoted(out, note);
+    TextBuilder note;
+    note.literal("An absent member reads as ");
+    note.literal(rendered.value());
+    note.literal(" in the binary encoding, and that is outside the values this member allows (");
+    note.literal(constraint_text<M>(rules));
+    note.literal("): a document must state a value.");
+    json::append_quoted(out, note.value());
 }
 
 //   One member of a described object as a schema keyword group: its shape, then either the value a decoder fills in

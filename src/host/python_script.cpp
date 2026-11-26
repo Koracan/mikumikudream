@@ -14,6 +14,7 @@
 #include "core/app_paths.h"
 #include "core/path_text.h"
 #include "core/json_writer.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 
 #include <Python.h>
@@ -447,13 +448,14 @@ std::string why_the_run_did_not_complete(const ScriptReport &report) {
 std::string text_of_a_report(const ScriptReport &report) {
     if (report.refused)
         return report.refusal.empty() ? std::string("the request was refused") : report.refusal;
-    std::string out = report.text;
+    TextBuilder out;
+    out.literal(report.text);
     if (!report.traceback.empty()) {
-        if (!out.empty() && out[out.size() - 1] != '\n')
-            out += "\n";
-        out += report.traceback;
+        if (!report.text.empty() && report.text[report.text.size() - 1] != '\n')
+            out.literal("\n");
+        out.literal(report.traceback);
     }
-    return out.empty() ? std::string("(no output)") : out;
+    return out.value().empty() ? std::string("(no output)") : out.take();
 }
 
 CommandFailure failure_of_a_command(PyObject *failure) {
@@ -481,7 +483,10 @@ CommandFailure failure_of_a_command(PyObject *failure) {
     //  An exception that says nothing is named by its class: a line reading 'failed:' and nothing after it would say
     //  only that something happened.
     const char *kind = Py_TYPE(failure)->tp_name;
-    out.line = "failed: " + (headline.empty() ? std::string(kind == nullptr ? "a failure" : kind) : headline);
+    out.line = TextBuilder()
+                   .literal("failed: ")
+                   .literal(headline.empty() ? std::string(kind == nullptr ? "a failure" : kind) : headline)
+                   .take();
     return out;
 }
 
@@ -509,25 +514,30 @@ std::string type_of(PyObject *value) {
 }
 
 std::string a_keyed_path(const std::string &path, const std::string &key) {
-    return path + "[" + json::quote(key) + "]";
+    return TextBuilder().literal(path).literal("[").text(key).literal("]").take();
 }
 
 std::string an_indexed_path(const std::string &path, Py_ssize_t index) {
-    return path + "[" + std::to_string(static_cast<long long>(index)) + "]";
+    return TextBuilder().literal(path).literal("[").integer(index).literal("]").take();
 }
 
-bool write_json(PyObject *value, const std::string &path, std::size_t depth, std::string *out, std::string *problem) {
+bool write_json(PyObject *value, const std::string &path, std::size_t depth, TextBuilder &out, std::string *problem) {
     if (depth > kResultDepthLimit) {
-        *problem = "the value at " + path + " nests deeper than " + std::to_string(kResultDepthLimit) +
-                   " levels (or it refers to itself), so it has no JSON text";
+        *problem = TextBuilder()
+                       .literal("the value at ")
+                       .literal(path)
+                       .literal(" nests deeper than ")
+                       .integer(static_cast<long long>(kResultDepthLimit))
+                       .literal(" levels (or it refers to itself), so it has no JSON text")
+                       .take();
         return false;
     }
     if (value == Py_None) {
-        *out += "null";
+        out.literal("null");
         return true;
     }
     if (PyBool_Check(value)) {
-        *out += value == Py_True ? "true" : "false";
+        out.literal(value == Py_True ? "true" : "false");
         return true;
     }
     if (PyUnicode_Check(value)) {
@@ -535,10 +545,10 @@ bool write_json(PyObject *value, const std::string &path, std::size_t depth, std
         const char *body = PyUnicode_AsUTF8AndSize(value, &size);
         if (body == nullptr) {
             PyErr_Clear();
-            *problem = "the str at " + path + " cannot be read as UTF-8";
+            *problem = TextBuilder().literal("the str at ").literal(path).literal(" cannot be read as UTF-8").take();
             return false;
         }
-        *out += json::quote(std::string(body, static_cast<std::size_t>(size)));
+        out.text(std::string_view(body, static_cast<std::size_t>(size)));
         return true;
     }
     if (PyLong_Check(value)) {
@@ -547,10 +557,10 @@ bool write_json(PyObject *value, const std::string &path, std::size_t depth, std
         if (body == nullptr) {
             PyErr_Clear();
             Py_XDECREF(text);
-            *problem = "the int at " + path + " cannot be written out";
+            *problem = TextBuilder().literal("the int at ").literal(path).literal(" cannot be written out").take();
             return false;
         }
-        *out += body;
+        out.literal(body);
         Py_DECREF(text);
         return true;
     }
@@ -558,73 +568,97 @@ bool write_json(PyObject *value, const std::string &path, std::size_t depth, std
         const double number = PyFloat_AsDouble(value);
         if (PyErr_Occurred() != nullptr) {
             PyErr_Clear();
-            *problem = "the float at " + path + " cannot be read";
+            *problem = TextBuilder().literal("the float at ").literal(path).literal(" cannot be read").take();
             return false;
         }
         if (!std::isfinite(number)) {
-            *problem = "the float at " + path + " is not finite, and JSON carries no NaN or Infinity";
+            *problem = TextBuilder()
+                           .literal("the float at ")
+                           .literal(path)
+                           .literal(" is not finite, and JSON carries no NaN or Infinity")
+                           .take();
             return false;
         }
-        *out += json::number(number);
+        out.number(number);
         return true;
     }
     if (PyList_Check(value) || PyTuple_Check(value)) {
         const Py_ssize_t count = PySequence_Size(value);
         if (count < 0) {
             PyErr_Clear();
-            *problem = "the sequence at " + path + " has no readable length";
+            *problem =
+                TextBuilder().literal("the sequence at ").literal(path).literal(" has no readable length").take();
             return false;
         }
-        *out += "[";
+        out.literal("[");
         for (Py_ssize_t i = 0; i < count; ++i) {
             PyObject *item = PySequence_GetItem(value, i);
             if (item == nullptr) {
                 PyErr_Clear();
-                *problem = "the item at " + an_indexed_path(path, i) + " cannot be read";
+                *problem = TextBuilder()
+                               .literal("the item at ")
+                               .literal(an_indexed_path(path, i))
+                               .literal(" cannot be read")
+                               .take();
                 return false;
             }
             if (i != 0)
-                *out += ",";
+                out.literal(",");
             const bool written = write_json(item, an_indexed_path(path, i), depth + 1, out, problem);
             Py_DECREF(item);
             if (!written)
                 return false;
         }
-        *out += "]";
+        out.literal("]");
         return true;
     }
     if (PyDict_Check(value)) {
-        *out += "{";
+        out.literal("{");
         PyObject *key = nullptr;
         PyObject *item = nullptr;
         Py_ssize_t position = 0;
         bool first = true;
         while (PyDict_Next(value, &position, &key, &item)) {
             if (!PyUnicode_Check(key)) {
-                *problem = "an object at " + path + " has a key of type " + type_of(key) +
-                           ", and JSON object keys are strings";
+                *problem = TextBuilder()
+                               .literal("an object at ")
+                               .literal(path)
+                               .literal(" has a key of type ")
+                               .literal(type_of(key))
+                               .literal(", and JSON object keys are strings")
+                               .take();
                 return false;
             }
             Py_ssize_t size = 0;
             const char *body = PyUnicode_AsUTF8AndSize(key, &size);
             if (body == nullptr) {
                 PyErr_Clear();
-                *problem = "the object at " + path + " has a key that cannot be read as UTF-8";
+                *problem = TextBuilder()
+                               .literal("the object at ")
+                               .literal(path)
+                               .literal(" has a key that cannot be read as UTF-8")
+                               .take();
                 return false;
             }
             const std::string name(body, static_cast<std::size_t>(size));
             if (!first)
-                *out += ",";
+                out.literal(",");
             first = false;
-            *out += json::quote(name);
-            *out += ":";
+            out.text(name);
+            out.literal(":");
             if (!write_json(item, a_keyed_path(path, name), depth + 1, out, problem))
                 return false;
         }
-        *out += "}";
+        out.literal("}");
         return true;
     }
-    *problem = "the value at " + path + " is of type " + type_of(value) + ", which has no JSON text";
+    *problem = TextBuilder()
+                   .literal("the value at ")
+                   .literal(path)
+                   .literal(" is of type ")
+                   .literal(type_of(value))
+                   .literal(", which has no JSON text")
+                   .take();
     return false;
 }
 
@@ -640,16 +674,16 @@ void fill_result_cells(PyObject *globals, ScriptReport *report) {
         PyErr_Clear();
         return;
     }
-    std::string text;
+    TextBuilder text;
     std::string problem;
-    if (!write_json(value, "result", 0, &text, &problem)) {
+    if (!write_json(value, "result", 0, text, &problem)) {
         report->result_json.clear();
         report->result_problem = std::move(problem);
         if (PyErr_Occurred() != nullptr)
             PyErr_Clear();
         return;
     }
-    report->result_json = std::move(text);
+    report->result_json = text.take();
 }
 
 }
@@ -731,8 +765,10 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             if (shown != nullptr) {
                 const char *body = PyUnicode_AsUTF8(shown);
                 if (body != nullptr) {
-                    if (ScriptStreamFrame *stream = frame())
-                        stream->text += std::string(body) + "\n";
+                    if (ScriptStreamFrame *stream = frame()) {
+                        stream->text.append(body);
+                        stream->text.push_back('\n');
+                    }
                 }
                 Py_DECREF(shown);
             } else {
@@ -805,8 +841,12 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
     std::size_t from = 1;
     if (from < args.size()) {
         if (args[from] != "--") {
-            named.problem = "python: '" + args[from] +
-                            "' is not an argument of this gesture; a script's own arguments go after '--'";
+            named.problem = TextBuilder()
+                                .literal("python: '")
+                                .literal(args[from])
+                                .literal("' is not an argument of this gesture; a script's own arguments go after "
+                                         "'--'")
+                                .take();
             return named;
         }
         ++from;
@@ -877,7 +917,9 @@ void script_directory_on_path(const std::string &path) {
 
 }
 
-void program_script_directory_on_path() { a_directory_on_path(executable_dir() + "/python_scripts"); }
+void program_script_directory_on_path() {
+    a_directory_on_path(TextBuilder().literal(executable_dir()).literal("/python_scripts").take());
+}
 
 ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     ScriptReport report;
@@ -885,7 +927,7 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     if (!in) {
         report.refused = true;
         report.exit_code = operators::kRefused;
-        report.refusal = "cannot read the script file: " + path;
+        report.refusal = TextBuilder().literal("cannot read the script file: ").literal(path).take();
         report.text = report.refusal;
         return report;
     }
