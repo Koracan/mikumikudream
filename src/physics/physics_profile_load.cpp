@@ -2,7 +2,7 @@
 #include "core/env.h"
 #include "core/log_line.h"
 
-#include "physics/json_value.h"
+#include "io/json_reader.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +17,24 @@
 namespace mmdm {
 
 namespace {
+
+const char *kind_name(const json::Value &value) {
+    switch (value.kind) {
+    case json::Value::Kind::Null:
+        return "null";
+    case json::Value::Kind::Bool:
+        return "bool";
+    case json::Value::Kind::Number:
+        return "number";
+    case json::Value::Kind::String:
+        return "string";
+    case json::Value::Kind::Array:
+        return "array";
+    case json::Value::Kind::Object:
+        return "object";
+    }
+    return "?";
+}
 
 bool read_text_file(const std::string &path, std::string &out) {
     std::ifstream input(std::filesystem::path(path), std::ios::binary);
@@ -33,9 +51,9 @@ bool file_exists(const std::string &path) {
     return std::filesystem::is_regular_file(std::filesystem::path(path), code);
 }
 
-const pjson::Value *require_member(const pjson::Value &object, const std::string &path, const char *key,
-                                   std::vector<std::string> &errors) {
-    const pjson::Value *value = object.find(key);
+const json::Value *require_member(const json::Value &object, const std::string &path, const char *key,
+                                  std::vector<std::string> &errors) {
+    const json::Value *value = object.find(key);
     if (value == nullptr) {
         errors.push_back(path + "." + key +
                          " is missing: every profile field must be explicit (the loader does not fall back to "
@@ -44,20 +62,20 @@ const pjson::Value *require_member(const pjson::Value &object, const std::string
     return value;
 }
 
-bool read_number(const pjson::Value &object, const std::string &path, const char *key, double &out,
+bool read_number(const json::Value &object, const std::string &path, const char *key, double &out,
                  std::vector<std::string> &errors) {
-    const pjson::Value *value = require_member(object, path, key, errors);
+    const json::Value *value = require_member(object, path, key, errors);
     if (value == nullptr)
         return false;
     if (!value->is_number()) {
-        errors.push_back(path + "." + key + ": expected a number, got " + value->kind_name());
+        errors.push_back(path + "." + key + ": expected a number, got " + kind_name(*value));
         return false;
     }
     out = value->number;
     return true;
 }
 
-bool read_int(const pjson::Value &object, const std::string &path, const char *key, int &out,
+bool read_int(const json::Value &object, const std::string &path, const char *key, int &out,
               std::vector<std::string> &errors) {
     double value = 0.0;
     if (!read_number(object, path, key, value, errors))
@@ -70,39 +88,39 @@ bool read_int(const pjson::Value &object, const std::string &path, const char *k
     return true;
 }
 
-bool read_bool(const pjson::Value &object, const std::string &path, const char *key, bool &out,
+bool read_bool(const json::Value &object, const std::string &path, const char *key, bool &out,
                std::vector<std::string> &errors) {
-    const pjson::Value *value = require_member(object, path, key, errors);
+    const json::Value *value = require_member(object, path, key, errors);
     if (value == nullptr)
         return false;
     if (!value->is_bool()) {
-        errors.push_back(path + "." + key + ": expected true/false, got " + value->kind_name());
+        errors.push_back(path + "." + key + ": expected true/false, got " + kind_name(*value));
         return false;
     }
     out = value->boolean;
     return true;
 }
 
-bool read_string(const pjson::Value &object, const std::string &path, const char *key, std::string &out,
+bool read_string(const json::Value &object, const std::string &path, const char *key, std::string &out,
                  std::vector<std::string> &errors) {
-    const pjson::Value *value = require_member(object, path, key, errors);
+    const json::Value *value = require_member(object, path, key, errors);
     if (value == nullptr)
         return false;
     if (!value->is_string()) {
-        errors.push_back(path + "." + key + ": expected a string, got " + value->kind_name());
+        errors.push_back(path + "." + key + ": expected a string, got " + kind_name(*value));
         return false;
     }
     out = value->text;
     return true;
 }
 
-bool read_vec3(const pjson::Value &object, const std::string &path, const char *key, Vec3 &out,
+bool read_vec3(const json::Value &object, const std::string &path, const char *key, Vec3 &out,
                std::vector<std::string> &errors) {
-    const pjson::Value *value = require_member(object, path, key, errors);
+    const json::Value *value = require_member(object, path, key, errors);
     if (value == nullptr)
         return false;
     if (!value->is_array() || value->array.size() != 3) {
-        errors.push_back(path + "." + key + ": expected an array of 3 numbers, got " + value->kind_name());
+        errors.push_back(path + "." + key + ": expected an array of 3 numbers, got " + kind_name(*value));
         return false;
     }
     float values[3] = {0.0f, 0.0f, 0.0f};
@@ -117,21 +135,21 @@ bool read_vec3(const pjson::Value &object, const std::string &path, const char *
     return true;
 }
 
-const pjson::Value *require_object(const pjson::Value &object, const std::string &path, const char *key,
-                                   std::vector<std::string> &errors) {
-    const pjson::Value *value = require_member(object, path, key, errors);
+const json::Value *require_object(const json::Value &object, const std::string &path, const char *key,
+                                  std::vector<std::string> &errors) {
+    const json::Value *value = require_member(object, path, key, errors);
     if (value == nullptr)
         return nullptr;
     if (!value->is_object()) {
-        errors.push_back(path + "." + key + ": expected an object, got " + value->kind_name());
+        errors.push_back(path + "." + key + ": expected an object, got " + kind_name(*value));
         return nullptr;
     }
     return value;
 }
 
-void report_unknown_keys(const pjson::Value &object, const std::string &path, const std::vector<std::string> &known,
+void report_unknown_keys(const json::Value &object, const std::string &path, const std::vector<std::string> &known,
                          std::vector<std::string> &log) {
-    for (const auto &member : object.members) {
+    for (const auto &member : object.object) {
         bool is_known = false;
         for (const auto &key : known) {
             if (member.first == key) {
@@ -195,9 +213,9 @@ void validate_profile(const PhysicsProfile &profile, std::vector<std::string> &e
 PhysicsProfileLoad load_from_text(const std::string &text, const std::string &display_path,
                                   PhysicsProfile::Origin origin) {
     PhysicsProfileLoad result;
-    pjson::Value root;
+    json::Value root;
     std::string error;
-    if (!pjson::parse(text, root, error)) {
+    if (!json::parse(text, &root, &error)) {
         result.errors.push_back(display_path + ": invalid JSON: " + error);
         return result;
     }
@@ -216,19 +234,19 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     if (read_number(root, "profile", "frame_rate", frame_rate, result.errors))
         p.frame_rate = static_cast<float>(frame_rate);
 
-    if (const pjson::Value *substeps = require_object(root, "profile", "substeps", result.errors)) {
+    if (const json::Value *substeps = require_object(root, "profile", "substeps", result.errors)) {
         int default_substeps = 0;
         if (read_int(*substeps, "profile.substeps", "default", default_substeps, result.errors)) {
             p.substeps = default_substeps;
         }
-        if (const pjson::Value *allowed = require_member(*substeps, "profile.substeps", "allowed", result.errors)) {
+        if (const json::Value *allowed = require_member(*substeps, "profile.substeps", "allowed", result.errors)) {
             if (!allowed->is_array()) {
                 result.errors.push_back("profile.substeps.allowed: expected an array of integers, got " +
-                                        std::string(allowed->kind_name()));
+                                        std::string(kind_name(*allowed)));
             } else {
                 p.allowed_substeps.clear();
                 for (std::size_t i = 0; i < allowed->array.size(); ++i) {
-                    const pjson::Value &item = allowed->array[i];
+                    const json::Value &item = allowed->array[i];
                     if (!item.is_number()) {
                         result.errors.push_back("profile.substeps.allowed[" + std::to_string(i) +
                                                 "]: expected a number");
@@ -246,7 +264,7 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         read_vec3(root, "profile", "gravity", result.gravity, result.errors);
     }
 
-    if (const pjson::Value *solver = require_object(root, "profile", "solver", result.errors)) {
+    if (const json::Value *solver = require_object(root, "profile", "solver", result.errors)) {
         read_int(*solver, "profile.solver", "iterations", p.solver.iterations, result.errors);
         read_bool(*solver, "profile.solver", "split_impulse", p.solver.split_impulse, result.errors);
         double threshold = 0.0;
@@ -264,7 +282,7 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     if (read_number(root, "profile", "erp2", erp2, result.errors))
         p.erp2 = static_cast<float>(erp2);
 
-    if (const pjson::Value *sleeping = require_object(root, "profile", "sleeping", result.errors)) {
+    if (const json::Value *sleeping = require_object(root, "profile", "sleeping", result.errors)) {
         double linear = 0.0;
         if (read_number(*sleeping, "profile.sleeping", "linear_threshold", linear, result.errors)) {
             p.sleeping.linear_threshold = static_cast<float>(linear);
@@ -279,7 +297,7 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
                             {"linear_threshold", "angular_threshold_deg", "disable_deactivation"}, result.log);
     }
 
-    if (const pjson::Value *damping = require_object(root, "profile", "additional_damping", result.errors)) {
+    if (const json::Value *damping = require_object(root, "profile", "additional_damping", result.errors)) {
         read_bool(*damping, "profile.additional_damping", "enabled", p.additional_damping.enabled, result.errors);
         double factor = 0.0;
         if (read_number(*damping, "profile.additional_damping", "factor", factor, result.errors)) {
@@ -297,13 +315,13 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
                             {"enabled", "factor", "linear_threshold_sqr", "angular_threshold_sqr"}, result.log);
     }
 
-    if (const pjson::Value *joints = require_object(root, "profile", "joints", result.errors)) {
+    if (const json::Value *joints = require_object(root, "profile", "joints", result.errors)) {
         read_bool(*joints, "profile.joints", "disable_collisions_between_linked_bodies",
                   p.joints.disable_collisions_between_linked_bodies, result.errors);
         report_unknown_keys(*joints, "profile.joints", {"disable_collisions_between_linked_bodies"}, result.log);
     }
 
-    if (const pjson::Value *preroll = require_object(root, "profile", "preroll", result.errors)) {
+    if (const json::Value *preroll = require_object(root, "profile", "preroll", result.errors)) {
         read_int(*preroll, "profile.preroll", "blend_steps", p.preroll.blend_steps, result.errors);
         read_int(*preroll, "profile.preroll", "hold_steps", p.preroll.hold_steps, result.errors);
         report_unknown_keys(*preroll, "profile.preroll", {"blend_steps", "hold_steps"}, result.log);
