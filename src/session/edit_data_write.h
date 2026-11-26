@@ -123,7 +123,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
 struct CameraTrackWrite {
     std::vector<CameraKeyframe> keys;
     //   这一条轨从哪里读出来的：读者问"这帧镜头是谁说的"就是这一格。
-    std::string source;
+    SceneCameraOrigin origin;
     FrameIndex shift = 0;
 };
 EditData write_camera_track(const EditData &old, const CameraTrackWrite &write);

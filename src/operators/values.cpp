@@ -61,9 +61,9 @@ FrameIndex frame_this_session_stands_on(const EditData &edit, const session::Vie
 values::SceneCamera scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
     if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
         candidate != nullptr && candidate->camera.frame == frame)
-        return values::SceneCamera{candidate->camera, false, values::SceneCameraSource::Candidate};
+        return values::SceneCamera{candidate->camera, false, SceneCameraOrigin{SceneCameraSource::Candidate}};
     const GestureOverrideCurve &curves = view.candidate().curve;
-    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame,
+    return values::scene_camera_at(edit.camera_keys(), edit.camera_origin(), frame,
                                    curves.holds() && curves.on_camera ? &curves : nullptr);
 }
 
@@ -73,7 +73,7 @@ values::SceneCamera camera_viewport_looks_through(const EditData &edit, const se
     values::SceneCamera out;
     out.camera = editor_camera_parameters(view.editor_camera(), frame);
     out.from_track = false;
-    out.source = values::SceneCameraSource::EditorCamera;
+    out.origin.source = SceneCameraSource::EditorCamera;
     return out;
 }
 
