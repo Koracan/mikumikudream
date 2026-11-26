@@ -59,6 +59,13 @@ const char *morph_category_key(MorphCategory category) {
 //   a group is asked for one press at a time.
 bool open_by_default(int level) { return level == 0; }
 
+//   One selected key as one cell of the set of them: which row and which frame.
+struct SelectedKeyCells {
+    std::size_t operator()(const std::pair<values::RowIdentity, int> &cells) const {
+        return values::RowIdentityHash{}(cells.first) * 31u + static_cast<std::size_t>(cells.second);
+    }
+};
+
 }
 
 RowsModel::RowsModel(QObject *parent) : QAbstractListModel(parent) {}
@@ -121,7 +128,7 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
 
 void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values::RowIdentity> &marked,
                           const std::optional<values::RowIdentity> &main, const session::KeySelection &keys) {
-    std::set<std::pair<std::string, int>> held;
+    std::unordered_set<std::pair<values::RowIdentity, int>, SelectedKeyCells> held;
     keys.keys.for_each([&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
     const session::SelectedKey main_key = keys.main();
     const bool a_main_key_stands = keys.present() && keys.holds(main_key);
@@ -146,10 +153,10 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values
         cell.marked = marked_set.count(cell.identity) != 0;
         cell.main = main && *main == cell.identity;
         cell.main_key_frame =
-            a_main_key_stands && cell.identity.text() == main_key.row ? static_cast<int>(main_key.frame) : -1;
+            a_main_key_stands && cell.identity == main_key.row ? static_cast<int>(main_key.frame) : -1;
         for (const FrameIndex frame : row.key_frames) {
             cell.key_frames.push_back(static_cast<int>(frame));
-            if (held.count({cell.identity.text(), static_cast<int>(frame)}) != 0)
+            if (held.count({cell.identity, static_cast<int>(frame)}) != 0)
                 cell.selected_key_frames.push_back(static_cast<int>(frame));
         }
         next.push_back(std::move(cell));

@@ -7,6 +7,7 @@
 #include "core/merkle.h"
 #include "core/persistent_vector.h"
 #include "session/gizmo_gesture.h"
+#include "session/row_identity.h"
 #include "session/session_state.h"
 
 #include <cstddef>
@@ -16,9 +17,10 @@
 namespace mmdm {
 namespace session {
 
-//   One key the row model picked: which row and which frame.
+//   One key the row model picked: which row and which frame. The row is the identity itself, so a key never has to be
+//   parsed back into a row and two keys that name one row are equal as four numbers.
 struct SelectedKey {
-    std::string row;
+    values::RowIdentity row;
     FrameIndex frame = -1;
     bool operator==(const SelectedKey &) const = default;
 };

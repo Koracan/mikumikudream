@@ -355,12 +355,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     for (const session::SelectedKey &one : selected) {
         PlannedKey planned;
         planned.key = one;
-        if (!values::parse_row_identity(one.row, &planned.identity))
-            return refused(TextBuilder()
-                               .literal(op)
-                               .literal(": refusing: the selected key names the row '")
-                               .literal(one.row)
-                               .literal("', which is not a row identity any more; nothing was done"));
+        planned.identity = one.row;
         const std::string asked = planned.identity.text();
         if (planned.identity.kind == values::RowKind::Camera) {
             if (camera_keys_at(edit, one.frame) == 0)

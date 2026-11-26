@@ -30,10 +30,7 @@ using operators::Params;
 session::SelectedKeys selected_keys_rows_have(const session::KeySelection &keys, const values::RowModel &rows) {
     session::SelectedKeys out;
     keys.keys.for_each([&](const session::SelectedKey &key) {
-        values::RowIdentity identity;
-        if (!values::parse_row_identity(key.row, &identity))
-            return;
-        const values::Row *row = values::find_row(rows, identity);
+        const values::Row *row = values::find_row(rows, key.row);
         if (row != nullptr && values::row_holds_a_key(*row, static_cast<int>(key.frame)))
             out = out.push_back(key);
     });
@@ -66,7 +63,7 @@ void write_held_keys(OperatorData &data, const session::SelectedKeys &keys) {
     data.begin_array();
     keys.for_each([&data](const session::SelectedKey &key) {
         data.begin_object();
-        data.key("row").text(key.row);
+        data.key("row").text(key.row.text());
         data.key("frame").integer(key.frame);
         data.end_object();
     });
@@ -94,13 +91,13 @@ void write_time_view_data(OperatorData &data, const TimeViewFacts &facts) {
         data.text(identity);
     data.end_array();
     data.key("selected_key_present").truth(!facts.selected.empty());
-    data.key("selected_key_row").text(facts.main.row);
+    data.key("selected_key_row").text(facts.main.row.text());
     data.key("selected_key_frame").integer(facts.main.frame);
     data.key("selected_keys");
     write_held_keys(data, facts.selected);
     data.key("selected_keys_shown");
     write_held_keys(data, facts.shown);
-    data.key("selected_key_anchor_row").text(facts.anchor.row);
+    data.key("selected_key_anchor_row").text(facts.anchor.row.text());
     data.key("selected_key_anchor_frame").integer(facts.anchor.frame);
 }
 
@@ -137,7 +134,7 @@ TimeViewFacts a_time_view_with_a_row() {
     facts.filter = row_filter_name(RowFilter::Selected);
     facts.drawn.push_back(std::string());
     session::SelectedKey key;
-    key.row = "model:0/bone:0";
+    key.row = values::RowIdentity{values::RowKind::Bone, 0, values::RowGroup::None, 0};
     key.frame = 0;
     facts.selected = facts.selected.push_back(key);
     facts.shown = facts.selected;

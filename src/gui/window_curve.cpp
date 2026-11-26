@@ -94,15 +94,12 @@ CurveReading MainWindow::curve_reading_now() {
     if (!keys.holds(main))
         return reading;
     const values::RowModel &rows = operators::rows_of(the.edit());
-    values::RowIdentity identity;
-    if (!values::parse_row_identity(main.row, &identity))
-        return reading;
-    const values::Row *row = values::find_row(rows, identity);
+    const values::Row *row = values::find_row(rows, main.row);
     if (row == nullptr)
         return reading;
 
     reading.visible = true;
-    reading.row = main.row;
+    reading.row = main.row.text();
     reading.key_frame = static_cast<int>(main.frame);
     reading.previous_key_frame = the_key_before(row->key_frames, reading.key_frame);
     reading.model = row->identity.model;
@@ -261,7 +258,8 @@ void MainWindow::drop_the_curve_draft_if_its_key_left() {
     const session::KeySelection &keys = host_.session().view().selection().keys;
     const session::SelectedKey main = keys.main();
     const CurveReading &shown = section->reading();
-    if (keys.present() && keys.holds(main) && main.row == shown.row && static_cast<int>(main.frame) == shown.key_frame)
+    if (keys.present() && keys.holds(main) && main.row.text() == shown.row &&
+        static_cast<int>(main.frame) == shown.key_frame)
         return;
     section->abandon_draft();
 }
