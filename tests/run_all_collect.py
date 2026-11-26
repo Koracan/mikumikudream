@@ -258,6 +258,13 @@ SELF_TEST_ONLY = {
         " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
     "test_78_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
         " runner's orchestration and its self-reported scope",
+    "test_149_the_source_rules_name_what_they_catch": "the two directory rules of scripts/lint/source_hygiene.py,"
+        " judged on made-up sources: a plus that assembles text and a closed set compared to a literal or declared as a"
+        " comma run are each named with file and line; a comment, a raw string, two literals side by side, an operator+"
+        " and a directory outside the rule's table are left alone; and a whole-tree scan that read almost nothing is red."
+        " It judges the test machine's own rule and not a product behaviour -- no product change can turn it red -- and"
+        " it is here rather than in the fast tier because what it lands is the evidence that the sweep's guard still"
+        " catches what it caught on the day it was written",
     "test_148_the_json_reading_agrees_with_cpython": "the JSON case corpus and its judge: the texts the RFC 8259"
         " corners are made of, the differential judgement against CPython's json through the internal json_echo"
         " operator (the judge is an implementation that is not ours), and the stricter rows a later ticket flips from"
