@@ -4,9 +4,13 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 每一拍不再产生这些文本的分配（同一次跑内两臂的 bench 读数给出差别）
 - [ ] 命中分支（这一拍什么都没传）不生成实例名
 - [ ] 读数日志的字段与措辞与改前同一拍说的是同一件事
 - [ ] 验收读数不进产物
+
+## Comments
+
+- f9225578 (merged) the five assembly log lines, the batch identity and the instance names are each written once into one buffer at hand-over; the hit branch produces no name at all; the three unread viewport cell builders are deleted. The log lines were shown byte-identical against a base build with a temporary probe. Bench: one_call_cost cannot see this path, so a per-beat item is being added before the ticket is closed.
