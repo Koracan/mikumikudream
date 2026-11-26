@@ -50,3 +50,6 @@
 - [0046](0046-the-scope-is-atomic.md)：一层只有完成与失败两种结局，失败就整份会话换回开层那一刻的值
 - [0047](0047-the-key-entries-follow-the-keyboard-and-the-clipboard-lives-in-one-cell.md)：入口按键盘分，宾语是键选择，键剪贴板住库里一格不落盘
 - [0048](0048-text-is-split-by-its-reader.md)：文本按读者分三档，身份不是文本，诊断不翻译
+- [0049](0049-text-assembly-lives-at-the-bottom.md)：拼装住在最底层，一个数只有一种拼法，加号拼文本按目录禁
+- [0050](0050-a-row-is-addressed-by-a-structure.md)：一行由四格结构寻址，文本只在算子参数、答案与 QML 那一角色
+- [0051](0051-one-reading-one-writing.md)：JSON 只有一份读法，写出端不动，判词是独立实现
