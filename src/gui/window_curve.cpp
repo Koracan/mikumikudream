@@ -63,13 +63,13 @@ void put_the_curves(operators::Params &params, const char *entry, const CurveRea
     operators::put_param(params, entry, "interpolation", given);
 }
 
-void read_the_channels(CurveReading *reading, const std::string &interpolation, bool bone) {
+void read_the_channels(CurveReading *reading, const Reading &interpolation, bool bone) {
     reading->channels = static_cast<int>(bone ? kBoneCurveChannelCount : kCameraCurveChannelCount);
     for (int at = 0; at < reading->channels; ++at) {
         CurveChannel &channel = reading->curves[static_cast<std::size_t>(at)];
         channel.name = bone ? bone_curve_channel_name(static_cast<BoneCurveChannel>(at))
                             : camera_curve_channel_name(static_cast<CameraCurveChannel>(at));
-        const std::vector<double> numbers = numbers_cell(interpolation, channel.name.c_str());
+        const std::vector<double> numbers = interpolation.numbers_cell(channel.name.c_str());
         if (numbers.size() < 4)
             continue;
         channel.curve =
@@ -155,8 +155,9 @@ CurveReading MainWindow::curve_reading_now() {
         reading.problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
         return reading;
     }
-    reading.records = static_cast<int>(integer_cell(text, "records", 0));
-    if (!truth_cell(text, "found")) {
+    const Reading read(text);
+    reading.records = static_cast<int>(read.integer_cell("records", 0));
+    if (!read.truth_cell("found")) {
         reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
         return reading;
     }
@@ -164,8 +165,8 @@ CurveReading MainWindow::curve_reading_now() {
         reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
         return reading;
     }
-    read_the_channels(&reading, section(text, "interpolation"), four_curves);
-    reading.from_file = four_curves && truth_cell(text, "interpolation_from_file");
+    read_the_channels(&reading, read.section("interpolation"), four_curves);
+    reading.from_file = four_curves && read.truth_cell("interpolation_from_file");
     reading.editable = true;
     return reading;
 }

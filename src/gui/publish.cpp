@@ -146,9 +146,9 @@ TheProjection MainWindow::projection_now() {
         now.state_reading = state_sink.take();
     if (host_.call("properties", operators::Params(), selection, &properties_sink) == operators::CallStatus::Ran)
         now.properties_reading = properties_sink.take();
-    now.title =
-        (mmdm::gui::tr("window.title") + (truth_cell(now.state_reading, "dirty") ? QString::fromUtf8(" *") : QString()))
-            .toStdString();
+    now.title = (mmdm::gui::tr("window.title") +
+                 (Reading(now.state_reading).truth_cell("dirty") ? QString::fromUtf8(" *") : QString()))
+                    .toStdString();
     return now;
 }
 
