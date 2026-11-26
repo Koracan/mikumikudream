@@ -2,8 +2,8 @@
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
-#include "io/json_writer.h"
 #include "io/json_reader.h"
+#include "io/text_builder.h"
 #include "core/sha256.h"
 #include "report/digest.h"
 
@@ -322,76 +322,100 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
     return true;
 }
 
-std::string joint_box_family_json(const ManifestJointBoxFamily &family) {
-    return "{\"judged\":" + json::integer(family.judged) + ",\"violating\":" + json::integer(family.violating) +
-           ",\"worst_excess\":" + json::number(family.worst_excess) +
-           ",\"worst_joint\":" + json::quote(family.worst_joint) +
-           ",\"worst_axis\":" + json::integer(family.worst_axis) + "}";
+void write_components(io::TextBuilder &out, const double (&components)[3]) {
+    out.literal("[");
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (i != 0)
+            out.literal(",");
+        out.number(components[i]);
+    }
+    out.literal("]");
 }
 
-std::string joint_box_snapshot_json(const ManifestJointBoxSnapshot &snapshot) {
-    return "{\"frame\":" + json::integer(snapshot.frame) +
-           ",\"translation\":" + joint_box_family_json(snapshot.translation) +
-           ",\"angular\":" + joint_box_family_json(snapshot.angular) + "}";
+void write_joint_box_family(io::TextBuilder &out, const ManifestJointBoxFamily &family) {
+    out.literal("{\"judged\":").integer(family.judged);
+    out.literal(",\"violating\":").integer(family.violating);
+    out.literal(",\"worst_excess\":").number(family.worst_excess);
+    out.literal(",\"worst_joint\":").text(family.worst_joint);
+    out.literal(",\"worst_axis\":").integer(family.worst_axis);
+    out.literal("}");
 }
 
-std::string physics_inputs_json(const ManifestPhysicsInputs &inputs) {
-    return "{\"profile_name\":" + json::quote(inputs.profile_name) +
-           ",\"profile_sha256\":" + json::quote(inputs.profile_sha256) +
-           ",\"profile_origin\":" + json::quote(inputs.profile_origin) +
-           ",\"profile_source\":" + json::quote(inputs.profile_source) +
-           ",\"substeps\":" + json::integer(inputs.substeps) +
-           ",\"substeps_source\":" + json::quote(inputs.substeps_source) + ",\"gravity\":[" +
-           json::number(inputs.gravity[0]) + "," + json::number(inputs.gravity[1]) + "," +
-           json::number(inputs.gravity[2]) + "]" + ",\"gravity_source\":" + json::quote(inputs.gravity_source) +
-           ",\"start_frame\":" + json::integer(inputs.start_frame) +
-           ",\"start_frame_source\":" + json::quote(inputs.start_frame_source) +
-           ",\"preroll_blend_steps\":" + json::integer(inputs.preroll_blend_steps) +
-           ",\"preroll_hold_steps\":" + json::integer(inputs.preroll_hold_steps) +
-           ",\"preroll_source\":" + json::quote(inputs.preroll_source) + "}";
+void write_joint_box_snapshot(io::TextBuilder &out, const ManifestJointBoxSnapshot &snapshot) {
+    out.literal("{\"frame\":").integer(snapshot.frame);
+    out.literal(",\"translation\":");
+    write_joint_box_family(out, snapshot.translation);
+    out.literal(",\"angular\":");
+    write_joint_box_family(out, snapshot.angular);
+    out.literal("}");
 }
 
-std::string settling_json(const ManifestSettling &settling) {
-    return "{\"blend_steps\":" + json::integer(settling.blend_steps) +
-           ",\"hold_steps\":" + json::integer(settling.hold_steps) + ",\"steps\":" + json::integer(settling.steps) +
-           ",\"dynamic_bodies\":" + json::integer(settling.dynamic_bodies) +
-           ",\"max_linear_velocity\":" + json::number(settling.max_linear_velocity) +
-           ",\"max_angular_velocity\":" + json::number(settling.max_angular_velocity) +
-           ",\"max_step_displacement\":" + json::number(settling.max_step_displacement) + "}";
+void write_physics_inputs(io::TextBuilder &out, const ManifestPhysicsInputs &inputs) {
+    out.literal("{\"profile_name\":").text(inputs.profile_name);
+    out.literal(",\"profile_sha256\":").text(inputs.profile_sha256);
+    out.literal(",\"profile_origin\":").text(inputs.profile_origin);
+    out.literal(",\"profile_source\":").text(inputs.profile_source);
+    out.literal(",\"substeps\":").integer(inputs.substeps);
+    out.literal(",\"substeps_source\":").text(inputs.substeps_source);
+    out.literal(",\"gravity\":");
+    write_components(out, inputs.gravity);
+    out.literal(",\"gravity_source\":").text(inputs.gravity_source);
+    out.literal(",\"start_frame\":").integer(inputs.start_frame);
+    out.literal(",\"start_frame_source\":").text(inputs.start_frame_source);
+    out.literal(",\"preroll_blend_steps\":").integer(inputs.preroll_blend_steps);
+    out.literal(",\"preroll_hold_steps\":").integer(inputs.preroll_hold_steps);
+    out.literal(",\"preroll_source\":").text(inputs.preroll_source);
+    out.literal("}");
 }
 
-std::string feasibility_json(const ManifestStartPoseFeasibility &feasibility) {
-    return "{\"tolerance\":0,\"preroll_end\":" + joint_box_snapshot_json(feasibility.preroll_end) +
-           ",\"start_frame\":" + joint_box_snapshot_json(feasibility.start_frame) + "}";
+void write_settling(io::TextBuilder &out, const ManifestSettling &settling) {
+    out.literal("{\"blend_steps\":").integer(settling.blend_steps);
+    out.literal(",\"hold_steps\":").integer(settling.hold_steps);
+    out.literal(",\"steps\":").integer(settling.steps);
+    out.literal(",\"dynamic_bodies\":").integer(settling.dynamic_bodies);
+    out.literal(",\"max_linear_velocity\":").number(settling.max_linear_velocity);
+    out.literal(",\"max_angular_velocity\":").number(settling.max_angular_velocity);
+    out.literal(",\"max_step_displacement\":").number(settling.max_step_displacement);
+    out.literal("}");
 }
 
-std::string entry_json(const ManifestEntry &entry) {
-    return "{\"role\":" + json::quote(entry.role) + ",\"path\":" + json::quote(forward_slashes(entry.path)) +
-           ",\"sha256\":" + json::quote(entry.sha256) + ",\"bytes\":" + json::integer(entry.bytes) + "}";
+void write_feasibility(io::TextBuilder &out, const ManifestStartPoseFeasibility &feasibility) {
+    out.literal("{\"tolerance\":0,\"preroll_end\":");
+    write_joint_box_snapshot(out, feasibility.preroll_end);
+    out.literal(",\"start_frame\":");
+    write_joint_box_snapshot(out, feasibility.start_frame);
+    out.literal("}");
 }
 
-std::string operator_json(const ManifestOperator &op) {
-    std::string params = "{";
+void write_entry(io::TextBuilder &out, const ManifestEntry &entry) {
+    out.literal("{\"role\":").text(entry.role);
+    out.literal(",\"path\":").text(forward_slashes(entry.path));
+    out.literal(",\"sha256\":").text(entry.sha256);
+    out.literal(",\"bytes\":").integer(entry.bytes);
+    out.literal("}");
+}
+
+void write_operator(io::TextBuilder &out, const ManifestOperator &op) {
+    out.literal("{\"name\":").text(op.name);
+    out.literal(",\"params\":{");
     bool first = true;
     for (const auto &kv : op.params) {
         if (!first)
-            params += ",";
+            out.literal(",");
         first = false;
-        params += json::quote(kv.first) + ":" + json::quote(kv.second);
+        out.text(kv.first).literal(":").text(kv.second);
     }
-    params += "}";
-    return "{\"name\":" + json::quote(op.name) + ",\"params\":" + params + "}";
+    out.literal("}}");
 }
 
-template <typename T, typename Fn> std::string list_json(const std::vector<T> &items, Fn fn) {
-    std::string out = "[";
+template <typename T, typename Fn> void write_list(io::TextBuilder &out, const std::vector<T> &items, Fn fn) {
+    out.literal("[");
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (i != 0)
-            out += ",";
-        out += fn(items[i]);
+            out.literal(",");
+        fn(out, items[i]);
     }
-    out += "]";
-    return out;
+    out.literal("]");
 }
 
 }
@@ -508,47 +532,57 @@ bool make_entry(const std::string &role, const std::string &path, ManifestEntry 
 }
 
 std::string manifest_json(const Manifest &manifest, bool stamp) {
-    std::string out;
-    out.reserve(1024);
-    out += "{\"tool\":{\"name\":" + json::quote(manifest.tool.name) +
-           ",\"version\":" + json::quote(manifest.tool.version) +
-           ",\"build_kind\":" + json::quote(manifest.tool.build_kind) + "}";
-    out += ",\"bullet\":{\"version\":" + json::quote(manifest.bullet.version) +
-           ",\"bt_bullet_version\":" + json::integer(manifest.bullet.bt_bullet_version) + "}";
-    out += ",\"conventions\":{\"coordinate_system\":" + json::quote(manifest.conventions.coordinate_system) +
-           ",\"handedness\":" + json::quote(manifest.conventions.handedness) +
-           ",\"up_axis\":" + json::quote(manifest.conventions.up_axis) +
-           ",\"unit\":" + json::quote(manifest.conventions.unit) +
-           ",\"fps\":" + json::number(manifest.conventions.fps) + "}";
-    out += ",\"timeline\":{\"fps\":" + json::number(manifest.timeline.fps) +
-           ",\"start\":" + json::integer(manifest.timeline.start) + ",\"end\":" + json::integer(manifest.timeline.end) +
-           ",\"frames\":" + json::integer(manifest.timeline.frames) + "}";
-    out += ",\"physics\":{\"profile_name\":" + json::quote(manifest.physics.profile_name) +
-           ",\"profile_sha256\":" + json::quote(manifest.physics.profile_sha256) +
-           ",\"substeps\":" + json::integer(manifest.physics.substeps) + ",\"gravity\":[" +
-           json::number(manifest.physics.gravity[0]) + "," + json::number(manifest.physics.gravity[1]) + "," +
-           json::number(manifest.physics.gravity[2]) + "]";
+    io::TextBuilder out;
+    out.literal("{\"tool\":{\"name\":").text(manifest.tool.name);
+    out.literal(",\"version\":").text(manifest.tool.version);
+    out.literal(",\"build_kind\":").text(manifest.tool.build_kind);
+    out.literal("}");
+    out.literal(",\"bullet\":{\"version\":").text(manifest.bullet.version);
+    out.literal(",\"bt_bullet_version\":").integer(manifest.bullet.bt_bullet_version);
+    out.literal("}");
+    out.literal(",\"conventions\":{\"coordinate_system\":").text(manifest.conventions.coordinate_system);
+    out.literal(",\"handedness\":").text(manifest.conventions.handedness);
+    out.literal(",\"up_axis\":").text(manifest.conventions.up_axis);
+    out.literal(",\"unit\":").text(manifest.conventions.unit);
+    out.literal(",\"fps\":").number(manifest.conventions.fps);
+    out.literal("}");
+    out.literal(",\"timeline\":{\"fps\":").number(manifest.timeline.fps);
+    out.literal(",\"start\":").integer(manifest.timeline.start);
+    out.literal(",\"end\":").integer(manifest.timeline.end);
+    out.literal(",\"frames\":").integer(manifest.timeline.frames);
+    out.literal("}");
+    out.literal(",\"physics\":{\"profile_name\":").text(manifest.physics.profile_name);
+    out.literal(",\"profile_sha256\":").text(manifest.physics.profile_sha256);
+    out.literal(",\"substeps\":").integer(manifest.physics.substeps);
+    out.literal(",\"gravity\":");
+    write_components(out, manifest.physics.gravity);
     if (manifest.physics.has_start_frame) {
-        out += ",\"start_frame\":" + json::integer(manifest.physics.start_frame);
+        out.literal(",\"start_frame\":").integer(manifest.physics.start_frame);
     }
-    out += "}";
+    out.literal("}");
     if (manifest.physics_inputs.recorded) {
-        out += ",\"physics_inputs\":" + physics_inputs_json(manifest.physics_inputs);
+        out.literal(",\"physics_inputs\":");
+        write_physics_inputs(out, manifest.physics_inputs);
     }
     if (manifest.settling.recorded) {
-        out += ",\"settling\":" + settling_json(manifest.settling);
+        out.literal(",\"settling\":");
+        write_settling(out, manifest.settling);
     }
     if (manifest.feasibility.recorded) {
-        out += ",\"start_pose_feasibility\":" + feasibility_json(manifest.feasibility);
+        out.literal(",\"start_pose_feasibility\":");
+        write_feasibility(out, manifest.feasibility);
     }
-    out += ",\"inputs\":" + list_json(manifest.inputs, entry_json);
-    out += ",\"outputs\":" + list_json(manifest.outputs, entry_json);
-    out += ",\"operators\":" + list_json(manifest.operators, operator_json);
+    out.literal(",\"inputs\":");
+    write_list(out, manifest.inputs, write_entry);
+    out.literal(",\"outputs\":");
+    write_list(out, manifest.outputs, write_entry);
+    out.literal(",\"operators\":");
+    write_list(out, manifest.operators, write_operator);
     if (stamp) {
-        out += ",\"generated_at_utc\":" + json::quote(manifest.generated_at_utc);
+        out.literal(",\"generated_at_utc\":").text(manifest.generated_at_utc);
     }
-    out += "}\n";
-    return out;
+    out.literal("}\n");
+    return out.take();
 }
 
 bool write_manifest(const std::string &path, const Manifest &manifest, bool stamp, std::string *err) {
