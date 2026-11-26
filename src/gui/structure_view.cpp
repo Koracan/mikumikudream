@@ -173,8 +173,7 @@ bool StructureView::row_named_in_entry(const QString &identity, values::RowIdent
 
 void StructureView::show_rows(const values::RowModel &rows, const std::vector<values::RowIdentity> &marked,
                               const std::optional<values::RowIdentity> &main) {
-    marked_.clear();
-    marked_.insert(marked.begin(), marked.end());
+    marked_ = marked;
     main_ = main;
     order_.clear();
     at_row_.clear();
@@ -197,6 +196,11 @@ void StructureView::retranslate() {
     emit changed();
 }
 
+bool StructureView::is_marked(const values::RowIdentity &identity) const {
+    return std::find_if(marked_.begin(), marked_.end(),
+                        [&identity](const values::RowIdentity &one) { return one == identity; }) != marked_.end();
+}
+
 int StructureView::row_of(const values::RowIdentity &identity) const {
     const auto found = at_row_.find(identity);
     return found == at_row_.end() ? -1 : found->second;
@@ -207,7 +211,7 @@ bool StructureView::row_is_a_group(const values::RowIdentity &identity) const {
 }
 
 SelectionPaint StructureView::paint_of(const values::RowIdentity &identity) const {
-    if (marked_.count(identity) == 0)
+    if (!is_marked(identity))
         return SelectionPaint::None;
     return main_ && *main_ == identity ? SelectionPaint::Main : SelectionPaint::Member;
 }
@@ -343,7 +347,7 @@ StructureView::rows_this_click_names(const values::RowIdentity &identity, ClickG
         return out;
     }
     if (gesture == ClickGesture::Add) {
-        const bool marked = marked_.count(identity) != 0;
+        const bool marked = is_marked(identity);
         out.emplace_back(identity, marked ? values::SelectMode::Remove : values::SelectMode::Add);
         return out;
     }
