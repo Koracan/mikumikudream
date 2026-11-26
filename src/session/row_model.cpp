@@ -1,5 +1,7 @@
 #include "session/row_model.h"
 
+#include "io/text_builder.h"
+
 #include <map>
 #include <string>
 
@@ -44,7 +46,7 @@ bool known_group_tag(const std::string &tag) {
 }
 
 std::string morph_group_tag(MorphCategory category) {
-    return std::string("morph.") + std::to_string(static_cast<int>(category));
+    return io::TextBuilder().literal("morph.").integer(static_cast<long long>(static_cast<int>(category))).take();
 }
 
 const char *row_kind_name(RowKind kind) {
@@ -110,13 +112,15 @@ bool row_is_aggregate(const Row &row) {
 }
 
 std::string row_identity_text(RowKind kind, int index, const std::string &tag, int model) {
+    io::TextBuilder out;
     if (kind == RowKind::Model)
-        return std::string("model:") + std::to_string(model);
-    const std::string head = std::string(row_kind_name(kind)) + ":";
-    const std::string own = tag.empty() ? head + std::to_string(index) : head + tag;
-    if (model == 0)
-        return own;
-    return std::string("model:") + std::to_string(model) + "/" + own;
+        return out.literal("model:").integer(model).take();
+    if (model != 0)
+        out.literal("model:").integer(model).literal("/");
+    out.literal(row_kind_name(kind)).literal(":");
+    if (tag.empty())
+        return out.integer(index).take();
+    return out.literal(tag).take();
 }
 
 std::string RowIdentity::text() const { return row_identity_text(kind, index, tag, model); }

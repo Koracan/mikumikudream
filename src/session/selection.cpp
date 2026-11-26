@@ -3,7 +3,7 @@
 
 #include "eval/ik_apply.h"
 #include "eval/motion_edit.h"
-#include "io/json_writer.h"
+#include "io/text_builder.h"
 #include "session/bone_overlay.h"
 
 #include <algorithm>
@@ -16,8 +16,6 @@ namespace session {
 namespace {
 
 constexpr float kEpsilon = 1e-12f;
-
-std::string float_text(float value) { return json::number(value); }
 }
 
 bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px, float py,
@@ -30,9 +28,15 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
     if (out == nullptr)
         return fail("no output ray given");
     if (!(aspect > 0.0f))
-        return fail("aspect must be > 0 (viewport width / height), got " + float_text(aspect));
+        return fail(
+            io::TextBuilder().literal("aspect must be > 0 (viewport width / height), got ").number(aspect).take());
     if (width <= 0 || height <= 0)
-        return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
+        return fail(io::TextBuilder()
+                        .literal("viewport pixels must be non-zero, got ")
+                        .integer(width)
+                        .literal("x")
+                        .integer(height)
+                        .take());
 
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
     const Mat4 world = mat4_inverse_rigid(cvp.view);
@@ -315,13 +319,21 @@ bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at,
     if (centre == nullptr)
         return fail("no output pixel given");
     if (width <= 0 || height <= 0)
-        return fail("the pixels used for the camera gizmo are " + std::to_string(width) + "x" + std::to_string(height) +
-                    " (both sides must be > 0) - without pixels there is no projection");
+        return fail(io::TextBuilder()
+                        .literal("the pixels used for the camera gizmo are ")
+                        .integer(width)
+                        .literal("x")
+                        .integer(height)
+                        .literal(" (both sides must be > 0) - without pixels there is no projection")
+                        .take());
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     const CameraViewProjection matrices = camera_view_projection(view_camera, aspect);
     std::string why;
     if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, look_at, centre, &why))
-        return fail("the look-at point of the scene camera does not project onto this viewport:" + why);
+        return fail(io::TextBuilder()
+                        .literal("the look-at point of the scene camera does not project onto this viewport:")
+                        .literal(why)
+                        .take());
     return true;
 }
 
@@ -331,7 +343,7 @@ CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 
     out.radius = values::kOuterRadiusLogicalPixels;
     std::string error;
     if (!camera_gaze_pixel(view_camera, look_at, width, height, &out.centre, &error)) {
-        out.error = "[FAIL] camera gizmo: " + error;
+        out.error = io::TextBuilder().literal("[FAIL] camera gizmo: ").literal(error).take();
         return out;
     }
     out.pixel_distance =
@@ -354,14 +366,25 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
 
     std::string error;
     if (!viewport_pixel_ray(camera, result.aspect, width, height, px, py, &result.ray, &error)) {
-        result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + error;
+        result.error = io::TextBuilder()
+                           .literal("[FAIL] pick: no ray for pixel (")
+                           .number(px)
+                           .literal(", ")
+                           .number(py)
+                           .literal("): ")
+                           .literal(error)
+                           .take();
         return result;
     }
     const DeformSkeleton &skeleton = asset.skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
-        result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" +
-                       std::to_string(eval.bones.size()) + " vs " + std::to_string(skeleton.bones.size()) +
-                       "): a misaligned pose is worse than no pose at all";
+        result.error = io::TextBuilder()
+                           .literal("[FAIL] pick: the evaluated result does not line up with the skeleton (")
+                           .integer(static_cast<long long>(eval.bones.size()))
+                           .literal(" vs ")
+                           .integer(static_cast<long long>(skeleton.bones.size()))
+                           .literal("): a misaligned pose is worse than no pose at all")
+                           .take();
         return result;
     }
 

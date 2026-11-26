@@ -248,8 +248,12 @@ InstancePoseIdentity pose_identity_of(const ModelValue &model, const ModelEvalua
 std::string stream_standing_why(bool held, bool pose, bool version, bool asset, bool written) {
     if (!held)
         return "nothing_held";
-    std::string why;
-    const auto add = [&why](const std::string &name) { why += (why.empty() ? "" : "_and_") + name; };
+    io::TextBuilder why;
+    const auto add = [&why](const char *name) {
+        if (!why.value().empty())
+            why.literal("_and_");
+        why.literal(name);
+    };
     if (written) {
         if (!pose)
             add("pose_moved");
@@ -257,13 +261,13 @@ std::string stream_standing_why(bool held, bool pose, bool version, bool asset, 
             add("version_moved");
         if (!asset)
             add("asset_moved");
-        return why.empty() ? std::string("another_batch") : why;
+        return why.value().empty() ? std::string("another_batch") : why.take();
     }
     if (pose)
         add("pose_held");
     if (version)
         add("version_held");
-    return why.empty() ? std::string("asset_moved") : why;
+    return why.value().empty() ? std::string("asset_moved") : why.take();
 }
 
 //   上一批那一份字节里，这一份模型交出去的是哪一份：按模型的号找，不按位置（move_model 会换位置）。
@@ -298,7 +302,7 @@ std::string bone_stream_version(const std::vector<const ModelAsset *> &models,
         digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
         digest.floats(results[i].morph_weights.data(), results[i].morph_weights.size());
     }
-    return "bones:" + digest.hex();
+    return io::TextBuilder().literal("bones:").literal(digest.hex()).take();
 }
 
 //   一份实例自己那一串：同一个前缀、同一个摘要算法，只读这一份模型的骨矩阵与形态权重。场景里只有一份
@@ -312,7 +316,7 @@ std::string bone_stream_version_of_one(const ModelAsset &asset, const ModelEvalu
         *rows_read += rows.size();
     digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
     digest.floats(result.morph_weights.data(), result.morph_weights.size());
-    return "bones:" + digest.hex();
+    return io::TextBuilder().literal("bones:").literal(digest.hex()).take();
 }
 
 }

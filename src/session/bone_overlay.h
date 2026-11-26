@@ -2,6 +2,7 @@
 
 #include "cpu_render/renderer.h"
 #include "core/math.h"
+#include "io/text_builder.h"
 
 #include <cstddef>
 #include <string>
@@ -59,9 +60,13 @@ constexpr std::size_t kAbsurdBoneCount = 65536;
 inline std::string bone_overlay_refusal(std::size_t bones) {
     if (bones <= kAbsurdBoneCount)
         return std::string();
-    return "the bone overlay was not drawn: this model has " + std::to_string(bones) + " bones to mark, past the " +
-           std::to_string(kAbsurdBoneCount) +
-           " this layer will ever draw at once; this model is broken, not the layer too small";
+    return io::TextBuilder()
+        .literal("the bone overlay was not drawn: this model has ")
+        .integer(static_cast<long long>(bones))
+        .literal(" bones to mark, past the ")
+        .integer(static_cast<long long>(kAbsurdBoneCount))
+        .literal(" this layer will ever draw at once; this model is broken, not the layer too small")
+        .take();
 }
 
 //   一根骨交给绘制处的那几格：头位置、朝子骨的那一点（没有子骨时只有轴）、能不能平移、IK 两档。

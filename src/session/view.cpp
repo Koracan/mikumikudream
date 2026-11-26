@@ -1,5 +1,7 @@
 #include "session/view.h"
 
+#include "io/text_builder.h"
+
 #include <utility>
 
 namespace mmdm {
@@ -295,26 +297,26 @@ bool app_panel_from_name(const std::string &name, AppPanel *out) {
 }
 
 std::string app_panel_names_text(const std::string &separator) {
-    std::string text;
+    io::TextBuilder text;
     for (AppPanel panel : app_panels()) {
-        if (!text.empty())
-            text += separator;
-        text += app_panel_name(panel);
+        if (!text.value().empty())
+            text.literal(separator);
+        text.literal(app_panel_name(panel));
     }
-    return text;
+    return text.take();
 }
 
 std::string view_flags_text(const AppViewFlags &views) {
-    std::string text;
+    io::TextBuilder text;
     for (AppPanel panel : app_panels()) {
         const bool *cell = panel_cell(&views, panel);
         if (cell == nullptr)
             continue;
-        if (!text.empty())
-            text += " ";
-        text += std::string(app_panel_name(panel)) + "=" + (*cell ? "on" : "off");
+        if (!text.value().empty())
+            text.literal(" ");
+        text.literal(app_panel_name(panel)).literal("=").literal(*cell ? "on" : "off");
     }
-    return text;
+    return text.take();
 }
 
 }

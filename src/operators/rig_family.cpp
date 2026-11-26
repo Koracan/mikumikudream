@@ -458,7 +458,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     const std::string text = product.take();
     const std::string digest = sha256_of_text(text);
-    const std::string part_path = path + ".part";
+    const std::string part_path = io::TextBuilder().literal(path).literal(".part").take();
     {
         std::ofstream file(from_utf8(part_path), std::ios::binary | std::ios::trunc);
         if (!file) {
