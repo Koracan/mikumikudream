@@ -163,8 +163,6 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
     //   Which rows this Return writes: the one bone the call names, or every row the selection stands on. The camera is
     //   one per scene and never stands beside a bone, so it is a row of its own.
     std::string named{param_text(params, "bone")};
-    if (named == "None")
-        named.clear();
     const session::Selection &selection = view.selection();
     EditData landing = edit;
     std::vector<RowWritten> rows;

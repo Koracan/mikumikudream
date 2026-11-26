@@ -167,7 +167,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(model_refused(op, why)));
     const std::string morph{param_text(params, "morph")};
-    if (morph.empty() || morph == "None")
+    if (morph.empty())
         return keep_document(AnswerWith<EditData>{}, edit,
                              io::TextBuilder().literal(op).literal(
                                  ": refusing: it has to name the morph whose key is deleted -- a morph key is"
