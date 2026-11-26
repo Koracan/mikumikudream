@@ -5,8 +5,10 @@
 #include "core/model_asset.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace mmdm {
@@ -52,7 +54,8 @@ struct Row {
     RowIdentity identity;
     std::string name;
     int level = 0;
-    std::string parent;
+    //  父行就是上面那条行；顶级行没有父（level 0）。父子按身份说，不按可见位置。
+    std::optional<RowIdentity> parent;
     bool special = false;
     MorphPicture picture = MorphPicture::NotAMorph;
     std::vector<FrameIndex> key_frames;
@@ -78,11 +81,18 @@ RowClass row_class_of(const Row &row);
 //   diamond on one says "this frame has keys" and never names a key of its own.
 bool row_is_aggregate(const Row &row);
 
+//   身份那四格合成一个哈希：查一条行只哈希四个整数，不经过文本。
+struct RowIdentityHash {
+    std::size_t operator()(const RowIdentity &identity) const;
+};
+
 struct RowModel {
     bool has_model = false;
-    //  顶级行（level 0、parent 为空）的身份，按行序：镜头那一行在最前，随后每一份模型一行。
-    std::vector<std::string> roots;
+    //  顶级行（level 0、没有父）的身份，按行序：镜头那一行在最前，随后每一份模型一行。
+    std::vector<RowIdentity> roots;
     std::vector<Row> rows;
+    //  结构 -> 行：这一份行模型里那一条站在哪一格。行建好时填一次（index_rows），此后只读。
+    std::unordered_map<RowIdentity, int, RowIdentityHash> at_row;
     std::size_t groups = 0;
     std::size_t bone_rows = 0;
     std::size_t morph_rows = 0;
@@ -94,12 +104,15 @@ struct RowModel {
     std::size_t morph_items_under_display_frames = 0;
 };
 
+//   行建好之后填一次那张"结构 -> 行"的表：填表与查表各只一处。
+void index_rows(RowModel &model);
+
 //   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
-//   "祖先"只读 Row::parent，行身份与行序都不参与；读的就是那一串行，所以读者给行序或给整份行模型都行。
-std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);
-std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities);
+//   "祖先"只读 Row::parent，行身份与行序都不参与；每一次上溯都是按结构查表，不建文本映射。
+std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<RowIdentity> &identities);
+//   这一条行站在第几格（-1 = 这份行模型里没有它）：按结构查那张表。
+int row_index_of(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
-const Row *find_row(const RowModel &model, const std::string &identity_text);
 //  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。
 bool row_holds_a_key(const Row &row, int frame);
 

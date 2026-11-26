@@ -94,7 +94,10 @@ CurveReading MainWindow::curve_reading_now() {
     if (!keys.holds(main))
         return reading;
     const values::RowModel &rows = operators::rows_of(the.edit());
-    const values::Row *row = values::find_row(rows, main.row);
+    values::RowIdentity identity;
+    if (!values::parse_row_identity(main.row, &identity))
+        return reading;
+    const values::Row *row = values::find_row(rows, identity);
     if (row == nullptr)
         return reading;
 

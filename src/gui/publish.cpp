@@ -94,7 +94,7 @@ TheProjection MainWindow::projection_now() {
         TheProjection::Row one;
         one.identity = row.identity.text();
         one.name = row.name;
-        one.parent = row.parent;
+        one.parent = row.parent ? row.parent->text() : std::string();
         one.indent = row.level;
         one.kind = values::row_class_of(row);
         one.aggregate = values::row_is_aggregate(row);

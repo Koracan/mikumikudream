@@ -30,7 +30,10 @@ using operators::Params;
 session::SelectedKeys selected_keys_rows_have(const session::KeySelection &keys, const values::RowModel &rows) {
     session::SelectedKeys out;
     keys.keys.for_each([&](const session::SelectedKey &key) {
-        const values::Row *row = values::find_row(rows, key.row);
+        values::RowIdentity identity;
+        if (!values::parse_row_identity(key.row, &identity))
+            return;
+        const values::Row *row = values::find_row(rows, identity);
         if (row != nullptr && values::row_holds_a_key(*row, static_cast<int>(key.frame)))
             out = out.push_back(key);
     });

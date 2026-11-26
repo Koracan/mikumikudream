@@ -200,21 +200,47 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
     return true;
 }
 
-std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities) {
-    std::map<std::string, int> index_of;
-    for (std::size_t index = 0; index < rows.size(); ++index) {
-        const std::string text = rows[index].identity.text();
-        index_of.emplace(text, static_cast<int>(index));
+std::size_t RowIdentityHash::operator()(const RowIdentity &identity) const {
+    //   FNV-1a 走过那四格：四个整数，一趟乘加，没有分配。
+    std::size_t hash = static_cast<std::size_t>(1469598103934665603ull);
+    const int cells[] = {static_cast<int>(identity.kind), identity.index, static_cast<int>(identity.group),
+                         identity.model};
+    for (const int cell : cells) {
+        hash ^= static_cast<std::size_t>(static_cast<unsigned int>(cell));
+        hash *= static_cast<std::size_t>(1099511628211ull);
     }
-    std::vector<bool> wanted(rows.size(), false);
-    for (const std::string &identity : identities) {
-        std::string cursor = identity;
-        while (!cursor.empty()) {
-            const auto found = index_of.find(cursor);
-            if (found == index_of.end() || wanted[static_cast<std::size_t>(found->second)])
+    return hash;
+}
+
+void index_rows(RowModel &model) {
+    model.at_row.clear();
+    model.at_row.reserve(model.rows.size());
+    for (std::size_t index = 0; index < model.rows.size(); ++index)
+        model.at_row.emplace(model.rows[index].identity, static_cast<int>(index));
+}
+
+int row_index_of(const RowModel &model, const RowIdentity &identity) {
+    const auto found = model.at_row.find(identity);
+    return found == model.at_row.end() ? -1 : found->second;
+}
+
+const Row *find_row(const RowModel &model, const RowIdentity &identity) {
+    const int at = row_index_of(model, identity);
+    return at < 0 ? nullptr : &model.rows[static_cast<std::size_t>(at)];
+}
+
+std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<RowIdentity> &identities) {
+    std::vector<bool> wanted(model.rows.size(), false);
+    for (const RowIdentity &identity : identities) {
+        const Row *at = find_row(model, identity);
+        while (at != nullptr) {
+            const int index = row_index_of(model, at->identity);
+            if (index < 0 || wanted[static_cast<std::size_t>(index)])
                 break;
-            wanted[static_cast<std::size_t>(found->second)] = true;
-            cursor = rows[static_cast<std::size_t>(found->second)].parent;
+            wanted[static_cast<std::size_t>(index)] = true;
+            if (!at->parent)
+                break;
+            at = find_row(model, *at->parent);
         }
     }
     std::vector<int> out;
@@ -223,25 +249,6 @@ std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const 
             out.push_back(static_cast<int>(index));
     }
     return out;
-}
-
-std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities) {
-    return row_indices_with_ancestors(model.rows, identities);
-}
-
-const Row *find_row(const RowModel &model, const RowIdentity &identity) {
-    for (const Row &row : model.rows) {
-        if (row.identity.text() == identity.text())
-            return &row;
-    }
-    return nullptr;
-}
-
-const Row *find_row(const RowModel &model, const std::string &identity_text) {
-    RowIdentity identity;
-    if (!parse_row_identity(identity_text, &identity))
-        return nullptr;
-    return find_row(model, identity);
 }
 
 bool row_holds_a_key(const Row &row, int frame) {

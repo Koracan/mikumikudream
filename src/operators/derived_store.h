@@ -437,10 +437,12 @@ inline bool DerivedStore::ProductEvidenceSlot::let_it_go() {
 inline long long DerivedStore::RowModelSlot::bytes() const {
     if (!holds)
         return 0;
-    long long bytes = static_cast<long long>(assets.size()) + bytes_of_texts(rows.roots);
+    long long bytes = static_cast<long long>(assets.size());
     for (const values::Row &row : rows.rows)
-        bytes += static_cast<long long>(sizeof(values::Row) + row.name.size() + row.parent.size() +
-                                        row.key_frames.size() * sizeof(FrameIndex));
+        bytes +=
+            static_cast<long long>(sizeof(values::Row) + row.name.size() + row.key_frames.size() * sizeof(FrameIndex));
+    bytes += static_cast<long long>(rows.at_row.size()) *
+             static_cast<long long>(sizeof(values::RowIdentity) + sizeof(int) + 2 * sizeof(void *));
     return bytes;
 }
 

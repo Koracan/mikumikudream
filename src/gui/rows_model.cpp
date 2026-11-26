@@ -129,7 +129,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
     for (const values::Row &row : rows.rows) {
         Cell cell;
         cell.identity = row.identity.text();
-        cell.parent = row.parent;
+        cell.parent = row.parent ? row.parent->text() : std::string();
         cell.kind = values::row_class_of(row);
         cell.category = cell.kind == values::RowClass::MorphCategory ? static_cast<MorphCategory>(row.identity.index)
                                                                      : MorphCategory::Unknown;
@@ -155,7 +155,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
     for (std::size_t at = 0; at < next.size(); ++at) {
         next[at].has_children = false;
         for (const values::Row &row : rows.rows) {
-            if (row.parent == next[at].identity) {
+            if (row.parent && row.parent->text() == next[at].identity) {
                 next[at].has_children = true;
                 break;
             }
