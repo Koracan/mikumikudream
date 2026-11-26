@@ -119,15 +119,10 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
 ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase) {
     if (phase == ViewPointerPhase::Wheel)
         return ViewGesture::Zoom;
-    switch (button) {
-    case ViewPointerButton::Middle:
+    if (button == ViewPointerButton::Middle)
         return shift ? ViewGesture::Pan : ViewGesture::Orbit;
-    case ViewPointerButton::Left:
+    if (button == ViewPointerButton::Left)
         return ViewGesture::Select;
-    case ViewPointerButton::Right:
-    case ViewPointerButton::Other:
-        return ViewGesture::None;
-    }
     return ViewGesture::None;
 }
 
@@ -148,31 +143,35 @@ const char *view_gesture_name(ViewGesture gesture) {
 }
 
 const char *view_pointer_button_name(ViewPointerButton button) {
-    switch (button) {
-    case ViewPointerButton::Left:
-        return "left";
-    case ViewPointerButton::Middle:
-        return "middle";
-    case ViewPointerButton::Right:
-        return "right";
-    case ViewPointerButton::Other:
-        break;
+    return kViewPointerButtonNames[static_cast<std::size_t>(button)];
+}
+
+bool view_pointer_button_from(std::string_view text, ViewPointerButton *out) {
+    if (out == nullptr)
+        return false;
+    for (std::size_t at = 0; at < std::size(kViewPointerButtonNames); at++) {
+        if (text != kViewPointerButtonNames[at])
+            continue;
+        *out = static_cast<ViewPointerButton>(at);
+        return true;
     }
-    return "other";
+    return false;
 }
 
 const char *view_pointer_phase_name(ViewPointerPhase phase) {
-    switch (phase) {
-    case ViewPointerPhase::Press:
-        return "press";
-    case ViewPointerPhase::Drag:
-        return "drag";
-    case ViewPointerPhase::Release:
-        return "release";
-    case ViewPointerPhase::Wheel:
-        break;
+    return kViewPointerPhaseNames[static_cast<std::size_t>(phase)];
+}
+
+bool view_pointer_phase_from(std::string_view text, ViewPointerPhase *out) {
+    if (out == nullptr)
+        return false;
+    for (std::size_t at = 0; at < std::size(kViewPointerPhaseNames); at++) {
+        if (text != kViewPointerPhaseNames[at])
+            continue;
+        *out = static_cast<ViewPointerPhase>(at);
+        return true;
     }
-    return "wheel";
+    return false;
 }
 
 bool view_gesture_is_navigation(ViewGesture gesture) {

@@ -9,7 +9,7 @@
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
 #include "host/host_hooks.h"
-#include "io/json_writer.h"
+#include "io/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/scope.h"
@@ -26,6 +26,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace mmdm {
 namespace gui {
@@ -163,30 +164,33 @@ bool write_published_file(const std::string &path, const PortWireStart &wire) {
     std::ofstream output(path.c_str(), std::ios::binary | std::ios::trunc);
     if (!output.good())
         return false;
-    std::string body = "{";
-    body += json::quote("address") + ":" + json::quote(wire.address);
-    body += "," + json::quote("port") + ":" + json::integer(wire.port);
-    body += "," + json::quote("pid") + ":" + json::quote(std::to_string(QCoreApplication::applicationPid()));
-    body += "," + json::quote("authentication") + ":" + json::quote("none");
-    body += "," + json::quote("limits") + ":" + control_port_limits_json();
-    body += "}\n";
-    output << body;
+    io::TextBuilder body;
+    body.literal("{");
+    body.text("address").literal(":").text(wire.address);
+    body.literal(",").text("port").literal(":").integer(wire.port);
+    body.literal(",").text("pid").literal(":\"");
+    body.integer(static_cast<long long>(QCoreApplication::applicationPid())).literal("\"");
+    body.literal(",").text("authentication").literal(":").text("none");
+    body.literal(",").text("limits").literal(":").literal(control_port_limits_json());
+    body.literal("}\n");
+    output << body.take();
     output.flush();
     return output.good();
 }
 
 std::string port_line(bool listening, const PortWireStart &wire, const std::string &file, const std::string &source,
                       const std::string &reason) {
-    std::string line = "[PORT] listening=" + std::string(listening ? "1" : "0");
-    line += " address=" + (listening ? wire.address : std::string(control_port_loopback_address()));
-    line += " port=" + std::to_string(listening ? wire.port : 0);
-    line += " pid=" + std::to_string(QCoreApplication::applicationPid());
-    line += " authentication=none";
-    line += " limits=" + control_port_limits_text();
-    line += " file=" + (file.empty() ? std::string("(none)") : file);
-    line += " source=" + source;
-    line += " reason=\"" + reason + "\"";
-    return line;
+    io::TextBuilder line;
+    line.literal("[PORT] listening=").literal(listening ? "1" : "0");
+    line.literal(" address=")
+        .literal(listening ? std::string_view(wire.address) : std::string_view(control_port_loopback_address()));
+    line.literal(" port=").integer(listening ? wire.port : 0);
+    line.literal(" pid=").integer(static_cast<long long>(QCoreApplication::applicationPid()));
+    line.literal(" authentication=none limits=").literal(control_port_limits_text());
+    line.literal(" file=").literal(file.empty() ? std::string_view("(none)") : std::string_view(file));
+    line.literal(" source=").literal(source);
+    line.literal(" reason=\"").literal(reason).literal("\"");
+    return line.take();
 }
 
 }
@@ -259,7 +263,8 @@ int window_runs(int argc, char **argv) {
         }
     }
     window.note_control_port(wire.port);
-    std::fputs((port_line(port_on, wire, file, source, reason) + "\n").c_str(), stdout);
+    const std::string line = port_line(port_on, wire, file, source, reason);
+    std::fprintf(stdout, "%s\n", line.c_str());
     std::fflush(stdout);
 
     TheDrain drain(port, window);

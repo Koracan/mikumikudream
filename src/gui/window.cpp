@@ -1173,9 +1173,9 @@ void MainWindow::retranslate() { publish_projection(); }
 
 void MainWindow::pointer_arrived(const PointerEvent &event) {
     Viewport *widget = viewport();
-    if (widget == nullptr)
+    if (widget == nullptr || !event.phase)
         return;
-    if (event.phase == "wheel") {
+    if (event.phase == ViewPointerPhase::Wheel) {
         widget->note_pointer(event);
         const QSize canvas = widget->canvas();
         operators::Params params;
@@ -1188,24 +1188,25 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
         return;
     }
     const session::GizmoGesture &gesture = host_.session().view().gesture();
-    const bool gizmo =
-        event.button == "left" || event.button == "right" || (gesture.modal_dragging && event.phase == "move");
+    const bool gizmo = event.button == ViewPointerButton::Left || event.button == ViewPointerButton::Right ||
+                       (gesture.modal_dragging && event.phase == ViewPointerPhase::Move);
     //   A move or a release is the gizmo's only while a drag of it runs, and every other event that no door acts on
     //   is the item's own reading and goes no further.
-    if ((!gizmo && event.button != "middle") ||
-        (gizmo && (event.phase == "move" || event.phase == "release") && !gesture.dragging)) {
+    if ((!gizmo && event.button != ViewPointerButton::Middle) ||
+        (gizmo && (event.phase == ViewPointerPhase::Move || event.phase == ViewPointerPhase::Release) &&
+         !gesture.dragging)) {
         widget->note_pointer(event);
         return;
     }
     operators::Params params;
-    operators::put_param(params, "viewport_pointer", "phase", event.phase);
+    operators::put_param(params, "viewport_pointer", "phase", view_pointer_phase_name(*event.phase));
     operators::put_param(params, "viewport_pointer", "x", event.x);
     operators::put_param(params, "viewport_pointer", "y", event.y);
-    if (!event.button.empty())
-        operators::put_param(params, "viewport_pointer", "button", event.button);
+    if (event.button)
+        operators::put_param(params, "viewport_pointer", "button", view_pointer_button_name(*event.button));
     //   A move says the button stays down whether or not one is named: the drag a g or r key runs is driven by
     //   moves that carry no button at all.
-    if (event.phase == "move")
+    if (event.phase == ViewPointerPhase::Move)
         operators::put_param(params, "viewport_pointer", "held", true);
     if (event.ctrl)
         operators::put_param(params, "viewport_pointer", "ctrl", true);

@@ -9,6 +9,8 @@
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/view_orbit.h"
+#include "io/text_builder.h"
+#include "operators/text_lists.h"
 #include "operators/scene_camera.h"
 #include "operators/values.h"
 #include "operators/gizmo_machine.h"
@@ -25,7 +27,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <iterator>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -161,7 +167,7 @@ struct LedgerFacts {
     double upload_us = 0.0;
     double draw_us = 0.0;
     double device_pixel_ratio = 1.0;
-    std::string last_phase;
+    std::optional<ViewPointerPhase> last_phase;
     bool mouse_tracking = false;
     long long cursor = 0;
     std::vector<std::string> notes;
@@ -188,7 +194,7 @@ void write_ledger_data(OperatorData &data, const LedgerFacts &facts) {
     data.key("upload_us").number(facts.upload_us);
     data.key("draw_us").number(facts.draw_us);
     data.key("device_pixel_ratio").number(facts.device_pixel_ratio);
-    data.key("last_phase").text(facts.last_phase);
+    data.key("last_phase").text(facts.last_phase ? view_pointer_phase_name(*facts.last_phase) : "");
     data.key("mouse_tracking").truth(facts.mouse_tracking);
     data.key("cursor").integer(facts.cursor);
     //   The drawing layer's own lines: they come from src/gpu_render, which this pass cannot change, so they are carried
@@ -220,8 +226,8 @@ void write_pixel_of_data(OperatorData &data, const operators::BonePixel &where) 
 
 //   The pointer the viewport widget's own handlers last received, as that widget recorded it.
 void write_viewport_pointer_data(OperatorData &data, const PointerEvent &pointer, long long pointer_events) {
-    data.key("phase").text(pointer.phase);
-    data.key("button").text(pointer.button);
+    data.key("phase").text(pointer.phase ? view_pointer_phase_name(*pointer.phase) : "");
+    data.key("button").text(pointer.button ? view_pointer_button_name(*pointer.button) : "");
     data.key("pointer_x").number(pointer.x);
     data.key("pointer_y").number(pointer.y);
     data.key("pointer_events").integer(pointer_events);
@@ -256,6 +262,32 @@ void write_axis_key_data(OperatorData &data, const std::string &key, bool locked
     data.key("gesture").text(rotates ? "rotate" : "translate");
     data.key("axis").text(key);
     data.key("ok").truth(ok);
+}
+
+//   The phases this port takes: a wheel turns the view through the call that owns it, so it is not one of them.
+const ViewPointerPhase kThePhases[] = {
+    ViewPointerPhase::Press,
+    ViewPointerPhase::Move,
+    ViewPointerPhase::Release,
+};
+
+std::string phase_values(std::string_view separator) {
+    std::vector<std::string> names;
+    for (const ViewPointerPhase phase : kThePhases)
+        names.push_back(view_pointer_phase_name(phase));
+    io::TextBuilder values;
+    operators::write_joined(values, names, separator);
+    return values.take();
+}
+
+bool a_phase_this_call_takes(std::string_view text, ViewPointerPhase *out) {
+    for (const ViewPointerPhase phase : kThePhases) {
+        if (text != view_pointer_phase_name(phase))
+            continue;
+        *out = phase;
+        return true;
+    }
+    return false;
 }
 
 }
@@ -353,11 +385,11 @@ void register_viewport_calls() {
         "one phase of a pointer event at one pixel of the viewport widget: a middle drag navigates the camera this view"
         " looks through, and the left or the right button takes one step of the gizmo's own state machine",
         {
-            {"phase", true, "which phase of the pointer this is", "press,move,release", operators::ParamType::Text},
+            {"phase", true, "which phase of the pointer this is", phase_values(","), operators::ParamType::Text},
             {"x", true, "the pixel the pointer is at, horizontal", "", operators::ParamType::Number},
             {"y", true, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
             {"button", false, "which button this event is about (a move with no button held carries none)",
-             "left,middle,right", operators::ParamType::Text},
+             pointer_button_values(","), operators::ParamType::Text},
             {"held", false, "true = that button stays down during a move", "true,false", operators::ParamType::Switch},
             {"ctrl", false, "true = the control key is held with this event", "true,false",
              operators::ParamType::Switch},
@@ -380,40 +412,44 @@ void register_viewport_calls() {
                               " nothing was done");
                 return answer;
             }
-            const std::string phase{operators::param_text(params, "phase")};
-            if (phase != "press" && phase != "move" && phase != "release") {
-                answer.refuse("viewport_pointer: refusing: '" + phase +
-                              "' is not a phase of a pointer (press, move, release); nothing was done");
+            const std::string_view spelled_phase{operators::param_text(params, "phase")};
+            ViewPointerPhase phase = ViewPointerPhase::Press;
+            if (!a_phase_this_call_takes(spelled_phase, &phase)) {
+                answer.refuse("viewport_pointer: refusing: '" + std::string(spelled_phase) +
+                              "' is not a phase of a pointer (" + phase_values(", ") + "); nothing was done");
                 return answer;
             }
-            const std::string named{operators::param_text(params, "button")};
-            if (!named.empty() && named != "left" && named != "middle" && named != "right") {
-                answer.refuse("viewport_pointer: refusing: '" + named +
-                              "' is not a button of a mouse (left, middle, right); nothing was done");
+            const std::string_view spelled_button{operators::param_text(params, "button")};
+            ViewPointerButton button = ViewPointerButton::Left;
+            if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &button)) {
+                answer.refuse("viewport_pointer: refusing: '" + std::string(spelled_button) +
+                              "' is not a button of a mouse (" + pointer_button_values(", ") + "); nothing was done");
                 return answer;
             }
             //   A press or a release names the button it carries; a move carries none unless that button is still down,
             //   and a press that names none is the left one.
+            const bool held = operators::param_switch(params, "held");
             PointerEvent event;
             event.phase = phase;
-            event.button = named;
-            if (phase == "move" && !operators::param_switch(params, "held"))
-                event.button.clear();
-            if (event.button.empty() && phase != "move")
-                event.button = "left";
+            if (!spelled_button.empty())
+                event.button = button;
+            if (phase == ViewPointerPhase::Move && !held)
+                event.button.reset();
+            if (!event.button && phase != ViewPointerPhase::Move)
+                event.button = ViewPointerButton::Left;
             event.x = operators::param_number(params, "x");
             event.y = operators::param_number(params, "y");
             event.ctrl = operators::param_switch(params, "ctrl");
             event.shift = operators::param_switch(params, "shift");
             widget->note_pointer(event);
-            if (event.button == "middle") {
+            if (event.button == ViewPointerButton::Middle) {
                 const session::GizmoGesture gesture = view.gesture();
-                if (phase == "move" && !gesture.pointer_held) {
+                if (phase == ViewPointerPhase::Move && !gesture.pointer_held) {
                     write_viewport_pointer_data(data, widget->last_pointer(), widget->pointer_events());
                     return answer;
                 }
                 int height = 0;
-                if (phase == "move" && event.shift) {
+                if (phase == ViewPointerPhase::Move && event.shift) {
                     std::string no_canvas;
                     const ViewportSite canvas = canvas_of_window(&no_canvas);
                     if (!canvas.known()) {
@@ -428,18 +464,18 @@ void register_viewport_calls() {
                 //   The anchor the drag stands on lives in the view's gesture cell: a press records it and moves
                 //   nothing by itself, a move is the step away from it and advances it, a release lets it go.
                 session::GizmoGesture dragged = gesture;
-                dragged.pointer_held = phase == "press" || (phase == "move" && operators::param_switch(params, "held"));
+                dragged.pointer_held = phase == ViewPointerPhase::Press || (phase == ViewPointerPhase::Move && held);
                 dragged.pointer_x = static_cast<float>(event.x);
                 dragged.pointer_y = static_cast<float>(event.y);
                 session::View landed = session::write_gesture(view, dragged);
-                if (phase == "move")
+                if (phase == ViewPointerPhase::Move)
                     camera_navigated(edit, &landed, event.shift, dx, dy, height);
                 answer.view() = landed;
                 write_viewport_pointer_data(data, widget->last_pointer(), widget->pointer_events());
                 return answer;
             }
-            if (event.button != "left" && event.button != "right" &&
-                !(phase == "move" && operators::param_switch(params, "held"))) {
+            if (event.button != ViewPointerButton::Left && event.button != ViewPointerButton::Right &&
+                !(phase == ViewPointerPhase::Move && held)) {
                 write_viewport_pointer_data(data, widget->last_pointer(), widget->pointer_events());
                 return answer;
             }
@@ -457,12 +493,12 @@ void register_viewport_calls() {
             at.mode = event.ctrl ? values::SelectMode::Add : values::SelectMode::Replace;
             const operators::GizmoMachine &machine = operators::gizmo_machine();
             operators::GestureStep step;
-            if (phase == "press" && view.gesture().modal_dragging) {
+            if (phase == ViewPointerPhase::Press && view.gesture().modal_dragging) {
                 //   The drag a g or r key runs is not picked by a press: the left button ends it where the pose stands
                 //   (the keys are the only writer) and the right one drops it. Neither picks a bone nor grabs a handle.
-                step = event.button == "right" ? machine.gesture_is_cancelled(edit, view, history)
-                                               : machine.gesture_ends(at, edit, view, history);
-            } else if (phase == "press") {
+                step = event.button == ViewPointerButton::Right ? machine.gesture_is_cancelled(edit, view, history)
+                                                                : machine.gesture_ends(at, edit, view, history);
+            } else if (phase == ViewPointerPhase::Press) {
                 //   A press is the one a mouse makes: a gizmo handle under the pointer is grabbed first, and a press
                 //   that hits no handle picks. It never arms a drag of its own: the drag of the gizmo is the one a key
                 //   began, and its progress comes from moves, not from a held button.
@@ -477,7 +513,7 @@ void register_viewport_calls() {
                 }();
                 begin.drag_armed = false;
                 step = machine.gesture_begins(begin, edit, view, history);
-            } else if (phase == "move") {
+            } else if (phase == ViewPointerPhase::Move) {
                 step = machine.gesture_moves(at, edit, view, history);
             } else {
                 step = machine.gesture_ends(at, edit, view, history);

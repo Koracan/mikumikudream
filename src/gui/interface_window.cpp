@@ -9,9 +9,12 @@
 #include "gui/scene_graph_backend.h"
 #include "gui/window.h"
 
+#include "core/editor_camera.h"
+#include "io/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
+#include "operators/text_lists.h"
 #include "session/view_write.h"
 
 #include <QtCore/QMetaEnum>
@@ -31,8 +34,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -513,6 +518,21 @@ void write_key_press_data(OperatorData &data, const KeyPressFacts &facts) {
     data.key("accepted").truth(facts.accepted);
 }
 
+//   The four phases a pointer of this window can be in, as the declaration's value list spells them.
+std::string phase_values(std::string_view separator) {
+    io::TextBuilder values;
+    operators::write_joined(values, kViewPointerPhaseNames, std::size(kViewPointerPhaseNames), separator);
+    return values.take();
+}
+
+Qt::MouseButton a_mouse_button(ViewPointerButton button) {
+    if (button == ViewPointerButton::Middle)
+        return Qt::MiddleButton;
+    if (button == ViewPointerButton::Right)
+        return Qt::RightButton;
+    return Qt::LeftButton;
+}
+
 //   One pointer event handed to the item tree: the item it landed on, the pixel it stood on in both spellings, where
 //   the keyboard stands after it, and the shape the pointer carries there.
 struct WindowPointerFacts {
@@ -940,11 +960,11 @@ void register_window_calls() {
             {"phase", true,
              "which phase of the pointer this is: a wheel phase turns the wheel at that pixel by 'notches' and"
              " carries no button",
-             "press,move,release,wheel", operators::ParamType::Text},
+             phase_values(","), operators::ParamType::Text},
             {"notches", false, "how many notches the wheel turns, positive away from the person (the wheel phase)", "",
              operators::ParamType::Integer},
             {"button", false, "which button this event is about (a move with no button held carries none)",
-             "left,middle,right", operators::ParamType::Text},
+             pointer_button_values(","), operators::ParamType::Text},
             {"held", false, "true = that button stays down during a move", "true,false", operators::ParamType::Switch},
             {"ctrl", false, "true = the control key is held with this event", "true,false",
              operators::ParamType::Switch},
@@ -978,40 +998,39 @@ void register_window_calls() {
                               " comma); nothing was done");
                 return answer;
             }
-            const std::string phase{operators::param_text(params, "phase")};
-            Qt::MouseButton button = Qt::LeftButton;
-            const std::string named{operators::param_text(params, "button")};
-            if (named == "middle")
-                button = Qt::MiddleButton;
-            else if (named == "right")
-                button = Qt::RightButton;
-            else if (!named.empty() && named != "left") {
-                answer.refuse("window_pointer: refusing: '" + named +
-                              "' is not a button of a mouse (left, middle, right); nothing was done");
+            const std::string_view spelled_button{operators::param_text(params, "button")};
+            ViewPointerButton named = ViewPointerButton::Left;
+            if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &named)) {
+                answer.refuse("window_pointer: refusing: '" + std::string(spelled_button) +
+                              "' is not a button of a mouse (" + pointer_button_values(", ") + "); nothing was done");
+                return answer;
+            }
+            const Qt::MouseButton button = a_mouse_button(named);
+            const std::string_view spelled_phase{operators::param_text(params, "phase")};
+            ViewPointerPhase phase = ViewPointerPhase::Press;
+            if (!view_pointer_phase_from(spelled_phase, &phase)) {
+                answer.refuse("window_pointer: refusing: '" + std::string(spelled_phase) +
+                              "' is not a phase of a pointer (" + phase_values(", ") + "); nothing was done");
                 return answer;
             }
             QEvent::Type type = QEvent::MouseMove;
             Qt::MouseButton event_button = Qt::NoButton;
             Qt::MouseButtons held = Qt::NoButton;
             int notches = 1;
-            if (phase == "press") {
+            if (phase == ViewPointerPhase::Press) {
                 type = QEvent::MouseButtonPress;
                 event_button = button;
                 held = button;
-            } else if (phase == "release") {
+            } else if (phase == ViewPointerPhase::Release) {
                 type = QEvent::MouseButtonRelease;
                 event_button = button;
-            } else if (phase == "move") {
+            } else if (phase == ViewPointerPhase::Move) {
                 if (operators::param_switch(params, "held"))
                     held = button;
-            } else if (phase == "wheel") {
+            } else if (phase == ViewPointerPhase::Wheel) {
                 type = QEvent::Wheel;
                 if (operators::param_named(params, "notches"))
                     notches = static_cast<int>(operators::param_integer(params, "notches"));
-            } else {
-                answer.refuse("window_pointer: refusing: '" + phase +
-                              "' is not a phase of a pointer (press, move, release, wheel); nothing was done");
-                return answer;
             }
             Qt::KeyboardModifiers modifiers;
             if (operators::param_switch(params, "ctrl"))
