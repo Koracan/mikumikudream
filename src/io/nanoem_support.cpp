@@ -2,8 +2,8 @@
 
 #include "core/model_asset.h"
 #include "core/path_text.h"
+#include "core/text_builder.h"
 
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -56,7 +56,11 @@ Factory::Factory() {
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
     factory_ = nanoemUnicodeStringFactoryCreateEXT(&status);
     if (factory_ == nullptr) {
-        error_ = "cannot create the nanoem unicode string factory (" + status_text(status) + ")";
+        error_ = TextBuilder()
+                     .literal("cannot create the nanoem unicode string factory (")
+                     .literal(status_text(status))
+                     .literal(")")
+                     .take();
     }
 }
 
@@ -72,7 +76,8 @@ Buffer::Buffer(const std::uint8_t *data, std::size_t size) {
     buffer_ =
         nanoemBufferCreate(reinterpret_cast<const nanoem_u8_t *>(data), static_cast<nanoem_rsize_t>(size), &status);
     if (buffer_ == nullptr) {
-        error_ = "cannot create a nanoem buffer (" + status_text(status) + ")";
+        error_ =
+            TextBuilder().literal("cannot create a nanoem buffer (").literal(status_text(status)).literal(")").take();
     }
 }
 
@@ -138,38 +143,45 @@ std::string to_utf8(nanoem_unicode_string_factory_t *factory, const nanoem_unico
 std::string status_text(nanoem_status_t status) {
     for (const auto &entry : kStatusNames) {
         if (entry.code == status) {
-            char buffer[128];
-            std::snprintf(buffer, sizeof(buffer), "%s (%d)", entry.name, static_cast<int>(status));
-            return buffer;
+            return TextBuilder()
+                .literal(entry.name)
+                .literal(" (")
+                .integer(static_cast<long long>(status))
+                .literal(")")
+                .take();
         }
     }
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "nanoem status %d", static_cast<int>(status));
-    return buffer;
+    return TextBuilder().literal("nanoem status ").integer(static_cast<long long>(status)).take();
 }
 
 bool read_binary_file(const std::string &path, std::vector<std::uint8_t> &out, std::string &error) {
     std::error_code ec;
     const std::filesystem::path fs_path = from_utf8(path);
     if (!std::filesystem::exists(fs_path, ec)) {
-        error = "file not found: " + path;
+        error = TextBuilder().literal("file not found: ").literal(path).take();
         return false;
     }
     const std::uintmax_t size = std::filesystem::file_size(fs_path, ec);
     if (ec) {
-        error = "cannot stat file: " + path + " (" + ec.message() + ")";
+        error = TextBuilder()
+                    .literal("cannot stat file: ")
+                    .literal(path)
+                    .literal(" (")
+                    .literal(ec.message())
+                    .literal(")")
+                    .take();
         return false;
     }
     std::ifstream stream(fs_path, std::ios::binary);
     if (!stream) {
-        error = "cannot open file: " + path;
+        error = TextBuilder().literal("cannot open file: ").literal(path).take();
         return false;
     }
     out.resize(static_cast<std::size_t>(size));
     if (size > 0) {
         stream.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(size));
         if (stream.gcount() != static_cast<std::streamsize>(size)) {
-            error = "short read: " + path;
+            error = TextBuilder().literal("short read: ").literal(path).take();
             return false;
         }
     }

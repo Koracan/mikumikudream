@@ -180,11 +180,17 @@ class Parser {
             std::string key;
             if (!parse_string(&key, err))
                 return false;
-            if (out->find(key) != nullptr)
-                return fail(err, "duplicate key '" + key + "'");
+            if (out->find(key) != nullptr) {
+                TextBuilder why;
+                why.literal("duplicate key '").literal(key).literal("'");
+                return fail(err, why.take());
+            }
             skip_whitespace();
-            if (pos_ >= text_.size() || text_[pos_] != ':')
-                return fail(err, "expected ':' after key '" + key + "'");
+            if (pos_ >= text_.size() || text_[pos_] != ':') {
+                TextBuilder why;
+                why.literal("expected ':' after key '").literal(key).literal("'");
+                return fail(err, why.take());
+            }
             ++pos_;
             Value child;
             if (!parse_value(&child, depth + 1, err))
@@ -300,8 +306,11 @@ class Parser {
                 append_utf8(out, code);
                 break;
             }
-            default:
-                return fail(err, std::string("invalid escape '\\") + escape + "'");
+            default: {
+                TextBuilder why;
+                why.literal("invalid escape '\\").push(escape).literal("'");
+                return fail(err, why.take());
+            }
             }
         }
     }
@@ -316,9 +325,9 @@ class Parser {
             if (c >= '0' && c <= '9')
                 value |= static_cast<unsigned int>(c - '0');
             else if (c >= 'a' && c <= 'f')
-                value |= static_cast<unsigned int>(c - 'a' + 10);
+                value |= static_cast<unsigned int>(c - 'a') + 10u;
             else if (c >= 'A' && c <= 'F')
-                value |= static_cast<unsigned int>(c - 'A' + 10);
+                value |= static_cast<unsigned int>(c - 'A') + 10u;
             else
                 return fail(err, "invalid hex digit in \\u escape");
         }
@@ -394,16 +403,22 @@ class Parser {
         errno = 0;
         char *end = nullptr;
         const double value = std::strtod(token.c_str(), &end);
-        if (end == nullptr || *end != '\0' || errno == ERANGE)
-            return fail(err, "invalid number '" + token + "'");
+        if (end == nullptr || *end != '\0' || errno == ERANGE) {
+            TextBuilder why;
+            why.literal("invalid number '").literal(token).literal("'");
+            return fail(err, why.take());
+        }
         out->number = value;
         return true;
     }
 
     bool parse_literal(const char *literal, Value *out, bool boolean, Value::Kind kind, std::string *err) {
         const std::size_t length = std::strlen(literal);
-        if (pos_ + length > text_.size() || text_.compare(pos_, length, literal) != 0)
-            return fail(err, std::string("invalid literal, expected '") + literal + "'");
+        if (pos_ + length > text_.size() || text_.compare(pos_, length, literal) != 0) {
+            TextBuilder why;
+            why.literal("invalid literal, expected '").literal(literal).literal("'");
+            return fail(err, why.take());
+        }
         pos_ += length;
         out->kind = kind;
         out->boolean = boolean;

@@ -18,7 +18,7 @@ std::string vec3_text(const Vec3 &value) {
     return out.take();
 }
 
-std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
+std::string quote(const std::string &text) { return TextBuilder().literal("'").literal(text).literal("'").take(); }
 
 }
 }

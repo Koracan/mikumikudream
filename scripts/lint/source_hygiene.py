@@ -10,7 +10,7 @@
 下限就红。raw string 的正文四条都不看：那是数据，不在这些规则管的东西里；注释里的中文不管。
 
 前两条判整棵 src/ 与 fixtures/specs 下的规格文本。后两条各有一张目录表：加号那条护着已经迁干净的目录，
-闭集那条护着取值清单由名字表生成的目录。两张表各自推进，今天不一样长。
+闭集那条护着取值清单由名字表生成的目录。两张表各自推进，今天不一样长。仪器（自检与样机）不在任何一张表里。
 
 text-plus 判两种词法：加号紧挨着字符串或字符字面量（含加号在一行末、字面量在下一行的断行写法），以及 += 的
 右边从字面量起头。它不判紧挨着的两个字面量——那是拼接，不是加号；也不判 operator+ 之类身边没有字面量的加号，
@@ -56,7 +56,12 @@ TEXT_PLUS_DIRS = (
     "src/format/",
     "src/bake/",
     "src/runtime/",
+    "src/io/",
 )
+
+#: 仪器是拿来看诊断的程序，不是产物：两条规则都不看它们。目录表按前缀命中，所以一条仪器路径若落在
+#: 某张表的前缀底下，就得在这里点名，否则表会把它一并吞掉。
+INSTRUMENT_DIRS = ("src/io/selftest/",)
 
 #: 闭集那条规则护着的目录：取值清单从名字表来的地方。
 CLOSED_SET_DIRS = ("src/operators/", "src/session/")
@@ -89,6 +94,11 @@ def in_scope(path):
     if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES):
         return True
     return path.startswith(SPEC_ROOT + "/") and path.endswith(SPEC_SUFFIXES)
+
+
+def guarded(path, dirs):
+    """这条规则管不管这个文件：目录表按前缀命中，仪器永远不在里面。"""
+    return path.startswith(dirs) and not path.startswith(INSTRUMENT_DIRS)
 
 
 def segments(text):
@@ -188,7 +198,7 @@ def problems_of(path, text):
             if match:
                 window = body[max(0, match.start() - 12):match.start() + 13].replace("\n", " ")
                 out.append((line_of(text, start + match.start()), "cjk-literal", window))
-    if path.startswith(BOUNDARY_DIRS):
+    if guarded(path, BOUNDARY_DIRS):
         out.extend(boundary_problems(path, text))
     return out
 
@@ -196,8 +206,8 @@ def problems_of(path, text):
 def boundary_problems(path, text):
     spans = list(segments(text))
     view = code_view(text, spans)
-    out = _plus_signs(text, view, spans) if path.startswith(TEXT_PLUS_DIRS) else []
-    return out + (_second_spellings(text, view) if path.startswith(CLOSED_SET_DIRS) else [])
+    out = _plus_signs(text, view, spans) if guarded(path, TEXT_PLUS_DIRS) else []
+    return out + (_second_spellings(text, view) if guarded(path, CLOSED_SET_DIRS) else [])
 
 
 def code_view(text, spans):
@@ -342,7 +352,7 @@ def main(argv):
         whole_tree = mode == "all" and not args.paths
         sources = [path for path in scope if path.startswith("src/")]
         specs = [path for path in scope if path.startswith(SPEC_ROOT + "/")]
-        boundary = [path for path in sources if path.startswith(BOUNDARY_DIRS)]
+        boundary = [path for path in sources if guarded(path, BOUNDARY_DIRS)]
         empty = []
         if whole_tree and len(sources) < MIN_FILES_ALL:
             empty.append("only %d source file(s) under src/ were found (this tree is not that small): "
