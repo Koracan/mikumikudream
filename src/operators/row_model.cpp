@@ -1,7 +1,7 @@
 #include "operators/row_model.h"
 
 #include "eval/motion_edit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
@@ -273,7 +273,7 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
 //   file on disk (path, bytes, when it was written) and not the value that named it, and a model this run could not
 //   parse spells none - so a file that appears or is replaced under the same path moves this cell.
 std::string asset_cell_of(const EditData &edit) {
-    io::TextBuilder cell;
+    TextBuilder cell;
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelAsset *asset = asset_of(edit, index);
         if (index != 0)

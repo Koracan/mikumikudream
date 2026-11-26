@@ -1,7 +1,7 @@
 #include "operators/digest_family.h"
 
 #include "core/switch.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/text_lists.h"
 #include "operators/derived_store.h"
@@ -48,7 +48,7 @@ const std::vector<ADigestScope> &scopes_of_digest() {
 }
 
 std::string names_of_scopes(std::string_view separator) {
-    io::TextBuilder out;
+    TextBuilder out;
     for (std::size_t at = 0; at < scopes_of_digest().size(); at++) {
         if (at != 0)
             out.literal(separator);
@@ -86,13 +86,13 @@ bool a_pinned_preview_is_this_sessions(const session::View &view, std::string_vi
 }
 
 std::string preview_pins(std::string_view separator) {
-    io::TextBuilder out;
+    TextBuilder out;
     write_joined(out, kPreviewPinNames, static_cast<std::size_t>(PreviewPin::kCount), separator);
     return out.take();
 }
 
 std::string help_of_scopes() {
-    io::TextBuilder out;
+    TextBuilder out;
     out.literal("which bytes of this session to digest (a content digest is sha256, 64 hex digits, and the edit_data"
                 " scope answers this version's identity instead - 64 hex digits that are not sha256; the values are a"
                 " closed set: ")
@@ -144,7 +144,7 @@ bool a_sha256_shape(const std::string &text) {
     return true;
 }
 
-io::TextBuilder &pin_refused(io::TextBuilder &why) {
+TextBuilder &pin_refused(TextBuilder &why) {
     return why.literal(" - the digest of a request is always the digest of the bytes this session is on (the frame,"
                        " the start frame and the preview are what those bytes are made of), so ask for the session's"
                        " own value or make the session be the one you mean first; nothing was computed");
@@ -222,7 +222,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     std::string named;
     if (!a_pinned_text(params, "scope", &named)) {
         out.ok = false;
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal(op)
                           .literal(": refusing: --scope is required and it names which bytes to digest (it declares: ")
                           .literal(names_of_scopes(" / "))
@@ -233,7 +233,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     ScopeReport scope = ScopeReport::EditData;
     if (!scope_this_call_names(named, &scope)) {
         out.ok = false;
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal(op)
                           .literal(": refusing: '")
                           .literal(named)
@@ -246,7 +246,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     const int standing = display_frame(edit, view);
     long long pin = 0;
     if (a_pinned_number(params, "frame", &pin) && pin != standing) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op).literal(": refusing: --frame says ").integer(pin).literal(" but this session says ");
         if (standing < 0)
             why.literal("(no frame has been evaluated yet)");
@@ -257,7 +257,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         return out;
     }
     if (a_pinned_number(params, "start_frame", &pin) && pin != static_cast<long long>(edit.start_frame())) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op)
             .literal(": refusing: --start_frame says ")
             .integer(pin)
@@ -269,7 +269,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     }
     const std::string_view pinned_preview = param_text(params, "preview");
     if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op)
             .literal(": refusing: --preview says ")
             .literal(pinned_preview)
@@ -282,7 +282,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     const BytesOfOneScope bytes = bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
         out.ok = false;
-        out.refusal = io::TextBuilder()
+        out.refusal = TextBuilder()
                           .literal(op)
                           .literal(": the ")
                           .literal(named)
@@ -293,7 +293,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         return out;
     }
     if (!a_sha256_shape(bytes.value)) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op)
             .literal(": the digest sources handed back something that is not a 64 digit lowercase hex value for the"
                      " scope '")

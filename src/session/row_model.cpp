@@ -1,6 +1,6 @@
 #include "session/row_model.h"
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <map>
 #include <string>
@@ -46,7 +46,7 @@ bool known_group_tag(const std::string &tag) {
 }
 
 std::string morph_group_tag(MorphCategory category) {
-    return io::TextBuilder().literal("morph.").integer(static_cast<long long>(static_cast<int>(category))).take();
+    return TextBuilder().literal("morph.").integer(static_cast<long long>(static_cast<int>(category))).take();
 }
 
 const char *row_kind_name(RowKind kind) {
@@ -112,7 +112,7 @@ bool row_is_aggregate(const Row &row) {
 }
 
 std::string row_identity_text(RowKind kind, int index, const std::string &tag, int model) {
-    io::TextBuilder out;
+    TextBuilder out;
     if (kind == RowKind::Model)
         return out.literal("model:").integer(model).take();
     if (model != 0)

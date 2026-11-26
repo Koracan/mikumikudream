@@ -3,7 +3,7 @@
 #include "gui/viewport.h"
 #include "gui/window.h"
 
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 
 #include <QtCore/QSizeF>
 #include <QtQuick/QQuickItem>

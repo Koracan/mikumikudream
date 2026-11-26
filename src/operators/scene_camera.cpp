@@ -2,7 +2,7 @@
 
 #include "eval/motion_sampler.h"
 #include "core/view_orbit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "report/digest.h"
 #include "session/bone_overlay.h"
 
@@ -23,7 +23,7 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
 }
 
 std::string scene_camera_source_label(const SceneCameraOrigin &origin) {
-    io::TextBuilder out;
+    TextBuilder out;
     out.literal(scene_camera_source_name(origin.source));
     if (!origin.path.empty())
         out.literal("(").literal(origin.path).literal(")");

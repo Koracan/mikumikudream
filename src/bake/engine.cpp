@@ -14,7 +14,7 @@
 #include "core/math.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/text_encoding.h"
 #include "io/text_spelling.h"

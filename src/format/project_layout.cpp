@@ -1,8 +1,8 @@
 #include "format/project_layout.h"
 
 #include "format/project_format.h"
-#include "io/json_writer.h"
-#include "io/text_builder.h"
+#include "core/json_writer.h"
+#include "core/text_builder.h"
 
 #include <cstring>
 #include <utility>
@@ -22,14 +22,14 @@ Rules within(const Rules &rules, long long low, long long high) {
     return out;
 }
 
-void append_float_bits(io::TextBuilder &out, float value) {
+void append_float_bits(TextBuilder &out, float value) {
     std::uint32_t bits = 0;
     std::memcpy(&bits, &value, sizeof(bits));
     for (int shift = 28; shift >= 0; shift -= 4)
         out.push(kHexDigits[(bits >> shift) & 0xF]);
 }
 
-void append_rules(io::TextBuilder &out, const Rules &rules) {
+void append_rules(TextBuilder &out, const Rules &rules) {
     if (rules.closed.names != nullptr) {
         out.literal("one of ");
         for (std::size_t i = 0; i < rules.closed.count; i++) {
@@ -53,7 +53,7 @@ void append_rules(io::TextBuilder &out, const Rules &rules) {
     out.push('-');
 }
 
-template <class M> void append_default(io::TextBuilder &out, const M &value, const Rules &rules) {
+template <class M> void append_default(TextBuilder &out, const M &value, const Rules &rules) {
     constexpr Tag tag = TagOf<M>::tag;
     if constexpr (tag == Tag::Integer) {
         json::append_integer(out, static_cast<long long>(value));
@@ -106,7 +106,7 @@ template <class M> void append_default(io::TextBuilder &out, const M &value, con
     }
 }
 
-template <class M> void append_tag(io::TextBuilder &out) {
+template <class M> void append_tag(TextBuilder &out) {
     constexpr Tag tag = TagOf<M>::tag;
     if constexpr (tag == Tag::Object) {
         out.literal("object(");
@@ -121,12 +121,12 @@ template <class M> void append_tag(io::TextBuilder &out) {
     }
 }
 
-template <class T> void canonical_rows(io::TextBuilder &out);
+template <class T> void canonical_rows(TextBuilder &out);
 
 template <class T> struct FieldDumper : RulesFor {
-    FieldDumper(io::TextBuilder &out, const T &defaults) : out(out), defaults(defaults) {}
+    FieldDumper(TextBuilder &out, const T &defaults) : out(out), defaults(defaults) {}
 
-    io::TextBuilder &out;
+    TextBuilder &out;
     const T &defaults;
 
     template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{}) {
@@ -148,7 +148,7 @@ template <class T> struct FieldDumper : RulesFor {
     }
 };
 
-template <class T> void canonical_rows(io::TextBuilder &out) {
+template <class T> void canonical_rows(TextBuilder &out) {
     const T fresh{};
     FieldDumper<T> dumper{out, fresh};
     describe(fresh, dumper);
@@ -410,7 +410,7 @@ bool decode_value(Decoder &in, const Path &at, InterpolationCurve *out, const Ru
 }
 
 std::string canonical_text() {
-    io::TextBuilder out;
+    TextBuilder out;
     canonical_rows<ProjectDocument>(out);
     return out.take();
 }

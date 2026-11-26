@@ -1,7 +1,7 @@
 #include "operators/camera_family.h"
 
 #include "eval/motion_edit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
@@ -58,7 +58,7 @@ void register_camera_family() {
                       " projection",
                       kSwitchValues, ParamType::Switch},
         OperatorParam{"interpolation", false,
-                      io::TextBuilder()
+                      TextBuilder()
                           .literal("the curves this call writes, one per channel it names: four whole numbers in ")
                           .literal(curve_range_text())
                           .literal(", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own"

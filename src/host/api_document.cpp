@@ -4,7 +4,7 @@
 #include "host/python_module.h"
 #include "host/python_script.h"
 #include "io/data_sink_declaring.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
@@ -17,7 +17,7 @@
 namespace mmdm {
 namespace {
 
-void write_writes(io::TextBuilder &out, const operators::Writes &writes) {
+void write_writes(TextBuilder &out, const operators::Writes &writes) {
     out.literal("[");
     if (writes.document)
         out.literal("\"document\"");
@@ -32,7 +32,7 @@ void write_writes(io::TextBuilder &out, const operators::Writes &writes) {
     out.literal("]");
 }
 
-void write_text_array(io::TextBuilder &out, const std::vector<std::string> &values) {
+void write_text_array(TextBuilder &out, const std::vector<std::string> &values) {
     out.literal("[");
     for (std::size_t i = 0; i < values.size(); ++i) {
         if (i != 0)
@@ -42,7 +42,7 @@ void write_text_array(io::TextBuilder &out, const std::vector<std::string> &valu
     out.literal("]");
 }
 
-void write_param(io::TextBuilder &out, const operators::OperatorParam &param) {
+void write_param(TextBuilder &out, const operators::OperatorParam &param) {
     out.literal("{\"name\": ").text(param.name);
     out.literal(", \"required\": ").truth(param.required);
     out.literal(", \"help\": ").text(param.help);
@@ -52,7 +52,7 @@ void write_param(io::TextBuilder &out, const operators::OperatorParam &param) {
     out.literal("}");
 }
 
-void write_params(io::TextBuilder &out, const operators::Operator &op) {
+void write_params(TextBuilder &out, const operators::Operator &op) {
     if (op.params.empty()) {
         out.literal("[]");
         return;
@@ -120,7 +120,7 @@ void insert_declared_key(std::vector<DeclaredNode> &fields, const std::vector<st
     insert_declared_key(node->fields, segments, at + 1, type);
 }
 
-void write_declared_node(io::TextBuilder &out, const DeclaredNode &node) {
+void write_declared_node(TextBuilder &out, const DeclaredNode &node) {
     out.literal("{\"name\": ").text(node.name);
     out.literal(", \"type\": ").text(node.type);
     out.literal(", \"optional\": false, \"help\": \"\", \"fields\": [");
@@ -134,7 +134,7 @@ void write_declared_node(io::TextBuilder &out, const DeclaredNode &node) {
 
 //   The shape an operator declares by writing it into a declaring sink: the answer's own code runs once against that
 //   sink and what it wrote is what this document publishes, so the two cannot drift apart.
-void write_declared_cell(io::TextBuilder &out, const operators::Operator &op) {
+void write_declared_cell(TextBuilder &out, const operators::Operator &op) {
     io::DeclaringSink sink;
     op.declares_data(sink);
     std::vector<DeclaredNode> fields;
@@ -150,7 +150,7 @@ void write_declared_cell(io::TextBuilder &out, const operators::Operator &op) {
     out.literal("]}");
 }
 
-void write_operators(io::TextBuilder &out) {
+void write_operators(TextBuilder &out) {
     const operators::Registry &registry = operators::Registry::instance();
     const std::vector<std::string> names = registry.names();
     out.literal("[\n");
@@ -197,7 +197,7 @@ const ExitCodeRow kExitCodes[] = {
     {"no_entry", operators::kNoSuchName, "the names this front end has", "this front end has no such name"},
 };
 
-void write_exit_codes(io::TextBuilder &out) {
+void write_exit_codes(TextBuilder &out) {
     const std::size_t count = sizeof(kExitCodes) / sizeof(kExitCodes[0]);
     out.literal("[\n");
     for (std::size_t i = 0; i < count; ++i) {
@@ -212,7 +212,7 @@ void write_exit_codes(io::TextBuilder &out) {
     out.literal("  ]");
 }
 
-void write_python_module(io::TextBuilder &out) {
+void write_python_module(TextBuilder &out) {
     out.literal("{\n");
     out.literal("    \"name\": ").text(python_module_name()).literal(",\n");
     out.literal("    \"entries\": [\n");
@@ -239,7 +239,7 @@ void write_python_module(io::TextBuilder &out) {
     out.literal("  }");
 }
 
-void write_request(io::TextBuilder &out, const ControlPortRequestDecl &request) {
+void write_request(TextBuilder &out, const ControlPortRequestDecl &request) {
     out.literal("{\"type\": ").text(request.type);
     out.literal(", \"summary\": ").text(request.summary);
     out.literal(", \"required\": ");
@@ -251,14 +251,14 @@ void write_request(io::TextBuilder &out, const ControlPortRequestDecl &request) 
     out.literal("}");
 }
 
-void write_field(io::TextBuilder &out, const ControlPortField &field) {
+void write_field(TextBuilder &out, const ControlPortField &field) {
     out.literal("{\"name\": ").text(field.name);
     out.literal(", \"required\": ").truth(field.required);
     out.literal(", \"meaning\": ").text(field.meaning);
     out.literal("}");
 }
 
-template <class Row, class One> void write_rows(io::TextBuilder &out, const std::vector<Row> &rows, One one) {
+template <class Row, class One> void write_rows(TextBuilder &out, const std::vector<Row> &rows, One one) {
     if (rows.empty()) {
         out.literal("[]");
         return;
@@ -272,7 +272,7 @@ template <class Row, class One> void write_rows(io::TextBuilder &out, const std:
     out.literal("    ]");
 }
 
-void write_control_port(io::TextBuilder &out) {
+void write_control_port(TextBuilder &out) {
     out.literal("{\n");
     out.literal("    \"requests\": ");
     write_rows(out, control_port_requests(), write_request);
@@ -291,7 +291,7 @@ void write_control_port(io::TextBuilder &out) {
 }
 
 std::string api_json_text(const std::string &version) {
-    io::TextBuilder out;
+    TextBuilder out;
     out.literal("{\n");
     out.literal("  \"schema\": ").text(MMDM_API_SCHEMA).literal(",\n");
     out.literal("  \"version\": ").text(version).literal(",\n");

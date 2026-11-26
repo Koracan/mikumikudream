@@ -1,7 +1,7 @@
 #include "format/project_codec.h"
 
 #include "format/project_layout.h"
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 
 #include <utility>
 

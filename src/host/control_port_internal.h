@@ -5,7 +5,7 @@
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 
 #include <atomic>
 #include <chrono>

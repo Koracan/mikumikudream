@@ -1,7 +1,7 @@
 #include "operators/registry.h"
 
 #include "core/switch.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <algorithm>
 
@@ -24,7 +24,7 @@ std::string type_expectation(ParamType type, std::uint8_t count) {
     case ParamType::Numbers:
         if (count == 0)
             return "a list of numbers";
-        return io::TextBuilder().literal("a list of ").integer(count).literal(" numbers").take();
+        return TextBuilder().literal("a list of ").integer(count).literal(" numbers").take();
     case ParamType::ChannelCurves:
         return "a map of channel name to four numbers";
     }
@@ -193,7 +193,7 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
     }
     if (fits)
         return {};
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("operator '")
         .literal(operator_name)
         .literal("': refusing: --")
@@ -208,7 +208,7 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
 
 std::string numbers_problem(const std::string &operator_name, const std::string &param_name, std::uint8_t wanted,
                             std::uint8_t got) {
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("operator '")
         .literal(operator_name)
         .literal("': refusing: --")
@@ -346,7 +346,7 @@ std::vector<std::string> split_csv(const std::string &declared) {
 std::string validate_params(const Operator &op, const Params &params) {
     for (std::uint8_t at = 0; at < params.count; at++) {
         if (declared_param(op, params.entries[at].name) == nullptr)
-            return io::TextBuilder()
+            return TextBuilder()
                 .literal("operator '")
                 .literal(op.name)
                 .literal("' has no parameter --")
@@ -354,7 +354,7 @@ std::string validate_params(const Operator &op, const Params &params) {
                 .take();
         for (std::uint8_t other = static_cast<std::uint8_t>(at + 1); other < params.count; other++) {
             if (params.entries[at].name == params.entries[other].name)
-                return io::TextBuilder()
+                return TextBuilder()
                     .literal("operator '")
                     .literal(op.name)
                     .literal("' was given --")
@@ -365,7 +365,7 @@ std::string validate_params(const Operator &op, const Params &params) {
     }
     for (const OperatorParam &spec : op.params) {
         if (spec.required && !param_named(params, spec.name))
-            return io::TextBuilder()
+            return TextBuilder()
                 .literal("operator '")
                 .literal(op.name)
                 .literal("' requires --")

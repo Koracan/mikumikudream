@@ -12,7 +12,7 @@
 #include "gpu_render/gpu_frame.h"
 #include "io/data_sink_text.h"
 #include "io/json_reader.h"
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 #include "io/text_spelling.h"
 #include "operators/registry.h"
 #include "operators/scope.h"

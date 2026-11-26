@@ -1,7 +1,7 @@
 #include "io/text_spelling.h"
 
-#include "io/json_writer.h"
-#include "io/text_builder.h"
+#include "core/json_writer.h"
+#include "core/text_builder.h"
 
 namespace mmdm {
 namespace io {

@@ -3,7 +3,7 @@
 #include "session/edit_data_write.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/scene_camera.h"
 #include "operators/values.h"
 
@@ -54,10 +54,10 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(model_refused(op, why)));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const std::string morph{param_text(params, "morph")};
     if (!model_carries_morph(*cells.asset, morph)) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op)
             .literal(": refusing: morph '")
             .literal(morph)
@@ -73,17 +73,17 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     }
     const long long frame = param_integer(params, "frame");
     if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(outside));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outside));
     const double weight = param_number(params, "weight");
     if (!std::isfinite(weight))
-        return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder().literal(op).literal(
-                                 ": refusing: the weight is not a finite number, and a morph key has to"
-                                 " carry one -- nothing was written"));
+        return keep_document(
+            AnswerWith<EditData>{}, edit,
+            TextBuilder().literal(op).literal(": refusing: the weight is not a finite number, and a morph key has to"
+                                              " carry one -- nothing was written"));
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(static_cast<FrameIndex>(frame)) : 0;
     if (at >= 2) {
-        io::TextBuilder records;
+        TextBuilder records;
         track->keyframes.records_at(static_cast<FrameIndex>(frame), [&records](const MorphKeyframe &key) {
             if (!records.value().empty())
                 records.literal(", ");
@@ -94,7 +94,7 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
             }
         });
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: morph '")
                                  .literal(morph)
@@ -133,7 +133,7 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     WrittenEdit written = a_morph_key_written(edit, write);
     if (!written.landed())
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: ")
                                  .literal(written.problem)
@@ -165,15 +165,15 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(model_refused(op, why)));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const std::string morph{param_text(params, "morph")};
     if (morph.empty())
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder().literal(op).literal(
+                             TextBuilder().literal(op).literal(
                                  ": refusing: it has to name the morph whose key is deleted -- a morph key is"
                                  " keyed by the morph's own name; nothing was written"));
     if (!model_carries_morph(*cells.asset, morph)) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op)
             .literal(": refusing: morph '")
             .literal(morph)
@@ -189,12 +189,12 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     }
     const long long frame = param_integer(params, "frame");
     if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
-        return keep_document(AnswerWith<EditData>{}, edit, io::TextBuilder().literal(outside));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outside));
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(static_cast<FrameIndex>(frame)) : 0;
     if (at == 0) {
         const std::size_t count = track != nullptr ? track->keyframes.size() : 0;
-        io::TextBuilder nearest;
+        TextBuilder nearest;
         if (track == nullptr) {
             nearest.literal("the track has no keys at all");
         } else {
@@ -212,7 +212,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
                 nearest.integer(near.after->frame);
         }
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: morph '")
                                  .literal(morph)
@@ -227,7 +227,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     }
     if (at > 1)
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: morph '")
                                  .literal(morph)
@@ -244,7 +244,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     if (!problem.empty())
         return keep_document(
             AnswerWith<EditData>{}, edit,
-            io::TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was written"));
+            TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was written"));
     const MotionValue *after = landing.motion_of(cells.index);
     const MorphTrackValue *left = after == nullptr ? nullptr : morph_track_named(*after, morph);
     write_deleted_morph_key_data(data, morph, static_cast<FrameIndex>(frame),
@@ -384,7 +384,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     const long long frame = param_integer(params, "frame");
     if (frame < 0 || frame > kTheCameraFrameBound)
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: frame ")
                                  .integer(frame)
@@ -396,7 +396,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     camera_numbers_read(params, &numbers);
     if (!camera_numbers_are_finite(numbers))
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder().literal(op).literal(
+                             TextBuilder().literal(op).literal(
                                  ": refusing: one of the numbers is not a finite number: a camera key with a"
                                  " NaN in it would make every frame it drives unrenderable, so nothing was"
                                  " written"));
@@ -404,7 +404,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     const std::size_t records = edit.camera_keys().count_at(at);
     if (records >= 2)
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: the camera track already carries ")
                                  .integer(static_cast<long long>(records))
@@ -421,7 +421,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
         if (!why.empty())
             return keep_document(
                 AnswerWith<EditData>{}, edit,
-                io::TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written"));
+                TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written"));
     }
     const CameraKeyframe *held = records == 1 ? edit.camera_keys().find(at) : nullptr;
     CameraKeyframe wanted = held != nullptr ? *held : camera_key_of_the_track(edit, at);
@@ -447,7 +447,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: ")
                                  .literal(written.problem)
@@ -462,7 +462,7 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
     const long long frame = param_integer(params, "frame");
     if (frame < 0)
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: frame ")
                                  .integer(frame)
@@ -471,7 +471,7 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
     const std::size_t at = camera_keys_at(edit, static_cast<FrameIndex>(frame));
     if (at == 0)
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: this session's camera track has no key at frame ")
                                  .integer(frame)
@@ -481,7 +481,7 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
                                           " of exiting 0 on a deletion that never happened"));
     if (at > 1)
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: the camera track holds ")
                                  .integer(static_cast<long long>(at))
@@ -496,7 +496,7 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data,
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return keep_document(AnswerWith<EditData>{}, edit,
-                             io::TextBuilder()
+                             TextBuilder()
                                  .literal(op)
                                  .literal(": refusing: ")
                                  .literal(written.problem)
@@ -619,7 +619,7 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
         WrittenEdit written = a_bone_key_written(landing, write);
         if (!written.landed())
             return keep_document(AnswerWith<EditData>{}, edit,
-                                 io::TextBuilder()
+                                 TextBuilder()
                                      .literal(op)
                                      .literal(": refusing: ")
                                      .literal(written.problem)
@@ -636,7 +636,7 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
         WrittenEdit written = a_morph_key_written(landing, write);
         if (!written.landed())
             return keep_document(AnswerWith<EditData>{}, edit,
-                                 io::TextBuilder()
+                                 TextBuilder()
                                      .literal(op)
                                      .literal(": refusing: ")
                                      .literal(written.problem)
@@ -653,7 +653,7 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
         WrittenEdit written = an_ik_switch_written(landing, write);
         if (!written.landed())
             return keep_document(AnswerWith<EditData>{}, edit,
-                                 io::TextBuilder()
+                                 TextBuilder()
                                      .literal(op)
                                      .literal(": refusing: ")
                                      .literal(written.problem)
@@ -671,7 +671,7 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
         WrittenEdit written = a_controller_key_written(landing, write);
         if (!written.landed())
             return keep_document(AnswerWith<EditData>{}, edit,
-                                 io::TextBuilder()
+                                 TextBuilder()
                                      .literal(op)
                                      .literal(": refusing: ")
                                      .literal(written.problem)
@@ -686,7 +686,7 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
         WrittenEdit written = a_camera_key_written(landing, write);
         if (!written.landed())
             return keep_document(AnswerWith<EditData>{}, edit,
-                                 io::TextBuilder()
+                                 TextBuilder()
                                      .literal(op)
                                      .literal(": refusing: ")
                                      .literal(written.problem)

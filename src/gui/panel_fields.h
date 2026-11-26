@@ -3,7 +3,7 @@
 #include "eval/camera_components.h"
 #include "eval/pose_components.h"
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/text_lists.h"
 
 #include <cstddef>
@@ -72,7 +72,7 @@ inline bool panel_field_from(std::string_view text, PanelField *out) {
 
 //   The value list a parameter declaration spells for this set.
 inline std::string panel_field_values(std::string_view separator) {
-    io::TextBuilder out;
+    TextBuilder out;
     for (std::size_t slot = 0; slot < kPanelFieldCount; slot++) {
         if (slot != 0)
             out.literal(separator);
@@ -102,7 +102,7 @@ inline bool edit_phase_from(std::string_view text, EditPhase *out) {
 }
 
 inline std::string edit_phase_values(std::string_view separator) {
-    io::TextBuilder out;
+    TextBuilder out;
     operators::write_joined(out, kEditPhaseNames, std::size(kEditPhaseNames), separator);
     return out.take();
 }
@@ -127,7 +127,7 @@ inline bool curve_phase_from(std::string_view text, CurvePhase *out) {
 }
 
 inline std::string curve_phase_values(std::string_view separator) {
-    io::TextBuilder out;
+    TextBuilder out;
     operators::write_joined(out, kCurvePhaseNames, std::size(kCurvePhaseNames), separator);
     return out.take();
 }

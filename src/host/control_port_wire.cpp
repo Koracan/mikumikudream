@@ -1,7 +1,7 @@
 #include "host/control_port.h"
 
 #include "host/control_port_declaration.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <atomic>
 #include <chrono>
@@ -58,7 +58,7 @@ void ControlPort::Impl::stop_thread() {
 }
 
 std::string ControlPort::Impl::cannot_listen_message(int port_number, const std::string &why) const {
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("[FAIL] the control port cannot listen on ")
         .literal(control_port_loopback_address())
         .literal(":")
@@ -100,7 +100,7 @@ bool ControlPort::Impl::open_listener() {
         const int failure = WSAGetLastError();
         ::closesocket(opened);
         const std::string why = failure == WSAEADDRINUSE ? std::string("that port number is already in use")
-                                                         : io::TextBuilder()
+                                                         : TextBuilder()
                                                                .literal("the socket refused to listen (")
                                                                .literal(kSocketErrorName)
                                                                .literal(" ")
@@ -221,7 +221,7 @@ void ControlPort::Impl::accept_new() {
         clients.back().refused_unfinished = true;
         answer_a_new_request_error(
             client.sequence,
-            io::TextBuilder()
+            TextBuilder()
                 .literal("control_port: refusing: ")
                 .integer(static_cast<long long>(control_port_max_clients()))
                 .literal(" connections are already open on this port; this one was not run; nothing was done")
@@ -371,7 +371,7 @@ void ControlPort::Impl::timeout_clients() {
             continue;
         client.answer_pending = true;
         client.refused_unfinished = true;
-        io::TextBuilder refusal;
+        TextBuilder refusal;
         refusal.literal("control_port: refusing: the client had not delivered a whole request within ")
             .integer(control_port_client_timeout_ms())
             .literal(" ms (");

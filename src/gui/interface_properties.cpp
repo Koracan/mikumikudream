@@ -8,7 +8,7 @@
 #include "core/gesture_override.h"
 #include "core/math.h"
 #include "eval/motion_edit.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
@@ -247,7 +247,7 @@ void register_properties_calls() {
             const std::string asked{operators::param_text(params, "component")};
             PanelField field;
             if (!panel_field_from(asked, &field)) {
-                answer.refuse(io::TextBuilder()
+                answer.refuse(TextBuilder()
                                   .literal("properties_field: refusing: '")
                                   .literal(asked)
                                   .literal("' is not a field of the panel; nothing was done"));
@@ -256,7 +256,7 @@ void register_properties_calls() {
             const std::string asked_phase{operators::param_text(params, "phase")};
             EditPhase phase = EditPhase::Typing;
             if (!edit_phase_from(asked_phase, &phase)) {
-                answer.refuse(io::TextBuilder()
+                answer.refuse(TextBuilder()
                                   .literal("properties_field: refusing: '")
                                   .literal(asked_phase)
                                   .literal("' is not a part of editing (")

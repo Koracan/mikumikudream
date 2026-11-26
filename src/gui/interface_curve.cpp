@@ -4,7 +4,7 @@
 #include "eval/motion_edit.h"
 #include "gui/interface_support.h"
 #include "gui/panel_fields.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -57,7 +57,7 @@ bool a_curve_phase(const Params &params, const std::string &op, const View &view
     const std::string asked{operators::param_text(params, "phase")};
     if (curve_phase_from(asked, phase))
         return true;
-    io::TextBuilder why;
+    TextBuilder why;
     why.literal(op)
         .literal(": refusing: phase '")
         .literal(asked)

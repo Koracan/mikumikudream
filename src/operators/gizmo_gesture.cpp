@@ -4,7 +4,7 @@
 #include "core/math.h"
 #include "core/sha256.h"
 #include "eval/ik_apply.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
@@ -74,7 +74,7 @@ const ModelEvaluation *model_pose(const std::vector<ModelEvaluation> &poses, std
     return model < poses.size() ? &poses[model] : nullptr;
 }
 
-void write_model_out_of_range(io::TextBuilder &out, const EditData &edit, const View &view) {
+void write_model_out_of_range(TextBuilder &out, const EditData &edit, const View &view) {
     const std::size_t index = model_index(edit, view);
     if (index >= edit.models()) {
         out.literal("[FAIL] gizmo: this session stands on no model (nothing is selected, and a gesture works on the"
@@ -307,7 +307,7 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     const ModelHere here = model(edit, view);
     if (here.asset == nullptr || here.value == nullptr) {
         result.ok = false;
-        io::TextBuilder why;
+        TextBuilder why;
         write_model_out_of_range(why, edit, view);
         result.problem = why.take();
         return false;
@@ -318,7 +318,7 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     const ControllerReading reading = read_controller_value(*here.asset, here.value->motion(), planned, name, frame);
     if (reading.place.kind != ControllerKind::Controller) {
         result.ok = false;
-        result.problem = io::TextBuilder()
+        result.problem = TextBuilder()
                              .literal("[FAIL] gizmo: the selected controller '")
                              .literal(name)
                              .literal("' is not a non-bone controller of this motion any more (its value would have"
@@ -329,7 +329,7 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     Vec3 pivot;
     if (!controller_position_at(edit, view, frame, name, &pivot)) {
         result.ok = false;
-        result.problem = io::TextBuilder()
+        result.problem = TextBuilder()
                              .literal("[FAIL] gizmo: the controller '")
                              .literal(name)
                              .literal("' has no position on frame ")
@@ -385,7 +385,7 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
 
 //   The names of the selected bones this gesture does not apply to, and why: the bits a bone carries, or the one fixed
 //   axis a bone writes down for itself.
-void write_skipped(io::TextBuilder &out, bool rotates, const std::vector<SkippedBone> &skipped) {
+void write_skipped(TextBuilder &out, bool rotates, const std::vector<SkippedBone> &skipped) {
     std::size_t by_axis = 0;
     for (const SkippedBone &one : skipped)
         by_axis += one.why == session::GestureScope::AnotherAxis ? 1 : 0;
@@ -432,7 +432,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     const ModelEvaluation *evaluated = model_pose(edit_poses, here.index);
     if (here.asset == nullptr || evaluated == nullptr) {
         result.ok = false;
-        io::TextBuilder why;
+        TextBuilder why;
         write_model_out_of_range(why, edit, view);
         result.problem = why.take();
         return false;
@@ -443,7 +443,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     if (selected < 0 || static_cast<std::size_t>(selected) >= evaluated_bones.bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
         result.ok = false;
-        result.problem = io::TextBuilder()
+        result.problem = TextBuilder()
                              .literal("[FAIL] gizmo: the selected bone index ")
                              .integer(selected)
                              .literal(" is out of range")
@@ -512,7 +512,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     if (gesture.drag_bones.empty()) {
         result.ok = false;
         if (!skipped.empty()) {
-            io::TextBuilder why;
+            TextBuilder why;
             why.literal("[FAIL] gizmo: refusing to start a ")
                 .literal(rotates ? "rotate" : "translate")
                 .literal(" gesture: ");
@@ -678,7 +678,7 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     const ModelEvaluation *evaluated = model_pose(gizmo_detail::pose_before_write_back(edit, next, frame), here.index);
     if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr) {
         result.ok = false;
-        io::TextBuilder why;
+        TextBuilder why;
         write_model_out_of_range(why, edit, next);
         result.problem = why.take();
         return result;
@@ -708,7 +708,7 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     }
     if (next.selection().empty()) {
         result.ok = false;
-        result.problem = io::TextBuilder()
+        result.problem = TextBuilder()
                              .literal("[FAIL] gizmo: pixel (")
                              .number(px)
                              .literal(", ")
@@ -855,7 +855,7 @@ GestureStep GizmoMachine::gesture_moves(const GestureAt &request, const EditData
         gesture.dragging = false;
         result.view = session::write_gesture(view, gesture);
         result.ok = false;
-        result.problem = io::TextBuilder()
+        result.problem = TextBuilder()
                              .literal("[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at"
                                       " frame ")
                              .integer(live)
@@ -954,7 +954,7 @@ GestureStep GizmoMachine::gesture_ends(const GestureAt &request, const EditData 
     if (live >= 0 && live != frame_of(edit, view) && !view.candidate().holds()) {
         result.view = session::write_gesture(view, gesture);
         result.ok = false;
-        result.problem = io::TextBuilder()
+        result.problem = TextBuilder()
                              .literal("[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at"
                                       " frame ")
                              .integer(live)

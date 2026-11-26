@@ -4,7 +4,7 @@
 #include "core/instance_transform.h"
 #include "core/log_line.h"
 #include "core/physics_snapshot.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_warning.h"
@@ -371,7 +371,7 @@ void BulletPhysicsStepper::set_world_snapshots(bool on) {
     impl_->snapshot_interval = on ? snapshot_interval_setting() : 0;
     impl_->snapshot_capacity = on ? snapshot_capacity_setting() : 0;
     if (on && (env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL") > 0 || env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY") > 0)) {
-        impl_->warn_once(WarningKey::world(WarningKind::SnapshotRingShape), [&](io::TextBuilder &out) {
+        impl_->warn_once(WarningKey::world(WarningKind::SnapshotRingShape), [&](TextBuilder &out) {
             out.literal("$MMDM_PHYSICS_SNAPSHOT_INTERVAL / $MMDM_PHYSICS_SNAPSHOT_CAPACITY: the ring this world keeps "
                         "is not its own shape (every ")
                 .integer(impl_->snapshot_interval)

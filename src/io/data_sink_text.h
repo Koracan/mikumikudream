@@ -1,7 +1,7 @@
 #pragma once
 
 #include "io/data_sink.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <cstddef>
 #include <string>

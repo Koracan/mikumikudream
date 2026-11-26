@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <cstddef>
 #include <string>
@@ -11,7 +11,7 @@ namespace mmdm {
 namespace operators {
 
 //   The text a set of names is spelled as.
-inline void write_joined(io::TextBuilder &out, const std::vector<std::string> &names, std::string_view separator) {
+inline void write_joined(TextBuilder &out, const std::vector<std::string> &names, std::string_view separator) {
     for (std::size_t at = 0; at < names.size(); at++) {
         if (at != 0)
             out.literal(separator);
@@ -19,8 +19,7 @@ inline void write_joined(io::TextBuilder &out, const std::vector<std::string> &n
     }
 }
 
-inline void write_joined(io::TextBuilder &out, const char *const *names, std::size_t count,
-                         std::string_view separator) {
+inline void write_joined(TextBuilder &out, const char *const *names, std::size_t count, std::string_view separator) {
     for (std::size_t at = 0; at < count; at++) {
         if (at != 0)
             out.literal(separator);

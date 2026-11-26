@@ -1,6 +1,6 @@
 #include "operators/frame_cells.h"
 
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 
 #include <string>
 
@@ -8,7 +8,7 @@ namespace mmdm {
 namespace values {
 
 std::string TimelineFrameIdentity::text() const {
-    return io::TextBuilder()
+    return TextBuilder()
         .literal("frame:")
         .integer(frame)
         .literal("/start:")

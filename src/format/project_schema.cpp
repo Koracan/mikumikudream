@@ -1,8 +1,8 @@
 #include "format/project_format.h"
 
 #include "format/project_layout.h"
-#include "io/json_writer.h"
-#include "io/text_builder.h"
+#include "core/json_writer.h"
+#include "core/text_builder.h"
 
 #include <charconv>
 #include <cmath>
@@ -35,12 +35,12 @@ constexpr const char *kDocumentComment =
     " the reader, not by this schema: a document that passes validation can still be refused, so passing validation"
     " does not mean a file opens.";
 
-void indent(io::TextBuilder &out, int depth) {
+void indent(TextBuilder &out, int depth) {
     for (int i = 0; i < depth * 2; i++)
         out.push(' ');
 }
 
-void key_prefix(io::TextBuilder &out, int depth, bool &first, std::string_view name) {
+void key_prefix(TextBuilder &out, int depth, bool &first, std::string_view name) {
     if (!first)
         out.literal(",\n");
     first = false;
@@ -49,7 +49,7 @@ void key_prefix(io::TextBuilder &out, int depth, bool &first, std::string_view n
     out.literal(": ");
 }
 
-void append_float(io::TextBuilder &out, float value) {
+void append_float(TextBuilder &out, float value) {
     if (!std::isfinite(value)) {
         out.push('0');
         return;
@@ -83,11 +83,11 @@ template <class M> IntegerRange integer_range_of(const Rules &rules) {
         return integer_range(rules, std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
 }
 
-template <class M> void append_shape_body(io::TextBuilder &out, int depth, const Rules &rules, bool &first);
-template <class M> void append_schema(io::TextBuilder &out, int depth, const M &value, const Rules &rules);
-template <class M> void append_item_schema(io::TextBuilder &out, int depth);
-template <class M> void append_properties(io::TextBuilder &out, int depth, std::vector<const char *> *names);
-template <class M> void append_instance(io::TextBuilder &out, const M &value, const Rules &rules, int depth);
+template <class M> void append_shape_body(TextBuilder &out, int depth, const Rules &rules, bool &first);
+template <class M> void append_schema(TextBuilder &out, int depth, const M &value, const Rules &rules);
+template <class M> void append_item_schema(TextBuilder &out, int depth);
+template <class M> void append_properties(TextBuilder &out, int depth, std::vector<const char *> *names);
+template <class M> void append_instance(TextBuilder &out, const M &value, const Rules &rules, int depth);
 
 //   Whether the value a decoder fills in for an absent member is itself a value this row allows. A default outside
 //   the row's own bounds would be an annotation no validator can accept, so it is spelled as a description instead.
@@ -108,7 +108,7 @@ template <class M> bool default_allowed(const M &value, const Rules &rules) {
 }
 
 template <class M> std::string constraint_text(const Rules &rules) {
-    io::TextBuilder text;
+    TextBuilder text;
     constexpr Tag tag = TagOf<M>::tag;
     if constexpr (tag == Tag::Integer) {
         const IntegerRange range = integer_range_of<M>(rules);
@@ -130,8 +130,8 @@ template <class M> std::string constraint_text(const Rules &rules) {
     return text.take();
 }
 
-template <class M> void append_default_note(io::TextBuilder &out, const M &value, const Rules &rules) {
-    io::TextBuilder rendered;
+template <class M> void append_default_note(TextBuilder &out, const M &value, const Rules &rules) {
+    TextBuilder rendered;
     append_instance<M>(rendered, value, rules, 0);
     std::string note = "An absent member reads as ";
     note += rendered.take();
@@ -143,7 +143,7 @@ template <class M> void append_default_note(io::TextBuilder &out, const M &value
 
 //   One member of a described object as a schema keyword group: its shape, then either the value a decoder fills in
 //   when the member is absent or the reason that value cannot be written as a default.
-template <class M> void append_schema(io::TextBuilder &out, int depth, const M &value, const Rules &rules) {
+template <class M> void append_schema(TextBuilder &out, int depth, const M &value, const Rules &rules) {
     out.literal("{\n");
     bool first = true;
     append_shape_body<M>(out, depth + 1, rules, first);
@@ -159,7 +159,7 @@ template <class M> void append_schema(io::TextBuilder &out, int depth, const M &
     out.push('}');
 }
 
-template <class M> void append_item_schema(io::TextBuilder &out, int depth) {
+template <class M> void append_item_schema(TextBuilder &out, int depth) {
     out.literal("{\n");
     bool first = true;
     append_shape_body<M>(out, depth + 1, Rules{}, first);
@@ -169,10 +169,10 @@ template <class M> void append_item_schema(io::TextBuilder &out, int depth) {
 }
 
 template <class T> struct PropertyVisitor : RulesFor {
-    PropertyVisitor(io::TextBuilder &out, const T &defaults, int depth, std::vector<const char *> *names)
+    PropertyVisitor(TextBuilder &out, const T &defaults, int depth, std::vector<const char *> *names)
         : out(out), defaults(defaults), depth(depth), names(names) {}
 
-    io::TextBuilder &out;
+    TextBuilder &out;
     const T &defaults;
     int depth;
     std::vector<const char *> *names;
@@ -181,7 +181,7 @@ template <class T> struct PropertyVisitor : RulesFor {
     template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{});
 };
 
-template <class M> void append_properties(io::TextBuilder &out, int depth, std::vector<const char *> *names) {
+template <class M> void append_properties(TextBuilder &out, int depth, std::vector<const char *> *names) {
     out.literal("{\n");
     const M fresh{};
     PropertyVisitor<M> visitor{out, fresh, depth + 1, names};
@@ -191,7 +191,7 @@ template <class M> void append_properties(io::TextBuilder &out, int depth, std::
     out.push('}');
 }
 
-void append_closed_set(io::TextBuilder &out, int depth, bool &first, const ClosedSet &names) {
+void append_closed_set(TextBuilder &out, int depth, bool &first, const ClosedSet &names) {
     key_prefix(out, depth, first, "enum");
     out.push('[');
     for (std::size_t i = 0; i < names.count; i++) {
@@ -202,7 +202,7 @@ void append_closed_set(io::TextBuilder &out, int depth, bool &first, const Close
     out.push(']');
 }
 
-template <class M> void append_shape_body(io::TextBuilder &out, int depth, const Rules &rules, bool &first) {
+template <class M> void append_shape_body(TextBuilder &out, int depth, const Rules &rules, bool &first) {
     constexpr Tag tag = TagOf<M>::tag;
     if constexpr (tag == Tag::Integer) {
         key_prefix(out, depth, first, "type");
@@ -279,9 +279,9 @@ template <class M> void append_shape_body(io::TextBuilder &out, int depth, const
 }
 
 template <class T> struct InstanceVisitor : RulesFor {
-    InstanceVisitor(io::TextBuilder &out, const T &value, int depth) : out(out), value(value), depth(depth) {}
+    InstanceVisitor(TextBuilder &out, const T &value, int depth) : out(out), value(value), depth(depth) {}
 
-    io::TextBuilder &out;
+    TextBuilder &out;
     const T &value;
     int depth;
     bool first = true;
@@ -289,7 +289,7 @@ template <class T> struct InstanceVisitor : RulesFor {
     template <class M> void field(const char *name, M T::*member, const Rules &rules = Rules{});
 };
 
-template <class M> void append_instance(io::TextBuilder &out, const M &value, const Rules &rules, int depth) {
+template <class M> void append_instance(TextBuilder &out, const M &value, const Rules &rules, int depth) {
     constexpr Tag tag = TagOf<M>::tag;
     if constexpr (tag == Tag::Integer) {
         json::append_integer(out, static_cast<long long>(value));
@@ -376,7 +376,7 @@ bool project_schema(std::string *out, std::string *error) {
             *error = "internal error: no receiving string";
         return false;
     }
-    io::TextBuilder text;
+    TextBuilder text;
     text.literal("{\n");
     bool first = true;
     key_prefix(text, 1, first, "$schema");

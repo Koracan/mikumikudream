@@ -52,7 +52,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: ")
                           .literal(refusal)
@@ -65,7 +65,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     const ModelAsset *asset = asset_of(edit, model);
     const ModelValue *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
-        answer.refuse(io::TextBuilder().literal(op).literal(
+        answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: the model this call names names no file this session parsed, so there"
             " is no skeleton to read a chain from; nothing was read"));
         return answer;
@@ -76,7 +76,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     }
     const BoneIndex bone = asset->skeleton.find(name);
     if (bone < 0) {
-        io::TextBuilder why;
+        TextBuilder why;
         why.literal(op)
             .literal(": refusing: '")
             .literal(name)

@@ -6,7 +6,7 @@
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
-#include "io/json_writer.h"
+#include "core/json_writer.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/scope.h"

@@ -4,8 +4,8 @@
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
-#include "io/json_writer.h"
-#include "io/text_builder.h"
+#include "core/json_writer.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 
 #include <atomic>
@@ -32,7 +32,7 @@ using namespace mmdm::control_port_detail;
 
 namespace {
 
-void write_served_types(io::TextBuilder &out) {
+void write_served_types(TextBuilder &out) {
     const std::vector<ControlPortRequestDecl> &requests = control_port_requests();
     for (std::size_t i = 0; i < requests.size(); ++i) {
         if (i != 0)
@@ -56,7 +56,7 @@ ClearedWork ControlPort::Impl::clear_running_one_and_queue(ScriptKiller killer) 
         cleared.swap(queue);
     }
     work.cleared = static_cast<long long>(cleared.size());
-    io::TextBuilder victim;
+    TextBuilder victim;
     victim.literal("the request from connection ")
         .integer(static_cast<long long>(work.victim.sequence))
         .literal(" (")
@@ -96,7 +96,7 @@ void ControlPort::Impl::answer_a_kill(const PendingRequest &item) {
     ScriptAnswer answer;
     answer.ok = work.victim.active;
     if (work.victim.active) {
-        io::TextBuilder stopped;
+        TextBuilder stopped;
         stopped.literal("a kill stopped ").literal(work.victim_text);
         if (work.interrupted) {
             stopped.literal(", raising one interpreter interrupt for it");
@@ -114,7 +114,7 @@ void ControlPort::Impl::answer_a_kill(const PendingRequest &item) {
         }
         answer.message = stopped.take();
     } else {
-        io::TextBuilder nothing;
+        TextBuilder nothing;
         nothing.literal("nothing was running to kill");
         if (work.cleared == 0) {
             nothing.literal(", and nothing was waiting in the queue");
@@ -138,7 +138,7 @@ void ControlPort::Impl::answer_a_new_request_error(unsigned long long sequence, 
 
 void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item) {
     if (overflow) {
-        io::TextBuilder too_large;
+        TextBuilder too_large;
         too_large.literal("the request is larger than ");
         write_control_port_limits_text(too_large);
         too_large.literal("; it was not run");
@@ -149,7 +149,7 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
     std::string problem;
     JsonReader reader(text);
     if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) {
-        io::TextBuilder not_an_object;
+        TextBuilder not_an_object;
         not_an_object.literal("the request is not one JSON object");
         if (!problem.empty())
             not_an_object.literal(" (").literal(problem).literal(")");
@@ -161,7 +161,7 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         std::string named = "(nothing)";
         if (type != nullptr)
             named = type->kind == JsonValue::Kind::String ? type->text : std::string("(not a string)");
-        io::TextBuilder no_type;
+        TextBuilder no_type;
         no_type.literal("no request type named '").literal(named).literal("' (this port serves: ");
         write_served_types(no_type);
         no_type.literal(")");
@@ -173,7 +173,7 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         return;
     }
     if (type->text != "run_script") {
-        io::TextBuilder no_type;
+        TextBuilder no_type;
         no_type.literal("no request type named '").literal(type->text).literal("' (this port serves: ");
         write_served_types(no_type);
         no_type.literal(")");

@@ -68,13 +68,13 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
         return a_refusal(
             edit,
-            io::TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take());
+            TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take());
     const long long frame_number = param_integer(params, "frame");
     if (const std::string outside = frame_refused(op, frame_number); !outside.empty())
         return a_refusal(edit, outside);
     const std::string token{param_text(params, "chain")};
     if (token.empty())
-        return a_refusal(edit, io::TextBuilder()
+        return a_refusal(edit, TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: no chain was named: --chain wants the name a reading lists,"
                                             " or that chain's constraint when two chains share one name; nothing was"
@@ -84,14 +84,14 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     const ModelAsset *asset = asset_of(edit, model);
     const ModelValue *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr)
-        return a_refusal(edit, io::TextBuilder()
+        return a_refusal(edit, TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the model this call names names no file this session parsed,"
                                             " so there is no chain to write; nothing was written")
                                    .take());
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr)
-        return a_refusal(edit, io::TextBuilder()
+        return a_refusal(edit, TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: this model's own PMX IK cannot be read as a chain: ")
                                    .literal(planned.problem)
@@ -102,12 +102,9 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     std::size_t which = 0;
     std::string error;
     if (!ik_resolve_chain(chains, token, which, error))
-        return a_refusal(edit, io::TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: ")
-                                   .literal(error)
-                                   .literal("; nothing was written")
-                                   .take());
+        return a_refusal(
+            edit,
+            TextBuilder().literal(op).literal(": refusing: ").literal(error).literal("; nothing was written").take());
     const IkChain &chain = chains.chains[which];
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
     const bool names_driven = param_named(params, kDrivenCell);
@@ -131,7 +128,7 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
         write.has_key = false;
         WrittenEdit written = an_ik_switch_written(next, write);
         if (!written.landed())
-            return a_refusal(edit, io::TextBuilder()
+            return a_refusal(edit, TextBuilder()
                                        .literal(op)
                                        .literal(": refusing: this frame's switch record on '")
                                        .literal(chain.switch_bone)
@@ -155,7 +152,7 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
         write.key.enabled = reading.driven;
         WrittenEdit written = an_ik_switch_written(next, write);
         if (!written.landed())
-            return a_refusal(edit, io::TextBuilder()
+            return a_refusal(edit, TextBuilder()
                                        .literal(op)
                                        .literal(": refusing: the switch of '")
                                        .literal(chain.switch_bone)

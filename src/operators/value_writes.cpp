@@ -53,7 +53,7 @@ AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const 
     if (physics) {
         const PhysicsProfileLoad loaded = resolve_physics_profile(profile);
         if (!loaded.ok()) {
-            io::TextBuilder why;
+            TextBuilder why;
             why.literal(op)
                 .literal(": refusing: the physics profile ")
                 .literal(io::quote(profile))
@@ -90,7 +90,7 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
     if (on) {
         const PhysicsProfileLoad loaded = resolve_physics_profile(options.profile);
         if (!loaded.ok()) {
-            io::TextBuilder why;
+            TextBuilder why;
             why.literal(op)
                 .literal(": refusing: on=on asks for the profile ")
                 .literal(io::quote(options.profile))

@@ -4,7 +4,7 @@
 
 #include "cpu_render/raster.h"
 #include "core/math.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/text_lists.h"
 #include "session/phase_ledger.h"
 
@@ -69,7 +69,7 @@ RenderCoreWire handle_wire_of(const operators::HandleWire &handle, float ratio) 
 }
 
 std::string pointer_button_values(std::string_view separator) {
-    io::TextBuilder values;
+    TextBuilder values;
     operators::write_joined(values, kViewPointerButtonNames, std::size(kViewPointerButtonNames), separator);
     return values.take();
 }

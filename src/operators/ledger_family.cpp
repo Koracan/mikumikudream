@@ -91,7 +91,7 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
                          const session::EditStack &) {
     Answer answer;
     if (view.preview() != session::kPreviewRealTime) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("reset_physics: refusing: this session is in the '")
                           .literal(view.preview())
                           .literal("' preview and only the '")
@@ -105,10 +105,10 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
         return answer;
     }
     if (!reset_world()) {
-        answer.refuse(io::TextBuilder().literal(
-            "reset_physics: refusing: this store holds no physics world (the document's physics"
-            " cell is off, or no frame has been moved yet), so there is nothing to reseed;"
-            " nothing was done"));
+        answer.refuse(
+            TextBuilder().literal("reset_physics: refusing: this store holds no physics world (the document's physics"
+                                  " cell is off, or no frame has been moved yet), so there is nothing to reseed;"
+                                  " nothing was done"));
         return answer;
     }
     data.key("written").truth(true);
@@ -135,7 +135,7 @@ Answer cap_of_store(const Params &params, OperatorData data, const EditData &, c
     const long long bytes = param_integer(params, "bytes");
     if (bytes <= 0) {
         Answer answer;
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("derived_store_budget: refusing: a cap of '")
                           .integer(bytes)
                           .literal("' bytes is not one - the store settles to a positive whole number of bytes, and a"

@@ -163,7 +163,7 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: ")
                           .literal(refusal)
@@ -175,14 +175,14 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     const ModelAsset *asset = asset_of(edit, model);
     const ModelValue *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
-        answer.refuse(io::TextBuilder().literal(op).literal(
+        answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: the model this call names names no file this session parsed, so there"
             " is no skeleton to read a chain from; nothing was written"));
         return answer;
     }
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: this model's own PMX IK cannot be read as a chain: ")
                           .literal(planned.problem)
