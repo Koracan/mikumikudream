@@ -277,30 +277,16 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
     cancel_ = std::move(callback);
 }
 
-//   The summary is four cells of the state answer: which model the session stands on with its bone count, the frame it
-//   stands on against the last frame, the undo cursor against the depth with the selection beside it, and the bone count
-//   on its own. A scene with no model says so instead of naming an empty model or zero bones. The two lines of the
-//   pages name the bone, the morph and the camera the answers stand on, and they are read here rather than kept, so a
-//   new language is the same answers read again.
+//   The summary names the model the session stands on with its bone count; a scene with no model says so instead of
+//   naming an empty model or zero bones. The two lines of the pages name the bone, the morph and the camera the answers
+//   stand on, and they are read here rather than kept, so a new language is the same answers read again.
 void PropertiesPanel::refresh_lines() {
     const bool has_model = truth_cell(state_reading_, "has_model");
     const QString model_cell =
         has_model ? QString::fromStdString(text_cell(state_reading_, "model_name")) : mmdm::gui::tr("prop.none");
     const QString bones_cell =
         has_model ? QString::number(integer_cell(state_reading_, "bones", 0)) : mmdm::gui::tr("prop.none");
-    const long long frame = integer_cell(state_reading_, "frame", -1);
-    const long long max_key = integer_cell(state_reading_, "max_key_frame", -1);
-    const long long cursor = integer_cell(state_reading_, "undo_cursor", 0);
-    const long long depth = integer_cell(state_reading_, "undo_depth", 0);
-    const long long bone = integer_cell(state_reading_, "selected_bone", -1);
-    const QString selected = bone < 0
-                                 ? mmdm::gui::tr("prop.no_bone")
-                                 : mmdm::gui::tr("prop.selected_bone")
-                                       .arg(bone)
-                                       .arg(QString::fromStdString(text_cell(state_reading_, "selected_bone_name")));
     state_text_ = (mmdm::gui::tr("prop.state.model").arg(model_cell) + QChar('\n') +
-                   mmdm::gui::tr("prop.state.frame").arg(frame).arg(max_key) + QChar('\n') +
-                   mmdm::gui::tr("prop.state.undo").arg(cursor).arg(depth).arg(selected) + QChar('\n') +
                    mmdm::gui::tr("prop.state.bones").arg(bones_cell))
                       .toStdString();
 

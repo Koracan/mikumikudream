@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块只起一扇窗口（离屏平台），因为时间视图的右端与游标竖线只活在窗口里。
-"""票 02：时间视图与属性面板报最大有键帧。三条判据读同一串窗口读数。"""
+"""票 02：时间视图报最大有键帧。两条判据读同一串窗口读数。"""
 import json
 import os
 import sys
@@ -53,10 +53,6 @@ def timeline():
     return call("timeline")["data"] or {}
 
 
-def state():
-    return call("state")["data"] or {}
-
-
 def a_key(frame):
     return call("motion_set_key", name=__BONE__, frame=frame, translation=[0.1, 0.0, 0.0])
 
@@ -81,15 +77,11 @@ call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 for frame in __KEYS__:
     a_key(frame)
-out = {"within": a_time_view(),
-       "within_max": timeline().get("max_key_frame"),
-       "within_state_max": state().get("max_key_frame")}
+out = {"within": a_time_view(), "within_max": timeline().get("max_key_frame")}
 
 out["push"] = call("set_frame", frame=__FAR__)
 out["pushed"] = a_time_view()
 out["pushed_max"] = timeline().get("max_key_frame")
-out["pushed_state"] = {"frame": state().get("frame"), "max": state().get("max_key_frame"),
-                       "start": state().get("start_frame")}
 out["pushed_data"] = out["push"]["data"]
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
@@ -167,9 +159,6 @@ def within_problems(door):
         problems.append("键都在第 %d 帧以内，时间视图的右端却是 %r" % (KEYS[-1], view.get("end")))
     if door.get("within_max") != KEYS[-1]:
         problems.append("键都在第 %d 帧以内，时间轴读作 %r" % (KEYS[-1], door.get("within_max")))
-    if door.get("within_state_max") != KEYS[-1]:
-        problems.append("属性面板的第二格读作 %r，而最大的键在第 %d 帧"
-                        % (door.get("within_state_max"), KEYS[-1]))
     problems.extend(page_problems(view))
     return problems
 
@@ -186,12 +175,6 @@ def pushed_problems(door):
         problems.append("当前帧推到第 %d 帧，时间视图里却是 %r" % (FAR, view.get("frame")))
     if door.get("pushed_max") != KEYS[-1]:
         problems.append("推到第 %d 帧之后最大有键帧读作 %r，而键没有动过" % (FAR, door.get("pushed_max")))
-    state = door.get("pushed_state") or {}
-    if state.get("frame") != FAR:
-        problems.append("读数里当前帧是 %r，而不是推过去的第 %d 帧" % (state.get("frame"), FAR))
-    if state.get("max") != KEYS[-1]:
-        problems.append("属性面板的第二格跟着游标走到了 %r，而它报的是最大有键帧 %d"
-                        % (state.get("max"), KEYS[-1]))
     problems.extend(page_problems(view))
     return problems
 
@@ -204,8 +187,8 @@ class TheTimeViewEndsAtTheLastKeyTest(unittest.TestCase):
     def test_the_right_end_is_the_last_key(self):
         problems = within_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T482] within: end=%r max=%r state_max=%r"
-              % (self.door["within"].get("end"), self.door.get("within_max"), self.door.get("within_state_max")))
+        print("[T482] within: end=%r max=%r"
+              % (self.door["within"].get("end"), self.door.get("within_max")))
 
     def test_the_right_end_follows_the_cursor_past_every_key(self):
         problems = pushed_problems(self.door)
@@ -235,14 +218,6 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "画到网格之外的游标竖线被接受了")
         self.assertIn("竖线", " ".join(problems))
         print("[T482] counter-proof (a line outside the grid): %s" % problems[0][:200])
-
-    def test_a_panel_cell_that_follows_the_cursor_is_red(self):
-        door = json.loads(json.dumps(the_arm()))
-        door["pushed_state"]["max"] = FAR
-        problems = pushed_problems(door)
-        self.assertTrue(problems, "属性面板的第二格跟着游标走的读数被接受了")
-        self.assertIn("最大有键帧", " ".join(problems))
-        print("[T482] counter-proof (a panel cell that follows the cursor): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":

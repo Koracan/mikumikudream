@@ -374,24 +374,16 @@ prop.ik_records_none	en	the chain '%1' keeps no switch record, so it is on every
 prop.ik_records_none	zh	链 '%1' 没有开关记录，所以处处是开
 prop.ik_switch	en	IK switch
 prop.ik_switch	zh	IK 开关
-prop.no_bone	en	No bone selected
-prop.no_bone	zh	未选中骨
 prop.none	en	none
 prop.none	zh	没有
 prop.pose_line	en	'%1' position / rotation at frame %2
 prop.pose_line	zh	'%1' 第 %2 帧的位置 / 旋转
 prop.pose_unreadable	en	the pose cannot be read
 prop.pose_unreadable	zh	位姿读不出来
-prop.selected_bone	en	Selected bone #%1 '%2'
-prop.selected_bone	zh	选中骨 #%1 '%2'
 prop.state.bones	en	bones: %1
 prop.state.bones	zh	骨：%1
-prop.state.frame	en	frame %1 / max key frame %2
-prop.state.frame	zh	第 %1 帧 / 最大有键帧 %2
 prop.state.model	en	model: %1
 prop.state.model	zh	模型：%1
-prop.state.undo	en	undo %1/%2; %3
-prop.state.undo	zh	撤销 %1/%2；%3
 selftest.label	en	mmdm_gui self-test
 selftest.label	zh	mmdm_gui 无头自检
 status.language	en	Language: %1
