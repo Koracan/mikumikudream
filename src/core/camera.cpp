@@ -1,5 +1,7 @@
 #include "core/camera.h"
 
+#include "core/text_builder.h"
+
 #include <cmath>
 #include <string>
 
@@ -65,19 +67,19 @@ CameraViewProjection camera_view_projection(const CameraParameters &camera, floa
 
 bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &point,
                             Vec2 *out, std::string *error) {
-    const auto fail = [error](const std::string &message) {
-        if (error != nullptr)
-            *error = message;
-        return false;
-    };
     if (out == nullptr)
-        return fail("no output pixel given");
+        return refuse(error, TextBuilder().literal("no output pixel given"));
     if (width <= 0 || height <= 0)
-        return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
+        return refuse(error, TextBuilder()
+                                 .literal("viewport pixels must be non-zero, got ")
+                                 .integer(width)
+                                 .literal("x")
+                                 .integer(height));
     const float p00 = projection.m[0];
     const float p11 = projection.m[5];
     if (p00 == 0.0f || p11 == 0.0f)
-        return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be projected");
+        return refuse(error, TextBuilder().literal(
+                                 "the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be projected"));
 
     const Vec3 camera = mat4_transform_point(view, point);
     const bool orthographic = (projection.m[15] != 0.0f);
@@ -88,8 +90,9 @@ bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width,
         ndc_y = p11 * camera.y;
     } else {
         if (!(camera.z > 0.0f))
-            return fail(
-                "the point is BEHIND the camera (camera space z <= 0): under a perspective projection it has no pixel");
+            return refuse(
+                error, TextBuilder().literal("the point is BEHIND the camera (camera space z <= 0): under a perspective"
+                                             " projection it has no pixel"));
         ndc_x = p00 * camera.x / camera.z;
         ndc_y = p11 * camera.y / camera.z;
     }
@@ -100,27 +103,28 @@ bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width,
 
 bool world_per_pixel_at(const Mat4 &view, const Mat4 &projection, int height, const Vec3 &point, float *out,
                         std::string *error) {
-    const auto fail = [error](const std::string &message) {
-        if (error != nullptr)
-            *error = message;
-        return false;
-    };
     if (out == nullptr)
-        return fail("no output length given");
+        return refuse(error, TextBuilder().literal("no output length given"));
     if (height <= 0)
-        return fail("viewport pixels must be non-zero, got a height of " + std::to_string(height));
+        return refuse(error,
+                      TextBuilder().literal("viewport pixels must be non-zero, got a height of ").integer(height));
     const float p11 = projection.m[5];
     const float height_f = static_cast<float>(height);
     if (p11 == 0.0f)
-        return fail("the projection matrix is degenerate (m[5] is 0): it cannot be measured");
+        return refuse(error,
+                      TextBuilder().literal("the projection matrix is degenerate (m[5] is 0): it cannot be measured"));
     const Vec3 camera = mat4_transform_point(view, point);
     const bool orthographic = (projection.m[15] != 0.0f);
     if (!orthographic && !(camera.z > 0.0f))
-        return fail("the point is BEHIND the camera (camera space z <= 0): under a perspective projection it has no"
-                    " pixel size");
+        return refuse(error, TextBuilder().literal(
+                                 "the point is BEHIND the camera (camera space z <= 0): under a perspective projection"
+                                 " it has no pixel size"));
     const float world = orthographic ? (2.0f / (p11 * height_f)) : (2.0f * camera.z / (p11 * height_f));
     if (!(world > 0.0f))
-        return fail("the length of one pixel at this point is not positive (" + std::to_string(world) + ")");
+        return refuse(error, TextBuilder()
+                                 .literal("the length of one pixel at this point is not positive (")
+                                 .number(world)
+                                 .literal(")"));
     *out = world;
     return true;
 }

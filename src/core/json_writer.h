@@ -163,6 +163,7 @@ template <class Sink> void append_quoted(Sink &sink, std::string_view value) {
 //   A whole number out of its own digits: the same bytes printf's %lld writes, without the temporary string every
 //   caller of it used to make.
 template <class Sink> void append_integer(Sink &sink, long long value) {
+    static constexpr char kDecimalDigits[] = "0123456789";
     char digits[24];
     std::size_t at = sizeof(digits);
     const bool negative = value < 0;
@@ -170,7 +171,7 @@ template <class Sink> void append_integer(Sink &sink, long long value) {
         negative ? (~static_cast<unsigned long long>(value) + 1ULL) : static_cast<unsigned long long>(value);
     unsigned long long rest = magnitude;
     do {
-        digits[--at] = static_cast<char>('0' + (rest % 10ULL));
+        digits[--at] = kDecimalDigits[rest % 10ULL];
         rest /= 10ULL;
     } while (rest != 0);
     if (negative) {

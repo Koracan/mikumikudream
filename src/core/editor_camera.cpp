@@ -1,5 +1,6 @@
 #include "core/editor_camera.h"
 
+#include "core/text_builder.h"
 #include "core/view_orbit.h"
 
 #include <cmath>
@@ -80,10 +81,13 @@ EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int
     if (height <= 0) {
         step.ok = false;
         step.problem =
-            "[FAIL] view navigation (pan) refused: the real widget height of the viewport is " +
-            std::to_string(height) +
-            " (<= 0) - the pan scale is how long one pixel is in the world (2*tan(fov/2)*|distance|/height),"
-            " without pixels there is no such scale (the same discipline as the viewport work: substituting a constant would be a second source).";
+            TextBuilder()
+                .literal("[FAIL] view navigation (pan) refused: the real widget height of the viewport is ")
+                .integer(height)
+                .literal(" (<= 0) - the pan scale is how long one pixel is in the world"
+                         " (2*tan(fov/2)*|distance|/height), without pixels there is no such scale (the same"
+                         " discipline as the viewport work: substituting a constant would be a second source).")
+                .take();
         return step;
     }
     const EditorCamera before = *editor;
@@ -223,13 +227,15 @@ bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *ou
 }
 
 std::string editor_camera_gesture_names_text(const std::string &separator) {
-    std::string text;
+    TextBuilder text;
+    bool first = true;
     for (EditorCameraGesture gesture : kTheGestures) {
-        if (!text.empty())
-            text += separator;
-        text += editor_camera_gesture_name(gesture);
+        if (!first)
+            text.literal(separator);
+        first = false;
+        text.literal(editor_camera_gesture_name(gesture));
     }
-    return text;
+    return text.take();
 }
 
 } // namespace mmdm
