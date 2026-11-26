@@ -648,7 +648,8 @@ void register_window_calls() {
             if (window == nullptr)
                 return answer;
             const std::string name{operators::param_text(params, "dock")};
-            if (name != "structure" && name != "properties" && name != "help" && name != "console") {
+            session::AppPanel cell = session::AppPanel::Console;
+            if (!MainWindow::dock_named(name, &cell)) {
                 answer.refuse(TextBuilder()
                                   .literal("dock_close: refusing: this window carries no dock named '")
                                   .literal(name)
@@ -657,7 +658,6 @@ void register_window_calls() {
                                   .literal("); nothing was done"));
                 return answer;
             }
-            const session::AppPanel cell = window->cell_of_a_dock(name);
             DockCloseFacts facts;
             facts.dock = name;
             facts.panel = session::app_panel_name(cell);

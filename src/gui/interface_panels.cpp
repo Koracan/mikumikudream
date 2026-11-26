@@ -27,6 +27,23 @@ void write_display_switches(OperatorData &data, bool gizmo, bool grid, bool axes
     data.key("overlay").truth(overlay);
 }
 
+//   Whether a divider divides this panel: the help panel is a dock of its own, and dividing it is no divider's job.
+bool a_divider_divides(session::AppPanel panel) { return panel != session::AppPanel::Help; }
+
+//   The panels a divider divides, from the one table of panel names: adding a panel puts it here without anything else
+//   being edited, unless it is a dock like the help one.
+std::string divided_panel_names_text(const std::string &separator) {
+    TextBuilder text;
+    for (const session::AppPanel panel : session::app_panels()) {
+        if (!a_divider_divides(panel))
+            continue;
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(session::app_panel_name(panel));
+    }
+    return text.take();
+}
+
 //   How the playback stands and the frame it stands on.
 void write_playback_data(OperatorData &data, bool playing, long long frame) {
     data.key("playing").truth(playing);
@@ -99,7 +116,7 @@ void register_panel_calls() {
         "set_language",
         {
             {"language", true, "which language to put this window into (the values cell lists the ones this build has)",
-             "en,zh", operators::ParamType::Text},
+             supported_languages_text(","), operators::ParamType::Text},
         },
         "put this window into one language and answer the one it speaks now: every menu row, panel title and status"
         " line is re-read from the catalog in it",
@@ -116,17 +133,11 @@ void register_panel_calls() {
             const std::string code{operators::param_text(params, "language")};
             Language chosen = Language::English;
             if (!a_language_is_named(code, &chosen)) {
-                TextBuilder names;
-                for (const std::string &one : supported_languages()) {
-                    if (names.value().size() != 0)
-                        names.literal(", ");
-                    names.literal(one);
-                }
                 answer.refuse(TextBuilder()
                                   .literal("set_language: refusing: '")
                                   .literal(code)
                                   .literal("' is not a language this build has (")
-                                  .literal(names.value())
+                                  .literal(supported_languages_text(", "))
                                   .literal("); nothing was done"));
                 return answer;
             }
@@ -140,7 +151,7 @@ void register_panel_calls() {
         "divider", "set how many pixels one panel of this window gets",
         {
             {"panel", true, "which panel gets the pixels (the values cell lists the ones a divider divides)",
-             "viewport,timeline,structure,properties,console", operators::ParamType::Text},
+             divided_panel_names_text(","), operators::ParamType::Text},
             {"pixels", true,
              "how many pixels that panel gets: a whole number inside what it can take (the refusal names the range it"
              " used)",
@@ -167,7 +178,7 @@ void register_panel_calls() {
                                   .literal("); nothing was done"));
                 return answer;
             }
-            if (panel == session::AppPanel::Help) {
+            if (!a_divider_divides(panel)) {
                 answer.refuse("divider: refusing: the help panel is a dock of its own and no divider"
                               " of this window divides it; nothing was done");
                 return answer;

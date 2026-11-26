@@ -50,7 +50,7 @@ MIN_SPEC_FILES_ALL = 1
 TEXT_PLUS_DIRS = ("src/core/", "src/operators/", "src/session/", "src/gui/", "src/cpu_render/")
 
 #: 闭集那条规则护着的目录：取值清单从名字表来的地方。
-CLOSED_SET_DIRS = ("src/operators/", "src/session/")
+CLOSED_SET_DIRS = ("src/operators/", "src/session/", "src/gui/")
 
 BOUNDARY_DIRS = tuple(sorted(set(TEXT_PLUS_DIRS) | set(CLOSED_SET_DIRS)))
 

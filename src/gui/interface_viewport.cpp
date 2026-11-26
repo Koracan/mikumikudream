@@ -45,6 +45,50 @@ using operators::AnswerWith;
 using operators::OperatorData;
 using operators::Params;
 
+//   The eight keys this viewport judges. One table behind the values cell a script reads, the key a press lands on and
+//   the sentence a refusal names, so the three cannot say different things.
+enum class ViewportKey { Translate, Rotate, AxisX, AxisY, AxisZ, Cancel, Play, HandOver };
+
+struct ViewportKeyName {
+    ViewportKey key;
+    const char *name;
+};
+
+const ViewportKeyName kTheViewportKeys[] = {
+    {ViewportKey::Translate, "g"},     {ViewportKey::Rotate, "r"},   {ViewportKey::AxisX, "x"},
+    {ViewportKey::AxisY, "y"},         {ViewportKey::AxisZ, "z"},    {ViewportKey::Cancel, "escape"},
+    {ViewportKey::HandOver, "return"}, {ViewportKey::Play, "space"},
+};
+
+bool a_viewport_key(const std::string &name, ViewportKey *out) {
+    for (const ViewportKeyName &one : kTheViewportKeys) {
+        if (name != one.name)
+            continue;
+        if (out != nullptr)
+            *out = one.key;
+        return true;
+    }
+    return false;
+}
+
+const char *viewport_key_name(ViewportKey key) {
+    for (const ViewportKeyName &one : kTheViewportKeys) {
+        if (one.key == key)
+            return one.name;
+    }
+    return "";
+}
+
+std::string viewport_key_values_text(const std::string &separator) {
+    TextBuilder text;
+    for (const ViewportKeyName &one : kTheViewportKeys) {
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(one.name);
+    }
+    return text.take();
+}
+
 double a_number_of(const std::string &text, double fallback) {
     if (text.empty())
         return fallback;
@@ -533,7 +577,7 @@ void register_viewport_calls() {
         "type one key into the viewport and answer the view it left: g and r open a drag, x, y and z lock the axis"
         " of the drag that runs, escape lets it go, space plays, and return belongs to the key pose",
         {
-            {"key", true, "which key to type (the values cell lists the eight)", "g,r,x,y,z,escape,return,space",
+            {"key", true, "which key to type (the values cell lists the eight)", viewport_key_values_text(","),
              operators::ParamType::Text},
         },
         [](io::DataSink &sink) {
@@ -550,10 +594,20 @@ void register_viewport_calls() {
             answer.edit() = edit;
             answer.view() = view;
             const std::string key{operators::param_text(params, "key")};
+            ViewportKey pressed = ViewportKey::Translate;
+            if (!a_viewport_key(key, &pressed)) {
+                answer.refuse(TextBuilder()
+                                  .literal("viewport_key: refusing: '")
+                                  .literal(key)
+                                  .literal("' is not a key of this viewport (")
+                                  .literal(viewport_key_values_text(", "))
+                                  .literal("); nothing was done"));
+                return answer;
+            }
             std::string no_canvas;
             const ViewportSite site = canvas_of_window(&no_canvas);
             const operators::GizmoMachine &machine = operators::gizmo_machine();
-            if (key == "g" || key == "r") {
+            if (pressed == ViewportKey::Translate || pressed == ViewportKey::Rotate) {
                 if (!site.known()) {
                     answer.refuse(TextBuilder()
                                       .literal("viewport_key: refusing: ")
@@ -576,7 +630,8 @@ void register_viewport_calls() {
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::View;
-                drag.spec.handle = key == "g" ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
+                drag.spec.handle = pressed == ViewportKey::Translate ? values::GizmoHandle::TranslateXY
+                                                                     : values::GizmoHandle::RotateView;
                 drag.site = site;
                 const MainWindow *window = window_of_this_run();
                 if (window != nullptr && window->viewport() != nullptr) {
@@ -587,21 +642,21 @@ void register_viewport_calls() {
                 //   running drag back to the state it started on, so the state the last left press left is kept.
                 const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
                 answer.view() = step.view;
-                write_drag_key_data(data, key, key == "g" ? "translate" : "rotate", step.ok);
+                write_drag_key_data(data, key, pressed == ViewportKey::Translate ? "translate" : "rotate", step.ok);
                 return answer;
             }
-            if (key == "escape") {
+            if (pressed == ViewportKey::Cancel) {
                 const operators::GestureStep step = machine.gesture_is_cancelled(edit, view, history);
                 answer.view() = step.view;
                 write_cancel_key_data(data);
                 return answer;
             }
-            if (key == "space") {
+            if (pressed == ViewportKey::Play) {
                 answer.view() = session::write_playback(view, !view.playing());
                 write_play_key_data(data, !view.playing());
                 return answer;
             }
-            if (key == "x" || key == "y" || key == "z") {
+            if (pressed == ViewportKey::AxisX || pressed == ViewportKey::AxisY || pressed == ViewportKey::AxisZ) {
                 //   A letter locks the axis of the drag a g or r key runs: the drag goes back to the state it started
                 //   on and opens again on the same pointer pixel around that one axis. With no such drag there is
                 //   nothing to lock, so nothing is done. A bone that turns only around its own fixed axis is no subject
@@ -617,7 +672,7 @@ void register_viewport_calls() {
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::Axis;
-                drag.spec.handle = handle_along_axis(static_cast<char>(key[0]), rotates);
+                drag.spec.handle = handle_along_axis(viewport_key_name(pressed)[0], rotates);
                 drag.site = site;
                 const MainWindow *window = window_of_this_run();
                 if (window != nullptr && window->viewport() != nullptr) {
@@ -629,17 +684,12 @@ void register_viewport_calls() {
                 write_axis_key_data(data, key, true, rotates, step.ok);
                 return answer;
             }
-            if (key == "return") {
+            if (pressed == ViewportKey::HandOver) {
                 answer.refuse("viewport_key: refusing: the candidate pose is written by the key pose"
                               " call (keypose), not by this key: Return hands the key over and"
                               " writes nothing here; nothing was done");
                 return answer;
             }
-            answer.refuse(TextBuilder()
-                              .literal("viewport_key: refusing: '")
-                              .literal(key)
-                              .literal("' is not a key of this viewport (g, r, x, y, z, escape, return, space);"
-                                       " nothing was done"));
             return answer;
         }));
 

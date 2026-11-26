@@ -163,6 +163,16 @@ void choose_language(Language language) { records().speak(language); }
 
 std::vector<std::string> supported_languages() { return {"en", "zh"}; }
 
+std::string supported_languages_text(const std::string &separator) {
+    TextBuilder text;
+    for (const std::string &one : supported_languages()) {
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(one);
+    }
+    return text.take();
+}
+
 bool a_language_is_named(const std::string &code, Language *out) {
     for (const std::string &name : supported_languages()) {
         if (name != code)

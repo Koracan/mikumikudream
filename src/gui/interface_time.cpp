@@ -20,6 +20,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
+//   The one key the time view judges: the values cell a script reads and the key a press lands on are this line.
+constexpr const char *kTheKeyThisViewJudges = "delete";
+
 using operators::add_operator;
 using operators::Answer;
 using operators::AnswerWith;
@@ -316,7 +319,7 @@ void register_time_calls() {
     add_operator(a_call_with_data(
         "time_key", "type one key into the time view and answer what it did",
         {
-            {"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+            {"key", true, "which key to type (the values cell lists the one this view judges)", kTheKeyThisViewJudges,
              operators::ParamType::Text},
         },
         [](io::DataSink &sink) {
@@ -330,7 +333,7 @@ void register_time_calls() {
             if (window == nullptr)
                 return answer;
             const std::string key{operators::param_text(params, "key")};
-            if (key != "delete") {
+            if (key != kTheKeyThisViewJudges) {
                 answer.refuse(TextBuilder()
                                   .literal("time_key: refusing: '")
                                   .literal(key)

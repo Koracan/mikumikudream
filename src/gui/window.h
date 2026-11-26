@@ -265,9 +265,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     bool pane_is_shown(session::AppPanel panel) const;
     bool put_pane_at(session::AppPanel panel, int pixels);
 
-    //   The panels this window carries, by the name a call names one, and the cell that name stands for.
+    //   The panels this window carries, by the name a call names one, and the cell that name stands for: one table, so a
+    //   dock this window gains is named, matched and listed from the same line.
     static std::string dock_names_text(const std::string &separator);
-    session::AppPanel cell_of_a_dock(const std::string &name) const;
+    static bool dock_named(const std::string &name, session::AppPanel *out);
     //   How many times this panel's close was asked for (a deferred close is one request, counted once).
     long long closes_of(session::AppPanel panel) const;
     void panel_was_closed(session::AppPanel panel);

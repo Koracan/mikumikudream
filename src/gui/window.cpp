@@ -893,25 +893,43 @@ long long MainWindow::closes_of(session::AppPanel panel) const {
     return found == panel_closes_.end() ? 0 : found->second;
 }
 
-//   The cell a panel is the face of: one name, one cell. The name asked here is one dock_names_text names.
-session::AppPanel MainWindow::cell_of_a_dock(const std::string &name) const {
-    if (name == "structure")
-        return session::AppPanel::Structure;
-    if (name == "properties")
-        return session::AppPanel::Properties;
-    if (name == "help")
-        return session::AppPanel::Help;
-    return session::AppPanel::Console;
+//   The docks this window carries: one name and the cell that name stands for. The one table behind every question a
+//   dock's name is asked - which cell it is, what the call names, and what a refusal lists.
+namespace {
+
+struct DockName {
+    const char *name;
+    session::AppPanel panel;
+};
+
+const DockName kTheDocks[] = {
+    {"structure", session::AppPanel::Structure},
+    {"properties", session::AppPanel::Properties},
+    {"help", session::AppPanel::Help},
+    {"console", session::AppPanel::Console},
+};
+
+}
+
+bool MainWindow::dock_named(const std::string &name, session::AppPanel *out) {
+    for (const DockName &one : kTheDocks) {
+        if (name != one.name)
+            continue;
+        if (out != nullptr)
+            *out = one.panel;
+        return true;
+    }
+    return false;
 }
 
 std::string MainWindow::dock_names_text(const std::string &separator) {
-    std::string text;
-    for (const char *one : {"structure", "properties", "help", "console"}) {
-        if (!text.empty())
-            text += separator;
-        text += one;
+    TextBuilder text;
+    for (const DockName &one : kTheDocks) {
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(one.name);
     }
-    return text;
+    return text.take();
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
@@ -1401,7 +1419,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 //   does, and true says the table answered it.
 bool MainWindow::key_pressed(int key, int modifiers) { return key_is_taken_after_focus(*this, key, modifiers); }
 
-void MainWindow::close_panel(const QString &name) { panel_was_closed(cell_of_a_dock(name.toStdString())); }
+void MainWindow::close_panel(const QString &name) {
+    session::AppPanel cell = session::AppPanel::Console;
+    dock_named(name.toStdString(), &cell);
+    panel_was_closed(cell);
+}
 
 void MainWindow::language_pressed() {
     operators::Params params;
