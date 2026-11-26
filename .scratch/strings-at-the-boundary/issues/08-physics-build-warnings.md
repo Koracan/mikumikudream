@@ -4,9 +4,13 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 去重键不再含拼好的字符串，类别由 enum 说
-- [ ] 同一份模型仍然给出同样的一批警告（条数与文本说的是同一件事）
-- [ ] 建世界时不再逐条拼可能被丢弃的字符串
-- [ ] 报警类别加一个值时没答的那处编译不过
+- [x] 去重键不再含拼好的字符串，类别由 enum 说
+- [x] 同一份模型仍然给出同样的一批警告（条数与文本说的是同一件事）
+- [x] 建世界时不再逐条拼可能被丢弃的字符串
+- [x] 报警类别加一个值时没答的那处编译不过
+
+## Comments
+
+- 2887a54c the de-duplication key is (WarningKind, model, body-or-joint) in src/physics/physics_warning.h, with the name table checked against kCount by a static_assert, and a sentence is only written after the key was inserted. A harness over a four-body three-joint world produced the same sixteen warnings in the same order before and after; the only delta is the one number spelling replacing six-decimal std::to_string. The now-dead parse_preroll_override went too, once ticket 13 was merged under it.

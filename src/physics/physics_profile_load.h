@@ -25,8 +25,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
 
 PhysicsProfileLoad load_physics_profile_file(const std::string &path);
 
-bool parse_preroll_override(const std::string &text, int &blend_steps, int &hold_steps, std::string &error);
-
 std::string current_executable_dir();
 
 }
