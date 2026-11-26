@@ -6,7 +6,8 @@
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
-#include "io/json_writer.h"
+#include "io/text_builder.h"
+#include "io/text_spelling.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
@@ -35,6 +36,8 @@ namespace operators {
 using namespace gizmo_detail;
 
 namespace {
+
+constexpr const char *kTheOneShapeTheBoneExitWrites = "json";
 
 //   The machine and the pose it holds for this frame: asking for the pose is what computes it, and the key on that cell
 //   is what makes a second ask free.
@@ -133,8 +136,12 @@ PoseReading pose_of_the_selection(const EditData &edit, const session::View &vie
             return pose;
         }
         if (!controller_numbers(edit, view, *asset, *motion, model, controller, frame, &pose)) {
-            pose.problem = "the selected controller '" + controller +
-                           "' is not one this model's own chains name, so there is no value standing where it did";
+            pose.problem = io::TextBuilder()
+                               .literal("the selected controller '")
+                               .literal(controller)
+                               .literal("' is not one this model's own chains name, so there is no value standing"
+                                        " where it did")
+                               .take();
             return pose;
         }
         //   A controller is not a bone of the model, so no bone's bits and no fixed axis have anything to say about it:
@@ -157,7 +164,7 @@ PoseReading pose_of_the_selection(const EditData &edit, const session::View &vie
     }
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).poses_before_write_back();
     if (model >= rows.size() || static_cast<std::size_t>(pose.bone) >= rows[model].bones.size()) {
-        pose.problem = "this frame's evaluation carries no bone " + std::to_string(pose.bone);
+        pose.problem = io::TextBuilder().literal("this frame's evaluation carries no bone ").integer(pose.bone).take();
         return pose;
     }
     const BonePose &one = rows[model].bones[static_cast<std::size_t>(pose.bone)];
@@ -193,7 +200,11 @@ MorphWeightReading morph_weight_of(const EditData &edit, const session::View &vi
     out.selected = true;
     out.index = selected.back();
     if (asset == nullptr || static_cast<std::size_t>(out.index) >= asset->morphs.size()) {
-        out.problem = "the morph #" + std::to_string(out.index) + " is not one this model carries";
+        out.problem = io::TextBuilder()
+                          .literal("the morph #")
+                          .integer(out.index)
+                          .literal(" is not one this model carries")
+                          .take();
         return out;
     }
     out.morph = asset->morphs[static_cast<std::size_t>(out.index)].name;
@@ -202,8 +213,12 @@ MorphWeightReading morph_weight_of(const EditData &edit, const session::View &vi
     //   go blank exactly while it is being typed.
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).results();
     if (model >= rows.size() || static_cast<std::size_t>(out.index) >= rows[model].morph_weights.size()) {
-        out.problem = "the evaluated pose of frame " + std::to_string(frame) + " carries no weight for morph #" +
-                      std::to_string(out.index);
+        out.problem = io::TextBuilder()
+                          .literal("the evaluated pose of frame ")
+                          .integer(frame)
+                          .literal(" carries no weight for morph #")
+                          .integer(out.index)
+                          .take();
         return out;
     }
     out.ok = true;
@@ -267,9 +282,13 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
     out.height = site.height;
     out.radius = values::kOuterRadiusLogicalPixels;
     if (!site.known()) {
-        out.problem = "the real widget pixels of the viewport did not come with this call (now " +
-                      std::to_string(site.width) + "x" + std::to_string(site.height) +
-                      "): the gaze dot is a pixel and a radius, so it wants a pair of pixels";
+        out.problem = io::TextBuilder()
+                          .literal("the real widget pixels of the viewport did not come with this call (now ")
+                          .integer(site.width)
+                          .literal("x")
+                          .integer(site.height)
+                          .literal("): the gaze dot is a pixel and a radius, so it wants a pair of pixels")
+                          .take();
         return out;
     }
     out.drawn = values::camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
@@ -277,7 +296,7 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
     std::string error;
     if (!session::camera_gaze_pixel(camera_viewport_looks_through(edit, view, frame).camera, scene.camera.look_at,
                                     site.width, site.height, &out.pixel, &error)) {
-        out.problem = "camera gizmo: " + error;
+        out.problem = io::TextBuilder().literal("camera gizmo: ").literal(error).take();
         return out;
     }
     out.ok = true;
@@ -340,10 +359,14 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
                       " a path there is nothing to write; not one byte was written.";
         return out;
     }
-    if (!format.empty() && format != "json") {
-        out.problem = "the bone exit: --format '" + format +
-                      "' is not the one shape this entry writes ('json'); not"
-                      " one byte was written.";
+    if (!format.empty() && format != kTheOneShapeTheBoneExitWrites) {
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit: --format '")
+                          .literal(format)
+                          .literal("' is not the one shape this entry writes ('")
+                          .literal(kTheOneShapeTheBoneExitWrites)
+                          .literal("'); not one byte was written.")
+                          .take();
         return out;
     }
     if (edit.models() == 0) {
@@ -353,69 +376,99 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     const std::size_t model = current_model(edit, view).index;
     if (model >= edit.models()) {
-        out.problem = "the bone exit " + json::quote(path) + ": the current model index " + std::to_string(model) +
-                      " is out of range: the scene has " + std::to_string(edit.models()) +
-                      " model instance(s) - not one byte was written.";
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit ")
+                          .literal(io::quote(path))
+                          .literal(": the current model index ")
+                          .integer(static_cast<long long>(model))
+                          .literal(" is out of range: the scene has ")
+                          .integer(static_cast<long long>(edit.models()))
+                          .literal(" model instance(s) - not one byte was written.")
+                          .take();
         return out;
     }
     const ModelValue *held = edit.model_at(model);
     const std::string standing = held == nullptr ? std::string() : held->record().source_path();
     if (!model_pin.empty() && model_pin != standing) {
-        out.problem = "the bone exit " + json::quote(path) + ": --model names " + json::quote(model_pin) +
-                      ", which is not the model this session stands on (" + json::quote(standing) +
-                      "); this entry writes the bones of the frame this session stands on, so a different model"
-                      " would describe a different skeleton. Not one byte was written.";
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit ")
+                          .literal(io::quote(path))
+                          .literal(": --model names ")
+                          .literal(io::quote(model_pin))
+                          .literal(", which is not the model this session stands on (")
+                          .literal(io::quote(standing))
+                          .literal("); this entry writes the bones of the frame this session stands on, so a"
+                                   " different model would describe a different skeleton. Not one byte was written.")
+                          .take();
         return out;
     }
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
-        out.problem = "the bone exit " + json::quote(path) +
-                      ": the model this session stands on names no file this"
-                      " session parsed, so there is no skeleton to write; not one byte was written.";
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit ")
+                          .literal(io::quote(path))
+                          .literal(": the model this session stands on names no file this session parsed, so there"
+                                   " is no skeleton to write; not one byte was written.")
+                          .take();
         return out;
     }
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).results();
     if (model >= rows.size()) {
-        out.problem = "the bone exit " + json::quote(path) + ": the current model index " + std::to_string(model) +
-                      " is out of range: the evaluator carries " + std::to_string(rows.size()) +
-                      " result(s) - not one byte was written.";
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit ")
+                          .literal(io::quote(path))
+                          .literal(": the current model index ")
+                          .integer(static_cast<long long>(model))
+                          .literal(" is out of range: the evaluator carries ")
+                          .integer(static_cast<long long>(rows.size()))
+                          .literal(" result(s) - not one byte was written.")
+                          .take();
         return out;
     }
     const DeformSkeleton &skeleton = asset->skeleton;
     if (rows[model].bones.size() != skeleton.bones.size()) {
-        out.problem = "the bone exit " + json::quote(path) +
-                      ": the evaluated result does not match the skeleton (the skeleton has " +
-                      std::to_string(skeleton.bones.size()) + " bones, the evaluated result " +
-                      std::to_string(rows[model].bones.size()) +
-                      ") - that is a defect, not no-model (not one byte was written).";
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit ")
+                          .literal(io::quote(path))
+                          .literal(": the evaluated result does not match the skeleton (the skeleton has ")
+                          .integer(static_cast<long long>(skeleton.bones.size()))
+                          .literal(" bones, the evaluated result ")
+                          .integer(static_cast<long long>(rows[model].bones.size()))
+                          .literal(") - that is a defect, not no-model (not one byte was written).")
+                          .take();
         return out;
     }
     const std::vector<BonePose> &bones = rows[model].bones;
-    std::string text;
-    text.reserve(bones.size() * 200);
+    io::TextBuilder product;
     for (std::size_t at = 0; at < bones.size(); at++) {
-        text += "{\"frame\":";
-        text += json::integer(frame);
-        text += ",\"bone\":";
-        text += json::quote(skeleton.bones[at].name);
-        text += ",\"idx\":";
-        text += json::integer(static_cast<long long>(at));
-        text += ",\"m\":[";
+        product.literal("{\"frame\":")
+            .integer(frame)
+            .literal(",\"bone\":")
+            .text(skeleton.bones[at].name)
+            .literal(",\"idx\":")
+            .integer(static_cast<long long>(at))
+            .literal(",\"m\":[");
         for (int k = 0; k < 16; k++) {
             if (k != 0)
-                text += ",";
-            text += json::number(bones[at].world.m[k]);
+                product.literal(",");
+            product.number(bones[at].world.m[k]);
         }
-        text += "]}\n";
+        product.literal("]}\n");
     }
+    const std::string text = product.take();
     const std::string digest = sha256_of_text(text);
     const std::string part_path = path + ".part";
     {
         std::ofstream file(from_utf8(part_path), std::ios::binary | std::ios::trunc);
         if (!file) {
-            out.problem = "the bone exit " + json::quote(path) + ": the temporary file " + json::quote(part_path) +
-                          " cannot be opened for writing - not one byte was written.";
+            out.problem = io::TextBuilder()
+                              .literal("the bone exit ")
+                              .literal(io::quote(path))
+                              .literal(": the temporary file ")
+                              .literal(io::quote(part_path))
+                              .literal(" cannot be opened for writing - not one byte was written.")
+                              .take();
             return out;
         }
         file.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -423,8 +476,13 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         if (!file) {
             std::error_code cleanup_error;
             std::filesystem::remove(from_utf8(part_path), cleanup_error);
-            out.problem = "the bone exit " + json::quote(path) + ": writing to disk failed (the temporary file " +
-                          json::quote(part_path) + " has been deleted - NO half product is left).";
+            out.problem = io::TextBuilder()
+                              .literal("the bone exit ")
+                              .literal(io::quote(path))
+                              .literal(": writing to disk failed (the temporary file ")
+                              .literal(io::quote(part_path))
+                              .literal(" has been deleted - NO half product is left).")
+                              .take();
             return out;
         }
     }
@@ -433,9 +491,13 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     if (fs_error) {
         std::error_code cleanup_error;
         std::filesystem::remove(from_utf8(part_path), cleanup_error);
-        out.problem = "the bone exit " + json::quote(path) +
-                      ": renaming the temporary file into the product failed: " + fs_error.message() +
-                      " (the temporary file has been deleted - NO half product is left).";
+        out.problem = io::TextBuilder()
+                          .literal("the bone exit ")
+                          .literal(io::quote(path))
+                          .literal(": renaming the temporary file into the product failed: ")
+                          .literal(fs_error.message())
+                          .literal(" (the temporary file has been deleted - NO half product is left).")
+                          .take();
         return out;
     }
     out.ok = true;
@@ -648,7 +710,8 @@ IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view
     }
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr) {
-        out.problem = "this model's own IK cannot be read as chains: " + planned.problem;
+        out.problem =
+            io::TextBuilder().literal("this model's own IK cannot be read as chains: ").literal(planned.problem).take();
         return out;
     }
     IkChainList chains;
@@ -717,7 +780,7 @@ Answer bones_of_one_frame(const Params &params, OperatorData data, const EditDat
         bones_of(edit, view, std::string(param_text(params, "output")), std::string(param_text(params, "model")),
                  std::string(param_text(params, "format")));
     if (!reading.ok) {
-        answer.refuse("dump_bones: " + reading.problem);
+        answer.refuse(io::TextBuilder().literal("dump_bones: ").literal(reading.problem));
         return answer;
     }
     write_bones_data(data, reading);
@@ -807,8 +870,12 @@ void register_rig_family() {
                       "output file (JSONL): the bones of the frame this session stands on, written by this layer's own"
                       " evaluator",
                       "", ParamType::Text},
-        OperatorParam{"format", false, "json, the one shape this entry writes; any other value is refused by name",
-                      "json", ParamType::Text}};
+        OperatorParam{"format", false,
+                      io::TextBuilder()
+                          .literal(kTheOneShapeTheBoneExitWrites)
+                          .literal(", the one shape this entry writes; any other value is refused by name")
+                          .take(),
+                      kTheOneShapeTheBoneExitWrites, ParamType::Text}};
     dump_bones.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_bones_data(data, BonesReading{});
