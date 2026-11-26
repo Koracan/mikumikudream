@@ -40,9 +40,7 @@ struct RowIdentityHash {
     std::size_t operator()(const RowIdentity &identity) const;
 };
 
-std::string row_identity_text(RowKind kind, int index, RowGroup group = RowGroup::None, int model = 0);
-
-//  一条行身份怎么拼：那些拒绝里点名的那一串，只写这一处。
+//  一条行身份怎么拼：那些拒绝里点名的那一串，只写这一处（拼法就在 text() 那一处实现里）。
 std::string row_identity_syntax_text();
 bool parse_row_identity(const std::string &text, RowIdentity *out);
 

@@ -77,7 +77,7 @@ bool row_kind_named(const std::string &name, RowKind *out) {
     return false;
 }
 
-std::string row_identity_text(RowKind kind, int index, RowGroup group, int model) {
+std::string RowIdentity::text() const {
     TextBuilder out;
     if (kind == RowKind::Model)
         return out.literal("model:").integer(model).take();
@@ -98,8 +98,6 @@ std::string row_identity_text(RowKind kind, int index, RowGroup group, int model
     }
     return out.integer(index).take();
 }
-
-std::string RowIdentity::text() const { return row_identity_text(kind, index, group, model); }
 
 std::size_t RowIdentityHash::operator()(const RowIdentity &identity) const {
     //   FNV-1a 走过那四格：四个整数，一趟乘加，没有分配。

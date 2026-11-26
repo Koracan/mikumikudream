@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/key_types.h"
+#include "session/row_identity.h"
 
 #include <array>
 #include <cstddef>
@@ -33,7 +34,9 @@ struct CurveReading {
     bool visible = false;
     bool editable = false;
     CurveSubject subject = CurveSubject::None;
-    std::string row;
+    //   The row the key stands on, as the identity it is: this reading is compared against the next one on every
+    //   publish, and two readings of one row are equal as four numbers.
+    values::RowIdentity row;
     int model = -1;
     std::string model_identity;
     std::string name;
