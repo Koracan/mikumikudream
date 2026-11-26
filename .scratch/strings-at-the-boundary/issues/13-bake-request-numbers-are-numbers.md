@@ -4,9 +4,13 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 请求里的帧号、子步、预滚、重力是数，不是文本
-- [ ] 烘焙侧的解析失败那几句消失；同一个非法子步仍然被拒，拒绝点的是同一条约束
-- [ ] 产物文档里那几格的内容与改前一致
-- [ ] 重力向量只有一份拼法，且与读数里向量那一份是同一个写入函数
+- [x] 请求里的帧号、子步、预滚、重力是数，不是文本
+- [x] 烘焙侧的解析失败那几句消失；同一个非法子步仍然被拒，拒绝点的是同一条约束
+- [x] 产物文档里那几格的内容与改前一致
+- [x] 重力向量只有一份拼法，且与读数里向量那一份是同一个写入函数
+
+## Comments
+
+- 5c4c4ba5 the request carries optional typed fields; the five parse-failure sentences are gone and the value refusals are unchanged. The product document is byte-identical before and after (vmd and manifest compared), its cells now spelled by json::integer. Gravity is spelled once, by io::vec3_text. The now-dead parse_preroll_override went to ticket 08.
