@@ -17,6 +17,7 @@
 #include "physics/physics_profile_load.h"
 #include "format/project_format.h"
 #include "operators/project_file.h"
+#include "io/text_builder.h"
 #include "io/text_spelling.h"
 
 #include <cstdint>
@@ -33,10 +34,13 @@ namespace {
 //   layers exist to replace, so it is written here as the name a value carries, until that header dies.
 
 std::string joined(const std::vector<std::string> &lines) {
-    std::string out;
-    for (const std::string &line : lines)
-        out += (out.empty() ? "" : " | ") + line;
-    return out;
+    io::TextBuilder out;
+    for (std::size_t at = 0; at < lines.size(); at++) {
+        if (at != 0)
+            out.literal(" | ");
+        out.literal(lines[at]);
+    }
+    return out.take();
 }
 
 //   An empty document that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
@@ -62,13 +66,23 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     std::vector<std::uint8_t> bytes;
     std::string read_error;
     if (!nanoem_support::read_binary_file(path, bytes, read_error)) {
-        load.problem = "opening project " + io::quote(path) + " failed: the file cannot be read:" + read_error;
+        load.problem = io::TextBuilder()
+                           .literal("opening project ")
+                           .literal(io::quote(path))
+                           .literal(" failed: the file cannot be read:")
+                           .literal(read_error)
+                           .take();
         return load;
     }
     format::ProjectDocument doc;
     std::string document_error;
     if (!format::read_project(bytes, &doc, &document_error)) {
-        load.problem = "opening project " + io::quote(path) + " failed: " + document_error;
+        load.problem = io::TextBuilder()
+                           .literal("opening project ")
+                           .literal(io::quote(path))
+                           .literal(" failed: ")
+                           .literal(document_error)
+                           .take();
         return load;
     }
     EditData value;
@@ -80,7 +94,7 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     if (!doc.scene.camera_keys.empty()) {
         CameraTrackWrite track;
         track.keys = doc.scene.camera_keys;
-        track.source = "project(" + path + ")";
+        track.source = io::TextBuilder().literal("project(").literal(path).literal(")").take();
         value = write_camera_track(value, track);
     }
     std::vector<std::string> unreadable;
@@ -93,9 +107,16 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         cells.motion = value_of_a_loaded_motion(record.motion);
         const ModelFileRead read = model_a_file_holds(cells);
         if (read.asset == nullptr) {
-            unreadable.push_back("scene.models[" + std::to_string(index) + "] reference " +
-                                 io::quote(record.reference) + " (resolved to " + io::quote(cells.path) +
-                                 ") cannot be read:" + read.problem);
+            unreadable.push_back(io::TextBuilder()
+                                     .literal("scene.models[")
+                                     .integer(static_cast<long long>(index))
+                                     .literal("] reference ")
+                                     .literal(io::quote(record.reference))
+                                     .literal(" (resolved to ")
+                                     .literal(io::quote(cells.path))
+                                     .literal(") cannot be read:")
+                                     .literal(read.problem)
+                                     .take());
             continue;
         }
         ModelAddWrite add;
@@ -106,18 +127,31 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         std::string add_error;
         EditData landed = add_a_model(value, add, &add_error);
         if (!add_error.empty()) {
-            load.problem = "opening project " + io::quote(path) + " failed: scene.models[" + std::to_string(index) +
-                           "] cannot be added:" + add_error;
+            load.problem = io::TextBuilder()
+                               .literal("opening project ")
+                               .literal(io::quote(path))
+                               .literal(" failed: scene.models[")
+                               .integer(static_cast<long long>(index))
+                               .literal("] cannot be added:")
+                               .literal(add_error)
+                               .take();
             return load;
         }
         value = std::move(landed);
     }
     if (!unreadable.empty()) {
-        load.problem = "opening project " + io::quote(path) + " failed: the file names " +
-                       std::to_string(doc.scene.models.size()) + " model reference(s) and " +
-                       std::to_string(unreadable.size()) + " of them cannot be read: " + joined(unreadable) +
-                       " (every reference the file names has to be loaded: taking only the ones that happen to be"
-                       " readable would be a silent downgrade of the scene)";
+        load.problem = io::TextBuilder()
+                           .literal("opening project ")
+                           .literal(io::quote(path))
+                           .literal(" failed: the file names ")
+                           .integer(static_cast<long long>(doc.scene.models.size()))
+                           .literal(" model reference(s) and ")
+                           .integer(static_cast<long long>(unreadable.size()))
+                           .literal(" of them cannot be read: ")
+                           .literal(joined(unreadable))
+                           .literal(" (every reference the file names has to be loaded: taking only the ones that"
+                                    " happen to be readable would be a silent downgrade of the scene)")
+                           .take();
         return load;
     }
     load.edit = std::move(value);
@@ -157,8 +191,11 @@ AnswerWith<EditData> new_project(const Params &params, OperatorData data, const 
         const double asked = param_number(params, "camera_aspect");
         if (!(asked > 0.0))
             return keep_document(std::move(answer), edit,
-                                 "new_project: refusing: the camera aspect " + io::number_text(asked) +
-                                     " is not a width over height (it must be greater than 0); nothing was opened");
+                                 io::TextBuilder()
+                                     .literal("new_project: refusing: the camera aspect ")
+                                     .number(asked)
+                                     .literal(" is not a width over height (it must be greater than 0); nothing was"
+                                              " opened"));
         aspect = static_cast<float>(asked);
     }
     const EditData fresh = empty_project_of_this_run(edit.project(), aspect);
@@ -175,13 +212,16 @@ AnswerWith<EditData> project_this_call_names(const Params &params, OperatorData 
     const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_document(std::move(answer), edit,
-                             "open_project: refusing: this call names no path, and a project is read from a file -"
-                             " name one (nothing was read, and the project that is open is kept as it was)");
+                             io::TextBuilder().literal("open_project: refusing: this call names no path, and a"
+                                                       " project is read from a file - name one (nothing was read,"
+                                                       " and the project that is open is kept as it was)"));
     ProjectLoad load = document_a_project_file_holds(path);
     if (!load.problem.empty())
         return keep_document(std::move(answer), edit,
-                             load.problem + " (the project that is open is kept as it was: not one of its cells"
-                                            " was touched)");
+                             io::TextBuilder()
+                                 .literal(load.problem)
+                                 .literal(" (the project that is open is kept as it was: not one of its cells was"
+                                          " touched)"));
     state.project_path = path;
     state.save_point.identity = load.edit.identity();
     answer.edit() = std::move(load.edit);
@@ -242,32 +282,51 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_document(std::move(answer), edit,
-                             "open_motion: refusing: this call names no path, and a motion is read from a file -"
-                             " name one (nothing was added: the model the selection stands on keeps the motion it"
-                             " already had)");
+                             io::TextBuilder().literal("open_motion: refusing: this call names no path, and a motion"
+                                                       " is read from a file - name one (nothing was added: the model"
+                                                       " the selection stands on keeps the motion it already had)"));
     const session::CurrentModel standing = current_model(edit, view);
-    if (!standing.present)
+    if (!standing.present) {
+        if (edit.models() == 0)
+            return keep_document(
+                std::move(answer), edit,
+                io::TextBuilder()
+                    .literal("open_motion: refusing: opening motion ")
+                    .literal(io::quote(path))
+                    .literal(": this scene holds no model instance at all - what is missing is a model, because a"
+                             " motion is the key set of one model and there is none here to hold these keys")
+                    .literal(kNoKeyWasWritten));
         return keep_document(
             std::move(answer), edit,
-            "open_motion: refusing: opening motion " + io::quote(path) + ": " +
-                (edit.models() == 0
-                     ? std::string("this scene holds no model instance at all - what is missing is a model, because a"
-                                   " motion is the key set of one model and there is none here to hold these keys")
-                     : ("this scene holds " + std::to_string(edit.models()) +
-                        " model instance(s) and the selection stands on none of them - what is missing is the current"
-                        " model, the one cell a motion lands on (click the row of the model these keys belong to, or"
-                        " import that .pmx, and the selection stands on it again)")) +
-                "; nothing was changed (not one key was written and the undo stack did not move)");
+            io::TextBuilder()
+                .literal("open_motion: refusing: opening motion ")
+                .literal(io::quote(path))
+                .literal(": this scene holds ")
+                .integer(static_cast<long long>(edit.models()))
+                .literal(" model instance(s) and the selection stands on none of them - what is missing is the"
+                         " current model, the one cell a motion lands on (click the row of the model these keys"
+                         " belong to, or import that .pmx, and the selection stands on it again)")
+                .literal(kNoKeyWasWritten));
+    }
     const ModelAsset *asset = asset_of(edit, standing.index);
     if (asset == nullptr)
         return keep_document(std::move(answer), edit,
-                             "opening motion " + io::quote(path) + " failed: the model " +
-                                 std::to_string(standing.index) + " of this scene has no asset this run parsed" +
-                                 kTheFileWasNotRead);
+                             io::TextBuilder()
+                                 .literal("opening motion ")
+                                 .literal(io::quote(path))
+                                 .literal(" failed: the model ")
+                                 .integer(static_cast<long long>(standing.index))
+                                 .literal(" of this scene has no asset this run parsed")
+                                 .literal(kTheFileWasNotRead));
     const MotionFileRead read = halves_a_motion_file_holds(path, asset);
     if (!read.problem.empty())
         return keep_document(std::move(answer), edit,
-                             "opening motion " + io::quote(path) + " failed:" + read.problem + kTheFileWasNotRead);
+                             io::TextBuilder()
+                                 .literal("opening motion ")
+                                 .literal(io::quote(path))
+                                 .literal(" failed:")
+                                 .literal(read.problem)
+                                 .literal(kTheFileWasNotRead));
     const FrameIndex shift = frame_this_session_stands_on(edit, view);
     MotionMergeWrite write;
     write.model = standing.index;
@@ -276,7 +335,12 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     WrittenEdit written = a_motion_merged(edit, write);
     if (!written.landed())
         return keep_document(std::move(answer), edit,
-                             "opening motion " + io::quote(path) + " failed: " + written.problem + kNoKeyWasWritten);
+                             io::TextBuilder()
+                                 .literal("opening motion ")
+                                 .literal(io::quote(path))
+                                 .literal(" failed: ")
+                                 .literal(written.problem)
+                                 .literal(kNoKeyWasWritten));
     EditData landing = std::move(written.value);
     answer.edit() = landing;
     write_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index),
@@ -294,24 +358,33 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
     const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_document(std::move(answer), edit,
-                             "open_camera: refusing: it has to name the .vmd whose camera track this scene takes"
-                             " (an unnamed import would write nothing and a green exit code would then be read as"
-                             " a track that landed); nothing was done");
+                             io::TextBuilder().literal("open_camera: refusing: it has to name the .vmd whose camera"
+                                                       " track this scene takes (an unnamed import would write"
+                                                       " nothing and a green exit code would then be read as a track"
+                                                       " that landed); nothing was done"));
     const MotionFileRead read = halves_a_motion_file_holds(path, nullptr);
     if (!read.problem.empty())
         return keep_document(std::move(answer), edit,
-                             "opening the camera track of " + io::quote(path) + " failed:" + read.problem +
-                                 kTheFileWasNotRead);
+                             io::TextBuilder()
+                                 .literal("opening the camera track of ")
+                                 .literal(io::quote(path))
+                                 .literal(" failed:")
+                                 .literal(read.problem)
+                                 .literal(kTheFileWasNotRead));
     const FrameIndex shift = frame_this_session_stands_on(edit, view);
     CameraTrackWrite write;
     write.keys = read.camera.camera_keyframes;
-    write.source = "camera(" + path + ")";
+    write.source = io::TextBuilder().literal("camera(").literal(path).literal(")").take();
     write.shift = shift;
     WrittenEdit written = a_camera_track_merged(edit, write);
     if (!written.landed())
         return keep_document(std::move(answer), edit,
-                             "opening the camera track of " + io::quote(path) + " failed: " + written.problem +
-                                 kNoKeyWasWritten);
+                             io::TextBuilder()
+                                 .literal("opening the camera track of ")
+                                 .literal(io::quote(path))
+                                 .literal(" failed: ")
+                                 .literal(written.problem)
+                                 .literal(kNoKeyWasWritten));
     EditData landing = std::move(written.value);
     answer.edit() = landing;
     write_loaded_camera_data(data, path, write.keys.size(), shift, landing, read.motion.bone_keyframe_count(),

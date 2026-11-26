@@ -23,9 +23,11 @@
 #include "report/digest.h"
 #include "format/project_format.h"
 #include "operators/project_file.h"
+#include "io/text_builder.h"
 #include "io/text_spelling.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -66,15 +68,24 @@ Sample take_sample_name(const std::string &path, const std::vector<std::uint8_t>
         std::string read_error;
         if (!nanoem_support::read_binary_file(path, on_disk, read_error)) {
             sample.ok = false;
-            sample.why = "the file already on disk cannot be read back:" + read_error;
+            sample.why =
+                io::TextBuilder().literal("the file already on disk cannot be read back:").literal(read_error).take();
             return sample;
         }
         if (on_disk == bytes)
             return sample;
         sample.ok = false;
-        sample.why = "refusing to overwrite: the file on disk is not what this spec writes (on disk " +
-                     std::to_string(on_disk.size()) + " bytes sha256=" + sha256_of_bytes(on_disk) + "; this spec " +
-                     std::to_string(bytes.size()) + " bytes sha256=" + sha256_of_bytes(bytes) + ")";
+        sample.why = io::TextBuilder()
+                         .literal("refusing to overwrite: the file on disk is not what this spec writes (on disk ")
+                         .integer(static_cast<long long>(on_disk.size()))
+                         .literal(" bytes sha256=")
+                         .literal(sha256_of_bytes(on_disk))
+                         .literal("; this spec ")
+                         .integer(static_cast<long long>(bytes.size()))
+                         .literal(" bytes sha256=")
+                         .literal(sha256_of_bytes(bytes))
+                         .literal(")")
+                         .take();
         return sample;
     }
     std::string write_error;
@@ -228,28 +239,46 @@ format::ProjectDocument project_document(const EditData &edit, const session::Vi
 }
 
 std::string unusable_target(const std::string &what, const std::string &path, const std::filesystem::path &parent) {
-    return what + " " + io::quote(path) + ": the DIRECTORY to write into does not exist:" + io::quote(parent.string()) +
-           " - create the directory first, then write; this layer does NOT create the directory for you, and leaves NO"
-           " half product behind.";
+    return io::TextBuilder()
+        .literal(what)
+        .literal(" ")
+        .literal(io::quote(path))
+        .literal(": the DIRECTORY to write into does not exist:")
+        .literal(io::quote(parent.string()))
+        .literal(" - create the directory first, then write; this layer does NOT create the directory for you, and"
+                 " leaves NO half product behind.")
+        .take();
 }
 
 std::string target_is_a_directory(const std::string &what, const std::string &path) {
-    return what + " " + io::quote(path) +
-           ": the target is already a DIRECTORY, so nothing can be written into it - the product path must point at a"
-           " file (this layer does not guess which one you meant).";
+    return io::TextBuilder()
+        .literal(what)
+        .literal(" ")
+        .literal(io::quote(path))
+        .literal(": the target is already a DIRECTORY, so nothing can be written into it - the product path must"
+                 " point at a file (this layer does not guess which one you meant).")
+        .take();
 }
 
 //   A call that wrote nothing refuses in its own words: the answer carries no cell, so there is nothing to hand back.
+Answer refused_answer(Answer answer, const io::TextBuilder &why) {
+    answer.refuse(why);
+    return answer;
+}
+
 Answer refused_answer(Answer answer, const std::string &why) {
     answer.refuse(why);
     return answer;
 }
 
 std::string joined_text(const std::vector<std::string> &lines) {
-    std::string out;
-    for (const std::string &line : lines)
-        out += (out.empty() ? "" : " | ") + line;
-    return out;
+    io::TextBuilder out;
+    for (std::size_t at = 0; at < lines.size(); at++) {
+        if (at != 0)
+            out.literal(" | ");
+        out.literal(lines[at]);
+    }
+    return out.take();
 }
 
 Answer save_project(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
@@ -257,8 +286,9 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
     Answer answer;
     const std::string path{param_text(params, "path")};
     if (path.empty())
-        return refused_answer(answer, "save_project: refusing: this call names no path, and a project is written to"
-                                      " a file - name one (nothing was written)");
+        return refused_answer(answer, io::TextBuilder().literal("save_project: refusing: this call names no path,"
+                                                                " and a project is written to a file - name one"
+                                                                " (nothing was written)"));
     const std::filesystem::path target = from_utf8(path);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
@@ -269,22 +299,34 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
     format::Encoding encoding = format::Encoding::Binary;
     const std::string encoding_name{param_text(params, "encoding")};
     if (!encoding_name.empty() && !format::encoding_from_name(encoding_name, &encoding))
-        return refused_answer(answer, "saving project " + io::quote(path) + ": '" + encoding_name +
-                                          "' is not one of the two encodings this build writes (" +
-                                          format::encoding_name(format::Encoding::Binary) + ", " +
-                                          format::encoding_name(format::Encoding::Text) +
-                                          "): an unknown name is refused by name rather than falling back to one"
-                                          " - nothing was written");
+        return refused_answer(answer,
+                              io::TextBuilder()
+                                  .literal("saving project ")
+                                  .literal(io::quote(path))
+                                  .literal(": '")
+                                  .literal(encoding_name)
+                                  .literal("' is not one of the two encodings this build writes (")
+                                  .literal(format::encoding_name(format::Encoding::Binary))
+                                  .literal(", ")
+                                  .literal(format::encoding_name(format::Encoding::Text))
+                                  .literal("): an unknown name is refused by name rather than falling back to one -"
+                                           " nothing was written"));
     const std::size_t written_model = current_model(edit, view).index;
     format::ProjectDocument doc = project_document(edit, view, path);
     std::vector<std::uint8_t> bytes;
     std::string problem;
     if (!format::write_project(doc, encoding, &bytes, &problem))
-        return refused_answer(answer, "saving project " + io::quote(path) + " failed:" + problem +
-                                          " (nothing at all was touched before the write: the project file is"
-                                          " written in one go)");
+        return refused_answer(answer, io::TextBuilder()
+                                          .literal("saving project ")
+                                          .literal(io::quote(path))
+                                          .literal(" failed:")
+                                          .literal(problem)
+                                          .literal(" (nothing at all was touched before the write: the project file"
+                                                   " is written in one go)"));
     if (!install_bytes(path, bytes, &problem))
-        return refused_answer(answer, "saving project " + io::quote(path) + " failed:" + problem);
+        return refused_answer(
+            answer,
+            io::TextBuilder().literal("saving project ").literal(io::quote(path)).literal(" failed:").literal(problem));
     state.save_point.identity = edit.identity();
     state.project_path = path;
     const std::string reference =
@@ -298,13 +340,16 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
     Answer answer;
     const std::string path{param_text(params, "path")};
     if (path.empty())
-        return refused_answer(answer, "export camera: refusing: this call names no path, and a camera track is"
-                                      " written to a file - name one (nothing was written)");
+        return refused_answer(answer, io::TextBuilder().literal("export camera: refusing: this call names no path,"
+                                                                " and a camera track is written to a file - name one"
+                                                                " (nothing was written)"));
     const std::vector<CameraKeyframe> track = edit.camera_keys().to_a_sequence();
     if (track.empty())
-        return refused_answer(answer, "export camera " + io::quote(path) +
-                                          ": this scene holds no camera track at all (0 camera keys), so there is"
-                                          " nothing to write; nothing was written");
+        return refused_answer(answer, io::TextBuilder()
+                                          .literal("export camera ")
+                                          .literal(io::quote(path))
+                                          .literal(": this scene holds no camera track at all (0 camera keys), so"
+                                                   " there is nothing to write; nothing was written"));
     const std::filesystem::path target = from_utf8(path);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
@@ -320,11 +365,16 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
     std::vector<std::string> warnings;
     std::string problem;
     if (!io::write_vmd_bytes(file, bytes, &problem, &warnings))
-        return refused_answer(answer, "export camera " + io::quote(path) +
-                                          ": encoding this scene's camera track into VMD failed:" + problem +
-                                          " - not one byte was written out.");
+        return refused_answer(answer, io::TextBuilder()
+                                          .literal("export camera ")
+                                          .literal(io::quote(path))
+                                          .literal(": encoding this scene's camera track into VMD failed:")
+                                          .literal(problem)
+                                          .literal(" - not one byte was written out."));
     if (!install_bytes(path, bytes, &problem))
-        return refused_answer(answer, "export camera " + io::quote(path) + ": " + problem);
+        return refused_answer(
+            answer,
+            io::TextBuilder().literal("export camera ").literal(io::quote(path)).literal(": ").literal(problem));
     const std::string sha = sha256_of_bytes(bytes);
     report_export_commit(path, static_cast<long long>(bytes.size()), sha, 0);
     write_exported_camera_data(data, path, bytes.size(), sha, track.size(), track.front().frame, track.back().frame,
@@ -337,32 +387,40 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
     Answer answer;
     const std::string output_dir{param_text(params, "output-dir")};
     if (output_dir.empty())
-        return refused_answer(answer, "generate_fixtures: refusing: this call names no output directory, and the"
-                                      " samples are written into one - name it (nothing was written)");
+        return refused_answer(answer,
+                              io::TextBuilder().literal("generate_fixtures: refusing: this call names no output"
+                                                        " directory, and the samples are written into one - name it"
+                                                        " (nothing was written)"));
     std::string spec_dir{param_text(params, "spec-dir")};
     if (spec_dir.empty())
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))
-        return refused_answer(answer, "generate_fixtures: refusing: no spec dir - this call reads the .spec files"
-                                      " of " +
-                                          spec_dir +
-                                          (param_named(params, "spec-dir")
-                                               ? std::string(" (the directory this call named)")
-                                               : std::string(" (it sits next to the executable when --spec-dir is"
-                                                             " absent)")) +
-                                          ", and there is no such directory; nothing was written");
+        return refused_answer(
+            answer, io::TextBuilder()
+                        .literal("generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
+                        .literal(spec_dir)
+                        .literal(param_named(params, "spec-dir")
+                                     ? " (the directory this call named)"
+                                     : " (it sits next to the executable when --spec-dir is absent)")
+                        .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
     if (!directory_exists(output_dir))
-        return refused_answer(answer, "generate_fixtures: refusing: the output directory " + io::quote(output_dir) +
-                                          " cannot be created" +
-                                          (error ? (":" + system_error_text(error)) : std::string()) +
-                                          "; nothing was written");
+        return refused_answer(
+            answer, io::TextBuilder()
+                        .literal("generate_fixtures: refusing: the output directory ")
+                        .literal(io::quote(output_dir))
+                        .literal(" cannot be created")
+                        .literal(error ? io::TextBuilder().literal(":").literal(system_error_text(error)).take()
+                                       : std::string())
+                        .literal("; nothing was written"));
     const std::vector<std::string> names = spec_names(spec_dir);
     if (names.empty())
-        return refused_answer(answer, "generate_fixtures: refusing: no .spec file in " + spec_dir +
-                                          " (the directory holds the spec texts, one per fixture); nothing was"
-                                          " written");
+        return refused_answer(answer, io::TextBuilder()
+                                          .literal("generate_fixtures: refusing: no .spec file in ")
+                                          .literal(spec_dir)
+                                          .literal(" (the directory holds the spec texts, one per fixture);"
+                                                   " nothing was written"));
     std::vector<FixtureSpec> specs;
     std::vector<std::string> problems;
     for (const std::string &name : names) {
@@ -384,7 +442,8 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
             const Sample sample = take_sample_name(path, bytes);
             if (!sample.ok) {
                 entry.ok = false;
-                problems.push_back(spec.id + suffix + ": " + sample.why);
+                problems.push_back(
+                    io::TextBuilder().literal(spec.id).literal(suffix).literal(": ").literal(sample.why).take());
                 return;
             }
             FixtureSample landed;
@@ -399,7 +458,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         std::string pmx_error;
         if (!io::write_pmx_bytes(spec.pmx, pmx_bytes, &pmx_error)) {
             entry.ok = false;
-            problems.push_back(spec.id + ".pmx: " + pmx_error);
+            problems.push_back(io::TextBuilder().literal(spec.id).literal(".pmx: ").literal(pmx_error).take());
         } else {
             write_one(".pmx", pmx_bytes, "sample-pmx");
         }
@@ -408,7 +467,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         std::string vmd_error;
         if (!io::write_vmd_bytes(spec.vmd, vmd_bytes, &vmd_error, &warnings)) {
             entry.ok = false;
-            problems.push_back(spec.id + ".vmd: " + vmd_error);
+            problems.push_back(io::TextBuilder().literal(spec.id).literal(".vmd: ").literal(vmd_error).take());
         } else {
             write_one(".vmd", vmd_bytes, "sample-vmd");
         }
@@ -450,7 +509,12 @@ void register_writing_family() {
         OperatorParam{"encoding", false,
                       "which of the two encodings to write: binary is the compressed one, text is the indented one"
                       " the same document is written in under the same format number",
-                      "binary,text", ParamType::Text, false}};
+                      io::TextBuilder()
+                          .literal(format::encoding_name(format::Encoding::Binary))
+                          .literal(",")
+                          .literal(format::encoding_name(format::Encoding::Text))
+                          .take(),
+                      ParamType::Text, false}};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
