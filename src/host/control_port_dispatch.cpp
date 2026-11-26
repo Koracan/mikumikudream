@@ -6,6 +6,7 @@
 #include "host/python_script.h"
 #include "core/json_writer.h"
 #include "core/text_builder.h"
+#include "io/json_reader.h"
 #include "operators/answer.h"
 
 #include <atomic>
@@ -145,10 +146,9 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         answer_a_new_request_error(item.sequence, too_large.take());
         return;
     }
-    JsonValue root;
+    json::Value root;
     std::string problem;
-    JsonReader reader(text);
-    if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) {
+    if (!json::parse(text, &root, &problem) || !root.is_object()) {
         TextBuilder not_an_object;
         not_an_object.literal("the request is not one JSON object");
         if (!problem.empty())
@@ -156,11 +156,9 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         answer_a_new_request_error(item.sequence, not_an_object.take());
         return;
     }
-    const JsonValue *type = member_of(root, "type");
-    if (type == nullptr || type->kind != JsonValue::Kind::String) {
-        std::string named = "(nothing)";
-        if (type != nullptr)
-            named = type->kind == JsonValue::Kind::String ? type->text : std::string("(not a string)");
+    const json::Value *type = root.find("type");
+    if (type == nullptr || !type->is_string()) {
+        const std::string named = type == nullptr ? std::string("(nothing)") : std::string("(not a string)");
         TextBuilder no_type;
         no_type.literal("no request type named '").literal(named).literal("' (this port serves: ");
         write_served_types(no_type);
@@ -180,8 +178,8 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         answer_a_new_request_error(item.sequence, no_type.take());
         return;
     }
-    const JsonValue *code = member_of(root, "code");
-    if (code == nullptr || code->kind != JsonValue::Kind::String) {
+    const json::Value *code = root.find("code");
+    if (code == nullptr || !code->is_string()) {
         answer_a_new_request_error(item.sequence, "'code' is not a string of Python code; nothing was run");
         return;
     }

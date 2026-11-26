@@ -55,14 +55,6 @@ std::string peer_name(const sockaddr_in &peer) {
     return TextBuilder().literal(host).push(':').integer(ntohs(peer.sin_port)).take();
 }
 
-const JsonValue *member_of(const JsonValue &object, const std::string &name) {
-    for (const auto &pair : object.members) {
-        if (pair.first == name)
-            return &pair.second;
-    }
-    return nullptr;
-}
-
 std::string first_line_of(const std::string &text, std::size_t limit) {
     std::size_t begin = 0;
     for (;;) {
