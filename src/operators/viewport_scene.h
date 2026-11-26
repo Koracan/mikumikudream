@@ -293,17 +293,6 @@ struct ViewportAssembly {
     std::size_t vertex_buffer_writes_on_a_held_buffer() const;
 };
 
-//   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和），外加"这拍写了几个实例的顶点流"那一格：
-//   账与外观读数都读这一处，三个数同一个来源。
-std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model,
-                                std::size_t vertex_stream_writes);
-
-//   逐实例那两格（写了没有、凭什么）与逐模型那一句在同一个地方印：账与外观读数读这一处。
-std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &rows);
-
-//   这一拍算版本读了多少行骨矩阵（一格）：外观读数与上传账都印这一处。
-std::string viewport_version_cells(std::size_t version_bone_matrix_rows);
-
 //   The batch one value at one view assembles, into the one assembly this layer keeps: the vertex streams are
 //   written where they already stand and the asset geometry is carried by shared ownership, so two frames of one
 //   asset wear one mesh. It computes nothing of its own - the frame, the world, the pose and the camera are asked of

@@ -1,7 +1,8 @@
 #include "operators/viewport_scene.h"
 #include "core/evaluation_model_sources.h"
 
-#include "io/json_writer.h"
+#include "core/log_line.h"
+#include "io/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/values.h"
 #include "operators/world.h"
@@ -97,22 +98,30 @@ bool fill_instance_data(std::size_t index, const ModelAsset &asset, const Instan
                         const AssetGeometryRef &geometry, const VertexStream &vertices, ViewportInstanceData *data,
                         std::string *error) {
     if (geometry->still.vertex_count != asset.vertices.size() || vertices.size() != geometry->still.rest.size()) {
-        *error = "[FAIL] viewport: instance " + std::to_string(index) +
-                 " has a still mesh whose vertex count differs from the asset (the asset has " +
-                 std::to_string(asset.vertices.size()) + " vertices, the asset geometry " +
-                 std::to_string(geometry->still.vertex_count) + ", the stream " + std::to_string(vertices.size()) +
-                 " float(s)): refuse to upload half a geometry";
-
-        return false;
+        return io::refuse(error,
+                          io::TextBuilder()
+                              .literal("[FAIL] viewport: instance ")
+                              .integer(static_cast<long long>(index))
+                              .literal(" has a still mesh whose vertex count differs from the asset (the asset has ")
+                              .integer(static_cast<long long>(asset.vertices.size()))
+                              .literal(" vertices, the asset geometry ")
+                              .integer(static_cast<long long>(geometry->still.vertex_count))
+                              .literal(", the stream ")
+                              .integer(static_cast<long long>(vertices.size()))
+                              .literal(" float(s)): refuse to upload half a geometry"));
     }
     if (geometry->indices.size() % 3 != 0) {
-        *error = "[FAIL] viewport: instance " + std::to_string(index) + " has an index count " +
-                 std::to_string(geometry->indices.size()) +
-                 " that is not a multiple of 3 (PMX triangle indices must be): refuse to upload it as a TriangleList";
-        return false;
+        return io::refuse(
+            error, io::TextBuilder()
+                       .literal("[FAIL] viewport: instance ")
+                       .integer(static_cast<long long>(index))
+                       .literal(" has an index count ")
+                       .integer(static_cast<long long>(geometry->indices.size()))
+                       .literal(" that is not a multiple of 3 (PMX triangle indices must be): refuse to upload it"
+                                " as a TriangleList"));
     }
     data->index = index;
-    data->name = asset.name + " #" + std::to_string(index);
+    data->name = io::TextBuilder().literal(asset.name).literal(" #").integer(static_cast<long long>(index)).take();
     data->transform = transform;
     data->model_matrix = instance_matrix(transform);
     data->still.vertices = vertices;
@@ -170,20 +179,45 @@ void fill_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsse
                                                 selected, selected_controller, main);
     const values::BoneOverlayFacts &facts = scene->bone_overlay;
     if (!facts.refusal.empty()) {
-        scene->log.push_back("[WARN] " + facts.refusal);
+        scene->log.push_back(log_line(LogLevel::Warn, facts.refusal));
         return;
     }
-    scene->log.push_back("[INFO] viewport: bone overlay: bones " + std::to_string(facts.drawn + facts.filtered) +
-                         ", drawn " + std::to_string(facts.drawn) + ", filtered " + std::to_string(facts.filtered) +
-                         ", ik bones " + std::to_string(facts.ik_bones) + ", ik links " +
-                         std::to_string(facts.ik_links) + ", selected " + std::to_string(facts.selected.size()) +
-                         ", main bone " + std::to_string(facts.main) + ", circles " + std::to_string(facts.circles) +
-                         ", squares " + std::to_string(facts.squares) + ", crosses " + std::to_string(facts.crosses) +
-                         ", centre solids " + std::to_string(facts.solids) + ", cone lines " +
-                         std::to_string(facts.cone_lines) + ", ik fills " + std::to_string(facts.ik_fills) +
-                         ", controller markers " + std::to_string(facts.controllers.size()) + ", selected controller " +
-                         (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller) +
-                         ", overlay model " + std::to_string(model_identity));
+    io::TextBuilder line;
+    log_line(line, LogLevel::Info)
+        .literal("viewport: bone overlay: bones ")
+        .integer(facts.drawn + facts.filtered)
+        .literal(", drawn ")
+        .integer(facts.drawn)
+        .literal(", filtered ")
+        .integer(facts.filtered)
+        .literal(", ik bones ")
+        .integer(facts.ik_bones)
+        .literal(", ik links ")
+        .integer(facts.ik_links)
+        .literal(", selected ")
+        .integer(static_cast<long long>(facts.selected.size()))
+        .literal(", main bone ")
+        .integer(facts.main)
+        .literal(", circles ")
+        .integer(facts.circles)
+        .literal(", squares ")
+        .integer(facts.squares)
+        .literal(", crosses ")
+        .integer(facts.crosses)
+        .literal(", centre solids ")
+        .integer(facts.solids)
+        .literal(", cone lines ")
+        .integer(facts.cone_lines)
+        .literal(", ik fills ")
+        .integer(facts.ik_fills)
+        .literal(", controller markers ")
+        .integer(static_cast<long long>(facts.controllers.size()))
+        .literal(", selected controller ")
+        .literal(facts.selected_controller.empty() ? std::string_view("none")
+                                                   : std::string_view(facts.selected_controller))
+        .literal(", overlay model ")
+        .integer(model_identity);
+    scene->log.push_back(line.take());
 }
 
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview,
@@ -392,32 +426,6 @@ void ViewportAssembly::forget_model(int model) {
     }
 }
 
-std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model,
-                                std::size_t vertex_stream_writes) {
-    std::string rows;
-    for (std::size_t at = 0; at < skin_by_model.size(); at++)
-        rows += (at == 0 ? "" : ",") + std::to_string(skin_by_model[at]);
-    return "skin_count=" + std::to_string(skin_count) +
-           " skin_count_by_model=" + (rows.empty() ? std::string("-") : rows) +
-           " vertex_stream_writes=" + std::to_string(vertex_stream_writes);
-}
-
-std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &rows) {
-    std::string states;
-    std::string whys;
-    for (std::size_t at = 0; at < rows.size(); at++) {
-        const std::string separator = at == 0 ? std::string() : ",";
-        states += separator + (rows[at].written ? "written" : "hit");
-        whys += separator + rows[at].why;
-    }
-    return "instance_streams=" + (states.empty() ? std::string("-") : states) +
-           " instance_stream_whys=" + (whys.empty() ? std::string("-") : whys);
-}
-
-std::string viewport_version_cells(std::size_t version_bone_matrix_rows) {
-    return "version_read_bone_matrix_rows=" + std::to_string(version_bone_matrix_rows);
-}
-
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
     std::size_t total = 0;
     for (const auto &pool : vertex_pools)
@@ -443,9 +451,22 @@ std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
 //   counts it hands over - and no digest: which bytes these are is the batch's own cells (its pose digest, each
 //   instance's version, the camera digest), read by whoever compares those.
 std::string ViewportBatchIdentity::text() const {
-    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/edit:" + edit_version + "/instances:" + std::to_string(instances) +
-           "/vertices:" + std::to_string(vertices) + "/indices:" + std::to_string(indices);
+    return io::TextBuilder()
+        .literal("frame:")
+        .integer(frame)
+        .literal("/start:")
+        .integer(start_frame)
+        .literal("/preview:")
+        .literal(preview)
+        .literal("/edit:")
+        .literal(edit_version)
+        .literal("/instances:")
+        .integer(static_cast<long long>(instances))
+        .literal("/vertices:")
+        .integer(static_cast<long long>(vertices))
+        .literal("/indices:")
+        .integer(static_cast<long long>(indices))
+        .take();
 }
 
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
@@ -549,9 +570,13 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     //   The table the assembly reads: one row per model position, its asset and the transform it stands at.
     const std::vector<EvaluationModelSource> world = evaluation_model_sources_of(edit, derived.assets);
     if (poses.size() != instance_count) {
-        scene.error = "[FAIL] viewport: the evaluated result does not line up with the scene instance (" +
-                      std::to_string(poses.size()) + " vs " + std::to_string(instance_count) +
-                      "): refuse to upload misaligned geometry";
+        io::refuse(&scene.error, io::TextBuilder()
+                                     .literal("[FAIL] viewport: the evaluated result does not line up with the scene"
+                                              " instance (")
+                                     .integer(static_cast<long long>(poses.size()))
+                                     .literal(" vs ")
+                                     .integer(static_cast<long long>(instance_count))
+                                     .literal("): refuse to upload misaligned geometry"));
         return scene;
     }
 
@@ -562,7 +587,10 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     for (std::size_t i = 0; i < instance_count; i++) {
         bool reused = false;
         if (world[i].asset == nullptr) {
-            scene.error = "[FAIL] viewport: model " + std::to_string(i) + " has no asset this session parsed";
+            io::refuse(&scene.error, io::TextBuilder()
+                                         .literal("[FAIL] viewport: model ")
+                                         .integer(static_cast<long long>(i))
+                                         .literal(" has no asset this session parsed"));
             return scene;
         }
         geometries.push_back(assembly.assets.geometry_for(*world[i].asset, &reused));
@@ -621,7 +649,6 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         }
         //   位置会换（move_model 换的是位置），号不会：这一份此刻在第几条是这一拍的事。
         data.index = i;
-        data.name = instance.name + " #" + std::to_string(i);
         data.asset_geometry_reused = geometry_reused[i] != 0;
         if (data.asset_geometry_reused)
             scene.asset_geometry_hits += 1;
@@ -655,10 +682,14 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     scene.camera_matrix_sha256 = values::scene_camera_matrix_sha256(camera.camera, scene.aspect);
     if (request.overlay && instance_count != 0) {
         if (request.selected_model >= instance_count) {
-            scene.error = "[FAIL] viewport: the selected model index " + std::to_string(request.selected_model) +
-                          " is out of range: the scene has " + std::to_string(instance_count) +
-                          " model instance(s) - the bone overlay belongs to the model the selection is on, so an"
-                          " out of range index is refused instead of being read as model 0";
+            io::refuse(&scene.error, io::TextBuilder()
+                                         .literal("[FAIL] viewport: the selected model index ")
+                                         .integer(static_cast<long long>(request.selected_model))
+                                         .literal(" is out of range: the scene has ")
+                                         .integer(static_cast<long long>(instance_count))
+                                         .literal(" model instance(s) - the bone overlay belongs to the model the"
+                                                  " selection is on, so an out of range index is refused instead of"
+                                                  " being read as model 0"));
             return scene;
         }
         const std::size_t model = request.selected_model;
@@ -672,26 +703,59 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
                       values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
     if (!camera.from_track) {
         scene.log.push_back(
-            "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
-            " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
-            "- the camera_source field and this line both say so.");
+            log_line(LogLevel::Warn,
+                     "viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
+                     " (viewport_default_camera). This is not a default camera that was read, it is no camera that was"
+                     " read- the camera_source field and this line both say so."));
     }
     scene.identity = identity_of(scene, view.preview(), edit.identity().hex()).text();
-    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(frame) +
-                        " of the session (" + std::to_string(instance_count) +
-                        " model instance(s)); the strips and the identity come from the same assembly implementation"
-                        " (fill_instance_data)");
-    scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
-                        (scene.camera_from_track ? "true" : "false") + " aspect=" + json::number(scene.aspect) +
-                        " camera_matrix_sha256=" + scene.camera_matrix_sha256);
-    scene.log.push_back("[INFO] viewport(session): vertices " +
-                        std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
-                        " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
-                        std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
-                        " bytes once), bone matrices " + std::to_string(scene.bone_matrix_rows) + " x " +
-                        std::to_string(sizeof(Mat4)) + " = " + std::to_string(scene.bone_matrix_bytes) +
-                        " bytes and morph weights " + std::to_string(scene.morph_weight_bytes) +
-                        " bytes every beat, identity=" + scene.identity);
+    {
+        io::TextBuilder line;
+        log_line(line, LogLevel::Info)
+            .literal("viewport(session): the CURRENT evaluation of session frame ")
+            .integer(frame)
+            .literal(" of the session (")
+            .integer(static_cast<long long>(instance_count))
+            .literal(" model instance(s)); the strips and the identity come from the same assembly implementation"
+                     " (fill_instance_data)");
+        scene.log.push_back(line.take());
+    }
+    {
+        io::TextBuilder line;
+        log_line(line, LogLevel::Info)
+            .literal("viewport(session): camera source=")
+            .literal(scene.camera_source)
+            .literal(" from_track=")
+            .truth(scene.camera_from_track)
+            .literal(" aspect=")
+            .number(static_cast<double>(scene.aspect))
+            .literal(" camera_matrix_sha256=")
+            .literal(scene.camera_matrix_sha256);
+        scene.log.push_back(line.take());
+    }
+    {
+        io::TextBuilder line;
+        log_line(line, LogLevel::Info)
+            .literal("viewport(session): vertices ")
+            .integer(static_cast<long long>(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats))
+            .literal(" + indices ")
+            .integer(static_cast<long long>(scene.index_bytes / sizeof(std::uint32_t)))
+            .literal(" (")
+            .integer(static_cast<long long>(scene.vertex_bytes))
+            .literal(" + ")
+            .integer(static_cast<long long>(scene.index_bytes))
+            .literal(" bytes once), bone matrices ")
+            .integer(static_cast<long long>(scene.bone_matrix_rows))
+            .literal(" x ")
+            .integer(static_cast<long long>(sizeof(Mat4)))
+            .literal(" = ")
+            .integer(static_cast<long long>(scene.bone_matrix_bytes))
+            .literal(" bytes and morph weights ")
+            .integer(static_cast<long long>(scene.morph_weight_bytes))
+            .literal(" bytes every beat, identity=")
+            .literal(scene.identity);
+        scene.log.push_back(line.take());
+    }
     scene.ok = true;
     return scene;
 }
