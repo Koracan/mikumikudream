@@ -214,7 +214,9 @@ class StructureView : public QObject {
     bool press_indicator(const values::RowIdentity &identity);
     const std::vector<values::RowIdentity> &identities() const { return order_; }
     std::string current_row() const { return current_ ? current_->text() : std::string(); }
-    const std::unordered_set<values::RowIdentity, values::RowIdentityHash> &marked_rows() const { return marked_; }
+    //   The marked rows, in the order the selection gave them: a reading that listed them in another order would say
+    //   something the selection did not.
+    const std::vector<values::RowIdentity> &marked_rows() const { return marked_; }
 
     enum class ClickGesture { Replace, Add, Remove, Extend };
 
@@ -268,6 +270,7 @@ class StructureView : public QObject {
   private:
     //   The one place QML's text becomes a row: every Q_INVOKABLE entrance of this view comes through it once.
     static bool row_named_in_entry(const QString &identity, values::RowIdentity *out);
+    bool is_marked(const values::RowIdentity &identity) const;
     int row_of(const values::RowIdentity &identity) const;
     bool row_is_a_group(const values::RowIdentity &identity) const;
     std::vector<values::RowIdentity> range_between(const values::RowIdentity &anchor,
@@ -277,7 +280,7 @@ class StructureView : public QObject {
     Columns columns_;
     std::vector<values::RowIdentity> order_;
     std::unordered_map<values::RowIdentity, int, values::RowIdentityHash> at_row_;
-    std::unordered_set<values::RowIdentity, values::RowIdentityHash> marked_;
+    std::vector<values::RowIdentity> marked_;
     std::optional<values::RowIdentity> main_;
     std::optional<values::RowIdentity> current_;
     std::optional<values::RowIdentity> menu_identity_;
