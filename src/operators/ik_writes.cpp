@@ -8,7 +8,6 @@
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
-#include "operators/text_lists.h"
 #include "operators/values.h"
 
 #include <cstddef>

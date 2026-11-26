@@ -10,9 +10,7 @@
 namespace mmdm {
 namespace operators {
 
-//   The text a set of names is spelled as, and the two values a declaration that takes a switch spells beside it.
-inline constexpr const char *kSwitchValues = "true,false";
-
+//   The text a set of names is spelled as.
 inline void write_joined(io::TextBuilder &out, const std::vector<std::string> &names, std::string_view separator) {
     for (std::size_t at = 0; at < names.size(); at++) {
         if (at != 0)

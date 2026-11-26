@@ -6,7 +6,6 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
-#include "operators/text_lists.h"
 
 namespace mmdm {
 namespace operators {

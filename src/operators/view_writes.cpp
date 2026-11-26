@@ -16,7 +16,6 @@
 #include "session/gizmo_gesture.h"
 #include "session/row_model.h"
 #include "operators/scene_camera.h"
-#include "operators/text_lists.h"
 #include "io/text_builder.h"
 #include "session/view.h"
 #include "session/view_write.h"
