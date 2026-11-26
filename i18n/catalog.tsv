@@ -9,7 +9,7 @@
 # 行按 (key, lang) 排列、en 在 zh 前面
 #
 # 包内 README 的散文不在这里：它按语言放在本目录的 readme_prose.txt 与 readme_prose.<lang>.txt
-# 帮助 / 诊断 / 报告 / 端口结论那些接口文本不进目录：它们本来就是英文契约
+# 哪种文本进这份目录、哪种不进：见 docs/adr/0048-text-is-split-by-its-reader.md
 action.copy_keys	en	Copy Keys
 action.copy_keys	zh	复制键
 action.cut_keys	en	Cut Keys

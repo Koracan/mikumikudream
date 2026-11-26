@@ -49,3 +49,4 @@
 - [0045](0045-the-curve-section-follows-the-main-key.md)：曲线段落跟随主选中键，候选只写视图，编辑数据的曲线只有键写
 - [0046](0046-the-scope-is-atomic.md)：一层只有完成与失败两种结局，失败就整份会话换回开层那一刻的值
 - [0047](0047-the-key-entries-follow-the-keyboard-and-the-clipboard-lives-in-one-cell.md)：入口按键盘分，宾语是键选择，键剪贴板住库里一格不落盘
+- [0048](0048-text-is-split-by-its-reader.md)：文本按读者分三档，身份不是文本，诊断不翻译
