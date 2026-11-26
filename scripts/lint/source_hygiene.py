@@ -9,8 +9,8 @@
 2 = 跑不起来（参数互斥、没有 git、读不到文件），空输出与"什么都没读到"在读数上分不开，所以扫到的文件少于
 下限就红。raw string 的正文四条都不看：那是数据，不在这些规则管的东西里；注释里的中文不管。
 
-前两条判整棵 src/ 与 fixtures/specs 下的规格文本。后两条只判 src/operators 与 src/session：算子链路与读数
-装配住在那两处，文本在那里只在边界拼一次、只在入口解析一次。
+前两条判整棵 src/ 与 fixtures/specs 下的规格文本。后两条各有一张目录表：加号那条护着已经迁干净的目录，
+闭集那条护着取值清单由名字表生成的目录。两张表今天都是 src/operators 与 src/session。
 
 text-plus 判两种词法：加号紧挨着字符串或字符字面量（含加号在一行末、字面量在下一行的断行写法），以及 += 的
 右边从字面量起头。它不判紧挨着的两个字面量——那是拼接，不是加号；也不判 operator+ 之类身边没有字面量的加号，
@@ -46,7 +46,13 @@ MIN_FILES_ALL = 50
 #: 规格那一片的下界：目录搬走或后缀改名时，读数不许悄悄变成"干净"。
 MIN_SPEC_FILES_ALL = 1
 
-BOUNDARY_DIRS = ("src/operators/", "src/session/")
+#: 加号那条规则护着的目录：一片迁干净，就把那一片写进这里。
+TEXT_PLUS_DIRS = ("src/operators/", "src/session/")
+
+#: 闭集那条规则护着的目录：取值清单从名字表来的地方。
+CLOSED_SET_DIRS = ("src/operators/", "src/session/")
+
+BOUNDARY_DIRS = tuple(sorted(set(TEXT_PLUS_DIRS) | set(CLOSED_SET_DIRS)))
 
 MIN_BOUNDARY_FILES_ALL = 20
 
@@ -174,14 +180,15 @@ def problems_of(path, text):
                 window = body[max(0, match.start() - 12):match.start() + 13].replace("\n", " ")
                 out.append((line_of(text, start + match.start()), "cjk-literal", window))
     if path.startswith(BOUNDARY_DIRS):
-        out.extend(boundary_problems(text))
+        out.extend(boundary_problems(path, text))
     return out
 
 
-def boundary_problems(text):
+def boundary_problems(path, text):
     spans = list(segments(text))
     view = code_view(text, spans)
-    return _plus_signs(text, view, spans) + _second_spellings(text, view)
+    out = _plus_signs(text, view, spans) if path.startswith(TEXT_PLUS_DIRS) else []
+    return out + (_second_spellings(text, view) if path.startswith(CLOSED_SET_DIRS) else [])
 
 
 def code_view(text, spans):
