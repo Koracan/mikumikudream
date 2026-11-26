@@ -1,5 +1,6 @@
 #include "eval/ik_chains.h"
 
+#include "core/text_builder.h"
 #include "eval/ik_cli_text.h"
 #include "eval/ik_derive.h"
 #include "eval/motion_edit.h"
@@ -15,17 +16,19 @@ namespace mmdm {
 namespace {
 
 //   The names a caller can say, each with the constraint that picks it out when two chains share it.
-std::string chain_name_list(const IkChainList &chains, std::size_t cap = 8) {
-    std::string text;
+void chain_name_list(TextBuilder &line, const IkChainList &chains, std::size_t cap = 8) {
     const std::size_t shown = chains.chains.size() < cap ? chains.chains.size() : cap;
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
-            text += ", ";
-        text += "['" + chains.chains[i].name + "' (constraint '" + chains.chains[i].constraint + "')]";
+            line.literal(", ");
+        line.literal("['")
+            .literal(chains.chains[i].name)
+            .literal("' (constraint '")
+            .literal(chains.chains[i].constraint)
+            .literal("')]");
     }
     if (chains.chains.size() > shown)
-        text += ", ... (" + std::to_string(chains.chains.size() - shown) + " more)";
-    return text;
+        line.literal(", ... (").integer(static_cast<long long>(chains.chains.size() - shown)).literal(" more)");
 }
 
 }
@@ -44,24 +47,37 @@ std::string ik_constraint_controller_name(const IkConstraint &constraint) {
 
 namespace {
 
-//   One controller name said as a collision, empty when that name is no bone of this model.
-std::string a_bone_takes_this_name(const DeformSkeleton &skeleton, const std::string &name, const char *cell) {
+//   One controller name said as a collision, appended only when that name is a bone of this model.
+bool a_bone_takes_this_name(TextBuilder &line, const DeformSkeleton &skeleton, const std::string &name,
+                            const char *cell) {
     if (name.empty() || skeleton.find(name) < 0)
-        return std::string();
-    return "'" + name + "' is a bone of this model and also where this chain's " + cell + " controller would stand";
+        return false;
+    line.literal("'")
+        .literal(name)
+        .literal("' is a bone of this model and also where this chain's ")
+        .literal(cell)
+        .literal(" controller would stand");
+    return true;
 }
 
 //   A chain as a sentence names it: the name a caller passes to ik_key, and the constraint that carries it.
-std::string named_chain(const IkConstraint &constraint) {
-    return "'" + ik_constraint_controller_name(constraint) + "' (the constraint '" + constraint.name + "')";
+void named_chain(TextBuilder &line, const IkConstraint &constraint) {
+    line.literal("'")
+        .literal(ik_constraint_controller_name(constraint))
+        .literal("' (the constraint '")
+        .literal(constraint.name)
+        .literal("')");
 }
 
 //   The links of a planned chain, root first: the first of them is where its subtree begins.
-std::string link_line(const IkConstraint &constraint) {
-    std::string text;
-    for (const IkConstraintLink &link : constraint.links)
-        text += (text.empty() ? "" : " -> ") + ("'" + link.bone_name + "'");
-    return text;
+void link_line(TextBuilder &line, const IkConstraint &constraint) {
+    bool first = true;
+    for (const IkConstraintLink &link : constraint.links) {
+        if (!first)
+            line.literal(" -> ");
+        line.literal("'").literal(link.bone_name).literal("'");
+        first = false;
+    }
 }
 
 //   The first bone both subtrees hold, which is the outermost one because each of them is in skeleton order; -1 when
@@ -93,10 +109,15 @@ void name_the_overlaps(const DeformSkeleton &skeleton, IkChainPlan &plan) {
             const BoneIndex shared = a_shared_bone(subtrees[one], subtrees[other]);
             if (shared < 0)
                 continue;
-            plan.overlaps.push_back("the chains " + named_chain(plan.derived[one]) + " and " +
-                                    named_chain(plan.derived[other]) + " both reach '" +
-                                    skeleton.bones[static_cast<std::size_t>(shared)].name +
-                                    "': both write it, so the one that solves last is the one seen");
+            TextBuilder line;
+            line.literal("the chains ");
+            named_chain(line, plan.derived[one]);
+            line.literal(" and ");
+            named_chain(line, plan.derived[other]);
+            line.literal(" both reach '")
+                .literal(skeleton.bones[static_cast<std::size_t>(shared)].name)
+                .literal("': both write it, so the one that solves last is the one seen");
+            plan.overlaps.push_back(line.take());
         }
     }
     for (const IkConstraint &generated : plan.generated.constraints) {
@@ -107,10 +128,16 @@ void name_the_overlaps(const DeformSkeleton &skeleton, IkChainPlan &plan) {
                   std::pair<BoneIndex, const char *>{derived.end_bone, "end"}}) {
                 if (cell.first < 0 || std::find(under.begin(), under.end(), cell.first) == under.end())
                     continue;
-                plan.overlaps.push_back("the chain " + named_chain(derived) + " keeps its " + cell.second + " '" +
-                                        skeleton.bones[static_cast<std::size_t>(cell.first)].name +
-                                        "' inside the chain " + named_chain(generated) + " (" + link_line(generated) +
-                                        "): that chain moves this bone on every frame it solves");
+                TextBuilder line;
+                line.literal("the chain ");
+                named_chain(line, derived);
+                line.literal(" keeps its ").literal(cell.second).literal(" '");
+                line.literal(skeleton.bones[static_cast<std::size_t>(cell.first)].name).literal("' inside the chain ");
+                named_chain(line, generated);
+                line.literal(" (");
+                link_line(line, generated);
+                line.literal("): that chain moves this bone on every frame it solves");
+                plan.overlaps.push_back(line.take());
             }
         }
     }
@@ -124,14 +151,20 @@ void refuse_the_sides_named_like_a_bone(const DeformSkeleton &skeleton, IkContro
     for (GeneratedArmChain &arm : plan.chains) {
         if (!arm.usable)
             continue;
-        std::string taken = a_bone_takes_this_name(skeleton, arm.goal_controller, "goal");
-        const std::string pole = a_bone_takes_this_name(skeleton, arm.pole_controller, "pole");
-        if (!pole.empty())
-            taken += (taken.empty() ? "" : ", ") + pole;
-        if (taken.empty())
+        TextBuilder taken;
+        std::size_t named = a_bone_takes_this_name(taken, skeleton, arm.goal_controller, "goal") ? 1 : 0;
+        TextBuilder pole;
+        if (a_bone_takes_this_name(pole, skeleton, arm.pole_controller, "pole")) {
+            if (named != 0)
+                taken.literal(", ");
+            taken.literal(pole.value());
+            ++named;
+        }
+        if (named == 0)
             continue;
         arm.usable = false;
-        arm.refusal = taken + ": one name cannot be a bone and a controller at once, so this side was left alone";
+        arm.refusal =
+            taken.literal(": one name cannot be a bone and a controller at once, so this side was left alone").take();
         if (plan.usable != 0)
             --plan.usable;
         for (std::size_t at = 0; at < plan.constraints.size(); at++) {
@@ -184,7 +217,7 @@ void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
     }
     for (const GeneratedArmChain &arm : plan.generated.chains) {
         if (!arm.usable) {
-            out.refused.push_back(arm.side + ": " + arm.refusal);
+            out.refused.push_back(TextBuilder().literal(arm.side).literal(": ").literal(arm.refusal).take());
             continue;
         }
         IkChain chain;
@@ -261,19 +294,33 @@ bool ik_resolve_chain(const IkChainList &chains, const std::string &raw_token, s
         return true;
     }
     if (by_name.size() > 1) {
-        error = "'" + token + "' names " + std::to_string(by_name.size()) +
-                " chains at once, so it cannot pick one; pass a constraint's own name instead: [" +
-                chain_name_list(chains) + "]";
-        return false;
+        TextBuilder why;
+        why.literal("'")
+            .literal(token)
+            .literal("' names ")
+            .integer(static_cast<long long>(by_name.size()))
+            .literal(" chains at once, so it cannot pick one; pass a constraint's own name instead: [");
+        chain_name_list(why, chains);
+        return refuse(&error, why.literal("]"));
     }
     if (by_constraint.size() > 1) {
-        error = "the constraint name '" + token + "' names " + std::to_string(by_constraint.size()) +
-                " chains, which no plan should do; pass a chain's own name instead: [" + chain_name_list(chains) + "]";
-        return false;
+        TextBuilder why;
+        why.literal("the constraint name '")
+            .literal(token)
+            .literal("' names ")
+            .integer(static_cast<long long>(by_constraint.size()))
+            .literal(" chains, which no plan should do; pass a chain's own name instead: [");
+        chain_name_list(why, chains);
+        return refuse(&error, why.literal("]"));
     }
-    error = "no chain matches '" + token + "': this model carries " + std::to_string(chains.chains.size()) +
-            " chain(s) [" + chain_name_list(chains) + "] -- name one of them";
-    return false;
+    TextBuilder why;
+    why.literal("no chain matches '")
+        .literal(token)
+        .literal("': this model carries ")
+        .integer(static_cast<long long>(chains.chains.size()))
+        .literal(" chain(s) [");
+    chain_name_list(why, chains);
+    return refuse(&error, why.literal("] -- name one of them"));
 }
 
 const IkChain *chain_naming_controller(const IkChainList &chains, const std::string &name, bool *pole) {

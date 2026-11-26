@@ -14,6 +14,6 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton);
 
 BoneIndex ik_resolve_bone(const DeformSkeleton &skeleton, const std::string &token, std::string &error);
 
-std::string ik_bone_label(const DeformSkeleton &skeleton, BoneIndex bone);
+TextBuilder &ik_bone_label(TextBuilder &line, const DeformSkeleton &skeleton, BoneIndex bone);
 
 }

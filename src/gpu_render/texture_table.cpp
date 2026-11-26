@@ -1,5 +1,6 @@
 #include "gpu_render/texture_table.h"
 
+#include "core/text_builder.h"
 #include "cpu_render/texture_cache.h"
 
 #include <QtGui/QColor>
@@ -99,7 +100,8 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
         QRhiTexture *texture = graphics->newTexture(QRhiTexture::RGBA8, image.size());
         if (texture == nullptr || !texture->create()) {
             delete texture;
-            *failure = std::string("[FAIL] viewport: cannot create the 1x1 ") + what + " texture";
+            refuse(failure,
+                   TextBuilder().literal("[FAIL] viewport: cannot create the 1x1 ").literal(what).literal(" texture"));
             return nullptr;
         }
         return texture;
@@ -160,8 +162,14 @@ TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const
     QRhiTexture *texture = graphics_->newTexture(QRhiTexture::RGBA8, QSize(pixels.width, pixels.height));
     if (texture == nullptr || !texture->create()) {
         delete texture;
-        *failure = "[FAIL] viewport: cannot create a " + std::to_string(pixels.width) + "x" +
-                   std::to_string(pixels.height) + " texture for '" + absolute + "'";
+        refuse(failure, TextBuilder()
+                            .literal("[FAIL] viewport: cannot create a ")
+                            .integer(pixels.width)
+                            .literal("x")
+                            .integer(pixels.height)
+                            .literal(" texture for '")
+                            .literal(absolute)
+                            .literal("'"));
         return lookup;
     }
     if (batch != nullptr) {

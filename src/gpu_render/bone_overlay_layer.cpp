@@ -1,12 +1,12 @@
 #include "gpu_render/bone_overlay_layer.h"
 
 #include "core/env.h"
+#include "core/text_builder.h"
 #include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
 #include "gpu_render/wire_lines.h"
 
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 
 namespace mmdm {
@@ -309,9 +309,12 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
     pipeline_->setCullMode(QRhiGraphicsPipeline::None);
     pipeline_->setSampleCount(sample_count);
     if (!pipeline_->create()) {
-        *failure = "[FAIL] viewport: cannot create the graphics pipeline of the bone overlay layer: the " +
-                   rhi_backend_name(graphics) + " device rejected the shader segments bone_overlay.vert /" +
-                   " bone_overlay.frag against its corner-and-record layout";
+        refuse(failure, TextBuilder()
+                            .literal("[FAIL] viewport: cannot create the graphics pipeline of the bone overlay layer: "
+                                     "the ")
+                            .literal(rhi_backend_name(graphics))
+                            .literal(" device rejected the shader segments bone_overlay.vert / bone_overlay.frag "
+                                     "against its corner-and-record layout"));
         release();
         return false;
     }

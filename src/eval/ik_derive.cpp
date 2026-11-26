@@ -1,5 +1,7 @@
 #include "eval/ik_derive.h"
 
+#include "core/text_builder.h"
+
 #include <string>
 #include <vector>
 
@@ -18,28 +20,45 @@ bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstra
             continue;
         report.ik_bones++;
 
-        const auto fail = [&](const std::string &detail) {
-            error = "the model's own IK on bone " + std::to_string(index) + " ('" + bone.name + "'): " + detail;
+        const auto fail = [&](const TextBuilder &detail) {
+            refuse(&error, TextBuilder()
+                               .literal("the model's own IK on bone ")
+                               .integer(static_cast<long long>(index))
+                               .literal(" ('")
+                               .literal(bone.name)
+                               .literal("'): ")
+                               .literal(detail.value()));
             out.clear();
             report = IkDeriveReport{};
             return false;
         };
 
         if (ik.target < 0 || static_cast<std::size_t>(ik.target) >= bone_count) {
-            return fail("its target bone index " + std::to_string(ik.target) + " is not in this model (" +
-                        std::to_string(bone_count) + " bones)");
+            return fail(TextBuilder()
+                            .literal("its target bone index ")
+                            .integer(ik.target)
+                            .literal(" is not in this model (")
+                            .integer(static_cast<long long>(bone_count))
+                            .literal(" bones)"));
         }
         if (ik.joint_limits.empty()) {
-            return fail("it has no joint at all, so there is no chain to constrain");
+            return fail(TextBuilder().literal("it has no joint at all, so there is no chain to constrain"));
         }
         if (ik.iteration_count < 1) {
-            return fail("its iteration count is " + std::to_string(ik.iteration_count) +
-                        ", but a constraint needs at least one iteration: a model that says zero has no chain this"
-                        " tool can solve, so the PMX IK of this bone was left alone");
+            return fail(TextBuilder()
+                            .literal("its iteration count is ")
+                            .integer(ik.iteration_count)
+                            .literal(", but a constraint needs at least one iteration: a model that says zero has no "
+                                     "chain this tool can solve, so the PMX IK of this bone was left alone"));
         }
 
         IkConstraint constraint;
-        constraint.name = "pmx_ik." + std::to_string(index) + "." + bone.name;
+        constraint.name = std::string(TextBuilder()
+                                          .literal("pmx_ik.")
+                                          .integer(static_cast<long long>(index))
+                                          .literal(".")
+                                          .literal(bone.name)
+                                          .value());
         constraint.end_bone = ik.target;
         constraint.end_name = skeleton.bones[static_cast<std::size_t>(ik.target)].name;
         constraint.goal_kind = IkGoalKind::kBone;
@@ -55,8 +74,14 @@ bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstra
         for (std::size_t k = ik.joint_limits.size(); k-- > 0;) {
             const IkJointLimit &joint = ik.joint_limits[k];
             if (joint.bone < 0 || static_cast<std::size_t>(joint.bone) >= bone_count) {
-                return fail("its joint #" + std::to_string(k) + " has bone index " + std::to_string(joint.bone) +
-                            ", which is not in this model (" + std::to_string(bone_count) + " bones)");
+                return fail(TextBuilder()
+                                .literal("its joint #")
+                                .integer(static_cast<long long>(k))
+                                .literal(" has bone index ")
+                                .integer(joint.bone)
+                                .literal(", which is not in this model (")
+                                .integer(static_cast<long long>(bone_count))
+                                .literal(" bones)"));
             }
             IkConstraintLink link;
             link.bone = joint.bone;

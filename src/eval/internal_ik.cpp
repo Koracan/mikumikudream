@@ -1,12 +1,12 @@
 #include "eval/internal_ik.h"
 
 #include "core/env.h"
+#include "core/text_builder.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -40,12 +40,6 @@ constexpr float kBoxEpsilon = 1.0e-6f;
 //  可达环带的内圈要离边界一个收敛容差量级：夹到内边界本身会退化，两节骨共线反向，
 //  转向那一步按角容限直接返回，末端留在离目标两个前臂长的地方，折叠的重放守卫照样拒。
 constexpr float kReachableBandMargin = kConvergedDistance;
-
-std::string text_number(float value) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(value));
-    return buffer;
-}
 
 float clampf(float v, float lo, float hi);
 
@@ -101,33 +95,34 @@ Vec3 outside_distance(const Vec3 &euler, const IkLinkLimit &limit) {
                 std::fmax(0.0f, std::fmax(limit.lower.z - euler.z, euler.z - limit.upper.z))};
 }
 
-std::string vec_text(const Vec3 &v, const char *format = "%.9g,%.9g,%.9g") {
-    char buffer[160];
-    std::snprintf(buffer, sizeof(buffer), format, static_cast<double>(v.x), static_cast<double>(v.y),
-                  static_cast<double>(v.z));
-    return buffer;
-}
+void vec_text(TextBuilder &line, const Vec3 &v) { line.number(v.x).literal(",").number(v.y).literal(",").number(v.z); }
 
 Vec3 radians_to_degrees(const Vec3 &radians) {
     const float scale = 180.0f / kPi;
     return Vec3{radians.x * scale, radians.y * scale, radians.z * scale};
 }
 
-std::string box_text(const IkLinkLimit &limit) {
-    char buffer[192];
-    std::snprintf(buffer, sizeof(buffer), "degrees [%.6g,%.6g]x[%.6g,%.6g]x[%.6g,%.6g]",
-                  static_cast<double>(limit.lower.x) * 180.0 / static_cast<double>(kPi),
-                  static_cast<double>(limit.upper.x) * 180.0 / static_cast<double>(kPi),
-                  static_cast<double>(limit.lower.y) * 180.0 / static_cast<double>(kPi),
-                  static_cast<double>(limit.upper.y) * 180.0 / static_cast<double>(kPi),
-                  static_cast<double>(limit.lower.z) * 180.0 / static_cast<double>(kPi),
-                  static_cast<double>(limit.upper.z) * 180.0 / static_cast<double>(kPi));
-    return buffer;
+void box_text(TextBuilder &line, const IkLinkLimit &limit) {
+    const Vec3 lower = radians_to_degrees(limit.lower);
+    const Vec3 upper = radians_to_degrees(limit.upper);
+    line.literal("degrees [")
+        .number(lower.x)
+        .literal(",")
+        .number(upper.x)
+        .literal("]x[")
+        .number(lower.y)
+        .literal(",")
+        .number(upper.y)
+        .literal("]x[")
+        .number(lower.z)
+        .literal(",")
+        .number(upper.z)
+        .literal("]");
 }
 
-std::string bone_label(const SkeletonLike &skeleton, BoneIndex bone) {
+void bone_label(TextBuilder &line, const SkeletonLike &skeleton, BoneIndex bone) {
     const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;
-    return "'" + (name.empty() ? std::string("(unnamed)") : name) + "' (index " + std::to_string(bone) + ")";
+    line.literal("'").literal(name.empty() ? "(unnamed)" : name).literal("' (index ").integer(bone).literal(")");
 }
 
 void build_hierarchy(const SkeletonLike &skeleton, std::vector<BoneIndex> &parent,
@@ -310,24 +305,33 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
     const float shortest = std::fabs(upper - lower);
     if (reach > upper + lower + kConvergedDistance || reach < shortest - kConvergedDistance) {
         result.outcome = IkSolveOutcome::kUnreachable;
-        result.warnings.push_back(IkSolveWarning{
-            "internal_ik.unreachable",
-            "the goal is outside the reachable annulus of this two link chain: chain root to goal " +
-                text_number(reach) + " is not within [" + text_number(shortest) + ", " + text_number(upper + lower) +
-                "] (the two links " + bone_label(skeleton, root_bone) + " -> " + bone_label(skeleton, mid_bone) +
-                " -> " + bone_label(skeleton, constraint.end_bone) + " are " + text_number(upper) + " and " +
-                text_number(lower) + " long). The residual " +
-                text_number(distance_between(world[end_index].position, goal)) +
-                " is the geometric lower bound, not a solver failure; nothing was moved"});
+        TextBuilder why;
+        why.literal("the goal is outside the reachable annulus of this two link chain: chain root to goal ")
+            .number(reach)
+            .literal(" is not within [")
+            .number(shortest)
+            .literal(", ")
+            .number(upper + lower)
+            .literal("] (the two links ");
+        bone_label(why, skeleton, root_bone);
+        why.literal(" -> ");
+        bone_label(why, skeleton, mid_bone);
+        why.literal(" -> ");
+        bone_label(why, skeleton, constraint.end_bone);
+        why.literal(" are ").number(upper).literal(" and ").number(lower).literal(" long). The residual ");
+        why.number(distance_between(world[end_index].position, goal))
+            .literal(" is the geometric lower bound, not a solver failure; nothing was moved");
+        result.warnings.push_back(IkSolveWarning{"internal_ik.unreachable", why.take()});
         return TwoBoneAnswer::kUnreachable;
     }
     if (reach < kDirectionEpsilon) {
         result.outcome = IkSolveOutcome::kSingularCollinear;
-        result.warnings.push_back(IkSolveWarning{
-            "internal_ik.singular_collinear",
-            "singular straight leg configuration: the goal sits on the chain root " + bone_label(skeleton, root_bone) +
-                ", so there is no direction for the chain to point and no plane to bend in. This is DELIBERATE and "
-                "moves nothing; give the goal a different position to get a solution"});
+        TextBuilder why;
+        why.literal("singular straight leg configuration: the goal sits on the chain root ");
+        bone_label(why, skeleton, root_bone);
+        why.literal(", so there is no direction for the chain to point and no plane to bend in. This is DELIBERATE "
+                    "and moves nothing; give the goal a different position to get a solution");
+        result.warnings.push_back(IkSolveWarning{"internal_ik.singular_collinear", why.take()});
         return TwoBoneAnswer::kSingular;
     }
     // 静置：目标就是此刻的末端时，答案就是此刻的姿态，一根骨都不动。极向量在场时仍然按它翻肘。
@@ -348,17 +352,31 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
         // 判的是 side 与链线之间的角，不是垂足的长度：垂足只剩浮点噪声时，规范化会把噪声放大成一个方向。
         if (perpendicular_length <= kAngleEpsilon * length(side)) {
             result.outcome = IkSolveOutcome::kSingularCollinear;
-            result.warnings.push_back(IkSolveWarning{
-                "internal_ik.singular_collinear",
-                std::string(pole.has ? "the pole" : "the chain") + " gives no bend plane: " +
-                    (pole.has ? "the pole position (" + vec_text(pole.position) + ")"
-                              : "the middle link " + bone_label(skeleton, mid_bone)) +
-                    " lies on the line from the chain root " + bone_label(skeleton, root_bone) + " to the goal (" +
-                    vec_text(goal) + "), so the plane that decides which side " + bone_label(skeleton, mid_bone) +
-                    " bends to is undefined. This is DELIBERATE and moves nothing; the goal is reachable (chain root "
-                    "to goal " +
-                    text_number(reach) + " <= the chain length " + text_number(upper + lower) + "), so move the " +
-                    std::string(pole.has ? "pole" : "goal") + " off that line to get a solution"});
+            TextBuilder why;
+            why.literal(pole.has ? "the pole" : "the chain").literal(" gives no bend plane: ");
+            if (pole.has) {
+                why.literal("the pole position (");
+                vec_text(why, pole.position);
+                why.literal(")");
+            } else {
+                why.literal("the middle link ");
+                bone_label(why, skeleton, mid_bone);
+            }
+            why.literal(" lies on the line from the chain root ");
+            bone_label(why, skeleton, root_bone);
+            why.literal(" to the goal (");
+            vec_text(why, goal);
+            why.literal("), so the plane that decides which side ");
+            bone_label(why, skeleton, mid_bone);
+            why.literal(" bends to is undefined. This is DELIBERATE and moves nothing; the goal is reachable (chain "
+                        "root to goal ")
+                .number(reach)
+                .literal(" <= the chain length ")
+                .number(upper + lower)
+                .literal("), so move the ")
+                .literal(pole.has ? "pole" : "goal")
+                .literal(" off that line to get a solution");
+            result.warnings.push_back(IkSolveWarning{"internal_ik.singular_collinear", why.take()});
             return TwoBoneAnswer::kSingular;
         }
         target_mid = root + axis * along + perpendicular * (height / perpendicular_length);
@@ -417,39 +435,57 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         result.links[k].bone = constraint.links[k].bone;
 
     const std::size_t bone_count = skeleton.bones.size();
-    const auto invalid = [&result](const std::string &message) {
+    const auto invalid = [&result](const TextBuilder &why) {
         result.ok = false;
         result.outcome = IkSolveOutcome::kInvalid;
-        result.warnings.push_back(IkSolveWarning{"internal_ik.invalid_constraint", message});
+        result.warnings.push_back(IkSolveWarning{"internal_ik.invalid_constraint", std::string(why.value())});
         return false;
     };
 
     if (draft.size() != bone_count) {
-        return invalid("the initial pose has " + std::to_string(draft.size()) + " bones but the skeleton has " +
-                       std::to_string(bone_count) +
-                       ": the initial value must be one world transform per bone, in skeleton index order");
+        return invalid(TextBuilder()
+                           .literal("the initial pose has ")
+                           .integer(static_cast<long long>(draft.size()))
+                           .literal(" bones but the skeleton has ")
+                           .integer(static_cast<long long>(bone_count))
+                           .literal(": the initial value must be one world transform per bone, in skeleton index "
+                                    "order"));
     }
     if (constraint.links.empty()) {
-        return invalid("the constraint has an empty chain: an internal IK constraint needs at least one link, "
-                       "otherwise there is nothing to solve and the goal is unreachable by construction");
+        return invalid(TextBuilder().literal("the constraint has an empty chain: an internal IK constraint needs at "
+                                             "least one link, otherwise there is nothing to solve and the goal is"
+                                             " unreachable by construction"));
     }
     if (constraint.iteration_count < 1) {
-        return invalid("iteration_count is " + std::to_string(constraint.iteration_count) +
-                       ": it must be >= 1 (zero iterations would silently return the initial value and call it a "
-                       "result)");
+        return invalid(TextBuilder()
+                           .literal("iteration_count is ")
+                           .integer(constraint.iteration_count)
+                           .literal(": it must be >= 1 (zero iterations would silently return the initial value and "
+                                    "call it a result)"));
     }
     if (constraint.end_bone < 0 || static_cast<std::size_t>(constraint.end_bone) >= bone_count) {
-        return invalid("the end bone index (" + std::to_string(constraint.end_bone) + ") is not in this model (bones " +
-                       std::to_string(bone_count) + ")");
+        return invalid(TextBuilder()
+                           .literal("the end bone index (")
+                           .integer(constraint.end_bone)
+                           .literal(") is not in this model (bones ")
+                           .integer(static_cast<long long>(bone_count))
+                           .literal(")"));
     }
     if (constraint.has_goal_bone() && static_cast<std::size_t>(constraint.goal_bone) >= bone_count) {
-        return invalid("the goal bone index (" + std::to_string(constraint.goal_bone) + ") is not in this model");
+        return invalid(TextBuilder()
+                           .literal("the goal bone index (")
+                           .integer(constraint.goal_bone)
+                           .literal(") is not in this model"));
     }
     for (std::size_t k = 0; k < constraint.links.size(); k++) {
         const BoneIndex bone = constraint.links[k].bone;
         if (bone < 0 || static_cast<std::size_t>(bone) >= bone_count) {
-            return invalid("chain link " + std::to_string(k) + " has bone index " + std::to_string(bone) +
-                           ", which is not in this model");
+            return invalid(TextBuilder()
+                               .literal("chain link ")
+                               .integer(static_cast<long long>(k))
+                               .literal(" has bone index ")
+                               .integer(bone)
+                               .literal(", which is not in this model"));
         }
     }
 
@@ -459,16 +495,22 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
 
     for (std::size_t k = 1; k < constraint.links.size(); k++) {
         if (!is_descendant(parent, constraint.links[k].bone, constraint.links[k - 1].bone)) {
-            return invalid("the chain must be ordered root -> tip: link " + std::to_string(k) + " " +
-                           bone_label(skeleton, constraint.links[k].bone) + " is not a descendant of link " +
-                           std::to_string(k - 1) + " " + bone_label(skeleton, constraint.links[k - 1].bone));
+            TextBuilder why;
+            why.literal("the chain must be ordered root -> tip: link ").integer(static_cast<long long>(k)).literal(" ");
+            bone_label(why, skeleton, constraint.links[k].bone);
+            why.literal(" is not a descendant of link ").integer(static_cast<long long>(k - 1)).literal(" ");
+            bone_label(why, skeleton, constraint.links[k - 1].bone);
+            return invalid(why);
         }
     }
     if (!is_descendant(parent, constraint.end_bone, constraint.links.back().bone) &&
         constraint.end_bone != constraint.links.back().bone) {
-        return invalid("the end bone " + bone_label(skeleton, constraint.end_bone) +
-                       " is neither the last chain link nor a descendant of it: rotating the chain could not move "
-                       "the end at all");
+        TextBuilder why;
+        why.literal("the end bone ");
+        bone_label(why, skeleton, constraint.end_bone);
+        why.literal(" is neither the last chain link nor a descendant of it: rotating the chain could not move the "
+                    "end at all");
+        return invalid(why);
     }
 
     std::vector<IkBoneTransform> &world = draft;
@@ -538,23 +580,34 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
 
     if (outside_any) {
         result.initial_outside_limit = true;
-        std::string detail;
+        TextBuilder detail;
         for (std::size_t k = 0; k < constraint.links.size(); k++) {
             if (!result.links[k].initial_outside_limit)
                 continue;
             const IkLinkLimit &limit = constraint.links[k].limit;
             const Vec3 out = outside_distance(states[k].euler, limit);
-            detail += (detail.empty() ? "" : "; ") + bone_label(skeleton, constraint.links[k].bone) +
-                      " initial euler " + vec_text(radians_to_degrees(states[k].euler), "%.6g,%.6g,%.6g") +
-                      " deg (= " + vec_text(states[k].euler) + " rad) is outside the box " + box_text(limit) +
-                      " (axis excess " + vec_text(radians_to_degrees(out), "%.6g,%.6g,%.6g") + " deg)";
+            if (!detail.value().empty())
+                detail.literal("; ");
+            bone_label(detail, skeleton, constraint.links[k].bone);
+            detail.literal(" initial euler ");
+            vec_text(detail, radians_to_degrees(states[k].euler));
+            detail.literal(" deg (= ");
+            vec_text(detail, states[k].euler);
+            detail.literal(" rad) is outside the box ");
+            box_text(detail, limit);
+            detail.literal(" (axis excess ");
+            vec_text(detail, radians_to_degrees(out));
+            detail.literal(" deg)");
         }
         result.warnings.push_back(IkSolveWarning{
             "internal_ik.initial_outside_limit",
-            "the injected initial value (the FK pose) is outside a limit box: " + detail +
-                ". This is RECORDED, not repaired: the injected pose is never rewritten (an FK pose outside the "
-                "box is a legal, playable state), and the solve still runs so that the solution itself is clamped "
-                "into the box by the iterations"});
+            std::string(TextBuilder()
+                            .literal("the injected initial value (the FK pose) is outside a limit box: ")
+                            .literal(detail.value())
+                            .literal(". This is RECORDED, not repaired: the injected pose is never rewritten (an FK "
+                                     "pose outside the box is a legal, playable state), and the solve still runs so "
+                                     "that the solution itself is clamped into the box by the iterations")
+                            .value())});
     }
 
     const int initial_collinear_links = count_collinear_links(world, constraint, end_index, result.goal);
@@ -663,11 +716,17 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
             result.outcome = IkSolveOutcome::kStalled;
             result.warnings.push_back(IkSolveWarning{
                 "internal_ik.stalled",
-                "the closed form solution for this two link chain did not land the end bone on the goal: residual " +
-                    text_number(result.residual) + " (chain length " + text_number(result.chain_length) +
-                    ", chain root to goal " + text_number(result.root_to_goal) +
-                    "). A bent chain has an exact answer, so a residual here means a step was skipped as "
-                    "degenerate; this is not reported as converged"});
+                std::string(TextBuilder()
+                                .literal("the closed form solution for this two link chain did not land the end "
+                                         "bone on the goal: residual ")
+                                .number(result.residual)
+                                .literal(" (chain length ")
+                                .number(result.chain_length)
+                                .literal(", chain root to goal ")
+                                .number(result.root_to_goal)
+                                .literal("). A bent chain has an exact answer, so a residual here means a step was "
+                                         "skipped as degenerate; this is not reported as converged")
+                                .value())});
         }
         result.ok = true;
         return true;
@@ -683,40 +742,62 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         result.outcome = IkSolveOutcome::kUnreachable;
         result.warnings.push_back(IkSolveWarning{
             "internal_ik.unreachable",
-            "the goal is outside the reachable set: chain root to goal " + text_number(result.root_to_goal) +
-                " exceeds the chain length " + text_number(result.chain_length) + " by " +
-                text_number(result.root_to_goal - result.chain_length) + ". The residual " +
-                text_number(result.residual) +
-                " is the geometric lower bound, not a solver failure; move the goal closer than the chain length "
-                "to get a solution"});
+            std::string(TextBuilder()
+                            .literal("the goal is outside the reachable set: chain root to goal ")
+                            .number(result.root_to_goal)
+                            .literal(" exceeds the chain length ")
+                            .number(result.chain_length)
+                            .literal(" by ")
+                            .number(result.root_to_goal - result.chain_length)
+                            .literal(". The residual ")
+                            .number(result.residual)
+                            .literal(" is the geometric lower bound, not a solver failure; move the goal closer "
+                                     "than the chain length to get a solution")
+                            .value())});
     } else if (final_collinear_links == static_cast<int>(constraint.links.size())) {
         result.outcome = IkSolveOutcome::kSingularCollinear;
         result.warnings.push_back(IkSolveWarning{
             "internal_ik.singular_collinear",
-            "singular collinear configuration: the goal IS inside the reachable set (chain root to goal " +
-                text_number(result.root_to_goal) + " <= chain length " + text_number(result.chain_length) +
-                ") but every chain link is collinear with the goal (cross length exactly 0), so the first order "
-                "information is degenerate and CCD cannot leave the line. This is DELIBERATE, not a wrong answer: "
-                "zero displacement = " +
-                std::string(result.zero_displacement ? "true" : "false") + ", residual " +
-                text_number(result.residual) +
-                " (= |chain length - root to goal| when the chain is "
-                "straight and aimed), iterations used " +
-                std::to_string(iterations_used) +
-                (initial_collinear_links == static_cast<int>(constraint.links.size())
-                     ? std::string("; the injected initial value was already collinear")
-                     : std::string("; the solver pulled the chain into the collinear configuration")) +
-                ". Give the initial value a non-collinear link rotation (or a goal off the line) to get a solution"});
+            std::string(TextBuilder()
+                            .literal("singular collinear configuration: the goal IS inside the reachable set (chain "
+                                     "root to goal ")
+                            .number(result.root_to_goal)
+                            .literal(" <= chain length ")
+                            .number(result.chain_length)
+                            .literal(") but every chain link is collinear with the goal (cross length exactly 0), so "
+                                     "the first order information is degenerate and CCD cannot leave the line. This "
+                                     "is DELIBERATE, not a wrong answer: zero displacement = ")
+                            .truth(result.zero_displacement)
+                            .literal(", residual ")
+                            .number(result.residual)
+                            .literal(" (= |chain length - root to goal| when the chain is straight and aimed), "
+                                     "iterations used ")
+                            .integer(iterations_used)
+                            .literal(initial_collinear_links == static_cast<int>(constraint.links.size())
+                                         ? "; the injected initial value was already collinear"
+                                         : "; the solver pulled the chain into the collinear configuration")
+                            .literal(". Give the initial value a non-collinear link rotation (or a goal off the "
+                                     "line) to get a solution")
+                            .value())});
     } else {
         result.outcome = IkSolveOutcome::kStalled;
         result.warnings.push_back(IkSolveWarning{
             "internal_ik.stalled",
-            "the solver stopped without converging: residual " + text_number(result.residual) + " after " +
-                std::to_string(iterations_used) + " iteration(s) for a chain root to goal distance " +
-                text_number(result.root_to_goal) + " (chain length " + text_number(result.chain_length) +
-                ", moved = " + std::string(result.moved ? "true" : "false") +
-                "): every remaining step was rejected as degenerate or clamped by a limit box, so this is a local "
-                "stop rather than a solution. Residual is the measurement to consume"});
+            std::string(TextBuilder()
+                            .literal("the solver stopped without converging: residual ")
+                            .number(result.residual)
+                            .literal(" after ")
+                            .integer(iterations_used)
+                            .literal(" iteration(s) for a chain root to goal distance ")
+                            .number(result.root_to_goal)
+                            .literal(" (chain length ")
+                            .number(result.chain_length)
+                            .literal(", moved = ")
+                            .truth(result.moved)
+                            .literal("): every remaining step was rejected as degenerate or clamped by a limit box, "
+                                     "so this is a local stop rather than a solution. Residual is the measurement to "
+                                     "consume")
+                            .value())});
     }
 
     result.ok = true;

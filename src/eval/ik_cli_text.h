@@ -1,9 +1,9 @@
 #pragma once
 
 #include "core/model_asset.h"
+#include "core/text_builder.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -63,14 +63,18 @@ inline bool ik_parse_float(const std::string &text, double &out) {
 inline bool ik_parse_triple(const std::string &text, Vec3 &out, std::string &error) {
     const std::vector<std::string> parts = ik_split(text, ',');
     if (parts.size() != 3) {
-        error = "expected three comma separated numbers, got '" + text + "'";
-        return false;
+        return refuse(
+            &error, TextBuilder().literal("expected three comma separated numbers, got '").literal(text).literal("'"));
     }
     double values[3] = {0.0, 0.0, 0.0};
     for (int i = 0; i < 3; i++) {
         if (!ik_parse_float(parts[static_cast<std::size_t>(i)], values[i])) {
-            error = "expected a number, got '" + ik_trim(parts[static_cast<std::size_t>(i)]) + "' (in '" + text + "')";
-            return false;
+            return refuse(&error, TextBuilder()
+                                      .literal("expected a number, got '")
+                                      .literal(ik_trim(parts[static_cast<std::size_t>(i)]))
+                                      .literal("' (in '")
+                                      .literal(text)
+                                      .literal("')"));
         }
     }
     out = Vec3{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
@@ -89,19 +93,6 @@ inline Vec3 ik_radians_to_degrees(const Vec3 &radians) {
                 static_cast<float>(radians.z / kIkDegreesToRadians)};
 }
 
-inline std::string ik_text_vec(const Vec3 &v, const char *format = "%.9g,%.9g,%.9g") {
-    char buffer[192];
-    std::snprintf(buffer, sizeof(buffer), format, static_cast<double>(v.x), static_cast<double>(v.y),
-                  static_cast<double>(v.z));
-    return buffer;
-}
-
-inline std::string ik_text_number(double value, const char *format = "%.9g") {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), format, value);
-    return buffer;
-}
-
 inline bool ik_parse_frame_spec(const std::string &text, std::vector<FrameIndex> &out, std::string &error) {
     out.clear();
     for (const std::string &raw_entry : ik_split(text, ',')) {
@@ -111,25 +102,24 @@ inline bool ik_parse_frame_spec(const std::string &text, std::vector<FrameIndex>
         const std::size_t dash = entry.find('-');
         if (dash == std::string::npos) {
             long long frame = 0;
-            if (!ik_parse_int(entry, frame)) {
-                error = "expected a frame number, got '" + entry + "'";
-                return false;
-            }
+            if (!ik_parse_int(entry, frame))
+                return refuse(&error,
+                              TextBuilder().literal("expected a frame number, got '").literal(entry).literal("'"));
             if (frame < 0) {
-                error = "frame numbers must not be negative, got " + std::to_string(frame);
-                return false;
+                return refuse(&error, TextBuilder().literal("frame numbers must not be negative, got ").integer(frame));
             }
             out.push_back(static_cast<FrameIndex>(frame));
             continue;
         }
         long long first = 0, last = 0;
         if (!ik_parse_int(entry.substr(0, dash), first) || !ik_parse_int(entry.substr(dash + 1), last)) {
-            error = "expected a range 'first-last', got '" + entry + "'";
-            return false;
+            return refuse(&error,
+                          TextBuilder().literal("expected a range 'first-last', got '").literal(entry).literal("'"));
         }
         if (first < 0 || last < 0 || last < first) {
-            error = "a range must satisfy 0 <= first <= last, got '" + entry + "'";
-            return false;
+            return refuse(
+                &error,
+                TextBuilder().literal("a range must satisfy 0 <= first <= last, got '").literal(entry).literal("'"));
         }
         for (long long frame = first; frame <= last; frame++)
             out.push_back(static_cast<FrameIndex>(frame));

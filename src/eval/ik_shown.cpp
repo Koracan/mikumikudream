@@ -1,5 +1,6 @@
 #include "eval/ik_shown.h"
 
+#include "core/text_builder.h"
 #include "eval/ik_apply.h"
 
 #include <cstddef>
@@ -31,7 +32,10 @@ bool ik_turn_keeping_the_shown_pose(int model_identity, const ModelAsset &asset,
                                     std::string &problem) {
     const std::size_t end = static_cast<std::size_t>(constraint.end_bone);
     if (constraint.end_bone < 0 || end >= pose.bones.size()) {
-        problem = "the end bone of the constraint '" + constraint.name + "' stands in no row of this frame's pose";
+        refuse(&problem, TextBuilder()
+                             .literal("the end bone of the constraint '")
+                             .literal(constraint.name)
+                             .literal("' stands in no row of this frame's pose"));
         return false;
     }
     //  极向量与目标同一条读法：非骨控制器按捕获骨把它那一格搬到世界，读不到就当这一帧没有极向量。
@@ -51,9 +55,11 @@ bool ik_turn_keeping_the_shown_pose(int model_identity, const ModelAsset &asset,
     one.goal_position = goal;
     IkSolveResult solved;
     if (!solve_internal_ik(asset.skeleton, one, draft, pole, IkTurn{}, solved)) {
-        problem = "the constraint '" + constraint.name + "' cannot be solved on this frame";
+        TextBuilder why;
+        why.literal("the constraint '").literal(constraint.name).literal("' cannot be solved on this frame");
         for (const IkSolveWarning &warning : solved.warnings)
-            problem += "; " + warning.code + ": " + warning.message;
+            why.literal("; ").literal(warning.code).literal(": ").literal(warning.message);
+        refuse(&problem, why);
         return false;
     }
     //  位置解算把末端转成了"它自己的答案乘上画面那一份朝向"：补回来的转是这两者之间的那一段，而它作用在末端自己的头上，

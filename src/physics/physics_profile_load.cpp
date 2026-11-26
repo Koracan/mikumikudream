@@ -1,9 +1,11 @@
 #include "physics/physics_profile_load.h"
 #include "core/env.h"
 #include "core/log_line.h"
+#include "core/text_builder.h"
 
 #include "io/json_reader.h"
 
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -51,13 +53,31 @@ bool file_exists(const std::string &path) {
     return std::filesystem::is_regular_file(std::filesystem::path(path), code);
 }
 
+//  The one line that says a value was not a whole number spells it with six decimals, the way it has always been
+//  spelled: a profile's load errors are quoted and compared as they are, and the plain number spelling would print
+//  1.5 where the sentence's point is that the value is not an integer.
+TextBuilder &a_fixed_point(TextBuilder &line, double value) {
+    char buffer[400];
+    const std::to_chars_result written =
+        std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::fixed, 6);
+    if (written.ec != std::errc())
+        return line.literal("0.000000");
+    return line.append(buffer, static_cast<std::size_t>(written.ptr - buffer));
+}
+
+TextBuilder &a_field_path(TextBuilder &line, const std::string &path, const char *key) {
+    return line.literal(path).literal(".").literal(key);
+}
+
 const json::Value *require_member(const json::Value &object, const std::string &path, const char *key,
                                   std::vector<std::string> &errors) {
     const json::Value *value = object.find(key);
     if (value == nullptr) {
-        errors.push_back(path + "." + key +
-                         " is missing: every profile field must be explicit (the loader does not fall back to "
-                         "Bullet's engine defaults)");
+        TextBuilder why;
+        a_field_path(why, path, key)
+            .literal(" is missing: every profile field must be explicit (the loader does "
+                     "not fall back to Bullet's engine defaults)");
+        errors.push_back(why.take());
     }
     return value;
 }
@@ -68,7 +88,9 @@ bool read_number(const json::Value &object, const std::string &path, const char 
     if (value == nullptr)
         return false;
     if (!value->is_number()) {
-        errors.push_back(path + "." + key + ": expected a number, got " + kind_name(*value));
+        TextBuilder why;
+        a_field_path(why, path, key).literal(": expected a number, got ").literal(kind_name(*value));
+        errors.push_back(why.take());
         return false;
     }
     out = value->number;
@@ -81,7 +103,10 @@ bool read_int(const json::Value &object, const std::string &path, const char *ke
     if (!read_number(object, path, key, value, errors))
         return false;
     if (value != static_cast<double>(static_cast<long long>(value))) {
-        errors.push_back(path + "." + key + ": expected an integer, got " + std::to_string(value));
+        TextBuilder why;
+        a_field_path(why, path, key).literal(": expected an integer, got ");
+        a_fixed_point(why, value);
+        errors.push_back(why.take());
         return false;
     }
     out = static_cast<int>(value);
@@ -94,7 +119,9 @@ bool read_bool(const json::Value &object, const std::string &path, const char *k
     if (value == nullptr)
         return false;
     if (!value->is_bool()) {
-        errors.push_back(path + "." + key + ": expected true/false, got " + kind_name(*value));
+        TextBuilder why;
+        a_field_path(why, path, key).literal(": expected true/false, got ").literal(kind_name(*value));
+        errors.push_back(why.take());
         return false;
     }
     out = value->boolean;
@@ -107,7 +134,9 @@ bool read_string(const json::Value &object, const std::string &path, const char 
     if (value == nullptr)
         return false;
     if (!value->is_string()) {
-        errors.push_back(path + "." + key + ": expected a string, got " + kind_name(*value));
+        TextBuilder why;
+        a_field_path(why, path, key).literal(": expected a string, got ").literal(kind_name(*value));
+        errors.push_back(why.take());
         return false;
     }
     out = value->text;
@@ -120,13 +149,17 @@ bool read_vec3(const json::Value &object, const std::string &path, const char *k
     if (value == nullptr)
         return false;
     if (!value->is_array() || value->array.size() != 3) {
-        errors.push_back(path + "." + key + ": expected an array of 3 numbers, got " + kind_name(*value));
+        TextBuilder why;
+        a_field_path(why, path, key).literal(": expected an array of 3 numbers, got ").literal(kind_name(*value));
+        errors.push_back(why.take());
         return false;
     }
     float values[3] = {0.0f, 0.0f, 0.0f};
     for (int i = 0; i < 3; ++i) {
         if (!value->array[static_cast<std::size_t>(i)].is_number()) {
-            errors.push_back(path + "." + key + "[" + std::to_string(i) + "]: expected a number");
+            TextBuilder why;
+            a_field_path(why, path, key).literal("[").integer(i).literal("]: expected a number");
+            errors.push_back(why.take());
             return false;
         }
         values[i] = static_cast<float>(value->array[static_cast<std::size_t>(i)].number);
@@ -141,7 +174,9 @@ const json::Value *require_object(const json::Value &object, const std::string &
     if (value == nullptr)
         return nullptr;
     if (!value->is_object()) {
-        errors.push_back(path + "." + key + ": expected an object, got " + kind_name(*value));
+        TextBuilder why;
+        a_field_path(why, path, key).literal(": expected an object, got ").literal(kind_name(*value));
+        errors.push_back(why.take());
         return nullptr;
     }
     return value;
@@ -158,8 +193,13 @@ void report_unknown_keys(const json::Value &object, const std::string &path, con
             }
         }
         if (!is_known) {
-            log.push_back(log_line(LogLevel::Warn,
-                                   path + "." + member.first + " is not a known profile field and is ignored (typo?)"));
+            TextBuilder line;
+            log_line(line, LogLevel::Warn)
+                .literal(path)
+                .literal(".")
+                .literal(member.first)
+                .literal(" is not a known profile field and is ignored (typo?)");
+            log.push_back(line.take());
         }
     }
 }
@@ -178,12 +218,20 @@ void validate_profile(const PhysicsProfile &profile, std::vector<std::string> &e
     }
     for (std::size_t i = 0; i < profile.allowed_substeps.size(); ++i) {
         if (profile.allowed_substeps[i] < 1) {
-            errors.push_back("substeps.allowed[" + std::to_string(i) + "] must be >= 1");
+            errors.push_back(TextBuilder()
+                                 .literal("substeps.allowed[")
+                                 .integer(static_cast<long long>(i))
+                                 .literal("] must be >= 1")
+                                 .take());
         }
     }
     if (!profile.allows_substeps(profile.substeps)) {
-        errors.push_back("substeps.default (" + std::to_string(profile.substeps) +
-                         ") must be one of substeps.allowed " + profile.allowed_substeps_text());
+        errors.push_back(TextBuilder()
+                             .literal("substeps.default (")
+                             .integer(profile.substeps)
+                             .literal(") must be one of substeps.allowed ")
+                             .literal(profile.allowed_substeps_text())
+                             .take());
     }
     if (profile.solver.iterations < 1)
         errors.push_back("solver.iterations must be >= 1");
@@ -216,11 +264,12 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     json::Value root;
     std::string error;
     if (!json::parse(text, &root, &error)) {
-        result.errors.push_back(display_path + ": invalid JSON: " + error);
+        result.errors.push_back(TextBuilder().literal(display_path).literal(": invalid JSON: ").literal(error).take());
         return result;
     }
     if (!root.is_object()) {
-        result.errors.push_back(display_path + ": the top level must be a JSON object");
+        result.errors.push_back(
+            TextBuilder().literal(display_path).literal(": the top level must be a JSON object").take());
         return result;
     }
 
@@ -241,15 +290,20 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         }
         if (const json::Value *allowed = require_member(*substeps, "profile.substeps", "allowed", result.errors)) {
             if (!allowed->is_array()) {
-                result.errors.push_back("profile.substeps.allowed: expected an array of integers, got " +
-                                        std::string(kind_name(*allowed)));
+                result.errors.push_back(TextBuilder()
+                                            .literal("profile.substeps.allowed: expected an array of integers, got ")
+                                            .literal(kind_name(*allowed))
+                                            .take());
             } else {
                 p.allowed_substeps.clear();
                 for (std::size_t i = 0; i < allowed->array.size(); ++i) {
                     const json::Value &item = allowed->array[i];
                     if (!item.is_number()) {
-                        result.errors.push_back("profile.substeps.allowed[" + std::to_string(i) +
-                                                "]: expected a number");
+                        result.errors.push_back(TextBuilder()
+                                                    .literal("profile.substeps.allowed[")
+                                                    .integer(static_cast<long long>(i))
+                                                    .literal("]: expected a number")
+                                                    .take());
                         continue;
                     }
                     p.allowed_substeps.push_back(static_cast<int>(item.number));
@@ -343,16 +397,23 @@ PhysicsProfileLoad load_physics_profile_file(const std::string &path) {
     PhysicsProfileLoad result;
     std::string text;
     if (!read_text_file(path, text)) {
-        result.errors.push_back("cannot read physics profile file: " + path);
+        result.errors.push_back(TextBuilder().literal("cannot read physics profile file: ").literal(path).take());
         return result;
     }
     result = load_from_text(text, path, PhysicsProfile::Origin::FilePath);
     if (result.errors.empty()) {
-        result.log.insert(result.log.begin(),
-                          log_line(LogLevel::Info, "physics profile: " + path + " (name '" + result.profile.name +
-                                                       "', substeps default " +
-                                                       std::to_string(result.profile.substeps) + " allowed " +
-                                                       result.profile.allowed_substeps_text() + ")"));
+        TextBuilder line;
+        log_line(line, LogLevel::Info)
+            .literal("physics profile: ")
+            .literal(path)
+            .literal(" (name '")
+            .literal(result.profile.name)
+            .literal("', substeps default ")
+            .integer(result.profile.substeps)
+            .literal(" allowed ")
+            .literal(result.profile.allowed_substeps_text())
+            .literal(")");
+        result.log.insert(result.log.begin(), line.take());
     }
     return result;
 }
@@ -374,9 +435,12 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
 
     if (looks_like_path) {
         if (!file_exists(name_or_path)) {
-            result.errors.push_back("physics profile path does not exist: " + name_or_path +
-                                    " (a value with a path separator is treated as a path: a typo must not silently "
-                                    "fall back to the built-in default)");
+            result.errors.push_back(TextBuilder()
+                                        .literal("physics profile path does not exist: ")
+                                        .literal(name_or_path)
+                                        .literal(" (a value with a path separator is treated as a path: a typo must "
+                                                 "not silently fall back to the built-in default)")
+                                        .take());
             return result;
         }
         PhysicsProfileLoad loaded = load_physics_profile_file(name_or_path);
@@ -387,7 +451,7 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
     std::string name = name_or_path;
     if (has_json_suffix)
         name = name.substr(0, name.size() - 5);
-    const std::string file_name = name + ".json";
+    const std::string file_name = TextBuilder().literal(name).literal(".json").take();
 
     if (!env_profiles_dir.empty()) {
         const std::string candidate = (std::filesystem::path(env_profiles_dir) / file_name).string();
@@ -396,10 +460,14 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
             loaded.profile.origin = PhysicsProfile::Origin::EnvProfilesDir;
             return loaded;
         }
-        result.log.push_back(log_line(LogLevel::Warn, "MMDM_PROFILES_DIR is set to '" + env_profiles_dir + "' but " +
-                                                          candidate +
-                                                          " does not exist; continuing with the "
-                                                          "next lookup step"));
+        TextBuilder line;
+        log_line(line, LogLevel::Warn)
+            .literal("MMDM_PROFILES_DIR is set to '")
+            .literal(env_profiles_dir)
+            .literal("' but ")
+            .literal(candidate)
+            .literal(" does not exist; continuing with the next lookup step");
+        result.log.push_back(line.take());
     }
 
     if (!exe_dir.empty()) {
@@ -413,19 +481,32 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
             loaded.profile.origin = PhysicsProfile::Origin::ExeRelativeProfilesDir;
             return loaded;
         }
-        result.log.push_back(log_line(LogLevel::Info, "physics profile '" + name + "': no profiles/" + file_name +
-                                                          " next to the executable (checked " + display + ")"));
+        TextBuilder line;
+        log_line(line, LogLevel::Info)
+            .literal("physics profile '")
+            .literal(name)
+            .literal("': no profiles/")
+            .literal(file_name)
+            .literal(" next to the executable (checked ")
+            .literal(display)
+            .literal(")");
+        result.log.push_back(line.take());
     }
 
     result.profile = builtin_physics_profile();
     if (is_documented_builtin_profile_name(name_or_path)) {
-        result.log.push_back(log_line(
-            LogLevel::Warn,
-            "unknown physics profile '" + name_or_path + "': no " + file_name +
-                " found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR); using the built-in "
-                "default, NOT a named profile -- the results are then explained by the binary only, not by a file in the "
-                "repo. Pass --profile <path/to/profile.json> or put " +
-                file_name + " under profiles/."));
+        TextBuilder line;
+        log_line(line, LogLevel::Warn)
+            .literal("unknown physics profile '")
+            .literal(name_or_path)
+            .literal("': no ")
+            .literal(file_name)
+            .literal(" found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR); using the "
+                     "built-in default, NOT a named profile -- the results are then explained by the binary only, not "
+                     "by a file in the repo. Pass --profile <path/to/profile.json> or put ")
+            .literal(file_name)
+            .literal(" under profiles/.");
+        result.log.push_back(line.take());
         return result;
     }
     if (name_or_path == "none") {
@@ -437,14 +518,19 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
         return result;
     }
     result.errors.push_back(
-        "unknown physics profile '" + name_or_path + "': no " + file_name +
-        " found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR) -- a name that is not found "
-        "is refused by name, never silently replaced by the built-in default: the run would then be explained by "
-        "the binary while its record names a profile that was never read. Pass --profile <path/to/profile.json>, "
-        "put " +
-        file_name +
-        " under profiles/, or say 'builtin' (or 'stable' / 'builtin-mmd') to ask for the "
-        "built-in equivalent on purpose.");
+        TextBuilder()
+            .literal("unknown physics profile '")
+            .literal(name_or_path)
+            .literal("': no ")
+            .literal(file_name)
+            .literal(" found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR) -- a name that is "
+                     "not found is refused by name, never silently replaced by the built-in default: the run would "
+                     "then be explained by the binary while its record names a profile that was never read. Pass "
+                     "--profile <path/to/profile.json>, put ")
+            .literal(file_name)
+            .literal(" under profiles/, or say 'builtin' (or 'stable' / 'builtin-mmd') to ask for the built-in "
+                     "equivalent on purpose.")
+            .take());
     return result;
 }
 

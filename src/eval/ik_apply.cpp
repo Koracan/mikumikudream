@@ -1,6 +1,7 @@
 #include "eval/ik_apply.h"
 
 #include "core/env.h"
+#include "core/text_builder.h"
 #include "eval/ik_chains.h"
 #include "eval/internal_ik.h"
 #include "eval/motion_edit.h"
@@ -182,7 +183,10 @@ bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluat
         const BoneIndex bone = skeleton.find(place.name);
         if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
             static_cast<std::size_t>(bone) >= evaluation.bones.size()) {
-            error = "the bone '" + place.name + "' this chain's goal lives on is not in this model's skeleton";
+            refuse(&error, TextBuilder()
+                               .literal("the bone '")
+                               .literal(place.name)
+                               .literal("' this chain's goal lives on is not in this model's skeleton"));
             return false;
         }
         const BonePose &pose = evaluation.bones[static_cast<std::size_t>(bone)];
@@ -289,9 +293,11 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
         constraint.goal_position = goal;
         IkSolveResult solved;
         if (!solve_internal_ik(skeleton, constraint, pose, pole, turn, solved)) {
-            entry.problem = "the constraint '" + base.name + "' cannot be solved on this frame";
+            TextBuilder why;
+            why.literal("the constraint '").literal(base.name).literal("' cannot be solved on this frame");
             for (const IkSolveWarning &warning : solved.warnings)
-                entry.problem += "; " + warning.code + ": " + warning.message;
+                why.literal("; ").literal(warning.code).literal(": ").literal(warning.message);
+            entry.problem = why.take();
             ++out.refused;
             out.entries.push_back(std::move(entry));
             continue;

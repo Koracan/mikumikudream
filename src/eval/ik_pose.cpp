@@ -1,5 +1,6 @@
 #include "eval/ik_pose.h"
 
+#include "core/text_builder.h"
 #include "eval/ik_cli_text.h"
 
 #include <algorithm>
@@ -84,8 +85,12 @@ BoneIndex ik_resolve_bone(const DeformSkeleton &skeleton, const std::string &tok
     long long index = 0;
     if (ik_parse_int(name, index)) {
         if (index < 0 || static_cast<std::size_t>(index) >= skeleton.bones.size()) {
-            error =
-                "bone index " + name + " is not in this model (0.." + std::to_string(skeleton.bones.size() - 1) + ")";
+            refuse(&error, TextBuilder()
+                               .literal("bone index ")
+                               .literal(name)
+                               .literal(" is not in this model (0..")
+                               .integer(static_cast<long long>(skeleton.bones.size() - 1))
+                               .literal(")"));
             return -1;
         }
         return static_cast<BoneIndex>(index);
@@ -98,23 +103,26 @@ BoneIndex ik_resolve_bone(const DeformSkeleton &skeleton, const std::string &tok
         if (skeleton.bones[i].name_en == name)
             return static_cast<BoneIndex>(i);
     }
-    std::string available;
+    TextBuilder why;
+    why.literal("no bone named '").literal(name).literal("' in this model; bones are: ");
     for (std::size_t i = 0; i < skeleton.bones.size() && i < 24; i++) {
-        available += (i == 0 ? "" : ", ") + skeleton.bones[i].name;
+        if (i != 0)
+            why.literal(", ");
+        why.literal(skeleton.bones[i].name);
         if (!skeleton.bones[i].name_en.empty())
-            available += " (" + skeleton.bones[i].name_en + ")";
+            why.literal(" (").literal(skeleton.bones[i].name_en).literal(")");
     }
-    error = "no bone named '" + name + "' in this model; bones are: " + available +
-            (skeleton.bones.size() > 24 ? ", ..." : "");
+    if (skeleton.bones.size() > 24)
+        why.literal(", ...");
+    refuse(&error, why);
     return -1;
 }
 
-std::string ik_bone_label(const DeformSkeleton &skeleton, BoneIndex bone) {
-    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
-        return "'(none)' (index " + std::to_string(bone) + ")";
-    }
+TextBuilder &ik_bone_label(TextBuilder &line, const DeformSkeleton &skeleton, BoneIndex bone) {
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
+        return line.literal("'(none)' (index ").integer(bone).literal(")");
     const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;
-    return "'" + (name.empty() ? std::string("(unnamed)") : name) + "' (index " + std::to_string(bone) + ")";
+    return line.literal("'").literal(name.empty() ? "(unnamed)" : name).literal("' (index ").integer(bone).literal(")");
 }
 
 }

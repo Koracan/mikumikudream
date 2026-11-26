@@ -1,5 +1,7 @@
 #include "gpu_render/shader_source.h"
 
+#include "core/text_builder.h"
+
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QString>
@@ -25,19 +27,29 @@ QShader load_shader(const char *resource_path, QShader::Stage stage, std::string
 
     QFile file(QString::fromUtf8(resource_path));
     if (!file.open(QIODevice::ReadOnly)) {
-        failure = "[FAIL] viewport: cannot load the shader segment " + segment + ": the resource " + resource +
-                  " is not in the executable";
+        refuse(&failure, TextBuilder()
+                             .literal("[FAIL] viewport: cannot load the shader segment ")
+                             .literal(segment)
+                             .literal(": the resource ")
+                             .literal(resource)
+                             .literal(" is not in the executable"));
         return {};
     }
     const QShader shader = QShader::fromSerialized(file.readAll());
     if (!shader.isValid()) {
-        failure = "[FAIL] viewport: the shader segment " + segment + " is broken: the resource " + resource +
-                  " is not a shader pack";
+        refuse(&failure, TextBuilder()
+                             .literal("[FAIL] viewport: the shader segment ")
+                             .literal(segment)
+                             .literal(" is broken: the resource ")
+                             .literal(resource)
+                             .literal(" is not a shader pack"));
         return {};
     }
     if (shader.stage() != stage) {
-        failure = "[FAIL] viewport: the shader segment " + segment +
-                  " is broken: the pack holds another stage than the one that was asked for";
+        refuse(&failure, TextBuilder()
+                             .literal("[FAIL] viewport: the shader segment ")
+                             .literal(segment)
+                             .literal(" is broken: the pack holds another stage than the one that was asked for"));
         return {};
     }
 
@@ -50,13 +62,20 @@ QShader load_shader(const char *resource_path, QShader::Stage stage, std::string
             has_d3d11 = true;
     }
     if (!has_vulkan || !has_d3d11) {
-        std::string missing;
+        TextBuilder missing;
         if (!has_vulkan)
-            missing = "Vulkan";
-        if (!has_d3d11)
-            missing = missing.empty() ? "Direct3D 11" : missing + " or Direct3D 11";
-        failure =
-            "[FAIL] viewport: the shader segment " + segment + " is broken: its pack has no " + missing + " variant";
+            missing.literal("Vulkan");
+        if (!has_d3d11) {
+            if (!missing.value().empty())
+                missing.literal(" or ");
+            missing.literal("Direct3D 11");
+        }
+        refuse(&failure, TextBuilder()
+                             .literal("[FAIL] viewport: the shader segment ")
+                             .literal(segment)
+                             .literal(" is broken: its pack has no ")
+                             .literal(missing.value())
+                             .literal(" variant"));
         return {};
     }
     return shader;

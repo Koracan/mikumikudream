@@ -1,5 +1,6 @@
 #include "eval/ik_generate.h"
 
+#include "core/text_builder.h"
 #include "eval/internal_ik.h"
 #include "eval/ik_pose.h"
 #include "core/math.h"
@@ -115,8 +116,9 @@ std::string bone_name_of(const DeformSkeleton &skeleton, BoneIndex bone) {
     return skeleton.bones[static_cast<std::size_t>(bone)].name;
 }
 
-std::string standard_chain_text(const std::string &arm, const std::string &elbow, const std::string &wrist) {
-    return "'" + arm + "' -> '" + elbow + "' -> '" + wrist + "'";
+void standard_chain_text(TextBuilder &line, const std::string &arm, const std::string &elbow,
+                         const std::string &wrist) {
+    line.literal("'").literal(arm).literal("' -> '").literal(elbow).literal("' -> '").literal(wrist).literal("'");
 }
 
 void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived, const SideNames &side,
@@ -125,12 +127,12 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
     out.arm_name = side.arm;
     out.elbow_name = side.elbow;
     out.wrist_name = side.wrist;
-    out.constraint_name = std::string("arm_ik.") + side.side;
-    out.goal_controller = std::string(side.side) + "_arm_ik";
-    out.pole_controller = std::string(side.side) + "_elbow_pole";
-    const auto refuse = [&out](const std::string &text) {
+    out.constraint_name = TextBuilder().literal("arm_ik.").literal(side.side).take();
+    out.goal_controller = TextBuilder().literal(side.side).literal("_arm_ik").take();
+    out.pole_controller = TextBuilder().literal(side.side).literal("_elbow_pole").take();
+    const auto refuse = [&out](const TextBuilder &text) {
         out.usable = false;
-        out.refusal = text;
+        out.refusal = std::string(text.value());
         return false;
     };
 
@@ -138,16 +140,20 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
     const BoneIndex elbow = skeleton.find(out.elbow_name);
     const BoneIndex wrist = skeleton.find(out.wrist_name);
     if (arm < 0 || elbow < 0 || wrist < 0) {
-        std::string missing;
+        TextBuilder missing;
         for (const std::string *name : {&out.arm_name, &out.elbow_name, &out.wrist_name}) {
             if (skeleton.find(*name) >= 0)
                 continue;
-            missing += (missing.empty() ? "'" : ", '") + *name + "'";
+            if (!missing.value().empty())
+                missing.literal(", ");
+            missing.literal("'").literal(*name).literal("'");
         }
-        refuse("this model holds no bone named " + missing +
-               ", so its arm chain cannot be recognized: the MMD standard arm chain is " +
-               standard_chain_text(out.arm_name, out.elbow_name, out.wrist_name) +
-               " and this tool does not guess which bones stand in for them");
+        TextBuilder why;
+        why.literal("this model holds no bone named ")
+            .literal(missing.value())
+            .literal(", so its arm chain cannot be recognized: the MMD standard arm chain is ");
+        standard_chain_text(why, out.arm_name, out.elbow_name, out.wrist_name);
+        refuse(why.literal(" and this tool does not guess which bones stand in for them"));
         return;
     }
 
@@ -163,9 +169,15 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
         walk = parent;
     }
     if (walk != arm) {
-        refuse("'" + out.wrist_name + "' is not below '" + out.arm_name +
-               "' in this model's hierarchy, so the arm chain is not there to drive: the MMD standard arm chain is " +
-               standard_chain_text(out.arm_name, out.elbow_name, out.wrist_name));
+        TextBuilder why;
+        why.literal("'")
+            .literal(out.wrist_name)
+            .literal("' is not below '")
+            .literal(out.arm_name)
+            .literal("' in this model's hierarchy, so the arm chain is not there to drive: the MMD standard arm "
+                     "chain is ");
+        standard_chain_text(why, out.arm_name, out.elbow_name, out.wrist_name);
+        refuse(why);
         return;
     }
 
@@ -182,18 +194,33 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
             twist_bones.push_back(between);
             continue;
         }
-        refuse("the chain from '" + out.wrist_name + "' up to '" + out.arm_name + "' holds '" +
-               bone_name_of(skeleton, between) + "', which is neither '" + out.elbow_name +
-               "' nor a twist bone: a bone whose name carries the twist mark stays in the hierarchy and out of the"
-               " chain, and any other bone in between means this is not the standard arm chain");
+        TextBuilder why;
+        why.literal("the chain from '")
+            .literal(out.wrist_name)
+            .literal("' up to '")
+            .literal(out.arm_name)
+            .literal("' holds '")
+            .literal(bone_name_of(skeleton, between))
+            .literal("', which is neither '")
+            .literal(out.elbow_name)
+            .literal("' nor a twist bone: a bone whose name carries the twist mark stays in the hierarchy and out of "
+                     "the chain, and any other bone in between means this is not the standard arm chain");
+        refuse(why);
         return;
     }
     if (elbows_on_path != 1) {
-        refuse("'" + out.elbow_name + "' is " +
-               (elbows_on_path == 0 ? std::string("not on the chain from '")
-                                    : std::to_string(elbows_on_path) + " times on the chain from '") +
-               out.wrist_name + "' up to '" + out.arm_name +
-               "', and the MMD standard arm chain puts the elbow right there between the wrist and the arm");
+        TextBuilder why;
+        why.literal("'").literal(out.elbow_name).literal("' is ");
+        if (elbows_on_path == 0) {
+            why.literal("not on the chain from '");
+        } else {
+            why.integer(static_cast<long long>(elbows_on_path)).literal(" times on the chain from '");
+        }
+        why.literal(out.wrist_name)
+            .literal("' up to '")
+            .literal(out.arm_name)
+            .literal("', and the MMD standard arm chain puts the elbow right there between the wrist and the arm");
+        refuse(why);
         return;
     }
 
@@ -212,9 +239,16 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
                 hit = std::find(covered.begin(), covered.end(), bone) != covered.end();
             if (!hit)
                 continue;
-            refuse("'" + bone_name_of(skeleton, bone) + "' is already covered by the model's own IK " +
-                   ik_bone_label(skeleton, constraint.goal_bone) + " (the constraint '" + constraint.name +
-                   "'): the chains a model brings with it are not touched, so this side was left alone");
+            TextBuilder why;
+            why.literal("'")
+                .literal(bone_name_of(skeleton, bone))
+                .literal("' is already covered by the model's own "
+                         "IK ");
+            ik_bone_label(why, skeleton, constraint.goal_bone);
+            why.literal(" (the constraint '")
+                .literal(constraint.name)
+                .literal("'): the chains a model brings with it are not touched, so this side was left alone");
+            refuse(why);
             return;
         }
     }
@@ -222,15 +256,20 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
         const Bone &entry = skeleton.bones[static_cast<std::size_t>(bone)];
         if (!entry.ik.enabled)
             continue;
-        refuse("'" + entry.name +
-               "' carries the model's own IK already: the chains a model brings with it are not"
-               " touched, so this side was left alone");
+        refuse(TextBuilder()
+                   .literal("'")
+                   .literal(entry.name)
+                   .literal("' carries the model's own IK already: the chains a model brings with it are not"
+                            " touched, so this side was left alone"));
         return;
     }
 
     const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(arm)].parent;
     if (parent < 0 || static_cast<std::size_t>(parent) >= skeleton.bones.size()) {
-        refuse("'" + out.arm_name + "' has no parent bone, so there is no space to capture the controllers in");
+        refuse(TextBuilder()
+                   .literal("'")
+                   .literal(out.arm_name)
+                   .literal("' has no parent bone, so there is no space to capture the controllers in"));
         return;
     }
     out.parent_bone = skeleton.bones[static_cast<std::size_t>(parent)].name;
@@ -245,8 +284,12 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
     const Vec3 axis = end - root;
     const float reach = length(axis);
     if (reach <= kChainEpsilon) {
-        refuse("'" + out.wrist_name + "' sits on '" + out.arm_name +
-               "' at rest, so the chain has no direction and no side to bend to");
+        refuse(TextBuilder()
+                   .literal("'")
+                   .literal(out.wrist_name)
+                   .literal("' sits on '")
+                   .literal(out.arm_name)
+                   .literal("' at rest, so the chain has no direction and no side to bend to"));
         return;
     }
     const Vec3 unit = axis * (1.0f / reach);

@@ -2,6 +2,7 @@
 #include "core/env.h"
 
 #include "core/display_options.h"
+#include "core/text_builder.h"
 #include "cpu_render/raster.h"
 #include "cpu_render/vertex_format.h"
 #include "gpu_render/render_core.h"
@@ -11,7 +12,6 @@
 #include <rhi/qrhi.h>
 
 #include <cstddef>
-#include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -21,7 +21,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string cell(const char *name, std::size_t value) { return std::string(" ") + name + "=" + std::to_string(value); }
+void cell(TextBuilder &line, const char *name, std::size_t value) {
+    line.literal(" ").literal(name).literal("=").integer(static_cast<long long>(value));
+}
 
 RenderCoreFrame frame_of(const cpu_render::RenderRequest &request, const mmdm::values::BoneOverlayFacts &bones) {
     RenderCoreFrame frame;
@@ -106,24 +108,36 @@ void OffscreenFrame::give_everything_back() {
 
 std::string OffscreenFrame::release() {
     give_everything_back();
-    return "offscreen session: released" + cell("devices", facts_.devices) + cell("targets", facts_.targets) +
-           cell("pipelines", facts_.pipelines) + cell("static_geometry_uploads", facts_.static_geometry_uploads);
+    TextBuilder line;
+    line.literal("offscreen session: released");
+    cell(line, "devices", facts_.devices);
+    cell(line, "targets", facts_.targets);
+    cell(line, "pipelines", facts_.pipelines);
+    cell(line, "static_geometry_uploads", facts_.static_geometry_uploads);
+    return line.take();
 }
 
 bool OffscreenFrame::open_target(const QSize &pixels, std::string *failure) {
     target_.reset();
     pixels_ = QSize();
     std::unique_ptr<Target> target(new Target());
-    const std::string size = std::to_string(pixels.width()) + "x" + std::to_string(pixels.height());
+    TextBuilder size;
+    size.integer(pixels.width()).literal("x").integer(pixels.height());
     target->colour = graphics_->newTexture(QRhiTexture::RGBA8, pixels, 1,
                                            QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource);
     if (!target->colour->create()) {
-        *failure = "[FAIL] gpu renderer: cannot create the " + size + " RGBA8 texture to draw into";
+        refuse(failure, TextBuilder()
+                            .literal("[FAIL] gpu renderer: cannot create the ")
+                            .literal(size.value())
+                            .literal(" RGBA8 texture to draw into"));
         return false;
     }
     target->depth = graphics_->newRenderBuffer(QRhiRenderBuffer::DepthStencil, pixels);
     if (!target->depth->create()) {
-        *failure = "[FAIL] gpu renderer: cannot create the depth buffer of the " + size + " offscreen target";
+        refuse(failure, TextBuilder()
+                            .literal("[FAIL] gpu renderer: cannot create the depth buffer of the ")
+                            .literal(size.value())
+                            .literal(" offscreen target"));
         return false;
     }
     QRhiTextureRenderTargetDescription description(QRhiColorAttachment(target->colour));
@@ -132,7 +146,10 @@ bool OffscreenFrame::open_target(const QSize &pixels, std::string *failure) {
     target->pass = target->target->newCompatibleRenderPassDescriptor();
     target->target->setRenderPassDescriptor(target->pass);
     if (!target->target->create()) {
-        *failure = "[FAIL] gpu renderer: cannot create the " + size + " offscreen render target";
+        refuse(failure, TextBuilder()
+                            .literal("[FAIL] gpu renderer: cannot create the ")
+                            .literal(size.value())
+                            .literal(" offscreen render target"));
         return false;
     }
     target_ = std::move(target);
@@ -192,8 +209,13 @@ cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backen
     std::string failure;
     const QSize pixels = frame.pixels;
     if (pixels.width() <= 0 || pixels.height() <= 0) {
-        image.problem = "[FAIL] gpu renderer: a picture needs two positive sides, and this batch asks for " +
-                        std::to_string(pixels.width()) + "x" + std::to_string(pixels.height());
+        image.problem =
+            TextBuilder()
+                .literal("[FAIL] gpu renderer: a picture needs two positive sides, and this batch asks for ")
+                .integer(pixels.width())
+                .literal("x")
+                .integer(pixels.height())
+                .take();
         return image;
     }
     if (!device_and_target_for(backend, pixels, &failure)) {
@@ -257,11 +279,21 @@ cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backen
     const std::size_t expected =
         static_cast<std::size_t>(pixels.width()) * static_cast<std::size_t>(pixels.height()) * std::size_t{4};
     if (static_cast<std::size_t>(readback.data.size()) != expected || readback.pixelSize != pixels) {
-        image.problem = "[FAIL] gpu renderer: the frame was drawn but " + std::to_string(readback.data.size()) +
-                        " byte(s) came back at " + std::to_string(readback.pixelSize.width()) + "x" +
-                        std::to_string(readback.pixelSize.height()) + " where " + std::to_string(expected) +
-                        " bytes at " + std::to_string(pixels.width()) + "x" + std::to_string(pixels.height()) +
-                        " were expected";
+        image.problem = TextBuilder()
+                            .literal("[FAIL] gpu renderer: the frame was drawn but ")
+                            .integer(static_cast<long long>(readback.data.size()))
+                            .literal(" byte(s) came back at ")
+                            .integer(readback.pixelSize.width())
+                            .literal("x")
+                            .integer(readback.pixelSize.height())
+                            .literal(" where ")
+                            .integer(static_cast<long long>(expected))
+                            .literal(" bytes at ")
+                            .integer(pixels.width())
+                            .literal("x")
+                            .integer(pixels.height())
+                            .literal(" were expected")
+                            .take();
         return image;
     }
     image.ok = true;
@@ -276,7 +308,10 @@ cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backen
     image.facts = facts_;
     //   这一帧是哪块设备画的，由画它的那个设备说：表里那两格说的是"这一版有它"，不是"这一台是它"。
     image.backend = rhi_backend_name(graphics_.get());
-    image.adapter = rhi_adapter_name(graphics_.get()) + " (" + rhi_device_facts(graphics_.get()) + ")";
+    TextBuilder adapter;
+    adapter.literal(rhi_adapter_name(graphics_.get())).literal(" (");
+    rhi_device_facts(adapter, graphics_.get());
+    image.adapter = adapter.literal(")").take();
     return image;
 }
 

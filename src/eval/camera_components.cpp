@@ -1,15 +1,18 @@
 #include "eval/camera_components.h"
 
+#include "core/text_builder.h"
+
 #include <cmath>
-#include <cstdio>
 
 namespace mmdm {
 namespace {
 
-std::string number_text(double value) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-    return std::string(buffer);
+//  The refusal exists to say WHICH value arrived, so it is the one place that spells the values no JSON number can:
+//  the one number spelling writes nan and inf as 0, and "this one is 0" would name a value this cell accepts.
+TextBuilder &spelled_value(TextBuilder &line, double value) {
+    if (std::isfinite(value))
+        return line.number(value);
+    return line.literal(std::isnan(value) ? "nan" : (value < 0.0 ? "-inf" : "inf"));
 }
 
 float *axis_of(Vec3 *value, int axis) {
@@ -56,17 +59,14 @@ int camera_component_axis(CameraComponent component) {
 }
 
 void set_camera_component(CameraParameters *camera, CameraComponent component, double value, std::string *problem) {
-    const auto fail = [problem](const std::string &why) {
-        if (problem != nullptr)
-            *problem = why;
-    };
     if (camera == nullptr) {
-        fail("there is no camera to write this number into");
+        refuse(problem, TextBuilder().literal("there is no camera to write this number into"));
         return;
     }
     if (!std::isfinite(value)) {
-        fail(std::string(camera_component_name(component)) + " has to be a finite number, and this one is " +
-             number_text(value));
+        TextBuilder why;
+        why.literal(camera_component_name(component)).literal(" has to be a finite number, and this one is ");
+        refuse(problem, spelled_value(why, value));
         return;
     }
     const int axis = camera_component_axis(component);
@@ -87,17 +87,22 @@ void set_camera_component(CameraParameters *camera, CameraComponent component, d
         break;
     case CameraComponent::Fov:
         if (value != std::floor(value)) {
-            fail(std::string(camera_component_name(component)) +
-                 " is the field of view and a camera key carries it in whole degrees, so " + number_text(value) +
-                 " is not a number this entry takes");
+            refuse(problem, TextBuilder()
+                                .literal(camera_component_name(component))
+                                .literal(" is the field of view and a camera key carries it in whole degrees, so ")
+                                .number(value)
+                                .literal(" is not a number this entry takes"));
             return;
         }
         camera->fov_degrees = static_cast<float>(value);
         break;
     case CameraComponent::Perspective:
         if (value != 0.0 && value != 1.0) {
-            fail(std::string(camera_component_name(component)) + " is a switch (1 is on, 0 is off), and " +
-                 number_text(value) + " is neither");
+            refuse(problem, TextBuilder()
+                                .literal(camera_component_name(component))
+                                .literal(" is a switch (1 is on, 0 is off), and ")
+                                .number(value)
+                                .literal(" is neither"));
             return;
         }
         camera->perspective = value != 0.0;

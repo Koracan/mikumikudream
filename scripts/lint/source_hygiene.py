@@ -48,14 +48,17 @@ MIN_SPEC_FILES_ALL = 1
 
 #: 加号那条规则护着的目录：一片迁干净，就把那一片写进这里。
 TEXT_PLUS_DIRS = (
-    "src/core/",
-    "src/operators/",
-    "src/session/",
-    "src/report/",
-    "src/host/",
-    "src/format/",
     "src/bake/",
+    "src/core/",
+    "src/eval/",
+    "src/format/",
+    "src/gpu_render/",
+    "src/host/",
+    "src/operators/",
+    "src/physics/",
+    "src/report/",
     "src/runtime/",
+    "src/session/",
 )
 
 #: 闭集那条规则护着的目录：取值清单从名字表来的地方。
