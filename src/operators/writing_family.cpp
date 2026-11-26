@@ -42,13 +42,17 @@ namespace operators {
 
 namespace {
 
-std::string default_spec_dir() { return executable_dir() + "/fixtures/specs"; }
+std::string default_spec_dir() { return io::TextBuilder().literal(executable_dir()).literal("/fixtures/specs").take(); }
 
 std::string joined_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
         return name;
     const char last = dir[dir.size() - 1];
-    return (last == '/' || last == '\\') ? dir + name : dir + "/" + name;
+    io::TextBuilder path;
+    path.literal(dir);
+    if (last != '/' && last != '\\')
+        path.literal("/");
+    return path.literal(name).take();
 }
 
 std::vector<std::uint8_t> bytes_of(const std::string &text) {
@@ -437,7 +441,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         entry.id = spec.id;
         const auto write_one = [&](const std::string &suffix, const std::vector<std::uint8_t> &bytes,
                                    const char *role) {
-            const std::string path = joined_path(output_dir, spec.id + suffix);
+            const std::string path = joined_path(output_dir, io::TextBuilder().literal(spec.id).literal(suffix).take());
             const Sample sample = take_sample_name(path, bytes);
             if (!sample.ok) {
                 entry.ok = false;

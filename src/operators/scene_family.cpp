@@ -8,6 +8,7 @@
 #include "operators/registry.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
+#include "io/text_builder.h"
 #include "io/text_spelling.h"
 #include "session/selection.h"
 #include "session/view_write.h"
@@ -96,17 +97,25 @@ AnswerWith<EditData, session::View> model_file_added(const Params &params, Opera
     const ModelFileRead read = model_a_file_holds(cells);
     if (read.asset == nullptr)
         return keep_both(std::move(answer), edit, view,
-                         "adding model " + io::quote(path) + " failed:" + read.problem +
-                             " (the scene is untouched: the file is read before anything is appended, and not one byte"
-                             " of the value was written)");
+                         io::TextBuilder()
+                             .literal("adding model ")
+                             .literal(io::quote(path))
+                             .literal(" failed:")
+                             .literal(read.problem)
+                             .literal(" (the scene is untouched: the file is read before anything is appended, and not"
+                                      " one byte of the value was written)"));
     ModelAddWrite add;
     add.model = read.model;
     add.at = edit.models();
     WrittenEdit written = a_model_added(edit, add);
     if (!written.landed())
         return keep_both(std::move(answer), edit, view,
-                         "adding model " + io::quote(path) + " failed:" + written.problem +
-                             " (the scene is untouched: not one byte was written)");
+                         io::TextBuilder()
+                             .literal("adding model ")
+                             .literal(io::quote(path))
+                             .literal(" failed:")
+                             .literal(written.problem)
+                             .literal(" (the scene is untouched: not one byte was written)"));
     answer.edit() = std::move(written.value);
     const EditData &landing = answer.edit();
     const ModelValue *appended = answer.edit().model_at(add.at);
@@ -127,20 +136,28 @@ AnswerWith<EditData> model_taken_out(const Params &params, OperatorData data, co
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
-        return keep_document(std::move(answer), edit, "delete_model: refusing: " + refusal + "; nothing was done");
+        return keep_document(
+            std::move(answer), edit,
+            io::TextBuilder().literal("delete_model: refusing: ").literal(refusal).literal("; nothing was done"));
     const ModelValue *going = edit.model_at(model);
     if (going == nullptr)
         return keep_document(std::move(answer), edit,
-                             "delete_model: refusing: no model of this scene stands at position " +
-                                 std::to_string(model) + "; nothing was done");
+                             io::TextBuilder()
+                                 .literal("delete_model: refusing: no model of this scene stands at position ")
+                                 .integer(static_cast<long long>(model))
+                                 .literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, model);
     const std::size_t bone_keys = going->motion().bone_keyframe_count();
     const std::size_t morph_keys = going->motion().morph_keyframe_count();
     WrittenEdit written = a_model_removed(edit, model);
     if (!written.landed())
         return keep_document(std::move(answer), edit,
-                             "delete_model: model " + std::to_string(model) + " was refused:" + written.problem +
-                                 "; nothing was done");
+                             io::TextBuilder()
+                                 .literal("delete_model: model ")
+                                 .integer(static_cast<long long>(model))
+                                 .literal(" was refused:")
+                                 .literal(written.problem)
+                                 .literal("; nothing was done"));
     answer.edit() = std::move(written.value);
     write_model_removed_data(data, model, identity, bone_keys, morph_keys, answer.edit());
     return answer;
@@ -157,28 +174,42 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
     std::size_t from = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &from, &refusal))
-        return keep_document(std::move(answer), edit, "move_model: refusing: " + refusal + "; nothing was done");
+        return keep_document(
+            std::move(answer), edit,
+            io::TextBuilder().literal("move_model: refusing: ").literal(refusal).literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, from);
     const long long to = param_integer(params, "to");
     if (to < 0)
         return keep_document(std::move(answer), edit,
-                             "move_model: refusing: the position " + std::to_string(to) +
-                                 " is negative, and a position in the scene's order is a whole number from 0;"
-                                 " nothing was done");
+                             io::TextBuilder()
+                                 .literal("move_model: refusing: the position ")
+                                 .integer(to)
+                                 .literal(" is negative, and a position in the scene's order is a whole number from"
+                                          " 0; nothing was done"));
     if (static_cast<std::size_t>(to) >= edit.models())
         return keep_document(std::move(answer), edit,
-                             "move_model: refusing: the value holds " + std::to_string(edit.models()) +
-                                 " model instance(s) and only the positions 0.." + std::to_string(edit.models() - 1) +
-                                 " exist (asked for position " + std::to_string(to) + "); nothing was done");
+                             io::TextBuilder()
+                                 .literal("move_model: refusing: the value holds ")
+                                 .integer(static_cast<long long>(edit.models()))
+                                 .literal(" model instance(s) and only the positions 0..")
+                                 .integer(static_cast<long long>(edit.models() - 1))
+                                 .literal(" exist (asked for position ")
+                                 .integer(to)
+                                 .literal("); nothing was done"));
     if (from == static_cast<std::size_t>(to))
         return keep_document(std::move(answer), edit,
-                             "move_model: refusing: " + identity + " already stands at position " + std::to_string(to) +
-                                 ": that is where it already stands, so nothing was moved and no undo entry was"
-                                 " made; nothing was done");
+                             io::TextBuilder()
+                                 .literal("move_model: refusing: ")
+                                 .literal(identity)
+                                 .literal(" already stands at position ")
+                                 .integer(to)
+                                 .literal(": that is where it already stands, so nothing was moved and no undo entry"
+                                          " was made; nothing was done"));
     WrittenEdit written = a_model_moved(edit, from, static_cast<std::size_t>(to));
     if (!written.landed())
-        return keep_document(std::move(answer), edit,
-                             "move_model: refusing: " + written.problem + "; nothing was done");
+        return keep_document(
+            std::move(answer), edit,
+            io::TextBuilder().literal("move_model: refusing: ").literal(written.problem).literal("; nothing was done"));
     answer.edit() = std::move(written.value);
     write_model_moved_data(data, identity, from, static_cast<std::size_t>(to), answer.edit());
     return answer;
@@ -191,7 +222,9 @@ AnswerWith<EditData> model_transform_written(const Params &params, OperatorData 
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &model, &refusal))
-        return keep_document(std::move(answer), edit, op + " refusing: " + refusal + "; nothing was done");
+        return keep_document(
+            std::move(answer), edit,
+            io::TextBuilder().literal(op).literal(" refusing: ").literal(refusal).literal("; nothing was done"));
     const NumbersView translation = param_numbers(params, "translation");
     const NumbersView rotation = param_numbers(params, "rotation");
     InstanceTransform transform;
@@ -205,16 +238,22 @@ AnswerWith<EditData> model_transform_written(const Params &params, OperatorData 
     for (const float number : numbers) {
         if (!std::isfinite(number))
             return keep_document(std::move(answer), edit,
-                                 op + " refusing: one of the seven numbers is not a finite number (NaN or Inf), and a"
-                                      " transform that carries one would make every frame the model drives"
-                                      " unrenderable; nothing was written");
+                                 io::TextBuilder().literal(op).literal(
+                                     " refusing: one of the seven numbers is not a finite number (NaN or"
+                                     " Inf), and a transform that carries one would make every frame the model"
+                                     " drives unrenderable; nothing was written"));
     }
     ModelTransformWrite write;
     write.model = model;
     write.transform = transform;
     WrittenEdit written = a_model_transform_written(edit, write);
     if (!written.landed())
-        return keep_document(std::move(answer), edit, op + " refusing: " + written.problem + "; nothing was written");
+        return keep_document(std::move(answer), edit,
+                             io::TextBuilder()
+                                 .literal(op)
+                                 .literal(" refusing: ")
+                                 .literal(written.problem)
+                                 .literal("; nothing was written"));
     answer.edit() = std::move(written.value);
     const ModelValue *landed = answer.edit().model_at(model);
     write_model_transform_data(data, model_identity_cell(answer.edit(), model),
