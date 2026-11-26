@@ -8,6 +8,7 @@
 #include "core/gesture_override.h"
 #include "core/math.h"
 #include "eval/motion_edit.h"
+#include "io/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
@@ -36,20 +37,6 @@ double a_number_of(const std::string &text, double fallback) {
     return std::strtod(text.c_str(), nullptr);
 }
 
-bool a_component_of_pose(const std::string &component, int *axis, bool *rotation) {
-    static const std::pair<const char *, int> kTheCells[] = {
-        {"px", 0}, {"py", 1}, {"pz", 2}, {"rx", 0}, {"ry", 1}, {"rz", 2}, {"rw", 3},
-    };
-    for (const auto &one : kTheCells) {
-        if (component != one.first)
-            continue;
-        *axis = one.second;
-        *rotation = one.first[0] == 'r';
-        return true;
-    }
-    return false;
-}
-
 double size_of(const Quat &q) {
     return std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y + static_cast<double>(q.z) * q.z +
                      static_cast<double>(q.w) * q.w);
@@ -67,8 +54,8 @@ struct ThePoseHeld {
 
 //   One number of the cells as the hand left it. An empty cell reads as zero, which is the number four cells of a
 //   rotation mean once one of them has been cleared.
-double cell_number(const PropertiesPanel &panel, const char *component) {
-    return a_number_of(panel.field_text(component), 0.0);
+double cell_number(const PropertiesPanel &panel, PoseComponent component) {
+    return a_number_of(panel.field_text(pose_component_name(component)), 0.0);
 }
 
 //   The candidate this field holds: the numbers the cells stand on, which is what the hand sees and what the keys will
@@ -101,7 +88,7 @@ std::string rotation_of_the_cells(const Bone *subject, const Quat &cells, bool c
 }
 
 std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &edit, const session::View &view,
-                                const std::string &component, bool confirming, session::View *out, ThePoseHeld *pose) {
+                                PanelField field, bool confirming, session::View *out, ThePoseHeld *pose) {
     const ModelAsset *asset = operators::gizmo_detail::standing_asset(edit, view);
     const BoneIndex bone = view.selection().main_bone();
     const bool a_bone_stands =
@@ -119,16 +106,16 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
         return "the selected controller '" + controller +
                "' is not one this model's own chains name any more, so there is no value to hold";
     const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
-    int axis = 0;
-    bool rotation = false;
-    if (!a_component_of_pose(component, &axis, &rotation))
-        return "'" + component + "' is not one of the seven pose cells";
-    const Quat rotation_cells{
-        static_cast<float>(cell_number(panel, "rx")), static_cast<float>(cell_number(panel, "ry")),
-        static_cast<float>(cell_number(panel, "rz")), static_cast<float>(cell_number(panel, "rw"))};
-    const Vec3 position_cells{static_cast<float>(cell_number(panel, "px")),
-                              static_cast<float>(cell_number(panel, "py")),
-                              static_cast<float>(cell_number(panel, "pz"))};
+    if (field.kind != PanelFieldKind::Pose)
+        return "'" + std::string(panel_field_name(field)) + "' is not one of the seven pose cells";
+    const bool rotation = pose_component_is_a_rotation(field.pose);
+    const Quat rotation_cells{static_cast<float>(cell_number(panel, PoseComponent::Rx)),
+                              static_cast<float>(cell_number(panel, PoseComponent::Ry)),
+                              static_cast<float>(cell_number(panel, PoseComponent::Rz)),
+                              static_cast<float>(cell_number(panel, PoseComponent::Rw))};
+    const Vec3 position_cells{static_cast<float>(cell_number(panel, PoseComponent::Px)),
+                              static_cast<float>(cell_number(panel, PoseComponent::Py)),
+                              static_cast<float>(cell_number(panel, PoseComponent::Pz))};
     Quat rotation_held = rotation_cells;
     if (rotation) {
         const Bone *subject = a_bone_stands ? &asset->skeleton.bones[static_cast<std::size_t>(bone)] : nullptr;
@@ -165,15 +152,15 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
 //   The cells a pose confirm writes back: a rotation is one number in four cells, and making it unit (or projecting it
 //   onto the fixed axis) moves all four, so the whole quaternion is shown and not only the cell that was typed. A
 //   translation cell is its own number and shows the one it landed.
-void show_confirmed_pose(PropertiesPanel &panel, const std::string &component, const ThePoseHeld &pose, double typed) {
-    if (component.empty() || component[0] != 'r') {
-        panel.show_confirmed(component, typed);
+void show_confirmed_pose(PropertiesPanel &panel, PanelField field, const ThePoseHeld &pose, double typed) {
+    if (field.kind != PanelFieldKind::Pose || !pose_component_is_a_rotation(field.pose)) {
+        panel.show_confirmed(panel_field_name(field), typed);
         return;
     }
-    panel.show_confirmed("rx", pose.rotation.x);
-    panel.show_confirmed("ry", pose.rotation.y);
-    panel.show_confirmed("rz", pose.rotation.z);
-    panel.show_confirmed("rw", pose.rotation.w);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rx), pose.rotation.x);
+    panel.show_confirmed(pose_component_name(PoseComponent::Ry), pose.rotation.y);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rz), pose.rotation.z);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rw), pose.rotation.w);
 }
 
 //   The rotation the candidate holds and what the bone's fixed axis did with it: whether it was projected, the axis it
@@ -197,20 +184,19 @@ void write_pose_cells(OperatorData data, const ThePoseHeld &pose) {
 }
 
 //   The typing phase holds the cell as it stands: the text the hand put there, and the candidate that text makes.
-void write_held_text_data(OperatorData data, const std::string &component, const std::string &text,
-                          const ThePoseHeld &pose) {
-    data.key("component").text(component);
-    data.key("phase").text("typing");
+void write_held_text_data(OperatorData data, PanelField field, const std::string &text, const ThePoseHeld &pose) {
+    data.key("component").text(panel_field_name(field));
+    data.key("phase").text(edit_phase_name(EditPhase::Typing));
     data.key("text").text(text);
     data.key("held").truth(true);
     write_pose_cells(data, pose);
 }
 
 //   Every phase that closes the number holds it as the rotation or the translation it landed, on the frame it landed on.
-void write_held_number_data(OperatorData data, const std::string &component, const std::string &phase,
-                            const std::string &value, FrameIndex frame, const ThePoseHeld &pose) {
-    data.key("component").text(component);
-    data.key("phase").text(phase);
+void write_held_number_data(OperatorData data, PanelField field, EditPhase phase, const std::string &value,
+                            FrameIndex frame, const ThePoseHeld &pose) {
+    data.key("component").text(panel_field_name(field));
+    data.key("phase").text(edit_phase_name(phase));
     data.key("value").text(value);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("held").truth(true);
@@ -218,9 +204,9 @@ void write_held_number_data(OperatorData data, const std::string &component, con
 }
 
 //   The cancel drops the candidate: there is no rotation to name and nothing is held.
-void write_cancel_data(OperatorData data, const std::string &component) {
-    data.key("component").text(component);
-    data.key("phase").text("cancel");
+void write_cancel_data(OperatorData data, PanelField field) {
+    data.key("component").text(panel_field_name(field));
+    data.key("phase").text(edit_phase_name(EditPhase::Cancel));
 }
 
 }
@@ -242,12 +228,9 @@ void register_properties_calls() {
              "which field of the panel to drive: one of the seven pose components, morph for the"
              " weight of the morph the session has selected, or one of the scene camera's numbers"
              " (the values cell lists them)",
-             "px,py,pz,rx,ry,rz,rw,morph,camera_look_at_x,camera_look_at_y,camera_look_at_z,"
-             "camera_rx,camera_ry,camera_rz,camera_rw,camera_distance,camera_fov,"
-             "camera_perspective",
+             panel_field_values(","), operators::ParamType::Text},
+            {"phase", true, "which part of editing this is (the values cell lists the five)", edit_phase_values(","),
              operators::ParamType::Text},
-            {"phase", true, "which part of editing this is (the values cell lists the six)",
-             "typing,step,commit,blur,cancel,toggle", operators::ParamType::Text},
             {"text", false,
              "what the field holds after this typing (the typing phase: empty is a field whose text"
              " was selected and deleted), or how many notches one press of a step key means (the step"
@@ -261,59 +244,54 @@ void register_properties_calls() {
             answer.view() = view;
             MainWindow *window = window_of_this_run();
             PropertiesPanel *panel = window != nullptr ? window->properties() : nullptr;
-            const std::string component{operators::param_text(params, "component")};
-            const std::string phase{operators::param_text(params, "phase")};
-            bool known = false;
-            for (const std::string &one : PropertiesPanel::components()) {
-                if (one == component)
-                    known = true;
-            }
-            if (!known) {
-                answer.refuse("properties_field: refusing: '" + component +
-                              "' is not a field of the"
-                              " panel; nothing was done");
+            const std::string asked{operators::param_text(params, "component")};
+            PanelField field;
+            if (!panel_field_from(asked, &field)) {
+                answer.refuse(io::TextBuilder()
+                                  .literal("properties_field: refusing: '")
+                                  .literal(asked)
+                                  .literal("' is not a field of the panel; nothing was done"));
                 return answer;
             }
-            static const char *const kThePhases[] = {"typing", "step", "commit", "blur", "cancel", "toggle"};
-            bool a_phase = false;
-            for (const char *one : kThePhases) {
-                if (phase == one)
-                    a_phase = true;
-            }
-            if (!a_phase) {
-                answer.refuse("properties_field: refusing: '" + phase +
-                              "' is not a part of editing"
-                              " (typing, step, commit, blur, cancel,"
-                              " toggle); nothing was done");
+            const std::string asked_phase{operators::param_text(params, "phase")};
+            EditPhase phase = EditPhase::Typing;
+            if (!edit_phase_from(asked_phase, &phase)) {
+                answer.refuse(io::TextBuilder()
+                                  .literal("properties_field: refusing: '")
+                                  .literal(asked_phase)
+                                  .literal("' is not a part of editing (")
+                                  .literal(edit_phase_values(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             if (panel == nullptr) {
                 answer.refuse("properties_field: this run has no properties panel; nothing was done");
                 return answer;
             }
+            const std::string component{panel_field_name(field)};
             const std::string text{operators::param_text(params, "text")};
             //   A caller may name the words it is typing; the window's own preview names none, so the cell keeps what
             //   the hand put there instead of a number formatted back into it.
             const bool text_was_named = operators::param_named(params, "text");
             //   Typing holds the number as it stands, so the picture follows the hand on every press: this call writes no
             //   key, no delta and no step, and the number it holds is closed by the confirm.
-            if (phase == "typing") {
+            if (phase == EditPhase::Typing) {
                 if (text_was_named)
                     panel->type_into(component, text);
                 ThePoseHeld pose;
                 session::View held;
-                const std::string problem = pose_candidate_held(*panel, edit, view, component, false, &held, &pose);
+                const std::string problem = pose_candidate_held(*panel, edit, view, field, false, &held, &pose);
                 if (!problem.empty()) {
                     answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
                     return answer;
                 }
                 answer.view() = std::move(held);
-                write_held_text_data(data, component, panel->field_text(component), pose);
+                write_held_text_data(data, field, panel->field_text(component), pose);
                 return answer;
             }
-            if (phase == "cancel") {
+            if (phase == EditPhase::Cancel) {
                 answer.view() = session::write_candidate(view, GestureOverride());
-                write_cancel_data(data, component);
+                write_cancel_data(data, field);
                 return answer;
             }
             //   A step is the arrow at one end of a cell and one notch of a drag: the text says how many notches to
@@ -321,10 +299,8 @@ void register_properties_calls() {
             //   exactly like a typed one. Nothing is added twice: the panel is the one place a notch is counted. This
             //   call holds the seven pose cells and no others, so a weight or a framing number is refused here before
             //   the cell is moved: those two are held by the doors of their own.
-            if (phase == "step") {
-                int axis = 0;
-                bool rotation = false;
-                if (!a_component_of_pose(component, &axis, &rotation)) {
+            if (phase == EditPhase::Step) {
+                if (field.kind != PanelFieldKind::Pose) {
                     answer.refuse("properties_field: refusing: '" + component +
                                   "' is not one of the seven pose cells, so this call holds no step of it; nothing was"
                                   " done");
@@ -335,34 +311,32 @@ void register_properties_calls() {
                                   "' holds no number a step could move; nothing was done");
                     return answer;
                 }
-            } else if (!text.empty() && phase != "commit" && phase != "blur") {
-                panel->type_into(component, text);
             }
             //   The confirm is the one phase that closes the number: an Enter in the cell and the keyboard leaving it are
             //   the same confirm, and it holds the number as the rotation or the translation it landed. The Return that
             //   writes keys is keypose, which reads this candidate first.
             const std::string value_text = panel->field_text(component);
-            const bool confirming = phase == "commit" || phase == "blur";
+            const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
             ThePoseHeld pose;
             session::View held;
-            const std::string problem = pose_candidate_held(*panel, edit, view, component, confirming, &held, &pose);
+            const std::string problem = pose_candidate_held(*panel, edit, view, field, confirming, &held, &pose);
             if (!problem.empty()) {
                 answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
                 return answer;
             }
             answer.view() = std::move(held);
             if (confirming)
-                show_confirmed_pose(*panel, component, pose, a_number_of(value_text, 0.0));
-            write_held_number_data(data, component, phase, value_text,
-                                   operators::frame_this_session_stands_on(edit, view), pose);
+                show_confirmed_pose(*panel, field, pose, a_number_of(value_text, 0.0));
+            write_held_number_data(data, field, phase, value_text, operators::frame_this_session_stands_on(edit, view),
+                                   pose);
             return answer;
         });
     field.declares_data = [](io::DataSink &sink) {
         const OperatorData data(sink);
         const ThePoseHeld nothing;
-        write_held_text_data(data, std::string(), std::string(), nothing);
-        write_held_number_data(data, std::string(), std::string(), std::string(), 0, nothing);
-        write_cancel_data(data, std::string());
+        write_held_text_data(data, PanelField{}, std::string(), nothing);
+        write_held_number_data(data, PanelField{}, EditPhase::Typing, std::string(), 0, nothing);
+        write_cancel_data(data, PanelField{});
     };
     add_operator(field);
 }

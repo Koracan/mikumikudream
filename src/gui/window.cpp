@@ -296,11 +296,11 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
                                  return this->run_row_menu_item(name, identity);
                              });
     properties_->set_commit_callback(
-        [this](const std::string &component, double value, const std::string &phase, std::string *problem) {
+        [this](const std::string &component, double value, EditPhase phase, std::string *problem) {
             return this->land_a_field(component, value, phase, problem);
         });
     properties_->set_preview_callback([this](const std::string &component, double value, std::string *problem) {
-        return this->land_a_field(component, value, "typing", problem);
+        return this->land_a_field(component, value, EditPhase::Typing, problem);
     });
     properties_->set_step_callback([this](const std::string &component, double notches, std::string *problem) {
         return this->step_a_field(component, notches, problem);
@@ -308,13 +308,13 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_->set_cancel_callback([this](const std::string &component) {
         operators::Params params;
         operators::put_param(params, "properties_field", "component", component);
-        operators::put_param(params, "properties_field", "phase", "cancel");
+        operators::put_param(params, "properties_field", "phase", edit_phase_name(EditPhase::Cancel));
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
     properties_->curve()->set_candidate_callback(
-        [this](const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *problem) {
-            return this->hold_the_candidate_curve(hold, channel, curve, all, problem);
+        [this](const std::string &channel, InterpolationCurve curve, bool all, CurvePhase phase, std::string *problem) {
+            return this->hold_the_candidate_curve(phase, channel, curve, all, problem);
         });
     properties_->curve()->set_write_callback(
         [this](const std::string &channel, InterpolationCurve curve, bool all, std::string *problem) {
@@ -879,9 +879,8 @@ std::string MainWindow::dock_names_text(const std::string &separator) {
     return text;
 }
 
-bool MainWindow::land_a_field(const std::string &component, double value, const std::string &phase,
-                              std::string *problem) {
-    const bool typing = phase == "typing";
+bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
+    const bool typing = phase == EditPhase::Typing;
     operators::Params params;
     const char *entry = "properties_field";
     double confirmed = value;
@@ -900,7 +899,7 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
         operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
     } else {
         operators::put_param(params, entry, "component", component);
-        operators::put_param(params, entry, "phase", phase);
+        operators::put_param(params, entry, "phase", edit_phase_name(phase));
         if (!typing)
             operators::put_param(params, entry, "text", io::number_text(value));
     }
@@ -927,7 +926,7 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
     if (a_pose_cell) {
         operators::Params params;
         operators::put_param(params, "properties_field", "component", component);
-        operators::put_param(params, "properties_field", "phase", "step");
+        operators::put_param(params, "properties_field", "phase", edit_phase_name(EditPhase::Step));
         operators::put_param(params, "properties_field", "text", io::number_text(notches));
         operators::OperatorResult answer;
         const operators::CallStatus status = call("properties_field", params, answer);
@@ -944,7 +943,7 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
             *problem = "the cell '" + component + "' holds no number a step could move";
         return false;
     }
-    return land_a_field(component, landed, "step", problem);
+    return land_a_field(component, landed, EditPhase::Step, problem);
 }
 
 std::vector<RowMenuItem> MainWindow::menu_of_row(const std::string &identity) const {

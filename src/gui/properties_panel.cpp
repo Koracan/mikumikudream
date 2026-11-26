@@ -10,6 +10,7 @@
 #include <QtCore/QStringList>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
@@ -19,10 +20,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-const char *const kThePoseComponents[] = {"px", "py", "pz", "rx", "ry", "rz", "rw"};
-const char *const kTheCameraComponents[] = {"camera_look_at_x", "camera_look_at_y", "camera_look_at_z",
-                                            "camera_rx",        "camera_ry",        "camera_rz",
-                                            "camera_rw",        "camera_distance",  "camera_fov"};
 const char *const kTheCurveComponents[] = {"curve_x1", "curve_y1", "curve_x2", "curve_y2"};
 
 //   Six decimals is the precision a cell shows: a bone's quaternion moves in the fourth place, so a shorter cell would
@@ -39,11 +36,11 @@ std::string number_text(double value) { return QString::number(value, 'f', kFiel
 
 //   The one conversion between the number a person reads and the number the data layer stores: a camera distance is
 //   stored negated, because the data layer counts that distance towards its look-at point. Nothing on the other side of
-//   the door converts anything, so this is the one place that cell is told apart from the other numbers of the panel.
-double as_shown(const std::string &component, double stored) {
-    if (component == "camera_distance")
-        return -stored;
-    return stored;
+//   the door converts anything, so this is the one place that cell is told apart from the other numbers of the panel,
+//   and the conversion is its own inverse: the cell that fills and the call that writes read this one line.
+double as_shown(PanelField field, double stored) {
+    const bool the_distance = field.kind == PanelFieldKind::Camera && field.camera == CameraComponent::Distance;
+    return the_distance ? -stored : stored;
 }
 
 bool is_a_curve_component(const std::string &component) {
@@ -55,34 +52,39 @@ bool is_a_curve_component(const std::string &component) {
 }
 
 bool is_a_pose_component(const std::string &component) {
-    for (const char *one : kThePoseComponents) {
-        if (component == one)
-            return true;
-    }
-    return false;
+    PanelField field;
+    return panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose;
 }
 
 bool is_a_rotation(const std::string &component) {
-    return component == "rx" || component == "ry" || component == "rz" || component == "rw";
+    PanelField field;
+    return panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose &&
+           pose_component_is_a_rotation(field.pose);
 }
 
 const char *page_of(const std::string &component) {
-    if (is_a_pose_component(component))
-        return "transform";
-    if (component == "morph")
-        return "morph";
     if (is_a_curve_component(component))
         return "curve";
+    PanelField field;
+    if (!panel_field_from(component, &field))
+        return "camera";
+    if (field.kind == PanelFieldKind::Pose)
+        return "transform";
+    if (field.kind == PanelFieldKind::Morph)
+        return "morph";
     return "camera";
 }
 
 //   The label a row prints: the pose cells and the camera's numbers are named by the catalog, and the morph cell has
 //   none of its own because the line above it names the morph the number belongs to.
 std::string label_of(const std::string &component) {
-    if (component == "morph")
-        return std::string();
-    if (is_a_pose_component(component))
-        return mmdm::gui::tr("prop.component." + component).toStdString();
+    PanelField field;
+    if (panel_field_from(component, &field)) {
+        if (field.kind == PanelFieldKind::Morph)
+            return std::string();
+        if (field.kind == PanelFieldKind::Pose)
+            return mmdm::gui::tr("prop.component." + component).toStdString();
+    }
     return mmdm::gui::tr("prop." + component).toStdString();
 }
 
@@ -176,12 +178,8 @@ void PropertiesModel::put_label(int at, const std::string &label) {
 const std::vector<std::string> &PropertiesPanel::components() {
     static const std::vector<std::string> names = [] {
         std::vector<std::string> out;
-        for (const char *one : kThePoseComponents)
-            out.push_back(one);
-        out.push_back(morph_component());
-        for (const char *one : kTheCameraComponents)
-            out.push_back(one);
-        out.push_back("camera_perspective");
+        for (std::size_t slot = 0; slot < kPanelFieldCount; slot++)
+            out.push_back(panel_field_name(panel_field_at(slot)));
         for (const char *one : {ik_on_component(), ik_off_component(), ik_none_component()})
             out.push_back(one);
         return out;
@@ -205,20 +203,25 @@ bool PropertiesPanel::is_a_curve_component(const std::string &component) {
 
 std::string PropertiesPanel::field_object_name(const std::string &component) { return "mmdm_prop_" + component; }
 
-bool PropertiesPanel::is_a_camera_component(const std::string &component) { return component.rfind("camera_", 0) == 0; }
-
-double PropertiesPanel::as_stored(const std::string &component, double shown) {
-    if (component == "camera_distance")
-        return -shown;
-    return shown;
+bool PropertiesPanel::is_a_camera_component(const std::string &component) {
+    PanelField field;
+    return panel_field_from(component, &field) && field.kind == PanelFieldKind::Camera;
 }
 
-std::string PropertiesPanel::morph_component() { return "morph"; }
+double PropertiesPanel::as_stored(const std::string &component, double shown) {
+    PanelField field;
+    return panel_field_from(component, &field) ? as_shown(field, shown) : shown;
+}
+
+std::string PropertiesPanel::morph_component() { return kMorphFieldName; }
 
 //   A number inside one unit (a translation, a weight, a quaternion component) is a count and steps by the hundredth; a
 //   framing number that is a whole degree or a whole unit steps by one.
 double PropertiesPanel::notch_of(const std::string &component) {
-    if (component == "camera_distance" || component == "camera_fov")
+    PanelField field;
+    if (!panel_field_from(component, &field) || field.kind != PanelFieldKind::Camera)
+        return 0.01;
+    if (field.camera == CameraComponent::Distance || field.camera == CameraComponent::Fov)
         return 1.0;
     return 0.01;
 }
@@ -226,15 +229,18 @@ double PropertiesPanel::notch_of(const std::string &component) {
 PropertiesPanel::PropertiesPanel(QObject *parent) : QObject(parent) {
     model_ = new PropertiesModel(this);
     std::vector<PropertiesModel::Row> rows;
-    for (const char *one : kThePoseComponents) {
-        const std::string component = one;
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(PoseComponent::kCount); slot++) {
+        const std::string component = pose_component_name(static_cast<PoseComponent>(slot));
         rows.push_back(
             PropertiesModel::Row{component, page_of(component), 0.0, number_text(0.0), false, label_of(component)});
     }
     rows.push_back(PropertiesModel::Row{morph_component(), page_of(morph_component()), 0.0, number_text(0.0), false,
                                         label_of(morph_component())});
-    for (const char *one : kTheCameraComponents) {
-        const std::string component = one;
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(CameraComponent::kCount); slot++) {
+        const CameraComponent one = static_cast<CameraComponent>(slot);
+        if (camera_component_is_a_switch(one))
+            continue;
+        const std::string component = camera_component_name(one);
         rows.push_back(
             PropertiesModel::Row{component, page_of(component), 0.0, number_text(0.0), true, label_of(component)});
     }
@@ -265,7 +271,7 @@ void PropertiesPanel::set_preview_callback(std::function<bool(const std::string 
 }
 
 void PropertiesPanel::set_commit_callback(
-    std::function<bool(const std::string &, double, const std::string &, std::string *)> callback) {
+    std::function<bool(const std::string &, double, EditPhase, std::string *)> callback) {
     commit_ = std::move(callback);
 }
 
@@ -363,7 +369,7 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
 
     const std::vector<double> translation = numbers_cell(pose, "translation");
     const std::vector<double> rotation = numbers_cell(pose, "rotation");
-    const double pose_numbers[7] = {
+    const double pose_numbers[static_cast<std::size_t>(PoseComponent::kCount)] = {
         translation.size() == 3 ? translation[0] : 0.0, translation.size() == 3 ? translation[1] : 0.0,
         translation.size() == 3 ? translation[2] : 0.0, rotation.size() == 4 ? rotation[0] : 0.0,
         rotation.size() == 4 ? rotation[1] : 0.0,       rotation.size() == 4 ? rotation[2] : 0.0,
@@ -373,11 +379,13 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
     const bool typing_a_rotation = a_rotation_cell_holds_keyboard();
     const bool can_translate = pose_ok && truth_cell(pose, "can_translate");
     const bool can_rotate = pose_ok && truth_cell(pose, "can_rotate");
-    for (std::size_t at = 0; at < std::size(kThePoseComponents); ++at) {
-        const std::string component = kThePoseComponents[at];
-        if (!(typing_a_rotation && is_a_rotation(component)))
+    for (std::size_t at = 0; at < static_cast<std::size_t>(PoseComponent::kCount); ++at) {
+        const PoseComponent one = static_cast<PoseComponent>(at);
+        const std::string component = pose_component_name(one);
+        const bool a_rotation = pose_component_is_a_rotation(one);
+        if (!(typing_a_rotation && a_rotation))
             show_a_number(component, pose_ok ? pose_numbers[at] : 0.0);
-        model_->put_enabled(model_->row_of(component), is_a_rotation(component) ? can_rotate : can_translate);
+        model_->put_enabled(model_->row_of(component), a_rotation ? can_rotate : can_translate);
     }
 
     const std::string morph_cell = morph_component();
@@ -386,18 +394,27 @@ void PropertiesPanel::refresh_cells(const std::string &properties_reading) {
 
     const std::vector<double> look_at = numbers_cell(camera, "look_at");
     const std::vector<double> camera_rotation_cells = numbers_cell(camera, "rotation");
-    const double camera_numbers[9] = {look_at.size() == 3 ? look_at[0] : 0.0,
-                                      look_at.size() == 3 ? look_at[1] : 0.0,
-                                      look_at.size() == 3 ? look_at[2] : 0.0,
-                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[0] : 0.0,
-                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[1] : 0.0,
-                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[2] : 0.0,
-                                      camera_rotation_cells.size() == 4 ? camera_rotation_cells[3] : 0.0,
-                                      a_number(number_cell(camera, "distance")),
-                                      a_number(number_cell(camera, "fov_degrees"))};
-    for (std::size_t at = 0; at < std::size(kTheCameraComponents); ++at) {
+    //   One slot per cell of the camera's set, in that set's own order: the three look-at, the four rotation, the
+    //   distance and the field of view. The switch is read on its own line below, because it is no number.
+    std::array<double, static_cast<std::size_t>(CameraComponent::kCount)> camera_numbers{};
+    const auto a_camera_number = [&camera_numbers](CameraComponent component, double value) {
+        camera_numbers[static_cast<std::size_t>(component)] = value;
+    };
+    a_camera_number(CameraComponent::LookAtX, look_at.size() == 3 ? look_at[0] : 0.0);
+    a_camera_number(CameraComponent::LookAtY, look_at.size() == 3 ? look_at[1] : 0.0);
+    a_camera_number(CameraComponent::LookAtZ, look_at.size() == 3 ? look_at[2] : 0.0);
+    a_camera_number(CameraComponent::RotationX, camera_rotation_cells.size() == 4 ? camera_rotation_cells[0] : 0.0);
+    a_camera_number(CameraComponent::RotationY, camera_rotation_cells.size() == 4 ? camera_rotation_cells[1] : 0.0);
+    a_camera_number(CameraComponent::RotationZ, camera_rotation_cells.size() == 4 ? camera_rotation_cells[2] : 0.0);
+    a_camera_number(CameraComponent::RotationW, camera_rotation_cells.size() == 4 ? camera_rotation_cells[3] : 0.0);
+    a_camera_number(CameraComponent::Distance, a_number(number_cell(camera, "distance")));
+    a_camera_number(CameraComponent::Fov, a_number(number_cell(camera, "fov_degrees")));
+    for (std::size_t at = 0; at < static_cast<std::size_t>(CameraComponent::kCount); ++at) {
+        const CameraComponent one = static_cast<CameraComponent>(at);
+        if (camera_component_is_a_switch(one))
+            continue;
         const double stored = camera_selected ? camera_numbers[at] : 0.0;
-        show_a_number(kTheCameraComponents[at], as_shown(kTheCameraComponents[at], stored));
+        show_a_number(camera_component_name(one), as_shown(panel_field_of(one), stored));
     }
     perspective_ = camera_selected && truth_cell(camera, "perspective");
 
@@ -455,8 +472,8 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
         }
         return cell;
     };
-    for (const char *one : kThePoseComponents)
-        live.values.push_back(a_cell(one));
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(PoseComponent::kCount); slot++)
+        live.values.push_back(a_cell(pose_component_name(static_cast<PoseComponent>(slot))));
     live.morph = selected_morph();
     if (const PropertiesModel::Row *one = model_->row(model_->row_of(morph_component()))) {
         live.morph_weight = a_number(one->text);
@@ -473,8 +490,11 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.ik_records = ik_records_;
     live.ik_frame = ik_frame_;
     live.ik_state = ik_state_;
-    for (const char *one : kTheCameraComponents) {
-        Cell cell = a_cell(one);
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(CameraComponent::kCount); slot++) {
+        const CameraComponent one = static_cast<CameraComponent>(slot);
+        if (camera_component_is_a_switch(one))
+            continue;
+        Cell cell = a_cell(camera_component_name(one));
         cell.enabled = visible_.camera;
         live.camera_values.push_back(cell);
     }
@@ -584,7 +604,7 @@ void PropertiesPanel::cell_edited(const QString &component, const QString &text)
 void PropertiesPanel::cell_confirmed(const QString &component) {
     const std::string name = component.toStdString();
     std::string problem;
-    if (commit(name, a_number(field_text(name)), "commit", &problem))
+    if (commit(name, a_number(field_text(name)), EditPhase::Commit, &problem))
         closed_ = name;
 }
 
@@ -602,7 +622,7 @@ void PropertiesPanel::cell_left(const QString &component) {
         return;
     }
     std::string problem;
-    if (commit(name, a_number(field_text(name)), "blur", &problem))
+    if (commit(name, a_number(field_text(name)), EditPhase::Blur, &problem))
         return;
     cancel(name);
 }
@@ -625,7 +645,7 @@ QString PropertiesPanel::curve_cell_label(const QString &component) const {
 
 void PropertiesPanel::perspective_toggled(bool checked) {
     std::string problem;
-    commit("camera_perspective", checked ? 1.0 : 0.0, "commit", &problem);
+    commit(camera_component_name(CameraComponent::Perspective), checked ? 1.0 : 0.0, EditPhase::Commit, &problem);
 }
 
 bool PropertiesPanel::step_cell(const std::string &component, double notches, double *landed) {
@@ -654,8 +674,7 @@ void PropertiesPanel::show_problem(const std::string &problem) {
     emit changed();
 }
 
-bool PropertiesPanel::commit(const std::string &component, double value, const std::string &phase,
-                             std::string *problem) {
+bool PropertiesPanel::commit(const std::string &component, double value, EditPhase phase, std::string *problem) {
     if (is_a_curve_component(component)) {
         if (curve_ == nullptr)
             return false;

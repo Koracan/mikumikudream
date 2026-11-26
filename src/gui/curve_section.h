@@ -2,6 +2,7 @@
 
 #include "gui/curve_reading.h"
 #include "gui/language.h"
+#include "gui/panel_fields.h"
 
 #include <QtCore/QObject>
 #include <QtCore/QPointF>
@@ -65,8 +66,8 @@ class CurveSection : public QObject {
     //   The two calls a gesture of this section makes: the candidate the picture follows while the hand moves (a view
     //   write that changes no value) and the one key write that lands the numbers. Both answer false with the operator's
     //   own sentence when it refused.
-    using CandidateCallback =
-        std::function<bool(const std::string &channel, InterpolationCurve curve, bool all, bool hold, std::string *)>;
+    using CandidateCallback = std::function<bool(const std::string &channel, InterpolationCurve curve, bool all,
+                                                 CurvePhase phase, std::string *)>;
     using WriteCallback =
         std::function<bool(const std::string &channel, InterpolationCurve curve, bool all, std::string *)>;
     void set_candidate_callback(CandidateCallback callback);

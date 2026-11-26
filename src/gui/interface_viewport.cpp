@@ -71,20 +71,6 @@ bool selection_turns_around_a_fixed_axis(const EditData &edit, const session::Vi
     return asset->skeleton.bones[static_cast<std::size_t>(selected)].has_fixed_axis;
 }
 
-bool a_component_of_pose(const std::string &component, int *axis, bool *rotation) {
-    static const std::pair<const char *, int> kTheCells[] = {
-        {"px", 0}, {"py", 1}, {"pz", 2}, {"rx", 0}, {"ry", 1}, {"rz", 2}, {"rw", 3},
-    };
-    for (const auto &one : kTheCells) {
-        if (component != one.first)
-            continue;
-        *axis = one.second;
-        *rotation = one.first[0] == 'r';
-        return true;
-    }
-    return false;
-}
-
 //   One navigation of the camera this view looks through. Free, that is the editor camera: the step is immediate and
 //   the camera becomes the one the picture is drawn through. Attached, that is the scene camera: the step is held as
 //   that camera's candidate framing, which camera_set_key lands as this frame's key.

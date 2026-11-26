@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/curve_reading.h"
+#include "gui/panel_fields.h"
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QObject>
@@ -168,8 +169,7 @@ class PropertiesPanel : public QObject {
     explicit PropertiesPanel(QObject *parent = nullptr);
 
     void set_preview_callback(std::function<bool(const std::string &, double, std::string *)> callback);
-    void
-    set_commit_callback(std::function<bool(const std::string &, double, const std::string &, std::string *)> callback);
+    void set_commit_callback(std::function<bool(const std::string &, double, EditPhase, std::string *)> callback);
     void set_step_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_cancel_callback(std::function<void(const std::string &)> callback);
 
@@ -193,7 +193,7 @@ class PropertiesPanel : public QObject {
     //   takes the number it landed on, and the caller hears which one that is. A cell nothing can be typed into has no
     //   number to move.
     bool step_cell(const std::string &component, double notches, double *landed);
-    bool commit(const std::string &component, double value, const std::string &phase, std::string *problem);
+    bool commit(const std::string &component, double value, EditPhase phase, std::string *problem);
     //   A sentence the panel shows above its pages: the window ran the script behind one of its cells and that script did
     //   not land, so the cell that was clicked is where the reason stands.
     void show_problem(const std::string &problem);
@@ -291,7 +291,7 @@ class PropertiesPanel : public QObject {
     std::string ik_records_;
     PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
-    std::function<bool(const std::string &, double, const std::string &, std::string *)> commit_;
+    std::function<bool(const std::string &, double, EditPhase, std::string *)> commit_;
     std::function<bool(const std::string &, double, std::string *)> step_;
     std::function<void(const std::string &)> cancel_;
 };

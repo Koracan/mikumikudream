@@ -126,7 +126,7 @@ bool CurveSection::hold_the_candidate() {
     if (!candidate_ || channel == nullptr)
         return false;
     std::string why;
-    if (!candidate_(channel->name, draft_curve_, all_, true, &why)) {
+    if (!candidate_(channel->name, draft_curve_, all_, CurvePhase::Hold, &why)) {
         candidate_held_ = false;
         draft_shown_ = false;
         refusal_ = why;
@@ -143,7 +143,7 @@ void CurveSection::drop_the_candidate() {
     if (!candidate_)
         return;
     std::string why;
-    (void)candidate_(std::string(), kTheLinearCurve, false, false, &why);
+    (void)candidate_(std::string(), kTheLinearCurve, false, CurvePhase::Drop, &why);
 }
 
 //   The one key write a gesture lands: the numbers it drafted, on the channel it is looking at or on every channel the
