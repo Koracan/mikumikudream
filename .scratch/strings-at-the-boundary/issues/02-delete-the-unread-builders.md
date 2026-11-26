@@ -4,8 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 四个入口与那四个辅助删净，声明一并删掉，编译通过
-- [ ] 读数那一份 JSON 构建器成为该形状的唯一一份
-- [ ] 删掉的代码里没有一个只被它用到的辅助函数被留下
+- [x] 四个入口与那四个辅助删净，声明一并删掉，编译通过
+- [x] 读数那一份 JSON 构建器成为该形状的唯一一份
+- [x] 删掉的代码里没有一个只被它用到的辅助函数被留下
+
+## Comments
+
+- 6be492e1 five entries had no reader, not four: row_model_json, gizmo_transform_json, gizmo_hit_json, phase_totals_json, pick_result_json (and pick_candidates_json with it). Seven helpers died with them.
