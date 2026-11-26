@@ -12,7 +12,6 @@
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
-#include "operators/text_lists.h"
 #include "operators/values.h"
 #include "io/text_builder.h"
 

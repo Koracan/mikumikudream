@@ -3,6 +3,7 @@
 #include "io/text_builder.h"
 
 #include "operators/derived_store.h"
+#include "operators/text_lists.h"
 #include "session/edit_data_write.h"
 #include "core/editor_camera.h"
 #include "eval/ik_chains.h"
@@ -133,10 +134,11 @@ bool identity_shaped(std::string_view text) {
 }
 
 std::string identities_of(const std::vector<std::string> &order) {
-    std::string out;
-    for (const std::string &identity : order)
-        out += (out.empty() ? "" : ",") + identity;
-    return out.empty() ? std::string("(none)") : out;
+    if (order.empty())
+        return "(none)";
+    io::TextBuilder out;
+    write_joined(out, order, ",");
+    return out.take();
 }
 
 }
@@ -155,8 +157,13 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
             return true;
         }
         const std::vector<std::string> order = model_order(edit);
-        *refusal = "nobody named a model and this scene has no current model (it holds " +
-                   std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
+        *refusal = io::TextBuilder()
+                       .literal("nobody named a model and this scene has no current model (it holds ")
+                       .integer(static_cast<long long>(order.size()))
+                       .literal(" model instance(s): ")
+                       .literal(identities_of(order))
+                       .literal(")")
+                       .take();
         return false;
     }
     for (std::size_t at = 0; at < edit.models(); at++) {
@@ -167,14 +174,27 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
     }
     const std::vector<std::string> order = model_order(edit);
     if (!identity_shaped(text)) {
-        *refusal = "'" + std::string(text) +
-                   "' is not a model identity: a model is named the way the readings write it down (#3), and a"
-                   " position is not an identity (this scene holds " +
-                   std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
+        *refusal = io::TextBuilder()
+                       .literal("'")
+                       .literal(text)
+                       .literal("' is not a model identity: a model is named the way the readings write it down"
+                                " (#3), and a position is not an identity (this scene holds ")
+                       .integer(static_cast<long long>(order.size()))
+                       .literal(" model instance(s): ")
+                       .literal(identities_of(order))
+                       .literal(")")
+                       .take();
         return false;
     }
-    *refusal = "no model of this scene carries the identity " + std::string(text) + " (the scene holds " +
-               std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
+    *refusal = io::TextBuilder()
+                   .literal("no model of this scene carries the identity ")
+                   .literal(text)
+                   .literal(" (the scene holds ")
+                   .integer(static_cast<long long>(order.size()))
+                   .literal(" model instance(s): ")
+                   .literal(identities_of(order))
+                   .literal(")")
+                   .take();
     return false;
 }
 
@@ -182,20 +202,16 @@ std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_
     if (asset == nullptr)
         return std::string("no model");
     io::TextBuilder text;
-    text.literal("model ");
-    text.integer(static_cast<long long>(index));
-    text.literal(" (identity ");
-    text.literal(model_identity_cell(edit, index));
-    text.literal(", name ");
-    if (asset->name.empty()) {
+    text.literal("model ")
+        .integer(static_cast<long long>(index))
+        .literal(" (identity ")
+        .literal(model_identity_cell(edit, index))
+        .literal(", name ");
+    if (asset->name.empty())
         text.literal("(unnamed)");
-    } else {
-        text.literal("'");
-        text.literal(asset->name);
-        text.literal("'");
-    }
-    text.literal(")");
-    return text.take();
+    else
+        text.literal("'").literal(asset->name).literal("'");
+    return text.literal(")").take();
 }
 
 std::string main_bone_name(const session::View &view, const ModelAsset *standing) {

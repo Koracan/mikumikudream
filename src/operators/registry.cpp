@@ -1,6 +1,7 @@
 #include "operators/registry.h"
 
 #include "core/switch.h"
+#include "io/text_builder.h"
 
 #include <algorithm>
 
@@ -21,7 +22,9 @@ std::string type_expectation(ParamType type, std::uint8_t count) {
         return "a bool";
     case ParamType::Integers:
     case ParamType::Numbers:
-        return count == 0 ? std::string("a list of numbers") : "a list of " + std::to_string(count) + " numbers";
+        if (count == 0)
+            return "a list of numbers";
+        return io::TextBuilder().literal("a list of ").integer(count).literal(" numbers").take();
     case ParamType::ChannelCurves:
         return "a map of channel name to four numbers";
     }
@@ -190,14 +193,32 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
     }
     if (fits)
         return {};
-    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " + type_expectation(type, 0) +
-           " (got " + what + "); nothing was done";
+    return io::TextBuilder()
+        .literal("operator '")
+        .literal(operator_name)
+        .literal("': refusing: --")
+        .literal(param_name)
+        .literal(" must be ")
+        .literal(type_expectation(type, 0))
+        .literal(" (got ")
+        .literal(what)
+        .literal("); nothing was done")
+        .take();
 }
 
 std::string numbers_problem(const std::string &operator_name, const std::string &param_name, std::uint8_t wanted,
                             std::uint8_t got) {
-    return "operator '" + operator_name + "': refusing: --" + param_name + " must be a list of " +
-           std::to_string(wanted) + " numbers (got a list of " + std::to_string(got) + "); nothing was done";
+    return io::TextBuilder()
+        .literal("operator '")
+        .literal(operator_name)
+        .literal("': refusing: --")
+        .literal(param_name)
+        .literal(" must be a list of ")
+        .integer(wanted)
+        .literal(" numbers (got a list of ")
+        .integer(got)
+        .literal("); nothing was done")
+        .take();
 }
 
 const Operator &operator_named(std::string_view name) {
@@ -325,15 +346,31 @@ std::vector<std::string> split_csv(const std::string &declared) {
 std::string validate_params(const Operator &op, const Params &params) {
     for (std::uint8_t at = 0; at < params.count; at++) {
         if (declared_param(op, params.entries[at].name) == nullptr)
-            return "operator '" + op.name + "' has no parameter --" + std::string(params.entries[at].name);
+            return io::TextBuilder()
+                .literal("operator '")
+                .literal(op.name)
+                .literal("' has no parameter --")
+                .literal(params.entries[at].name)
+                .take();
         for (std::uint8_t other = static_cast<std::uint8_t>(at + 1); other < params.count; other++) {
             if (params.entries[at].name == params.entries[other].name)
-                return "operator '" + op.name + "' was given --" + std::string(params.entries[at].name) + " twice";
+                return io::TextBuilder()
+                    .literal("operator '")
+                    .literal(op.name)
+                    .literal("' was given --")
+                    .literal(params.entries[at].name)
+                    .literal(" twice")
+                    .take();
         }
     }
     for (const OperatorParam &spec : op.params) {
         if (spec.required && !param_named(params, spec.name))
-            return "operator '" + op.name + "' requires --" + spec.name;
+            return io::TextBuilder()
+                .literal("operator '")
+                .literal(op.name)
+                .literal("' requires --")
+                .literal(spec.name)
+                .take();
     }
     return {};
 }

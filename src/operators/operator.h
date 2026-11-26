@@ -32,6 +32,9 @@ enum class ParamType {
 
 const char *param_type_name(ParamType type);
 
+//   The two values a declaration that takes a switch spells beside it.
+inline constexpr const char *kSwitchValues = "true,false";
+
 struct Operator;
 
 //   Every list a parameter declares is three or four numbers long and the declaration says which, so the value carries
