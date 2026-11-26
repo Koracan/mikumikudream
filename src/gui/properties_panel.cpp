@@ -5,6 +5,7 @@
 #include "gui/reading_text.h"
 
 #include "core/math.h"
+#include "core/text_builder.h"
 
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -83,9 +84,9 @@ std::string label_of(const std::string &component) {
         if (field.kind == PanelFieldKind::Morph)
             return std::string();
         if (field.kind == PanelFieldKind::Pose)
-            return mmdm::gui::tr("prop.component." + component).toStdString();
+            return mmdm::gui::tr(TextBuilder().literal("prop.component.").literal(component).take()).toStdString();
     }
-    return mmdm::gui::tr("prop." + component).toStdString();
+    return mmdm::gui::tr(TextBuilder().literal("prop.").literal(component).take()).toStdString();
 }
 
 }
@@ -201,7 +202,9 @@ bool PropertiesPanel::is_a_curve_component(const std::string &component) {
     return ::mmdm::gui::is_a_curve_component(component);
 }
 
-std::string PropertiesPanel::field_object_name(const std::string &component) { return "mmdm_prop_" + component; }
+std::string PropertiesPanel::field_object_name(const std::string &component) {
+    return TextBuilder().literal("mmdm_prop_").literal(component).take();
+}
 
 bool PropertiesPanel::is_a_camera_component(const std::string &component) {
     PanelField field;
@@ -640,7 +643,7 @@ void PropertiesPanel::cell_stepped(const QString &component, double notches) {
 }
 
 QString PropertiesPanel::curve_cell_label(const QString &component) const {
-    return mmdm::gui::tr("prop.component." + component.toStdString());
+    return mmdm::gui::tr(TextBuilder().literal("prop.component.").literal(component.toStdString()).take());
 }
 
 void PropertiesPanel::perspective_toggled(bool checked) {

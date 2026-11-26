@@ -2,6 +2,7 @@
 
 #include "gui/language.h"
 
+#include "core/text_builder.h"
 #include "eval/motion_sampler.h"
 
 #include <QtCore/QString>
@@ -284,7 +285,10 @@ bool CurveSection::step_a_number(const std::string &component, double notches, s
     int slot = 0;
     if (!can_edit() || !a_slot_of(component, &slot)) {
         if (problem != nullptr)
-            *problem = "the curve's cell '" + component + "' holds no number a step could move";
+            refuse(problem, TextBuilder()
+                                .literal("the curve's cell '")
+                                .literal(component)
+                                .literal("' holds no number a step could move"));
         return false;
     }
     const int step = static_cast<int>(std::lround(notches));
@@ -410,10 +414,12 @@ QVariantList CurveSection::channel_list() const {
     return out;
 }
 
-QString CurveSection::channel_label(const std::string &name) { return mmdm::gui::tr("curve.channel." + name); }
+QString CurveSection::channel_label(const std::string &name) {
+    return mmdm::gui::tr(TextBuilder().literal("curve.channel.").literal(name).take());
+}
 
 QString CurveSection::channel_full_label(const std::string &name) {
-    return mmdm::gui::tr("curve.channel_full." + name);
+    return mmdm::gui::tr(TextBuilder().literal("curve.channel_full.").literal(name).take());
 }
 
 std::string CurveSection::note() const {

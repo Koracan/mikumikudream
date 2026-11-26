@@ -98,7 +98,11 @@ PortWish wish_this_line_names(int argc, char **argv) {
             continue;
         }
         if (token != "--port") {
-            wish.problem = "'" + token + "' is not an argument of this gesture (it takes --port <n> and --no-port)";
+            wish.problem = TextBuilder()
+                               .literal("'")
+                               .literal(token)
+                               .literal("' is not an argument of this gesture (it takes --port <n> and --no-port)")
+                               .take();
             return wish;
         }
         if (at + 1 >= argc) {
@@ -109,7 +113,8 @@ PortWish wish_this_line_names(int argc, char **argv) {
         char *end = nullptr;
         const long number = std::strtol(value.c_str(), &end, 10);
         if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
-            wish.problem = "--port " + value + " is not a port number (0 to 65535)";
+            wish.problem =
+                TextBuilder().literal("--port ").literal(value).literal(" is not a port number (0 to 65535)").take();
             return wish;
         }
         wish.given = true;
@@ -127,10 +132,15 @@ bool port_is_on(std::string *reason, std::string *source) {
         *reason = "no data root, so the switch has nowhere to live (the port stays on)";
         return true;
     }
-    const std::string path = dirs.root + "/config/" + control_port_preference_file_name();
+    const std::string path =
+        TextBuilder().literal(dirs.root).literal("/config/").literal(control_port_preference_file_name()).take();
     std::ifstream input(path.c_str(), std::ios::binary);
     if (!input.good()) {
-        *reason = "no " + path + " (a new install: the port is on unless that file says off)";
+        *reason = TextBuilder()
+                      .literal("no ")
+                      .literal(path)
+                      .literal(" (a new install: the port is on unless that file says off)")
+                      .take();
         return true;
     }
     *source = "preference";
@@ -140,10 +150,15 @@ bool port_is_on(std::string *reason, std::string *source) {
            (value.back() == ' ' || value.back() == '\r' || value.back() == '\n' || value.back() == '\t'))
         value.pop_back();
     if (value == "off") {
-        *reason = path + " says off";
+        *reason = TextBuilder().literal(path).literal(" says off").take();
         return false;
     }
-    *reason = path + " says " + (value.empty() ? std::string("(nothing)") : value) + " (the port stays on)";
+    *reason = TextBuilder()
+                  .literal(path)
+                  .literal(" says ")
+                  .literal(value.empty() ? std::string("(nothing)") : value)
+                  .literal(" (the port stays on)")
+                  .take();
     return true;
 }
 
@@ -151,7 +166,7 @@ std::string published_path() {
     const DataDirs dirs = resolve_data_dirs();
     if (dirs.root.empty())
         return std::string();
-    return dirs.root + "/config/" + control_port_published_file_name();
+    return TextBuilder().literal(dirs.root).literal("/config/").literal(control_port_published_file_name()).take();
 }
 
 bool write_published_file(const std::string &path, const PortWireStart &wire) {
@@ -239,7 +254,7 @@ int window_runs(int argc, char **argv) {
         reason = "--no-port turned it off for this run";
     } else if (wish.given) {
         source = "command-line";
-        reason = "--port " + std::to_string(wish.port) + " (asked for on the command line)";
+        reason = TextBuilder().literal("--port ").integer(wish.port).literal(" (asked for on the command line)").take();
     }
     ControlPort port;
     //   The errands outlive the port: the port keeps the pointer and calls it on a later turn, so an errands

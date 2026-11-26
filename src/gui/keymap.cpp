@@ -3,6 +3,7 @@
 #include "gui/interface_support.h"
 #include "gui/window.h"
 
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 
@@ -226,8 +227,13 @@ std::vector<KeyTarget> key_targets(const QQuickWindow *scene) {
 }
 
 std::string a_key_with_no_row_text(const std::string &combination, const std::string &target) {
-    return "the keymap sends " + combination + " to '" + target +
-           "', which this scene writes no row named: that key does nothing";
+    return TextBuilder()
+        .literal("the keymap sends ")
+        .literal(combination)
+        .literal(" to '")
+        .literal(target)
+        .literal("', which this scene writes no row named: that key does nothing")
+        .take();
 }
 
 std::string key_combination_text(const KeyRow &row) {

@@ -4,6 +4,7 @@
 #include "gui/language.h"
 #include "gui/window.h"
 
+#include "core/text_builder.h"
 #include "operators/operator.h"
 #include "operators/values.h"
 
@@ -115,11 +116,18 @@ void register_panel_calls() {
             const std::string code{operators::param_text(params, "language")};
             Language chosen = Language::English;
             if (!a_language_is_named(code, &chosen)) {
-                std::string names;
-                for (const std::string &one : supported_languages())
-                    names += (names.empty() ? "" : ", ") + one;
-                answer.refuse("set_language: refusing: '" + code + "' is not a language this build has (" + names +
-                              "); nothing was done");
+                TextBuilder names;
+                for (const std::string &one : supported_languages()) {
+                    if (names.value().size() != 0)
+                        names.literal(", ");
+                    names.literal(one);
+                }
+                answer.refuse(TextBuilder()
+                                  .literal("set_language: refusing: '")
+                                  .literal(code)
+                                  .literal("' is not a language this build has (")
+                                  .literal(names.value())
+                                  .literal("); nothing was done"));
                 return answer;
             }
             choose_language(chosen);
@@ -151,8 +159,12 @@ void register_panel_calls() {
             const std::string name{operators::param_text(params, "panel")};
             session::AppPanel panel = session::AppPanel::Viewport;
             if (!session::app_panel_from_name(name, &panel)) {
-                answer.refuse("divider: refusing: '" + name + "' is not a panel (" +
-                              session::app_panel_names_text(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("divider: refusing: '")
+                                  .literal(name)
+                                  .literal("' is not a panel (")
+                                  .literal(session::app_panel_names_text(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             if (panel == session::AppPanel::Help) {
@@ -164,12 +176,18 @@ void register_panel_calls() {
             const MainWindow::PaneExtent extent = window->pane_extent(panel);
             const int before = window->pane_pixels(panel);
             if (!window->put_pane_at(panel, pixels)) {
-                answer.refuse("divider: refusing: " + std::to_string(pixels) +
-                              " pixels is outside what"
-                              " the panel '" +
-                              name + "' can take right now (" + std::to_string(extent.minimum) + ".." +
-                              std::to_string(extent.maximum) + "; it holds " + std::to_string(before) +
-                              "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("divider: refusing: ")
+                                  .integer(pixels)
+                                  .literal(" pixels is outside what the panel '")
+                                  .literal(name)
+                                  .literal("' can take right now (")
+                                  .integer(extent.minimum)
+                                  .literal("..")
+                                  .integer(extent.maximum)
+                                  .literal("; it holds ")
+                                  .integer(before)
+                                  .literal("); nothing was done"));
                 return answer;
             }
             write_divider_data(data, name, before, window->pane_pixels(panel), extent.minimum, extent.maximum);

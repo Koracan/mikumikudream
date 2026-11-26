@@ -51,15 +51,19 @@ using operators::AnswerWith;
 using operators::OperatorData;
 using operators::Params;
 
+constexpr int kFirstLowerLetter = 'a';
+constexpr int kFirstUpperLetter = 'A';
+constexpr int kFirstDigit = '0';
+
 //   The words a press of one key stands for: a plain key carries no text of its own, and a cell that holds the keyboard
 //   reads these to know what was typed into it.
 QString typed_text_of(int key, bool shift) {
     if (key >= Qt::Key_A && key <= Qt::Key_Z) {
-        const char letter = static_cast<char>('a' + (key - Qt::Key_A));
-        return QString(QChar(shift ? static_cast<char>(letter - 'a' + 'A') : letter));
+        const int first = shift ? kFirstUpperLetter : kFirstLowerLetter;
+        return QString(QChar(static_cast<char>(first + (key - Qt::Key_A))));
     }
     if (key >= Qt::Key_0 && key <= Qt::Key_9)
-        return QString(QChar(static_cast<char>('0' + (key - Qt::Key_0))));
+        return QString(QChar(static_cast<char>(kFirstDigit + (key - Qt::Key_0))));
     if (key == Qt::Key_Period)
         return QString::fromUtf8(".");
     if (key == Qt::Key_Minus)
@@ -598,14 +602,21 @@ void register_window_calls() {
             //   is the whole window at the device pixels this display gives it, the picture and the controls together.
             const QImage shot = quick_window->grabWindow();
             if (shot.isNull() || !shot.save(QString::fromStdString(path), "PNG")) {
-                answer.refuse("screenshot: refusing: '" + path + "' cannot be written as a PNG; nothing was written");
+                answer.refuse(TextBuilder()
+                                  .literal("screenshot: refusing: '")
+                                  .literal(path)
+                                  .literal("' cannot be written as a PNG; nothing was written"));
                 return answer;
             }
             ManifestEntry file;
             std::string why;
             if (!make_entry("window_screenshot", path, &file, &why)) {
-                answer.refuse("screenshot: refusing: the PNG on disk cannot be read back (" + path + ": " + why +
-                              "); nothing was read");
+                answer.refuse(TextBuilder()
+                                  .literal("screenshot: refusing: the PNG on disk cannot be read back (")
+                                  .literal(path)
+                                  .literal(": ")
+                                  .literal(why)
+                                  .literal("); nothing was read"));
                 return answer;
             }
             write_picture_file_data(data, file, shot.width(), shot.height());
@@ -638,8 +649,12 @@ void register_window_calls() {
                 return answer;
             const std::string name{operators::param_text(params, "dock")};
             if (name != "structure" && name != "properties" && name != "help" && name != "console") {
-                answer.refuse("dock_close: refusing: this window carries no dock named '" + name + "' (" +
-                              MainWindow::dock_names_text(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("dock_close: refusing: this window carries no dock named '")
+                                  .literal(name)
+                                  .literal("' (")
+                                  .literal(MainWindow::dock_names_text(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             const session::AppPanel cell = window->cell_of_a_dock(name);
@@ -842,7 +857,8 @@ void register_window_calls() {
             const std::string name{operators::param_text(params, "widget")};
             std::string problem;
             if (!window->set_focus_to(name, &problem)) {
-                answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
+                answer.refuse(
+                    TextBuilder().literal("window_focus: refusing: ").literal(problem).literal("; nothing was done"));
                 return answer;
             }
             data.key("focus").text(window->focus_name());
@@ -905,10 +921,12 @@ void register_window_calls() {
             const std::string name{operators::param_text(params, "key")};
             int key = 0;
             if (!key_named(name, &key)) {
-                answer.refuse("window_key: refusing: '" + name +
-                              "' is not a key this call can press"
-                              " (" +
-                              key_names_text() + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("window_key: refusing: '")
+                                  .literal(name)
+                                  .literal("' is not a key this call can press (")
+                                  .literal(key_names_text())
+                                  .literal("); nothing was done"));
                 return answer;
             }
             QQuickWindow *quick_window = window->window();
@@ -993,24 +1011,34 @@ void register_window_calls() {
             const std::string spelling{operators::param_text(params, "at")};
             QPointF at;
             if (!a_window_point(spelling, &at)) {
-                answer.refuse("window_pointer: refusing: '" + spelling +
-                              "' is not a pixel of this window (a pixel is two numbers, x then y, separated by a"
-                              " comma); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("window_pointer: refusing: '")
+                                  .literal(spelling)
+                                  .literal("' is not a pixel of this window (a pixel is two numbers, x then y,"
+                                           " separated by a comma); nothing was done"));
                 return answer;
             }
             const std::string_view spelled_button{operators::param_text(params, "button")};
             ViewPointerButton named = ViewPointerButton::Left;
             if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &named)) {
-                answer.refuse("window_pointer: refusing: '" + std::string(spelled_button) +
-                              "' is not a button of a mouse (" + pointer_button_values(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("window_pointer: refusing: '")
+                                  .literal(spelled_button)
+                                  .literal("' is not a button of a mouse (")
+                                  .literal(pointer_button_values(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             const Qt::MouseButton button = a_mouse_button(named);
             const std::string_view spelled_phase{operators::param_text(params, "phase")};
             ViewPointerPhase phase = ViewPointerPhase::Press;
             if (!view_pointer_phase_from(spelled_phase, &phase)) {
-                answer.refuse("window_pointer: refusing: '" + std::string(spelled_phase) +
-                              "' is not a phase of a pointer (" + phase_values(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("window_pointer: refusing: '")
+                                  .literal(spelled_phase)
+                                  .literal("' is not a phase of a pointer (")
+                                  .literal(phase_values(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             QEvent::Type type = QEvent::MouseMove;

@@ -1,6 +1,7 @@
 #include "cpu_render/png_writer.h"
 
 #include "core/path_text.h"
+#include "core/text_builder.h"
 
 #include <array>
 #include <cstddef>
@@ -87,16 +88,26 @@ bool write_png_rgb8(const std::string &path, int width, int height, const std::v
                     std::string *problem) {
     if (width <= 0 || height <= 0) {
         if (problem != nullptr) {
-            *problem =
-                "a PNG needs a positive width and height, got " + std::to_string(width) + "x" + std::to_string(height);
+            refuse(problem, TextBuilder()
+                                .literal("a PNG needs a positive width and height, got ")
+                                .integer(width)
+                                .literal("x")
+                                .integer(height));
         }
         return false;
     }
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     if (rgba8.size() != pixels * 4) {
         if (problem != nullptr) {
-            *problem = "the pixel buffer is " + std::to_string(rgba8.size()) + " bytes, and " + std::to_string(width) +
-                       "x" + std::to_string(height) + " RGBA8 needs " + std::to_string(pixels * 4);
+            refuse(problem, TextBuilder()
+                                .literal("the pixel buffer is ")
+                                .integer(static_cast<long long>(rgba8.size()))
+                                .literal(" bytes, and ")
+                                .integer(width)
+                                .literal("x")
+                                .integer(height)
+                                .literal(" RGBA8 needs ")
+                                .integer(static_cast<long long>(pixels * 4)));
         }
         return false;
     }
@@ -134,14 +145,15 @@ bool write_png_rgb8(const std::string &path, int width, int height, const std::v
         std::ofstream stream(fs_path, std::ios::binary | std::ios::trunc);
         if (!stream) {
             if (problem != nullptr)
-                *problem = "cannot open '" + path + "' for writing";
+                refuse(problem, TextBuilder().literal("cannot open '").literal(path).literal("' for writing"));
             return false;
         }
         stream.write(reinterpret_cast<const char *>(png.data()), static_cast<std::streamsize>(png.size()));
         stream.flush();
         if (!stream) {
             if (problem != nullptr)
-                *problem = "writing '" + path + "' failed (disk full / read-only?)";
+                refuse(problem,
+                       TextBuilder().literal("writing '").literal(path).literal("' failed (disk full / read-only?)"));
             return false;
         }
     }
@@ -149,10 +161,14 @@ bool write_png_rgb8(const std::string &path, int width, int height, const std::v
     const auto on_disk = std::filesystem::file_size(fs_path, io_error);
     if (io_error || on_disk != png.size()) {
         if (problem != nullptr) {
-            *problem = "the file '" + path + "' the encoder wrote is " +
-                       (io_error ? std::string("unreadable (" + io_error.message() + ")")
-                                 : std::to_string(on_disk) + " bytes") +
-                       " while the PNG it encoded is " + std::to_string(png.size()) + " bytes";
+            TextBuilder why;
+            why.literal("the file '").literal(path).literal("' the encoder wrote is ");
+            if (io_error)
+                why.literal("unreadable (").literal(io_error.message()).literal(")");
+            else
+                why.integer(static_cast<long long>(on_disk)).literal(" bytes");
+            why.literal(" while the PNG it encoded is ").integer(static_cast<long long>(png.size())).literal(" bytes");
+            refuse(problem, why);
         }
         std::error_code ignored;
         std::filesystem::remove(fs_path, ignored);

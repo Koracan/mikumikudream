@@ -3,7 +3,7 @@
 #include "gui/viewport.h"
 #include "gui/window.h"
 
-#include "core/json_writer.h"
+#include "core/text_builder.h"
 
 #include <QtCore/QSizeF>
 #include <QtQuick/QQuickItem>
@@ -49,7 +49,8 @@ void polish_the_chain_above(QQuickItem *item) {
 MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &answer) {
     MainWindow *window = window_of_this_run();
     if (window == nullptr) {
-        answer.refuse(name + ": this run has no window, so there is no widget tree to read; nothing was done");
+        answer.refuse(TextBuilder().literal(name).literal(
+            ": this run has no window, so there is no widget tree to read; nothing was done"));
         return nullptr;
     }
     return window;
@@ -69,8 +70,13 @@ ViewportSite canvas_of_window(std::string *refusal) {
     site.width = canvas.width();
     site.height = canvas.height();
     if (!site.known())
-        *refusal = "this window's viewport carries no pixel pair yet (" + std::to_string(site.width) + "x" +
-                   std::to_string(site.height) + ")";
+        *refusal = TextBuilder()
+                       .literal("this window's viewport carries no pixel pair yet (")
+                       .integer(site.width)
+                       .literal("x")
+                       .integer(site.height)
+                       .literal(")")
+                       .take();
     return site;
 }
 
@@ -103,10 +109,6 @@ void write_picture_file_data(operators::OperatorData &data, const ManifestEntry 
     data.key("height").integer(height);
     write_outputs(data, std::vector<ManifestEntry>{file});
 }
-
-std::string a_quoted(const std::string &text) { return json::quote(text); }
-
-std::string an_integer(long long value) { return std::to_string(value); }
 
 }
 }

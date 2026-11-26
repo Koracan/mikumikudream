@@ -8,6 +8,7 @@
 #include "gui/reading_text.h"
 
 #include "core/key_types.h"
+#include "core/text_builder.h"
 #include "eval/motion_edit.h"
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
@@ -308,8 +309,8 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
     geometry.paste_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_paste")));
     for (int at = 0; at < section.reading().channels; ++at) {
         const std::string &channel = section.reading().curves[static_cast<std::size_t>(at)].name;
-        geometry.channels.push_back(
-            a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_channel_" + channel))));
+        geometry.channels.push_back(a_curve_box(qobject_cast<QQuickItem *>(
+            window.widget_named(TextBuilder().literal("mmdm_curve_channel_").literal(channel).take()))));
     }
     for (const std::string &component : PropertiesPanel::curve_components()) {
         CurveCellBox cell;
@@ -318,10 +319,10 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
             a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component))));
         if (window.properties() != nullptr)
             cell.text = window.properties()->field_text(component);
-        cell.step_left = a_curve_box(
-            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component) + "_left")));
-        cell.step_right = a_curve_box(
-            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component) + "_right")));
+        cell.step_left = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(
+            TextBuilder().literal(PropertiesPanel::field_object_name(component)).literal("_left").take())));
+        cell.step_right = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(
+            TextBuilder().literal(PropertiesPanel::field_object_name(component)).literal("_right").take())));
         geometry.cells.push_back(std::move(cell));
     }
     return geometry;

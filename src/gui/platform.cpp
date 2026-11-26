@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
+#include "core/text_builder.h"
 
 namespace mmdm {
 namespace gui {
@@ -31,9 +32,9 @@ constexpr char kPlatformListSeparator = ';';
 
 std::string plugin_file_name(const std::string &name) {
 #ifdef _WIN32
-    return "q" + name + ".dll";
+    return TextBuilder().literal("q").literal(name).literal(".dll").take();
 #else
-    return "libq" + name + ".so";
+    return TextBuilder().literal("libq").literal(name).literal(".so").take();
 #endif
 }
 
@@ -98,22 +99,22 @@ std::vector<std::string> places_a_plugin_may_stand() {
         add_once(dirs, trimmed(path));
     const std::string exe_dir = mmdm::executable_dir();
     if (!exe_dir.empty())
-        add_once(dirs, exe_dir + "/platforms");
+        add_once(dirs, TextBuilder().literal(exe_dir).literal("/platforms").take());
     for (const std::string &path : split(an_environment_text("QT_PLUGIN_PATH"), kListSeparator)) {
         const std::string one = trimmed(path);
         if (!one.empty())
-            add_once(dirs, one + "/platforms");
+            add_once(dirs, TextBuilder().literal(one).literal("/platforms").take());
     }
     const std::string qt_plugins = QLibraryInfo::path(QLibraryInfo::PluginsPath).toStdString();
     if (!qt_plugins.empty())
-        add_once(dirs, qt_plugins + "/platforms");
+        add_once(dirs, TextBuilder().literal(qt_plugins).literal("/platforms").take());
     return dirs;
 }
 
 bool a_plugin_is_there(const std::vector<std::string> &names, const std::vector<std::string> &dirs) {
     for (const std::string &name : names)
         for (const std::string &dir : dirs)
-            if (mmdm::file_exists(dir + "/" + plugin_file_name(name)))
+            if (mmdm::file_exists(TextBuilder().literal(dir).literal("/").literal(plugin_file_name(name)).take()))
                 return true;
     return false;
 }
@@ -128,28 +129,34 @@ std::string platform_refusal() {
     const std::vector<std::string> dirs = places_a_plugin_may_stand();
     if (a_plugin_is_there(names, dirs))
         return std::string();
-    std::string asked;
-    std::string files;
+    TextBuilder asked;
+    TextBuilder files;
     for (const std::string &name : names) {
-        if (!asked.empty()) {
-            asked += " or ";
-            files += " or ";
+        if (asked.value().size() != 0) {
+            asked.literal(" or ");
+            files.literal(" or ");
         }
-        asked += "'" + name + "'";
-        files += plugin_file_name(name);
+        asked.literal("'").literal(name).literal("'");
+        files.literal(plugin_file_name(name));
     }
-    std::string searched;
+    TextBuilder searched;
     for (const std::string &dir : dirs) {
-        if (!searched.empty())
-            searched += "; ";
-        searched += dir;
+        if (searched.value().size() != 0)
+            searched.literal("; ");
+        searched.literal(dir);
     }
-    if (searched.empty())
-        searched = "there was no platform plugin directory to search";
     const std::string source = raw.empty() ? "Qt's default, because QT_QPA_PLATFORM is empty" : "QT_QPA_PLATFORM";
-    return "[FAIL] mmdm_gui cannot start the Qt platform " + asked + " (" + source +
-           "): no platform plugin directory it searched has " + files + " (searched: " + searched +
-           "); nothing was done";
+    return TextBuilder()
+        .literal("[FAIL] mmdm_gui cannot start the Qt platform ")
+        .literal(asked.value())
+        .literal(" (")
+        .literal(source)
+        .literal("): no platform plugin directory it searched has ")
+        .literal(files.value())
+        .literal(" (searched: ")
+        .literal(dirs.empty() ? std::string("there was no platform plugin directory to search") : searched.value())
+        .literal("); nothing was done")
+        .take();
 }
 
 //   Qt 6 ships no fonts, and the headless platform looks for them in a directory next to the executable: a package
@@ -200,7 +207,7 @@ std::string the_platforms_that_own_a_display() {
 #ifdef Q_OS_WIN
     return kTheDefaultPlatform;
 #else
-    return std::string(kTheDefaultPlatform) + ";wayland";
+    return TextBuilder().literal(kTheDefaultPlatform).literal(";wayland").take();
 #endif
 }
 
@@ -212,7 +219,7 @@ std::string the_platforms_that_own_a_display() {
 std::string platforms_that_hand_out_a_vulkan_instance() {
     if (!machine_has_a_display())
         return "offscreen";
-    return the_platforms_that_own_a_display() + ";offscreen";
+    return TextBuilder().literal(the_platforms_that_own_a_display()).literal(";offscreen").take();
 }
 
 }

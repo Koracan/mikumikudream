@@ -8,6 +8,7 @@
 #include "session/view_write.h"
 
 #include "core/switch.h"
+#include "core/text_builder.h"
 
 #include <QtCore/QRect>
 #include <QtCore/QString>
@@ -330,9 +331,10 @@ void register_time_calls() {
                 return answer;
             const std::string key{operators::param_text(params, "key")};
             if (key != "delete") {
-                answer.refuse("time_key: refusing: '" + key +
-                              "' is not a key this view judges (the"
-                              " one is delete); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("time_key: refusing: '")
+                                  .literal(key)
+                                  .literal("' is not a key this view judges (the one is delete); nothing was done"));
                 return answer;
             }
             TimeView *view = window->time_view();
@@ -373,7 +375,7 @@ void register_time_calls() {
             const std::string text{operators::param_text(params, "text")};
             const TimeView::FrameSubmission submitted = time_view->submit_frame_text(QString::fromStdString(text));
             if (!submitted.ok) {
-                answer.refuse("time_frame: refusing: " + submitted.problem);
+                answer.refuse(TextBuilder().literal("time_frame: refusing: ").literal(submitted.problem));
                 return answer;
             }
             answer.view() = session::write_cursor(view, submitted.frame);

@@ -3,6 +3,7 @@
 #include "cpu_render/image_decode.h"
 
 #include "core/path_text.h"
+#include "core/text_builder.h"
 
 #include <filesystem>
 
@@ -74,11 +75,15 @@ const TexturePixels &TextureCache::load(const std::string &absolute_path) {
     DecodedImage image;
     std::string why;
     if (size < 0) {
-        entry.pixels.problem = "the file '" + absolute_path + "' is not there";
+        entry.pixels.problem =
+            TextBuilder().literal("the file '").literal(absolute_path).literal("' is not there").take();
         return entry.pixels;
     }
     if (!decode_image_file(absolute_path, &image, &why)) {
-        entry.pixels.problem = why.empty() ? "the file '" + absolute_path + "' cannot be decoded" : why;
+        entry.pixels.problem =
+            why.empty()
+                ? TextBuilder().literal("the file '").literal(absolute_path).literal("' cannot be decoded").take()
+                : why;
         return entry.pixels;
     }
     entry.pixels.ok = true;
