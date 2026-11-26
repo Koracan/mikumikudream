@@ -1,23 +1,32 @@
 #include "core/log_line.h"
 
 namespace mmdm {
+namespace {
 
-std::string log_line(LogLevel level, const std::string &text) {
-    const char *tag = "INFO";
+const char *log_tag(LogLevel level) {
     switch (level) {
     case LogLevel::Ok:
-        tag = "OK";
-        break;
+        return "OK";
     case LogLevel::Warn:
-        tag = "WARN";
-        break;
+        return "WARN";
     case LogLevel::Fail:
-        tag = "FAIL";
-        break;
+        return "FAIL";
     case LogLevel::Info:
         break;
     }
-    return std::string("[") + tag + "] " + text;
+    return "INFO";
+}
+
+}
+
+io::TextBuilder &log_line(io::TextBuilder &line, LogLevel level) {
+    return line.literal("[").literal(log_tag(level)).literal("] ");
+}
+
+std::string log_line(LogLevel level, std::string_view text) {
+    io::TextBuilder line;
+    log_line(line, level).literal(text);
+    return line.take();
 }
 
 }

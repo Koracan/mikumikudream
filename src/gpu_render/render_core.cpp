@@ -3,6 +3,7 @@
 #include "gpu_render/clip_space.h"
 #include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
+#include "io/text_builder.h"
 
 #include <QtCore/QElapsedTimer>
 
@@ -483,7 +484,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     HandOver hand_over(cb, batch);
     Upload tally;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
-    std::vector<std::string> skipped;
+    io::TextBuilder skipped;
+    std::size_t skipped_lines = 0;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
     current_asset_geometry_ids.reserve(frame.instances.size());
@@ -492,7 +494,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     for (std::size_t at = 0; at < frame.instances.size(); at++) {
         const RenderCoreInstance &instance = frame.instances[at];
         InstanceBuffers &resident = skinned_[at];
-        const std::string name = "instance " + std::to_string(instance.index);
         const std::size_t vertex_bytes = instance.vertex_floats * sizeof(float);
         const std::size_t attribute_bytes = instance.attribute_floats * sizeof(float);
         tally.vertex_bytes += vertex_bytes;
@@ -505,30 +506,38 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                 resident.asset_geometry_id == instance.asset_geometry_id &&
                                 resident.vertex_bytes == vertex_bytes && resident.attribute_bytes == attribute_bytes;
         if (still_hits) {
-            skipped.push_back(name + ": the still mesh hit (the asset geometry #" +
-                              std::to_string(instance.asset_geometry_id) +
-                              " is the same one: the rest vertex stream and its skin attributes are already on"
-                              " the device)");
+            skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                .literal("instance ")
+                .integer(static_cast<long long>(instance.index))
+                .literal(": the still mesh hit (the asset geometry #")
+                .integer(static_cast<long long>(instance.asset_geometry_id))
+                .literal(" is the same one: the rest vertex stream and its skin attributes are already on the device)");
         } else if (instance.vertices != nullptr && instance.vertex_floats > 0) {
             const auto a_static_buffer = [&](QRhiBuffer **slot, const void *bytes, std::size_t count,
-                                             const std::string &what) {
+                                             const char *what) {
                 delete *slot;
                 *slot = nullptr;
                 QRhiBuffer *fresh =
                     graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(count));
                 if (fresh == nullptr || !fresh->create()) {
                     delete fresh;
-                    *failure = "[FAIL] viewport: cannot create the " + what + " (" + std::to_string(count) +
-                               " bytes, " + name + ")";
+                    io::refuse(failure, io::TextBuilder()
+                                            .literal("[FAIL] viewport: cannot create the ")
+                                            .literal(what)
+                                            .literal(" (")
+                                            .integer(static_cast<long long>(count))
+                                            .literal(" bytes, instance ")
+                                            .integer(static_cast<long long>(instance.index))
+                                            .literal(")"));
                     return false;
                 }
                 batch->uploadStaticBuffer(fresh, bytes);
                 *slot = fresh;
                 return true;
             };
-            const std::string creation =
-                "the " + std::string(instance.asset_geometry_id != resident.asset_geometry_id ? "asset geometry changed"
-                                                                                              : "buffer size changed");
+            const char *const creation = instance.asset_geometry_id != resident.asset_geometry_id
+                                             ? "asset geometry changed"
+                                             : "buffer size changed";
             if (!a_static_buffer(&resident.vertices, instance.vertices, vertex_bytes, "vertex buffer"))
                 return false;
             tally.facts.created_vertex_buffers += 1;
@@ -554,8 +563,14 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                            QSize(static_cast<int>(columns), static_cast<int>(rows)));
                 if (fresh == nullptr || !fresh->create()) {
                     delete fresh;
-                    *failure = "[FAIL] viewport: cannot create the morph offset texture (" + std::to_string(columns) +
-                               "x" + std::to_string(rows) + ", " + name + ")";
+                    io::refuse(failure, io::TextBuilder()
+                                            .literal("[FAIL] viewport: cannot create the morph offset texture (")
+                                            .integer(static_cast<long long>(columns))
+                                            .literal("x")
+                                            .integer(static_cast<long long>(rows))
+                                            .literal(", instance ")
+                                            .integer(static_cast<long long>(instance.index))
+                                            .literal(")"));
                     return false;
                 }
                 //   最后一行只有前几段是真的：整张纹理按满行上传，尾巴补 0，读不到的段权重是 0。
@@ -572,8 +587,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 tally.facts.created_skin_attribute_buffers += 1;
                 tally.facts.uploaded_skin_attribute_bytes += hit_bytes;
             }
-            skipped.push_back(name + ": the still mesh was transferred (" + creation +
-                              "): the rest vertex stream and its skin attributes go up once per asset");
+            skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                .literal("instance ")
+                .integer(static_cast<long long>(instance.index))
+                .literal(": the still mesh was transferred (the ")
+                .literal(creation)
+                .literal("): the rest vertex stream and its skin attributes go up once per asset");
         } else {
             delete resident.vertices;
             resident.vertices = nullptr;
@@ -584,39 +603,61 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             resident.asset_geometry_id = 0;
             resident.vertex_bytes = 0;
             resident.attribute_bytes = 0;
-            skipped.push_back(name + " carries no still mesh");
+            skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                .literal("instance ")
+                .integer(static_cast<long long>(instance.index))
+                .literal(" carries no still mesh");
         }
 
         //   每拍变的那一半（骨矩阵流与形态权重）：按版本号命中。版本没变 = 这一份骨矩阵流已经在设备上。
-        const std::string version =
-            instance.bone_stream_version == nullptr ? std::string() : instance.bone_stream_version;
+        const std::string_view version = instance.bone_stream_version == nullptr
+                                             ? std::string_view()
+                                             : std::string_view(instance.bone_stream_version);
         if (instance.bone_count + 1 > kSkinBoneLimit) {
-            *failure = "[FAIL] viewport: " + name + " carries " + std::to_string(instance.bone_count) +
-                       " bone(s) and the bone matrix stream of one skeleton holds " +
-                       std::to_string(kSkinBoneLimit - 1) + ": refuse to draw it with a stream that would be cut short";
+            io::refuse(failure, io::TextBuilder()
+                                    .literal("[FAIL] viewport: instance ")
+                                    .integer(static_cast<long long>(instance.index))
+                                    .literal(" carries ")
+                                    .integer(static_cast<long long>(instance.bone_count))
+                                    .literal(" bone(s) and the bone matrix stream of one skeleton holds ")
+                                    .integer(static_cast<long long>(kSkinBoneLimit - 1))
+                                    .literal(": refuse to draw it with a stream that would be cut short"));
             return false;
         }
         if (instance.morph_weight_count > kSkinMorphLimit) {
-            *failure = "[FAIL] viewport: " + name + " carries " + std::to_string(instance.morph_weight_count) +
-                       " morph weight(s) and the morph weight stream holds " + std::to_string(kSkinMorphLimit) +
-                       ": refuse to draw it with a stream that would be cut short";
+            io::refuse(failure, io::TextBuilder()
+                                    .literal("[FAIL] viewport: instance ")
+                                    .integer(static_cast<long long>(instance.index))
+                                    .literal(" carries ")
+                                    .integer(static_cast<long long>(instance.morph_weight_count))
+                                    .literal(" morph weight(s) and the morph weight stream holds ")
+                                    .integer(static_cast<long long>(kSkinMorphLimit))
+                                    .literal(": refuse to draw it with a stream that would be cut short"));
             return false;
         }
         const std::size_t bone_bytes = (instance.bone_count + 1) * sizeof(Mat4);
         const std::size_t weight_rows = (instance.morph_weight_count + 3) / 4;
         const std::size_t weight_bytes = weight_rows * 4 * sizeof(float);
         if (resident.bone_matrices != nullptr && resident.morph_weights != nullptr &&
-            version == resident.bone_stream_version) {
-            skipped.push_back(name + ": the bone matrix stream hit (the version '" + version +
-                              "' did not change: the bone matrices and the morph weights are already on the device)");
+            version == std::string_view(resident.bone_stream_version)) {
+            skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                .literal("instance ")
+                .integer(static_cast<long long>(instance.index))
+                .literal(": the bone matrix stream hit (the version '")
+                .literal(version)
+                .literal("' did not change: the bone matrices and the morph weights are already on the device)");
         } else {
             //   两个缓冲都按版本命中：容量不变就复用，只把这一拍的字节写进去。
             if (resident.bone_matrices == nullptr) {
                 resident.bone_matrices = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
                                                               static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
                 if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
-                    *failure = "[FAIL] viewport: cannot create the bone matrix buffer (" +
-                               std::to_string(kSkinBoneLimit * sizeof(Mat4)) + " bytes, " + name + ")";
+                    io::refuse(failure, io::TextBuilder()
+                                            .literal("[FAIL] viewport: cannot create the bone matrix buffer (")
+                                            .integer(static_cast<long long>(kSkinBoneLimit * sizeof(Mat4)))
+                                            .literal(" bytes, instance ")
+                                            .integer(static_cast<long long>(instance.index))
+                                            .literal(")"));
                     return false;
                 }
                 tally.facts.created_beat_buffers += 1;
@@ -626,8 +667,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 resident.morph_weights = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
                                                               static_cast<quint32>(kSkinMorphRows * 4 * sizeof(float)));
                 if (resident.morph_weights == nullptr || !resident.morph_weights->create()) {
-                    *failure = "[FAIL] viewport: cannot create the morph weight buffer (" +
-                               std::to_string(kSkinMorphRows * 4 * sizeof(float)) + " bytes, " + name + ")";
+                    io::refuse(failure, io::TextBuilder()
+                                            .literal("[FAIL] viewport: cannot create the morph weight buffer (")
+                                            .integer(static_cast<long long>(kSkinMorphRows * 4 * sizeof(float)))
+                                            .literal(" bytes, instance ")
+                                            .integer(static_cast<long long>(instance.index))
+                                            .literal(")"));
                     return false;
                 }
                 tally.facts.created_beat_buffers += 1;
@@ -645,10 +690,17 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 tally.morph_weight_bytes += weight_bytes;
                 tally.facts.uploaded_morph_weight_bytes += weight_bytes;
             }
-            resident.bone_stream_version = version;
-            skipped.push_back(name + ": the bone matrix stream was transferred (the version became '" + version +
-                              "'): " + std::to_string(bone_bytes) + " byte(s) of bone matrices and " +
-                              std::to_string(weight_bytes) + " byte(s) of morph weights");
+            resident.bone_stream_version.assign(version);
+            skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                .literal("instance ")
+                .integer(static_cast<long long>(instance.index))
+                .literal(": the bone matrix stream was transferred (the version became '")
+                .literal(version)
+                .literal("'): ")
+                .integer(static_cast<long long>(bone_bytes))
+                .literal(" byte(s) of bone matrices and ")
+                .integer(static_cast<long long>(weight_bytes))
+                .literal(" byte(s) of morph weights");
         }
         //   索引流：身份（这一份实例的资产几何）没变就命中 —— 不重建、不重传。
         const std::size_t index_bytes = instance.index_count * sizeof(std::uint32_t);
@@ -658,26 +710,36 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
 
         if (instance.indices != nullptr && instance.index_count > 0) {
             if (index_hits) {
-                skipped.push_back("instance " + std::to_string(instance.index) +
-                                  ": the index stream hit (the asset"
-                                  " geometry #" +
-                                  std::to_string(instance.asset_geometry_id) + " is the same one)");
+                skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                    .literal("instance ")
+                    .integer(static_cast<long long>(instance.index))
+                    .literal(": the index stream hit (the asset geometry #")
+                    .integer(static_cast<long long>(instance.asset_geometry_id))
+                    .literal(" is the same one)");
             } else {
                 delete index_buffers_[at];
                 index_buffers_[at] = nullptr;
                 QRhiBuffer *fresh = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer,
                                                          static_cast<quint32>(index_bytes));
                 if (!fresh->create()) {
-                    *failure = "[FAIL] viewport: cannot create the index buffer (" + std::to_string(index_bytes) +
-                               " bytes, instance " + std::to_string(instance.index) + ")";
+                    io::refuse(failure, io::TextBuilder()
+                                            .literal("[FAIL] viewport: cannot create the index buffer (")
+                                            .integer(static_cast<long long>(index_bytes))
+                                            .literal(" bytes, instance ")
+                                            .integer(static_cast<long long>(instance.index))
+                                            .literal(")"));
                     delete fresh;
                     return false;
                 }
                 if (static_cast<std::size_t>(fresh->size()) != index_bytes) {
-                    *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) +
-                               " has index buffer size " + std::to_string(fresh->size()) +
-                               " which does not match the " + std::to_string(index_bytes) +
-                               " bytes about to be uploaded";
+                    io::refuse(failure, io::TextBuilder()
+                                            .literal("[FAIL] viewport: instance ")
+                                            .integer(static_cast<long long>(instance.index))
+                                            .literal(" has index buffer size ")
+                                            .integer(static_cast<long long>(fresh->size()))
+                                            .literal(" which does not match the ")
+                                            .integer(static_cast<long long>(index_bytes))
+                                            .literal(" bytes about to be uploaded"));
                     delete fresh;
                     return false;
                 }
@@ -689,7 +751,10 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         } else {
             delete index_buffers_[at];
             index_buffers_[at] = nullptr;
-            skipped.push_back("instance " + std::to_string(instance.index) + " carries no index stream");
+            skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+                .literal("instance ")
+                .integer(static_cast<long long>(instance.index))
+                .literal(" carries no index stream");
         }
         index_counts_[at] = static_cast<std::uint32_t>(instance.index_count);
     }
@@ -712,7 +777,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         material_buffer_ = nullptr;
     }
     if (segments == 0)
-        skipped.push_back("this batch carries no material segment");
+        skipped.literal(skipped_lines++ == 0 ? "" : "; ").literal("this batch carries no material segment");
     if (segments > 0 && !materials_hit) {
         const std::size_t bytes = segments * kMaterialUniformStride;
         material_buffer_ =
@@ -883,7 +948,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
     }
     if (materials_hit)
-        skipped.push_back("the material segments hit (the asset geometry did not change)");
+        skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+            .literal("the material segments hit (the asset geometry did not change)");
     asset_geometry_ids_ = current_asset_geometry_ids;
     markers_in_last_batch_ = tally.marker_segments;
 
@@ -907,25 +973,16 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         world_wire_vertices_ = static_cast<std::uint32_t>(wires.size() / kWireFloats);
         tally.facts.created_world_line_buffers += 1;
     } else if (!wires.empty()) {
-        skipped.push_back("the world lines hit (the display declaration did not change)");
+        skipped.literal(skipped_lines++ == 0 ? "" : "; ")
+            .literal("the world lines hit (the display declaration did not change)");
     } else {
         delete world_wire_buffer_;
         world_wire_buffer_ = nullptr;
         world_wire_vertices_ = 0;
-        skipped.push_back("this batch carries no world line");
+        skipped.literal(skipped_lines++ == 0 ? "" : "; ").literal("this batch carries no world line");
     }
     world_line_identity_ = frame.world_line_identity;
-    if (skipped.empty()) {
-        tally.facts.skipped = "nothing was skipped";
-    } else {
-        std::string joined;
-        for (const std::string &reason : skipped) {
-            if (!joined.empty())
-                joined += "; ";
-            joined += reason;
-        }
-        tally.facts.skipped = joined;
-    }
+    tally.facts.skipped = skipped_lines == 0 ? std::string("nothing was skipped") : skipped.take();
     if (cost != nullptr)
         cost->upload_us += static_cast<double>(staging.nsecsElapsed()) / 1000.0;
     {
