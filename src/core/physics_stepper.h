@@ -71,15 +71,6 @@ struct PhysicsReportBuilds {
     long long bones = 0;
 };
 
-//   The rigid bodies those assets declare, answered without building a report (one row per body the report would
-//   hold): this is the count-only entry point, and report() is the one that builds the rows.
-inline std::size_t physics_body_count(const std::vector<PhysicsModelSource> &models) {
-    std::size_t count = 0;
-    for (const PhysicsModelSource &model : models)
-        count += model.asset->rigid_bodies.size();
-    return count;
-}
-
 struct PhysicsWorldRebuildNote {
     FrameIndex previous_frame = -1;
     std::uint64_t previous_inputs_digest = 0;

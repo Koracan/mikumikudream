@@ -64,8 +64,6 @@ std::string key_combination_text(const KeyRow &row);
 //   A key's name and back: one letter, one digit, or one of the names key_names_text() lists.
 bool key_named(const std::string &name, int *key);
 std::string key_names_text();
-//   Every combination this window answers to, in one line: what a refusal spells so a reader sees what to press.
-std::string keymap_text();
 
 //   The rows the key entry takes before the item that holds the keyboard: a letter or a digit a search box would
 //   swallow, the space and the return a button would press, and the escape a popup would close with.

@@ -86,16 +86,6 @@ ArmSideNames arm_side_names(ArmSide side) {
     return out;
 }
 
-bool arm_side_from(std::string_view text, ArmSide *out) {
-    for (std::size_t slot = 0; slot < static_cast<std::size_t>(ArmSide::kCount); slot++) {
-        if (text != kArmSideNames[slot])
-            continue;
-        *out = static_cast<ArmSide>(slot);
-        return true;
-    }
-    return false;
-}
-
 namespace {
 
 constexpr int kGeneratedIterations = 40;

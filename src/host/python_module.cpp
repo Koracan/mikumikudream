@@ -1,7 +1,6 @@
 #include "host/python_module.h"
 
 #include "host/data_sink_python.h"
-#include "host/py_json.h"
 
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
@@ -26,15 +25,7 @@ namespace {
 PyObject *g_flag_scope_error = nullptr;
 PyObject *g_invalid_params_error = nullptr;
 PyObject *g_unknown_operator_error = nullptr;
-namespace {
-std::string not_one_json_object(const std::string &what) {
-    return TextBuilder()
-        .literal(what)
-        .literal(": the text it produced is not one JSON object (this front end builds that text itself, so that is "
-                 "a bug and not a caller error); it is refused rather than handed back as text")
-        .take();
-}
-}
+namespace {}
 PyObject *g_context_refused_error = nullptr;
 
 }
@@ -716,10 +707,6 @@ PyObject *PyInit_mmdm() {
 }
 
 namespace {
-
-//  One interpreter interrupt makes json.loads fail: that is "this run was interrupted", not "the text this product
-//  produced is not JSON", and it is never cleared away.
-bool interpreter_was_interrupted() { return PyErr_ExceptionMatches(PyExc_KeyboardInterrupt); }
 
 //  This version embeds one module: asking the person is done by that module's own calls and not by a second module, so
 //  this name is absent in every front end rather than missing in one run.

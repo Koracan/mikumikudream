@@ -67,7 +67,6 @@ class SkeletonEvaluator {
 
     void set_start_frame(FrameIndex frame);
     FrameIndex start_frame() const { return start_frame_; }
-    bool start_frame_explicit() const { return start_frame_explicit_; }
 
     //   Which models want their skin in the SAME round as the trip after the physics write-back: a beat that
     //   needs both halves wakes the workers twice, never three times (once for the FK pass, once for the trip
@@ -100,25 +99,9 @@ class SkeletonEvaluator {
     //   显示的那一份。逐位已经相同的那一行一个字节也不写。
     void publish_pose_world_reads(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
 
-    //   The frame the resident state belongs to (-1 when there is no resident state): the trip
-    //   after the physics write-back runs on that state, so it is legal only for that frame.
-    FrameIndex resident_frame() const { return resident_frame_; }
-
-    //   A publish that was made earlier, held out as the resident one again: the pose this evaluator hands
-    //   out, the rows the pose table carries and the frame they belong to become that publish's. False
-    //   (and nothing is put back) when it does not line up with these models and their bone counts.
-    bool hold_frame(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
-                    const std::vector<ModelEvaluation> &results, const std::vector<PoseChannel> &rows,
-                    FrameIndex frame);
-
     //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
     //   physics write-back, and the pass over the bones that deform after the physics.
     long long fk_passes() const;
-    //   One model's FK passes, as a reading reports them: a beat runs the pass over the bones once for each
-    //   model it touched, so the batch cell above is the sum of these and nothing else.
-    long long fk_passes_of(std::size_t model_index) const;
-    long long write_backs() const { return write_backs_; }
-    long long after_physics_passes() const { return after_physics_passes_; }
 
     //   What one model of this evaluator has cost so far: the state it was built with, the sampler bound to
     //   its motion, and what the skin path wrote for it. One row per model, and the batch accessors below
@@ -173,14 +156,6 @@ class SkeletonEvaluator {
                          const InstanceTransform &transform);
     //   The skin door of this evaluator: the result row of this model, skinned if the kept one is another pose's.
     void skin(const std::vector<EvaluationModelSource> &models, const PoseSet &poses, std::size_t model_index);
-
-    //   The per-model work's threads: how many this evaluator may run on (the caller included), how many of
-    //   them are threads of their own, and the rounds and per-model jobs that work has paid for so far.
-    int model_threads() const;
-    int resident_model_threads() const;
-    long long model_rounds() const;
-    long long model_jobs() const;
-    long long model_thread_starts() const;
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
     //   这一帧的控制器半：每一条控制器驱动的链这一帧解出来的是什么、残差多少、离作者的目标还差多远。它是求值的
@@ -265,9 +240,6 @@ class SkeletonEvaluator {
     std::vector<std::vector<Vec3>> bind_origins_;
     std::vector<std::vector<Mat4>> bind_worlds_;
     std::vector<SkinScratch> skin_scratch_;
-    FrameIndex resident_frame_ = -1;
-    long long write_backs_ = 0;
-    long long after_physics_passes_ = 0;
     //   One row per model index; grown by the two doors that touch a model (the sampler binding and the
     //   state build). It never shrinks: a row is what that model cost, not what is resident now.
     std::vector<ModelUsage> model_usage_;

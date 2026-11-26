@@ -51,7 +51,6 @@ Vec3 mat4_transform_point(const Mat4 &m, const Vec3 &p);
 Vec3 mat4_transform_direction(const Mat4 &m, const Vec3 &v);
 Mat4 mat4_inverse_rigid(const Mat4 &m);
 Quat quat_from_mat4(const Mat4 &m);
-Vec3 mat4_rotation_axis(const Mat4 &m, const Vec3 &axis);
 
 inline float mat4_at(const Mat4 &m, int row, int col) { return m.m[row * 4 + col]; }
 

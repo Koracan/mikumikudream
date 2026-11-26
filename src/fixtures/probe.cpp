@@ -1008,78 +1008,6 @@ bool compare_pmx(const io::PmxFile &g, const io::PmxFile &w, std::vector<std::st
     return p.empty();
 }
 
-bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::string> &p) {
-    eq(p, "vmd", "version", g.version, w.version);
-    eq(p, "vmd", "model_name", g.model_name, w.model_name);
-    if (eq_size(p, "vmd", "bone_keys", g.bone_keys, w.bone_keys))
-        for (std::size_t i = 0; i < g.bone_keys.size(); ++i) {
-            const std::string c = "bone_keys[" + json::integer(i) + "]";
-            const io::VmdBoneKey &a = g.bone_keys[i];
-            const io::VmdBoneKey &b = w.bone_keys[i];
-            if (b.raw_name_field.empty()) {
-                eq(p, c, "bone_name", a.bone_name, b.bone_name);
-            } else {
-                eq(p, c, "bone_name_field", hex_of_bytes(a.raw_name_field), hex_of_bytes(b.raw_name_field));
-            }
-            eq(p, c, "frame", a.frame, b.frame);
-            eq_floats(p, c, "position", a.position, b.position, 3);
-            eq_floats(p, c, "rotation", a.rotation, b.rotation, 4);
-            for (int ch = 0; ch < 4; ++ch) {
-                const std::string cc = c + ".curve[" + json::integer(ch) + "]";
-                eq(p, cc, "x1", int(a.curve[ch].x1), int(b.curve[ch].x1));
-                eq(p, cc, "y1", int(a.curve[ch].y1), int(b.curve[ch].y1));
-                eq(p, cc, "x2", int(a.curve[ch].x2), int(b.curve[ch].x2));
-                eq(p, cc, "y2", int(a.curve[ch].y2), int(b.curve[ch].y2));
-            }
-        }
-    if (eq_size(p, "vmd", "morph_keys", g.morph_keys, w.morph_keys))
-        for (std::size_t i = 0; i < g.morph_keys.size(); ++i) {
-            const std::string c = "morph_keys[" + json::integer(i) + "]";
-            eq(p, c, "morph_name", g.morph_keys[i].morph_name, w.morph_keys[i].morph_name);
-            eq(p, c, "frame", g.morph_keys[i].frame, w.morph_keys[i].frame);
-            eq(p, c, "weight", g.morph_keys[i].weight, w.morph_keys[i].weight);
-        }
-    if (eq_size(p, "vmd", "camera_keys", g.camera_keys, w.camera_keys))
-        for (std::size_t i = 0; i < g.camera_keys.size(); ++i) {
-            const std::string c = "camera_keys[" + json::integer(i) + "]";
-            const io::VmdCameraKey &a = g.camera_keys[i];
-            const io::VmdCameraKey &b = w.camera_keys[i];
-            eq(p, c, "frame", a.frame, b.frame);
-            eq(p, c, "distance", a.distance, b.distance);
-            eq_floats(p, c, "position", a.position, b.position, 3);
-            eq_floats(p, c, "rotation", a.rotation, b.rotation, 3);
-            for (int ch = 0; ch < 6; ++ch) {
-                const std::string cc = c + ".curve[" + json::integer(ch) + "]";
-                eq(p, cc, "x1", int(a.curve[ch].x1), int(b.curve[ch].x1));
-                eq(p, cc, "y1", int(a.curve[ch].y1), int(b.curve[ch].y1));
-                eq(p, cc, "x2", int(a.curve[ch].x2), int(b.curve[ch].x2));
-                eq(p, cc, "y2", int(a.curve[ch].y2), int(b.curve[ch].y2));
-            }
-            eq(p, c, "fov_degrees", a.fov_degrees, b.fov_degrees);
-            eq(p, c, "projection", int(a.projection), int(b.projection));
-        }
-    if (eq_size(p, "vmd", "light_keys", g.light_keys, w.light_keys))
-        for (std::size_t i = 0; i < g.light_keys.size(); ++i) {
-            const std::string c = "light_keys[" + json::integer(i) + "]";
-            eq(p, c, "frame", g.light_keys[i].frame, w.light_keys[i].frame);
-            eq_floats(p, c, "color", g.light_keys[i].color, w.light_keys[i].color, 3);
-            eq_floats(p, c, "position", g.light_keys[i].position, w.light_keys[i].position, 3);
-        }
-    if (eq_size(p, "vmd", "ik_keys", g.ik_keys, w.ik_keys))
-        for (std::size_t i = 0; i < g.ik_keys.size(); ++i) {
-            const std::string c = "ik_keys[" + json::integer(i) + "]";
-            eq(p, c, "frame", g.ik_keys[i].frame, w.ik_keys[i].frame);
-            eq(p, c, "visible", g.ik_keys[i].visible, w.ik_keys[i].visible);
-            if (eq_size(p, c, "ik_enables", g.ik_keys[i].ik_enables, w.ik_keys[i].ik_enables))
-                for (std::size_t k = 0; k < g.ik_keys[i].ik_enables.size(); ++k) {
-                    eq(p, c, "ik.bone_name", g.ik_keys[i].ik_enables[k].bone_name,
-                       w.ik_keys[i].ik_enables[k].bone_name);
-                    eq(p, c, "ik.enabled", g.ik_keys[i].ik_enables[k].enabled, w.ik_keys[i].ik_enables[k].enabled);
-                }
-        }
-    return p.empty();
-}
-
 bool validate_pmx(const io::PmxFile &m, std::vector<std::string> &p) {
     const auto bones = static_cast<std::int32_t>(m.bones.size());
     const auto vertices = static_cast<std::int32_t>(m.vertices.size());
@@ -1189,16 +1117,6 @@ bool validate_pmx(const io::PmxFile &m, std::vector<std::string> &p) {
             if (v < 0 || v >= vertices)
                 p.push_back("soft_bodies[" + json::integer(i) + "].pinned_vertex out of range");
     }
-    return p.empty();
-}
-
-bool validate_vmd(const io::VmdFile &m, std::vector<std::string> &p) {
-    for (std::size_t i = 0; i < m.bone_keys.size(); ++i)
-        if (m.bone_keys[i].bone_name.empty())
-            p.push_back("bone_keys[" + json::integer(i) + "].bone_name is empty");
-    for (std::size_t i = 0; i < m.morph_keys.size(); ++i)
-        if (m.morph_keys[i].morph_name.empty())
-            p.push_back("morph_keys[" + json::integer(i) + "].morph_name is empty");
     return p.empty();
 }
 

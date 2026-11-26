@@ -1015,23 +1015,5 @@ values::GizmoHandleHit GizmoMachine::handle_under_pointer(const GestureAt &reque
     return values::gizmo_hit_handle(hit_request, request.px, request.py);
 }
 
-values::GizmoHandleDrawing GizmoMachine::handles_to_draw(const GestureAt &request, const EditData &edit,
-                                                         const View &view) const {
-    values::GizmoHandleDrawing out;
-    out.reading = gizmo_detail::families_to_draw(edit, view);
-    const FrameIndex frame = frame_of(edit, view);
-    if (out.reading.translate_drawn) {
-        out.translate =
-            gizmo_detail::handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Translate);
-        out.reading.translate_drawn = out.translate.ok;
-    }
-    if (out.reading.rotate_drawn) {
-        out.rotate = gizmo_detail::handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Rotate);
-        out.reading.rotate_drawn = out.rotate.ok;
-    }
-    out.reading.families_drawn = (out.reading.translate_drawn ? 1 : 0) + (out.reading.rotate_drawn ? 1 : 0);
-    return out;
-}
-
 }
 }

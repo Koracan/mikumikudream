@@ -185,6 +185,4 @@ Quat quat_from_mat4(const Mat4 &m) {
     return quat_normalize(q);
 }
 
-Vec3 mat4_rotation_axis(const Mat4 &m, const Vec3 &axis) { return mat4_transform_direction(m, axis); }
-
 }

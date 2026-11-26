@@ -78,7 +78,6 @@ std::string app_panel_names_text(const std::string &separator);
 const std::vector<AppPanel> &app_panels();
 const bool *panel_cell(const AppViewFlags *views, AppPanel panel);
 bool *panel_cell(AppViewFlags *views, AppPanel panel);
-std::string view_flags_text(const AppViewFlags &views);
 
 //   The view: where the cursor stands, what is selected, which candidate pose is in hand, the gesture the pointer
 //   is in the middle of, where the preview starts, whether the viewport looks through the scene camera, the editor

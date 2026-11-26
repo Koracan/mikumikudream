@@ -50,12 +50,6 @@ const values::TimelineFrameState *DerivedStore::frame_recorded_at(FrameIndex fra
     return &seen->second;
 }
 
-void DerivedStore::note_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry) {
-    entry.present = true;
-    entry.frame = frame;
-    frames[frame] = std::move(entry);
-}
-
 const EditProductEvidence *DerivedStore::product_evidence_for(std::size_t model, const Identity &edit_version) const {
     if (model >= product_evidence.size())
         return nullptr;

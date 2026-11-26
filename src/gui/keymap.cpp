@@ -260,13 +260,6 @@ std::string key_names_text() {
     return names;
 }
 
-std::string keymap_text() {
-    std::string text;
-    for (const KeyRow &row : keymap())
-        text += (text.empty() ? "" : " / ") + key_combination_text(row);
-    return text;
-}
-
 bool row_is_taken_from_focus(const KeyRow &row) {
     const std::string name = row.key;
     if (name.size() == 1)

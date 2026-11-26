@@ -24,9 +24,6 @@ struct SkinSource {
     std::size_t bone_count = 0;
     const float *morph_weights = nullptr;
     std::size_t morph_weight_count = 0;
-
-    //   这一份来源里有没有"这一拍的骨矩阵流"：没有就没有可蒙的东西。
-    bool has_a_pose() const { return rest != nullptr && attributes != nullptr && bone_matrices != nullptr; }
 };
 
 //   把一个实例的静置网格蒙成世界坐标的位置与法线（uv 不参与蒙皮）。算式与加法顺序是唯一的：

@@ -419,37 +419,6 @@ void ViewportAssembly::forget_batch() {
     skin_by_model.clear();
 }
 
-void ViewportAssembly::forget_model(int model) {
-    vertex_pools.erase(model);
-    for (std::size_t at = 0; at < resident_instances.size(); at++) {
-        if (resident_instances[at].pose.model != model)
-            continue;
-        resident_instances.erase(resident_instances.begin() + static_cast<std::ptrdiff_t>(at));
-        return;
-    }
-}
-
-std::size_t ViewportAssembly::vertex_buffer_writes() const {
-    std::size_t total = 0;
-    for (const auto &pool : vertex_pools)
-        total += pool.second.writes;
-    return total;
-}
-
-std::size_t ViewportAssembly::vertex_buffer_allocations() const {
-    std::size_t total = 0;
-    for (const auto &pool : vertex_pools)
-        total += pool.second.allocations;
-    return total;
-}
-
-std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
-    std::size_t total = 0;
-    for (const auto &pool : vertex_pools)
-        total += pool.second.writes_on_a_held_buffer;
-    return total;
-}
-
 //   The name answers "is the window holding this very batch", so it carries the frame, the view, the edit data and the
 //   counts it hands over - and no digest: which bytes these are is the batch's own cells (its pose digest, each
 //   instance's version, the camera digest), read by whoever compares those.
@@ -472,76 +441,7 @@ std::string ViewportBatchIdentity::text() const {
         .take();
 }
 
-std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
-    return sha256_of_floats(data.still.vertices.data(), data.still.vertices.size());
-}
-
-std::string viewport_instance_index_sha256(const ViewportInstanceData &data) {
-    return sha256_of_u32(data.still.indices.data(), data.still.indices.size());
-}
-
 const char *const kViewportSceneDigestVersion = "mmdm.viewport-digest";
-
-//   视口作用域那一份摘要：静置网格（每实例的静置顶点流与索引流）加当拍的骨矩阵流与形态权重。
-//   版本在前：这一版算的是哪一批字节，由它自己说。
-std::string viewport_scene_digest(const ViewportScene &scene) {
-    DigestBuilder digest;
-    digest.text(kViewportSceneDigestVersion);
-    for (const ViewportInstanceData &data : scene.instances) {
-        digest.floats(data.still.vertices.data(), data.still.vertices.size());
-    }
-    for (const ViewportInstanceData &data : scene.instances) {
-        digest.text(data.beat.version);
-        digest.floats(reinterpret_cast<const float *>(data.beat.bone_matrices.data()),
-                      data.beat.bone_matrices.size() * sizeof(Mat4) / sizeof(float));
-        digest.floats(data.beat.morph_weights.data(), data.beat.morph_weights.size());
-    }
-    for (const ViewportInstanceData &data : scene.instances) {
-        digest.u32(data.still.indices.data(), data.still.indices.size());
-    }
-    return digest.hex();
-}
-
-bool same_bone_overlay(const values::BoneOverlayFacts &a, const values::BoneOverlayFacts &b) {
-    if (a.refusal != b.refusal || a.selected != b.selected || a.selected_controller != b.selected_controller ||
-        a.main != b.main || a.drawn != b.drawn || a.controllers.size() != b.controllers.size() ||
-        a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.crosses != b.crosses ||
-        a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills || a.ik_bones != b.ik_bones ||
-        a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
-        return false;
-    if (a.gaze.drawn != b.gaze.drawn || a.gaze.selected != b.gaze.selected || a.gaze.look_at.x != b.gaze.look_at.x ||
-        a.gaze.look_at.y != b.gaze.look_at.y || a.gaze.look_at.z != b.gaze.look_at.z)
-        return false;
-    if (a.frustum.size() != b.frustum.size())
-        return false;
-    for (std::size_t at = 0; at < a.frustum.size(); at++) {
-        const cpu_render::LineSegment &one = a.frustum[at];
-        const cpu_render::LineSegment &other = b.frustum[at];
-        if (one.from.x != other.from.x || one.from.y != other.from.y || one.from.z != other.from.z ||
-            one.to.x != other.to.x || one.to.y != other.to.y || one.to.z != other.to.z ||
-            one.colour[0] != other.colour[0] || one.colour[1] != other.colour[1] || one.colour[2] != other.colour[2])
-            return false;
-    }
-    for (std::size_t at = 0; at < a.controllers.size(); at++) {
-        if (a.controllers[at].name != b.controllers[at].name ||
-            a.controllers[at].position.x != b.controllers[at].position.x ||
-            a.controllers[at].position.y != b.controllers[at].position.y ||
-            a.controllers[at].position.z != b.controllers[at].position.z)
-            return false;
-    }
-    for (std::size_t at = 0; at < a.bones.size(); at++) {
-        const values::BoneOverlayBoneFacts &one = a.bones[at];
-        const values::BoneOverlayBoneFacts &other = b.bones[at];
-        if (one.bone != other.bone || one.has_child != other.has_child || one.movable != other.movable ||
-            one.fixed_axis != other.fixed_axis || one.ik_bone != other.ik_bone || one.ik_link != other.ik_link ||
-            one.head.x != other.head.x || one.head.y != other.head.y || one.head.z != other.head.z ||
-            one.child_head.x != other.child_head.x || one.child_head.y != other.child_head.y ||
-            one.child_head.z != other.child_head.z || one.axis.x != other.axis.x || one.axis.y != other.axis.y ||
-            one.axis.z != other.axis.z)
-            return false;
-    }
-    return true;
-}
 
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view) {
     values::PhaseTimer timer(values::Phase::ViewportAssembly);

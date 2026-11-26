@@ -26,10 +26,6 @@ std::string supported_languages_text(const std::string &separator);
 QString tr(const char *key);
 QString tr(const std::string &key);
 
-//   Whether the loaded catalog carries a line for this key in this language. tr() falls back to English and then to
-//   the key itself, so it cannot answer this: a missing line is exactly what the fallback hides.
-bool catalog_holds(const std::string &key, const std::string &language);
-
 //   A menu entry's label and status text, from the stable name of the entry (mmdm_action_new_project -> action.new_project).
 QString an_action_label(const std::string &name);
 QString an_action_tip(const std::string &name);
@@ -50,7 +46,6 @@ struct CatalogRecord {
 };
 
 const CatalogRecord &catalog();
-std::string catalog_notice();
 
 }
 }

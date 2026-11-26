@@ -28,8 +28,6 @@ View write_preview(const View &old, const std::string &preview);
 View write_view_attachment(const View &old, bool attached);
 View write_editor_camera(const View &old, const EditorCamera &camera);
 View write_panels(const View &old, const AppViewFlags &panels);
-//   A new document keeps the machine's way of looking: the new view takes those cells from the standing one.
-View write_ways_of_looking(const View &fresh, const View &standing);
 View write_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay);
 //   The play switch: whether the beat walks the timeline. It changes what this session does next, not the bytes of
 //   any frame, so it is a cell of the view and of nothing else.
@@ -61,8 +59,6 @@ Selection keys_cleared(const Selection &old);
 Selection selection_without_its_marks(const Selection &old);
 //   The selection standing on another model: bones belong to one model, so the set goes with the model it named.
 Selection selection_on_model(const Selection &old, int model_identity);
-//   The set narrowed to one bone (the key pose door names the bone it writes): the model does not move.
-Selection selection_with_one_bone(const Selection &old, BoneIndex bone);
 
 }
 }

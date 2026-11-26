@@ -20,8 +20,6 @@ static_assert(std::size(kArmSideNames) == static_cast<std::size_t>(ArmSide::kCou
 
 inline const char *arm_side_name(ArmSide side) { return kArmSideNames[static_cast<std::size_t>(side)]; }
 
-bool arm_side_from(std::string_view text, ArmSide *out);
-
 struct ArmSideNames {
     std::string constraint;
     std::string goal_controller;

@@ -57,12 +57,6 @@ View write_display(const View &old, const cpu_render::DisplayOptions &display, b
                 old.panels(), display, overlay, old.playing(), old.gesture());
 }
 
-View write_ways_of_looking(const View &fresh, const View &standing) {
-    return View(fresh.cursor(), fresh.selection(), fresh.candidate(), fresh.preview(), fresh.attached(),
-                fresh.editor_camera(), standing.panels(), standing.display(), standing.overlay(), false,
-                fresh.gesture());
-}
-
 View write_playback(const View &old, bool playing) {
     if (old.playing() == playing)
         return old;
@@ -224,12 +218,6 @@ Selection selection_cleared(const Selection &old) {
 Selection selection_on_model(const Selection &old, int model_identity) {
     Selection next;
     next.model_identity = model_identity;
-    return next;
-}
-
-Selection selection_with_one_bone(const Selection &old, BoneIndex bone) {
-    Selection next = old;
-    next.bones = PersistentVector<BoneIndex>().push_back(bone);
     return next;
 }
 

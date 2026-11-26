@@ -26,10 +26,6 @@ struct PhysicsBoneSet {
     std::vector<std::vector<std::string>> controllers;
 };
 
-//   The leaves the set is a function of: each asset's physics facts and each model's constraint graph. The set is
-//   computed when a reader asks for it and remembered against this identity; a write never computes it.
-Identity physics_bone_set_key(const std::vector<PhysicsModelSource> &models, const std::vector<Identity> &graphs);
-
 PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models,
                                    const std::vector<PhysicsGraphSource> &graphs);
 

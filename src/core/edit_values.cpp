@@ -230,8 +230,6 @@ std::size_t MotionValue::morph_keyframe_count() const { return key_count_of(morp
 
 std::size_t MotionValue::ik_keyframe_count() const { return key_count_of(ik_tracks_); }
 
-std::size_t MotionValue::controller_keyframe_count() const { return key_count_of(controller_tracks_); }
-
 const BoneTrackValue *bone_track_named(const MotionValue &motion, const std::string &bone) {
     return track_named(motion.bone_tracks(), motion.names_->bones, bone);
 }
@@ -441,11 +439,6 @@ std::optional<FrameIndex> shift_pushing_a_camera_key_out_of_range(const std::vec
     return std::nullopt;
 }
 
-MotionValue motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
-                                   const BoneKeyframe &key, bool has_key, std::size_t *removed) {
-    return motion_with_a_bone_key_at(old, bone_track_position(old, bone), bone, frame, key, has_key, removed);
-}
-
 MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, const std::string &bone, FrameIndex frame,
                                       const BoneKeyframe &key, bool has_key, std::size_t *removed) {
     if (removed != nullptr)
@@ -466,69 +459,6 @@ MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, co
     track.bone_name = bone;
     track.keyframes = track.keyframes.set(key);
     return old.with_bone_track_at(at, std::move(track));
-}
-
-MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,
-                                    const MorphKeyframe &key, bool has_key, std::size_t *removed) {
-    if (removed != nullptr)
-        *removed = 0;
-    const MorphTrackValue *held = morph_track_named(old, morph);
-    if (!has_key) {
-        if (held == nullptr)
-            return old;
-        MorphTrackValue track = *held;
-        std::size_t gone = 0;
-        track.keyframes = track.keyframes.erase(frame, &gone);
-        if (removed != nullptr)
-            *removed = gone;
-        return gone == 0 ? old : old.with_morph_track(std::move(track));
-    }
-    MorphTrackValue track = held != nullptr ? *held : MorphTrackValue{};
-    track.morph_name = morph;
-    track.keyframes = track.keyframes.set(key);
-    return old.with_morph_track(std::move(track));
-}
-
-MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
-                                  const IkKeyframe &key, bool has_key, std::size_t *removed) {
-    if (removed != nullptr)
-        *removed = 0;
-    const IkTrackValue *held = ik_track_named(old, bone);
-    if (!has_key) {
-        if (held == nullptr)
-            return old;
-        IkTrackValue track = *held;
-        std::size_t gone = 0;
-        track.keyframes = track.keyframes.erase(frame, &gone);
-        if (removed != nullptr)
-            *removed = gone;
-        return gone == 0 ? old : old.with_ik_track(std::move(track));
-    }
-    IkTrackValue track = held != nullptr ? *held : IkTrackValue{};
-    track.bone_name = bone;
-    track.keyframes = track.keyframes.set(key);
-    return old.with_ik_track(std::move(track));
-}
-
-MotionValue motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
-                                         const BoneKeyframe &key, bool has_key, std::size_t *removed) {
-    if (removed != nullptr)
-        *removed = 0;
-    const ControllerTrackValue *held = controller_track_named(old, name);
-    if (!has_key) {
-        if (held == nullptr)
-            return old;
-        ControllerTrackValue track = *held;
-        std::size_t gone = 0;
-        track.keyframes = track.keyframes.erase(frame, &gone);
-        if (removed != nullptr)
-            *removed = gone;
-        return gone == 0 ? old : old.with_controller_track(std::move(track));
-    }
-    ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
-    track.name = name;
-    track.keyframes = track.keyframes.set(key);
-    return old.with_controller_track(std::move(track));
 }
 
 CameraTrackValue::CameraTrackValue() { identity_ = compute(); }

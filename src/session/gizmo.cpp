@@ -149,7 +149,6 @@ bool gizmo_handle_is_rotate(GizmoHandle handle) {
     }
     return false;
 }
-const char *gizmo_space_name(GizmoSpace space) { return space == GizmoSpace::World ? "world" : "local"; }
 const char *gizmo_constraint_name(GizmoConstraint constraint) {
     switch (constraint) {
     case GizmoConstraint::Axis:
@@ -382,12 +381,6 @@ GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcom
     }
     out.transform.translate = start.translate + delta;
     return out;
-}
-
-std::string gizmo_transform_sha256(const GizmoTransform &transform) {
-    const float values[7] = {transform.translate.x, transform.translate.y, transform.translate.z, transform.rotate.x,
-                             transform.rotate.y,    transform.rotate.z,    transform.rotate.w};
-    return sha256_of_floats(values, 7);
 }
 
 namespace {

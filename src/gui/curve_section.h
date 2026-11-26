@@ -81,7 +81,6 @@ class CurveSection : public QObject {
 
     const CurveReading &reading() const { return reading_; }
     int frame() const { return frame_; }
-    int active_channel() const { return active_; }
     const CurveChannel *active() const;
     //   Whether a hand is on this section right now: a held handle, a typed cell or a draft the picture follows.
     bool gesture_held() const;

@@ -45,8 +45,6 @@ bool history_moved(const TheProjection &was, const TheProjection &now) {
 
 }
 
-const char *const MainWindow::kACellNoRowNames = "(a cell of the projection with no row in the publish table)";
-
 const std::vector<MainWindow::ThePublish> &MainWindow::publish_table() {
     static const std::vector<ThePublish> rows = {
         {"title", [](const TheProjection &was, const TheProjection &now) { return was.title != now.title; },
@@ -261,18 +259,6 @@ void MainWindow::tell_readings(const TheProjection &, const TheProjection &now) 
     if (!now.properties_shown)
         return;
     properties_->refresh(now.state_reading, now.properties_reading);
-}
-
-std::vector<std::string> MainWindow::unpublished_cells() {
-    const TheProjection now = projection_now();
-    std::vector<std::string> cells;
-    for (const ThePublish &row : publish_table()) {
-        if (row.moved(published_, now))
-            cells.push_back(row.cell);
-    }
-    if (cells.empty() && !(now == published_))
-        cells.push_back(kACellNoRowNames);
-    return cells;
 }
 
 MainWindow::PublishTiming MainWindow::publish_timing() const {

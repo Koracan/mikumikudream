@@ -54,13 +54,7 @@ class RowsModel : public QAbstractListModel {
     //   这一条身份站在第几行（-1 = 这份表里没有它）：表在 show_rows 里填一次，之后只读。
     int row_of(const values::RowIdentity &identity) const;
     const std::vector<int> &key_frames_of(int row) const;
-    //   The frame of the key the last click landed on, on the row it stands on: -1 on every other row, and on all of them
-    //   while that key is no longer in the set.
-    int main_key_frame_of(int row) const;
     bool row_is_aggregate(int row) const;
-    bool row_is_marked(int row) const;
-    bool row_is_main(int row) const;
-    bool row_is_expanded(int row) const;
     void set_expanded(const values::RowIdentity &identity, bool on);
 
   signals:

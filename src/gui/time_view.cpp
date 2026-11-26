@@ -119,16 +119,6 @@ bool row_filter_named(const std::string &name, RowFilter *out) {
     return false;
 }
 
-std::string row_filter_names_text(const std::string &separator) {
-    std::string text;
-    for (const TheFilterNames &one : kTheFilters) {
-        if (!text.empty())
-            text += separator;
-        text += one.name;
-    }
-    return text;
-}
-
 TimeRowsFilter::TimeRowsFilter(TimeView *view) : QSortFilterProxyModel(view), view_(view) {
     setDynamicSortFilter(true);
 }
@@ -792,8 +782,6 @@ QString TimeView::filter_selected_label() const { return mmdm::gui::tr("time_vie
 QString TimeView::filter_keys_label() const { return mmdm::gui::tr("time_view.filter_with_keys"); }
 
 QString TimeView::filter_all_label() const { return mmdm::gui::tr("time_view.filter_all"); }
-
-QString TimeView::frame_tip() { return mmdm::gui::tr("time_view.frame_tooltip"); }
 
 std::string TimeView::range_text() const {
     return mmdm::gui::tr("time_view.range").arg(start_).arg(end_frame()).toStdString();

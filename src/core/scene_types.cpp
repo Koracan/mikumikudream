@@ -2,54 +2,6 @@
 
 namespace mmdm {
 
-const char *vertex_bone_type_name(VertexBoneType type) {
-    switch (type) {
-    case VertexBoneType::Bdef1:
-        return "BDEF1";
-    case VertexBoneType::Bdef2:
-        return "BDEF2";
-    case VertexBoneType::Bdef4:
-        return "BDEF4";
-    case VertexBoneType::Sdef:
-        return "SDEF";
-    case VertexBoneType::Qdef:
-        return "QDEF";
-    case VertexBoneType::Unknown:
-    default:
-        return "UNKNOWN";
-    }
-}
-
-const char *morph_type_name(MorphType type) {
-    switch (type) {
-    case MorphType::Group:
-        return "group";
-    case MorphType::Vertex:
-        return "vertex";
-    case MorphType::Bone:
-        return "bone";
-    case MorphType::Texture:
-        return "texture";
-    case MorphType::Uv1:
-        return "uv1";
-    case MorphType::Uv2:
-        return "uv2";
-    case MorphType::Uv3:
-        return "uv3";
-    case MorphType::Uv4:
-        return "uv4";
-    case MorphType::Material:
-        return "material";
-    case MorphType::Flip:
-        return "flip";
-    case MorphType::Impulse:
-        return "impulse";
-    case MorphType::Unknown:
-    default:
-        return "unknown";
-    }
-}
-
 bool morph_type_changes_picture(MorphType type) {
     switch (type) {
     case MorphType::Group:
@@ -67,20 +19,6 @@ bool morph_type_changes_picture(MorphType type) {
     case MorphType::Unknown:
     default:
         return false;
-    }
-}
-
-const char *rigid_body_mode_name(RigidBodyMode mode) {
-    switch (mode) {
-    case RigidBodyMode::FollowBone:
-        return "follow-bone";
-    case RigidBodyMode::Physics:
-        return "physics";
-    case RigidBodyMode::PhysicsAndBone:
-        return "physics-and-bone";
-    case RigidBodyMode::Unknown:
-    default:
-        return "unknown";
     }
 }
 

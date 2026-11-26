@@ -262,8 +262,8 @@ AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorD
 }
 
 //   The candidate pose thrown away: the candidate cell and the drag cells of the gesture go, and no key is written.
-AnswerWith<View> candidate_pose_thrown_away(const Params &params, OperatorData data, const EditData &edit,
-                                            const View &view, const session::EditStack &) {
+AnswerWith<View> candidate_pose_thrown_away(const Params &, OperatorData data, const EditData &edit, const View &view,
+                                            const session::EditStack &) {
     AnswerWith<View> answer;
     bind_assets(edit);
     const session::CurrentModel standing = current_model(edit, view);
@@ -536,8 +536,8 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
 //   The key set and the anchor it extends from, gone in one write: a key set is a set, so emptying it is one call and
 //   not one remove per key. Every other mark of the selection stays, and so does the cursor, because a pick is not a
 //   move.
-AnswerWith<View> key_set_this_call_empties(const Params &params, OperatorData data, const EditData &edit,
-                                           const View &view, const session::EditStack &) {
+AnswerWith<View> key_set_this_call_empties(const Params &, OperatorData data, const EditData &, const View &view,
+                                           const session::EditStack &) {
     AnswerWith<View> answer;
     const std::size_t held = view.selection().keys.keys.size();
     const Selection next = session::keys_cleared(view.selection());
@@ -547,8 +547,8 @@ AnswerWith<View> key_set_this_call_empties(const Params &params, OperatorData da
 }
 
 //   The model itself and no bone: the selection keeps the model it stands on and every mark goes.
-AnswerWith<View> model_selection_stands_on(const Params &params, OperatorData data, const EditData &edit,
-                                           const View &view, const session::EditStack &) {
+AnswerWith<View> model_selection_stands_on(const Params &, OperatorData data, const EditData &edit, const View &view,
+                                           const session::EditStack &) {
     AnswerWith<View> answer;
     if (edit.models() == 0)
         return keep_view(std::move(answer), view,

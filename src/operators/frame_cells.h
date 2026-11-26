@@ -33,19 +33,5 @@ struct TimelineFrameState {
     bool physics_advanced = false;
 };
 
-//   点名要一帧的内容摘要时它交出来的那几格：六份流的 sha256、它们的合并，以及喂进去的骨数/顶点数。
-struct TimelineFrameDigests {
-    std::string bone_sha256;
-    std::string world_sha256;
-    std::string local_sha256;
-    std::string vertex_sha256;
-    std::string normal_sha256;
-    std::string pose_sha256;
-    std::string digest;
-    std::size_t bone_count = 0;
-    std::size_t vertex_count = 0;
-    bool physics_advanced = false;
-};
-
 } // namespace values
 }

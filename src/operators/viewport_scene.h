@@ -276,8 +276,6 @@ struct ViewportAssembly {
     //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例、姿态身份与顶点流池一起作废 ——
     //   模型的号是一份工程自己的，另一份工程里的 #1 不是这里的 #1。资产几何留着：它按资产说话，不按会话。
     void forget_batch();
-    //   场景里少了这一份模型：它那一格与那一池不再属于谁。
-    void forget_model(int model);
 
     //   装配这一半常驻的字节：资产几何、逐池的顶点流、上一批那几份实例自己的那半。
     std::size_t resident_bytes() const;
@@ -287,10 +285,6 @@ struct ViewportAssembly {
     //   geometry stays, because the batch in the widget's hand points at those same objects - the store's reference is
     //   not the memory, so taking it away would free nothing. True when there was a batch to let go of.
     bool let_it_go();
-
-    std::size_t vertex_buffer_writes() const;
-    std::size_t vertex_buffer_allocations() const;
-    std::size_t vertex_buffer_writes_on_a_held_buffer() const;
 };
 
 //   The batch one value at one view assembles, into the one assembly this layer keeps: the vertex streams are
@@ -299,16 +293,9 @@ struct ViewportAssembly {
 //   the cells that answer them, and this function only spells the batch out of the answers.
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view);
 
-//   两批骨骼叠加层的事实是不是同一份：选中、主选中与那几根骨的世界位置任何一个变了，画出来的像素就变。
-bool same_bone_overlay(const values::BoneOverlayFacts &a, const values::BoneOverlayFacts &b);
-
 //   视口作用域那一份字节的版本：作用域从"装配蒙完的顶点流"变成"静置网格 + 当拍骨矩阵流"，
 //   于是它的值换了前缀（换名、换号，或者一个能说出"这是哪一版"的字段，至少要有一样）。
 extern const char *const kViewportSceneDigestVersion;
-std::string viewport_scene_digest(const ViewportScene &scene);
-
-std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data);
-std::string viewport_instance_index_sha256(const ViewportInstanceData &data);
 
 }
 }

@@ -27,7 +27,6 @@ inline OperatorProgressSink &operator_progress_sink() {
 
 inline void set_operator_progress_sink(OperatorProgressSink sink) { operator_progress_sink() = std::move(sink); }
 inline void clear_operator_progress_sink() { operator_progress_sink() = nullptr; }
-inline bool operator_progress_listened() { return static_cast<bool>(operator_progress_sink()); }
 
 inline void report_operator_progress(long long done, long long total) {
     report_export_frame_event(done, total);

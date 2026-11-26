@@ -29,7 +29,6 @@ enum class SelectMode { Replace, Add, Remove };
 
 bool parse_select_mode(const std::string &text, SelectMode *out);
 const char *gizmo_handle_name(GizmoHandle handle);
-const char *gizmo_space_name(GizmoSpace space);
 const char *gizmo_constraint_name(GizmoConstraint constraint);
 const char *select_mode_name(SelectMode mode);
 std::string gizmo_handle_list();
@@ -92,8 +91,6 @@ Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *request_named_ax
 Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation);
 Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation);
 
-std::string gizmo_transform_sha256(const GizmoTransform &transform);
-
 constexpr float kGizmoHandlePixels = 90.0f;
 constexpr float kGizmoHitTolerancePixels = 8.0f;
 
@@ -150,12 +147,6 @@ struct GizmoHandleFamilyReading {
     int families_drawn = 0;
     bool translate_drawn = false;
     bool rotate_drawn = false;
-};
-
-struct GizmoHandleDrawing {
-    GizmoHandleFamilyReading reading;
-    GizmoHandleGeometry translate;
-    GizmoHandleGeometry rotate;
 };
 
 struct GizmoHandleHit {

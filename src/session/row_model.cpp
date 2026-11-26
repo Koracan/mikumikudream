@@ -60,28 +60,6 @@ const Row *find_row(const RowModel &model, const RowIdentity &identity) {
     return at < 0 ? nullptr : &model.rows[static_cast<std::size_t>(at)];
 }
 
-std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<RowIdentity> &identities) {
-    std::vector<bool> wanted(model.rows.size(), false);
-    for (const RowIdentity &identity : identities) {
-        const Row *at = find_row(model, identity);
-        while (at != nullptr) {
-            const int index = row_index_of(model, at->identity);
-            if (index < 0 || wanted[static_cast<std::size_t>(index)])
-                break;
-            wanted[static_cast<std::size_t>(index)] = true;
-            if (!at->parent)
-                break;
-            at = find_row(model, *at->parent);
-        }
-    }
-    std::vector<int> out;
-    for (std::size_t index = 0; index < wanted.size(); ++index) {
-        if (wanted[index])
-            out.push_back(static_cast<int>(index));
-    }
-    return out;
-}
-
 bool row_holds_a_key(const Row &row, int frame) {
     return std::find(row.key_frames.begin(), row.key_frames.end(), static_cast<FrameIndex>(frame)) !=
            row.key_frames.end();
@@ -108,38 +86,6 @@ const Row *row_named(const RowModel &model, RowKind kind, int slot, const std::s
     return nullptr;
 }
 
-}
-
-std::vector<session::SelectedKey> keys_between(const RowModel &model, const session::SelectedKey &anchor,
-                                               const session::SelectedKey &target) {
-    std::vector<session::SelectedKey> out;
-    int first_row = -1;
-    int last_row = -1;
-    for (std::size_t at = 0; at < model.rows.size(); ++at) {
-        if (model.rows[at].identity == anchor.row)
-            first_row = static_cast<int>(at);
-        if (model.rows[at].identity == target.row)
-            last_row = static_cast<int>(at);
-    }
-    if (last_row < 0)
-        return out;
-    if (first_row < 0)
-        return {target};
-    const int from_row = first_row < last_row ? first_row : last_row;
-    const int to_row = first_row < last_row ? last_row : first_row;
-    const FrameIndex from_frame = anchor.frame < target.frame ? anchor.frame : target.frame;
-    const FrameIndex to_frame = anchor.frame < target.frame ? target.frame : anchor.frame;
-    for (int at = from_row; at <= to_row; ++at) {
-        const Row &row = model.rows[static_cast<std::size_t>(at)];
-        if (row.identity.kind == RowKind::Model || row.identity.kind == RowKind::Group)
-            continue;
-        for (const FrameIndex frame : row.key_frames) {
-            if (frame < from_frame || frame > to_frame)
-                continue;
-            out.push_back(session::SelectedKey{row.identity, frame});
-        }
-    }
-    return out;
 }
 
 SelectionRows selection_rows_of(const EditData &edit, const session::Selection &selection, const RowModel &model) {

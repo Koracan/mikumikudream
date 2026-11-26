@@ -158,7 +158,6 @@ struct DeformSkeleton {
 };
 
 enum class VertexBoneType { Unknown = -1, Bdef1 = 0, Bdef2 = 1, Bdef4 = 2, Sdef = 3, Qdef = 4 };
-const char *vertex_bone_type_name(VertexBoneType type);
 
 struct VertexBoneWeight {
     BoneIndex bone = -1;
@@ -215,7 +214,6 @@ enum class MorphType {
     Flip = 9,
     Impulse = 10,
 };
-const char *morph_type_name(MorphType type);
 //  这一种形态被权重驱动之后会不会改变画面：顶点形变、骨骼偏移与组形态会（三者都进求值），
 //  贴图、UV、材质、翻转、脉冲这一版不求值，于是不会。求值能力长出哪一类，就改这一张表。
 bool morph_type_changes_picture(MorphType type);
@@ -291,7 +289,6 @@ enum class RigidBodyMode {
     Physics = 1,
     PhysicsAndBone = 2,
 };
-const char *rigid_body_mode_name(RigidBodyMode mode);
 const char *rigid_body_shape_name(RigidBodyShape shape);
 
 struct RigidBody {
@@ -410,12 +407,6 @@ struct Motion {
     std::size_t ik_keyframe_count() const {
         std::size_t n = 0;
         for (const auto &t : ik_tracks)
-            n += t.keyframes.size();
-        return n;
-    }
-    std::size_t controller_keyframe_count() const {
-        std::size_t n = 0;
-        for (const auto &t : controller_tracks)
             n += t.keyframes.size();
         return n;
     }

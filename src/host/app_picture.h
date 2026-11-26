@@ -38,14 +38,5 @@ struct AppPictureVersion {
     }
 };
 
-//   宿主手里那一张画面：装配交出来的那一张、它自己的版本，以及它有没有交到控件手里。画面与版本同生共死
-//   （view.ok 为假时这一格不是任何一版），"交给控件了没有"是另一件事：为一条答案装的那一张不是控件手里那一张。
-//   它是宿主的事实（常驻拍把它交给控件），不是派生量：一份预算删不掉它，换一份文档才清它。
-struct AppPictureInHand {
-    AppViewport view;
-    AppPictureVersion version;
-    bool widget_has_it = false;
-};
-
 }
 }

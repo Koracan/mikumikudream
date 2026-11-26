@@ -52,11 +52,6 @@ bool is_a_curve_component(const std::string &component) {
     return false;
 }
 
-bool is_a_pose_component(const std::string &component) {
-    PanelField field;
-    return panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose;
-}
-
 bool is_a_rotation(const std::string &component) {
     PanelField field;
     return panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose &&

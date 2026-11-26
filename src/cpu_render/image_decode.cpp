@@ -45,8 +45,7 @@ bool starts_with(const std::vector<std::uint8_t> &data, std::initializer_list<st
     return true;
 }
 
-bool host_decodes(const std::string &path, const std::vector<std::uint8_t> &data, const char *format, DecodedImage *out,
-                  std::string *why) {
+bool host_decodes(const std::string &path, const char *format, DecodedImage *out, std::string *why) {
     if (host_decoder == nullptr) {
         refuse(why, TextBuilder()
                         .literal("the file ")
@@ -449,9 +448,9 @@ bool decode_image_file(const std::string &path, DecodedImage *out, std::string *
         return false;
     }
     if (starts_with(data, {0x89, 'P', 'N', 'G'}))
-        return host_decodes(path, data, "PNG", out, why);
+        return host_decodes(path, "PNG", out, why);
     if (starts_with(data, {0xFF, 0xD8, 0xFF}))
-        return host_decodes(path, data, "JPEG", out, why);
+        return host_decodes(path, "JPEG", out, why);
     if (starts_with(data, {'B', 'M'}))
         return decode_bmp(path, data, out, why);
     const int image_type = data.size() > 2 ? data[2] : 0;

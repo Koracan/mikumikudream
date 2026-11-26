@@ -28,18 +28,6 @@ std::string joined_names(const char *const *names, std::size_t count, const char
     return out;
 }
 
-template <class Channel>
-bool channel_from_name(const char *const *names, std::size_t count, const std::string &name, Channel *out) {
-    for (std::size_t channel = 0; channel < count; channel++) {
-        if (name != names[channel])
-            continue;
-        if (out != nullptr)
-            *out = static_cast<Channel>(channel);
-        return true;
-    }
-    return false;
-}
-
 }
 
 const char *bone_curve_channel_name(BoneCurveChannel channel) {
@@ -48,10 +36,6 @@ const char *bone_curve_channel_name(BoneCurveChannel channel) {
 
 const char *camera_curve_channel_name(CameraCurveChannel channel) {
     return kCameraChannelNames[static_cast<std::size_t>(channel)];
-}
-
-bool camera_curve_channel_from_name(const std::string &name, CameraCurveChannel *out) {
-    return channel_from_name(kCameraChannelNames, kCameraCurveChannelCount, name, out);
 }
 
 std::string bone_curve_channel_names(const char *separator) {

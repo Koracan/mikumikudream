@@ -66,16 +66,6 @@ PhaseTotals phase_totals() {
     return totals;
 }
 
-void phase_totals_reset() {
-    Accumulator &one = accumulator();
-    for (int i = 0; i < kPhaseCount; i++) {
-        one.phase[i] = PhaseReading{};
-        one.recent[i] = Recent{};
-    }
-}
-
-int phase_sample_count(Phase phase) { return index_stands(phase) ? accumulator().recent[index_of(phase)].count : 0; }
-
 std::vector<double> phase_recent_us(Phase phase, int wanted) {
     std::vector<double> out;
     if (!index_stands(phase) || wanted <= 0)

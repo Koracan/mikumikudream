@@ -91,14 +91,6 @@ class PropertiesPanel : public QObject {
   public:
     static const char *body_object_name() { return "mmdm_properties_body"; }
     static const char *scroll_bar_name() { return "mmdm_properties_scrollbar"; }
-    static const char *state_label_name() { return "mmdm_properties_state"; }
-    static const char *pose_label_name() { return "mmdm_prop_pose_line"; }
-    static const char *bone_page_name() { return "mmdm_prop_bone_page"; }
-    static const char *transform_page_name() { return "mmdm_prop_transform_page"; }
-    static const char *morph_page_name() { return "mmdm_prop_morph_page"; }
-    static const char *camera_page_name() { return "mmdm_prop_camera_page"; }
-
-    static int minimum_width() { return 320; }
 
     //   The seven pose cells, then the two rows that are not a pose: the morph weight and the scene camera's numbers.
     static const std::vector<std::string> &components();

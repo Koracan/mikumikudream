@@ -76,48 +76,6 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton) 
     return pose;
 }
 
-BoneIndex ik_resolve_bone(const DeformSkeleton &skeleton, const std::string &token, std::string &error) {
-    const std::string name = ik_trim(token);
-    if (name.empty()) {
-        error = "empty bone name";
-        return -1;
-    }
-    long long index = 0;
-    if (ik_parse_int(name, index)) {
-        if (index < 0 || static_cast<std::size_t>(index) >= skeleton.bones.size()) {
-            refuse(&error, TextBuilder()
-                               .literal("bone index ")
-                               .literal(name)
-                               .literal(" is not in this model (0..")
-                               .integer(static_cast<long long>(skeleton.bones.size() - 1))
-                               .literal(")"));
-            return -1;
-        }
-        return static_cast<BoneIndex>(index);
-    }
-    for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
-        if (skeleton.bones[i].name == name)
-            return static_cast<BoneIndex>(i);
-    }
-    for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
-        if (skeleton.bones[i].name_en == name)
-            return static_cast<BoneIndex>(i);
-    }
-    TextBuilder why;
-    why.literal("no bone named '").literal(name).literal("' in this model; bones are: ");
-    for (std::size_t i = 0; i < skeleton.bones.size() && i < 24; i++) {
-        if (i != 0)
-            why.literal(", ");
-        why.literal(skeleton.bones[i].name);
-        if (!skeleton.bones[i].name_en.empty())
-            why.literal(" (").literal(skeleton.bones[i].name_en).literal(")");
-    }
-    if (skeleton.bones.size() > 24)
-        why.literal(", ...");
-    refuse(&error, why);
-    return -1;
-}
-
 TextBuilder &ik_bone_label(TextBuilder &line, const DeformSkeleton &skeleton, BoneIndex bone) {
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return line.literal("'(none)' (index ").integer(bone).literal(")");

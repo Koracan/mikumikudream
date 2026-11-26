@@ -218,12 +218,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The language is one cell of that projection, so a language call takes the same entry rather than a second fill.
     void retranslate();
 
-    //   The judge the old mechanism left behind: the cells a publish would tell right now, named by the publish table.
-    //   Empty says the scene holds every fact of the session. A difference the table cannot name is published under the
-    //   one name below, because that is a cell of the projection with no row to tell anyone about it.
-    std::vector<std::string> unpublished_cells();
-    static const char *const kACellNoRowNames;
-
     //   What a publish costs this thread, measured between its first and its last line: recorded in a ring, never judged.
     struct PublishTiming {
         long long publishes = 0;
