@@ -1,15 +1,115 @@
 #include "io/json_reader.h"
 
+#include "core/text_builder.h"
+
 #include <cerrno>
-#include <cstdio>
+#include <charconv>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 namespace mmdm {
 namespace json {
 namespace {
 
 constexpr int kMaxDepth = 64;
+
+std::string positioned(const std::string &text, std::size_t offset, std::string_view clause) {
+    std::size_t line = 1;
+    std::size_t column = 1;
+    for (std::size_t i = 0; i < offset && i < text.size(); ++i) {
+        if (text[i] == '\n') {
+            ++line;
+            column = 1;
+        } else {
+            ++column;
+        }
+    }
+    TextBuilder out;
+    out.literal("line ")
+        .integer(static_cast<long long>(line))
+        .literal(" column ")
+        .integer(static_cast<long long>(column))
+        .literal(": ")
+        .literal(clause);
+    return out.take();
+}
+
+struct NotUtf8 {
+    std::size_t at = 0;
+    std::string clause;
+};
+
+//   Every byte of the text is one UTF-8 sequence before any of it is read as JSON. A text whose bytes are not UTF-8 has a
+//   reading only through the hex channel a text encoding offers, so taking those bytes here and normalizing them on the
+//   way out would rewrite a file nobody asked this layer to change.
+bool first_not_utf8(const std::string &text, NotUtf8 *out) {
+    const std::size_t size = text.size();
+    const auto *const bytes = reinterpret_cast<const unsigned char *>(text.data());
+    std::size_t at = 0;
+    while (at < size) {
+        const unsigned char lead = bytes[at];
+        if (lead < 0x80) {
+            ++at;
+            continue;
+        }
+        std::size_t extra = 0;
+        unsigned int code = 0;
+        unsigned int shortest = 0;
+        if ((lead & 0xE0u) == 0xC0u) {
+            extra = 1;
+            code = lead & 0x1Fu;
+            shortest = 0x80u;
+        } else if ((lead & 0xF0u) == 0xE0u) {
+            extra = 2;
+            code = lead & 0x0Fu;
+            shortest = 0x800u;
+        } else if ((lead & 0xF8u) == 0xF0u) {
+            extra = 3;
+            code = lead & 0x07u;
+            shortest = 0x10000u;
+        } else {
+            out->at = at;
+            out->clause = "a byte that begins no UTF-8 sequence";
+            return true;
+        }
+        for (std::size_t step = 1; step <= extra; ++step) {
+            if (at + step >= size) {
+                out->at = at;
+                out->clause = "a sequence this text ends in the middle of";
+                return true;
+            }
+            const unsigned char next = bytes[at + step];
+            if ((next & 0xC0u) != 0x80u) {
+                TextBuilder why;
+                why.literal("a byte at offset ")
+                    .integer(static_cast<long long>(at + step))
+                    .literal(" that is not the continuation this sequence needs");
+                out->at = at;
+                out->clause = why.take();
+                return true;
+            }
+            code = (code << 6) | (next & 0x3Fu);
+        }
+        if (code < shortest) {
+            out->at = at;
+            out->clause = "an overlong encoding, which a shorter form spells the same code point";
+            return true;
+        }
+        if (code >= 0xD800u && code <= 0xDFFFu) {
+            out->at = at;
+            out->clause = "a surrogate code point, which no character is";
+            return true;
+        }
+        if (code > 0x10FFFFu) {
+            out->at = at;
+            out->clause = "a code point past U+10FFFF, the last one a text holds";
+            return true;
+        }
+        at += extra + 1;
+    }
+    return false;
+}
 
 class Parser {
   public:
@@ -26,8 +126,11 @@ class Parser {
 
   private:
     bool parse_value(Value *out, int depth, std::string *err) {
-        if (depth > kMaxDepth)
-            return fail(err, "nesting too deep");
+        if (depth > kMaxDepth) {
+            TextBuilder why;
+            why.literal("the text nests deeper than ").integer(kMaxDepth).literal(" levels");
+            return fail(err, why.take());
+        }
         skip_whitespace();
         if (pos_ >= text_.size())
             return fail(err, "unexpected end of input");
@@ -244,9 +347,9 @@ class Parser {
             while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9')
                 ++pos_;
         }
-        bool integral = true;
+        bool integer_literal = true;
         if (pos_ < text_.size() && text_[pos_] == '.') {
-            integral = false;
+            integer_literal = false;
             ++pos_;
             if (pos_ >= text_.size() || text_[pos_] < '0' || text_[pos_] > '9')
                 return fail(err, "invalid fraction");
@@ -254,7 +357,7 @@ class Parser {
                 ++pos_;
         }
         if (pos_ < text_.size() && (text_[pos_] == 'e' || text_[pos_] == 'E')) {
-            integral = false;
+            integer_literal = false;
             ++pos_;
             if (pos_ < text_.size() && (text_[pos_] == '+' || text_[pos_] == '-'))
                 ++pos_;
@@ -265,24 +368,26 @@ class Parser {
         }
 
         const std::string token = text_.substr(start, pos_ - start);
+        out->kind = Value::Kind::Number;
+        out->integral = false;
+        out->integer = 0;
+        if (integer_literal) {
+            long long as_integer = 0;
+            const std::from_chars_result read = std::from_chars(token.data(), token.data() + token.size(), as_integer);
+            if (read.ec != std::errc() || read.ptr != token.data() + token.size()) {
+                TextBuilder why;
+                why.literal("the integer ").literal(token).literal(" does not fit in 64 bits");
+                return fail(err, why.take());
+            }
+            out->integral = true;
+            out->integer = as_integer;
+        }
         errno = 0;
         char *end = nullptr;
         const double value = std::strtod(token.c_str(), &end);
         if (end == nullptr || *end != '\0' || errno == ERANGE)
             return fail(err, "invalid number '" + token + "'");
-        out->kind = Value::Kind::Number;
         out->number = value;
-        out->integral = false;
-        out->integer = 0;
-        if (integral) {
-            errno = 0;
-            char *int_end = nullptr;
-            const long long as_int = std::strtoll(token.c_str(), &int_end, 10);
-            if (errno != ERANGE && int_end != nullptr && *int_end == '\0') {
-                out->integral = true;
-                out->integer = as_int;
-            }
-        }
         return true;
     }
 
@@ -316,21 +421,8 @@ class Parser {
     }
 
     bool fail(std::string *err, const std::string &message) {
-        if (err != nullptr) {
-            int line = 1;
-            int column = 1;
-            for (std::size_t i = 0; i < pos_ && i < text_.size(); ++i) {
-                if (text_[i] == '\n') {
-                    ++line;
-                    column = 1;
-                } else {
-                    ++column;
-                }
-            }
-            char buffer[64];
-            std::snprintf(buffer, sizeof(buffer), "line %d column %d: ", line, column);
-            *err = std::string(buffer) + message;
-        }
+        if (err != nullptr)
+            *err = positioned(text_, pos_, message);
         return false;
     }
 
@@ -359,6 +451,18 @@ const Value *Value::at(std::size_t index) const {
 bool parse(const std::string &text, Value *out, std::string *err) {
     if (out == nullptr)
         return false;
+    NotUtf8 broken;
+    if (first_not_utf8(text, &broken)) {
+        if (err != nullptr) {
+            TextBuilder why;
+            why.literal("the text stops being UTF-8 at byte offset ")
+                .integer(static_cast<long long>(broken.at))
+                .literal(": ")
+                .literal(broken.clause);
+            *err = positioned(text, broken.at, why.value());
+        }
+        return false;
+    }
     Parser parser(text);
     return parser.parse_document(out, err);
 }

@@ -5,11 +5,13 @@
 """One JSON case corpus and its judge.
 
 Cases are the bytes of one text. The judge is CPython's json, an implementation that is not ours: an agreed case
-must read the same on both sides (or be refused by both), and a stricter row is one this build refuses on purpose.
+must read the same on both sides (or be refused by both), and a stricter row is one this build refuses on purpose,
+with a sentence that says where the text breaks.
 The product answers through the internal json_echo operator, one call per case, so nothing here reads src/.
 """
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -29,6 +31,8 @@ AGREE = "agree"
 STRICTER = "stricter"
 JUDGED = "judged"
 RECORDED = "recorded"
+
+POSITION = re.compile(r"line [0-9]+ column [0-9]+")
 
 
 def agreed(name, raw):
@@ -107,20 +111,20 @@ CORPUS = (
         agreed("star plane as a surrogate pair in a member name", b'{"\\ud83d\\ude00":1}'),
     ]),
     family("invalid utf 8", [
-        stricter("a lone continuation byte", b'"\x80"', RECORDED),
-        stricter("an overlong two byte form", b'"\xc0\xaf"', RECORDED),
-        stricter("a truncated three byte form", b'"\xe4\xb8"', RECORDED),
-        stricter("a surrogate written as utf 8", b'"\xed\xa0\x80"', RECORDED),
-        stricter("a code point past the last one", b'"\xf5\x80\x80\x80"', RECORDED),
-        stricter("byte ff inside a string", b'"\xff"', RECORDED),
-        stricter("byte ff outside a string", b"\xff", RECORDED),
-        stricter("byte fe inside a member name", b'{"\xfe":1}', RECORDED),
+        stricter("a lone continuation byte", b'"\x80"', JUDGED),
+        stricter("an overlong two byte form", b'"\xc0\xaf"', JUDGED),
+        stricter("a truncated three byte form", b'"\xe4\xb8"', JUDGED),
+        stricter("a surrogate written as utf 8", b'"\xed\xa0\x80"', JUDGED),
+        stricter("a code point past the last one", b'"\xf5\x80\x80\x80"', JUDGED),
+        stricter("byte ff inside a string", b'"\xff"', JUDGED),
+        stricter("byte ff outside a string", b"\xff", JUDGED),
+        stricter("byte fe inside a member name", b'{"\xfe":1}', JUDGED),
     ]),
     family("integers past 64 bits", [
-        stricter("two to the sixty third", b"9223372036854775808", RECORDED),
-        stricter("one below the smallest", b"-9223372036854775809", RECORDED),
-        stricter("thirty digits", b"[123456789012345678901234567890]", RECORDED),
-        stricter("an integer past 64 bits beside one that fits", b"[1,18446744073709551616]", RECORDED),
+        stricter("two to the sixty third", b"9223372036854775808", JUDGED),
+        stricter("one below the smallest", b"-9223372036854775809", JUDGED),
+        stricter("thirty digits", b"[123456789012345678901234567890]", JUDGED),
+        stricter("an integer past 64 bits beside one that fits", b"[1,18446744073709551616]", JUDGED),
     ]),
     family("numbers past the range of a double", [
         stricter("one e four hundred", b"1e400", JUDGED),
@@ -303,9 +307,14 @@ def a_disagreement(one, readings):
     if ours is None:
         return "case %s: the operator answered nothing for this case" % one["name"]
     if one["expect"] == STRICTER:
-        if one["standing"] != JUDGED or not ours["ok"]:
+        if one["standing"] != JUDGED:
             return None
-        return "case %s: this row is a judged refusal and our reading takes the text" % one["name"]
+        if ours["ok"]:
+            return "case %s: this row is a judged refusal and our reading takes the text" % one["name"]
+        if not POSITION.search(ours["error"]):
+            return ("case %s: this row is refused without saying where the text breaks (%s)"
+                    % (one["name"], ours["error"]))
+        return None
     value, why = cpython_reading(one["bytes"])
     if value is CPYTHON_REFUSED:
         if not ours["ok"]:
@@ -399,10 +408,11 @@ class TheReadingAgreesWithCpythonTest(unittest.TestCase):
                      len([one for one in group["cases"] if one["expect"] == AGREE]),
                      len([one for one in group["cases"] if one["expect"] == STRICTER]),
                      judged, len(group["cases"]) - judged))
-        print("[READING] json corpus: %d cases in %d families; recorded, not judged yet: %s"
-              % (len(list(every_case())), len(CORPUS),
-                 ", ".join(one["name"] for one in every_case()
-                           if one["expect"] == STRICTER and one["standing"] == RECORDED) or "none"))
+        recorded = [one["name"] for one in every_case()
+                    if one["expect"] == STRICTER and one["standing"] == RECORDED]
+        print("[READING] json corpus: %d cases in %d families; recorded, not judged yet: %d%s"
+              % (len(list(every_case())), len(CORPUS), len(recorded),
+                 (" (" + ", ".join(recorded) + ")") if recorded else ""))
 
     def test_every_case_reads_the_way_the_judge_reads_it(self):
         for group in CORPUS:

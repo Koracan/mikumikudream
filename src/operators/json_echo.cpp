@@ -187,15 +187,16 @@ void register_json_echo() {
         "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"
         " be compared against an independent implementation: a node is one object and the cell it carries says its"
         " kind - no cell at all is null, truth is a bool, integer is an integral number, number is a number with a"
-        " fraction or an exponent, bytes is a string's bytes spelled as hex digits (a reading is bytes, so a text"
-        " that is not valid UTF-8 is answered exactly as it stands), elements is one node per array element, and"
+        " fraction or an exponent, bytes is a string's bytes spelled as hex digits (a reading is bytes, so a string's"
+        " escapes are decoded and the bytes it stands for are answered), elements is one node per array element, and"
         " members is one object per member in the document's own order, each carrying key (its bytes as hex) and"
         " value. A text the reader will not take is refused with the reader's own sentence, which names the line and"
         " the column";
     echo.params.push_back(OperatorParam{
         "hex", true,
-        "the text as its bytes spelled in hex digits, two per byte and no separators (any case); this is the one"
-        " channel that carries a text whose bytes are not valid UTF-8",
+        "the text as its bytes spelled in hex digits, two per byte and no separators (any case); spelling the bytes"
+        " is how a case carries a text that is not valid UTF-8, which the reader refuses like any other text it"
+        " will not take",
         "", ParamType::Text});
     echo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
