@@ -1,7 +1,7 @@
 #include "operators/json_echo.h"
 
 #include "io/json_reader.h"
-#include "io/text_builder.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -157,7 +157,7 @@ Answer json_echo(const Params &params, OperatorData data, const EditData &, cons
     std::string bytes;
     Answer answer;
     if (!bytes_of_hex(param_text(params, "hex"), &bytes)) {
-        answer.refuse(io::TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal("json_echo: refusing: --hex must be the text's bytes spelled as an even run of"
                                    " hex digits, two per byte and no separators; nothing was read")
                           .take());
