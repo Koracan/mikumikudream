@@ -346,7 +346,6 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     //   whole, so a call never leaves half of its answer behind.
     struct PlannedKey {
         session::SelectedKey key;
-        values::RowIdentity identity;
         std::size_t model = 0;
         std::string name;
         enum class Writer { Bone, Morph, Camera, Controller } writer = Writer::Bone;
@@ -355,14 +354,9 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     for (const session::SelectedKey &one : selected) {
         PlannedKey planned;
         planned.key = one;
-        if (!values::parse_row_identity(one.row, &planned.identity))
-            return refused(TextBuilder()
-                               .literal(op)
-                               .literal(": refusing: the selected key names the row '")
-                               .literal(one.row)
-                               .literal("', which is not a row identity any more; nothing was done"));
-        const std::string asked = planned.identity.text();
-        if (planned.identity.kind == values::RowKind::Camera) {
+        const values::RowIdentity &identity = one.row;
+        const std::string asked = identity.text();
+        if (identity.kind == values::RowKind::Camera) {
             if (camera_keys_at(edit, one.frame) == 0)
                 return refused(TextBuilder()
                                    .literal(op)
@@ -376,8 +370,8 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
             plan.push_back(std::move(planned));
             continue;
         }
-        if (planned.identity.kind != values::RowKind::Bone && planned.identity.kind != values::RowKind::Morph &&
-            planned.identity.kind != values::RowKind::Controller)
+        if (identity.kind != values::RowKind::Bone && identity.kind != values::RowKind::Morph &&
+            identity.kind != values::RowKind::Controller)
             return refused(TextBuilder()
                                .literal(op)
                                .literal(": refusing: the selected key is on the row '")
@@ -386,7 +380,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
                                         " the scene camera's key; a chain's IK switch is not a key of this selection,"
                                         " and a model row or a group row folds the keys beneath it rather than"
                                         " carrying one, so nothing was done rather than deleting something else"));
-        planned.model = static_cast<std::size_t>(planned.identity.model);
+        planned.model = static_cast<std::size_t>(identity.model);
         const ModelAsset *asset = asset_of(edit, planned.model);
         const MotionValue *motion = edit.motion_of(planned.model);
         if (asset == nullptr || motion == nullptr)
@@ -396,16 +390,16 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
                                .literal(asked)
                                .literal("') names a model with no skeleton or no action this scene can reach; nothing"
                                         " was done"));
-        if (planned.identity.kind == values::RowKind::Controller) {
+        if (identity.kind == values::RowKind::Controller) {
             const PlannedControllers controllers = planned_controllers_of(*asset);
-            if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= controllers.size())
+            if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= controllers.size())
                 return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key names a controller of ")
                                    .literal(model_cell(edit, asset, planned.model))
                                    .literal(", and this model's own chains name no such controller any more; nothing"
                                             " was done"));
-            planned.name = controllers[static_cast<std::size_t>(planned.identity.index)].name;
+            planned.name = controllers[static_cast<std::size_t>(identity.index)].name;
             planned.writer = PlannedKey::Writer::Controller;
             const ControllerTrackValue *track = controller_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
@@ -417,14 +411,14 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
                                    .integer(one.frame)
                                    .literal(") is not in this session any more (the motion changed under it); nothing"
                                             " was done"));
-        } else if (planned.identity.kind == values::RowKind::Morph) {
-            if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= asset->morphs.size())
+        } else if (identity.kind == values::RowKind::Morph) {
+            if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->morphs.size())
                 return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key names a morph of ")
                                    .literal(model_cell(edit, asset, planned.model))
                                    .literal(", and this action carries no such morph any more; nothing was done"));
-            planned.name = asset->morphs[static_cast<std::size_t>(planned.identity.index)].name;
+            planned.name = asset->morphs[static_cast<std::size_t>(identity.index)].name;
             planned.writer = PlannedKey::Writer::Morph;
             const MorphTrackValue *track = morph_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
@@ -437,14 +431,13 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
                                    .literal(") is not in this session any more (the motion changed under it); nothing"
                                             " was done"));
         } else {
-            if (planned.identity.index < 0 ||
-                static_cast<std::size_t>(planned.identity.index) >= asset->skeleton.bones.size())
+            if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->skeleton.bones.size())
                 return refused(TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: the selected key names a bone of ")
                                    .literal(model_cell(edit, asset, planned.model))
                                    .literal(", and this model carries no such bone any more; nothing was done"));
-            planned.name = asset->skeleton.bones[static_cast<std::size_t>(planned.identity.index)].name;
+            planned.name = asset->skeleton.bones[static_cast<std::size_t>(identity.index)].name;
             planned.writer = PlannedKey::Writer::Bone;
             const BoneTrackValue *track = bone_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
@@ -464,7 +457,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     std::vector<RowWritten> rows;
     for (const PlannedKey &one : plan) {
         TextBuilder place;
-        place.literal("row '").literal(one.identity.text()).literal("', frame ").integer(one.key.frame);
+        place.literal("row '").literal(one.key.row.text()).literal("', frame ").integer(one.key.frame);
         const std::string where = place.take();
         if (one.writer == PlannedKey::Writer::Camera) {
             CameraKeyWrite write;

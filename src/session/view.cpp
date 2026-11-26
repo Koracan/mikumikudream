@@ -8,7 +8,10 @@ namespace mmdm {
 namespace session {
 
 void SelectedKeyBytes::write(CanonicalBytes &out, const SelectedKey &value) {
-    out.text(value.row);
+    out.i64(static_cast<long long>(value.row.kind));
+    out.i64(value.row.index);
+    out.i64(static_cast<long long>(value.row.group));
+    out.i64(value.row.model);
     out.i64(value.frame);
 }
 
@@ -23,7 +26,10 @@ void write_selection(CanonicalBytes &out, const Selection &selection) {
     out.identity(selection.morphs.identity());
     out.flag(selection.on_scene_camera);
     out.identity(selection.keys.keys.identity());
-    out.text(selection.keys.anchor.row);
+    out.i64(static_cast<long long>(selection.keys.anchor.row.kind));
+    out.i64(selection.keys.anchor.row.index);
+    out.i64(static_cast<long long>(selection.keys.anchor.row.group));
+    out.i64(selection.keys.anchor.row.model);
     out.i64(selection.keys.anchor.frame);
 }
 

@@ -65,7 +65,7 @@ void CurveSection::set_write_callback(WriteCallback callback) { write_ = std::mo
 //   lets go of it; the candidate itself is dropped by the window before the publish that brought this reading.
 void CurveSection::show_reading(const CurveReading &reading) {
     const bool was_showing = reading_.visible;
-    const std::string was_row = reading_.row;
+    const values::RowIdentity was_row = reading_.row;
     const int was_frame = reading_.key_frame;
     if (reading_ == reading)
         return;

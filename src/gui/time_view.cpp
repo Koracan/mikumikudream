@@ -54,37 +54,34 @@ int ruler_step_for(int px_per_frame) {
 
 //   The rows the two selection-shaped filters stand on: the marked rows, and, with nothing marked, the one row the main
 //   mark names (the model row of the model the session stands on).
-std::vector<std::string> rows_selection_stands_on(const std::vector<std::string> &marked, const std::string &main) {
+std::vector<values::RowIdentity> rows_selection_stands_on(const std::vector<values::RowIdentity> &marked,
+                                                          const std::optional<values::RowIdentity> &main) {
     if (!marked.empty())
         return marked;
-    std::vector<std::string> out;
-    if (!main.empty())
-        out.push_back(main);
+    std::vector<values::RowIdentity> out;
+    if (main)
+        out.push_back(*main);
     return out;
 }
 
-bool is_among(const std::vector<std::string> &identities, const std::string &identity) {
-    return std::find(identities.begin(), identities.end(), identity) != identities.end();
+bool is_among(const std::vector<values::RowIdentity> &identities, const values::RowIdentity &identity) {
+    return std::find_if(identities.begin(), identities.end(),
+                        [&identity](const values::RowIdentity &one) { return one == identity; }) != identities.end();
 }
 
 //   These rows together with the chain that runs from the model row down to them: the chain is read off each row's own
-//   parent cell, so a row the selection names brings what it hangs under and nothing else comes with it.
-std::vector<bool> rows_with_their_ancestors(const RowsModel &rows, const std::vector<std::string> &identities) {
+//   parent cell through the model's own table, so a row the selection names brings what it hangs under and nothing else
+//   comes with it.
+std::vector<bool> rows_with_their_ancestors(const RowsModel &rows, const std::vector<values::RowIdentity> &identities) {
     std::vector<bool> wanted(static_cast<std::size_t>(rows.rows()), false);
-    for (const std::string &identity : identities) {
-        std::string cursor = identity;
-        while (!cursor.empty()) {
-            int at = -1;
-            for (int row = 0; row < rows.rows(); ++row) {
-                if (rows.identity_of(row) == cursor) {
-                    at = row;
-                    break;
-                }
-            }
-            if (at < 0 || wanted[static_cast<std::size_t>(at)])
+    for (const values::RowIdentity &identity : identities) {
+        int at = rows.row_of(identity);
+        while (at >= 0) {
+            if (wanted[static_cast<std::size_t>(at)])
                 break;
             wanted[static_cast<std::size_t>(at)] = true;
-            cursor = rows.parent_of(at);
+            const std::optional<values::RowIdentity> &parent = rows.parent_of(at);
+            at = parent ? rows.row_of(*parent) : -1;
         }
     }
     return wanted;
@@ -320,14 +317,14 @@ int TimeView::table_row_of(int slot) const {
     return drawn_[static_cast<std::size_t>(slot)];
 }
 
-const std::string &TimeView::identity_of_row(int row) const {
+std::string TimeView::identity_of_row(int row) const {
     const int source = table_row_of(row);
     if (source < 0 || rows_model_ == nullptr)
         return kAnEmptyIdentity;
-    return rows_model_->identity_of(source);
+    return rows_model_->identity_of(source).text();
 }
 
-const std::string &TimeView::drawn_identity(int slot) const { return identity_of_row(slot); }
+std::string TimeView::drawn_identity(int slot) const { return identity_of_row(slot); }
 
 const std::vector<int> &TimeView::keys_of_row(int row) const {
     static const std::vector<int> none;
@@ -435,7 +432,8 @@ void TimeView::show_frame(int frame) {
     announce(was);
 }
 
-void TimeView::set_marked(const std::vector<std::string> &marked, const std::string &main) {
+void TimeView::set_marked(const std::vector<values::RowIdentity> &marked,
+                          const std::optional<values::RowIdentity> &main) {
     const TimeBefore was = before();
     marked_ = marked;
     main_ = main;
@@ -491,7 +489,7 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
 }
 
 void TimeView::choose_rows() {
-    const std::vector<std::string> standing = rows_selection_stands_on(marked_, main_);
+    const std::vector<values::RowIdentity> standing = rows_selection_stands_on(marked_, main_);
     std::vector<bool> under_selection;
     if (rows_model_ != nullptr && filter_ == RowFilter::Selected)
         under_selection = rows_with_their_ancestors(*rows_model_, standing);

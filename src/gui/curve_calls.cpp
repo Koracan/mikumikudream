@@ -37,7 +37,7 @@ void write_curve_data(operators::OperatorData &data, const CurveSection &section
     data.key("visible").truth(reading.visible);
     data.key("editable").truth(reading.editable);
     data.key("subject").text(curve_subject_name(reading.subject));
-    data.key("row").text(reading.row);
+    data.key("row").text(reading.row.text());
     data.key("model").integer(reading.model);
     data.key("model_identity").text(reading.model_identity);
     data.key("name").text(reading.name);

@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,19 +49,17 @@ class CurveSection;
 //   and the one cell the window owns itself (the help text a call handed it). A publish recomputes it, compares it whole
 //   with the one it published last, and tells the scene only about the cells that moved.
 struct TheProjection {
-    //   One row of the table as both panels draw it.
+    //   One row of the table as both panels draw it. Which row it is, and which row it hangs under, are identities: two
+    //   publishes that moved no row of the tree compare as four numbers each and no text at all.
     struct Row {
-        std::string identity;
+        values::RowIdentity identity;
         std::string name;
-        std::string parent;
+        std::optional<values::RowIdentity> parent;
         int indent = 0;
         values::RowClass kind = values::RowClass::Model;
         bool aggregate = false;
         std::vector<int> keys;
-        bool operator==(const Row &other) const {
-            return identity == other.identity && name == other.name && parent == other.parent &&
-                   indent == other.indent && kind == other.kind && aggregate == other.aggregate && keys == other.keys;
-        }
+        bool operator==(const Row &) const = default;
     };
     std::string title;
     std::string status;
@@ -73,8 +72,8 @@ struct TheProjection {
     bool console_shown = false;
     bool help_shown = false;
     std::vector<Row> rows;
-    std::vector<std::string> marked;
-    std::string main;
+    std::vector<values::RowIdentity> marked;
+    std::optional<values::RowIdentity> main;
     session::KeySelection selected_keys;
     int start_frame = 0;
     int max_key_frame = 0;
@@ -433,8 +432,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   this scene never wrote are said on stderr and the status line instead of being found out by pressing that key.
     void check_keymap_targets();
     void shut_panel(session::AppPanel panel);
-    std::vector<RowMenuItem> menu_of_row(const std::string &identity) const;
-    std::string run_row_menu_item(const std::string &name, const std::string &identity);
+    std::vector<RowMenuItem> menu_of_row(const values::RowIdentity &row) const;
+    std::string run_row_menu_item(const std::string &name, const values::RowIdentity &row);
     //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
     std::string land_a_call(const std::string &name, const operators::Params &params);
     bool land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem);

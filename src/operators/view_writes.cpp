@@ -524,7 +524,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
                              .literal(" (got '")
                              .literal(mode_text)
                              .literal("'); nothing was done"));
-    const session::SelectedKey clicked{asked, static_cast<FrameIndex>(frame)};
+    const session::SelectedKey clicked{identity, static_cast<FrameIndex>(frame)};
     const std::vector<session::SelectedKey> one(1, clicked);
     const Selection next = session::selection_after_a_key_click(view.selection(), clicked, one, mode, false);
     const View written = session::write_selection(view, next);

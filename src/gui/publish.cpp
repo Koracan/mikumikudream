@@ -92,7 +92,7 @@ TheProjection MainWindow::projection_now() {
 
     for (const values::Row &row : rows.rows) {
         TheProjection::Row one;
-        one.identity = row.identity.text();
+        one.identity = row.identity;
         one.name = row.name;
         one.parent = row.parent;
         one.indent = row.level;

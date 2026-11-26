@@ -15,8 +15,10 @@
 #include <QtCore/QVariant>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -189,14 +191,15 @@ class StructureView : public QObject {
     QObject *rows_model_object();
     QObject *row_menu_object();
 
-    void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
-    void set_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
-                      std::function<std::string(const std::string &name, const std::string &identity)> run);
+    void set_row_clicked(std::function<void(const values::RowIdentity &, values::SelectMode)> callback);
+    void set_row_menu(std::function<std::vector<RowMenuItem>(const values::RowIdentity &)> items,
+                      std::function<std::string(const std::string &name, const values::RowIdentity &identity)> run);
 
-    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &main);
+    void show_rows(const values::RowModel &rows, const std::vector<values::RowIdentity> &marked,
+                   const std::optional<values::RowIdentity> &main);
     void retranslate();
 
-    SelectionPaint paint_of(const std::string &identity) const;
+    SelectionPaint paint_of(const values::RowIdentity &identity) const;
 
     Columns columns() const { return columns_; }
     int set_columns(int object, int kind, int keys);
@@ -208,10 +211,10 @@ class StructureView : public QObject {
     long long indicator_presses() const { return indicator_presses_; }
     long long indicator_toggles() const { return indicator_toggles_; }
     long long delete_keys_ignored() const { return delete_keys_ignored_; }
-    bool press_indicator(const std::string &identity);
-    std::vector<std::string> identities() const { return order_; }
-    std::string current_row() const { return current_; }
-    const std::vector<std::string> &marked_rows() const { return marked_; }
+    bool press_indicator(const values::RowIdentity &identity);
+    const std::vector<values::RowIdentity> &identities() const { return order_; }
+    std::string current_row() const { return current_ ? current_->text() : std::string(); }
+    const std::unordered_set<values::RowIdentity, values::RowIdentityHash> &marked_rows() const { return marked_; }
 
     enum class ClickGesture { Replace, Add, Remove, Extend };
 
@@ -222,16 +225,16 @@ class StructureView : public QObject {
     //   replaces. Never the keyboard's global state.
     static ClickGesture a_click_gesture_of(int modifiers);
 
-    std::vector<std::pair<std::string, values::SelectMode>> rows_this_click_names(const std::string &identity,
-                                                                                  ClickGesture gesture) const;
-    void click_row(const std::string &identity, ClickGesture gesture);
-    void set_current_row(const std::string &identity);
+    std::vector<std::pair<values::RowIdentity, values::SelectMode>>
+    rows_this_click_names(const values::RowIdentity &identity, ClickGesture gesture) const;
+    void click_row(const values::RowIdentity &identity, ClickGesture gesture);
+    void set_current_row(const values::RowIdentity &identity);
 
-    RowMenu open_menu(const std::string &identity, int item);
+    RowMenu open_menu(const values::RowIdentity &identity, int item);
 
     LiveReading live_reading(int panel_inset) const;
 
-    QString current_row_text() const { return QString::fromStdString(current_); }
+    QString current_row_text() const { return QString::fromStdString(current_row()); }
     int current_visible_index() const;
     int object_width() const { return columns_.object; }
     int kind_width() const { return columns_.kind; }
@@ -263,18 +266,21 @@ class StructureView : public QObject {
     void current_row_moved(int visible_index);
 
   private:
-    int row_of(const std::string &identity) const;
-    bool row_is_a_group(const std::string &identity) const;
-    std::vector<std::string> range_between(const std::string &anchor, const std::string &target) const;
-    void notify_click(const std::string &identity, ClickGesture gesture);
+    //   The one place QML's text becomes a row: every Q_INVOKABLE entrance of this view comes through it once.
+    static bool row_named_in_entry(const QString &identity, values::RowIdentity *out);
+    int row_of(const values::RowIdentity &identity) const;
+    bool row_is_a_group(const values::RowIdentity &identity) const;
+    std::vector<values::RowIdentity> range_between(const values::RowIdentity &anchor,
+                                                   const values::RowIdentity &target) const;
+    void notify_click(const values::RowIdentity &identity, ClickGesture gesture);
 
     Columns columns_;
-    std::vector<std::string> order_;
-    std::unordered_map<std::string, int> at_row_;
-    std::vector<std::string> marked_;
-    std::string main_;
-    std::string current_;
-    std::string menu_identity_;
+    std::vector<values::RowIdentity> order_;
+    std::unordered_map<values::RowIdentity, int, values::RowIdentityHash> at_row_;
+    std::unordered_set<values::RowIdentity, values::RowIdentityHash> marked_;
+    std::optional<values::RowIdentity> main_;
+    std::optional<values::RowIdentity> current_;
+    std::optional<values::RowIdentity> menu_identity_;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
     long long delete_keys_ignored_ = 0;
@@ -285,9 +291,9 @@ class StructureView : public QObject {
     StructureRowsFilter *filter_ = nullptr;
     RowMenuModel *menu_model_ = nullptr;
     QPointer<QQuickItem> list_;
-    std::function<void(const std::string &, values::SelectMode)> row_clicked_;
-    std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
-    std::function<std::string(const std::string &, const std::string &)> run_item_;
+    std::function<void(const values::RowIdentity &, values::SelectMode)> row_clicked_;
+    std::function<std::vector<RowMenuItem>(const values::RowIdentity &)> items_of_;
+    std::function<std::string(const std::string &, const values::RowIdentity &)> run_item_;
 };
 
 }

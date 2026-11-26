@@ -749,7 +749,7 @@ void register_window_calls() {
                 return answer;
             data.key("refreshes").integer(window->refreshes());
             const session::SelectedKey main_key = view.selection().keys.main();
-            data.key("main_key_row").text(main_key.row);
+            data.key("main_key_row").text(main_key.row.text());
             data.key("main_key_frame").integer(main_key.frame);
             data.key("properties");
             if (window->properties() != nullptr) {

@@ -28,8 +28,8 @@ using operators::Params;
 
 std::string selection_text_of(const StructureView &view) {
     std::string marked;
-    for (const std::string &identity : view.marked_rows())
-        marked += (marked.empty() ? "" : ",") + identity;
+    for (const values::RowIdentity &identity : view.marked_rows())
+        marked += (marked.empty() ? "" : ",") + identity.text();
     return marked;
 }
 
@@ -388,7 +388,7 @@ void register_structure_calls() {
                     return answer;
                 }
             }
-            const RowMenu menu = view->open_menu(identity, item);
+            const RowMenu menu = view->open_menu(parsed, item);
             if (!menu.found) {
                 answer.refuse("structure_menu: refusing: the row '" + identity +
                               "' is not in this window's structure view; nothing was done");
@@ -454,7 +454,7 @@ void register_structure_calls() {
                 return answer;
             }
             if (parsed.kind == values::RowKind::Group) {
-                if (!structure->press_indicator(identity)) {
+                if (!structure->press_indicator(parsed)) {
                     answer.refuse("structure_row: refusing: the group row '" + identity +
                                   "' has no expand symbol to press (the rows it stands for are not in this"
                                   " window's tree); nothing was done");
@@ -472,13 +472,13 @@ void register_structure_calls() {
                 write_row_click_data(data, facts);
                 return answer;
             }
-            const std::vector<std::pair<std::string, values::SelectMode>> touched =
-                structure->rows_this_click_names(identity, gesture);
-            structure->set_current_row(identity);
+            const std::vector<std::pair<values::RowIdentity, values::SelectMode>> touched =
+                structure->rows_this_click_names(parsed, gesture);
+            structure->set_current_row(parsed);
             std::string refused;
-            for (const std::pair<std::string, values::SelectMode> &one : touched) {
+            for (const std::pair<values::RowIdentity, values::SelectMode> &one : touched) {
                 operators::Params row_params;
-                operators::put_param(row_params, "select_row", "row", one.first);
+                operators::put_param(row_params, "select_row", "row", one.first.text());
                 operators::put_param(row_params, "select_row", "mode", select_mode_name(one.second));
                 operators::OperatorResult landed;
                 const operators::CallStatus status = window->call("select_row", row_params, landed);
@@ -496,8 +496,10 @@ void register_structure_calls() {
             facts.bones = static_cast<long long>(selection.bones.size());
             facts.morphs = static_cast<long long>(selection.morphs.size());
             facts.camera = selection.on_scene_camera;
-            facts.main = marks.main;
-            facts.marked = marks.members;
+            facts.main = marks.main ? marks.main->text() : std::string();
+            facts.marked.reserve(marks.members.size());
+            for (const values::RowIdentity &one : marks.members)
+                facts.marked.push_back(one.text());
             facts.current = structure->current_row();
             facts.refused = refused;
             write_row_click_data(data, facts);
