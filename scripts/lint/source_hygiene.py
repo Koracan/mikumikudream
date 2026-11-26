@@ -1,12 +1,24 @@
 #!/usr/bin/env python3
-"""源码文本的两条卫生：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK。
+"""源码文本的四条卫生：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK，算子链路与读数装配上不许用
+加号拼文本，闭集的文本取值不许在实现里写第二遍。
 
   <python> source_hygiene.py --staged [路径...]
   <python> source_hygiene.py --all [路径...]
 
 不带选项时参数就是要点名的文件。退出码 0 = 干净；1 = 有命中（stdout 每行一条 path:line: 规则: 文本）；
-2 = 跑不起来（参数互斥、没有 git、读不到文件），空输出与"什么都没读到"在读数上分不开。
-raw string 的正文两条都不看：那是数据，不在这两条规则管的东西里；注释里的中文不管。
+2 = 跑不起来（参数互斥、没有 git、读不到文件），空输出与"什么都没读到"在读数上分不开，所以扫到的文件少于
+下限就红。raw string 的正文四条都不看：那是数据，不在这些规则管的东西里；注释里的中文不管。
+
+前两条判整棵 src/ 与 fixtures/specs 下的规格文本。后两条只判 src/operators 与 src/session：算子链路与读数
+装配住在那两处，文本在那里只在边界拼一次、只在入口解析一次。
+
+text-plus 判两种词法：加号紧挨着字符串或字符字面量（含加号在一行末、字面量在下一行的断行写法），以及 += 的
+右边从字面量起头。它不判紧挨着的两个字面量——那是拼接，不是加号；也不判 operator+ 之类身边没有字面量的加号，
+因为那不加文本；注释与 raw string 里的加号不是代码里的加号。
+
+closed-set-literal 判两种词法：从 param_text(params, 字面量) 取来的局部量又拿去和字面量比较，以及参数声明里
+那一格 values 写成带逗号的字面量。它不拿名字表里的词去比对整棵树：同一个词在不同地方是两件事，"camera" 既是
+行类别、又是算子名、又是相机来源，那种判据分不开事实，会变噪音。所以它只认这两种带上了第二遍拼法的形状。
 """
 import argparse
 import os
@@ -33,6 +45,16 @@ MIN_FILES_ALL = 50
 
 #: 规格那一片的下界：目录搬走或后缀改名时，读数不许悄悄变成"干净"。
 MIN_SPEC_FILES_ALL = 1
+
+BOUNDARY_DIRS = ("src/operators/", "src/session/")
+
+MIN_BOUNDARY_FILES_ALL = 20
+
+BOUND_FROM_TEXT = re.compile(
+    r"\b(?:const\s+)?(?:auto|std::string|std::string_view)\s+(\w+)\s*[\{=(]\s*"
+    r"(?:[\w:]+::)?param_text\s*\(\s*[\w.>-]+\s*,\s*\"(\s*)\"\s*\)")
+
+DECLARED_PARAM = re.compile(r"\b(?:OperatorParam|a_param)\s*[\{\(]")
 
 #: 仓里 CJK 的唯一定义：哪一个码点算中日韩，只有这一处说。
 CJK = re.compile(
@@ -151,7 +173,115 @@ def problems_of(path, text):
             if match:
                 window = body[max(0, match.start() - 12):match.start() + 13].replace("\n", " ")
                 out.append((line_of(text, start + match.start()), "cjk-literal", window))
+    if path.startswith(BOUNDARY_DIRS):
+        out.extend(boundary_problems(text))
     return out
+
+
+def boundary_problems(text):
+    spans = list(segments(text))
+    view = code_view(text, spans)
+    return _plus_signs(text, view, spans) + _second_spellings(text, view)
+
+
+def code_view(text, spans):
+    out = list(text)
+    for kind, start, end in spans:
+        if kind in (COMMENT, RAWSTRING):
+            for at in range(start, end):
+                if out[at] != "\n":
+                    out[at] = " "
+        elif kind in (STRING, CHAR):
+            closed = end - start > 1 and text[end - 1] == text[start]
+            for at in range(start + 1, end - 1 if closed else end):
+                out[at] = " "
+    return "".join(out)
+
+
+def _after_space(view, at):
+    while at < len(view) and view[at] in " \t\r\n":
+        at += 1
+    return at
+
+
+def _before_space(view, at):
+    while at >= 0 and view[at] in " \t\r\n":
+        at -= 1
+    return at
+
+
+def _compact(text, start, end):
+    return " ".join(text[start:end].split())
+
+
+def _plus_signs(text, view, spans):
+    opened = {start: end for kind, start, end in spans if kind in (STRING, CHAR)}
+    closed = {end - 1: start for kind, start, end in spans if kind in (STRING, CHAR)}
+    out = []
+    told = set()
+    for at, ch in enumerate(view):
+        if ch != "+":
+            continue
+        appending = at + 1 < len(view) and view[at + 1] == "="
+        right = opened.get(_after_space(view, at + 2 if appending else at + 1))
+        left = closed.get(_before_space(view, at - 1))
+        if right is None and left is None:
+            continue
+        line = line_of(text, at)
+        if line in told:
+            continue
+        told.add(line)
+        out.append((line, "text-plus",
+                    _compact(text, at if left is None else left, at + 1 if right is None else right)))
+    return out
+
+
+def _second_spellings(text, view):
+    out = []
+    for found in BOUND_FROM_TEXT.finditer(view):
+        bound = found.group(1)
+        asked = _compact(text, found.start(2) - 1, found.end(2) + 1)
+        stop = view.find("\n}", found.end())
+        scope = view[found.end():len(view) if stop < 0 else stop]
+        for pattern in (r"\b" + bound + r"\b\s*[!=]=\s*\"\s*\"",
+                        r"\"\s*\"\s*[!=]=\s*" + bound + r"\b"):
+            for compare in re.finditer(pattern, scope):
+                at = found.end() + compare.start()
+                out.append((line_of(text, at), "closed-set-literal",
+                            _compact(text, at, found.end() + compare.end()) + " (param_text " + asked + ")"))
+    for found in DECLARED_PARAM.finditer(view):
+        cells = _argument_spans(view, found.end() - 1)
+        if len(cells) < 4:
+            continue
+        start, end = cells[3]
+        cell = view[start:end].strip()
+        if not cell.startswith('"') or set(cell) - set('" \t\r\n'):
+            continue
+        if "," not in text[start:end]:
+            continue
+        out.append((line_of(text, start), "closed-set-literal", "values " + _compact(text, start, end)))
+    return out
+
+
+def _argument_spans(view, open_at):
+    spans = []
+    depth = 0
+    start = open_at + 1
+    at = open_at
+    while at < len(view):
+        ch = view[at]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                spans.append((start, at))
+                return spans
+        elif ch == "," and depth == 1:
+            spans.append((start, at))
+            start = at + 1
+        at += 1
+    return spans
 
 
 def git(*args, binary=False):
@@ -199,6 +329,11 @@ def main(argv):
         if whole_tree and len(sources) < MIN_FILES_ALL:
             raise RuntimeError("only %d source file(s) under src/ were found (this tree is not that small): "
                                "a scan that read nothing is not a clean tree" % len(sources))
+        boundary = [path for path in sources if path.startswith(BOUNDARY_DIRS)]
+        if whole_tree and len(boundary) < MIN_BOUNDARY_FILES_ALL:
+            raise RuntimeError("only %d source file(s) under %s were found (the operator chain and the readings"
+                               " assembly are more than that): a scan that read nothing is not a clean tree"
+                               % (len(boundary), " or ".join(BOUNDARY_DIRS)))
         if whole_tree and len(specs) < MIN_SPEC_FILES_ALL:
             raise RuntimeError("only %d spec file(s) under %s/ were found (the spec directory is part of this "
                                "repository): a scan that read nothing is not a clean tree"
