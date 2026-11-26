@@ -3,6 +3,7 @@
 #include "core/switch.h"
 #include "io/text_builder.h"
 #include "operators/answer.h"
+#include "operators/text_lists.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -86,11 +87,7 @@ bool a_pinned_preview_is_this_sessions(const session::View &view, std::string_vi
 
 std::string preview_pins(std::string_view separator) {
     io::TextBuilder out;
-    for (std::size_t at = 0; at < static_cast<std::size_t>(PreviewPin::kCount); at++) {
-        if (at != 0)
-            out.literal(separator);
-        out.literal(kPreviewPinNames[at]);
-    }
+    write_joined(out, kPreviewPinNames, static_cast<std::size_t>(PreviewPin::kCount), separator);
     return out.take();
 }
 

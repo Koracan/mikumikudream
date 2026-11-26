@@ -4,6 +4,7 @@
 #include "core/math.h"
 #include "core/sha256.h"
 #include "eval/ik_apply.h"
+#include "io/text_builder.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
@@ -73,14 +74,20 @@ const ModelEvaluation *model_pose(const std::vector<ModelEvaluation> &poses, std
     return model < poses.size() ? &poses[model] : nullptr;
 }
 
-std::string model_out_of_range_text(const EditData &edit, const View &view) {
+void write_model_out_of_range(io::TextBuilder &out, const EditData &edit, const View &view) {
     const std::size_t index = model_index(edit, view);
-    if (index >= edit.models())
-        return "[FAIL] gizmo: this session stands on no model (nothing is selected, and a gesture works on the model"
-               " the selection stands on): the scene has " +
-               std::to_string(edit.models()) + " model instance(s) - name one of them first";
-    return "[FAIL] gizmo: the current model index " + std::to_string(index) + " is out of range: the scene has " +
-           std::to_string(edit.models()) + " model instance(s)";
+    if (index >= edit.models()) {
+        out.literal("[FAIL] gizmo: this session stands on no model (nothing is selected, and a gesture works on the"
+                    " model the selection stands on): the scene has ")
+            .integer(static_cast<long long>(edit.models()))
+            .literal(" model instance(s) - name one of them first");
+        return;
+    }
+    out.literal("[FAIL] gizmo: the current model index ")
+        .integer(static_cast<long long>(index))
+        .literal(" is out of range: the scene has ")
+        .integer(static_cast<long long>(edit.models()))
+        .literal(" model instance(s)");
 }
 
 FrameIndex frame_of(const EditData &edit, const View &view) {
@@ -300,7 +307,9 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     const ModelHere here = model(edit, view);
     if (here.asset == nullptr || here.value == nullptr) {
         result.ok = false;
-        result.problem = model_out_of_range_text(edit, view);
+        io::TextBuilder why;
+        write_model_out_of_range(why, edit, view);
+        result.problem = why.take();
         return false;
     }
     const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : frame_of(edit, view));
@@ -309,16 +318,24 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     const ControllerReading reading = read_controller_value(*here.asset, here.value->motion(), planned, name, frame);
     if (reading.place.kind != ControllerKind::Controller) {
         result.ok = false;
-        result.problem = "[FAIL] gizmo: the selected controller '" + name +
-                         "' is not a non-bone controller of this motion any more (its value would have nowhere to"
-                         " live) - nothing was started";
+        result.problem = io::TextBuilder()
+                             .literal("[FAIL] gizmo: the selected controller '")
+                             .literal(name)
+                             .literal("' is not a non-bone controller of this motion any more (its value would have"
+                                      " nowhere to live) - nothing was started")
+                             .take();
         return false;
     }
     Vec3 pivot;
     if (!controller_position_at(edit, view, frame, name, &pivot)) {
         result.ok = false;
-        result.problem = "[FAIL] gizmo: the controller '" + name + "' has no position on frame " +
-                         std::to_string(frame) + " - a drag needs a point to stand on";
+        result.problem = io::TextBuilder()
+                             .literal("[FAIL] gizmo: the controller '")
+                             .literal(name)
+                             .literal("' has no position on frame ")
+                             .integer(static_cast<int>(frame))
+                             .literal(" - a drag needs a point to stand on")
+                             .take();
         return false;
     }
     gesture.drag_spec = spec;
@@ -368,25 +385,30 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
 
 //   The names of the selected bones this gesture does not apply to, and why: the bits a bone carries, or the one fixed
 //   axis a bone writes down for itself.
-std::string skipped_text(bool rotates, const std::vector<SkippedBone> &skipped, const Vec3 &axis) {
-    std::string by_bits;
-    std::string by_axis;
-    for (const SkippedBone &one : skipped) {
-        if (one.why == session::GestureScope::AnotherAxis)
-            by_axis += (by_axis.empty() ? "'" : ", '") + one.name + "'";
-        else
-            by_bits += (by_bits.empty() ? "'" : ", '") + one.name + "'";
+void write_skipped(io::TextBuilder &out, bool rotates, const std::vector<SkippedBone> &skipped) {
+    std::size_t by_axis = 0;
+    for (const SkippedBone &one : skipped)
+        by_axis += one.why == session::GestureScope::AnotherAxis ? 1 : 0;
+    const std::size_t by_bits = skipped.size() - by_axis;
+    const auto write_names = [&out, &skipped](bool the_axis_ones) {
+        bool first = true;
+        for (const SkippedBone &one : skipped) {
+            if ((one.why == session::GestureScope::AnotherAxis) != the_axis_ones)
+                continue;
+            out.literal(first ? "'" : ", '").literal(one.name).literal("'");
+            first = false;
+        }
+    };
+    if (by_bits != 0) {
+        write_names(false);
+        out.literal(" (their own bits do not say '").literal(rotates ? "can be rotated" : "can be moved").literal("')");
     }
-    std::string why;
-    if (!by_bits.empty())
-        why = by_bits + " (their own bits do not say '" + (rotates ? "can be rotated" : "can be moved") + "')";
-    if (!by_axis.empty()) {
-        if (!why.empty())
-            why += ", and ";
-        why += by_axis + " (they only turn around their own fixed axis)";
+    if (by_axis != 0) {
+        if (by_bits != 0)
+            out.literal(", and ");
+        write_names(true);
+        out.literal(" (they only turn around their own fixed axis)");
     }
-    (void)axis;
-    return why;
 }
 
 bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gesture, const ViewportSite &site,
@@ -410,7 +432,9 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     const ModelEvaluation *evaluated = model_pose(edit_poses, here.index);
     if (here.asset == nullptr || evaluated == nullptr) {
         result.ok = false;
-        result.problem = model_out_of_range_text(edit, view);
+        io::TextBuilder why;
+        write_model_out_of_range(why, edit, view);
+        result.problem = why.take();
         return false;
     }
     const ModelEvaluation &evaluated_bones = *evaluated;
@@ -419,7 +443,11 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     if (selected < 0 || static_cast<std::size_t>(selected) >= evaluated_bones.bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
         result.ok = false;
-        result.problem = "[FAIL] gizmo: the selected bone index " + std::to_string(selected) + " is out of range";
+        result.problem = io::TextBuilder()
+                             .literal("[FAIL] gizmo: the selected bone index ")
+                             .integer(selected)
+                             .literal(" is out of range")
+                             .take();
         return false;
     }
     const bool rotates = values::gizmo_handle_is_rotate(spec.handle);
@@ -484,10 +512,13 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     if (gesture.drag_bones.empty()) {
         result.ok = false;
         if (!skipped.empty()) {
-            result.problem = std::string("[FAIL] gizmo: refusing to start a ") + (rotates ? "rotate" : "translate") +
-                             " gesture: " + skipped_text(rotates, skipped, gesture_axis) +
-                             " - this gesture would move nothing; NOTHING was written and the undo stack did not"
-                             " move.";
+            io::TextBuilder why;
+            why.literal("[FAIL] gizmo: refusing to start a ")
+                .literal(rotates ? "rotate" : "translate")
+                .literal(" gesture: ");
+            write_skipped(why, rotates, skipped);
+            why.literal(" - this gesture would move nothing; NOTHING was written and the undo stack did not move.");
+            result.problem = why.take();
         } else {
             result.problem = "[FAIL] gizmo: not one of the selected bones is in the evaluated pose (the selection and"
                              " the skeleton disagree: the state machine is out of step)";
@@ -520,8 +551,8 @@ bool hold_candidate_pose(const EditData &edit, const View &view, GizmoGesture &g
     const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
     if (view.selection().bones.empty()) {
         result.ok = false;
-        result.problem =
-            "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to the selected group";
+        result.problem = "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to the"
+                         " selected group";
         return false;
     }
     GestureOverride candidate = candidate_a_drag_holds(view, gesture);
@@ -647,7 +678,9 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     const ModelEvaluation *evaluated = model_pose(gizmo_detail::pose_before_write_back(edit, next, frame), here.index);
     if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr) {
         result.ok = false;
-        result.problem = model_out_of_range_text(edit, next);
+        io::TextBuilder why;
+        write_model_out_of_range(why, edit, next);
+        result.problem = why.take();
         return result;
     }
     const session::PickResult pick =
@@ -675,10 +708,17 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     }
     if (next.selection().empty()) {
         result.ok = false;
-        result.problem = "[FAIL] gizmo: pixel (" + std::to_string(px) + ", " + std::to_string(py) +
-                         ") has no pickable bone (" + std::to_string(pick.pickable_count) + " candidates, " +
-                         std::to_string(pick.hit_count) +
-                         " hits): a drag must pick the skeleton bone (or a controller) first.";
+        result.problem = io::TextBuilder()
+                             .literal("[FAIL] gizmo: pixel (")
+                             .number(px)
+                             .literal(", ")
+                             .number(py)
+                             .literal(") has no pickable bone (")
+                             .integer(static_cast<long long>(pick.pickable_count))
+                             .literal(" candidates, ")
+                             .integer(static_cast<long long>(pick.hit_count))
+                             .literal(" hits): a drag must pick the skeleton bone (or a controller) first.")
+                             .take();
         return result;
     }
     bool began = false;
@@ -775,9 +815,8 @@ GestureStep GizmoMachine::gesture_begins_a_modal_drag(const ModalDrag &request, 
     }
     if (view.selection().empty()) {
         result.ok = false;
-        result.problem =
-            "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is selected (click one"
-            " first; the handles are drawn over it)";
+        result.problem = "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is"
+                         " selected (click one first; the handles are drawn over it)";
         result.view = starting;
         return result;
     }
@@ -807,9 +846,8 @@ GestureStep GizmoMachine::gesture_moves(const GestureAt &request, const EditData
     GizmoGesture gesture = view.gesture();
     if (!gesture.dragging) {
         result.ok = false;
-        result.problem =
-            "[FAIL] gizmo: no drag is in progress - a handle must be pressed before a move (the state machine of the"
-            " gizmo)";
+        result.problem = "[FAIL] gizmo: no drag is in progress - a handle must be pressed before a move (the"
+                         " state machine of the gizmo)";
         return result;
     }
     const int live = display_frame(edit, view);
@@ -817,9 +855,14 @@ GestureStep GizmoMachine::gesture_moves(const GestureAt &request, const EditData
         gesture.dragging = false;
         result.view = session::write_gesture(view, gesture);
         result.ok = false;
-        result.problem = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
-                         std::to_string(live) + ", the drag stood on frame " + std::to_string(frame_of(edit, view)) +
-                         "): a candidate pose belongs to the frame it was on; NOTHING was written";
+        result.problem = io::TextBuilder()
+                             .literal("[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at"
+                                      " frame ")
+                             .integer(live)
+                             .literal(", the drag stood on frame ")
+                             .integer(static_cast<int>(frame_of(edit, view)))
+                             .literal("): a candidate pose belongs to the frame it was on; NOTHING was written")
+                             .take();
         return result;
     }
     land_on_displayed_frame(edit, view, gesture);
@@ -911,10 +954,15 @@ GestureStep GizmoMachine::gesture_ends(const GestureAt &request, const EditData 
     if (live >= 0 && live != frame_of(edit, view) && !view.candidate().holds()) {
         result.view = session::write_gesture(view, gesture);
         result.ok = false;
-        result.problem = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
-                         std::to_string(live) + ", the drag stood on frame " + std::to_string(frame_of(edit, view)) +
-                         "): a candidate pose belongs to the frame it was on, so this drag leaves none;"
-                         " NOTHING was written";
+        result.problem = io::TextBuilder()
+                             .literal("[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at"
+                                      " frame ")
+                             .integer(live)
+                             .literal(", the drag stood on frame ")
+                             .integer(static_cast<int>(frame_of(edit, view)))
+                             .literal("): a candidate pose belongs to the frame it was on, so this drag leaves none;"
+                                      " NOTHING was written")
+                             .take();
         return result;
     }
     land_on_displayed_frame(edit, view, gesture);
@@ -940,8 +988,8 @@ GestureStep GizmoMachine::gesture_is_cancelled(const EditData &edit, const View 
     result.view = view;
     if (!view.gesture().dragging && !view.candidate().holds()) {
         result.ok = false;
-        result.problem =
-            "[FAIL] gizmo: no drag is in progress and no candidate pose is held - there is nothing to cancel";
+        result.problem = "[FAIL] gizmo: no drag is in progress and no candidate pose is held - there is"
+                         " nothing to cancel";
         return result;
     }
     View next = session::write_gesture(view, gizmo_detail::gesture_after_drag_let_go(view.gesture()));
