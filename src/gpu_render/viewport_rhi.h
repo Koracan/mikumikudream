@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/text_builder.h"
+
 #include <rhi/qrhi.h>
 
 #include <memory>
@@ -27,7 +29,7 @@ constexpr const char *kDefaultRhiLabel = "Vulkan";
 struct RhiRequest {
     bool explicit_request = false;
     std::string name = kDefaultRhiName;
-    std::string source = std::string("default (") + kDefaultRhiLabel + ")";
+    std::string source = TextBuilder().literal("default (").literal(kDefaultRhiLabel).literal(")").take();
     RhiBackend backend = kDefaultRhi;
 };
 
@@ -47,11 +49,11 @@ bool backend_this_run_asks_for(RhiRequest *request, std::string *failure);
 const char *rhi_api_name(RhiBackend backend);
 QRhi::Implementation rhi_implementation(RhiBackend backend);
 
-std::string rhi_environment_error(RhiBackend requested);
+bool rhi_environment_error(TextBuilder &line, RhiBackend requested);
 
-std::string rhi_environment_report();
+void rhi_environment_report(TextBuilder &line);
 
-std::string validate_rhi(QRhi *rhi, RhiBackend requested);
+bool validate_rhi(TextBuilder &line, QRhi *rhi, RhiBackend requested);
 
 //   建一次设备并过完那几条判（环境、建出来的这一个是不是要的那一个、设备是不是软件光栅器）。失败时
 //   *failure 是整句理由（可能不止一行），成功时交回一个建好的设备。
@@ -61,10 +63,10 @@ std::string rhi_backend_name(QRhi *rhi);
 
 //   哪一块适配器、哪一种设备：名字与那几格事实各只有一份拼法，adapter="名字" vendor=.. 那一行由它们拼。
 std::string rhi_adapter_name(QRhi *rhi);
-std::string rhi_device_facts(QRhi *rhi);
-std::string rhi_adapter_line(QRhi *rhi);
+void rhi_device_facts(TextBuilder &line, QRhi *rhi);
+void rhi_adapter_line(TextBuilder &line, QRhi *rhi);
 
-std::string rhi_description(QRhi *rhi);
+void rhi_description(TextBuilder &line, QRhi *rhi);
 
 struct RhiProbeResult {
     bool ok = false;

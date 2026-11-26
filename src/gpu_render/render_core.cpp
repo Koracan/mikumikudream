@@ -381,9 +381,11 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     model_pipelines_.cells[1][1] = make_model_pipeline(QRhiGraphicsPipeline::None, true);
     if (model_pipelines_.cells[0][0] == nullptr || model_pipelines_.cells[0][1] == nullptr ||
         model_pipelines_.cells[1][0] == nullptr || model_pipelines_.cells[1][1] == nullptr) {
-        *failure = "[FAIL] viewport: cannot create the four model pipeline cells: the " + rhi_backend_name(graphics) +
-                   " device rejected the shader segments model.vert / model.frag against"
-                   " the model vertex layout and the material resources";
+        refuse(failure, TextBuilder()
+                            .literal("[FAIL] viewport: cannot create the four model pipeline cells: the ")
+                            .literal(rhi_backend_name(graphics))
+                            .literal(" device rejected the shader segments model.vert / model.frag against"
+                                     " the model vertex layout and the material resources"));
         return false;
     }
 
@@ -783,8 +785,12 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         material_buffer_ =
             graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, static_cast<quint32>(bytes));
         if (!material_buffer_->create()) {
-            *failure = "[FAIL] viewport: cannot create the material uniform buffer (" + std::to_string(bytes) +
-                       " bytes for " + std::to_string(segments) + " material segment(s))";
+            refuse(failure, TextBuilder()
+                                .literal("[FAIL] viewport: cannot create the material uniform buffer (")
+                                .integer(static_cast<long long>(bytes))
+                                .literal(" bytes for ")
+                                .integer(static_cast<long long>(segments))
+                                .literal(" material segment(s))"));
             delete material_buffer_;
             material_buffer_ = nullptr;
             return false;
@@ -846,9 +852,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                             sphere = map.texture;
                             uniform[24] = material.sphere_mode == cpu_render::kSphereModeAdd ? 2.0f : 1.0f;
                         } else if (log != nullptr) {
-                            const std::string line = "[WARN] render: material '" + material.name + "' sphere map '" +
-                                                     sphere_declared + "' cannot be decoded: " + map.problem +
-                                                     "; this material is drawn without a sphere map";
+                            const std::string line = TextBuilder()
+                                                         .literal("[WARN] render: material '")
+                                                         .literal(material.name)
+                                                         .literal("' sphere map '")
+                                                         .literal(sphere_declared)
+                                                         .literal("' cannot be decoded: ")
+                                                         .literal(map.problem)
+                                                         .literal("; this material is drawn without a sphere map")
+                                                         .take();
                             bool repeated = false;
                             for (const std::string &kept : said)
                                 repeated = repeated || kept == line;
@@ -863,9 +875,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                     subtexture_materials++;
                 batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
                 if (!texture.problem.empty() && log != nullptr) {
-                    const std::string line = "[WARN] render: material '" + material.name + "' texture '" + declared +
-                                             "' cannot be decoded: " + texture.problem +
-                                             "; this material is drawn magenta";
+                    const std::string line = TextBuilder()
+                                                 .literal("[WARN] render: material '")
+                                                 .literal(material.name)
+                                                 .literal("' texture '")
+                                                 .literal(declared)
+                                                 .literal("' cannot be decoded: ")
+                                                 .literal(texture.problem)
+                                                 .literal("; this material is drawn magenta")
+                                                 .take();
                     bool repeated = false;
                     for (const std::string &kept : said)
                         repeated = repeated || kept == line;
@@ -887,9 +905,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                     if (toon.problem.empty()) {
                         ramp = toon.texture;
                     } else if (log != nullptr) {
-                        const std::string line = "[WARN] render: material '" + material.name + "' toon ramp '" +
-                                                 toon_declared + "' cannot be decoded: " + toon.problem +
-                                                 "; this material is drawn with the generated ramp";
+                        const std::string line = TextBuilder()
+                                                     .literal("[WARN] render: material '")
+                                                     .literal(material.name)
+                                                     .literal("' toon ramp '")
+                                                     .literal(toon_declared)
+                                                     .literal("' cannot be decoded: ")
+                                                     .literal(toon.problem)
+                                                     .literal("; this material is drawn with the generated ramp")
+                                                     .take();
                         bool repeated = false;
                         for (const std::string &kept : said)
                             repeated = repeated || kept == line;
@@ -923,9 +947,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                                    : placeholder_morph_hit_texture_,
                                                                textures_.morph_sampler())});
                 if (!resources->create()) {
-                    *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
-                               std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
-                               std::to_string(slot) + ")";
+                    refuse(failure, TextBuilder()
+                                        .literal("[FAIL] viewport: cannot create the shader resource bindings of "
+                                                 "material segment ")
+                                        .integer(static_cast<long long>(at))
+                                        .literal(" (instance ")
+                                        .integer(static_cast<long long>(instance.index))
+                                        .literal(", material ")
+                                        .integer(static_cast<long long>(slot))
+                                        .literal(")"));
                     delete resources;
                     return false;
                 }
@@ -935,16 +965,22 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         //   共享 toon 的那一格是内建编号，资产里没有对应的文件：这一帧有几个材质落到那条渐变上说一句，
         //   一句就够（同一个材质重复出现时不重复报），条数是这一帧的材质个数。
         if (built_in_toons > 0 && log != nullptr) {
-            log->push_back("[WARN] render: " + std::to_string(built_in_toons) +
-                           " material(s) name a built-in toon ramp (a number, not a file in the asset); this frame"
-                           " draws them with the generated ramp");
+            log->push_back(TextBuilder()
+                               .literal("[WARN] render: ")
+                               .integer(static_cast<long long>(built_in_toons))
+                               .literal(" material(s) name a built-in toon ramp (a number, not a file in the asset); "
+                                        "this frame draws them with the generated ramp")
+                               .take());
         }
         //   subtexture 那一格：各家实现的算式互相矛盾（没有出处），这一版按无球面画，这一帧有几个材质声明了它
         //   说一句，条数是这一帧的材质个数。
         if (subtexture_materials > 0 && log != nullptr) {
-            log->push_back("[WARN] render: " + std::to_string(subtexture_materials) +
-                           " material(s) declare the subtexture sphere mode, whose arithmetic differs between"
-                           " implementations; this frame draws them without a sphere map");
+            log->push_back(TextBuilder()
+                               .literal("[WARN] render: ")
+                               .integer(static_cast<long long>(subtexture_materials))
+                               .literal(" material(s) declare the subtexture sphere mode, whose arithmetic differs "
+                                        "between implementations; this frame draws them without a sphere map")
+                               .take());
         }
     }
     if (materials_hit)
@@ -963,8 +999,10 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         world_wire_buffer_ =
             graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(bytes));
         if (!world_wire_buffer_->create()) {
-            *failure = "[FAIL] viewport: cannot create the vertex buffer of the grid and the axes (" +
-                       std::to_string(bytes) + " bytes)";
+            refuse(failure, TextBuilder()
+                                .literal("[FAIL] viewport: cannot create the vertex buffer of the grid and the axes (")
+                                .integer(static_cast<long long>(bytes))
+                                .literal(" bytes)"));
             delete world_wire_buffer_;
             world_wire_buffer_ = nullptr;
             return false;

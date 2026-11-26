@@ -3,6 +3,7 @@
 #include "core/env.h"
 #include "core/instance_transform.h"
 #include "core/physics_model_sources.h"
+#include "core/text_builder.h"
 #include "eval/append_source.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
@@ -193,8 +194,14 @@ struct Runtime {
             }
             if (loop) {
                 warn("eval.bone_hierarchy_loop",
-                     "bone '" + bone.name + "' (index " + std::to_string(i) +
-                         ") is part of a parent loop; it is evaluated as a root and its parent link is ignored");
+                     TextBuilder()
+                         .literal("bone '")
+                         .literal(bone.name)
+                         .literal("' (index ")
+                         .integer(static_cast<long long>(i))
+                         .literal(") is part of a parent loop; it is evaluated as a root and its parent link is "
+                                  "ignored")
+                         .take());
                 continue;
             }
             parent[i] = p;
@@ -219,9 +226,12 @@ struct Runtime {
             initial_translate[i] = bone.origin - parent_origin;
             if (bone.append.external) {
                 warn("eval.append_external_parent_skipped",
-                     "bone '" + bone.name +
-                         "' appends an external parent (the PMX external-parent field); this build does not evaluate "
-                         "across models, so this bone's append weight is 0");
+                     TextBuilder()
+                         .literal("bone '")
+                         .literal(bone.name)
+                         .literal("' appends an external parent (the PMX external-parent field); this build does not "
+                                  "evaluate across models, so this bone's append weight is 0")
+                         .take());
             }
         }
 
@@ -243,9 +253,13 @@ struct Runtime {
                 is_ik_link[static_cast<std::size_t>(link)] = 1;
             }
             if (chain.effector < 0 || static_cast<std::size_t>(chain.effector) >= bone_count) {
-                warn("eval.ik_target_missing", "bone '" + bone.name + "' is an IK bone but its target bone index (" +
-                                                   std::to_string(bone.ik.target) +
-                                                   ") is not in this model; the IK for this bone is skipped");
+                warn("eval.ik_target_missing", TextBuilder()
+                                                   .literal("bone '")
+                                                   .literal(bone.name)
+                                                   .literal("' is an IK bone but its target bone index (")
+                                                   .integer(bone.ik.target)
+                                                   .literal(") is not in this model; the IK for this bone is skipped")
+                                                   .take());
                 continue;
             }
             ik_chains.push_back(chain);

@@ -1,9 +1,9 @@
 #include "gpu_render/viewport_rhi.h"
 #include "core/env.h"
+#include "core/text_builder.h"
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -26,9 +26,12 @@ std::string env_value(const char *name) {
 
 bool env_present(const char *name) { return mmdm::environment(name) != nullptr; }
 
-std::string env_field(const char *name) {
-    if (!env_present(name))
-        return std::string("env.") + name + "=<unset>";
+void env_field(TextBuilder &line, const char *name) {
+    line.literal("env.").literal(name).literal("=");
+    if (!env_present(name)) {
+        line.literal("<unset>");
+        return;
+    }
     std::string value = env_value(name);
     bool quote = value.empty();
     for (char c : value) {
@@ -37,12 +40,27 @@ std::string env_field(const char *name) {
     }
     if (value.empty())
         value = "<empty>";
-    if (!quote)
-        return std::string("env.") + name + "=" + value;
-    std::string safe;
+    if (!quote) {
+        line.literal(value);
+        return;
+    }
+    line.literal("\"");
     for (char c : value)
-        safe.push_back(c == '"' ? '\'' : c);
-    return std::string("env.") + name + "=\"" + safe + "\"";
+        line.push(c == '"' ? '\'' : c);
+    line.literal("\"");
+}
+
+//  The driver ids are quoted in hex because that is how the vendor publishes them; a decimal figure after the
+//  sentence's own "0x" would be a different number, so this is the one place that spells digits in base sixteen.
+TextBuilder &a_hex_field(TextBuilder &line, unsigned long long value) {
+    static constexpr char kHexDigits[] = "0123456789abcdef";
+    char digits[16];
+    std::size_t at = sizeof(digits);
+    do {
+        digits[--at] = kHexDigits[value & 0xFULL];
+        value >>= 4ULL;
+    } while (value != 0ULL);
+    return line.append(digits + at, sizeof(digits) - at);
 }
 
 const char *const kSoftwareNamePatterns[] = {"warp", "basic render", "software", "llvmpipe", "swiftshader", "lavapipe"};
@@ -163,15 +181,16 @@ bool rhi_request_from_name(const std::string &name, const std::string &source, R
             return true;
         }
     }
-    std::string list;
-    for (const std::string &accepted : accepted_rhi_names()) {
-        if (!list.empty())
-            list += " / ";
-        list += accepted;
-    }
-    *error = "[FAIL] viewport: " + source + " gave the backend name '" + name +
-             "', which is not recognised (accepted:" + list +
-             "). No guessing: a mistyped name must NOT silently degrade to the default backend.";
+    TextBuilder why;
+    why.literal("[FAIL] viewport: ")
+        .literal(source)
+        .literal(" gave the backend name '")
+        .literal(name)
+        .literal("', which is not recognised (accepted:");
+    for (const std::string &accepted : accepted_rhi_names())
+        why.literal(" / ").literal(accepted);
+    why.literal("). No guessing: a mistyped name must NOT silently degrade to the default backend.");
+    *error = why.take();
     return false;
 }
 
@@ -194,11 +213,15 @@ RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const s
     }
     if (cli_given && env_given && lower(cli_name) != lower(env_name)) {
         args.ok = false;
-        args.error =
-            "[FAIL] viewport: --rhi " + cli_name + " and $MMDM_RHI_BACKEND " + env_name +
-            " ask for TWO different backends: which of these two sources wins would be a guess, so execution is "
-            "refused."
-            " Keep only one (--rhi is the command line one; $MMDM_RHI_BACKEND is only used by tests / counter-proofs).";
+        args.error = TextBuilder()
+                         .literal("[FAIL] viewport: --rhi ")
+                         .literal(cli_name)
+                         .literal(" and $MMDM_RHI_BACKEND ")
+                         .literal(env_name)
+                         .literal(" ask for TWO different backends: which of these two sources wins would be a guess, "
+                                  "so execution is refused. Keep only one (--rhi is the command line one; "
+                                  "$MMDM_RHI_BACKEND is only used by tests / counter-proofs).")
+                         .take();
         return args;
     }
     if (cli_given) {
@@ -223,7 +246,7 @@ bool backend_this_run_asks_for(RhiRequest *request, std::string *failure) {
     return true;
 }
 
-std::string rhi_environment_error(RhiBackend requested) {
+bool rhi_environment_error(TextBuilder &line, RhiBackend requested) {
     const std::string want = rhi_api_name(requested);
     if (env_present("QT_WIDGETS_RHI_BACKEND")) {
         const std::string value = lower(env_value("QT_WIDGETS_RHI_BACKEND"));
@@ -233,43 +256,50 @@ std::string rhi_environment_error(RhiBackend requested) {
                                        : value == "gl" ? std::string("opengl")
                                                        : value;
         if (!known) {
-            return "[FAIL] viewport: the environment variable QT_WIDGETS_RHI_BACKEND='" + value +
-                   "' is not a name Qt knows (d3d11/d3d/d3d12/metal/opengl/gl/vulkan): Qt SILENTLY IGNORES"
-                   " it and keeps the default backend => which backend it really is cannot be judged, so execution is "
-                   "refused (the consequence: the viewport may run on a backend you cannot see).";
+            line.literal("[FAIL] viewport: the environment variable QT_WIDGETS_RHI_BACKEND='")
+                .literal(value)
+                .literal("' is not a name Qt knows (d3d11/d3d/d3d12/metal/opengl/gl/vulkan): Qt SILENTLY IGNORES it "
+                         "and keeps the default backend => which backend it really is cannot be judged, so execution "
+                         "is refused (the consequence: the viewport may run on a backend you cannot see).");
+            return true;
         }
         if (value_name != want) {
-            return "[FAIL] viewport: the environment variable QT_WIDGETS_RHI_BACKEND='" + value +
-                   "' switches the composition backend of the top-level window to '" + value_name +
-                   "', while the viewport requires '" + want +
-                   "' (the environment variable takes precedence over the api declared by the widget: checkForceRhi in "
-                   "qbackingstorerhisupport.cpp)."
-                   " Execution refused: the viewport never pretends success on ANOTHER backend.";
+            line.literal("[FAIL] viewport: the environment variable QT_WIDGETS_RHI_BACKEND='")
+                .literal(value)
+                .literal("' switches the composition backend of the top-level window to '")
+                .literal(value_name)
+                .literal("', while the viewport requires '")
+                .literal(want)
+                .literal(
+                    "' (the environment variable takes precedence over the api declared by the widget: checkForceRhi "
+                    "in qbackingstorerhisupport.cpp). Execution refused: the viewport never pretends success on "
+                    "ANOTHER backend.");
+            return true;
         }
     }
     if (env_present("QSG_RHI_PREFER_SOFTWARE_RENDERER")) {
         const std::string value = env_value("QSG_RHI_PREFER_SOFTWARE_RENDERER");
         long numeric = std::strtol(value.empty() ? "0" : value.c_str(), nullptr, 10);
         if (numeric != 0) {
-            return "[FAIL] viewport: the environment variable QSG_RHI_PREFER_SOFTWARE_RENDERER='" + value +
-                   "' asks for a SOFTWARE RASTERISER (QRhi::PreferSoftwareRenderer => the WARP device of D3D11)."
-                   " The viewport requires a real GPU device (the ticket: no silent fallback to the software "
-                   "rasteriser). Execution refused.";
+            line.literal("[FAIL] viewport: the environment variable QSG_RHI_PREFER_SOFTWARE_RENDERER='")
+                .literal(value)
+                .literal("' asks for a SOFTWARE RASTERISER (QRhi::PreferSoftwareRenderer => the WARP device of "
+                         "D3D11). The viewport requires a real GPU device (the ticket: no silent fallback to the "
+                         "software rasteriser). Execution refused.");
+            return true;
         }
     }
-    return std::string();
+    return false;
 }
 
-std::string rhi_environment_report() {
+void rhi_environment_report(TextBuilder &line) {
     static const char *const names[] = {"QT_WIDGETS_RHI_BACKEND", "QT_WIDGETS_RHI",  "QSG_RHI_PREFER_SOFTWARE_RENDERER",
                                         "QT_D3D_ADAPTER_INDEX",   "QSG_RHI_BACKEND", "QT_RHI_BACKEND"};
-    std::string out;
     for (const char *name : names) {
-        if (!out.empty())
-            out += " ";
-        out += env_field(name);
+        if (line.value().size() != 0)
+            line.literal(" ");
+        env_field(line, name);
     }
-    return out;
 }
 
 std::string rhi_backend_name(QRhi *rhi) {
@@ -284,61 +314,80 @@ std::string rhi_adapter_name(QRhi *rhi) {
     return quoted_device_name(rhi->driverInfo().deviceName);
 }
 
-std::string rhi_device_facts(QRhi *rhi) {
-    if (rhi == nullptr)
-        return "type=unknown";
+void rhi_device_facts(TextBuilder &line, QRhi *rhi) {
+    if (rhi == nullptr) {
+        line.literal("type=unknown");
+        return;
+    }
     const QRhiDriverInfo info = rhi->driverInfo();
-    char buffer[256];
-    std::snprintf(buffer, sizeof(buffer), "vendor=0x%llx device=0x%llx type=%s",
-                  static_cast<unsigned long long>(info.vendorId), static_cast<unsigned long long>(info.deviceId),
-                  device_type_name(info.deviceType));
-    return buffer;
+    line.literal("vendor=0x");
+    a_hex_field(line, static_cast<unsigned long long>(info.vendorId));
+    line.literal(" device=0x");
+    a_hex_field(line, static_cast<unsigned long long>(info.deviceId));
+    line.literal(" type=").literal(device_type_name(info.deviceType));
 }
 
-std::string rhi_adapter_line(QRhi *rhi) { return "adapter=\"" + rhi_adapter_name(rhi) + "\" " + rhi_device_facts(rhi); }
-
-std::string rhi_description(QRhi *rhi) {
-    if (rhi == nullptr)
-        return "backend=null adapter=none";
-    return "backend=" + rhi_backend_name(rhi) + " " + rhi_adapter_line(rhi);
+void rhi_adapter_line(TextBuilder &line, QRhi *rhi) {
+    line.literal("adapter=\"").literal(rhi_adapter_name(rhi)).literal("\" ");
+    rhi_device_facts(line, rhi);
 }
 
-std::string validate_rhi(QRhi *rhi, RhiBackend requested) {
+void rhi_description(TextBuilder &line, QRhi *rhi) {
+    if (rhi == nullptr) {
+        line.literal("backend=null adapter=none");
+        return;
+    }
+    line.literal("backend=").literal(rhi_backend_name(rhi)).literal(" ");
+    rhi_adapter_line(line, rhi);
+}
+
+bool validate_rhi(TextBuilder &line, QRhi *rhi, RhiBackend requested) {
     const std::string want = rhi_api_name(requested);
     if (rhi == nullptr) {
-        return "[FAIL] viewport: the requested backend '" + want +
-               "', but NOT ONE RHI came up (rhi() == nullptr). Possible causes: the platform plugin has no "
-               "RhiBasedRendering capability of the platform plugin, the requested backend does not exist in this "
-               "build,"
-               " or device creation failed (when Qt cannot create D3D11 it falls back to the software rasteriser BY "
-               "ITSELF, and that too must be stopped by this line)."
-               " Refused: without an available GPU backend the viewport may not pretend to be drawing.";
+        line.literal("[FAIL] viewport: the requested backend '")
+            .literal(want)
+            .literal("', but NOT ONE RHI came up (rhi() == nullptr). Possible causes: the platform plugin has no "
+                     "RhiBasedRendering capability of the platform plugin, the requested backend does not exist in "
+                     "this build, or device creation failed (when Qt cannot create D3D11 it falls back to the software "
+                     "rasteriser BY ITSELF, and that too must be stopped by this line). Refused: without an available "
+                     "GPU backend the viewport may not pretend to be drawing.");
+        return true;
     }
     if (rhi->backend() != rhi_implementation(requested)) {
-        return "[FAIL] viewport: the backend verdict failed: requested '" + want + "', actually got '" +
-               std::string(rhi->backendName() != nullptr ? rhi->backendName() : "?") + "' (" + rhi_description(rhi) +
-               "'). Refused: the viewport never pretends success on another backend.";
+        line.literal("[FAIL] viewport: the backend verdict failed: requested '")
+            .literal(want)
+            .literal("', actually got '")
+            .literal(rhi->backendName() != nullptr ? rhi->backendName() : "?")
+            .literal("' (");
+        rhi_description(line, rhi);
+        line.literal("'). Refused: the viewport never pretends success on another backend.");
+        return true;
     }
     const QRhiDriverInfo info = rhi->driverInfo();
     const std::string device_name = quoted_device_name(info.deviceName);
     if (info.deviceType == QRhiDriverInfo::CpuDevice || looks_like_software(lower(device_name))) {
-        return "[FAIL] viewport: the backend name is right ('" + want +
-               "'), but the DEVICE is a software rasteriser: adapter=\"" + device_name + "\" vendor=0x" +
-               std::to_string(static_cast<unsigned long long>(info.vendorId)) + " device=0x" +
-               std::to_string(static_cast<unsigned long long>(info.deviceId)) +
-               " type=" + device_type_name(info.deviceType) +
-               ". Refused (the ticket: no silent fallback to the software rasteriser; WARP/Basic Render Driver are CPU "
-               "devices)."
-               " For a real GPU: do not set QSG_RHI_PREFER_SOFTWARE_RENDERER, and do not let D3D11 device creation "
-               "fail.";
+        line.literal("[FAIL] viewport: the backend name is right ('")
+            .literal(want)
+            .literal("'), but the DEVICE is a software rasteriser: adapter=\"")
+            .literal(device_name)
+            .literal("\" vendor=0x");
+        a_hex_field(line, static_cast<unsigned long long>(info.vendorId));
+        line.literal(" device=0x");
+        a_hex_field(line, static_cast<unsigned long long>(info.deviceId));
+        line.literal(" type=")
+            .literal(device_type_name(info.deviceType))
+            .literal(". Refused (the ticket: no silent fallback to the software rasteriser; WARP/Basic Render Driver "
+                     "are CPU devices). For a real GPU: do not set QSG_RHI_PREFER_SOFTWARE_RENDERER, and do not let "
+                     "D3D11 device creation fail.");
+        return true;
     }
-    return std::string();
+    return false;
 }
 
 std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *failure) {
-    const std::string env_error = rhi_environment_error(request.backend);
-    if (!env_error.empty())
-        *failure += env_error + "\n";
+    TextBuilder why;
+    if (rhi_environment_error(why, request.backend))
+        why.literal("\n");
 
     QRhi::Flags flags;
     if (env_present("QSG_RHI_PREFER_SOFTWARE_RENDERER") &&
@@ -397,27 +446,31 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
 
     std::unique_ptr<QRhi> rhi;
     if (!unavailable.empty()) {
-        *failure += "[FAIL] viewport: the backend '" + request.name + "' (" + request.source +
-                    ") cannot be created in this build / on this machine: " + unavailable +
-                    " (the headless probe builds InitParams only for the backends this build has: D3D11/D3D12 on"
-                    " Windows, Metal on the Apple platforms, Null everywhere and Vulkan everywhere, because the"
-                    " Vulkan headers are vendored into this repository rather than looked for on the machine)."
-                    " That does not mean usable: what the viewport requires is exactly the backend that was requested.";
+        why.literal("[FAIL] viewport: the backend '")
+            .literal(request.name)
+            .literal("' (")
+            .literal(request.source)
+            .literal(") cannot be created in this build / on this machine: ")
+            .literal(unavailable)
+            .literal(" (the headless probe builds InitParams only for the backends this build has: D3D11/D3D12 on "
+                     "Windows, Metal on the Apple platforms, Null everywhere and Vulkan everywhere, because the Vulkan "
+                     "headers are vendored into this repository rather than looked for on the machine). That does not "
+                     "mean usable: what the viewport requires is exactly the backend that was requested.");
     } else {
         rhi.reset(QRhi::create(impl, params, flags));
         if (!rhi) {
-            *failure += "[FAIL] viewport: the requested backend '" + request.name +
-                        "', QRhi::create() returned nullptr (this machine / this build cannot create that backend)."
-                        " Refused: switching quietly to another backend is not allowed.";
+            why.literal("[FAIL] viewport: the requested backend '")
+                .literal(request.name)
+                .literal("', QRhi::create() returned nullptr (this machine / this build cannot create that backend). "
+                         "Refused: switching quietly to another backend is not allowed.");
         }
     }
 
-    if (rhi) {
-        const std::string device_error = validate_rhi(rhi.get(), request.backend);
-        if (!device_error.empty())
-            *failure += device_error + "\n";
-    }
+    if (rhi && validate_rhi(why, rhi.get(), request.backend))
+        why.literal("\n");
 
+    if (!why.value().empty())
+        *failure = why.take();
     return failure->empty() ? std::move(rhi) : nullptr;
 }
 
@@ -431,8 +484,12 @@ RhiProbeResult probe_rhi(const RhiRequest &request) {
         return result;
     }
     result.ok = true;
-    result.line = std::string("[OK] gui rhi probe: requested=") + request.name + " rhi=created " +
-                  rhi_description(rhi.get()) + " " + rhi_environment_report();
+    TextBuilder line;
+    line.literal("[OK] gui rhi probe: requested=").literal(request.name).literal(" rhi=created ");
+    rhi_description(line, rhi.get());
+    line.literal(" ");
+    rhi_environment_report(line);
+    result.line = line.take();
     return result;
 }
 

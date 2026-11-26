@@ -1,5 +1,6 @@
 #include "gpu_render/gpu_frame.h"
 
+#include "core/text_builder.h"
 #include "gpu_render/offscreen_frame.h"
 
 #include <string>
@@ -39,8 +40,12 @@ std::string gpu_cannot_draw_now() {
 cpu_render::RenderImage draw_frame_with_gpu(const cpu_render::RenderRequest &request) {
     cpu_render::RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
-        image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +
-                        "x" + std::to_string(request.height);
+        image.problem = TextBuilder()
+                            .literal("a picture needs two positive sides, and this run asked for ")
+                            .integer(request.width)
+                            .literal("x")
+                            .integer(request.height)
+                            .take();
         return image;
     }
     OffscreenFrame *frame = offscreen_frame_in_hand();
