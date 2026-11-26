@@ -13,11 +13,12 @@
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/values.h"
-#include "io/text_spelling.h"
+#include "io/text_builder.h"
 
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -25,38 +26,55 @@ namespace mmdm {
 namespace operators {
 
 std::string joined(const std::vector<std::string> &lines) {
-    std::string out;
-    for (const std::string &line : lines)
-        out += (out.empty() ? "" : " | ") + line;
-    return out;
+    io::TextBuilder out;
+    for (std::size_t i = 0; i < lines.size(); i++) {
+        if (i != 0)
+            out.literal(" | ");
+        out.literal(lines[i]);
+    }
+    return out.take();
 }
 
-std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap) {
-    std::string text;
+void write_bone_name_list(io::TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap) {
+    if (skeleton.bones.empty()) {
+        out.literal("(none)");
+        return;
+    }
     const std::size_t shown = skeleton.bones.size() < cap ? skeleton.bones.size() : cap;
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
-            text += ", ";
-        text += "'" + skeleton.bones[i].name + "'";
+            out.literal(", ");
+        out.literal("'").literal(skeleton.bones[i].name).literal("'");
     }
     if (skeleton.bones.size() > shown)
-        text += ", ... (" + std::to_string(skeleton.bones.size() - shown) + " more)";
-    return text.empty() ? std::string("(none)") : text;
+        out.literal(", ... (").integer(static_cast<long long>(skeleton.bones.size() - shown)).literal(" more)");
 }
 
-std::string morph_name_list(const ModelAsset *asset, std::size_t cap) {
-    if (asset == nullptr)
-        return "(none)";
-    std::string text;
+std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap) {
+    io::TextBuilder out;
+    write_bone_name_list(out, skeleton, cap);
+    return out.take();
+}
+
+void write_morph_name_list(io::TextBuilder &out, const ModelAsset *asset, std::size_t cap) {
+    if (asset == nullptr || asset->morphs.empty()) {
+        out.literal("(none)");
+        return;
+    }
     const std::size_t shown = asset->morphs.size() < cap ? asset->morphs.size() : cap;
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
-            text += ", ";
-        text += "'" + asset->morphs[i].name + "'";
+            out.literal(", ");
+        out.literal("'").literal(asset->morphs[i].name).literal("'");
     }
     if (asset->morphs.size() > shown)
-        text += ", ... (" + std::to_string(asset->morphs.size() - shown) + " more)";
-    return text.empty() ? std::string("(none)") : text;
+        out.literal(", ... (").integer(static_cast<long long>(asset->morphs.size() - shown)).literal(" more)");
+}
+
+std::string morph_name_list(const ModelAsset *asset, std::size_t cap) {
+    io::TextBuilder out;
+    write_morph_name_list(out, asset, cap);
+    return out.take();
 }
 
 bool model_carries_morph(const ModelAsset &asset, const std::string &morph) {
@@ -67,83 +85,68 @@ bool model_carries_morph(const ModelAsset &asset, const std::string &morph) {
     return false;
 }
 
-std::string controller_name_list(const MotionValue &motion, std::size_t cap) {
-    const PersistentVector<ControllerTrackValue> &tracks = motion.controller_tracks();
-    if (tracks.empty())
-        return "(none)";
-    std::string text;
-    const std::size_t shown = tracks.size() < cap ? tracks.size() : cap;
-    for (std::size_t i = 0; i < shown; i++) {
-        if (i != 0)
-            text += ", ";
-        text += "'" + tracks.at(i).name + "'";
-    }
-    if (tracks.size() > shown)
-        text += ", ... (" + std::to_string(tracks.size() - shown) + " more)";
-    return text;
-}
-
 //   The controllers a plan names, spelled the way the other name lists are: what a name could have been, said beside the
 //   bones when neither reading answers.
-std::string planned_controller_name_list(const PlannedControllers &planned, std::size_t cap) {
-    if (planned.empty())
-        return "(none)";
-    std::string text;
+void write_planned_controller_name_list(io::TextBuilder &out, const PlannedControllers &planned, std::size_t cap = 16) {
+    if (planned.empty()) {
+        out.literal("(none)");
+        return;
+    }
     const std::size_t shown = planned.size() < cap ? planned.size() : cap;
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
-            text += ", ";
-        text += "'" + planned[i].name + "'";
+            out.literal(", ");
+        out.literal("'").literal(planned[i].name).literal("'");
     }
     if (planned.size() > shown)
-        text += ", ... (" + std::to_string(planned.size() - shown) + " more)";
-    return text;
-}
-
-std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap) {
-    std::string text;
-    std::size_t shown = 0;
-    keys.for_each([&text, &shown, cap](const BoneKeyframe &key) {
-        if (shown >= cap)
-            return;
-        if (shown != 0)
-            text += ", ";
-        text += std::to_string(static_cast<long long>(key.frame));
-        shown++;
-    });
-    if (keys.size() > cap)
-        text += ", ...";
-    return text.empty() ? std::string("this track carries no key at all") : text;
+        out.literal(", ... (").integer(static_cast<long long>(planned.size() - shown)).literal(" more)");
 }
 
 bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
 
-std::string curve_range_text() { return "0.." + std::to_string(kCurveByteMaximum); }
+std::string curve_range_text() { return io::TextBuilder().literal("0..").integer(kCurveByteMaximum).take(); }
 
-std::string curve_problem(const std::string &channel, const std::array<double, kCurveNumbers> &numbers) {
+std::string curve_problem(std::string_view channel, const std::array<double, kCurveNumbers> &numbers) {
     const double highest = static_cast<double>(kCurveByteMaximum);
     for (std::size_t at = 0; at < numbers.size(); at++) {
         const double number = numbers[at];
         if (number >= 0.0 && number <= highest && number == static_cast<double>(static_cast<long long>(number)))
             continue;
-        return "channel '" + channel + "' is four whole numbers in " + curve_range_text() +
-               " (the VMD format's quantisation), and " + io::number_text(number) + " (number " +
-               std::to_string(at + 1) + " of its four) is not one of them";
+        return io::TextBuilder()
+            .literal("channel '")
+            .literal(channel)
+            .literal("' is four whole numbers in ")
+            .literal(curve_range_text())
+            .literal(" (the VMD format's quantisation), and ")
+            .number(number)
+            .literal(" (number ")
+            .integer(static_cast<long long>(at + 1))
+            .literal(" of its four) is not one of them")
+            .take();
     }
     return {};
 }
 
 std::string frame_refused(const std::string &op, FrameIndex frame) {
     if (frame < 0)
-        return op + ": refusing: frame " + std::to_string(frame) +
-               " is negative: the timeline has no position below zero -- nothing was written";
+        return io::TextBuilder()
+            .literal(op)
+            .literal(": refusing: frame ")
+            .integer(frame)
+            .literal(" is negative: the timeline has no position below zero -- nothing was written")
+            .take();
     if (frame > kTheAbsurdFrameBound)
-        return op + ": refusing: frame " + std::to_string(frame) + " is beyond the ABSURD frame bound (" +
-               std::to_string(kTheAbsurdFrameBound) +
-               "), which no real motion reaches: the model is broken, this number is nonsense -- the motion's end is a"
-               " consequence of its keys, not the thing that refused this frame; nothing was written";
+        return io::TextBuilder()
+            .literal(op)
+            .literal(": refusing: frame ")
+            .integer(frame)
+            .literal(" is beyond the ABSURD frame bound (")
+            .integer(kTheAbsurdFrameBound)
+            .literal("), which no real motion reaches: the model is broken, this number is nonsense -- the motion's"
+                     " end is a consequence of its keys, not the thing that refused this frame; nothing was written")
+            .take();
     return {};
 }
 
@@ -247,17 +250,19 @@ bool model_of_this_call(const Params &params, const EditData &edit, const sessio
     cells->motion = edit.motion_of(index);
     cells->asset = asset_of(edit, index);
     if (cells->model == nullptr || cells->motion == nullptr || cells->asset == nullptr) {
-        *refusal = "model " + std::to_string(index) +
-                   " names no skeleton and no action this scene can reach: this"
-                   " scene holds " +
-                   std::to_string(edit.models()) + " model(s)";
-        return false;
+        return io::refuse(refusal, io::TextBuilder()
+                                       .literal("model ")
+                                       .integer(static_cast<long long>(index))
+                                       .literal(" names no skeleton and no action this scene can reach: this scene"
+                                                " holds ")
+                                       .integer(static_cast<long long>(edit.models()))
+                                       .literal(" model(s)"));
     }
     return true;
 }
 
 std::string model_refused(const std::string &op, const std::string &why) {
-    return op + ": refusing: " + why + "; nothing was written";
+    return io::TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take();
 }
 
 ControllerPlace place_of_a_name(const ModelAsset &asset, const std::string &name) {
@@ -268,11 +273,23 @@ ControllerPlace place_of_a_name(const ModelAsset &asset, const std::string &name
 //   it meant. A name is what a key is addressed by, so naming a third thing here would be inventing a subject.
 std::string name_refused(const std::string &op, const ModelAsset &asset, const std::string &name, const char *nothing) {
     const PlannedControllers planned = planned_controllers_of(asset);
-    return op + ": refusing: '" + name + "' is not a bone of model '" + asset.name + "' (" +
-           std::to_string(asset.skeleton.bones.size()) + " bones: " + bone_name_list(asset.skeleton) +
-           ") and not a controller its chain plan names (" + std::to_string(planned.size()) +
-           " controller(s): " + planned_controller_name_list(planned, 16) +
-           "); a key is addressed by a name that is one of those two, and this name is neither; " + nothing;
+    io::TextBuilder why;
+    why.literal(op)
+        .literal(": refusing: '")
+        .literal(name)
+        .literal("' is not a bone of model '")
+        .literal(asset.name)
+        .literal("' (")
+        .integer(static_cast<long long>(asset.skeleton.bones.size()))
+        .literal(" bones: ");
+    write_bone_name_list(why, asset.skeleton);
+    why.literal(") and not a controller its chain plan names (")
+        .integer(static_cast<long long>(planned.size()))
+        .literal(" controller(s): ");
+    write_planned_controller_name_list(why, planned);
+    return why.literal("); a key is addressed by a name that is one of those two, and this name is neither; ")
+        .literal(nothing)
+        .take();
 }
 
 //   The record a key carries: two halves, the frame it lands on, the curves an inserted key takes from its neighbours
@@ -328,34 +345,134 @@ bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
 //   write lands. A chain the model brings and a chain this tool planned are named as the two different things they are.
 std::string driven_link_refused(const std::string &op, const std::string &bone, FrameIndex frame,
                                 const IkDrivingChain &chain) {
-    std::string text = op + ": refusing to write a key on '" + bone + "' at frame " + std::to_string(frame) +
-                       ": its local rotation at this frame is produced by ";
-    if (chain.from_the_model) {
-        text += "the model's own IK '" + chain.chain + "' (target '" + chain.goal +
-                "'), which this motion has switched"
-                " on at this frame. Key the IK bone's own translate handle instead, or";
-    } else {
-        text += "the arm chain this tool generated '" + chain.constraint + "' (goal controller '" + chain.goal +
-                "', its switch recorded on '" + chain.switch_bone +
-                "'), which this motion has switched on at this frame. Key that chain's goal controller instead, or";
-    }
-    return text + " switch that chain's IK off at this frame with ik_key('" + chain.chain +
-           "', frame, driven=false) and then write this key; nothing was written";
+    io::TextBuilder why;
+    why.literal(op)
+        .literal(": refusing to write a key on '")
+        .literal(bone)
+        .literal("' at frame ")
+        .integer(frame)
+        .literal(": its local rotation at this frame is produced by ");
+    if (chain.from_the_model)
+        why.literal("the model's own IK '")
+            .literal(chain.chain)
+            .literal("' (target '")
+            .literal(chain.goal)
+            .literal("'), which this motion has switched on at this frame. Key the IK bone's own translate handle"
+                     " instead, or");
+    else
+        why.literal("the arm chain this tool generated '")
+            .literal(chain.constraint)
+            .literal("' (goal controller '")
+            .literal(chain.goal)
+            .literal("', its switch recorded on '")
+            .literal(chain.switch_bone)
+            .literal("'), which this motion has switched on at this frame. Key that chain's goal controller instead,"
+                     " or");
+    return why.literal(" switch that chain's IK off at this frame with ik_key('")
+        .literal(chain.chain)
+        .literal("', frame, driven=false) and then write this key; nothing was written")
+        .take();
 }
 
 //   The refusal one call that asks for a zero quaternion gets, whichever subject it named: a zero quaternion is not an
 //   orientation, and neither branch normalizes or substitutes one.
 std::string degenerate_rotation_refused(const std::string &op, const Vec4 &rotation) {
-    char buffer[512];
-    std::snprintf(
-        buffer, sizeof(buffer),
-        "%s: --rotation is degenerate (norm %.9g < %.3g): a zero quaternion is not an orientation, and"
-        " this operator never silently normalizes or substitutes one -- nothing was written",
-        op.c_str(),
+    const double norm =
         std::sqrt(static_cast<double>(rotation.x) * rotation.x + static_cast<double>(rotation.y) * rotation.y +
-                  static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w),
-        kRotationDegenerateNorm);
-    return buffer;
+                  static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w);
+    return io::TextBuilder()
+        .literal(op)
+        .literal(": --rotation is degenerate (norm ")
+        .number(norm)
+        .literal(" < ")
+        .number(kRotationDegenerateNorm)
+        .literal("): a zero quaternion is not an orientation, and this operator never silently normalizes or"
+                 " substitutes one -- nothing was written")
+        .take();
+}
+
+//   The records one frame carries, named one by one: a file that repeated a frame leaves more than one, and the records
+//   an edit wrote carry no file record of their own.
+void write_record_list(io::TextBuilder &out, const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame) {
+    bool first = true;
+    keys.records_at(frame, [&out, &first](const BoneKeyframe &key) {
+        if (!first)
+            out.literal(", ");
+        first = false;
+        if (key.file_record >= 0)
+            out.literal("record ").integer(key.file_record);
+        else
+            out.literal("record (inserted)");
+    });
+}
+
+//   The refusal one deletion gets at a frame the track carries no key on: how many keys the track holds and where the
+//   nearest ones stand, so a caller can see that the frame it named is not the one it meant.
+void no_key_to_delete(std::string *problem, const char *subject, const std::string &name, FrameIndex frame,
+                      const PersistentKeyMap<BoneKeyframe> *keys) {
+    const std::size_t count = keys != nullptr ? keys->size() : 0;
+    io::TextBuilder why;
+    why.literal(subject)
+        .literal(" '")
+        .literal(name)
+        .literal("' has no key at frame ")
+        .integer(frame)
+        .literal(" (")
+        .integer(static_cast<long long>(count))
+        .literal(" key(s) in this track; ");
+    if (count == 0) {
+        why.literal("the track has no keys at all");
+    } else {
+        const KeyNeighbourhoodOf<BoneKeyframe> near = keys->neighbourhood_of(frame);
+        why.literal("the nearest frames are ");
+        if (near.at_or_before != nullptr)
+            why.integer(near.at_or_before->frame);
+        else
+            why.literal("(none below)");
+        why.literal(" and ");
+        if (near.after != nullptr)
+            why.integer(near.after->frame);
+        else
+            why.literal("(none above)");
+    }
+    io::refuse(problem, why.literal("), so there is nothing to delete -- refusing instead of exiting 0 on a deletion"
+                                    " that never happened"));
+}
+
+//   The refusal a frame that carries more than one record gets: the evaluator takes the frame's first record in
+//   canonical order, so naming the ones it did not take is the only honest answer.
+void records_at_one_frame_refused(std::string *problem, const char *subject, const std::string &name, FrameIndex frame,
+                                  const PersistentKeyMap<BoneKeyframe> &keys) {
+    io::TextBuilder why;
+    why.literal(subject)
+        .literal(" '")
+        .literal(name)
+        .literal("' has ")
+        .integer(static_cast<long long>(keys.count_at(frame)))
+        .literal(" records at frame ")
+        .integer(frame)
+        .literal(" (");
+    write_record_list(why, keys, frame);
+    io::refuse(problem, why.literal("). The key at this frame is AMBIGUOUS: the evaluator takes the frame's first"
+                                    " record in canonical order, so this operator refuses instead of picking for you"
+                                    " -- nothing was written"));
+}
+
+//   The channels a call names, judged against what a curve can carry: the first number that is not a whole one a curve
+//   holds refuses the write, named with the channel it was given for.
+bool curves_refused(std::string *problem, const std::string &op, const ChannelCurves &curves) {
+    for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
+        if (!curves.named(slot))
+            continue;
+        const std::string why =
+            curve_problem(bone_curve_channel_name(static_cast<BoneCurveChannel>(slot)), curves.value[slot]);
+        if (why.empty())
+            continue;
+        io::refuse(problem,
+                   io::TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written"));
+        return true;
+    }
+    return false;
 }
 
 }
@@ -367,10 +484,18 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     const DeformSkeleton &skeleton = cells.asset->skeleton;
     const BoneIndex bone_index = skeleton.find(bone);
     if (bone_index < 0) {
-        out.refusal = op + ": refusing: bone '" + bone + "' is not in model '" + cells.asset->name + "' (" +
-                      std::to_string(skeleton.bones.size()) + " bones: " + bone_name_list(skeleton) +
-                      "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name);"
-                      " nothing was written";
+        io::TextBuilder why;
+        why.literal(op)
+            .literal(": refusing: bone '")
+            .literal(bone)
+            .literal("' is not in model '")
+            .literal(cells.asset->name)
+            .literal("' (")
+            .integer(static_cast<long long>(skeleton.bones.size()))
+            .literal(" bones: ");
+        write_bone_name_list(why, skeleton);
+        io::refuse(&out.refusal, why.literal("); refusing instead of writing a key nothing can reach (VMD tracks are"
+                                             " matched by name); nothing was written"));
         return out;
     }
     if (const std::string outside = frame_refused(op, frame); !outside.empty()) {
@@ -384,31 +509,12 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     const BoneTrackValue *track = track_position < bone_tracks.size() ? &bone_tracks.at(track_position) : nullptr;
     const std::size_t at = track != nullptr ? track->keyframes.count_at(frame) : 0;
     if (at >= 2) {
-        std::string records;
-        track->keyframes.records_at(frame, [&records](const BoneKeyframe &key) {
-            if (!records.empty())
-                records += ", ";
-            records += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
-        });
-        out.refusal = op + ": refusing: bone '" + bone + "' has " + std::to_string(at) + " records at frame " +
-                      std::to_string(frame) + " (" + records +
-                      "). The key at this frame is AMBIGUOUS: the evaluator takes the frame's first record in canonical"
-                      " order, so this operator refuses instead of picking for you -- nothing was written";
+        records_at_one_frame_refused(&out.refusal, "bone", bone, frame, track->keyframes);
         return out;
     }
 
-    if (kind == BoneKeyEditKind::Set) {
-        for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
-            if (!numbers.curves.named(slot))
-                continue;
-            const std::string why =
-                curve_problem(bone_curve_channel_name(static_cast<BoneCurveChannel>(slot)), numbers.curves.value[slot]);
-            if (!why.empty()) {
-                out.refusal = op + ": refusing: " + why + "; nothing was written";
-                return out;
-            }
-        }
-    }
+    if (kind == BoneKeyEditKind::Set && curves_refused(&out.refusal, op, numbers.curves))
+        return out;
 
     //   A replace that would land the numbers the key already carries is answered before the IK links are judged: there
     //   is no write for that judgement to refuse, so the links are never sampled for it.
@@ -455,26 +561,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
 
     if (kind == BoneKeyEditKind::Delete) {
         if (at == 0) {
-            FrameIndex previous = -1;
-            FrameIndex next = -1;
-            std::size_t count = 0;
-            if (track != nullptr) {
-                count = track->keyframes.size();
-                const KeyNeighbourhoodOf<BoneKeyframe> near = track->keyframes.neighbourhood_of(frame);
-                if (near.at_or_before != nullptr)
-                    previous = near.at_or_before->frame;
-                if (near.after != nullptr)
-                    next = near.after->frame;
-            }
-            const std::string nearest =
-                count == 0 ? std::string("the track has no keys at all")
-                           : ("the nearest frames are " +
-                              (previous >= 0 ? std::to_string(previous) : std::string("(none below)")) + " and " +
-                              (next >= 0 ? std::to_string(next) : std::string("(none above)")));
-            out.refusal = op + ": refusing: bone '" + bone + "' has no key at frame " + std::to_string(frame) + " (" +
-                          std::to_string(count) + " key(s) in this track; " + nearest +
-                          "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that never"
-                          " happened";
+            no_key_to_delete(&out.refusal, "bone", bone, frame, track != nullptr ? &track->keyframes : nullptr);
             return out;
         }
         BoneKeyWrite write;
@@ -485,7 +572,11 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         write.track = track_position;
         WrittenEdit written = a_bone_key_written(edit, write);
         if (!written.landed()) {
-            out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+            io::refuse(&out.refusal, io::TextBuilder()
+                                         .literal(op)
+                                         .literal(": refusing: ")
+                                         .literal(written.problem)
+                                         .literal("; nothing was written"));
             return out;
         }
         out.value = std::move(written.value);
@@ -510,7 +601,11 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         write.key = key;
         WrittenEdit written = a_bone_key_written(edit, write);
         if (!written.landed()) {
-            out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+            io::refuse(&out.refusal, io::TextBuilder()
+                                         .literal(op)
+                                         .literal(": refusing: ")
+                                         .literal(written.problem)
+                                         .literal("; nothing was written"));
             return out;
         }
         out.value = std::move(written.value);
@@ -535,7 +630,11 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     write.key = key;
     WrittenEdit written = a_bone_key_written(edit, write);
     if (!written.landed()) {
-        out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+        io::refuse(&out.refusal, io::TextBuilder()
+                                     .literal(op)
+                                     .literal(": refusing: ")
+                                     .literal(written.problem)
+                                     .literal("; nothing was written"));
         return out;
     }
     out.value = std::move(written.value);
@@ -582,30 +681,11 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
     }
     const AtTheController here = controller_at(*cells.motion, name, frame);
     if (here.records >= 2) {
-        std::string records;
-        here.track->keyframes.records_at(frame, [&records](const BoneKeyframe &key) {
-            if (!records.empty())
-                records += ", ";
-            records += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
-        });
-        out.refusal = op + ": refusing: the controller '" + name + "' has " + std::to_string(here.records) +
-                      " records at frame " + std::to_string(frame) + " (" + records +
-                      "). The key at this frame is AMBIGUOUS: the evaluator takes the frame's first record in canonical"
-                      " order, so this operator refuses instead of picking for you -- nothing was written";
+        records_at_one_frame_refused(&out.refusal, "the controller", name, frame, here.track->keyframes);
         return out;
     }
-    if (kind == BoneKeyEditKind::Set) {
-        for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
-            if (!numbers.curves.named(slot))
-                continue;
-            const std::string why =
-                curve_problem(bone_curve_channel_name(static_cast<BoneCurveChannel>(slot)), numbers.curves.value[slot]);
-            if (!why.empty()) {
-                out.refusal = op + ": refusing: " + why + "; nothing was written";
-                return out;
-            }
-        }
-    }
+    if (kind == BoneKeyEditKind::Set && curves_refused(&out.refusal, op, numbers.curves))
+        return out;
 
     BoneKeyframe key;
     if (kind == BoneKeyEditKind::Set && here.records != 0) {
@@ -634,26 +714,8 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
 
     if (kind == BoneKeyEditKind::Delete) {
         if (here.records == 0) {
-            FrameIndex previous = -1;
-            FrameIndex next = -1;
-            std::size_t count = 0;
-            if (here.track != nullptr) {
-                count = here.track->keyframes.size();
-                const KeyNeighbourhoodOf<BoneKeyframe> near = here.track->keyframes.neighbourhood_of(frame);
-                if (near.at_or_before != nullptr)
-                    previous = near.at_or_before->frame;
-                if (near.after != nullptr)
-                    next = near.after->frame;
-            }
-            const std::string nearest =
-                count == 0 ? std::string("the track has no keys at all")
-                           : ("the nearest frames are " +
-                              (previous >= 0 ? std::to_string(previous) : std::string("(none below)")) + " and " +
-                              (next >= 0 ? std::to_string(next) : std::string("(none above)")));
-            out.refusal = op + ": refusing: the controller '" + name + "' has no key at frame " +
-                          std::to_string(frame) + " (" + std::to_string(count) + " key(s) in this track; " + nearest +
-                          "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that never"
-                          " happened";
+            no_key_to_delete(&out.refusal, "the controller", name, frame,
+                             here.track != nullptr ? &here.track->keyframes : nullptr);
             return out;
         }
         ControllerKeyWrite write;
@@ -664,7 +726,11 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
         write.has_key = false;
         WrittenEdit written = a_controller_key_written(edit, write);
         if (!written.landed()) {
-            out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+            io::refuse(&out.refusal, io::TextBuilder()
+                                         .literal(op)
+                                         .literal(": refusing: ")
+                                         .literal(written.problem)
+                                         .literal("; nothing was written"));
             return out;
         }
         out.value = controller_track_dropped_if_empty(std::move(written.value), cells.index, name);
@@ -689,7 +755,11 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
         write.key = key;
         WrittenEdit written = a_controller_key_written(edit, write);
         if (!written.landed()) {
-            out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+            io::refuse(&out.refusal, io::TextBuilder()
+                                         .literal(op)
+                                         .literal(": refusing: ")
+                                         .literal(written.problem)
+                                         .literal("; nothing was written"));
             return out;
         }
         out.value = std::move(written.value);
@@ -715,7 +785,11 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
     write.key = key;
     WrittenEdit written = a_controller_key_written(edit, write);
     if (!written.landed()) {
-        out.refusal = op + ": refusing: " + written.problem + "; nothing was written";
+        io::refuse(&out.refusal, io::TextBuilder()
+                                     .literal(op)
+                                     .literal(": refusing: ")
+                                     .literal(written.problem)
+                                     .literal("; nothing was written"));
         return out;
     }
     out.value = std::move(written.value);
@@ -789,9 +863,13 @@ namespace {
 std::string flag_scope_refusal(const std::string &op, const Params &params, const char *what) {
     for (const char *key : {"model", "motion", "output"}) {
         if (!param_text(params, key).empty())
-            return op + ": --" + key +
-                   " is not accepted by the interactive entry: the scene comes from the session and the product is"
-                   " the host's to save, so the file you named would be silently ignored -- refusing instead";
+            return io::TextBuilder()
+                .literal(op)
+                .literal(": --")
+                .literal(key)
+                .literal(" is not accepted by the interactive entry: the scene comes from the session and the product"
+                         " is the host's to save, so the file you named would be silently ignored -- refusing instead")
+                .take();
     }
     return {};
 }
