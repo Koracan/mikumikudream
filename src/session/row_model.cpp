@@ -28,6 +28,15 @@ bool whole_number(const std::string &text, int *out) {
     return true;
 }
 
+//   形态类别那一档写在身份里的那一串：拼法只此一处，解析那一头也拿它比对。
+void morph_group_into(TextBuilder &out, int category) { out.literal("morph.").integer(category); }
+
+std::string morph_group_tag(MorphCategory category) {
+    TextBuilder out;
+    morph_group_into(out, static_cast<int>(category));
+    return out.take();
+}
+
 bool a_morph_group_tag(const std::string &tag, MorphCategory *out) {
     for (const MorphCategory category : kCategories) {
         if (tag == morph_group_tag(category)) {
@@ -38,15 +47,6 @@ bool a_morph_group_tag(const std::string &tag, MorphCategory *out) {
     return false;
 }
 
-bool known_group_tag(const std::string &tag) {
-    MorphCategory category = MorphCategory::Unknown;
-    return tag == kUngroupedTag || tag == kControllerGroupTag || a_morph_group_tag(tag, &category);
-}
-
-}
-
-std::string morph_group_tag(MorphCategory category) {
-    return TextBuilder().literal("morph.").integer(static_cast<long long>(static_cast<int>(category))).take();
 }
 
 const char *row_kind_name(RowKind kind) {
@@ -85,14 +85,16 @@ RowClass row_class_of(const Row &row) {
     case RowKind::Group:
         if (row.special)
             return RowClass::SpecialFrame;
-        if (row.identity.tag == kUngroupedTag)
+        switch (row.identity.group) {
+        case RowGroup::Ungrouped:
             return RowClass::Ungrouped;
-        if (row.identity.tag == kControllerGroupTag)
+        case RowGroup::Controllers:
             return RowClass::Controllers;
-        {
-            MorphCategory category = MorphCategory::Unknown;
-            if (a_morph_group_tag(row.identity.tag, &category))
-                return RowClass::MorphCategory;
+        case RowGroup::Morph:
+            return RowClass::MorphCategory;
+        case RowGroup::None:
+        case RowGroup::DisplayFrame:
+            break;
         }
         return RowClass::DisplayFrame;
     case RowKind::Bone:
@@ -111,19 +113,29 @@ bool row_is_aggregate(const Row &row) {
     return row.identity.kind == RowKind::Model || row.identity.kind == RowKind::Group;
 }
 
-std::string row_identity_text(RowKind kind, int index, const std::string &tag, int model) {
+std::string row_identity_text(RowKind kind, int index, RowGroup group, int model) {
     TextBuilder out;
     if (kind == RowKind::Model)
         return out.literal("model:").integer(model).take();
     if (model != 0)
         out.literal("model:").integer(model).literal("/");
     out.literal(row_kind_name(kind)).literal(":");
-    if (tag.empty())
+    switch (group) {
+    case RowGroup::None:
+    case RowGroup::DisplayFrame:
         return out.integer(index).take();
-    return out.literal(tag).take();
+    case RowGroup::Ungrouped:
+        return out.literal("ungrouped").take();
+    case RowGroup::Controllers:
+        return out.literal("controller").take();
+    case RowGroup::Morph:
+        morph_group_into(out, index);
+        return out.take();
+    }
+    return out.integer(index).take();
 }
 
-std::string RowIdentity::text() const { return row_identity_text(kind, index, tag, model); }
+std::string RowIdentity::text() const { return row_identity_text(kind, index, group, model); }
 
 std::string row_identity_syntax_text() {
     return "a row is addressed as model:0, bone:<index>, group:<display frame index>,"
@@ -167,20 +179,22 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
         MorphCategory category = MorphCategory::Unknown;
         if (whole_number(tail, &index)) {
             identity.index = index;
-            identity.tag.clear();
+            identity.group = RowGroup::DisplayFrame;
         } else if (a_morph_group_tag(tail, &category)) {
             identity.index = static_cast<int>(category);
-            identity.tag = tail;
-        } else if (tail == kUngroupedTag || tail == kControllerGroupTag) {
+            identity.group = RowGroup::Morph;
+        } else if (tail == "ungrouped") {
             identity.index = 0;
-            identity.tag = tail;
+            identity.group = RowGroup::Ungrouped;
+        } else if (tail == "controller") {
+            identity.index = 0;
+            identity.group = RowGroup::Controllers;
         } else {
             return false;
         }
     } else {
         if (!whole_number(tail, &identity.index))
             return false;
-        identity.tag.clear();
     }
     *out = identity;
     return true;
@@ -300,7 +314,7 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
     std::string morph_row;
     if (has_model) {
         selection.bones.for_each([&](const BoneIndex bone) {
-            out.members.push_back(row_identity_text(RowKind::Bone, bone, std::string(), which));
+            out.members.push_back(row_identity_text(RowKind::Bone, bone, RowGroup::None, which));
         });
         if (!selection.controller.empty()) {
             const Row *found = row_named(model, RowKind::Controller, which, selection.controller);
@@ -318,17 +332,17 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
         });
     }
     if (selection.on_scene_camera) {
-        const std::string camera_row = row_identity_text(RowKind::Camera, 0, std::string(), 0);
+        const std::string camera_row = row_identity_text(RowKind::Camera, 0, RowGroup::None, 0);
         out.members.push_back(camera_row);
         out.main = camera_row;
     } else if (!controller_row.empty()) {
         out.main = controller_row;
     } else if (has_model && selection.main_bone() >= 0) {
-        out.main = row_identity_text(RowKind::Bone, selection.main_bone(), std::string(), which);
+        out.main = row_identity_text(RowKind::Bone, selection.main_bone(), RowGroup::None, which);
     } else if (!morph_row.empty()) {
         out.main = morph_row;
     } else if (has_model) {
-        out.main = row_identity_text(RowKind::Model, which, std::string(), which);
+        out.main = row_identity_text(RowKind::Model, which, RowGroup::None, which);
     }
     return out;
 }
