@@ -37,6 +37,12 @@ function(mmdm_apply_common_settings target)
   elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(${target} PRIVATE -ffp-contract=off)
   endif()
+  # 一个闭集加一个取值，没答的 switch 必须编不过，而不能只是一句警告：闭集靠编译器守着，不靠记得改。
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(${target} PRIVATE -Werror=switch)
+  elseif(MSVC)
+    target_compile_options(${target} PRIVATE /we4062)
+  endif()
 endfunction()
 
 # /MD（MultiThreadedDLL）是 Qt 与 CPython 官方二进制用的 CRT；其它值在链接期报 LNK2038，configure 阶段就拦。

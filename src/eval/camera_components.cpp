@@ -53,6 +53,7 @@ int camera_component_axis(CameraComponent component) {
     case CameraComponent::Distance:
     case CameraComponent::Fov:
     case CameraComponent::Perspective:
+    case CameraComponent::kCount:
         return -1;
     }
     return -1;
@@ -106,6 +107,8 @@ void set_camera_component(CameraParameters *camera, CameraComponent component, d
             return;
         }
         camera->perspective = value != 0.0;
+        break;
+    case CameraComponent::kCount:
         break;
     }
     camera->eye = camera_eye(camera->look_at, camera->rotation, camera->distance);
