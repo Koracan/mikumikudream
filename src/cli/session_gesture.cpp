@@ -7,6 +7,7 @@
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "core/json_writer.h"
+#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/scope.h"
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -87,11 +89,12 @@ long long current_process_id() {
 }
 
 void say(const std::string &line) {
-    std::fputs((line + "\n").c_str(), stdout);
+    const std::string full = TextBuilder().literal(line).literal("\n").take();
+    std::fputs(full.c_str(), stdout);
     std::fflush(stdout);
 }
 
-void refuse(const std::string &why) {
+void refuse(std::string_view why) {
     std::fprintf(stderr, "%s\n", mmdm::log_line(mmdm::LogLevel::Fail, why).c_str());
     std::fflush(stderr);
 }
@@ -102,20 +105,26 @@ std::string joined_path(const std::string &dir, const std::string &name) {
     if (name.empty())
         return dir;
     const char last = dir.back();
-    return last == '/' || last == static_cast<char>(0x5C) ? dir + name : dir + "/" + name;
+    if (last == '/' || last == static_cast<char>(0x5C))
+        return TextBuilder().literal(dir).literal(name).take();
+    return TextBuilder().literal(dir).literal("/").literal(name).take();
 }
 
 std::string port_line(const char *tag, const std::string &address, int port, long long pid) {
-    std::string line = tag;
-    line += "address=" + address;
-    line += " port=" + std::to_string(port);
-    line += " pid=" + std::to_string(pid);
-    line += " authentication=none";
-    return line;
+    return TextBuilder()
+        .literal(tag)
+        .literal("address=")
+        .literal(address)
+        .literal(" port=")
+        .integer(port)
+        .literal(" pid=")
+        .integer(pid)
+        .literal(" authentication=none")
+        .take();
 }
 
 bool named_number_in(const std::string &line, const char *name, long long *value) {
-    const std::string needle = std::string(" ") + name + "=";
+    const std::string needle = TextBuilder().literal(" ").literal(name).literal("=").take();
     const std::size_t at = line.find(needle);
     if (at == std::string::npos)
         return false;
@@ -129,7 +138,7 @@ bool named_number_in(const std::string &line, const char *name, long long *value
 }
 
 bool named_text_in(const std::string &json, const char *name, std::string *value) {
-    const std::string needle = std::string("\"") + name + "\"";
+    const std::string needle = TextBuilder().literal("\"").literal(name).literal("\"").take();
     std::size_t at = json.find(needle);
     if (at == std::string::npos)
         return false;
@@ -188,15 +197,23 @@ PortFile read_port_file() {
     std::getline(input, body, '\0');
     std::string port_text;
     if (!named_text_in(body, "port", &port_text)) {
-        file.problem = "the port file " + file.path +
-                       " is not one JSON object with a port, so it says nothing about"
-                       " which host is here (delete it to start a host)";
+        file.problem = TextBuilder()
+                           .literal("the port file ")
+                           .literal(file.path)
+                           .literal(" is not one JSON object with a port, so it says nothing about which host is "
+                                    "here (delete it to start a host)")
+                           .take();
         return file;
     }
     file.port = static_cast<int>(std::strtol(port_text.c_str(), nullptr, 10));
     if (file.port <= 0 || file.port > 65535) {
-        file.problem = "the port file " + file.path + " names the port '" + port_text +
-                       "', which is not a port number (delete it to start a host)";
+        file.problem = TextBuilder()
+                           .literal("the port file ")
+                           .literal(file.path)
+                           .literal(" names the port '")
+                           .literal(port_text)
+                           .literal("', which is not a port number (delete it to start a host)")
+                           .take();
         return file;
     }
     std::string pid_text;
@@ -207,14 +224,29 @@ PortFile read_port_file() {
 }
 
 std::string port_file_body(const std::string &address, int port, long long pid) {
-    std::string body = "{";
-    body += json::quote("address") + ":" + json::quote(address);
-    body += "," + json::quote("port") + ":" + json::integer(port);
-    body += "," + json::quote("pid") + ":" + json::quote(std::to_string(pid));
-    body += "," + json::quote("authentication") + ":" + json::quote("none");
-    body += "," + json::quote("limits") + ":" + control_port_limits_json();
-    body += "}\n";
-    return body;
+    return TextBuilder()
+        .literal("{")
+        .text("address")
+        .literal(":")
+        .text(address)
+        .literal(",")
+        .text("port")
+        .literal(":")
+        .integer(port)
+        .literal(",")
+        .text("pid")
+        .literal(":")
+        .text(json::integer(pid))
+        .literal(",")
+        .text("authentication")
+        .literal(":")
+        .text("none")
+        .literal(",")
+        .text("limits")
+        .literal(":")
+        .literal(control_port_limits_json())
+        .literal("}\n")
+        .take();
 }
 
 bool socket_library_is_up() {
@@ -238,7 +270,11 @@ void let_go_of_socket_library() {
 bool a_host_of_this_version_answers(int port, std::string *problem) {
     SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock == INVALID_SOCKET) {
-        *problem = "no socket could be opened (Win32 error " + std::to_string(::WSAGetLastError()) + ")";
+        *problem = TextBuilder()
+                       .literal("no socket could be opened (Win32 error ")
+                       .integer(static_cast<long long>(::WSAGetLastError()))
+                       .literal(")")
+                       .take();
         return false;
     }
     sockaddr_in target{};
@@ -246,8 +282,15 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     target.sin_port = htons(static_cast<u_short>(port));
     ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
     if (::connect(sock, reinterpret_cast<sockaddr *>(&target), sizeof(target)) != 0) {
-        *problem = "nothing is listening on " + std::string(control_port_loopback_address()) + ":" +
-                   std::to_string(port) + " (Win32 error " + std::to_string(::WSAGetLastError()) + ")";
+        *problem = TextBuilder()
+                       .literal("nothing is listening on ")
+                       .literal(control_port_loopback_address())
+                       .literal(":")
+                       .integer(port)
+                       .literal(" (Win32 error ")
+                       .integer(static_cast<long long>(::WSAGetLastError()))
+                       .literal(")")
+                       .take();
         ::closesocket(sock);
         return false;
     }
@@ -274,8 +317,13 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     ::closesocket(sock);
     std::string status;
     if (!named_text_in(body, "status", &status) || status != "error") {
-        *problem = "what answered at " + std::string(control_port_loopback_address()) + ":" + std::to_string(port) +
-                   " is not one control port of this version";
+        *problem = TextBuilder()
+                       .literal("what answered at ")
+                       .literal(control_port_loopback_address())
+                       .literal(":")
+                       .integer(port)
+                       .literal(" is not one control port of this version")
+                       .take();
         return false;
     }
     return true;
@@ -285,7 +333,7 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
 bool a_host_of_this_version_answers(int port, std::string *problem) {
     const int sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock < 0) {
-        *problem = "no socket could be opened (errno " + std::to_string(errno) + ")";
+        *problem = TextBuilder().literal("no socket could be opened (errno ").integer(errno).literal(")").take();
         return false;
     }
     sockaddr_in target{};
@@ -293,8 +341,15 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     target.sin_port = htons(static_cast<unsigned short>(port));
     ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
     if (::connect(sock, reinterpret_cast<sockaddr *>(&target), sizeof(target)) != 0) {
-        *problem = "nothing is listening on " + std::string(control_port_loopback_address()) + ":" +
-                   std::to_string(port) + " (errno " + std::to_string(errno) + ")";
+        *problem = TextBuilder()
+                       .literal("nothing is listening on ")
+                       .literal(control_port_loopback_address())
+                       .literal(":")
+                       .integer(port)
+                       .literal(" (errno ")
+                       .integer(errno)
+                       .literal(")")
+                       .take();
         ::close(sock);
         return false;
     }
@@ -324,8 +379,13 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     ::close(sock);
     std::string status;
     if (!named_text_in(body, "status", &status) || status != "error") {
-        *problem = "what answered at " + std::string(control_port_loopback_address()) + ":" + std::to_string(port) +
-                   " is not one control port of this version";
+        *problem = TextBuilder()
+                       .literal("what answered at ")
+                       .literal(control_port_loopback_address())
+                       .literal(":")
+                       .integer(port)
+                       .literal(" is not one control port of this version")
+                       .take();
         return false;
     }
     return true;
@@ -342,7 +402,11 @@ Claimed claim_port_file(const std::string &path, const std::string &body, std::s
     const DataDirs dirs = resolve_data_dirs();
     std::string ensure_error;
     if (!ensure_data_dirs(dirs, &ensure_error)) {
-        *problem = "the portable data root could not be made ready (" + ensure_error + ")";
+        *problem = TextBuilder()
+                       .literal("the portable data root could not be made ready (")
+                       .literal(ensure_error)
+                       .literal(")")
+                       .take();
         return Claimed::Failed;
     }
     //   One host per data root is a claim, not a look: the file is created with no sharing of the name, so two hosts
@@ -354,7 +418,13 @@ Claimed claim_port_file(const std::string &path, const std::string &body, std::s
         const DWORD why = ::GetLastError();
         if (why == ERROR_FILE_EXISTS || why == ERROR_ALREADY_EXISTS)
             return Claimed::Taken;
-        *problem = "cannot create " + path + " (Win32 error " + std::to_string(why) + ")";
+        *problem = TextBuilder()
+                       .literal("cannot create ")
+                       .literal(path)
+                       .literal(" (Win32 error ")
+                       .integer(why)
+                       .literal(")")
+                       .take();
         return Claimed::Failed;
     }
     DWORD written = 0;
@@ -363,7 +433,7 @@ Claimed claim_port_file(const std::string &path, const std::string &body, std::s
     ::CloseHandle(handle);
     if (!wrote) {
         ::DeleteFileA(path.c_str());
-        *problem = "cannot write " + path;
+        *problem = TextBuilder().literal("cannot write ").literal(path).take();
         return Claimed::Failed;
     }
 #else
@@ -372,7 +442,8 @@ Claimed claim_port_file(const std::string &path, const std::string &body, std::s
         const int why = errno;
         if (why == EEXIST)
             return Claimed::Taken;
-        *problem = "cannot create " + path + " (errno " + std::to_string(why) + ")";
+        *problem =
+            TextBuilder().literal("cannot create ").literal(path).literal(" (errno ").integer(why).literal(")").take();
         return Claimed::Failed;
     }
     std::size_t written = 0;
@@ -388,7 +459,7 @@ Claimed claim_port_file(const std::string &path, const std::string &body, std::s
     ::close(handle);
     if (!wrote) {
         std::remove(path.c_str());
-        *problem = "cannot write " + path;
+        *problem = TextBuilder().literal("cannot write ").literal(path).take();
         return Claimed::Failed;
     }
 #endif
@@ -459,19 +530,28 @@ int run_host(int wanted_port) {
     if (published.readable) {
         std::string problem;
         if (a_host_of_this_version_answers(published.port, &problem)) {
-            refuse("--session host: a host is already serving this data root: port=" + std::to_string(published.port) +
-                   " pid=" + std::to_string(published.pid) + ", published in " + published.path +
-                   "; a second host was not started; nothing was done");
+            refuse(TextBuilder()
+                       .literal("--session host: a host is already serving this data root: port=")
+                       .integer(published.port)
+                       .literal(" pid=")
+                       .integer(published.pid)
+                       .literal(", published in ")
+                       .literal(published.path)
+                       .literal("; a second host was not started; nothing was done")
+                       .value());
             let_go_of_socket_library();
             return operators::kRefused;
         }
         //   A file nobody answers behind is stale: it is named and removed rather than trusted.
-        if (std::remove(published.path.c_str()) == 0)
-            std::fprintf(stderr, "%s\n",
-                         mmdm::log_line(mmdm::LogLevel::Warn, "the port file " + published.path +
-                                                                  " named nothing that answers (" + problem +
-                                                                  "); it was removed instead of being trusted")
-                             .c_str());
+        if (std::remove(published.path.c_str()) == 0) {
+            TextBuilder line;
+            line.literal("the port file ")
+                .literal(published.path)
+                .literal(" named nothing that answers (")
+                .literal(problem)
+                .literal("); it was removed instead of being trusted");
+            std::fprintf(stderr, "%s\n", mmdm::log_line(mmdm::LogLevel::Warn, line.value()).c_str());
+        }
     }
 
     host::SessionHost host{false};
@@ -493,9 +573,14 @@ int run_host(int wanted_port) {
     if (claim_port_file(path, port_file_body(wire.address, wire.port, current_process_id()), &claim_problem) !=
         Claimed::Mine) {
         port.stop();
-        refuse("--session host: this host cannot claim " + path + " (" + claim_problem +
-               "), so nothing could see it or ask it to go down; the port was taken down again and nothing is left"
-               " running");
+        refuse(TextBuilder()
+                   .literal("--session host: this host cannot claim ")
+                   .literal(path)
+                   .literal(" (")
+                   .literal(claim_problem)
+                   .literal("), so nothing could see it or ask it to go down; the port was taken down again and "
+                            "nothing is left running")
+                   .value());
         let_go_of_socket_library();
         return operators::kRefused;
     }
@@ -552,7 +637,7 @@ std::string target_of(const std::string &link) {
 std::string this_executable() { return target_of("/proc/self/exe"); }
 
 bool image_of(long long pid, std::string *image) {
-    *image = target_of("/proc/" + std::to_string(pid) + "/exe");
+    *image = target_of(TextBuilder().literal("/proc/").integer(pid).literal("/exe").take());
     return !image->empty();
 }
 
@@ -583,9 +668,15 @@ int start_host(int wanted_port) {
     if (published.readable) {
         std::string problem;
         if (a_host_of_this_version_answers(published.port, &problem)) {
-            refuse("--session start: a host is already serving this data root: port=" + std::to_string(published.port) +
-                   " pid=" + std::to_string(published.pid) + ", published in " + published.path +
-                   "; a second host was not started; nothing was done");
+            refuse(TextBuilder()
+                       .literal("--session start: a host is already serving this data root: port=")
+                       .integer(published.port)
+                       .literal(" pid=")
+                       .integer(published.pid)
+                       .literal(", published in ")
+                       .literal(published.path)
+                       .literal("; a second host was not started; nothing was done")
+                       .value());
             let_go_of_socket_library();
             return operators::kRefused;
         }
@@ -639,8 +730,12 @@ int start_host(int wanted_port) {
     const BOOL list_ready = ::InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &attribute_size) &&
                             ::UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                                         inherited, sizeof(inherited), nullptr, nullptr);
-    std::wstring command =
-        std::wstring(1, L'"') + exe + std::wstring(1, L'"') + L" --session host --port " + std::to_wstring(wanted_port);
+    //   CreateProcessW takes UTF-16 and the builder holds bytes, so the child's command line is assembled here.
+    std::wstring command(1, L'"');
+    command.append(exe);
+    command.append(1, L'"');
+    command.append(L" --session host --port ");
+    command.append(std::to_wstring(wanted_port));
     PROCESS_INFORMATION child{};
     const BOOL started =
         list_ready && ::CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
@@ -652,8 +747,11 @@ int start_host(int wanted_port) {
     ::CloseHandle(nothing);
     if (!started) {
         ::CloseHandle(read_end);
-        refuse("--session start: the host process could not be started (Win32 error " +
-               std::to_string(static_cast<long long>(why)) + "); nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session start: the host process could not be started (Win32 error ")
+                   .integer(static_cast<long long>(why))
+                   .literal("); nothing was done")
+                   .value());
         let_go_of_socket_library();
         return operators::kRefused;
     }
@@ -740,8 +838,11 @@ int start_host(int wanted_port) {
         ::close(pipe_ends[0]);
         ::close(pipe_ends[1]);
         ::close(nothing);
-        refuse("--session start: the host process could not be started (errno " + std::to_string(why) +
-               "); nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session start: the host process could not be started (errno ")
+                   .integer(why)
+                   .literal("); nothing was done")
+                   .value());
         let_go_of_socket_library();
         return operators::kRefused;
     }
@@ -798,19 +899,26 @@ int start_host(int wanted_port) {
 int stop_host() {
     const PortFile file = read_port_file();
     if (file.path.empty() || !file.exists) {
-        refuse("--session stop: no host is serving this data root" +
-               (file.path.empty() ? std::string(" (") + file.problem + ")" : " (there is no " + file.path + ")") +
-               ", so there was nothing to end; nothing was done");
+        TextBuilder why;
+        why.literal("--session stop: no host is serving this data root");
+        if (file.path.empty())
+            why.literal(" (").literal(file.problem).literal(")");
+        else
+            why.literal(" (there is no ").literal(file.path).literal(")");
+        why.literal(", so there was nothing to end; nothing was done");
+        refuse(why.value());
         return operators::kRefused;
     }
     if (!file.readable) {
-        refuse("--session stop: " + file.problem + "; nothing was done");
+        refuse(TextBuilder().literal("--session stop: ").literal(file.problem).literal("; nothing was done").value());
         return operators::kRefused;
     }
     if (file.pid <= 0) {
-        refuse("--session stop: the port file " + file.path +
-               " names a port but no pid, so there is no process this"
-               " gesture could end; nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the port file ")
+                   .literal(file.path)
+                   .literal(" names a port but no pid, so there is no process this gesture could end; nothing was done")
+                   .value());
         return operators::kRefused;
     }
 #ifdef _WIN32
@@ -821,16 +929,27 @@ int stop_host() {
         //   second is a process this program may not look at and is refused without touching the file.
         const DWORD why = ::GetLastError();
         if (why != ERROR_INVALID_PARAMETER) {
-            refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
-                   ", which cannot be read as a running process (Win32 error " + std::to_string(why) +
-                   "); nothing was done");
+            refuse(TextBuilder()
+                       .literal("--session stop: the port file ")
+                       .literal(file.path)
+                       .literal(" names pid ")
+                       .integer(file.pid)
+                       .literal(", which cannot be read as a running process (Win32 error ")
+                       .integer(why)
+                       .literal("); nothing was done")
+                       .value());
             return operators::kRefused;
         }
         const bool removed = std::remove(file.path.c_str()) == 0;
-        refuse("--session stop: the port file " + file.path + " named pid " + std::to_string(file.pid) +
-               ", which is not in the process list; that stale file was " +
-               (removed ? std::string("removed") : std::string("not removed")) +
-               " instead of being trusted; nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the port file ")
+                   .literal(file.path)
+                   .literal(" named pid ")
+                   .integer(file.pid)
+                   .literal(", which is not in the process list; that stale file was ")
+                   .literal(removed ? "removed" : "not removed")
+                   .literal(" instead of being trusted; nothing was done")
+                   .value());
         return operators::kRefused;
     }
     //   A number in a file is a number: the process it names may be gone and its number taken by someone else, so the
@@ -842,9 +961,14 @@ int stop_host() {
         ::CompareStringOrdinal(std::wstring(image.data(), image_size).c_str(), -1, self.c_str(), -1, TRUE) !=
             CSTR_EQUAL) {
         ::CloseHandle(process);
-        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
-               ", which is not this program; this gesture ends only the background host this program starts; nothing"
-               " was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the port file ")
+                   .literal(file.path)
+                   .literal(" names pid ")
+                   .integer(file.pid)
+                   .literal(", which is not this program; this gesture ends only the background host this program "
+                            "starts; nothing was done")
+                   .value());
         return operators::kRefused;
     }
 
@@ -852,8 +976,11 @@ int stop_host() {
     const bool gone = ended && ::WaitForSingleObject(process, 10000) == WAIT_OBJECT_0;
     ::CloseHandle(process);
     if (!gone) {
-        refuse("--session stop: the process this data root published (pid " + std::to_string(file.pid) +
-               ") could not be ended; nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the process this data root published (pid ")
+                   .integer(file.pid)
+                   .literal(") could not be ended; nothing was done")
+                   .value());
         return operators::kRefused;
     }
 #else
@@ -863,16 +990,28 @@ int stop_host() {
     const int probed = ::kill(target, 0);
     const int why = probed == 0 ? 0 : errno;
     if (why != 0 && why != ESRCH) {
-        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
-               ", which cannot be read as a running process (errno " + std::to_string(why) + "); nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the port file ")
+                   .literal(file.path)
+                   .literal(" names pid ")
+                   .integer(file.pid)
+                   .literal(", which cannot be read as a running process (errno ")
+                   .integer(why)
+                   .literal("); nothing was done")
+                   .value());
         return operators::kRefused;
     }
     if (why == ESRCH) {
         const bool removed = std::remove(file.path.c_str()) == 0;
-        refuse("--session stop: the port file " + file.path + " named pid " + std::to_string(file.pid) +
-               ", which is not in the process list; that stale file was " +
-               (removed ? std::string("removed") : std::string("not removed")) +
-               " instead of being trusted; nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the port file ")
+                   .literal(file.path)
+                   .literal(" named pid ")
+                   .integer(file.pid)
+                   .literal(", which is not in the process list; that stale file was ")
+                   .literal(removed ? "removed" : "not removed")
+                   .literal(" instead of being trusted; nothing was done")
+                   .value());
         return operators::kRefused;
     }
     //   A number in a file is a number: the process it names may be gone and its number taken by someone else, so the
@@ -880,9 +1019,14 @@ int stop_host() {
     std::string image;
     const std::string self = this_executable();
     if (self.empty() || !image_of(file.pid, &image) || image != self) {
-        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
-               ", which is not this program; this gesture ends only the background host this program starts; nothing"
-               " was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the port file ")
+                   .literal(file.path)
+                   .literal(" names pid ")
+                   .integer(file.pid)
+                   .literal(", which is not this program; this gesture ends only the background host this program "
+                            "starts; nothing was done")
+                   .value());
         return operators::kRefused;
     }
 
@@ -893,20 +1037,26 @@ int stop_host() {
         gone = process_has_ended(file.pid, 2000);
     }
     if (!gone) {
-        refuse("--session stop: the process this data root published (pid " + std::to_string(file.pid) +
-               ") could not be ended; nothing was done");
+        refuse(TextBuilder()
+                   .literal("--session stop: the process this data root published (pid ")
+                   .integer(file.pid)
+                   .literal(") could not be ended; nothing was done")
+                   .value());
         return operators::kRefused;
     }
 #endif
     remove_port_file(file.path, file.port, file.pid);
-    std::string line = kStopLineTag;
-    line += "address=" + std::string(control_port_loopback_address());
-    line += " port=" + std::to_string(file.port);
-    line += " pid=" + std::to_string(file.pid);
-    line += " authentication=none";
-    line += " exit_code=0";
-    line += " reason=\"the process this data root published was ended by pid and is no longer in the process list\"";
-    say(line);
+    say(TextBuilder()
+            .literal(kStopLineTag)
+            .literal("address=")
+            .literal(control_port_loopback_address())
+            .literal(" port=")
+            .integer(file.port)
+            .literal(" pid=")
+            .integer(file.pid)
+            .literal(" authentication=none exit_code=0 reason=\"the process this data root published was ended by pid "
+                     "and is no longer in the process list\"")
+            .take());
     return operators::kJudgedYes;
 }
 
@@ -929,19 +1079,32 @@ int run_session_gesture(const std::vector<std::string> &args) {
         } else if (token.compare(0, 7, "--port=") == 0) {
             value = token.substr(7);
         } else {
-            refuse("--session " + name + " has no option named '" + token + "'; nothing was done");
+            refuse(TextBuilder()
+                       .literal("--session ")
+                       .literal(name)
+                       .literal(" has no option named '")
+                       .literal(token)
+                       .literal("'; nothing was done")
+                       .value());
             return operators::kRefused;
         }
         if (port_given) {
-            refuse("--session " + name + " got --port twice (it takes this one once); nothing was done");
+            refuse(TextBuilder()
+                       .literal("--session ")
+                       .literal(name)
+                       .literal(" got --port twice (it takes this one once); nothing was done")
+                       .value());
             return operators::kRefused;
         }
         char *end = nullptr;
         const long number = std::strtol(value.c_str(), &end, 10);
         if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
-            refuse("--port " + value +
-                   " is not a port number (0 to 65535, and 0 lets the system pick a free one);"
-                   " nothing was done");
+            refuse(TextBuilder()
+                       .literal("--port ")
+                       .literal(value)
+                       .literal(" is not a port number (0 to 65535, and 0 lets the system pick a free one); nothing "
+                                "was done")
+                       .value());
             return operators::kRefused;
         }
         port = static_cast<int>(number);
@@ -959,7 +1122,11 @@ int run_session_gesture(const std::vector<std::string> &args) {
         }
         return stop_host();
     }
-    refuse("--session got '" + name + "', which is not one of host / start / stop; nothing was done");
+    refuse(TextBuilder()
+               .literal("--session got '")
+               .literal(name)
+               .literal("', which is not one of host / start / stop; nothing was done")
+               .value());
     return operators::kRefused;
 }
 

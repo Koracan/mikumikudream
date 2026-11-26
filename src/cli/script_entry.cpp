@@ -1,6 +1,7 @@
 #include "cli/script_entry.h"
 
 #include "core/log_line.h"
+#include "core/text_builder.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "operators/answer.h"
@@ -28,10 +29,11 @@ int run_a_script(const std::vector<std::string> &args) {
     std::size_t from = 1;
     if (from < args.size()) {
         if (args[from] != "--") {
-            std::cerr << log_line(LogLevel::Fail,
-                                  "python: '" + args[from] +
-                                      "' is not an argument of this gesture; a script's own arguments go after '--'")
-                      << "\n";
+            TextBuilder why;
+            why.literal("python: '")
+                .literal(args[from])
+                .literal("' is not an argument of this gesture; a script's own arguments go after '--'");
+            std::cerr << log_line(LogLevel::Fail, why.value()) << "\n";
             return operators::kRefused;
         }
         ++from;

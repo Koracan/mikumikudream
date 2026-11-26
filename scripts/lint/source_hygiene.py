@@ -57,6 +57,7 @@ TEXT_PLUS_DIRS = (
     "src/bake/",
     "src/runtime/",
     "src/io/",
+    "src/cli/",
 )
 
 #: 仪器是拿来看诊断的程序，不是产物：两条规则都不看它们。目录表按前缀命中，所以一条仪器路径若落在
