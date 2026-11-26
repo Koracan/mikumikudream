@@ -171,7 +171,8 @@ bool write_published_file(const std::string &path, const PortWireStart &wire) {
     body.literal(",").text("pid").literal(":\"");
     body.integer(static_cast<long long>(QCoreApplication::applicationPid())).literal("\"");
     body.literal(",").text("authentication").literal(":").text("none");
-    body.literal(",").text("limits").literal(":").literal(control_port_limits_json());
+    body.literal(",").text("limits").literal(":");
+    write_control_port_limits(body);
     body.literal("}\n");
     output << body.take();
     output.flush();
@@ -186,7 +187,8 @@ std::string port_line(bool listening, const PortWireStart &wire, const std::stri
         .literal(listening ? std::string_view(wire.address) : std::string_view(control_port_loopback_address()));
     line.literal(" port=").integer(listening ? wire.port : 0);
     line.literal(" pid=").integer(static_cast<long long>(QCoreApplication::applicationPid()));
-    line.literal(" authentication=none limits=").literal(control_port_limits_text());
+    line.literal(" authentication=none limits=");
+    write_control_port_limits_text(line);
     line.literal(" file=").literal(file.empty() ? std::string_view("(none)") : std::string_view(file));
     line.literal(" source=").literal(source);
     line.literal(" reason=\"").literal(reason).literal("\"");
