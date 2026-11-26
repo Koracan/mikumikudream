@@ -41,7 +41,7 @@ void ConsolePanel::set_visible(bool on) {
 
 void ConsolePanel::append(const QString &line) {
     if (!output_.empty())
-        output_ += "\n";
+        output_.push_back('\n');
     output_ += line.toStdString();
     emit output_changed();
 }

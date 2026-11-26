@@ -49,16 +49,19 @@ MIN_SPEC_FILES_ALL = 1
 #: 加号那条规则护着的目录：一片迁干净，就把那一片写进这里。
 TEXT_PLUS_DIRS = (
     "src/bake/",
+    "src/cli/",
     "src/core/",
+    "src/cpu_render/",
     "src/eval/",
     "src/format/",
     "src/gpu_render/",
+    "src/gui/",
     "src/host/",
+    "src/io/",
     "src/operators/",
     "src/physics/",
     "src/report/",
     "src/runtime/",
-    "src/io/",
     "src/session/",
 )
 
@@ -67,7 +70,7 @@ TEXT_PLUS_DIRS = (
 INSTRUMENT_DIRS = ("src/io/selftest/",)
 
 #: 闭集那条规则护着的目录：取值清单从名字表来的地方。
-CLOSED_SET_DIRS = ("src/operators/", "src/session/")
+CLOSED_SET_DIRS = ("src/operators/", "src/session/", "src/gui/")
 
 BOUNDARY_DIRS = tuple(sorted(set(TEXT_PLUS_DIRS) | set(CLOSED_SET_DIRS)))
 

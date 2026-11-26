@@ -2,6 +2,7 @@
 
 #include "gui/curve_reading.h"
 #include "gui/panel_fields.h"
+#include "gui/reading_text.h"
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QObject>
@@ -245,7 +246,7 @@ class PropertiesPanel : public QObject {
 
   private:
     void refresh_lines();
-    void refresh_cells(const std::string &properties_reading);
+    void refresh_cells(const Reading &properties_reading);
     void show_a_number(const std::string &component, double value);
     void show_curve_numbers();
     void put_curve_number(const std::string &component, bool past_the_keyboard);
@@ -260,8 +261,8 @@ class PropertiesPanel : public QObject {
     QSortFilterProxyModel *morph_rows_ = nullptr;
     QSortFilterProxyModel *camera_rows_ = nullptr;
     std::string state_text_;
-    std::string state_reading_;
-    std::string properties_reading_;
+    Reading state_reading_;
+    Reading properties_reading_;
     std::string pose_line_;
     std::string morph_line_;
     std::string camera_line_;

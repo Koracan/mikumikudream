@@ -45,6 +45,50 @@ using operators::AnswerWith;
 using operators::OperatorData;
 using operators::Params;
 
+//   The eight keys this viewport judges. One table behind the values cell a script reads, the key a press lands on and
+//   the sentence a refusal names, so the three cannot say different things.
+enum class ViewportKey { Translate, Rotate, AxisX, AxisY, AxisZ, Cancel, Play, HandOver };
+
+struct ViewportKeyName {
+    ViewportKey key;
+    const char *name;
+};
+
+const ViewportKeyName kTheViewportKeys[] = {
+    {ViewportKey::Translate, "g"},     {ViewportKey::Rotate, "r"},   {ViewportKey::AxisX, "x"},
+    {ViewportKey::AxisY, "y"},         {ViewportKey::AxisZ, "z"},    {ViewportKey::Cancel, "escape"},
+    {ViewportKey::HandOver, "return"}, {ViewportKey::Play, "space"},
+};
+
+bool a_viewport_key(const std::string &name, ViewportKey *out) {
+    for (const ViewportKeyName &one : kTheViewportKeys) {
+        if (name != one.name)
+            continue;
+        if (out != nullptr)
+            *out = one.key;
+        return true;
+    }
+    return false;
+}
+
+const char *viewport_key_name(ViewportKey key) {
+    for (const ViewportKeyName &one : kTheViewportKeys) {
+        if (one.key == key)
+            return one.name;
+    }
+    return "";
+}
+
+std::string viewport_key_values_text(const std::string &separator) {
+    TextBuilder text;
+    for (const ViewportKeyName &one : kTheViewportKeys) {
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(one.name);
+    }
+    return text.take();
+}
+
 double a_number_of(const std::string &text, double fallback) {
     if (text.empty())
         return fallback;
@@ -200,7 +244,7 @@ void write_pixel_of_data(OperatorData &data, const operators::BonePixel &where) 
     data.key("bone").integer(where.bone);
     data.key("bone_name").text(where.bone_name);
     data.key("frame").integer(where.frame);
-    data.key("size").text(std::to_string(where.width) + "x" + std::to_string(where.height));
+    data.key("size").text(TextBuilder().integer(where.width).literal("x").integer(where.height).take());
     data.key("pixel_x").number(where.pixel_x);
     data.key("pixel_y").number(where.pixel_y);
     data.key("world").begin_array();
@@ -312,7 +356,8 @@ void register_viewport_calls() {
             facts.picture = viewport->last_picture();
             facts.frame = viewport->last_frame();
             facts.instances = viewport->last_instances();
-            facts.pixels = std::to_string(report.pixels.width()) + "x" + std::to_string(report.pixels.height());
+            facts.pixels =
+                TextBuilder().integer(report.pixels.width()).literal("x").integer(report.pixels.height()).take();
             facts.draws = report.frames;
             facts.drawn = report.ok;
             facts.draw_failure = report.failure;
@@ -351,12 +396,14 @@ void register_viewport_calls() {
             std::string no_canvas;
             const ViewportSite site = canvas_of_window(&no_canvas);
             if (!site.known()) {
-                answer.refuse("pixel_of: refusing: " + no_canvas + "; nothing was read");
+                answer.refuse(
+                    TextBuilder().literal("pixel_of: refusing: ").literal(no_canvas).literal("; nothing was read"));
                 return answer;
             }
             const operators::BonePixel where = operators::pixel_of_a_bone(edit, view, site, bone);
             if (!where.ok) {
-                answer.refuse("pixel_of: refusing: " + where.refusal + "; nothing was read");
+                answer.refuse(
+                    TextBuilder().literal("pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
                 return answer;
             }
             write_pixel_of_data(data, where);
@@ -401,15 +448,23 @@ void register_viewport_calls() {
             const std::string_view spelled_phase{operators::param_text(params, "phase")};
             ViewPointerPhase phase = ViewPointerPhase::Press;
             if (!a_phase_this_call_takes(spelled_phase, &phase)) {
-                answer.refuse("viewport_pointer: refusing: '" + std::string(spelled_phase) +
-                              "' is not a phase of a pointer (" + phase_values(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("viewport_pointer: refusing: '")
+                                  .literal(spelled_phase)
+                                  .literal("' is not a phase of a pointer (")
+                                  .literal(phase_values(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             const std::string_view spelled_button{operators::param_text(params, "button")};
             ViewPointerButton button = ViewPointerButton::Left;
             if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &button)) {
-                answer.refuse("viewport_pointer: refusing: '" + std::string(spelled_button) +
-                              "' is not a button of a mouse (" + pointer_button_values(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("viewport_pointer: refusing: '")
+                                  .literal(spelled_button)
+                                  .literal("' is not a button of a mouse (")
+                                  .literal(pointer_button_values(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             //   A press or a release names the button it carries; a move carries none unless that button is still down,
@@ -439,8 +494,10 @@ void register_viewport_calls() {
                     std::string no_canvas;
                     const ViewportSite canvas = canvas_of_window(&no_canvas);
                     if (!canvas.known()) {
-                        answer.refuse("viewport_pointer: refusing: a pan is measured in pixels and " + no_canvas +
-                                      "; nothing was done");
+                        answer.refuse(TextBuilder()
+                                          .literal("viewport_pointer: refusing: a pan is measured in pixels and ")
+                                          .literal(no_canvas)
+                                          .literal("; nothing was done"));
                         return answer;
                     }
                     height = canvas.height;
@@ -468,8 +525,10 @@ void register_viewport_calls() {
             std::string no_canvas;
             const ViewportSite site = canvas_of_window(&no_canvas);
             if (!site.known()) {
-                answer.refuse("viewport_pointer: refusing: " + no_canvas +
-                              ", so a pointer stands nowhere; nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("viewport_pointer: refusing: ")
+                                  .literal(no_canvas)
+                                  .literal(", so a pointer stands nowhere; nothing was done"));
                 return answer;
             }
             operators::GestureAt at;
@@ -506,7 +565,7 @@ void register_viewport_calls() {
             }
             answer.view() = step.view;
             if (!step.ok && !step.problem.empty()) {
-                answer.refuse("viewport_pointer: " + step.problem);
+                answer.refuse(TextBuilder().literal("viewport_pointer: ").literal(step.problem));
                 return answer;
             }
             write_viewport_pointer_data(data, widget->last_pointer(), widget->pointer_events());
@@ -518,7 +577,7 @@ void register_viewport_calls() {
         "type one key into the viewport and answer the view it left: g and r open a drag, x, y and z lock the axis"
         " of the drag that runs, escape lets it go, space plays, and return belongs to the key pose",
         {
-            {"key", true, "which key to type (the values cell lists the eight)", "g,r,x,y,z,escape,return,space",
+            {"key", true, "which key to type (the values cell lists the eight)", viewport_key_values_text(","),
              operators::ParamType::Text},
         },
         [](io::DataSink &sink) {
@@ -535,19 +594,33 @@ void register_viewport_calls() {
             answer.edit() = edit;
             answer.view() = view;
             const std::string key{operators::param_text(params, "key")};
+            ViewportKey pressed = ViewportKey::Translate;
+            if (!a_viewport_key(key, &pressed)) {
+                answer.refuse(TextBuilder()
+                                  .literal("viewport_key: refusing: '")
+                                  .literal(key)
+                                  .literal("' is not a key of this viewport (")
+                                  .literal(viewport_key_values_text(", "))
+                                  .literal("); nothing was done"));
+                return answer;
+            }
             std::string no_canvas;
             const ViewportSite site = canvas_of_window(&no_canvas);
             const operators::GizmoMachine &machine = operators::gizmo_machine();
-            if (key == "g" || key == "r") {
+            if (pressed == ViewportKey::Translate || pressed == ViewportKey::Rotate) {
                 if (!site.known()) {
-                    answer.refuse("viewport_key: refusing: " + no_canvas +
-                                  ", so a keyboard drag stands nowhere; nothing was done");
+                    answer.refuse(TextBuilder()
+                                      .literal("viewport_key: refusing: ")
+                                      .literal(no_canvas)
+                                      .literal(", so a keyboard drag stands nowhere; nothing was done"));
                     return answer;
                 }
                 if (view.selection().main_bone() < 0 && view.selection().main_morph().empty() &&
                     view.selection().controller.empty() && !view.selection().on_scene_camera) {
-                    answer.refuse("viewport_key: refusing: nothing is selected, so the '" + key +
-                                  "' drag has no subject; nothing was done");
+                    answer.refuse(TextBuilder()
+                                      .literal("viewport_key: refusing: nothing is selected, so the '")
+                                      .literal(key)
+                                      .literal("' drag has no subject; nothing was done"));
                     return answer;
                 }
                 //   G and R are the two free drags: the subject follows the pointer in the view plane, and the
@@ -557,7 +630,8 @@ void register_viewport_calls() {
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::View;
-                drag.spec.handle = key == "g" ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
+                drag.spec.handle = pressed == ViewportKey::Translate ? values::GizmoHandle::TranslateXY
+                                                                     : values::GizmoHandle::RotateView;
                 drag.site = site;
                 const MainWindow *window = window_of_this_run();
                 if (window != nullptr && window->viewport() != nullptr) {
@@ -568,21 +642,21 @@ void register_viewport_calls() {
                 //   running drag back to the state it started on, so the state the last left press left is kept.
                 const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
                 answer.view() = step.view;
-                write_drag_key_data(data, key, key == "g" ? "translate" : "rotate", step.ok);
+                write_drag_key_data(data, key, pressed == ViewportKey::Translate ? "translate" : "rotate", step.ok);
                 return answer;
             }
-            if (key == "escape") {
+            if (pressed == ViewportKey::Cancel) {
                 const operators::GestureStep step = machine.gesture_is_cancelled(edit, view, history);
                 answer.view() = step.view;
                 write_cancel_key_data(data);
                 return answer;
             }
-            if (key == "space") {
+            if (pressed == ViewportKey::Play) {
                 answer.view() = session::write_playback(view, !view.playing());
                 write_play_key_data(data, !view.playing());
                 return answer;
             }
-            if (key == "x" || key == "y" || key == "z") {
+            if (pressed == ViewportKey::AxisX || pressed == ViewportKey::AxisY || pressed == ViewportKey::AxisZ) {
                 //   A letter locks the axis of the drag a g or r key runs: the drag goes back to the state it started
                 //   on and opens again on the same pointer pixel around that one axis. With no such drag there is
                 //   nothing to lock, so nothing is done. A bone that turns only around its own fixed axis is no subject
@@ -598,7 +672,7 @@ void register_viewport_calls() {
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::Axis;
-                drag.spec.handle = handle_along_axis(static_cast<char>(key[0]), rotates);
+                drag.spec.handle = handle_along_axis(viewport_key_name(pressed)[0], rotates);
                 drag.site = site;
                 const MainWindow *window = window_of_this_run();
                 if (window != nullptr && window->viewport() != nullptr) {
@@ -610,16 +684,12 @@ void register_viewport_calls() {
                 write_axis_key_data(data, key, true, rotates, step.ok);
                 return answer;
             }
-            if (key == "return") {
+            if (pressed == ViewportKey::HandOver) {
                 answer.refuse("viewport_key: refusing: the candidate pose is written by the key pose"
                               " call (keypose), not by this key: Return hands the key over and"
                               " writes nothing here; nothing was done");
                 return answer;
             }
-            answer.refuse("viewport_key: refusing: '" + key +
-                          "' is not a key of this viewport (g, r,"
-                          " x, y, z, escape, return, space); nothing"
-                          " was done");
             return answer;
         }));
 
@@ -652,9 +722,13 @@ void register_viewport_calls() {
             site.width = pixels.width();
             site.height = pixels.height();
             if (!site.known()) {
-                answer.refuse("beat_viewport: refusing: this window's viewport carries no pixel pair yet (" +
-                              std::to_string(site.width) + "x" + std::to_string(site.height) +
-                              "), and a batch is assembled for a pair of pixels; nothing was drawn");
+                answer.refuse(
+                    TextBuilder()
+                        .literal("beat_viewport: refusing: this window's viewport carries no pixel pair yet (")
+                        .integer(site.width)
+                        .literal("x")
+                        .integer(site.height)
+                        .literal("), and a batch is assembled for a pair of pixels; nothing was drawn"));
                 return answer;
             }
             //   A stop still runs the world: the real-time preview carries its world one frame on every beat, and the
@@ -669,8 +743,13 @@ void register_viewport_calls() {
             //   world that took a step hands over a picture the item does not hold, even when every cell of the view
             //   stands still.
             const long long world_moves = operators::world_account().moves;
-            const std::string batch =
-                edit.identity().hex() + "/" + stepped.picture_key().hex() + "/" + std::to_string(world_moves);
+            const std::string batch = TextBuilder()
+                                          .literal(edit.identity().hex())
+                                          .literal("/")
+                                          .literal(stepped.picture_key().hex())
+                                          .literal("/")
+                                          .integer(world_moves)
+                                          .take();
             const bool nothing_to_assemble = viewport->holds_batch(batch, site);
             if (nothing_to_assemble) {
                 values::phase_note_us(values::Phase::ViewportBeatSkipped, 0.0);
@@ -690,7 +769,9 @@ void register_viewport_calls() {
                 request.camera_selected = stepped.selection().on_scene_camera;
                 const session::ViewportScene scene = session::assemble_viewport_scene(request, edit, stepped);
                 if (!scene.ok) {
-                    answer.refuse("beat_viewport: refusing: this beat's batch was not assembled: " + scene.error);
+                    answer.refuse(TextBuilder()
+                                      .literal("beat_viewport: refusing: this beat's batch was not assembled: ")
+                                      .literal(scene.error));
                     return answer;
                 }
                 std::vector<operators::HandleWire> wires;
@@ -708,7 +789,7 @@ void register_viewport_calls() {
             facts.world_moves = world_moves;
             facts.assembled = !nothing_to_assemble;
             facts.frame = viewport->last_frame();
-            facts.pixels = std::to_string(site.width) + "x" + std::to_string(site.height);
+            facts.pixels = TextBuilder().integer(site.width).literal("x").integer(site.height).take();
             facts.picture = viewport->last_picture();
             facts.drawn = viewport->report().ok;
             facts.draws = viewport->report().frames;

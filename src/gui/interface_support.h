@@ -87,9 +87,6 @@ void write_outputs(operators::OperatorData &data, const std::vector<ManifestEntr
 void write_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
                              long long height);
 
-std::string a_quoted(const std::string &text);
-std::string an_integer(long long value);
-
 //   The scene lays its columns out on the polish step of a frame, so an item read before that step answers with the
 //   geometry it had while its subtree was still hidden: these walk a subtree and the chain above it first.
 void polish_a_tree(QQuickItem *item);

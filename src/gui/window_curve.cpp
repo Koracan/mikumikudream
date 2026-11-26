@@ -8,6 +8,7 @@
 #include "gui/reading_text.h"
 
 #include "core/key_types.h"
+#include "core/text_builder.h"
 #include "eval/motion_edit.h"
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
@@ -63,13 +64,13 @@ void put_the_curves(operators::Params &params, const char *entry, const CurveRea
     operators::put_param(params, entry, "interpolation", given);
 }
 
-void read_the_channels(CurveReading *reading, const std::string &interpolation, bool bone) {
+void read_the_channels(CurveReading *reading, const Reading &interpolation, bool bone) {
     reading->channels = static_cast<int>(bone ? kBoneCurveChannelCount : kCameraCurveChannelCount);
     for (int at = 0; at < reading->channels; ++at) {
         CurveChannel &channel = reading->curves[static_cast<std::size_t>(at)];
         channel.name = bone ? bone_curve_channel_name(static_cast<BoneCurveChannel>(at))
                             : camera_curve_channel_name(static_cast<CameraCurveChannel>(at));
-        const std::vector<double> numbers = numbers_cell(interpolation, channel.name.c_str());
+        const std::vector<double> numbers = interpolation.numbers_cell(channel.name.c_str());
         if (numbers.size() < 4)
             continue;
         channel.curve =
@@ -155,8 +156,9 @@ CurveReading MainWindow::curve_reading_now() {
         reading.problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
         return reading;
     }
-    reading.records = static_cast<int>(integer_cell(text, "records", 0));
-    if (!truth_cell(text, "found")) {
+    const Reading read(text);
+    reading.records = static_cast<int>(read.integer_cell("records", 0));
+    if (!read.truth_cell("found")) {
         reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
         return reading;
     }
@@ -164,8 +166,8 @@ CurveReading MainWindow::curve_reading_now() {
         reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
         return reading;
     }
-    read_the_channels(&reading, section(text, "interpolation"), four_curves);
-    reading.from_file = four_curves && truth_cell(text, "interpolation_from_file");
+    read_the_channels(&reading, read.section("interpolation"), four_curves);
+    reading.from_file = four_curves && read.truth_cell("interpolation_from_file");
     reading.editable = true;
     return reading;
 }
@@ -307,8 +309,8 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
     geometry.paste_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_paste")));
     for (int at = 0; at < section.reading().channels; ++at) {
         const std::string &channel = section.reading().curves[static_cast<std::size_t>(at)].name;
-        geometry.channels.push_back(
-            a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_channel_" + channel))));
+        geometry.channels.push_back(a_curve_box(qobject_cast<QQuickItem *>(
+            window.widget_named(TextBuilder().literal("mmdm_curve_channel_").literal(channel).take()))));
     }
     for (const std::string &component : PropertiesPanel::curve_components()) {
         CurveCellBox cell;
@@ -317,10 +319,10 @@ CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &se
             a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component))));
         if (window.properties() != nullptr)
             cell.text = window.properties()->field_text(component);
-        cell.step_left = a_curve_box(
-            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component) + "_left")));
-        cell.step_right = a_curve_box(
-            qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component) + "_right")));
+        cell.step_left = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(
+            TextBuilder().literal(PropertiesPanel::field_object_name(component)).literal("_left").take())));
+        cell.step_right = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(
+            TextBuilder().literal(PropertiesPanel::field_object_name(component)).literal("_right").take())));
         geometry.cells.push_back(std::move(cell));
     }
     return geometry;

@@ -9,6 +9,7 @@
 #include "core/app_paths.h"
 #include "core/log_line.h"
 #include "core/project_value.h"
+#include "core/text_builder.h"
 #include "gpu_render/gpu_frame.h"
 #include "io/data_sink_text.h"
 #include "io/json_reader.h"
@@ -198,32 +199,39 @@ void for_each_scene_item(const QQuickWindow *window, OnRow on_row, OnMenu on_men
 //   publishes on, and reads back whether it arrived. The path is put in as one literal, so the file it names and the
 //   file this text runs cannot drift apart.
 std::string commands_import_source(const std::string &path) {
-    return std::string("import importlib.util\n"
-                       "import sys\n"
-                       "from PySide6.QtGui import QGuiApplication\n"
-                       "from PySide6.QtQml import QQmlEngine\n"
-                       "from PySide6.QtQuick import QQuickWindow\n"
-                       "\n"
-                       "spec = importlib.util.spec_from_file_location('commands', ") +
-           json::quote(path) +
-           ")\n"
-           "module = importlib.util.module_from_spec(spec)\n"
-           "sys.modules['commands'] = module\n"
-           "spec.loader.exec_module(module)\n"
-           "scene = next((window for window in QGuiApplication.topLevelWindows()\n"
-           "              if isinstance(window, QQuickWindow)), None)\n"
-           "if scene is None:\n"
-           "    raise RuntimeError('the scene has no window to publish the commands object on')\n"
-           "context = QQmlEngine.contextForObject(scene)\n"
-           "context.contextProperty('backend').publish_commands(module.the_commands)\n";
+    return TextBuilder()
+        .literal("import importlib.util\n"
+                 "import sys\n"
+                 "from PySide6.QtGui import QGuiApplication\n"
+                 "from PySide6.QtQml import QQmlEngine\n"
+                 "from PySide6.QtQuick import QQuickWindow\n"
+                 "\n"
+                 "spec = importlib.util.spec_from_file_location('commands', ")
+        .literal(json::quote(path))
+        .literal(")\n"
+                 "module = importlib.util.module_from_spec(spec)\n"
+                 "sys.modules['commands'] = module\n"
+                 "spec.loader.exec_module(module)\n"
+                 "scene = next((window for window in QGuiApplication.topLevelWindows()\n"
+                 "              if isinstance(window, QQuickWindow)), None)\n"
+                 "if scene is None:\n"
+                 "    raise RuntimeError('the scene has no window to publish the commands object on')\n"
+                 "context = QQmlEngine.contextForObject(scene)\n"
+                 "context.contextProperty('backend').publish_commands(module.the_commands)\n")
+        .take();
 }
 
 //   The plugins module ships beside the executable and is handed the two roots this run resolved, so the directories
 //   it scans are the ones this executable was built to scan.
 std::string plugins_import_source(const std::string &data_root, const std::string &exe_dir) {
-    return std::string("import mmdm_plugins\n"
-                       "mmdm_plugins.start(") +
-           json::quote(data_root) + ", " + json::quote(exe_dir) + ")\n";
+    return TextBuilder()
+        .literal("import mmdm_plugins\n"
+                 "mmdm_plugins.start(")
+        .literal(json::quote(data_root))
+        .literal(", ")
+        .literal(json::quote(exe_dir))
+        .literal(")\n")
+        .take();
 }
 
 //   A morph weight lives in [0, 1], which is the morph-key door's domain: the cell lets any number be typed and this
@@ -445,7 +453,7 @@ void MainWindow::load_scene() {
 //   and not a crash, and the window it stands in goes on with the seven rows that module answers for switched off.
 void MainWindow::load_commands() {
     const DataDirs dirs = resolve_data_dirs();
-    const std::string path = dirs.root + "/python_scripts/commands.py";
+    const std::string path = TextBuilder().literal(dirs.root).literal("/python_scripts/commands.py").take();
     ScriptReport report;
     //   The line stderr and commandsProblem carry is the English contract; the row this window says is the same fact
     //   read out of the catalog in the language this run speaks.
@@ -454,7 +462,7 @@ void MainWindow::load_commands() {
         commands_problem_ = "this run has no data root, so its commands module has no path";
         said = mmdm::gui::tr("toast.problem.commands_no_data_root");
     } else if (!file_exists(path)) {
-        commands_problem_ = "no commands module is at " + path;
+        commands_problem_ = TextBuilder().literal("no commands module is at ").literal(path).take();
         said = mmdm::gui::tr("toast.problem.commands_missing").arg(QString::fromStdString(path));
     } else {
         report = interpreter().run_fresh(commands_import_source(path));
@@ -468,8 +476,12 @@ void MainWindow::load_commands() {
     if (commands_problem_.empty()) {
         const bool published = the_run_completed(report);
         const std::string reason = the_last_line_of(report.traceback);
-        commands_problem_ = published ? "the commands module at " + path + " published no object"
-                                      : "the commands module at " + path + " could not be imported: " + reason;
+        commands_problem_ = TextBuilder()
+                                .literal("the commands module at ")
+                                .literal(path)
+                                .literal(published ? " published no object" : " could not be imported: ")
+                                .literal(published ? std::string() : reason)
+                                .take();
         said = published ? mmdm::gui::tr("toast.problem.commands_no_object").arg(QString::fromStdString(path))
                          : mmdm::gui::tr("toast.problem.commands_import")
                                .arg(QString::fromStdString(path), QString::fromStdString(reason));
@@ -487,12 +499,12 @@ void MainWindow::load_commands() {
 void MainWindow::load_plugins() {
     const DataDirs dirs = resolve_data_dirs();
     const std::string exe_dir = mmdm::executable_dir();
-    const std::string path = exe_dir + "/python_scripts/mmdm_plugins.py";
+    const std::string path = TextBuilder().literal(exe_dir).literal("/python_scripts/mmdm_plugins.py").take();
     ScriptReport report;
     std::string problem;
     QString said;
     if (!file_exists(path)) {
-        problem = "no plugins module is at " + path;
+        problem = TextBuilder().literal("no plugins module is at ").literal(path).take();
         said = mmdm::gui::tr("toast.problem.plugins_missing").arg(QString::fromStdString(path));
     } else {
         report = interpreter().run_fresh(plugins_import_source(dirs.root, exe_dir));
@@ -509,8 +521,12 @@ void MainWindow::load_plugins() {
     if (problem.empty()) {
         const bool published = the_run_completed(report);
         const std::string reason = the_last_line_of(report.traceback);
-        problem = published ? "the plugins module at " + path + " published no object"
-                            : "the plugins module at " + path + " could not be imported: " + reason;
+        problem = TextBuilder()
+                      .literal("the plugins module at ")
+                      .literal(path)
+                      .literal(published ? " published no object" : " could not be imported: ")
+                      .literal(published ? std::string() : reason)
+                      .take();
         said = published ? mmdm::gui::tr("toast.problem.plugins_no_object").arg(QString::fromStdString(path))
                          : mmdm::gui::tr("toast.problem.plugins_import")
                                .arg(QString::fromStdString(path), QString::fromStdString(reason));
@@ -641,7 +657,7 @@ std::string MainWindow::run_console_line(const std::string &code) {
         said = text_of_a_report(report);
     }
     if (ConsolePanel *panel = console()) {
-        panel->append(QString::fromUtf8((">>> " + code).c_str()));
+        panel->append(QString::fromStdString(TextBuilder().literal(">>> ").literal(code).take()));
         panel->append(QString::fromStdString(said));
     }
     return said;
@@ -650,14 +666,18 @@ std::string MainWindow::run_console_line(const std::string &code) {
 //   The gesture's script is this program's own: it ships beside the executable, which is where a build puts every
 //   script of src/python_scripts, and not under the data root, where a person's own scripts live.
 void MainWindow::run_time_gesture() {
-    const std::string path = mmdm::executable_dir() + "/python_scripts/time_view_gesture.py";
+    const std::string path =
+        TextBuilder().literal(mmdm::executable_dir()).literal("/python_scripts/time_view_gesture.py").take();
     ScriptReport report;
     const bool missing = !mmdm::file_exists(path);
     if (missing) {
         report.refused = true;
         report.exit_code = operators::kRefused;
-        report.refusal = "the time view's gesture script is not beside this program (" + path +
-                         "), so the gesture was answered and nothing acted on it";
+        report.refusal = TextBuilder()
+                             .literal("the time view's gesture script is not beside this program (")
+                             .literal(path)
+                             .literal("), so the gesture was answered and nothing acted on it")
+                             .take();
         report.text = report.refusal;
     } else {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
@@ -683,12 +703,17 @@ void MainWindow::run_time_gesture() {
 //   is not there, or that did not land, says its one sentence on the panel the cells were clicked on, like every other
 //   refusal that panel's cells earn.
 void MainWindow::run_ik_script(const char *script) {
-    const std::string path = mmdm::executable_dir() + "/python_scripts/" + script;
+    const std::string path =
+        TextBuilder().literal(mmdm::executable_dir()).literal("/python_scripts/").literal(script).take();
     ScriptReport report;
     if (!mmdm::file_exists(path)) {
         report.refused = true;
         report.exit_code = operators::kRefused;
-        report.refusal = "the IK switch script is not beside this program (" + path + "), so nothing was written";
+        report.refusal = TextBuilder()
+                             .literal("the IK switch script is not beside this program (")
+                             .literal(path)
+                             .literal("), so nothing was written")
+                             .take();
         report.text = report.refusal;
     } else {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
@@ -727,7 +752,11 @@ std::string MainWindow::run_menu_row(const std::string &name, std::string *probl
     if (row == nullptr) {
         const KeyRow *key = find_a_key_row_of_a_menu_row(name);
         const std::string said = key != nullptr ? a_key_with_no_row_text(key_combination_text(*key), name)
-                                                : "this scene writes no row named '" + name + "'; nothing was done";
+                                                : TextBuilder()
+                                                      .literal("this scene writes no row named '")
+                                                      .literal(name)
+                                                      .literal("'; nothing was done")
+                                                      .take();
         std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
         std::fflush(stderr);
         if (problem != nullptr)
@@ -810,11 +839,18 @@ void MainWindow::export_popup_pressed() {
 std::string MainWindow::status_text() const {
     const session::Session &the = host_.session();
     const GestureOverride &candidate = the.view().candidate();
-    return "session: undo_depth=" + std::to_string(the.history().depth()) +
-           " undo_cursor=" + std::to_string(the.history().cursor()) +
-           " physics=" + (the.edit().project().session().physics ? "on" : "off") +
-           " preview=" + (the.view().preview().empty() ? std::string("-") : the.view().preview()) +
-           " candidate_poses=" + std::to_string(candidate.bones.size());
+    return TextBuilder()
+        .literal("session: undo_depth=")
+        .integer(the.history().depth())
+        .literal(" undo_cursor=")
+        .integer(the.history().cursor())
+        .literal(" physics=")
+        .literal(the.edit().project().session().physics ? "on" : "off")
+        .literal(" preview=")
+        .literal(the.view().preview().empty() ? std::string("-") : the.view().preview())
+        .literal(" candidate_poses=")
+        .integer(static_cast<long long>(candidate.bones.size()))
+        .take();
 }
 
 QString MainWindow::language_text_q() const { return language_line(); }
@@ -857,25 +893,43 @@ long long MainWindow::closes_of(session::AppPanel panel) const {
     return found == panel_closes_.end() ? 0 : found->second;
 }
 
-//   The cell a panel is the face of: one name, one cell. The name asked here is one dock_names_text names.
-session::AppPanel MainWindow::cell_of_a_dock(const std::string &name) const {
-    if (name == "structure")
-        return session::AppPanel::Structure;
-    if (name == "properties")
-        return session::AppPanel::Properties;
-    if (name == "help")
-        return session::AppPanel::Help;
-    return session::AppPanel::Console;
+//   The docks this window carries: one name and the cell that name stands for. The one table behind every question a
+//   dock's name is asked - which cell it is, what the call names, and what a refusal lists.
+namespace {
+
+struct DockName {
+    const char *name;
+    session::AppPanel panel;
+};
+
+const DockName kTheDocks[] = {
+    {"structure", session::AppPanel::Structure},
+    {"properties", session::AppPanel::Properties},
+    {"help", session::AppPanel::Help},
+    {"console", session::AppPanel::Console},
+};
+
+}
+
+bool MainWindow::dock_named(const std::string &name, session::AppPanel *out) {
+    for (const DockName &one : kTheDocks) {
+        if (name != one.name)
+            continue;
+        if (out != nullptr)
+            *out = one.panel;
+        return true;
+    }
+    return false;
 }
 
 std::string MainWindow::dock_names_text(const std::string &separator) {
-    std::string text;
-    for (const char *one : {"structure", "properties", "help", "console"}) {
-        if (!text.empty())
-            text += separator;
-        text += one;
+    TextBuilder text;
+    for (const DockName &one : kTheDocks) {
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(one.name);
     }
-    return text;
+    return text.take();
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
@@ -939,7 +993,11 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
     double landed = 0.0;
     if (properties_ == nullptr || !properties_->step_cell(component, notches, &landed)) {
         if (problem != nullptr)
-            *problem = "the cell '" + component + "' holds no number a step could move";
+            *problem = TextBuilder()
+                           .literal("the cell '")
+                           .literal(component)
+                           .literal("' holds no number a step could move")
+                           .take();
         return false;
     }
     return land_a_field(component, landed, EditPhase::Step, problem);
@@ -1082,13 +1140,21 @@ std::vector<std::string> MainWindow::focusable_names() const {
 
 bool MainWindow::set_focus_to(const std::string &name, std::string *problem) {
     const auto refuse = [this, &name, problem] {
-        std::string known;
-        for (const std::string &one : focusable_names())
-            known += (known.empty() ? "" : ", ") + one;
+        TextBuilder known;
+        for (const std::string &one : focusable_names()) {
+            if (known.value().size() != 0)
+                known.literal(", ");
+            known.literal(one);
+        }
         if (problem != nullptr)
-            *problem = "'" + name +
-                       "' is not an item of this window the keyboard can go to (the ones it can right now: " +
-                       (known.empty() ? std::string("none") : known) + ")";
+            *problem = TextBuilder()
+                           .literal("'")
+                           .literal(name)
+                           .literal("' is not an item of this window the keyboard can go to (the ones it can right"
+                                    " now: ")
+                           .literal(known.value().size() == 0 ? std::string("none") : std::string(known.value()))
+                           .literal(")")
+                           .take();
         return false;
     };
     QObject *found = widget_named(name);
@@ -1353,7 +1419,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 //   does, and true says the table answered it.
 bool MainWindow::key_pressed(int key, int modifiers) { return key_is_taken_after_focus(*this, key, modifiers); }
 
-void MainWindow::close_panel(const QString &name) { panel_was_closed(cell_of_a_dock(name.toStdString())); }
+void MainWindow::close_panel(const QString &name) {
+    session::AppPanel cell = session::AppPanel::Console;
+    dock_named(name.toStdString(), &cell);
+    panel_was_closed(cell);
+}
 
 void MainWindow::language_pressed() {
     operators::Params params;

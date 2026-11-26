@@ -79,7 +79,7 @@ std::string land_the_curves(const std::string &op, const ChannelCurves &given, s
         const char *name = name_of(static_cast<Channel>(slot));
         const std::string why = curve_problem(name, given.value[slot]);
         if (!why.empty())
-            return op + ": refusing: " + why + "; nothing was held";
+            return TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was held").take();
         const std::array<double, operators::kCurveNumbers> &numbers = given.value[slot];
         into->put(slot,
                   InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
@@ -111,9 +111,14 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     held.frame = static_cast<FrameIndex>(operators::param_integer(params, "frame"));
     held.name = std::string(operators::param_text(params, "bone"));
     if (held.frame < 0 || held.frame > operators::kTheAbsurdFrameBound)
-        return a_view_refusal(view, op + ": refusing: frame " + std::to_string(held.frame) +
-                                        " is not a frame a key stands on (0.." +
-                                        std::to_string(operators::kTheAbsurdFrameBound) + "): nothing was held");
+        return a_view_refusal(view, TextBuilder()
+                                        .literal(op)
+                                        .literal(": refusing: frame ")
+                                        .integer(held.frame)
+                                        .literal(" is not a frame a key stands on (0..")
+                                        .integer(operators::kTheAbsurdFrameBound)
+                                        .literal("): nothing was held")
+                                        .take());
     if (phase == CurvePhase::Drop) {
         write_curve_held_data(data, held);
         return a_view_write(without_a_candidate_curve(view));
@@ -121,7 +126,8 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
     operators::ModelCells cells;
     std::string why;
     if (!operators::model_of_this_call(params, edit, view, &cells, &why))
-        return a_view_refusal(view, op + ": refusing: " + why + "; nothing was held");
+        return a_view_refusal(
+            view, TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was held").take());
     //   A key that carries the four curves is one record, so the candidate names the row it belongs to by that row's own
     //   name: a bone's, or a controller the plan names. The one judge of which of the two it is decides whether there is
     //   anything to hold at all.
@@ -129,8 +135,11 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
         return a_view_refusal(view, operators::name_refused(op, *cells.asset, held.name, "nothing was held"));
     const ChannelCurves *given = operators::param_curves(params, "interpolation");
     if (given == nullptr)
-        return a_view_refusal(view, op + ": refusing: this call gave no channel of the key's interpolation, so the"
-                                         " candidate would hold nothing: nothing was held");
+        return a_view_refusal(view, TextBuilder()
+                                        .literal(op)
+                                        .literal(": refusing: this call gave no channel of the key's interpolation, so"
+                                                 " the candidate would hold nothing: nothing was held")
+                                        .take());
     GestureOverrideCurve curve;
     curve.held = true;
     curve.name = held.name;
@@ -164,17 +173,25 @@ AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, cons
     held.phase = phase;
     held.frame = static_cast<FrameIndex>(operators::param_integer(params, "frame"));
     if (held.frame < 0 || held.frame > operators::kTheAbsurdFrameBound)
-        return a_view_refusal(view, op + ": refusing: frame " + std::to_string(held.frame) +
-                                        " is not a frame a key stands on (0.." +
-                                        std::to_string(operators::kTheAbsurdFrameBound) + "): nothing was held");
+        return a_view_refusal(view, TextBuilder()
+                                        .literal(op)
+                                        .literal(": refusing: frame ")
+                                        .integer(held.frame)
+                                        .literal(" is not a frame a key stands on (0..")
+                                        .integer(operators::kTheAbsurdFrameBound)
+                                        .literal("): nothing was held")
+                                        .take());
     if (phase == CurvePhase::Drop) {
         write_curve_held_data(data, held);
         return a_view_write(without_a_candidate_curve(view));
     }
     const ChannelCurves *given = operators::param_curves(params, "interpolation");
     if (given == nullptr)
-        return a_view_refusal(view, op + ": refusing: this call gave no channel of the key's interpolation, so the"
-                                         " candidate would hold nothing: nothing was held");
+        return a_view_refusal(view, TextBuilder()
+                                        .literal(op)
+                                        .literal(": refusing: this call gave no channel of the key's interpolation, so"
+                                                 " the candidate would hold nothing: nothing was held")
+                                        .take());
     GestureOverrideCurve curve;
     curve.held = true;
     curve.on_camera = true;
@@ -221,8 +238,11 @@ std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
                         "", operators::ParamType::Text});
     }
     face.push_back({"interpolation", false,
-                    "the draft curves this call gives, one per channel it names: four whole numbers in " +
-                        operators::curve_range_text() + ", in the VMD order x1,y1,x2,y2",
+                    TextBuilder()
+                        .literal("the draft curves this call gives, one per channel it names: four whole numbers in ")
+                        .literal(operators::curve_range_text())
+                        .literal(", in the VMD order x1,y1,x2,y2")
+                        .take(),
                     on_camera ? camera_curve_channel_names() : bone_curve_channel_names(),
                     operators::ParamType::ChannelCurves});
     return face;

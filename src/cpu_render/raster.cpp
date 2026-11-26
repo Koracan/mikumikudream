@@ -2,6 +2,8 @@
 
 #include "cpu_render/vertex_format.h"
 
+#include "core/text_builder.h"
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -345,8 +347,12 @@ std::size_t world_line_identity_of(const DisplayOptions &display) {
 RenderImage raster_frame(const RenderRequest &request) {
     RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
-        image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +
-                        "x" + std::to_string(request.height);
+        image.problem = TextBuilder()
+                            .literal("a picture needs two positive sides, and this run asked for ")
+                            .integer(request.width)
+                            .literal("x")
+                            .integer(request.height)
+                            .take();
         return image;
     }
     Canvas canvas(request.width, request.height);

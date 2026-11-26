@@ -4,6 +4,7 @@
 #include "gui/structure_view.h"
 #include "gui/window.h"
 
+#include "core/text_builder.h"
 #include "operators/row_model.h"
 #include "session/view_write.h"
 
@@ -19,6 +20,9 @@
 namespace mmdm {
 namespace gui {
 namespace {
+
+//   The one key the structure view judges: the values cell a script reads and the key a press lands on are this line.
+constexpr const char *kTheKeyThisViewJudges = "delete";
 
 using operators::add_operator;
 using operators::Answer;
@@ -290,9 +294,12 @@ void register_structure_calls() {
                  {std::make_pair("object", &object), std::make_pair("kind", &kind), std::make_pair("keys", &keys)}) {
                 *one.second = static_cast<int>(operators::param_integer(params, one.first));
                 if (*one.second < 0) {
-                    answer.refuse(std::string("structure_display: refusing: the width of the ") + one.first +
-                                  " column is " + std::to_string(*one.second) +
-                                  ", and a column cannot be narrower than nothing; nothing was done");
+                    answer.refuse(TextBuilder()
+                                      .literal("structure_display: refusing: the width of the ")
+                                      .literal(one.first)
+                                      .literal(" column is ")
+                                      .integer(*one.second)
+                                      .literal(", and a column cannot be narrower than nothing; nothing was done"));
                     return answer;
                 }
             }
@@ -304,7 +311,7 @@ void register_structure_calls() {
     add_operator(a_call_with_data(
         "structure_key", "type one key into the structure view and answer what it did",
         {
-            {"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+            {"key", true, "which key to type (the values cell lists the one this view judges)", kTheKeyThisViewJudges,
              operators::ParamType::Text},
         },
         [](io::DataSink &sink) {
@@ -318,10 +325,11 @@ void register_structure_calls() {
             if (window == nullptr)
                 return answer;
             const std::string key{operators::param_text(params, "key")};
-            if (key != "delete") {
-                answer.refuse("structure_key: refusing: '" + key +
-                              "' is not a key this view judges"
-                              " (the one is delete); nothing was done");
+            if (key != kTheKeyThisViewJudges) {
+                answer.refuse(TextBuilder()
+                                  .literal("structure_key: refusing: '")
+                                  .literal(key)
+                                  .literal("' is not a key this view judges (the one is delete); nothing was done"));
                 return answer;
             }
             const std::string before = window->last_answer_command();
@@ -375,23 +383,32 @@ void register_structure_calls() {
             const std::string identity{operators::param_text(params, "row")};
             values::RowIdentity parsed;
             if (!values::parse_row_identity(identity, &parsed)) {
-                answer.refuse("structure_menu: refusing: '" + identity + "' is not a row identity (" +
-                              values::row_identity_syntax_text() + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("structure_menu: refusing: '")
+                                  .literal(identity)
+                                  .literal("' is not a row identity (")
+                                  .literal(values::row_identity_syntax_text())
+                                  .literal("); nothing was done"));
                 return answer;
             }
             int item = -1;
             if (operators::param_named(params, "item")) {
                 item = static_cast<int>(operators::param_integer(params, "item"));
                 if (item < 0) {
-                    answer.refuse("structure_menu: refusing: " + std::to_string(item) +
-                                  " is not a position of a menu item (the first one is 0); nothing was done");
+                    answer.refuse(TextBuilder()
+                                      .literal("structure_menu: refusing: ")
+                                      .integer(item)
+                                      .literal(" is not a position of a menu item (the first one is 0); nothing was"
+                                               " done"));
                     return answer;
                 }
             }
             const RowMenu menu = view->open_menu(parsed, item);
             if (!menu.found) {
-                answer.refuse("structure_menu: refusing: the row '" + identity +
-                              "' is not in this window's structure view; nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("structure_menu: refusing: the row '")
+                                  .literal(identity)
+                                  .literal("' is not in this window's structure view; nothing was done"));
                 return answer;
             }
             write_menu_data(data, identity, menu);
@@ -401,7 +418,11 @@ void register_structure_calls() {
     add_operator(a_call_with_data(
         "structure_row", "click one row of the structure view and answer the selection it left",
         {
-            {"row", true, std::string("which row to click, by its identity - ") + values::row_identity_syntax_text(),
+            {"row", true,
+             TextBuilder()
+                 .literal("which row to click, by its identity - ")
+                 .literal(values::row_identity_syntax_text())
+                 .take(),
              "", operators::ParamType::Text},
             {"mode", false,
              "how this click changes the selection: replace is the plain click (the set becomes this"
@@ -427,16 +448,23 @@ void register_structure_calls() {
             if (window == nullptr)
                 return answer;
             if (!values::parse_row_identity(identity, &parsed)) {
-                answer.refuse("structure_row: refusing: '" + identity + "' is not a row identity (" +
-                              values::row_identity_syntax_text() + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("structure_row: refusing: '")
+                                  .literal(identity)
+                                  .literal("' is not a row identity (")
+                                  .literal(values::row_identity_syntax_text())
+                                  .literal("); nothing was done"));
                 return answer;
             }
             StructureView::ClickGesture gesture = StructureView::ClickGesture::Replace;
             const std::string gesture_text{operators::param_text(params, "mode")};
             if (!gesture_text.empty() && !StructureView::a_click_gesture_named(gesture_text, &gesture)) {
-                answer.refuse("structure_row: refusing: '" + gesture_text +
-                              "' is not a way a click changes the selection (the ways are " +
-                              StructureView::kClickGestureNames + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("structure_row: refusing: '")
+                                  .literal(gesture_text)
+                                  .literal("' is not a way a click changes the selection (the ways are ")
+                                  .literal(StructureView::kClickGestureNames)
+                                  .literal("); nothing was done"));
                 return answer;
             }
             StructureView *structure = window->structure();
@@ -448,16 +476,21 @@ void register_structure_calls() {
             const values::RowModel &rows = operators::rows_of(edit);
             const values::Row *row = find_row(rows, parsed);
             if (row == nullptr) {
-                answer.refuse("structure_row: refusing: the row '" + identity +
-                              "' is not in this session's row model (it holds " + std::to_string(rows.rows.size()) +
-                              " row(s)); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("structure_row: refusing: the row '")
+                                  .literal(identity)
+                                  .literal("' is not in this session's row model (it holds ")
+                                  .integer(static_cast<long long>(rows.rows.size()))
+                                  .literal(" row(s)); nothing was done"));
                 return answer;
             }
             if (parsed.kind == values::RowKind::Group) {
                 if (!structure->press_indicator(parsed)) {
-                    answer.refuse("structure_row: refusing: the group row '" + identity +
-                                  "' has no expand symbol to press (the rows it stands for are not in this"
-                                  " window's tree); nothing was done");
+                    answer.refuse(TextBuilder()
+                                      .literal("structure_row: refusing: the group row '")
+                                      .literal(identity)
+                                      .literal("' has no expand symbol to press (the rows it stands for are not in"
+                                               " this window's tree); nothing was done"));
                     return answer;
                 }
                 ClickFacts facts;

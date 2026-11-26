@@ -7,8 +7,8 @@
 
 #include "core/gesture_override.h"
 #include "core/math.h"
-#include "eval/motion_edit.h"
 #include "core/text_builder.h"
+#include "eval/motion_edit.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
@@ -103,11 +103,18 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
     if (!a_bone_stands &&
         locate_controller(asset->skeleton, operators::planned_controllers_of(*asset), controller).kind !=
             ControllerKind::Controller)
-        return "the selected controller '" + controller +
-               "' is not one this model's own chains name any more, so there is no value to hold";
+        return TextBuilder()
+            .literal("the selected controller '")
+            .literal(controller)
+            .literal("' is not one this model's own chains name any more, so there is no value to hold")
+            .take();
     const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
     if (field.kind != PanelFieldKind::Pose)
-        return "'" + std::string(panel_field_name(field)) + "' is not one of the seven pose cells";
+        return TextBuilder()
+            .literal("'")
+            .literal(panel_field_name(field))
+            .literal("' is not one of the seven pose cells")
+            .take();
     const bool rotation = pose_component_is_a_rotation(field.pose);
     const Quat rotation_cells{static_cast<float>(cell_number(panel, PoseComponent::Rx)),
                               static_cast<float>(cell_number(panel, PoseComponent::Ry)),
@@ -282,7 +289,10 @@ void register_properties_calls() {
                 session::View held;
                 const std::string problem = pose_candidate_held(*panel, edit, view, field, false, &held, &pose);
                 if (!problem.empty()) {
-                    answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
+                    answer.refuse(TextBuilder()
+                                      .literal("properties_field: refusing: ")
+                                      .literal(problem)
+                                      .literal("; nothing was held"));
                     return answer;
                 }
                 answer.view() = std::move(held);
@@ -301,14 +311,18 @@ void register_properties_calls() {
             //   the cell is moved: those two are held by the doors of their own.
             if (phase == EditPhase::Step) {
                 if (field.kind != PanelFieldKind::Pose) {
-                    answer.refuse("properties_field: refusing: '" + component +
-                                  "' is not one of the seven pose cells, so this call holds no step of it; nothing was"
-                                  " done");
+                    answer.refuse(TextBuilder()
+                                      .literal("properties_field: refusing: '")
+                                      .literal(component)
+                                      .literal("' is not one of the seven pose cells, so this call holds no step of it;"
+                                               " nothing was done"));
                     return answer;
                 }
                 if (!panel->step_cell(component, a_number_of(text, 0.0), nullptr)) {
-                    answer.refuse("properties_field: refusing: the cell '" + component +
-                                  "' holds no number a step could move; nothing was done");
+                    answer.refuse(TextBuilder()
+                                      .literal("properties_field: refusing: the cell '")
+                                      .literal(component)
+                                      .literal("' holds no number a step could move; nothing was done"));
                     return answer;
                 }
             }
@@ -321,7 +335,10 @@ void register_properties_calls() {
             session::View held;
             const std::string problem = pose_candidate_held(*panel, edit, view, field, confirming, &held, &pose);
             if (!problem.empty()) {
-                answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
+                answer.refuse(TextBuilder()
+                                  .literal("properties_field: refusing: ")
+                                  .literal(problem)
+                                  .literal("; nothing was held"));
                 return answer;
             }
             answer.view() = std::move(held);

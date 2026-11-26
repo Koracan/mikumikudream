@@ -3,6 +3,7 @@
 #include "gui/language.h"
 
 #include "core/log_line.h"
+#include "core/text_builder.h"
 
 #include <QtCore/QTimer>
 
@@ -543,8 +544,11 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
     bool is_a_number = false;
     const int asked = trimmed.toInt(&is_a_number);
     if (trimmed.isEmpty() || !is_a_number) {
-        out.problem = "the frame box holds '" + trimmed.toStdString() +
-                      "', and that is not a whole frame number; the cursor did not move";
+        out.problem = TextBuilder()
+                          .literal("the frame box holds '")
+                          .literal(trimmed.toStdString())
+                          .literal("', and that is not a whole frame number; the cursor did not move")
+                          .take();
         if (problem_)
             problem_(out.problem);
         return out;
@@ -730,11 +734,16 @@ void TimeView::report_row_nodes() {
     reported_row_nodes_ = row_nodes_;
     reported_rows_ = rows;
     reported_keys_ = keys;
-    std::printf("%s\n", mmdm::log_line(mmdm::LogLevel::Ok, "time view: " + std::to_string(row_nodes_) +
-                                                               " row delegate(s) carry " +
-                                                               std::to_string(drawn_.size()) + " row(s) and " +
-                                                               std::to_string(keys_of_drawn_rows()) + " key(s)")
-                            .c_str());
+    const std::string said = TextBuilder()
+                                 .literal("time view: ")
+                                 .integer(row_nodes_)
+                                 .literal(" row delegate(s) carry ")
+                                 .integer(static_cast<long long>(drawn_.size()))
+                                 .literal(" row(s) and ")
+                                 .integer(static_cast<long long>(keys_of_drawn_rows()))
+                                 .literal(" key(s)")
+                                 .take();
+    std::printf("%s\n", mmdm::log_line(mmdm::LogLevel::Ok, said).c_str());
     std::fflush(stdout);
 }
 

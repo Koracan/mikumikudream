@@ -1,5 +1,7 @@
 #include "gui/language.h"
 
+#include "core/text_builder.h"
+
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -80,13 +82,13 @@ struct Records {
     void read_catalog() {
         const std::string path = catalog_path();
         catalog.candidate = QString::fromUtf8(qgetenv(kCatalogEnv)).trimmed().isEmpty()
-                                ? std::string(kCatalogSubdir) + "/" + kCatalogName
+                                ? TextBuilder().literal(kCatalogSubdir).literal("/").literal(kCatalogName).take()
                                 : path;
         //   The Python reader looks the file up by this name, so the file this window resolved is the one published.
         qputenv(kCatalogEnv, QByteArray::fromStdString(path));
         QFile file(QString::fromStdString(path));
         if (!file.open(QIODevice::ReadOnly)) {
-            catalog.problem = "cannot open " + catalog.candidate;
+            catalog.problem = TextBuilder().literal("cannot open ").literal(catalog.candidate).take();
             return;
         }
         const QString text = QString::fromUtf8(file.readAll());
@@ -112,7 +114,11 @@ struct Records {
         catalog.entries = table.size();
         catalog.skipped = unusable;
         if (unusable > 0)
-            catalog.problem = std::to_string(unusable) + " unusable line(s) in " + catalog.candidate;
+            catalog.problem = TextBuilder()
+                                  .integer(static_cast<long long>(unusable))
+                                  .literal(" unusable line(s) in ")
+                                  .literal(catalog.candidate)
+                                  .take();
     }
 
     QString line_for(const std::string &key) const {
@@ -157,6 +163,16 @@ void choose_language(Language language) { records().speak(language); }
 
 std::vector<std::string> supported_languages() { return {"en", "zh"}; }
 
+std::string supported_languages_text(const std::string &separator) {
+    TextBuilder text;
+    for (const std::string &one : supported_languages()) {
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(one);
+    }
+    return text.take();
+}
+
 bool a_language_is_named(const std::string &code, Language *out) {
     for (const std::string &name : supported_languages()) {
         if (name != code)
@@ -177,11 +193,17 @@ bool catalog_holds(const std::string &key, const std::string &language) {
 
 QString tr(const char *key) { return tr(std::string(key != nullptr ? key : "")); }
 
-QString an_action_label(const std::string &name) { return tr("action." + name_behind(name, "mmdm_action_")); }
+QString an_action_label(const std::string &name) {
+    return tr(TextBuilder().literal("action.").literal(name_behind(name, "mmdm_action_")).take());
+}
 
-QString an_action_tip(const std::string &name) { return tr("action_tip." + name_behind(name, "mmdm_action_")); }
+QString an_action_tip(const std::string &name) {
+    return tr(TextBuilder().literal("action_tip.").literal(name_behind(name, "mmdm_action_")).take());
+}
 
-QString a_menu_title(const std::string &object_name) { return tr("menu." + name_behind(object_name, "mmdm_menu_")); }
+QString a_menu_title(const std::string &object_name) {
+    return tr(TextBuilder().literal("menu.").literal(name_behind(object_name, "mmdm_menu_")).take());
+}
 
 std::string menu_titles_text() {
     QStringList titles;
@@ -200,8 +222,13 @@ std::string catalog_notice() {
     if (record.problem.empty())
         return std::string();
     if (!record.loaded)
-        return "[!] i18n catalog not loaded (tried " + record.candidate + "): " + record.problem;
-    return "[!] i18n catalog loaded with " + record.problem;
+        return TextBuilder()
+            .literal("[!] i18n catalog not loaded (tried ")
+            .literal(record.candidate)
+            .literal("): ")
+            .literal(record.problem)
+            .take();
+    return TextBuilder().literal("[!] i18n catalog loaded with ").literal(record.problem).take();
 }
 
 }

@@ -8,6 +8,7 @@
 #include "session/view_write.h"
 
 #include "core/switch.h"
+#include "core/text_builder.h"
 
 #include <QtCore/QRect>
 #include <QtCore/QString>
@@ -18,6 +19,9 @@
 namespace mmdm {
 namespace gui {
 namespace {
+
+//   The one key the time view judges: the values cell a script reads and the key a press lands on are this line.
+constexpr const char *kTheKeyThisViewJudges = "delete";
 
 using operators::add_operator;
 using operators::Answer;
@@ -315,7 +319,7 @@ void register_time_calls() {
     add_operator(a_call_with_data(
         "time_key", "type one key into the time view and answer what it did",
         {
-            {"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+            {"key", true, "which key to type (the values cell lists the one this view judges)", kTheKeyThisViewJudges,
              operators::ParamType::Text},
         },
         [](io::DataSink &sink) {
@@ -329,10 +333,11 @@ void register_time_calls() {
             if (window == nullptr)
                 return answer;
             const std::string key{operators::param_text(params, "key")};
-            if (key != "delete") {
-                answer.refuse("time_key: refusing: '" + key +
-                              "' is not a key this view judges (the"
-                              " one is delete); nothing was done");
+            if (key != kTheKeyThisViewJudges) {
+                answer.refuse(TextBuilder()
+                                  .literal("time_key: refusing: '")
+                                  .literal(key)
+                                  .literal("' is not a key this view judges (the one is delete); nothing was done"));
                 return answer;
             }
             TimeView *view = window->time_view();
@@ -373,7 +378,7 @@ void register_time_calls() {
             const std::string text{operators::param_text(params, "text")};
             const TimeView::FrameSubmission submitted = time_view->submit_frame_text(QString::fromStdString(text));
             if (!submitted.ok) {
-                answer.refuse("time_frame: refusing: " + submitted.problem);
+                answer.refuse(TextBuilder().literal("time_frame: refusing: ").literal(submitted.problem));
                 return answer;
             }
             answer.view() = session::write_cursor(view, submitted.frame);

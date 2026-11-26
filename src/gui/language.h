@@ -17,6 +17,9 @@ const char *language_code(Language language);
 void choose_language(Language language);
 bool a_language_is_named(const std::string &code, Language *out);
 std::vector<std::string> supported_languages();
+//   The languages this build has as the one list a cell declares: the values a script reads and the sentence a refusal
+//   names are both this, so adding a language is one line above.
+std::string supported_languages_text(const std::string &separator);
 
 //   One line of the catalog. A key the catalog does not carry comes back as the key itself, so a missing translation is
 //   visible in the window instead of silently empty.

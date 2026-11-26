@@ -4,6 +4,7 @@
 #include "gui/language.h"
 #include "gui/window.h"
 
+#include "core/text_builder.h"
 #include "operators/operator.h"
 #include "operators/values.h"
 
@@ -24,6 +25,23 @@ void write_display_switches(OperatorData &data, bool gizmo, bool grid, bool axes
     data.key("grid").truth(grid);
     data.key("axes").truth(axes);
     data.key("overlay").truth(overlay);
+}
+
+//   Whether a divider divides this panel: the help panel is a dock of its own, and dividing it is no divider's job.
+bool a_divider_divides(session::AppPanel panel) { return panel != session::AppPanel::Help; }
+
+//   The panels a divider divides, from the one table of panel names: adding a panel puts it here without anything else
+//   being edited, unless it is a dock like the help one.
+std::string divided_panel_names_text(const std::string &separator) {
+    TextBuilder text;
+    for (const session::AppPanel panel : session::app_panels()) {
+        if (!a_divider_divides(panel))
+            continue;
+        if (text.value().size() != 0)
+            text.literal(separator);
+        text.literal(session::app_panel_name(panel));
+    }
+    return text.take();
 }
 
 //   How the playback stands and the frame it stands on.
@@ -98,7 +116,7 @@ void register_panel_calls() {
         "set_language",
         {
             {"language", true, "which language to put this window into (the values cell lists the ones this build has)",
-             "en,zh", operators::ParamType::Text},
+             supported_languages_text(","), operators::ParamType::Text},
         },
         "put this window into one language and answer the one it speaks now: every menu row, panel title and status"
         " line is re-read from the catalog in it",
@@ -115,11 +133,12 @@ void register_panel_calls() {
             const std::string code{operators::param_text(params, "language")};
             Language chosen = Language::English;
             if (!a_language_is_named(code, &chosen)) {
-                std::string names;
-                for (const std::string &one : supported_languages())
-                    names += (names.empty() ? "" : ", ") + one;
-                answer.refuse("set_language: refusing: '" + code + "' is not a language this build has (" + names +
-                              "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("set_language: refusing: '")
+                                  .literal(code)
+                                  .literal("' is not a language this build has (")
+                                  .literal(supported_languages_text(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
             choose_language(chosen);
@@ -132,7 +151,7 @@ void register_panel_calls() {
         "divider", "set how many pixels one panel of this window gets",
         {
             {"panel", true, "which panel gets the pixels (the values cell lists the ones a divider divides)",
-             "viewport,timeline,structure,properties,console", operators::ParamType::Text},
+             divided_panel_names_text(","), operators::ParamType::Text},
             {"pixels", true,
              "how many pixels that panel gets: a whole number inside what it can take (the refusal names the range it"
              " used)",
@@ -151,11 +170,15 @@ void register_panel_calls() {
             const std::string name{operators::param_text(params, "panel")};
             session::AppPanel panel = session::AppPanel::Viewport;
             if (!session::app_panel_from_name(name, &panel)) {
-                answer.refuse("divider: refusing: '" + name + "' is not a panel (" +
-                              session::app_panel_names_text(", ") + "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("divider: refusing: '")
+                                  .literal(name)
+                                  .literal("' is not a panel (")
+                                  .literal(session::app_panel_names_text(", "))
+                                  .literal("); nothing was done"));
                 return answer;
             }
-            if (panel == session::AppPanel::Help) {
+            if (!a_divider_divides(panel)) {
                 answer.refuse("divider: refusing: the help panel is a dock of its own and no divider"
                               " of this window divides it; nothing was done");
                 return answer;
@@ -164,12 +187,18 @@ void register_panel_calls() {
             const MainWindow::PaneExtent extent = window->pane_extent(panel);
             const int before = window->pane_pixels(panel);
             if (!window->put_pane_at(panel, pixels)) {
-                answer.refuse("divider: refusing: " + std::to_string(pixels) +
-                              " pixels is outside what"
-                              " the panel '" +
-                              name + "' can take right now (" + std::to_string(extent.minimum) + ".." +
-                              std::to_string(extent.maximum) + "; it holds " + std::to_string(before) +
-                              "); nothing was done");
+                answer.refuse(TextBuilder()
+                                  .literal("divider: refusing: ")
+                                  .integer(pixels)
+                                  .literal(" pixels is outside what the panel '")
+                                  .literal(name)
+                                  .literal("' can take right now (")
+                                  .integer(extent.minimum)
+                                  .literal("..")
+                                  .integer(extent.maximum)
+                                  .literal("; it holds ")
+                                  .integer(before)
+                                  .literal("); nothing was done"));
                 return answer;
             }
             write_divider_data(data, name, before, window->pane_pixels(panel), extent.minimum, extent.maximum);

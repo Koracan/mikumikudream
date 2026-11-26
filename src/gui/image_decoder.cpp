@@ -1,5 +1,7 @@
 #include "gui/image_decoder.h"
 
+#include "core/text_builder.h"
+
 #include <QtCore/QString>
 #include <QtGui/QImage>
 
@@ -14,15 +16,23 @@ namespace {
 bool decode_with_image_stack(const std::string &path, cpu_render::DecodedImage *out, std::string *why) {
     QImage loaded;
     if (!loaded.load(QString::fromUtf8(path.c_str()))) {
-        *why = "the file '" + path +
-               "' is a PNG or a JPEG this host's image stack cannot read (it opened it and found no"
-               " picture inside)";
+        refuse(why, TextBuilder()
+                        .literal("the file '")
+                        .literal(path)
+                        .literal("' is a PNG or a JPEG this host's image stack cannot read (it opened it and found no"
+                                 " picture inside)"));
         return false;
     }
     const QImage rgba = loaded.convertToFormat(QImage::Format_RGBA8888);
     if (rgba.isNull() || rgba.width() <= 0 || rgba.height() <= 0) {
-        *why = "the file '" + path + "' loaded as " + std::to_string(loaded.width()) + "x" +
-               std::to_string(loaded.height()) + " and cannot be handed over as 8 bit RGBA";
+        refuse(why, TextBuilder()
+                        .literal("the file '")
+                        .literal(path)
+                        .literal("' loaded as ")
+                        .integer(loaded.width())
+                        .literal("x")
+                        .integer(loaded.height())
+                        .literal(" and cannot be handed over as 8 bit RGBA"));
         return false;
     }
     out->width = rgba.width();

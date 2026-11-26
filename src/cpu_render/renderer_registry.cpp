@@ -2,6 +2,8 @@
 
 #include "cpu_render/raster.h"
 
+#include "core/text_builder.h"
+
 namespace mmdm {
 namespace cpu_render {
 
@@ -36,20 +38,27 @@ const Renderer *RendererRegistry::find(const std::string &name) const {
 std::string RendererRegistry::why_not_available(const std::string &name) const {
     const Renderer *renderer = find(name);
     if (renderer == nullptr) {
-        std::string known;
+        TextBuilder known;
         for (const std::string &one : names()) {
-            if (!known.empty())
-                known += ", ";
-            known += one;
+            if (known.value().size() != 0)
+                known.literal(", ");
+            known.literal(one);
         }
-        return "this build of the program has no renderer named '" + name + "' (it draws frames with " +
-               (known.empty() ? std::string("none") : known) +
-               "): which renderers a build carries is decided when it is linked";
+        TextBuilder why;
+        why.literal("this build of the program has no renderer named '")
+            .literal(name)
+            .literal("' (it draws frames with ");
+        if (known.value().size() == 0)
+            why.literal("none");
+        else
+            why.literal(known.value());
+        why.literal("): which renderers a build carries is decided when it is linked");
+        return why.take();
     }
     if (renderer->why_it_cannot_draw_now) {
         const std::string reason = renderer->why_it_cannot_draw_now();
         if (!reason.empty())
-            return "'" + name + "' cannot draw right now: " + reason;
+            return TextBuilder().literal("'").literal(name).literal("' cannot draw right now: ").literal(reason).take();
     }
     return {};
 }
