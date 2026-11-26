@@ -707,10 +707,6 @@ PyObject *PyInit_mmdm() {
 
 namespace {
 
-//  One interpreter interrupt makes json.loads fail: that is "this run was interrupted", not "the text this product
-//  produced is not JSON", and it is never cleared away.
-bool interpreter_was_interrupted() { return PyErr_ExceptionMatches(PyExc_KeyboardInterrupt); }
-
 //  This version embeds one module: asking the person is done by that module's own calls and not by a second module, so
 //  this name is absent in every front end rather than missing in one run.
 }

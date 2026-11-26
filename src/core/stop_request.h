@@ -7,7 +7,6 @@ namespace mmdm {
 //  不说它停了没有；下一个请求开跑之前把它清掉，于是没人按过的那一次请求不会捡到上一次的旗子。
 
 void ask_running_call_to_stop();
-bool running_call_was_asked_to_stop();
 void forget_stop_request();
 
 }

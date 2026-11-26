@@ -357,13 +357,6 @@ EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, std
     return with_order(old, PersistentVector<int>::from_a_sequence(order), old.model_slots(), old.project());
 }
 
-EditData restore_a_model(const EditData &old, const ModelAddWrite &write, std::string *problem) {
-    ModelAddWrite landed = write;
-    landed.has_an_identity = true;
-    landed.identity = write.model.model_identity();
-    return add_a_model(old, landed, problem);
-}
-
 EditData write_a_model_transform(const EditData &old, const ModelTransformWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;

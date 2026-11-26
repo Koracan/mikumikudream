@@ -36,8 +36,4 @@ std::string sha256_of_floats(const float *values, std::size_t count) {
     return DigestBuilder().floats(values, count).hex();
 }
 
-std::string sha256_of_u32(const std::uint32_t *values, std::size_t count) {
-    return DigestBuilder().u32(values, count).hex();
-}
-
 }

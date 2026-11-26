@@ -70,20 +70,11 @@ struct RowModel {
 //   行建好之后填一次那张"结构 -> 行"的表：填表与查表各只一处。
 void index_rows(RowModel &model);
 
-//   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
-//   "祖先"只读 Row::parent，行身份与行序都不参与；每一次上溯都是按结构查表，不建文本映射。
-std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<RowIdentity> &identities);
 //   这一条行站在第几格（-1 = 这份行模型里没有它）：按结构查那张表。
 int row_index_of(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 //  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。
 bool row_holds_a_key(const Row &row, int frame);
-
-//   The keys two cells enclose: the rows between them in this model's order and the frames between their frames, one
-//   entry per key that exists there. A row that folds the keys beneath it (a model row, a group row) is not a key of
-//   its own and is left out. An anchor this model no longer carries makes the block the target cell alone.
-std::vector<session::SelectedKey> keys_between(const RowModel &model, const session::SelectedKey &anchor,
-                                               const session::SelectedKey &target);
 
 //  一份选择站在哪几行：整组选中的行身份，以及当家的那一行（没有就是空）。
 struct SelectionRows {

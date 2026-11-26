@@ -85,7 +85,6 @@ class MotionValue {
     std::size_t bone_keyframe_count() const;
     std::size_t morph_keyframe_count() const;
     std::size_t ik_keyframe_count() const;
-    std::size_t controller_keyframe_count() const;
 
     //   That track written at the position it already stands at (a position past the end appends it). The index comes
     //   along with it: one entry is added, or one is moved, and no other track is reordered.
@@ -135,20 +134,9 @@ const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::s
 const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone);
 const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name);
 
-//   One key written into a motion: the same old value and the same edit give the same value, and the old value keeps
-//   every byte it had. A frame the file repeated comes back as that frame's one record; removing a key a frame does
-//   not carry is not a write (the value comes back, and removed says nothing went).
-MotionValue motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
-                                   const BoneKeyframe &key, bool has_key, std::size_t *removed);
 //   The same write into the track at a position the caller has already read.
 MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, const std::string &bone, FrameIndex frame,
                                       const BoneKeyframe &key, bool has_key, std::size_t *removed);
-MotionValue motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,
-                                    const MorphKeyframe &key, bool has_key, std::size_t *removed);
-MotionValue motion_with_an_ik_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
-                                  const IkKeyframe &key, bool has_key, std::size_t *removed);
-MotionValue motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
-                                         const BoneKeyframe &key, bool has_key, std::size_t *removed);
 
 //   One file's action folded into the one a model already carries: every track is matched by its name, every key moves
 //   by the same amount, and a key that lands at a frame an old key stands on replaces that record whole. A track the

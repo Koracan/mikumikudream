@@ -186,11 +186,6 @@ bool a_language_is_named(const std::string &code, Language *out) {
 
 QString tr(const std::string &key) { return records().line_for(key); }
 
-bool catalog_holds(const std::string &key, const std::string &language) {
-    const auto &table = records().table;
-    return table.find(std::make_pair(key, lower_ascii(language))) != table.end();
-}
-
 QString tr(const char *key) { return tr(std::string(key != nullptr ? key : "")); }
 
 QString an_action_label(const std::string &name) {
@@ -216,20 +211,6 @@ std::string menu_titles_text() {
 }
 
 const CatalogRecord &catalog() { return records().catalog; }
-
-std::string catalog_notice() {
-    const CatalogRecord &record = records().catalog;
-    if (record.problem.empty())
-        return std::string();
-    if (!record.loaded)
-        return TextBuilder()
-            .literal("[!] i18n catalog not loaded (tried ")
-            .literal(record.candidate)
-            .literal("): ")
-            .literal(record.problem)
-            .take();
-    return TextBuilder().literal("[!] i18n catalog loaded with ").literal(record.problem).take();
-}
 
 }
 }

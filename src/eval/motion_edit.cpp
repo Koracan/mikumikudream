@@ -138,18 +138,6 @@ bool a_bone_key_at_frame(const MotionValue &motion, const std::string &bone, Fra
 
 }
 
-const char *controller_kind_name(ControllerKind kind) {
-    switch (kind) {
-    case ControllerKind::Bone:
-        return "bone";
-    case ControllerKind::Controller:
-        return "controller";
-    case ControllerKind::Missing:
-        break;
-    }
-    return "missing";
-}
-
 ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedControllers &planned,
                                   const std::string &name) {
     ControllerPlace place;

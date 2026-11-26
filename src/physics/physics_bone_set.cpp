@@ -53,43 +53,6 @@ void sort_and_drop_repeats(std::vector<std::string> *names) {
 
 }
 
-Identity physics_bone_set_key(const std::vector<PhysicsModelSource> &models, const std::vector<Identity> &graphs) {
-    std::vector<Identity> children;
-    children.reserve(models.size() * 2);
-    for (std::size_t model = 0; model < models.size(); model++) {
-        const ModelAsset *asset = models[model].asset;
-        CanonicalBytes bytes;
-        bytes.text(asset == nullptr ? std::string() : asset->key.text());
-        if (asset != nullptr) {
-            const DeformSkeleton &skeleton = asset->skeleton;
-            bytes.size(skeleton.bones.size());
-            for (const Bone &bone : skeleton.bones) {
-                bytes.i64(bone.parent);
-                bytes.flag(bone.ik.enabled);
-                bytes.i64(bone.ik.target);
-                bytes.i64(bone.append.parent);
-                bytes.f32(bone.append.ratio);
-            }
-            bytes.size(asset->rigid_bodies.size());
-            for (const RigidBody &body : asset->rigid_bodies)
-                bytes.i64(body.bone);
-            bytes.size(asset->morphs.size());
-            for (const Morph &morph : asset->morphs) {
-                bytes.text(morph.name);
-                bytes.size(morph.bones.size());
-                for (const MorphBoneOffset &offset : morph.bones)
-                    bytes.i64(offset.bone);
-                bytes.size(morph.groups.size());
-                for (const MorphGroupOffset &group : morph.groups)
-                    bytes.i64(group.morph);
-            }
-        }
-        children.push_back(merkle_identity("session.physical-bone-set.asset", nullptr, 0, bytes.value()));
-        children.push_back(model < graphs.size() ? graphs[model] : Identity{});
-    }
-    return merkle_identity("session.physical-bone-set", children.data(), children.size(), {});
-}
-
 PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models,
                                    const std::vector<PhysicsGraphSource> &graphs) {
     PhysicsBoneSet out;

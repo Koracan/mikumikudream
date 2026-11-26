@@ -99,16 +99,6 @@ void CanonicalBytes::bytes(std::span<const std::uint8_t> value) {
     close_run(at);
 }
 
-void CanonicalBytes::u32_stream(std::span<const std::uint32_t> value) {
-    const std::size_t at = open_a_run();
-    char *out = room(value.size() * 4);
-    for (std::uint32_t word : value) {
-        put_be32(out, word);
-        out += 4;
-    }
-    close_run(at);
-}
-
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,
                          std::span<const char> payload) {
     const std::string_view name = label == nullptr ? std::string_view() : std::string_view(label);

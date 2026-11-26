@@ -1,16 +1,10 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "core/text_builder.h"
 
-#include <algorithm>
-#include <cstdlib>
 #include <string>
-#include <vector>
 
 namespace mmdm {
-
-inline constexpr double kIkDegreesToRadians = 3.14159265358979323846 / 180.0;
 
 inline std::string ik_trim(const std::string &text) {
     std::size_t begin = 0, end = text.size();
@@ -19,114 +13,6 @@ inline std::string ik_trim(const std::string &text) {
     while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r'))
         --end;
     return text.substr(begin, end - begin);
-}
-
-inline std::vector<std::string> ik_split(const std::string &text, char separator) {
-    std::vector<std::string> out;
-    std::string current;
-    for (char c : text) {
-        if (c == separator) {
-            out.push_back(current);
-            current.clear();
-        } else {
-            current.push_back(c);
-        }
-    }
-    out.push_back(current);
-    return out;
-}
-
-inline bool ik_parse_int(const std::string &text, long long &out) {
-    const std::string trimmed = ik_trim(text);
-    if (trimmed.empty())
-        return false;
-    char *end = nullptr;
-    const long long value = std::strtoll(trimmed.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0')
-        return false;
-    out = value;
-    return true;
-}
-
-inline bool ik_parse_float(const std::string &text, double &out) {
-    const std::string trimmed = ik_trim(text);
-    if (trimmed.empty())
-        return false;
-    char *end = nullptr;
-    const double value = std::strtod(trimmed.c_str(), &end);
-    if (end == nullptr || *end != '\0')
-        return false;
-    out = value;
-    return true;
-}
-
-inline bool ik_parse_triple(const std::string &text, Vec3 &out, std::string &error) {
-    const std::vector<std::string> parts = ik_split(text, ',');
-    if (parts.size() != 3) {
-        return refuse(
-            &error, TextBuilder().literal("expected three comma separated numbers, got '").literal(text).literal("'"));
-    }
-    double values[3] = {0.0, 0.0, 0.0};
-    for (int i = 0; i < 3; i++) {
-        if (!ik_parse_float(parts[static_cast<std::size_t>(i)], values[i])) {
-            return refuse(&error, TextBuilder()
-                                      .literal("expected a number, got '")
-                                      .literal(ik_trim(parts[static_cast<std::size_t>(i)]))
-                                      .literal("' (in '")
-                                      .literal(text)
-                                      .literal("')"));
-        }
-    }
-    out = Vec3{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
-    return true;
-}
-
-inline Vec3 ik_degrees_to_radians(const Vec3 &degrees) {
-    return Vec3{static_cast<float>(degrees.x * kIkDegreesToRadians),
-                static_cast<float>(degrees.y * kIkDegreesToRadians),
-                static_cast<float>(degrees.z * kIkDegreesToRadians)};
-}
-
-inline Vec3 ik_radians_to_degrees(const Vec3 &radians) {
-    return Vec3{static_cast<float>(radians.x / kIkDegreesToRadians),
-                static_cast<float>(radians.y / kIkDegreesToRadians),
-                static_cast<float>(radians.z / kIkDegreesToRadians)};
-}
-
-inline bool ik_parse_frame_spec(const std::string &text, std::vector<FrameIndex> &out, std::string &error) {
-    out.clear();
-    for (const std::string &raw_entry : ik_split(text, ',')) {
-        const std::string entry = ik_trim(raw_entry);
-        if (entry.empty())
-            continue;
-        const std::size_t dash = entry.find('-');
-        if (dash == std::string::npos) {
-            long long frame = 0;
-            if (!ik_parse_int(entry, frame))
-                return refuse(&error,
-                              TextBuilder().literal("expected a frame number, got '").literal(entry).literal("'"));
-            if (frame < 0) {
-                return refuse(&error, TextBuilder().literal("frame numbers must not be negative, got ").integer(frame));
-            }
-            out.push_back(static_cast<FrameIndex>(frame));
-            continue;
-        }
-        long long first = 0, last = 0;
-        if (!ik_parse_int(entry.substr(0, dash), first) || !ik_parse_int(entry.substr(dash + 1), last)) {
-            return refuse(&error,
-                          TextBuilder().literal("expected a range 'first-last', got '").literal(entry).literal("'"));
-        }
-        if (first < 0 || last < 0 || last < first) {
-            return refuse(
-                &error,
-                TextBuilder().literal("a range must satisfy 0 <= first <= last, got '").literal(entry).literal("'"));
-        }
-        for (long long frame = first; frame <= last; frame++)
-            out.push_back(static_cast<FrameIndex>(frame));
-    }
-    std::sort(out.begin(), out.end());
-    out.erase(std::unique(out.begin(), out.end()), out.end());
-    return true;
 }
 
 }

@@ -195,17 +195,7 @@ std::string pth_file_for(const std::string &home, const std::string &abi) {
     return out.take();
 }
 
-std::string no_window_refusal_impl(const std::string &what) {
-    return TextBuilder()
-        .literal(what)
-        .literal(": refusing: this entry needs a window to run in and this front end has no window layer at all, "
-                 "so nothing was done")
-        .take();
 }
-
-}
-
-std::string no_window_refusal(const std::string &what) { return no_window_refusal_impl(what); }
 
 namespace {
 

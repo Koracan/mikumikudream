@@ -120,16 +120,6 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
     return step;
 }
 
-ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase) {
-    if (phase == ViewPointerPhase::Wheel)
-        return ViewGesture::Zoom;
-    if (button == ViewPointerButton::Middle)
-        return shift ? ViewGesture::Pan : ViewGesture::Orbit;
-    if (button == ViewPointerButton::Left)
-        return ViewGesture::Select;
-    return ViewGesture::None;
-}
-
 const char *view_gesture_name(ViewGesture gesture) {
     switch (gesture) {
     case ViewGesture::Select:
@@ -176,10 +166,6 @@ bool view_pointer_phase_from(std::string_view text, ViewPointerPhase *out) {
         return true;
     }
     return false;
-}
-
-bool view_gesture_is_navigation(ViewGesture gesture) {
-    return gesture == ViewGesture::Orbit || gesture == ViewGesture::Pan || gesture == ViewGesture::Zoom;
 }
 
 namespace {

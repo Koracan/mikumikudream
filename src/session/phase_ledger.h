@@ -46,14 +46,10 @@ struct PhaseTotals {
 };
 
 PhaseTotals phase_totals();
-void phase_totals_reset();
 
 //   One reading of a phase the caller measured itself, in microseconds: the same count and duration the
 //   timer's own destructor records, for a phase whose stretch is measured somewhere else.
 void phase_note_us(Phase phase, double us);
-
-//   How many samples of one phase the ledger holds right now.
-int phase_sample_count(Phase phase);
 
 //   The last that many durations of one phase in microseconds, oldest first: what a reader that wants a median asks
 //   for, and never more than the ledger holds.

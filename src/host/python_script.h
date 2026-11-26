@@ -63,8 +63,6 @@ class PythonHost {
     PyObject *main_module_ = nullptr;
 };
 
-std::string no_window_refusal(const std::string &what);
-
 struct ScriptReport {
     bool ready = false;
     std::string problem;
@@ -118,13 +116,6 @@ CommandFailure failure_of_a_command(PyObject *failure);
 //  caller's own print and the rc it ends on stay the ones they were.
 int read_the_pending_failure(std::string *headline, std::string *traceback);
 
-struct ScriptRecordLine {
-    std::string code;
-    std::string verdict;
-    bool judged_yes = false;
-};
-ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report);
-
 class ScriptInterpreter {
   public:
     ScriptInterpreter();
@@ -140,14 +131,12 @@ class ScriptInterpreter {
     ScriptReport run_fresh(const std::string &code);
     //  One script file: one fresh namespace each time, and a traceback that points at that file on disk (name and line).
     ScriptReport run_file(const std::string &path);
-    long long executions() const { return executions_; }
 
   private:
     ScriptReport run_source(const std::string &code, const std::string &filename, bool program);
 
     std::unique_ptr<PythonHost> host_;
     PyObject *globals_ = nullptr;
-    long long executions_ = 0;
 };
 
 //  The front end a command stands on. A command can arrive when no scope is open - a timer's callback, after the
@@ -175,8 +164,6 @@ CommandFront *the_command_front();
 //  Whether the bytes this execution printed have already gone out to the real standard output: capture writes every
 //  piece straight through, so "it is already there" is a fact, and a front end that replays report.text would print the
 //  same output twice.
-
-bool script_stdout_was_forwarded();
 
 // interrupt_running_script does not take the GIL: PyErr_SetInterrupt only raises the flag (async-signal-safe), so a
 // pure Python loop receives it; a piece blocked inside a C call does not.

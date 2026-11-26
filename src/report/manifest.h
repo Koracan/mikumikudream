@@ -140,21 +140,6 @@ std::string manifest_json(const Manifest &manifest, bool stamp);
 
 bool write_manifest(const std::string &path, const Manifest &manifest, bool stamp, std::string *err);
 
-bool read_manifest(const std::string &path, Manifest *out, std::string *err);
-
-struct VerifyIssue {
-    std::string entry;
-    std::string role;
-    std::string path;
-    std::string message;
-};
-
-bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, std::string *err);
-
 std::vector<std::string> manifest_path_candidates(const std::string &manifest_path, const std::string &entry_path);
-
-std::string resolve_manifest_path(const std::string &manifest_path, const std::string &entry_path);
-
-std::string utc_now_iso8601();
 
 }

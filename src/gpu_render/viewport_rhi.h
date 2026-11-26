@@ -51,8 +51,6 @@ QRhi::Implementation rhi_implementation(RhiBackend backend);
 
 bool rhi_environment_error(TextBuilder &line, RhiBackend requested);
 
-void rhi_environment_report(TextBuilder &line);
-
 bool validate_rhi(TextBuilder &line, QRhi *rhi, RhiBackend requested);
 
 //   建一次设备并过完那几条判（环境、建出来的这一个是不是要的那一个、设备是不是软件光栅器）。失败时
@@ -67,13 +65,6 @@ void rhi_device_facts(TextBuilder &line, QRhi *rhi);
 void rhi_adapter_line(TextBuilder &line, QRhi *rhi);
 
 void rhi_description(TextBuilder &line, QRhi *rhi);
-
-struct RhiProbeResult {
-    bool ok = false;
-    std::string line;
-    std::string failure;
-};
-RhiProbeResult probe_rhi(const RhiRequest &request);
 
 }
 }

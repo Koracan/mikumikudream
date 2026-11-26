@@ -28,7 +28,6 @@ constexpr std::size_t kCameraCurveChannelCount = 6;
 
 const char *bone_curve_channel_name(BoneCurveChannel channel);
 const char *camera_curve_channel_name(CameraCurveChannel channel);
-bool camera_curve_channel_from_name(const std::string &name, CameraCurveChannel *out);
 std::string bone_curve_channel_names(const char *separator = ",");
 std::string camera_curve_channel_names(const char *separator = ",");
 
@@ -39,7 +38,6 @@ InterpolationCurve &camera_curve_of(CameraKeyframe &key, CameraCurveChannel chan
 const InterpolationCurve &camera_curve_of(const CameraKeyframe &key, CameraCurveChannel channel);
 
 enum class ControllerKind { Missing = 0, Bone, Controller };
-const char *controller_kind_name(ControllerKind kind);
 
 struct ControllerPlace {
     ControllerKind kind = ControllerKind::Missing;
@@ -93,7 +91,6 @@ BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switc
 BoneIndex ik_bone_driving_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, BoneIndex bone);
 
 constexpr double kRotationDegenerateNorm = 1.0e-6;
-constexpr double kRotationNormWarningDelta = 1.0e-3;
 bool rotation_is_degenerate(const Vec4 &q);
 
 }

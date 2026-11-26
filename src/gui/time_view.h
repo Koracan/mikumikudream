@@ -23,7 +23,6 @@ enum class RowFilter { Selected, WithKeys, All };
 
 const char *row_filter_name(RowFilter filter);
 bool row_filter_named(const std::string &name, RowFilter *out);
-std::string row_filter_names_text(const std::string &separator);
 
 class TimeView;
 
@@ -195,7 +194,6 @@ class TimeView : public QObject {
     const Gesture &gesture() const { return gesture_; }
     std::string range_text() const;
     std::string time_text() const;
-    QString frame_tip();
 
     int zoom() const { return px_per_frame_; }
     int scroll_frame() const { return scroll_frame_; }
@@ -307,7 +305,6 @@ class TimeView : public QObject {
     void choose_rows();
     void follow_cursor();
     void land_a_frame(int frame);
-    void report_a_dragged_frame(int frame);
     std::size_t keys_of_drawn_rows() const;
 
     TimeRowsFilter *filter_model_ = nullptr;

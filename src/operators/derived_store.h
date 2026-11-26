@@ -300,7 +300,6 @@ struct DerivedStore {
     void hold_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows);
 
     const values::TimelineFrameState *frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
-    void note_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry);
 
     const EditProductEvidence *product_evidence_for(std::size_t model, const Identity &edit_version) const;
     void note_product_evidence(std::size_t model, const Identity &edit_version, EditProductEvidence evidence);

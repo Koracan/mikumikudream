@@ -99,9 +99,6 @@ EditData remove_a_model(const EditData &old, std::size_t at, std::string *proble
 
 EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, std::string *problem = nullptr);
 
-//   Putting a model back where it was: the same write as adding one, except the number it carries is its own.
-EditData restore_a_model(const EditData &old, const ModelAddWrite &write, std::string *problem = nullptr);
-
 //   Where one model instance stands: its static half replaced whole, with the number, the action and the record the
 //   model already carries left as they are.
 struct ModelTransformWrite {

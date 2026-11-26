@@ -44,7 +44,6 @@ class CanonicalBytes {
     void vec4(const Vec4 &value);
     void text(std::string_view value);
     void bytes(std::span<const std::uint8_t> value);
-    void u32_stream(std::span<const std::uint32_t> value);
     void identity(const Identity &value) { take(value.bytes.data(), value.bytes.size()); }
 
     //   Asking for the room a head is going to take keeps the growth of that buffer out of every identity.

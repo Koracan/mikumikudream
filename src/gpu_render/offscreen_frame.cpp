@@ -193,17 +193,6 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
     return draw_batch_with(backend, frame_of(request, bones));
 }
 
-cpu_render::RenderImage OffscreenFrame::draw_batch(const RenderCoreFrame &frame) {
-    cpu_render::RenderImage image;
-    RhiRequest backend;
-    std::string refusal;
-    if (!backend_this_run_asks_for(&backend, &refusal)) {
-        image.problem = refusal;
-        return image;
-    }
-    return draw_batch_with(backend, frame);
-}
-
 cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backend, const RenderCoreFrame &frame) {
     cpu_render::RenderImage image;
     std::string failure;
@@ -316,11 +305,6 @@ cpu_render::RenderImage OffscreenFrame::draw_batch_with(const RhiRequest &backen
 }
 
 std::unique_ptr<OffscreenFrame> make_offscreen_frame() { return std::unique_ptr<OffscreenFrame>(new OffscreenFrame()); }
-
-OffscreenFrame *offscreen_frame_of(OffscreenSession *held) {
-    //   这一层是造它的那一层：主机手里那一格只可能是这里交出去的这一种。
-    return dynamic_cast<OffscreenFrame *>(held);
-}
 
 } // namespace gui
 

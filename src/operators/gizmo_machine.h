@@ -88,9 +88,6 @@ class GizmoMachine {
     //   A reading: which handle the pointer is over. It writes nothing, so asking does not move the gesture on.
     values::GizmoHandleHit handle_under_pointer(const GestureAt &request, const EditData &edit,
                                                 const session::View &view) const;
-    //   A reading: the two families of handles, drawn where this frame puts them.
-    values::GizmoHandleDrawing handles_to_draw(const GestureAt &request, const EditData &edit,
-                                               const session::View &view) const;
 };
 
 GizmoMachine &gizmo_machine();

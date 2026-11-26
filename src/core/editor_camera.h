@@ -54,7 +54,6 @@ static_assert(std::size(kViewPointerPhaseNames) == static_cast<std::size_t>(View
 
 enum class ViewGesture { Select, Orbit, Pan, Zoom, None };
 
-ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase);
 const char *view_gesture_name(ViewGesture gesture);
 
 //   move_view 的 --gesture 闭集就是这三个，名字全部取自 view_gesture_name。
@@ -73,19 +72,5 @@ const char *view_pointer_button_name(ViewPointerButton button);
 bool view_pointer_button_from(std::string_view text, ViewPointerButton *out);
 const char *view_pointer_phase_name(ViewPointerPhase phase);
 bool view_pointer_phase_from(std::string_view text, ViewPointerPhase *out);
-bool view_gesture_is_navigation(ViewGesture gesture);
-
-struct ViewNavigationEvent {
-    ViewPointerPhase phase = ViewPointerPhase::Press;
-    ViewPointerButton button = ViewPointerButton::Middle;
-    bool shift = false;
-    //   拾取那一路读它：Ctrl + 左键是加选（导航不看这一格）。
-    bool ctrl = false;
-    float x = 0.0f, y = 0.0f;
-    int steps = 0;
-    //   指针现场随调用进来：上一个像素与"这条拖拽已经按下了没有"由窗口说，会话不留一格。
-    float last_x = 0.0f, last_y = 0.0f;
-    bool dragged = false;
-};
 
 }

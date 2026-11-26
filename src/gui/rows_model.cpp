@@ -273,26 +273,8 @@ const std::vector<int> &RowsModel::key_frames_of(int row) const {
     return cells_[static_cast<std::size_t>(row)].key_frames;
 }
 
-int RowsModel::main_key_frame_of(int row) const {
-    if (row < 0 || row >= static_cast<int>(cells_.size()))
-        return -1;
-    return cells_[static_cast<std::size_t>(row)].main_key_frame;
-}
-
 bool RowsModel::row_is_aggregate(int row) const {
     return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].aggregate;
-}
-
-bool RowsModel::row_is_marked(int row) const {
-    return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].marked;
-}
-
-bool RowsModel::row_is_main(int row) const {
-    return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].main;
-}
-
-bool RowsModel::row_is_expanded(int row) const {
-    return row < 0 || row >= static_cast<int>(cells_.size()) || cells_[static_cast<std::size_t>(row)].expanded;
 }
 
 void RowsModel::set_expanded(const values::RowIdentity &identity, bool on) {

@@ -26,30 +26,6 @@ std::string env_value(const char *name) {
 
 bool env_present(const char *name) { return mmdm::environment(name) != nullptr; }
 
-void env_field(TextBuilder &line, const char *name) {
-    line.literal("env.").literal(name).literal("=");
-    if (!env_present(name)) {
-        line.literal("<unset>");
-        return;
-    }
-    std::string value = env_value(name);
-    bool quote = value.empty();
-    for (char c : value) {
-        if (c == ' ' || c == '"' || c == '\t')
-            quote = true;
-    }
-    if (value.empty())
-        value = "<empty>";
-    if (!quote) {
-        line.literal(value);
-        return;
-    }
-    line.literal("\"");
-    for (char c : value)
-        line.push(c == '"' ? '\'' : c);
-    line.literal("\"");
-}
-
 //  The driver ids are quoted in hex because that is how the vendor publishes them; a decimal figure after the
 //  sentence's own "0x" would be a different number, so this is the one place that spells digits in base sixteen.
 TextBuilder &a_hex_field(TextBuilder &line, unsigned long long value) {
@@ -292,16 +268,6 @@ bool rhi_environment_error(TextBuilder &line, RhiBackend requested) {
     return false;
 }
 
-void rhi_environment_report(TextBuilder &line) {
-    static const char *const names[] = {"QT_WIDGETS_RHI_BACKEND", "QT_WIDGETS_RHI",  "QSG_RHI_PREFER_SOFTWARE_RENDERER",
-                                        "QT_D3D_ADAPTER_INDEX",   "QSG_RHI_BACKEND", "QT_RHI_BACKEND"};
-    for (const char *name : names) {
-        if (line.value().size() != 0)
-            line.literal(" ");
-        env_field(line, name);
-    }
-}
-
 std::string rhi_backend_name(QRhi *rhi) {
     if (rhi == nullptr || rhi->backendName() == nullptr)
         return "?";
@@ -472,25 +438,6 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     if (!why.value().empty())
         *failure = why.take();
     return failure->empty() ? std::move(rhi) : nullptr;
-}
-
-RhiProbeResult probe_rhi(const RhiRequest &request) {
-    RhiProbeResult result;
-    std::string failure;
-    const std::unique_ptr<QRhi> rhi = make_verified_rhi(request, &failure);
-    if (!rhi) {
-        result.ok = false;
-        result.failure = failure;
-        return result;
-    }
-    result.ok = true;
-    TextBuilder line;
-    line.literal("[OK] gui rhi probe: requested=").literal(request.name).literal(" rhi=created ");
-    rhi_description(line, rhi.get());
-    line.literal(" ");
-    rhi_environment_report(line);
-    result.line = line.take();
-    return result;
 }
 
 }

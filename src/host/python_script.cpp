@@ -36,7 +36,6 @@ namespace {
 PyObject *g_script_stdout_sink = nullptr;
 PyObject *g_script_stdout_capture = nullptr;
 bool g_script_stdout_installed = false;
-bool g_script_stdout_forwarded = false;
 
 PyObject *g_script_stderr_original = nullptr;
 PyObject *g_script_stderr_capture = nullptr;
@@ -108,7 +107,6 @@ PyObject *script_stdout_write(PyObject *, PyObject *args) {
             PyErr_Clear();
         } else {
             Py_DECREF(forwarded);
-            g_script_stdout_forwarded = true;
             PyObject *flushed = PyObject_CallMethod(g_script_stdout_sink, "flush", nullptr);
             if (flushed == nullptr) {
                 PyErr_Clear();
@@ -293,8 +291,6 @@ void restore_script_stderr_capture() {
 class ScriptStreams {
   public:
     ScriptStreams() : owns_stdout_(install_script_stdout_capture()), owns_stderr_(install_script_stderr_capture()) {
-        if (owns_stdout_)
-            g_script_stdout_forwarded = false;
         g_frames.emplace_back();
     }
     ~ScriptStreams() {
@@ -801,7 +797,6 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         report.stderr_text += report.traceback;
     report.interrupted = crashed && g_interrupt_requested.exchange(false);
     fill_result_cells(globals_, &report);
-    ++executions_;
     return report;
 }
 
@@ -853,14 +848,6 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
     }
     named.script_args.assign(args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
     return named;
-}
-
-mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report) {
-    ScriptRecordLine line;
-    line.code = one_line(code);
-    line.verdict = one_line(text_of_a_report(report));
-    line.judged_yes = the_run_completed(report);
-    return line;
 }
 
 ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
@@ -941,8 +928,6 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
         script_directory_on_path(path);
     return run_source(code, path, true);
 }
-
-bool script_stdout_was_forwarded() { return g_script_stdout_forwarded; }
 
 //  打断由别人提（端口那一条线程），所以这一句先把事实记下再置 CPython 那个旗标：只置旗标的执行
 //  结束之后，谁也说不清它是被打断的还是自己抛的。

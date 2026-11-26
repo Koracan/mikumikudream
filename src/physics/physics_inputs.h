@@ -120,18 +120,4 @@ inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profil
     return inputs;
 }
 
-inline ResolvedPhysicsInputs resolve_physics_inputs_without_physics(int substeps) {
-    ResolvedPhysicsInputs inputs;
-    inputs.physics = false;
-    inputs.substeps = substeps > 0 ? substeps : 1;
-    inputs.frame_rate = static_cast<double>(kTimelineFPS);
-    inputs.step_seconds = 1.0 / (inputs.frame_rate * static_cast<double>(inputs.substeps));
-    std::uint64_t hash = kPhysicsDigestSeed;
-    hash = digest_mix_text(hash, "no-physics");
-    hash = digest_mix_double(hash, inputs.frame_rate);
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(inputs.substeps));
-    inputs.inputs_digest = digest_mix_double(hash, inputs.step_seconds);
-    return inputs;
-}
-
 }

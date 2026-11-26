@@ -56,34 +56,4 @@ Vec3 instance_transform_point(const InstanceTransform &transform, const Vec3 &po
                 r[6] * point.x + r[7] * point.y + r[8] * point.z + basis.translation.z};
 }
 
-Vec3 instance_transform_direction(const InstanceTransform &transform, const Vec3 &direction) {
-    if (instance_transform_is_identity(transform))
-        return direction;
-    const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float *r = basis.rotation;
-    return Vec3{r[0] * direction.x + r[1] * direction.y + r[2] * direction.z,
-                r[3] * direction.x + r[4] * direction.y + r[5] * direction.z,
-                r[6] * direction.x + r[7] * direction.y + r[8] * direction.z};
-}
-
-Vec3 instance_transform_inverse_point(const InstanceTransform &transform, const Vec3 &point) {
-    if (instance_transform_is_identity(transform))
-        return point;
-    const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float *r = basis.rotation;
-    const Vec3 shifted{point.x - basis.translation.x, point.y - basis.translation.y, point.z - basis.translation.z};
-    return Vec3{r[0] * shifted.x + r[3] * shifted.y + r[6] * shifted.z,
-                r[1] * shifted.x + r[4] * shifted.y + r[7] * shifted.z,
-                r[2] * shifted.x + r[5] * shifted.y + r[8] * shifted.z};
-}
-
-Vec3 instance_transform_inverse_direction(const InstanceTransform &transform, const Vec3 &direction) {
-    if (instance_transform_is_identity(transform))
-        return direction;
-    const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float *r = basis.rotation;
-    return Vec3{r[0] * direction.x + r[3] * direction.y + r[6] * direction.z,
-                r[1] * direction.x + r[4] * direction.y + r[7] * direction.z,
-                r[2] * direction.x + r[5] * direction.y + r[8] * direction.z};
-}
 }

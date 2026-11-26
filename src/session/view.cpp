@@ -312,18 +312,5 @@ std::string app_panel_names_text(const std::string &separator) {
     return text.take();
 }
 
-std::string view_flags_text(const AppViewFlags &views) {
-    TextBuilder text;
-    for (AppPanel panel : app_panels()) {
-        const bool *cell = panel_cell(&views, panel);
-        if (cell == nullptr)
-            continue;
-        if (!text.value().empty())
-            text.literal(" ");
-        text.literal(app_panel_name(panel)).literal("=").literal(*cell ? "on" : "off");
-    }
-    return text.take();
-}
-
 }
 }

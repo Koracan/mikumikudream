@@ -44,7 +44,6 @@ class TextureTable {
     void release();
 
     QRhiTexture *white() const { return white_; }
-    QRhiTexture *magenta() const { return magenta_; }
     QRhiSampler *sampler() const { return sampler_; }
     //   程序生成的那条渐变与它自己的采样器：寻址夹取，于是 v = 1 落在最亮那一行上，不会绕回最暗那一行。
     QRhiTexture *generated_ramp() const { return ramp_; }
