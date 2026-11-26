@@ -197,7 +197,7 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
     text += " -- " + std::to_string(out.non_finite_values) +
             " non-finite value(s) in this pass. The bake STOPS here and writes NO product: a non-finite pose must "
             "not be laundered into one (the baked VMD would carry NaN float bytes, and every JSON number printer "
-            "turns a non-finite value into a silent 0 -- see src/io/json_writer.cpp). Fix the input asset (or the "
+            "turns a non-finite value into a silent 0 -- see src/core/json_writer.cpp). Fix the input asset (or the "
             "model/motion/profile) and bake again";
     return text;
 }
