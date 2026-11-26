@@ -6,6 +6,7 @@
 #include "core/edit_values.h"
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
+#include "io/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/write_gates.h"
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -32,17 +34,17 @@ constexpr const char *kTheDefaultProfileName = "stable";
 constexpr const char *kTheNoPhysicsSpelling = "none";
 
 std::string joined(const std::vector<std::string> &lines);
+void write_bone_name_list(io::TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap = 16);
 std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap = 16);
+void write_morph_name_list(io::TextBuilder &out, const ModelAsset *asset, std::size_t cap = 16);
 std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16);
 //   Whether this model carries a morph of that name: a key nothing can reach is refused rather than written or read.
 bool model_carries_morph(const ModelAsset &asset, const std::string &morph);
-std::string controller_name_list(const MotionValue &motion, std::size_t cap = 16);
-std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8);
 //   Whether two curves carry the same four numbers, and the sentence that refuses numbers a curve cannot carry: the VMD
 //   format quantises a curve to whole numbers in kCurveByteMaximum, so a number that is not one of them is named with
 //   the channel it was given for and the place it stands in.
 bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right);
-std::string curve_problem(const std::string &channel, const std::array<double, kCurveNumbers> &numbers);
+std::string curve_problem(std::string_view channel, const std::array<double, kCurveNumbers> &numbers);
 //   That range as the calls that take curves spell it in their help, so the two never say different bounds.
 std::string curve_range_text();
 std::string frame_refused(const std::string &op, FrameIndex frame);

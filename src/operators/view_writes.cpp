@@ -16,10 +16,11 @@
 #include "session/gizmo_gesture.h"
 #include "session/row_model.h"
 #include "operators/scene_camera.h"
-#include "io/text_spelling.h"
+#include "io/text_builder.h"
 #include "session/view.h"
 #include "session/view_write.h"
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,7 +39,7 @@ using session::View;
 
 //   A refused view write lands the view it was handed: the cells a landing takes are the answer's own, so a refusal
 //   that carried no view would have nothing to hand the session it refused to change.
-AnswerWith<View> keep_view(AnswerWith<View> answer, const View &view, const std::string &why) {
+AnswerWith<View> keep_view(AnswerWith<View> answer, const View &view, const io::TextBuilder &why) {
     answer.view() = view;
     answer.refuse(why);
     return answer;
@@ -56,29 +57,45 @@ int identity_at(const EditData &edit, std::size_t position) {
 
 //   What a playback would take away from under the pointer: the drag that is still held open, or the candidate pose a
 //   gesture still holds. Both live in the view, so this question is answered off the view and not off a counter.
-std::string gesture_in_way(const EditData &edit, const View &view) {
+bool gesture_in_way(const EditData &edit, const View &view, io::TextBuilder *what) {
+    const bool dragging = view.gesture().dragging;
+    const bool holds = view.candidate().holds();
+    if (!dragging && !holds)
+        return false;
+    what->literal(dragging ? "a drag is still held open (the pointer has not let go; "
+                           : "a gesture still holds a candidate pose that has not been written to a key (");
     bind_assets(edit);
     const session::CurrentModel standing = current_model(edit, view);
     const ModelAsset *asset = standing.present ? asset_of(edit, standing.index) : nullptr;
     const std::vector<std::string> bones = candidate_bone_names(view, asset);
     const std::vector<std::string> morphs = candidate_morph_names(view);
-    std::string what;
-    for (const std::string &bone : bones)
-        what += (what.empty() ? "bone(s) '" : "', '") + bone;
-    if (!bones.empty())
-        what += "'";
-    for (const std::string &morph : morphs)
-        what += (what.empty() ? "morph weight(s) '" : ", '") + morph;
-    if (!morphs.empty())
-        what += "'";
-    const std::string frame = std::to_string(display_frame(edit, view));
-    const std::string standing_text =
-        what.empty() ? "the gesture was opened on frame " + frame : what + " held on frame " + frame;
-    if (view.gesture().dragging)
-        return "a drag is still held open (the pointer has not let go; " + standing_text + ")";
-    if (view.candidate().holds())
-        return "a gesture still holds a candidate pose that has not been written to a key (" + standing_text + ")";
-    return std::string();
+    bool named = false;
+    if (!bones.empty()) {
+        what->literal("bone(s) '");
+        for (std::size_t i = 0; i < bones.size(); i++) {
+            if (i != 0)
+                what->literal("', '");
+            what->literal(bones[i]);
+        }
+        what->literal("'");
+        named = true;
+    }
+    if (!morphs.empty()) {
+        what->literal(named ? ", '" : "morph weight(s) '");
+        for (std::size_t i = 0; i < morphs.size(); i++) {
+            if (i != 0)
+                what->literal("', '");
+            what->literal(morphs[i]);
+        }
+        what->literal("'");
+        named = true;
+    }
+    if (named)
+        what->literal(" held on frame ").integer(display_frame(edit, view));
+    else
+        what->literal("the gesture was opened on frame ").integer(display_frame(edit, view));
+    what->literal(")");
+    return true;
 }
 
 //   The selection landed on one model: a selection is one model's, so naming another model's row first puts the
@@ -270,8 +287,12 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     const std::string asked{param_text(params, "gesture")};
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
         return keep_view(std::move(answer), view,
-                         "move_view: refusing: --gesture '" + asked + "' is not one of " +
-                             mmdm::editor_camera_gesture_names_text(" / ") + "; nothing was done");
+                         io::TextBuilder()
+                             .literal("move_view: refusing: --gesture '")
+                             .literal(asked)
+                             .literal("' is not one of ")
+                             .literal(mmdm::editor_camera_gesture_names_text(" / "))
+                             .literal("; nothing was done"));
     const std::string which = mmdm::editor_camera_gesture_name(gesture);
     const EditorCameraGestureNumbers wanted = mmdm::editor_camera_gesture_numbers(gesture);
     const bool has_dx = param_named(params, "dx");
@@ -279,39 +300,46 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     const bool has_steps = param_named(params, "steps");
     if (!wanted.dx && has_dx)
         return keep_view(std::move(answer), view,
-                         "move_view: refusing: --dx belongs to orbit and to pan, and this is " + which +
-                             "; nothing was done");
+                         io::TextBuilder()
+                             .literal("move_view: refusing: --dx belongs to orbit and to pan, and this is ")
+                             .literal(which)
+                             .literal("; nothing was done"));
     if (!wanted.dy && has_dy)
         return keep_view(std::move(answer), view,
-                         "move_view: refusing: --dy belongs to orbit and to pan, and this is " + which +
-                             "; nothing was done");
+                         io::TextBuilder()
+                             .literal("move_view: refusing: --dy belongs to orbit and to pan, and this is ")
+                             .literal(which)
+                             .literal("; nothing was done"));
     if (!wanted.steps && has_steps)
         return keep_view(std::move(answer), view,
-                         "move_view: refusing: --steps belongs to zoom, and this is " + which + "; nothing was done");
-    if (wanted.dx && !has_dx)
+                         io::TextBuilder()
+                             .literal("move_view: refusing: --steps belongs to zoom, and this is ")
+                             .literal(which)
+                             .literal("; nothing was done"));
+    if ((wanted.dx && !has_dx) || (wanted.dy && !has_dy))
         return keep_view(std::move(answer), view,
-                         "move_view: refusing: --gesture " + which +
-                             " needs --dx and --dy (the pixel delta that was dragged); nothing was done");
-    if (wanted.dy && !has_dy)
-        return keep_view(std::move(answer), view,
-                         "move_view: refusing: --gesture " + which +
-                             " needs --dx and --dy (the pixel delta that was dragged); nothing was done");
+                         io::TextBuilder()
+                             .literal("move_view: refusing: --gesture ")
+                             .literal(which)
+                             .literal(" needs --dx and --dy (the pixel delta that was dragged); nothing was done"));
     if (wanted.steps && !has_steps)
-        return keep_view(std::move(answer), view,
-                         "move_view: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
-                         " done");
+        return keep_view(
+            std::move(answer), view,
+            io::TextBuilder().literal("move_view: refusing: --gesture zoom needs --steps (the wheel notch count);"
+                                      " nothing was done"));
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "move_view", &no_canvas);
     if (!no_canvas.empty())
-        return keep_view(std::move(answer), view, no_canvas);
+        return keep_view(std::move(answer), view, io::TextBuilder().literal(no_canvas));
     const int height = canvas.height;
     const float dx = static_cast<float>(param_number(params, "dx"));
     const float dy = static_cast<float>(param_number(params, "dy"));
     const long long steps = param_integer(params, "steps");
     if (wanted.steps && steps == 0)
-        return keep_view(std::move(answer), view,
-                         "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
-                         " nothing was done");
+        return keep_view(
+            std::move(answer), view,
+            io::TextBuilder().literal("move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a"
+                                      " dolly); nothing was done"));
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     if (view.attached()) {
         const CameraParameters before = scene_camera_at(edit, view, frame).camera;
@@ -372,14 +400,14 @@ AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData dat
         return view_this_call_wrote(std::move(answer), view);
     }
     if (wanted) {
-        const std::string in_way = gesture_in_way(edit, view);
-        if (!in_way.empty())
+        io::TextBuilder why;
+        why.literal("play_pause: the playback cannot start: ");
+        if (gesture_in_way(edit, view, &why))
             return keep_view(std::move(answer), view,
-                             "play_pause: the playback cannot start: " + in_way +
-                                 " - a beat walks the cursor off the frame the gesture was started on, so the"
-                                 " gesture would be taken away under the pointer; finish the drag (Return writes"
-                                 " it, Esc drops it) or let go of the pointer first; nothing was done and the"
-                                 " playback is still stopped");
+                             why.literal(" - a beat walks the cursor off the frame the gesture was started on, so"
+                                         " the gesture would be taken away under the pointer; finish the drag"
+                                         " (Return writes it, Esc drops it) or let go of the pointer first; nothing"
+                                         " was done and the playback is still stopped"));
     }
     write_playback_data(data, wanted, display_frame(edit, view), true);
     return view_this_call_wrote(std::move(answer), session::write_playback(view, wanted));
@@ -393,31 +421,45 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
     const long long index = param_integer(params, "index");
     if (index < 0)
         return keep_view(std::move(answer), view,
-                         "operator 'select_bone': refusing: --index must be a non-negative integer (got '" +
-                             std::to_string(index) + "'); nothing was done");
+                         io::TextBuilder()
+                             .literal("operator 'select_bone': refusing: --index must be a non-negative integer (got '")
+                             .integer(index)
+                             .literal("'); nothing was done"));
     if (edit.models() == 0)
         return keep_view(std::move(answer), view,
-                         "selected bone #" + std::to_string(index) +
-                             ": this scene holds no model (a selection is a bone index of one model), so there is"
-                             " nothing here to select a bone of - add a model first");
+                         io::TextBuilder()
+                             .literal("selected bone #")
+                             .integer(index)
+                             .literal(": this scene holds no model (a selection is a bone index of one model), so"
+                                      " there is nothing here to select a bone of - add a model first"));
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
-        return keep_view(std::move(answer), view, "select_bone: refusing: " + refusal + "; nothing was done");
+        return keep_view(
+            std::move(answer), view,
+            io::TextBuilder().literal("select_bone: refusing: ").literal(refusal).literal("; nothing was done"));
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr)
         return keep_view(std::move(answer), view,
-                         "selected bone #" + std::to_string(index) + ": the model at position " +
-                             std::to_string(model) +
-                             " names no file this session parsed, so there is no skeleton to select a bone of;"
-                             " nothing was done");
+                         io::TextBuilder()
+                             .literal("selected bone #")
+                             .integer(index)
+                             .literal(": the model at position ")
+                             .integer(static_cast<long long>(model))
+                             .literal(" names no file this session parsed, so there is no skeleton to select a bone"
+                                      " of; nothing was done"));
     const int bones = static_cast<int>(asset->skeleton.bones.size());
     if (index >= bones)
         return keep_view(std::move(answer), view,
-                         "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
-                             " bones (legal indices 0.." + std::to_string(bones - 1) +
-                             ") - an out of range index must not be silently clamped");
+                         io::TextBuilder()
+                             .literal("selected bone #")
+                             .integer(index)
+                             .literal(": this model has only ")
+                             .integer(bones)
+                             .literal(" bones (legal indices 0..")
+                             .integer(bones - 1)
+                             .literal(") - an out of range index must not be silently clamped"));
     Selection next = selection_on_row_model(edit, view.selection(), static_cast<int>(model));
     next = session::selection_after_a_bone_click(next, static_cast<BoneIndex>(index), SelectMode::Replace);
     const View written = session::write_selection(view, next);
@@ -437,34 +479,51 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     const std::string text{param_text(params, "row")};
     if (!values::parse_row_identity(text, &identity))
         return keep_view(std::move(answer), view,
-                         "select_key: refusing: '" + text + "' is not a row identity (" +
-                             values::row_identity_syntax_text() + "); nothing was done");
+                         io::TextBuilder()
+                             .literal("select_key: refusing: '")
+                             .literal(text)
+                             .literal("' is not a row identity (")
+                             .literal(values::row_identity_syntax_text())
+                             .literal("); nothing was done"));
     const long long frame = param_integer(params, "frame");
     const std::string asked = identity.text();
     const values::RowModel &rows = rows_of(edit);
     const values::Row *found = values::find_row(rows, identity);
     if (found == nullptr)
         return keep_view(std::move(answer), view,
-                         "select_key: refusing: there is no row '" + asked +
-                             "' in this session's row model;"
-                             " nothing was done");
+                         io::TextBuilder()
+                             .literal("select_key: refusing: there is no row '")
+                             .literal(asked)
+                             .literal("' in this session's row model; nothing was done"));
     if (identity.kind == values::RowKind::Model || identity.kind == values::RowKind::Group)
         return keep_view(std::move(answer), view,
-                         "select_key: refusing: the row '" + asked +
-                             "' is an aggregate row (the model row and the display-frame groups stand for every"
-                             " key below them), so a diamond on it means 'this frame has keys', not 'this key':"
-                             " it stands for no key of its own, so none is selected here; nothing was done");
+                         io::TextBuilder()
+                             .literal("select_key: refusing: the row '")
+                             .literal(asked)
+                             .literal("' is an aggregate row (the model row and the display-frame groups stand for"
+                                      " every key below them), so a diamond on it means 'this frame has keys', not"
+                                      " 'this key': it stands for no key of its own, so none is selected here;"
+                                      " nothing was done"));
     if (!values::row_holds_a_key(*found, frame))
         return keep_view(std::move(answer), view,
-                         "select_key: refusing: the row '" + asked + "' has no key at frame " + std::to_string(frame) +
-                             " (its keys are on " + std::to_string(found->key_frames.size()) +
-                             " frame(s)); nothing was done");
+                         io::TextBuilder()
+                             .literal("select_key: refusing: the row '")
+                             .literal(asked)
+                             .literal("' has no key at frame ")
+                             .integer(frame)
+                             .literal(" (its keys are on ")
+                             .integer(static_cast<long long>(found->key_frames.size()))
+                             .literal(" frame(s)); nothing was done"));
     values::SelectMode mode = values::SelectMode::Replace;
     const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
-                         "select_key: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
-                             mode_text + "'); nothing was done");
+                         io::TextBuilder()
+                             .literal("select_key: refusing: --mode must be one of ")
+                             .literal(values::select_mode_list())
+                             .literal(" (got '")
+                             .literal(mode_text)
+                             .literal("'); nothing was done"));
     const session::SelectedKey clicked{asked, static_cast<FrameIndex>(frame)};
     const std::vector<session::SelectedKey> one(1, clicked);
     const Selection next = session::selection_after_a_key_click(view.selection(), clicked, one, mode, false);
@@ -493,14 +552,16 @@ AnswerWith<View> model_selection_stands_on(const Params &params, OperatorData da
     AnswerWith<View> answer;
     if (edit.models() == 0)
         return keep_view(std::move(answer), view,
-                         "select model: this scene holds no model, so there is no model row to select");
+                         io::TextBuilder().literal("select model: this scene holds no model, so there is no model row"
+                                                   " to select"));
     const session::CurrentModel standing = current_model(edit, view);
     if (!standing.present)
         return keep_view(std::move(answer), view,
-                         "select model: the selection stands on no model of this scene (the scene holds " +
-                             std::to_string(edit.models()) +
-                             " model instance(s)), so there is no model row under it to select; nothing was"
-                             " done");
+                         io::TextBuilder()
+                             .literal("select model: the selection stands on no model of this scene (the scene holds ")
+                             .integer(static_cast<long long>(edit.models()))
+                             .literal(" model instance(s)), so there is no model row under it to select; nothing was"
+                                      " done"));
     bind_assets(edit);
     const View written = session::write_selection(view, session::selection_cleared(view.selection()));
     write_selection_data(data, written, asset_of(edit, standing.index));
@@ -517,25 +578,36 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     const std::string text{param_text(params, "row")};
     if (!values::parse_row_identity(text, &identity))
         return keep_view(std::move(answer), view,
-                         "select_row: refusing: --row '" + text + "' is not a row identity (" +
-                             values::row_identity_syntax_text() + "); nothing was done");
+                         io::TextBuilder()
+                             .literal("select_row: refusing: --row '")
+                             .literal(text)
+                             .literal("' is not a row identity (")
+                             .literal(values::row_identity_syntax_text())
+                             .literal("); nothing was done"));
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
-                         "select_row: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
-                             mode_text + "'); nothing was done");
+                         io::TextBuilder()
+                             .literal("select_row: refusing: --mode must be one of ")
+                             .literal(values::select_mode_list())
+                             .literal(" (got '")
+                             .literal(mode_text)
+                             .literal("'); nothing was done"));
     const std::string asked = identity.text();
     const values::RowModel &rows = rows_of(edit);
     const values::Row *found = values::find_row(rows, identity);
     if (found == nullptr)
         return keep_view(std::move(answer), view,
-                         "select_row: refusing: there is no row '" + asked + "' in this session's row model (it has " +
-                             std::to_string(rows.rows.size()) +
-                             " row(s): the camera lane's row, one root row per model, one row per display-frame"
-                             " group, one ungrouped group, the morph categories, the controllers group - a group only"
-                             " where it folds two rows or more - plus the bones,"
-                             " morphs and controllers under those groups); nothing was done");
+                         io::TextBuilder()
+                             .literal("select_row: refusing: there is no row '")
+                             .literal(asked)
+                             .literal("' in this session's row model (it has ")
+                             .integer(static_cast<long long>(rows.rows.size()))
+                             .literal(" row(s): the camera lane's row, one root row per model, one row per"
+                                      " display-frame group, one ungrouped group, the morph categories, the"
+                                      " controllers group - a group only where it folds two rows or more - plus the"
+                                      " bones, morphs and controllers under those groups); nothing was done"));
     bind_assets(edit);
     const values::RowKind kind = found->identity.kind;
     const session::CurrentModel standing = current_model(edit, view);
@@ -545,16 +617,24 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     if (a_model_object && standing.present && row_model != static_cast<int>(standing.index) &&
         mode != SelectMode::Replace)
         return keep_view(std::move(answer), view,
-                         "select_row: refusing: the row '" + asked + "' belongs to model " + std::to_string(row_model) +
-                             " and the selection stands on model " + std::to_string(standing.index) +
-                             ": Ctrl (add) and Shift (extend) across models are refused because the selection is"
-                             " one model's; neither the selection nor the current model moved; nothing was done");
+                         io::TextBuilder()
+                             .literal("select_row: refusing: the row '")
+                             .literal(asked)
+                             .literal("' belongs to model ")
+                             .integer(row_model)
+                             .literal(" and the selection stands on model ")
+                             .integer(static_cast<long long>(standing.index))
+                             .literal(": Ctrl (add) and Shift (extend) across models are refused because the"
+                                      " selection is one model's; neither the selection nor the current model moved;"
+                                      " nothing was done"));
     switch (kind) {
     case values::RowKind::Model: {
         if (row_model < 0 || static_cast<std::size_t>(row_model) >= edit.models())
             return keep_view(std::move(answer), view,
-                             "select_row: refusing: this scene holds no model at position " +
-                                 std::to_string(row_model) + "; nothing was done");
+                             io::TextBuilder()
+                                 .literal("select_row: refusing: this scene holds no model at position ")
+                                 .integer(row_model)
+                                 .literal("; nothing was done"));
         const std::size_t model = static_cast<std::size_t>(row_model);
         const View written = session::write_selection(view, selection_on_row_model(edit, view.selection(), row_model));
         write_row_selected_data(data, asked, kind, mode, std::string(), -1, std::string(), written,
@@ -563,9 +643,11 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     }
     case values::RowKind::Group:
         return keep_view(std::move(answer), view,
-                         "select_row: the row '" + asked +
-                             "' is a group: a group row only expands or collapses in the structure view and the"
-                             " selection is unchanged; nothing was done");
+                         io::TextBuilder()
+                             .literal("select_row: the row '")
+                             .literal(asked)
+                             .literal("' is a group: a group row only expands or collapses in the structure view and"
+                                      " the selection is unchanged; nothing was done"));
     case values::RowKind::Bone: {
         const std::size_t model = static_cast<std::size_t>(row_model);
         Selection next = selection_on_row_model(edit, view.selection(), row_model);
@@ -603,9 +685,10 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     }
     }
     return keep_view(std::move(answer), view,
-                     "select_row: refusing: the row '" + asked +
-                         "' stands for no selection of this session;"
-                         " nothing was done");
+                     io::TextBuilder()
+                         .literal("select_row: refusing: the row '")
+                         .literal(asked)
+                         .literal("' stands for no selection of this session; nothing was done"));
 }
 
 //   Which preview this session is in: one cell of the view. The world's start point is derived from that cell by the
@@ -616,13 +699,18 @@ AnswerWith<View> preview_this_call_names(const Params &params, OperatorData data
     const std::string name{param_text(params, "name")};
     if (name != session::kPreviewExport && name != session::kPreviewRealTime)
         return keep_view(std::move(answer), view,
-                         "set_preview: '" + name + "' is not one of the two previews ('" + session::kPreviewExport +
-                             "' / '" + session::kPreviewRealTime +
-                             "') (an unknown name is refused by name; it never falls back to the default) -"
-                             " nothing was done and the cell is STILL '" +
-                             view.preview() +
-                             "' (the two must agree: a cell that says one thing while the world"
-                             " is the other is exactly what must not happen).");
+                         io::TextBuilder()
+                             .literal("set_preview: '")
+                             .literal(name)
+                             .literal("' is not one of the two previews ('")
+                             .literal(session::kPreviewExport)
+                             .literal("' / '")
+                             .literal(session::kPreviewRealTime)
+                             .literal("') (an unknown name is refused by name; it never falls back to the default)"
+                                      " - nothing was done and the cell is STILL '")
+                             .literal(view.preview())
+                             .literal("' (the two must agree: a cell that says one thing while the world is the other"
+                                      " is exactly what must not happen)."));
     write_preview_data(data, name, name != view.preview());
     return view_this_call_wrote(std::move(answer), session::write_preview(view, name));
 }
@@ -636,15 +724,21 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
     const std::string which{param_text(params, "panel")};
     if (!session::app_panel_from_name(which, &panel))
         return keep_view(std::move(answer), view,
-                         "switch_panel: refusing: --panel '" + which + "' is not one of " +
-                             session::app_panel_names_text(" / ") + "; nothing was done");
+                         io::TextBuilder()
+                             .literal("switch_panel: refusing: --panel '")
+                             .literal(which)
+                             .literal("' is not one of ")
+                             .literal(session::app_panel_names_text(" / "))
+                             .literal("; nothing was done"));
     const bool value = param_switch(params, "on");
     AppViewFlags panels = view.panels();
     bool *flag = session::panel_cell(&panels, panel);
     if (flag == nullptr)
         return keep_view(std::move(answer), view,
-                         "view " + io::quote(session::app_panel_name(panel)) +
-                             " has no cell in this session (that is a defect, not a typo)");
+                         io::TextBuilder()
+                             .literal("view '")
+                             .literal(session::app_panel_name(panel))
+                             .literal("' has no cell in this session (that is a defect, not a typo)"));
     const bool was = *flag;
     *flag = value;
     write_panel_data(data, panel, panels, *flag != was);
@@ -671,10 +765,11 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
     const bool named = param_named(params, "gizmo") || param_named(params, "grid") || param_named(params, "axes") ||
                        param_named(params, "overlay");
     if (!named)
-        return keep_view(std::move(answer), view,
-                         "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
-                         " --overlay (a call that changes nothing is refused rather than counted as a press);"
-                         " nothing was done");
+        return keep_view(
+            std::move(answer), view,
+            io::TextBuilder().literal("render_display: refusing: it has to name at least one of --gizmo / --grid /"
+                                      " --axes / --overlay (a call that changes nothing is refused rather than"
+                                      " counted as a press); nothing was done"));
     const View written = session::write_display(view, wanted, overlay);
     write_display_data(data, wanted.gizmo, wanted.grid, wanted.axes, overlay, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
