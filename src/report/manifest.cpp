@@ -24,11 +24,6 @@ using json::Value;
 
 constexpr std::size_t kHashChunk = 1u << 20;
 
-void set_err(std::string *err, const std::string &message) {
-    if (err != nullptr)
-        *err = message;
-}
-
 std::filesystem::path fs_path(const std::string &path) { return from_utf8(path); }
 
 std::string leaf_key(const std::string &dotted) {
@@ -37,13 +32,22 @@ std::string leaf_key(const std::string &dotted) {
 }
 
 bool fail_missing(const std::string &manifest_path, const std::string &dotted, std::string *err) {
-    set_err(err, "manifest '" + manifest_path + "' is missing required field '" + dotted + "'");
-    return false;
+    return io::refuse(err, io::TextBuilder()
+                               .literal("manifest '")
+                               .literal(manifest_path)
+                               .literal("' is missing required field '")
+                               .literal(dotted)
+                               .literal("'"));
 }
 
 bool fail_type(const std::string &manifest_path, const std::string &dotted, const char *expected, std::string *err) {
-    set_err(err, "manifest '" + manifest_path + "' field '" + dotted + "' must be " + expected);
-    return false;
+    return io::refuse(err, io::TextBuilder()
+                               .literal("manifest '")
+                               .literal(manifest_path)
+                               .literal("' field '")
+                               .literal(dotted)
+                               .literal("' must be ")
+                               .literal(expected));
 }
 
 bool take_string(const Value &object, const std::string &dotted, const std::string &manifest_path, bool required,
@@ -109,8 +113,12 @@ bool take_array(const Value &object, const std::string &dotted, const std::strin
 bool read_entry(const Value &value, const std::string &manifest_path, const std::string &where, ManifestEntry *out,
                 std::string *err) {
     if (!value.is_object()) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + " must be an object");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(" must be an object"));
     }
     if (!take_string(value, where + ".role", manifest_path, true, &out->role, err))
         return false;
@@ -121,21 +129,38 @@ bool read_entry(const Value &value, const std::string &manifest_path, const std:
     if (!take_int(value, where + ".bytes", manifest_path, true, &out->bytes, err))
         return false;
     if (out->role.empty()) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".role must not be empty");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".role must not be empty"));
     }
     if (out->path.empty()) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".path must not be empty");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".path must not be empty"));
     }
     if (!is_sha256_hex(out->sha256)) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".sha256 is not a 64-char lowercase hex digest: '" +
-                         out->sha256 + "'");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".sha256 is not a 64-char lowercase hex digest: '")
+                                   .literal(out->sha256)
+                                   .literal("'"));
     }
     if (out->bytes < 0) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".bytes must not be negative");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".bytes must not be negative"));
     }
     return true;
 }
@@ -143,8 +168,12 @@ bool read_entry(const Value &value, const std::string &manifest_path, const std:
 bool read_operator(const Value &value, const std::string &manifest_path, const std::string &where,
                    ManifestOperator *out, std::string *err) {
     if (!value.is_object()) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + " must be an object");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(" must be an object"));
     }
     if (!take_string(value, where + ".name", manifest_path, true, &out->name, err))
         return false;
@@ -153,8 +182,14 @@ bool read_operator(const Value &value, const std::string &manifest_path, const s
         return false;
     for (const auto &kv : params->object) {
         if (!kv.second.is_string()) {
-            set_err(err, "manifest '" + manifest_path + "' " + where + ".params." + kv.first + " must be a string");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(manifest_path)
+                                       .literal("' ")
+                                       .literal(where)
+                                       .literal(".params.")
+                                       .literal(kv.first)
+                                       .literal(" must be a string"));
         }
         out->params[kv.first] = kv.second.text;
     }
@@ -164,8 +199,12 @@ bool read_operator(const Value &value, const std::string &manifest_path, const s
 bool read_joint_box_family(const Value &value, const std::string &where, const std::string &manifest_path,
                            ManifestJointBoxFamily *out, std::string *err) {
     if (!value.is_object()) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + " must be an object");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(" must be an object"));
     }
     long long judged = 0;
     long long violating = 0;
@@ -184,12 +223,20 @@ bool read_joint_box_family(const Value &value, const std::string &where, const s
     out->violating = static_cast<int>(violating);
     out->worst_axis = static_cast<int>(axis);
     if (out->judged < 0 || out->violating < 0 || out->violating > out->judged) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".violating must be within 0..judged");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".violating must be within 0..judged"));
     }
     if (out->worst_axis < -1 || out->worst_axis > 2) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".worst_axis must be -1..2");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".worst_axis must be -1..2"));
     }
     return true;
 }
@@ -197,8 +244,12 @@ bool read_joint_box_family(const Value &value, const std::string &where, const s
 bool read_joint_box_snapshot(const Value &value, const std::string &where, const std::string &manifest_path,
                              ManifestJointBoxSnapshot *out, std::string *err) {
     if (!value.is_object()) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + " must be an object");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(" must be an object"));
     }
     if (!take_int(value, where + ".frame", manifest_path, true, &out->frame, err))
         return false;
@@ -214,88 +265,88 @@ bool read_joint_box_snapshot(const Value &value, const std::string &where, const
     if (!read_joint_box_family(*angular, where + ".angular", manifest_path, &out->angular, err))
         return false;
     if (out->frame < 0) {
-        set_err(err, "manifest '" + manifest_path + "' " + where + ".frame must not be negative");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(manifest_path)
+                                   .literal("' ")
+                                   .literal(where)
+                                   .literal(".frame must not be negative"));
     }
     return true;
+}
+
+std::string where_of(const std::string &field, std::size_t index) {
+    return io::TextBuilder().literal(field).literal("[").integer(static_cast<long long>(index)).literal("]").take();
 }
 
 bool validate_entries(const std::vector<ManifestEntry> &entries, const std::string &field, std::string *err) {
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const ManifestEntry &entry = entries[i];
-        const std::string where = field + "[" + std::to_string(i) + "]";
-        if (entry.role.empty()) {
-            set_err(err, where + ".role must not be empty");
-            return false;
-        }
-        if (forward_slashes(entry.path).empty()) {
-            set_err(err, where + ".path must not be empty");
-            return false;
-        }
+        const std::string where = where_of(field, i);
+        if (entry.role.empty())
+            return io::refuse(err, io::TextBuilder().literal(where).literal(".role must not be empty"));
+        if (forward_slashes(entry.path).empty())
+            return io::refuse(err, io::TextBuilder().literal(where).literal(".path must not be empty"));
         if (!is_sha256_hex(entry.sha256)) {
-            set_err(err, where + ".sha256 is not a 64-char lowercase hex digest: '" + entry.sha256 + "'");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal(where)
+                                       .literal(".sha256 is not a 64-char lowercase hex digest: '")
+                                       .literal(entry.sha256)
+                                       .literal("'"));
         }
-        if (entry.bytes < 0) {
-            set_err(err, where + ".bytes must not be negative");
-            return false;
-        }
+        if (entry.bytes < 0)
+            return io::refuse(err, io::TextBuilder().literal(where).literal(".bytes must not be negative"));
     }
     return true;
 }
 
 bool validate_for_write(const Manifest &manifest, std::string *err) {
-    if (!(manifest.timeline.fps > 0.0) || !std::isfinite(manifest.timeline.fps)) {
-        set_err(err, "timeline.fps must be a positive finite number");
-        return false;
-    }
+    if (!(manifest.timeline.fps > 0.0) || !std::isfinite(manifest.timeline.fps))
+        return io::refuse(err, io::TextBuilder().literal("timeline.fps must be a positive finite number"));
     if (manifest.timeline.frames != manifest.timeline.end - manifest.timeline.start + 1) {
-        set_err(err, "timeline.frames (" + std::to_string(manifest.timeline.frames) + ") != end - start + 1 (" +
-                         std::to_string(manifest.timeline.end - manifest.timeline.start + 1) + ")");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("timeline.frames (")
+                                   .integer(manifest.timeline.frames)
+                                   .literal(") != end - start + 1 (")
+                                   .integer(manifest.timeline.end - manifest.timeline.start + 1)
+                                   .literal(")"));
     }
     if (manifest.physics.profile_name.empty()) {
-        set_err(err, "physics.profile_name must not be empty (plan section 6.1 requirement 3)");
-        return false;
+        return io::refuse(
+            err, io::TextBuilder().literal("physics.profile_name must not be empty (plan section 6.1 requirement 3)"));
     }
     if (!is_sha256_hex(manifest.physics.profile_sha256)) {
-        set_err(err, "physics.profile_sha256 is not a 64-char lowercase hex digest: '" +
-                         manifest.physics.profile_sha256 + "'");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("physics.profile_sha256 is not a 64-char lowercase hex digest: '")
+                                   .literal(manifest.physics.profile_sha256)
+                                   .literal("'"));
     }
-    if (manifest.physics.substeps < 1) {
-        set_err(err, "physics.substeps must be >= 1");
-        return false;
-    }
+    if (manifest.physics.substeps < 1)
+        return io::refuse(err, io::TextBuilder().literal("physics.substeps must be >= 1"));
     for (double component : manifest.physics.gravity) {
-        if (!std::isfinite(component)) {
-            set_err(err, "physics.gravity must be finite");
-            return false;
-        }
+        if (!std::isfinite(component))
+            return io::refuse(err, io::TextBuilder().literal("physics.gravity must be finite"));
     }
     if (manifest.physics_inputs.recorded) {
         const ManifestPhysicsInputs &inputs = manifest.physics_inputs;
-        if (inputs.profile_name.empty()) {
-            set_err(err, "physics_inputs.profile_name must not be empty");
-            return false;
-        }
+        if (inputs.profile_name.empty())
+            return io::refuse(err, io::TextBuilder().literal("physics_inputs.profile_name must not be empty"));
         if (!is_sha256_hex(inputs.profile_sha256)) {
-            set_err(err, "physics_inputs.profile_sha256 is not a 64-char lowercase hex digest: '" +
-                             inputs.profile_sha256 + "'");
-            return false;
+            return io::refuse(err,
+                              io::TextBuilder()
+                                  .literal("physics_inputs.profile_sha256 is not a 64-char lowercase hex digest: '")
+                                  .literal(inputs.profile_sha256)
+                                  .literal("'"));
         }
         if (inputs.substeps < 1 || inputs.start_frame < 0 || inputs.preroll_blend_steps < 0 ||
             inputs.preroll_hold_steps < 0) {
-            set_err(err, "physics_inputs carries an out-of-range value");
-            return false;
+            return io::refuse(err, io::TextBuilder().literal("physics_inputs carries an out-of-range value"));
         }
     }
     if (manifest.settling.recorded) {
         const ManifestSettling &settling = manifest.settling;
-        if (settling.blend_steps < 0 || settling.hold_steps < 0 || settling.steps < 0 || settling.dynamic_bodies < 0) {
-            set_err(err, "settling carries a negative value");
-            return false;
-        }
+        if (settling.blend_steps < 0 || settling.hold_steps < 0 || settling.steps < 0 || settling.dynamic_bodies < 0)
+            return io::refuse(err, io::TextBuilder().literal("settling carries a negative value"));
     }
     if (manifest.feasibility.recorded) {
         const ManifestJointBoxSnapshot *snapshots[2] = {&manifest.feasibility.preroll_end,
@@ -305,14 +356,12 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
             for (const ManifestJointBoxFamily *family : families) {
                 if (family->judged < 0 || family->violating < 0 || family->violating > family->judged ||
                     family->worst_axis < -1 || family->worst_axis > 2) {
-                    set_err(err, "start_pose_feasibility carries an inconsistent joint box family");
-                    return false;
+                    return io::refuse(err, io::TextBuilder().literal(
+                                               "start_pose_feasibility carries an inconsistent joint box family"));
                 }
             }
-            if (snapshot->frame < 0) {
-                set_err(err, "start_pose_feasibility carries a negative frame");
-                return false;
-            }
+            if (snapshot->frame < 0)
+                return io::refuse(err, io::TextBuilder().literal("start_pose_feasibility carries a negative frame"));
         }
     }
     if (!validate_entries(manifest.inputs, "inputs", err))
@@ -441,17 +490,22 @@ bool is_sha256_hex(const std::string &value) {
     return true;
 }
 
-std::string errno_detail() {
+void write_errno_detail(io::TextBuilder &out) {
     const int code = errno;
-    if (code == 0)
-        return "the system left no error code";
-    return errno_text(code) + " (errno " + std::to_string(code) + ")";
+    if (code == 0) {
+        out.literal("the system left no error code");
+        return;
+    }
+    out.literal(errno_text(code)).literal(" (errno ").integer(code).literal(")");
 }
 
 std::string sha256_file(const std::string &path, std::string *err) {
     std::ifstream in(fs_path(path), std::ios::binary);
     if (!in) {
-        set_err(err, "cannot open '" + path + "' for hashing: " + errno_detail());
+        io::TextBuilder why;
+        why.literal("cannot open '").literal(path).literal("' for hashing: ");
+        write_errno_detail(why);
+        io::refuse(err, why);
         return {};
     }
     Sha256 hash;
@@ -463,7 +517,7 @@ std::string sha256_file(const std::string &path, std::string *err) {
             hash.update(buffer.data(), static_cast<std::size_t>(got));
     }
     if (!in.eof()) {
-        set_err(err, "failed while reading '" + path + "'");
+        io::refuse(err, io::TextBuilder().literal("failed while reading '").literal(path).literal("'"));
         return {};
     }
     return hash.hex_digest();
@@ -486,11 +540,11 @@ bool file_bytes(const std::string &path, long long *out_bytes, std::string *err)
         const bool exists = std::filesystem::exists(fs, probe);
         const bool directory = exists && std::filesystem::is_directory(fs, probe);
         if (!exists) {
-            set_err(err, "file not found: " + path);
+            io::refuse(err, io::TextBuilder().literal("file not found: ").literal(path));
         } else if (directory) {
-            set_err(err, "not a regular file: " + path);
+            io::refuse(err, io::TextBuilder().literal("not a regular file: ").literal(path));
         } else {
-            set_err(err, "cannot stat '" + path + "': " + detail);
+            io::refuse(err, io::TextBuilder().literal("cannot stat '").literal(path).literal("': ").literal(detail));
         }
         return false;
     }
@@ -500,29 +554,23 @@ bool file_bytes(const std::string &path, long long *out_bytes, std::string *err)
 }
 
 bool make_entry(const std::string &role, const std::string &path, ManifestEntry *out, std::string *err) {
-    if (out == nullptr) {
-        set_err(err, "make_entry: null output");
-        return false;
-    }
-    if (role.empty()) {
-        set_err(err, "make_entry: role must not be empty");
-        return false;
-    }
+    if (out == nullptr)
+        return io::refuse(err, io::TextBuilder().literal("make_entry: null output"));
+    if (role.empty())
+        return io::refuse(err, io::TextBuilder().literal("make_entry: role must not be empty"));
     const std::string normalized = forward_slashes(path);
-    if (normalized.empty()) {
-        set_err(err, "make_entry: path must not be empty");
-        return false;
-    }
+    if (normalized.empty())
+        return io::refuse(err, io::TextBuilder().literal("make_entry: path must not be empty"));
     std::string hash_error;
     const std::string digest = sha256_file(normalized, &hash_error);
     if (digest.empty()) {
-        set_err(err, "cannot hash '" + normalized + "': " + hash_error);
-        return false;
+        return io::refuse(
+            err, io::TextBuilder().literal("cannot hash '").literal(normalized).literal("': ").literal(hash_error));
     }
     long long bytes = 0;
     if (!file_bytes(normalized, &bytes, &hash_error)) {
-        set_err(err, "cannot stat '" + normalized + "': " + hash_error);
-        return false;
+        return io::refuse(
+            err, io::TextBuilder().literal("cannot stat '").literal(normalized).literal("': ").literal(hash_error));
     }
     out->role = role;
     out->path = normalized;
@@ -593,15 +641,25 @@ bool write_manifest(const std::string &path, const Manifest &manifest, bool stam
     {
         std::ofstream out(fs_path(staging), std::ios::binary | std::ios::trunc);
         if (!out) {
-            set_err(err, "cannot open the staging file '" + staging + "' for writing (the target '" + path +
-                             "' is untouched): " + errno_detail());
+            io::TextBuilder why;
+            why.literal("cannot open the staging file '")
+                .literal(staging)
+                .literal("' for writing (the target '")
+                .literal(path)
+                .literal("' is untouched): ");
+            write_errno_detail(why);
+            io::refuse(err, why);
             return false;
         }
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
         out.flush();
         if (!out) {
-            set_err(err,
-                    "failed while writing the staging file '" + staging + "' (the target '" + path + "' is untouched)");
+            io::refuse(err, io::TextBuilder()
+                                .literal("failed while writing the staging file '")
+                                .literal(staging)
+                                .literal("' (the target '")
+                                .literal(path)
+                                .literal("' is untouched)"));
             std::error_code ignored;
             std::filesystem::remove(fs_path(staging), ignored);
             return false;
@@ -610,8 +668,13 @@ bool write_manifest(const std::string &path, const Manifest &manifest, bool stam
     std::error_code rename_error;
     std::filesystem::rename(fs_path(staging), fs_path(path), rename_error);
     if (rename_error) {
-        set_err(err,
-                "cannot install '" + path + "': renaming '" + staging + "' failed: " + system_error_text(rename_error));
+        io::refuse(err, io::TextBuilder()
+                            .literal("cannot install '")
+                            .literal(path)
+                            .literal("': renaming '")
+                            .literal(staging)
+                            .literal("' failed: ")
+                            .literal(system_error_text(rename_error)));
         std::error_code ignored;
         std::filesystem::remove(fs_path(staging), ignored);
         return false;
@@ -620,27 +683,27 @@ bool write_manifest(const std::string &path, const Manifest &manifest, bool stam
 }
 
 bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
-    if (out == nullptr) {
-        set_err(err, "read_manifest: null output");
-        return false;
-    }
+    if (out == nullptr)
+        return io::refuse(err, io::TextBuilder().literal("read_manifest: null output"));
     std::ifstream in(fs_path(path), std::ios::binary);
     if (!in) {
-        set_err(err, "cannot open manifest '" + path + "' for reading");
-        return false;
+        return io::refuse(err,
+                          io::TextBuilder().literal("cannot open manifest '").literal(path).literal("' for reading"));
     }
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 
     Value root;
     std::string parse_error;
     if (!json::parse(text, &root, &parse_error)) {
-        set_err(err, "manifest '" + path + "' is not valid JSON: " + parse_error);
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(path)
+                                   .literal("' is not valid JSON: ")
+                                   .literal(parse_error));
     }
-    if (!root.is_object()) {
-        set_err(err, "manifest '" + path + "' must be a JSON object");
-        return false;
-    }
+    if (!root.is_object())
+        return io::refuse(err,
+                          io::TextBuilder().literal("manifest '").literal(path).literal("' must be a JSON object"));
 
     Manifest manifest;
 
@@ -691,10 +754,14 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
     if (!take_int(*timeline, "timeline.frames", path, true, &manifest.timeline.frames, err))
         return false;
     if (manifest.timeline.frames != manifest.timeline.end - manifest.timeline.start + 1) {
-        set_err(err, "manifest '" + path + "' timeline.frames (" + std::to_string(manifest.timeline.frames) +
-                         ") != end - start + 1 (" +
-                         std::to_string(manifest.timeline.end - manifest.timeline.start + 1) + ")");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(path)
+                                   .literal("' timeline.frames (")
+                                   .integer(manifest.timeline.frames)
+                                   .literal(") != end - start + 1 (")
+                                   .integer(manifest.timeline.end - manifest.timeline.start + 1)
+                                   .literal(")"));
     }
 
     const Value *physics = nullptr;
@@ -705,9 +772,12 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
     if (!take_string(*physics, "physics.profile_sha256", path, true, &manifest.physics.profile_sha256, err))
         return false;
     if (!is_sha256_hex(manifest.physics.profile_sha256)) {
-        set_err(err, "manifest '" + path + "' physics.profile_sha256 is not a 64-char lowercase hex digest: '" +
-                         manifest.physics.profile_sha256 + "'");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(path)
+                                   .literal("' physics.profile_sha256 is not a 64-char lowercase hex digest: '")
+                                   .literal(manifest.physics.profile_sha256)
+                                   .literal("'"));
     }
     long long substeps = 0;
     if (!take_int(*physics, "physics.substeps", path, true, &substeps, err))
@@ -717,33 +787,44 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
     if (!take_array(*physics, "physics.gravity", path, true, &gravity, err))
         return false;
     if (gravity->array.size() != 3) {
-        set_err(err, "manifest '" + path + "' physics.gravity must have 3 numbers");
-        return false;
+        return io::refuse(
+            err,
+            io::TextBuilder().literal("manifest '").literal(path).literal("' physics.gravity must have 3 numbers"));
     }
     for (std::size_t i = 0; i < 3; ++i) {
         if (!gravity->array[i].is_number()) {
-            set_err(err, "manifest '" + path + "' physics.gravity[" + std::to_string(i) + "] must be a number");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics.gravity[")
+                                       .integer(static_cast<long long>(i))
+                                       .literal("] must be a number"));
         }
         manifest.physics.gravity[i] = gravity->array[i].number;
     }
     if (const Value *start_frame = physics->find("start_frame"); start_frame != nullptr) {
         if (!start_frame->is_number()) {
-            set_err(err, "manifest '" + path + "' physics.start_frame must be a number");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics.start_frame must be a number"));
         }
         manifest.physics.has_start_frame = true;
         manifest.physics.start_frame = start_frame->integer;
         if (manifest.physics.start_frame < 0) {
-            set_err(err, "manifest '" + path + "' physics.start_frame must not be negative");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics.start_frame must not be negative"));
         }
     }
 
     if (const Value *effective = root.find("physics_inputs"); effective != nullptr) {
         if (!effective->is_object()) {
-            set_err(err, "manifest '" + path + "' field 'physics_inputs' must be an object");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' field 'physics_inputs' must be an object"));
         }
         ManifestPhysicsInputs &out = manifest.physics_inputs;
         long long substeps = 0;
@@ -766,14 +847,19 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         if (!take_array(*effective, "physics_inputs.gravity", path, true, &gravity, err))
             return false;
         if (gravity->array.size() != 3) {
-            set_err(err, "manifest '" + path + "' physics_inputs.gravity must have 3 numbers");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics_inputs.gravity must have 3 numbers"));
         }
         for (std::size_t i = 0; i < 3; ++i) {
             if (!gravity->array[i].is_number()) {
-                set_err(err,
-                        "manifest '" + path + "' physics_inputs.gravity[" + std::to_string(i) + "] must be a number");
-                return false;
+                return io::refuse(err, io::TextBuilder()
+                                           .literal("manifest '")
+                                           .literal(path)
+                                           .literal("' physics_inputs.gravity[")
+                                           .integer(static_cast<long long>(i))
+                                           .literal("] must be a number"));
             }
             out.gravity[i] = gravity->array[i].number;
         }
@@ -790,21 +876,33 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         if (!take_string(*effective, "physics_inputs.preroll_source", path, true, &out.preroll_source, err))
             return false;
         if (!is_sha256_hex(out.profile_sha256)) {
-            set_err(err, "manifest '" + path +
-                             "' physics_inputs.profile_sha256 is not a 64-char lowercase hex "
-                             "digest: '" +
-                             out.profile_sha256 + "'");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics_inputs.profile_sha256 is not a 64-char lowercase hex "
+                                                "digest: '")
+                                       .literal(out.profile_sha256)
+                                       .literal("'"));
         }
         if (out.profile_name.empty()) {
-            set_err(err, "manifest '" + path + "' physics_inputs.profile_name must not be empty");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics_inputs.profile_name must not be empty"));
         }
         if (substeps < 1 || start_frame < 0 || blend < 0 || hold < 0) {
-            set_err(err, "manifest '" + path + "' physics_inputs carries an out-of-range value (substeps " +
-                             std::to_string(substeps) + ", start_frame " + std::to_string(start_frame) + ", preroll " +
-                             std::to_string(blend) + "+" + std::to_string(hold) + ")");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' physics_inputs carries an out-of-range value (substeps ")
+                                       .integer(substeps)
+                                       .literal(", start_frame ")
+                                       .integer(start_frame)
+                                       .literal(", preroll ")
+                                       .integer(blend)
+                                       .literal("+")
+                                       .integer(hold)
+                                       .literal(")"));
         }
         out.substeps = static_cast<int>(substeps);
         out.start_frame = start_frame;
@@ -814,8 +912,9 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
     }
     if (const Value *settling = root.find("settling"); settling != nullptr) {
         if (!settling->is_object()) {
-            set_err(err, "manifest '" + path + "' field 'settling' must be an object");
-            return false;
+            return io::refuse(
+                err,
+                io::TextBuilder().literal("manifest '").literal(path).literal("' field 'settling' must be an object"));
         }
         ManifestSettling &out = manifest.settling;
         long long blend = 0;
@@ -837,8 +936,9 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         if (!take_double(*settling, "settling.max_step_displacement", path, true, &out.max_step_displacement, err))
             return false;
         if (blend < 0 || hold < 0 || steps < 0 || bodies < 0) {
-            set_err(err, "manifest '" + path + "' settling carries a negative value");
-            return false;
+            return io::refuse(
+                err,
+                io::TextBuilder().literal("manifest '").literal(path).literal("' settling carries a negative value"));
         }
         out.blend_steps = static_cast<int>(blend);
         out.hold_steps = static_cast<int>(hold);
@@ -848,8 +948,10 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
     }
     if (const Value *feasibility = root.find("start_pose_feasibility"); feasibility != nullptr) {
         if (!feasibility->is_object()) {
-            set_err(err, "manifest '" + path + "' field 'start_pose_feasibility' must be an object");
-            return false;
+            return io::refuse(err, io::TextBuilder()
+                                       .literal("manifest '")
+                                       .literal(path)
+                                       .literal("' field 'start_pose_feasibility' must be an object"));
         }
         const Value *preroll_end = nullptr;
         const Value *start_frame = nullptr;
@@ -875,7 +977,7 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         return false;
     for (std::size_t i = 0; i < inputs->array.size(); ++i) {
         ManifestEntry entry;
-        if (!read_entry(inputs->array[i], path, "inputs[" + std::to_string(i) + "]", &entry, err))
+        if (!read_entry(inputs->array[i], path, where_of("inputs", i), &entry, err))
             return false;
         manifest.inputs.push_back(entry);
     }
@@ -884,7 +986,7 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         return false;
     for (std::size_t i = 0; i < outputs->array.size(); ++i) {
         ManifestEntry entry;
-        if (!read_entry(outputs->array[i], path, "outputs[" + std::to_string(i) + "]", &entry, err))
+        if (!read_entry(outputs->array[i], path, where_of("outputs", i), &entry, err))
             return false;
         manifest.outputs.push_back(entry);
     }
@@ -893,7 +995,7 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         return false;
     for (std::size_t i = 0; i < operators->array.size(); ++i) {
         ManifestOperator op;
-        if (!read_operator(operators->array[i], path, "operators[" + std::to_string(i) + "]", &op, err))
+        if (!read_operator(operators->array[i], path, where_of("operators", i), &op, err))
             return false;
         manifest.operators.push_back(std::move(op));
     }
@@ -946,7 +1048,7 @@ bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, 
             const ManifestEntry &entry = entries[i];
             ++checked;
             VerifyIssue issue;
-            issue.entry = std::string(group) + "[" + std::to_string(i) + "]";
+            issue.entry = where_of(group, i);
             issue.role = entry.role;
             issue.path = entry.path;
 
@@ -955,11 +1057,16 @@ bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, 
             long long actual_bytes = 0;
             if (!file_bytes(resolved, &actual_bytes, &file_error)) {
                 const std::vector<std::string> candidates = manifest_path_candidates(path, entry.path);
-                std::string tried;
+                io::TextBuilder message;
+                message.literal(file_error);
                 if (candidates.size() > 1)
-                    tried = " (also tried " + candidates[1] + ")";
-                issue.message = file_error + tried + " (recorded " + std::to_string(entry.bytes) + " bytes, sha256 " +
-                                entry.sha256 + ")";
+                    message.literal(" (also tried ").literal(candidates[1]).literal(")");
+                message.literal(" (recorded ")
+                    .integer(entry.bytes)
+                    .literal(" bytes, sha256 ")
+                    .literal(entry.sha256)
+                    .literal(")");
+                issue.message = message.take();
                 found.push_back(issue);
                 continue;
             }
@@ -971,17 +1078,30 @@ bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, 
                 continue;
             }
             if (actual_hash != entry.sha256) {
-                issue.message = "sha256 mismatch: expected " + entry.sha256 + ", actual " + actual_hash;
+                io::TextBuilder message;
+                message.literal("sha256 mismatch: expected ")
+                    .literal(entry.sha256)
+                    .literal(", actual ")
+                    .literal(actual_hash);
                 if (actual_bytes != entry.bytes) {
-                    issue.message += " (bytes mismatch: expected " + std::to_string(entry.bytes) + ", actual " +
-                                     std::to_string(actual_bytes) + ")";
+                    message.literal(" (bytes mismatch: expected ")
+                        .integer(entry.bytes)
+                        .literal(", actual ")
+                        .integer(actual_bytes)
+                        .literal(")");
                 }
+                issue.message = message.take();
                 found.push_back(issue);
                 continue;
             }
             if (actual_bytes != entry.bytes) {
-                issue.message = "bytes mismatch: expected " + std::to_string(entry.bytes) + ", actual " +
-                                std::to_string(actual_bytes) + " (sha256 matches)";
+                issue.message = io::TextBuilder()
+                                    .literal("bytes mismatch: expected ")
+                                    .integer(entry.bytes)
+                                    .literal(", actual ")
+                                    .integer(actual_bytes)
+                                    .literal(" (sha256 matches)")
+                                    .take();
                 found.push_back(issue);
             }
         }
@@ -992,9 +1112,14 @@ bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, 
     if (issues != nullptr)
         *issues = found;
     if (!found.empty()) {
-        set_err(err, "manifest '" + path + "': " + std::to_string(found.size()) + " of " + std::to_string(checked) +
-                         " entries failed verification");
-        return false;
+        return io::refuse(err, io::TextBuilder()
+                                   .literal("manifest '")
+                                   .literal(path)
+                                   .literal("': ")
+                                   .integer(static_cast<long long>(found.size()))
+                                   .literal(" of ")
+                                   .integer(static_cast<long long>(checked))
+                                   .literal(" entries failed verification"));
     }
     return true;
 }

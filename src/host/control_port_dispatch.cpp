@@ -5,6 +5,7 @@
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
 #include "io/json_writer.h"
+#include "io/text_builder.h"
 #include "operators/answer.h"
 
 #include <atomic>
@@ -29,6 +30,19 @@ namespace mmdm {
 
 using namespace mmdm::control_port_detail;
 
+namespace {
+
+void write_served_types(io::TextBuilder &out) {
+    const std::vector<ControlPortRequestDecl> &requests = control_port_requests();
+    for (std::size_t i = 0; i < requests.size(); ++i) {
+        if (i != 0)
+            out.literal(" / ");
+        out.literal(requests[i].type);
+    }
+}
+
+}
+
 // 打断与"请它停"都必须由端口线程发：宿主那条线程此刻可能正卡在一条不合作的长活里。答案那一半不走这一条——口的作用域、
 // 深度与监听者都只属于宿主那条线程，于是取消欠宿主一拍。
 
@@ -42,10 +56,17 @@ ClearedWork ControlPort::Impl::clear_running_one_and_queue(ScriptKiller killer) 
         cleared.swap(queue);
     }
     work.cleared = static_cast<long long>(cleared.size());
-    work.victim_text = "the request from connection " + std::to_string(work.victim.sequence) + " (" + work.victim.peer +
-                       "), which had been running for " +
-                       std::to_string(work.victim.active ? now_ms() - work.victim.started_ms : 0) + " ms" +
-                       (work.victim.summary.empty() ? std::string() : " on " + work.victim.summary);
+    io::TextBuilder victim;
+    victim.literal("the request from connection ")
+        .integer(static_cast<long long>(work.victim.sequence))
+        .literal(" (")
+        .literal(work.victim.peer)
+        .literal("), which had been running for ")
+        .integer(work.victim.active ? now_ms() - work.victim.started_ms : 0)
+        .literal(" ms");
+    if (!work.victim.summary.empty())
+        victim.literal(" on ").literal(work.victim.summary);
+    work.victim_text = victim.take();
 
     work.interrupted = work.victim.active && script_running.load();
     if (work.victim.active) {
@@ -75,24 +96,35 @@ void ControlPort::Impl::answer_a_kill(const PendingRequest &item) {
     ScriptAnswer answer;
     answer.ok = work.victim.active;
     if (work.victim.active) {
-        answer.message =
-            "a kill stopped " + work.victim_text +
-            (work.interrupted ? std::string(", raising one interpreter interrupt for it")
-                              : std::string("; it was not running Python, so no interpreter interrupt was raised")) +
-            "; the cancel of a cancellable long task is owed to the host thread's next turn" +
-            (work.cleared == 0
-                 ? std::string("; nothing was waiting behind it")
-                 : ("; " + std::to_string(work.cleared) +
-                    " request(s) waiting behind it were dropped from the queue and answered by name (nothing was "
-                    "run for them)"));
+        io::TextBuilder stopped;
+        stopped.literal("a kill stopped ").literal(work.victim_text);
+        if (work.interrupted) {
+            stopped.literal(", raising one interpreter interrupt for it");
+        } else {
+            stopped.literal("; it was not running Python, so no interpreter interrupt was raised");
+        }
+        stopped.literal("; the cancel of a cancellable long task is owed to the host thread's next turn");
+        if (work.cleared == 0) {
+            stopped.literal("; nothing was waiting behind it");
+        } else {
+            stopped.literal("; ")
+                .integer(work.cleared)
+                .literal(" request(s) waiting behind it were dropped from the queue and answered by name (nothing "
+                         "was run for them)");
+        }
+        answer.message = stopped.take();
     } else {
-        answer.message =
-            "nothing was running to kill" +
-            (work.cleared == 0
-                 ? std::string(", and nothing was waiting in the queue")
-                 : ("; the " + std::to_string(work.cleared) +
-                    " request(s) waiting in the queue were dropped from it and answered by name (nothing was run "
-                    "for them)"));
+        io::TextBuilder nothing;
+        nothing.literal("nothing was running to kill");
+        if (work.cleared == 0) {
+            nothing.literal(", and nothing was waiting in the queue");
+        } else {
+            nothing.literal("; ")
+                .integer(work.cleared)
+                .literal(" request(s) waiting in the queue were dropped from it and answered by name (nothing was "
+                         "run for them)");
+        }
+        answer.message = nothing.take();
     }
     deliver_on_wire(item.sequence, script_answer_json(answer) + std::string(1, '\0'));
 }
@@ -106,16 +138,22 @@ void ControlPort::Impl::answer_a_new_request_error(unsigned long long sequence, 
 
 void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item) {
     if (overflow) {
-        answer_a_new_request_error(item.sequence,
-                                   "the request is larger than " + control_port_limits_text() + "; it was not run");
+        io::TextBuilder too_large;
+        too_large.literal("the request is larger than ");
+        write_control_port_limits_text(too_large);
+        too_large.literal("; it was not run");
+        answer_a_new_request_error(item.sequence, too_large.take());
         return;
     }
     JsonValue root;
     std::string problem;
     JsonReader reader(text);
     if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) {
-        answer_a_new_request_error(item.sequence, "the request is not one JSON object" +
-                                                      (problem.empty() ? std::string() : " (" + problem + ")"));
+        io::TextBuilder not_an_object;
+        not_an_object.literal("the request is not one JSON object");
+        if (!problem.empty())
+            not_an_object.literal(" (").literal(problem).literal(")");
+        answer_a_new_request_error(item.sequence, not_an_object.take());
         return;
     }
     const JsonValue *type = member_of(root, "type");
@@ -123,8 +161,11 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         std::string named = "(nothing)";
         if (type != nullptr)
             named = type->kind == JsonValue::Kind::String ? type->text : std::string("(not a string)");
-        answer_a_new_request_error(item.sequence,
-                                   "no request type named '" + named + "' (this port serves: run_script / kill)");
+        io::TextBuilder no_type;
+        no_type.literal("no request type named '").literal(named).literal("' (this port serves: ");
+        write_served_types(no_type);
+        no_type.literal(")");
+        answer_a_new_request_error(item.sequence, no_type.take());
         return;
     }
     if (type->text == "kill") {
@@ -132,8 +173,11 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         return;
     }
     if (type->text != "run_script") {
-        answer_a_new_request_error(item.sequence,
-                                   "no request type named '" + type->text + "' (this port serves: run_script / kill)");
+        io::TextBuilder no_type;
+        no_type.literal("no request type named '").literal(type->text).literal("' (this port serves: ");
+        write_served_types(no_type);
+        no_type.literal(")");
+        answer_a_new_request_error(item.sequence, no_type.take());
         return;
     }
     const JsonValue *code = member_of(root, "code");
