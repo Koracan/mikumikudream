@@ -4,9 +4,13 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 来源在内部是 enum，"是不是候选"不再靠字符串比较
-- [ ] 答案里的来源字段仍然是同一批名字
-- [ ] 带路径的那两种来源仍然点得出那个路径
-- [ ] 来源加一格时没答的渲染处编译不过
+- [x] 来源在内部是 enum，"是不是候选"不再靠字符串比较
+- [x] 答案里的来源字段仍然是同一批名字
+- [x] 带路径的那两种来源仍然点得出那个路径
+- [x] 来源加一格时没答的渲染处编译不过
+
+## Comments
+
+- b05912cf the source is a closed set in src/operators/scene_camera.h with a names table and a static_assert, the label is parsed once at the entry and written at the exit by scene_camera_source_label, and the two file sources keep their path in SceneCamera::source_path. The one judgement at key_writes.cpp compares the enum. The properties, handles and attach_view answer cells are byte-identical to the pre-change binary for the project load, the camera-track load, editor-camera, candidate and vmd-key-defaults. Adding a source without answering its rendering fails the static assert.
