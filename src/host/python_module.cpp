@@ -197,6 +197,12 @@ std::string kind_name(PyObject *value) {
     return name == nullptr ? std::string("an object") : std::string("an object of type ") + name;
 }
 
+bool is_a_number_value(PyObject *item) {
+    if (PyBool_Check(item))
+        return false;
+    return PyLong_Check(item) || PyFloat_Check(item);
+}
+
 operators::NativeValueKind kind_of(PyObject *value) {
     if (value == Py_None)
         return operators::NativeValueKind::ReservedNone;
@@ -208,17 +214,29 @@ operators::NativeValueKind kind_of(PyObject *value) {
         return operators::NativeValueKind::WholeNumber;
     if (PyFloat_Check(value))
         return operators::NativeValueKind::Number;
-    if (PyList_Check(value) || PyTuple_Check(value))
-        return operators::NativeValueKind::NumberList;
+    if (PyList_Check(value) || PyTuple_Check(value)) {
+        const Py_ssize_t count = PySequence_Size(value);
+        if (count <= 0)
+            return operators::NativeValueKind::NumberList;
+        bool all_text = true;
+        bool all_numbers = true;
+        for (Py_ssize_t at = 0; at < count; ++at) {
+            PyObject *item = PySequence_GetItem(value, at);
+            if (item == nullptr) {
+                PyErr_Clear();
+                return operators::NativeValueKind::Other;
+            }
+            all_text = all_text && PyUnicode_Check(item);
+            all_numbers = all_numbers && is_a_number_value(item);
+            Py_DECREF(item);
+        }
+        if (all_text)
+            return operators::NativeValueKind::TextList;
+        return all_numbers ? operators::NativeValueKind::NumberList : operators::NativeValueKind::Other;
+    }
     if (PyDict_Check(value))
         return operators::NativeValueKind::ChannelMap;
     return operators::NativeValueKind::Other;
-}
-
-bool is_a_number_value(PyObject *item) {
-    if (PyBool_Check(item))
-        return false;
-    return PyLong_Check(item) || PyFloat_Check(item);
 }
 
 void refuse_call(PyObject *type, const std::string &operator_name, const std::string &problem) {
@@ -252,6 +270,41 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
         if (body == nullptr)
             return false;
         operators::put_param(out, op, spec.name, std::string_view(body, static_cast<std::size_t>(size)));
+        return true;
+    }
+    case operators::ParamType::Texts: {
+        const Py_ssize_t count = PySequence_Size(value);
+        if (count > static_cast<Py_ssize_t>(operators::kTextsAtMost)) {
+            refuse_call(g_invalid_params_error, operator_name,
+                        TextBuilder()
+                            .literal("operator '")
+                            .literal(operator_name)
+                            .literal("': refusing: --")
+                            .literal(spec.name)
+                            .literal(" carries at most ")
+                            .integer(static_cast<long long>(operators::kTextsAtMost))
+                            .literal(" entries (got ")
+                            .integer(static_cast<long long>(count))
+                            .literal("); nothing was done")
+                            .take());
+            return false;
+        }
+        operators::Texts texts;
+        for (Py_ssize_t at = 0; at < count; ++at) {
+            PyObject *item = PySequence_GetItem(value, at);
+            if (item == nullptr)
+                return false;
+            Py_ssize_t size = 0;
+            const char *body = PyUnicode_AsUTF8AndSize(item, &size);
+            if (body == nullptr) {
+                Py_DECREF(item);
+                return false;
+            }
+            texts.value[static_cast<std::size_t>(at)] = std::string_view(body, static_cast<std::size_t>(size));
+            texts.count = static_cast<std::uint8_t>(at + 1);
+            Py_DECREF(item);
+        }
+        operators::put_param(out, op, spec.name, texts);
         return true;
     }
     case operators::ParamType::Integer: {

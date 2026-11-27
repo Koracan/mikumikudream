@@ -22,18 +22,20 @@ struct BakeWorldRow {
 };
 
 struct BakeRequest {
-    //   The whole world this bake walks: one row per model of the scene, in model order, and the row of it whose keys
-    //   the product carries. The bake writes one model and collides all of them.
+    //   The whole world this bake walks: one row per model of the scene, in model order. The bake writes the rows
+    //   written_models names and collides all of them.
     std::vector<BakeWorldRow> world;
-    std::size_t written_model = 0;
+    //   The rows this batch writes, in product order: one product per entry, and the one walk carries all of them.
+    std::vector<std::size_t> written_models;
     std::string output_dir;
-    //   The name the product takes on where the caller installs it; the manifest records the same name, so the two
-    //   never disagree about which file the document describes. Empty means a name derived from the written model's.
-    std::string product_name;
+    //   The name each product takes on where the caller installs it, one per written model in the same order; the
+    //   manifest records the same name, so the two never disagree about which file the document describes. An empty
+    //   entry means a name derived from that written model's own file.
+    std::vector<std::string> product_names;
     std::string profile;
     std::string profile_sha256;
     std::optional<int> substeps;
-    //   Three frames, never one: the seed is where the world is built and the walk begins, from/to are the window the
+    //   Three frames, never one: the seed is where the world is built and the walk begins, from/to are the window every
     //   product keeps, and the walk ends at to.
     std::optional<long long> seed;
     std::optional<long long> from;
@@ -45,20 +47,26 @@ struct BakeRequest {
     bool stamp = false;
 };
 
+//   What one written model's product owns: the VMD that landed for it and the manifest beside that file.
 struct BakedProduct {
-    bool ok = false;
-    std::string problem;
-    std::vector<std::string> log;
     std::string vmd_path;
     long long vmd_bytes = 0;
     std::string vmd_sha256;
     std::string manifest_path;
-    //   What the world this product was baked in carried: the models the bake could read out of the slice, and their
-    //   rigid bodies. The product describes one model; these two say how wide the world around it was.
+};
+
+struct BakedBatch {
+    bool ok = false;
+    std::string problem;
+    std::vector<std::string> log;
+    //   One product per written model, in the same order, and only when the batch is ok: a batch is all or nothing.
+    std::vector<BakedProduct> products;
+    //   What the world this batch was walked in carried: the models the bake could read out of the slice, and their
+    //   rigid bodies. One walk, so these two belong to the batch and not to any one product.
     long long world_models = 0;
     long long world_rigid_bodies = 0;
 };
 
-BakedProduct bake_model(const BakeRequest &request);
+BakedBatch bake_models(const BakeRequest &request);
 
 }

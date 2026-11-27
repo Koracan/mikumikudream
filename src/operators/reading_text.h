@@ -152,6 +152,16 @@ struct BonesReading {
     std::string problem;
 };
 
+//   One product a batch landed: the file, the manifest beside it, and the model it carries.
+struct ExportProduct {
+    std::string path;
+    std::string manifest;
+    long long bytes = 0;
+    std::string sha256;
+    std::string model_identity;
+    std::string model_name;
+};
+
 //   What an export answers: the flight this run holds (the one in flight, or the one it ran last), folded into one
 //   record by its worker and read here on every call. Nothing in it is a snapshot of the three values.
 struct ExportProgress {
@@ -170,12 +180,16 @@ struct ExportProgress {
     long long stage_step = 0;
     long long stage_steps = 0;
     long long cancel_frame = 0;
-    std::string product_path;
-    long long product_bytes = 0;
-    std::string product_sha256;
+    //   The products this flight was asked for, and the ones that landed: one call bakes as many models as it names,
+    //   so the products are a list and the two counts are what a reader compares against it.
+    long long products_wanted = 0;
+    long long products_landed = 0;
+    std::vector<ExportProduct> products;
+    //   The models the call asked for, by the identities the readings write down.
+    std::vector<std::string> models;
     std::string scratch;
     std::string problem;
-    //   How wide the world this product was walked in is: the models and the rigid bodies the bake's slice carried.
+    //   How wide the world this flight was walked in is: the models and the rigid bodies the bake's slice carried.
     long long world_models = 0;
     long long world_rigid_bodies = 0;
 

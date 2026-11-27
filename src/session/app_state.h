@@ -23,8 +23,8 @@ struct AppState {
     std::string model_reference;
     //   场景里有几份模型：装载与追加的读数与这一格读的是同一个数（Scene::models 的大小）。
     std::size_t instances = 0;
-    //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
-    std::vector<std::string> model_order;
+    //   场景的模型（每一份的位置、身份与名字，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
+    std::vector<session::ModelRow> models;
     int frame = -1;
     int start_frame = 0;
     //   镜头轨与全部模型的键里最大的那个帧号（算出来的，不是编辑数据的一格）。

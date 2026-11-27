@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Drive one real menu row of the window program with one dialog function replaced.
 
-A criterion that needs an answer a person would give replaces one of mmdm_dialogs' four functions in
-sys.modules and triggers the row that asks for it; the row's script calls the function by its qualified name,
-so the fake answers. Every operator the row calls is recorded, which is what lets a criterion say that a
-dismissed dialog called no operator at all.
+A criterion that needs an answer a person would give replaces one of the dialog functions in sys.modules (the
+four mmdm_dialogs answers for a path, a number or a question, and the export row's own dialog) and triggers the
+row that asks for it; the row's script calls the function by its qualified name, so the fake answers. Every
+operator the row calls is recorded, which is what lets a criterion say that a dismissed dialog called no
+operator at all.
 
 The row itself is the scene's own: a row the scene writes as an Action is found by its object name and
 triggered, exactly as a click does. The driver is a file outside the app's python_scripts directory, run by the
@@ -27,12 +28,15 @@ from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("menu-row-dialogs")
 MARK = "[ROW] "
-DIALOGS = ("open_path", "save_path", "integer", "choice")
+#: 每一个可以被假答复顶掉的弹窗函数，以及它住在哪个模块：前四个是那个共用的弹窗助手，导出行的那个对话框自己住。
+DIALOGS = {"open_path": "mmdm_dialogs", "save_path": "mmdm_dialogs", "integer": "mmdm_dialogs",
+           "choice": "mmdm_dialogs", "ask": "mmdm_export_dialog"}
 
 DRIVER = '''import json
 
 import mmdm
 import mmdm_dialogs
+import mmdm_export_dialog
 import mmdm_i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -40,8 +44,10 @@ from PySide6.QtQuick import QQuickWindow
 
 ACTION = __ACTION__
 FUNCTION = __FUNCTION__
+MODULE = __MODULE__
 ANSWER = json.loads(__ANSWER__)
 MARK = __MARK__
+MODULES = {'mmdm_dialogs': mmdm_dialogs, 'mmdm_export_dialog': mmdm_export_dialog}
 
 called = []
 _invoke = mmdm.invoke_operator
@@ -71,7 +77,8 @@ def unexpected(*args, **kwargs):
 if FUNCTION is not None:
     for name in ('open_path', 'save_path', 'integer', 'choice'):
         setattr(mmdm_dialogs, name, unexpected)
-    setattr(mmdm_dialogs, FUNCTION, answered)
+    setattr(mmdm_export_dialog, 'ask', unexpected)
+    setattr(MODULES[MODULE], FUNCTION, answered)
 
 win = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 row = win.findChild(QObject, ACTION)
@@ -142,6 +149,7 @@ def _driver_source(action, dialog, answer, probe="", before=""):
     source = DRIVER
     source = source.replace("__ACTION__", repr(action))
     source = source.replace("__FUNCTION__", repr(dialog))
+    source = source.replace("__MODULE__", repr(DIALOGS.get(dialog, "")))
     source = source.replace("__ANSWER__", repr(json.dumps(answer, ensure_ascii=False)))
     source = source.replace("__MARK__", repr(MARK))
     source = source.replace("__BEFORE__", before or "")

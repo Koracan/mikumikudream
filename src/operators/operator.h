@@ -22,6 +22,7 @@ namespace operators {
 
 enum class ParamType {
     Text,
+    Texts,
     Integer,
     Number,
     Switch,
@@ -62,10 +63,22 @@ struct ChannelCurves {
 
 static_assert(std::is_trivially_copyable_v<ChannelCurves>);
 
+//   A text list's value: one view per entry the call gave, and how many it gave. 32 is the widest list a parameter
+//   declares, so the value is a fixed field and a copied call still allocates nothing.
+constexpr std::size_t kTextsAtMost = 32;
+
+struct Texts {
+    std::array<std::string_view, kTextsAtMost> value{};
+    std::uint8_t count = 0;
+};
+
+static_assert(std::is_trivially_copyable_v<Texts>);
+
 //   One parameter's value, in the alternative its declaration names: monostate is "not given". Text is a view into what
 //   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
 //   door says inside that call; a reader that keeps it past the call copies it into a std::string.
-using ParamValue = std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves>;
+using ParamValue =
+    std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves, Texts>;
 
 //   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
 //   lives for the process) and the value the declaration says it is.
@@ -100,7 +113,19 @@ struct NumbersView {
     double operator[](std::size_t at) const { return at < count ? value[at] : 0.0; }
 };
 
+//   The entries a text list parameter carries, as the call gave them: a view into that value, valid while the call's
+//   parameters are. A list the call did not give is empty.
+struct TextsView {
+    const std::string_view *value = nullptr;
+    std::uint8_t count = 0;
+
+    std::size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    std::string_view operator[](std::size_t at) const { return at < count ? value[at] : std::string_view(); }
+};
+
 std::string_view param_text(const Params &params, std::string_view param_name);
+TextsView param_texts(const Params &params, std::string_view param_name);
 long long param_integer(const Params &params, std::string_view param_name);
 double param_number(const Params &params, std::string_view param_name);
 bool param_switch(const Params &params, std::string_view param_name);
@@ -112,7 +137,7 @@ bool param_named(const Params &params, std::string_view param_name);
 
 //   The kind of value a caller has in hand before the boundary converts it (a script's value, say): only the kind the
 //   declared type takes is carried, and any other is refused by name instead of being stringified into the parameter.
-enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, ChannelMap, Other };
+enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, TextList, ChannelMap, Other };
 
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what);
@@ -138,6 +163,7 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 void put_param(Params &params, const Operator &op, std::string_view param_name, double value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, bool value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
 
 //   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table

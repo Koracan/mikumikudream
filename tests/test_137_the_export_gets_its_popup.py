@@ -26,24 +26,15 @@ MARK = "[T137] "
 LABEL = "t137-the-export-gets-its-popup"
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
+SECOND_MODEL = os.path.join(ROOT, "assets", "fixtures", "collision-pair.b.pmx")
 PRODUCT = os.path.join(TMP, "the-export.vmd")
+SECOND_PRODUCT = os.path.join(TMP, "the-batch-export-second.vmd")
+BATCH_PRODUCTS = [PRODUCT, SECOND_PRODUCT]
 FAIL_DIR = os.path.join(TMP, "the-directory-that-goes-away")
 FAIL_PRODUCT = os.path.join(FAIL_DIR, "the-export.vmd")
 CATALOG = os.path.join(ROOT, "i18n", "catalog.tsv")
-EXPORT_ROW = "mmdm_action_export_baked_vmd"
 POPUP = "mmdm_export_popup"
 POPUP_BUTTON = "mmdm_export_popup_button"
-
-PRELUDE = r'''
-import json, os
-import mmdm, mmdm_dialogs, mmdm_ui
-from PySide6.QtCore import QObject, QPointF
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtQuick import QQuickWindow
-win = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = win.findChild(QObject, "__ROW__")
-mmdm_dialogs.save_path = lambda *args, **kwargs: __PRODUCT__
-'''
 
 POLL = r'''
 import json, mmdm, mmdm_ui
@@ -66,7 +57,14 @@ SETUP = r'''
 import json, mmdm, mmdm_ui
 before = mmdm_ui.export_popup()
 toasts_before = mmdm_ui.toasts()
-row.trigger(None)
+
+
+@mmdm.command
+def a_refused_export():
+    mmdm.invoke_operator("export_baked_vmd", paths=[__PRODUCT__])
+
+
+a_refused_export()
 result = {"before": before, "after": mmdm_ui.export_popup(),
           "toasts_before": toasts_before, "toasts_after": mmdm_ui.toasts()}
 '''
@@ -76,16 +74,7 @@ import json, mmdm, mmdm_ui
 mmdm.invoke_operator("add_model", path=__MODEL__)
 mmdm.invoke_operator("select_row", row="model:0")
 mmdm.invoke_operator("open_motion", path=__MOTION__)
-real = mmdm.invoke_operator
-
-def a_long_export(name, **params):
-    if name == "export_baked_vmd":
-        params.setdefault("last_frame", 600001)
-    return real(name, **params)
-
-mmdm.invoke_operator = a_long_export
-row.trigger(None)
-mmdm.invoke_operator = real
+mmdm.invoke_operator("export_baked_vmd", paths=[__PRODUCT__], last_frame=600001)
 result = {"popup": mmdm_ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
@@ -112,7 +101,14 @@ result = {"before": before, "after": after, "pointer": pointer["data"], "release
 SECOND = r'''
 import json, mmdm, mmdm_ui
 before = mmdm_ui.toasts()
-row.trigger(None)
+
+
+@mmdm.command
+def a_second_export():
+    mmdm.invoke_operator("export_baked_vmd", paths=[__PRODUCT__], last_frame=600001)
+
+
+a_second_export()
 result = {"popup": mmdm_ui.export_popup(), "toasts_before": before, "toasts_after": mmdm_ui.toasts()}
 '''
 
@@ -161,16 +157,14 @@ result = {"before": before, "after": after, "key": key["data"],
 
 SUCCESS = r'''
 import json, mmdm, mmdm_ui
-real = mmdm.invoke_operator
+mmdm.invoke_operator("export_baked_vmd", paths=[__PRODUCT__], last_frame=6001)
+result = {"popup": mmdm_ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
+'''
 
-def a_short_export(name, **params):
-    if name == "export_baked_vmd":
-        params.setdefault("last_frame", 6001)
-    return real(name, **params)
-
-mmdm.invoke_operator = a_short_export
-row.trigger(None)
-mmdm.invoke_operator = real
+BATCH = r'''
+import json, mmdm, mmdm_ui
+mmdm.invoke_operator("add_model", path=__SECOND_MODEL__)
+mmdm.invoke_operator("export_baked_vmd", models=["#1", "#2"], paths=__BATCH_PRODUCTS__, last_frame=6001)
 result = {"popup": mmdm_ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
@@ -178,7 +172,7 @@ BAD_WINDOW = r'''
 import json, mmdm, mmdm_ui
 error = ""
 try:
-    mmdm.invoke_operator("export_baked_vmd", path=__FAIL_PRODUCT__, first_frame=-1, last_frame=10)
+    mmdm.invoke_operator("export_baked_vmd", paths=[__FAIL_PRODUCT__], first_frame=-1, last_frame=10)
 except Exception as caught:
     error = str(caught)[:200]
 result = {"error": error, "popup": mmdm_ui.export_popup(),
@@ -187,7 +181,7 @@ result = {"error": error, "popup": mmdm_ui.export_popup(),
 
 FAIL_START = r'''
 import json, mmdm, mmdm_ui
-start = mmdm.invoke_operator("export_baked_vmd", path=__FAIL_PRODUCT__, first_frame=0, last_frame=50001)
+start = mmdm.invoke_operator("export_baked_vmd", paths=[__FAIL_PRODUCT__], first_frame=0, last_frame=50001)
 result = {"start": start["data"], "popup": mmdm_ui.export_popup(),
           "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
@@ -201,9 +195,9 @@ _ARM = {}
 
 
 def _script(source):
-    text = PRELUDE.replace("__ROW__", EXPORT_ROW).replace("__PRODUCT__", repr(PRODUCT))
-    return text + source.replace("__MODEL__", repr(MODEL)).replace("__MOTION__", repr(MOTION)).replace(
-        "__FAIL_PRODUCT__", repr(FAIL_PRODUCT))
+    return source.replace("__PRODUCT__", repr(PRODUCT)).replace("__MODEL__", repr(MODEL)).replace(
+        "__MOTION__", repr(MOTION)).replace("__FAIL_PRODUCT__", repr(FAIL_PRODUCT)).replace(
+        "__SECOND_MODEL__", repr(SECOND_MODEL)).replace("__BATCH_PRODUCTS__", repr(BATCH_PRODUCTS))
 
 
 def _ask(port, source):
@@ -263,6 +257,10 @@ def _run_the_arm():
         arm["success_end"] = _wait(port, lambda one: not one["popup"]["running"] and one["progress"]["finished"] and
                                    one["progress"]["ok"], "the successful bake")
         arm["success_close"] = _ask(port, _script(CLOSE))
+        arm["batch_start"] = _ask(port, _script(BATCH))
+        arm["batch_end"] = _wait(port, lambda one: not one["popup"]["running"] and one["progress"]["finished"] and
+                                 one["progress"]["ok"], "the batch bake")
+        arm["batch_close"] = _ask(port, _script(CLOSE))
         arm["bad_window"] = _ask(port, _script(BAD_WINDOW))
         arm["fail_start"] = _ask(port, _script(FAIL_START))
         shutil.rmtree(FAIL_DIR, ignore_errors=True)
@@ -290,6 +288,11 @@ def the_arm():
         _ARM["error"] = error
         raise
     return _ARM
+
+
+def _the_finished_sentence(landed, wanted, total_bytes):
+    template = _catalog_lines()[("export.progress.format_done", "zh")]
+    return template.replace("%1", str(landed)).replace("%2", str(wanted)).replace("%3", str(total_bytes))
 
 
 def _catalog_lines():
@@ -416,7 +419,7 @@ class TheExportPopupTest(unittest.TestCase):
         print("%s cancelled at %r of %r; text names it; close=%r" %
               (MARK, end["progress"]["cancel_frame"], end["progress"]["frame_total"], close["popup"]["visible"]))
 
-    def test_the_finished_popup_keeps_frames_bytes_and_digest_until_it_is_closed(self):
+    def test_the_finished_popup_names_the_files_that_landed_and_their_bytes(self):
         arm = the_arm()
         start = arm["success_start"]
         self.assertTrue(start["popup"]["visible"], "the successful export showed no popup: %r" % (start["popup"],))
@@ -432,15 +435,32 @@ class TheExportPopupTest(unittest.TestCase):
                          % (popup["frames"], progress["frames"]))
         self.assertEqual(popup["total"], progress["frame_total"], "the popup's total is not the export's: %r / %r"
                          % (popup["total"], progress["frame_total"]))
-        for cell, value in (("frames", progress["frames"]), ("bytes", progress["bytes"]),
-                            ("sha256", progress["sha256"])):
-            self.assertIn(str(value), popup["text"], "the finished sentence does not carry %s (%r): %r"
-                          % (cell, value, popup["text"][:260]))
+        self.assertEqual(len(progress["products"]), 1,
+                         "the finished export landed %r products: %r" % (len(progress["products"]), progress))
+        product = progress["products"][0]
+        self.assertEqual(popup["text"], _the_finished_sentence(progress["products_landed"],
+                                                              progress["products_wanted"], product["bytes"]),
+                         "the finished sentence is not the catalog's, filled with this export's one product: %r"
+                         % (popup["text"][:260],))
         close = arm["success_close"]
         self.assertFalse(close["popup"]["visible"], "the close key did not take the finished popup away: %r"
                          % (close["popup"],))
-        print("%s finished: frames=%r bytes=%r sha=%r close=%r" %
-              (MARK, progress["frames"], progress["bytes"], progress["sha256"], close["popup"]["visible"]))
+        print("%s finished: products=%r bytes=%r close=%r" %
+              (MARK, progress["products_landed"], product["bytes"], close["popup"]["visible"]))
+
+    def test_a_batch_popup_counts_the_files_it_was_asked_for(self):
+        arm = the_arm()
+        end = arm["batch_end"]
+        progress = end["progress"]
+        self.assertEqual((progress["products_wanted"], progress["products_landed"]), (2, 2),
+                         "the batch was asked for %r product(s) and landed %r: %r"
+                         % (progress["products_wanted"], progress["products_landed"], progress.get("problem")))
+        total = sum(one["bytes"] for one in progress["products"])
+        self.assertEqual(end["popup"]["text"], _the_finished_sentence(2, 2, total),
+                         "the batch popup does not count its two files and their bytes (%r): %r"
+                         % (total, end["popup"]["text"][:260]))
+        self.assertFalse(arm["batch_close"]["popup"]["visible"], "the close key did not take the batch popup away")
+        print("%s batch: %r" % (MARK, end["popup"]["text"][:160]))
 
     def test_a_write_window_the_bake_cannot_run_shows_no_popup(self):
         arm = the_arm()["bad_window"]

@@ -67,7 +67,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.current_model = standing;
 
             state.instances = edit.models();
-            state.model_order = model_order(edit);
+            state.models = model_rows(edit);
             state.has_model = standing.present;
             if (standing.present) {
                 const ModelValue *held_model = edit.model_at(standing.index);
@@ -144,7 +144,7 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.model_identity = value.model_identity;
     cells.model_reference = value.model_reference;
     cells.instances = static_cast<long long>(value.instances);
-    cells.model_order = value.model_order;
+    cells.models = value.models;
     cells.selected_bones = value.selected_bones;
     cells.selected_morphs = value.selected_morphs;
     cells.selected_morph = value.selected_morph;
@@ -426,6 +426,7 @@ void register_state_family() {
         OperatorData data(sink);
         StateCells named;
         named.value.current_model.present = true;
+        named.value.models.push_back(session::ModelRow{});
         write_state_data(data, named);
         write_state_data(data, StateCells{});
     };

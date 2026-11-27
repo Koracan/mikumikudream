@@ -73,6 +73,13 @@ inline long long bytes_of_texts(const std::vector<std::string> &texts) {
     return bytes;
 }
 
+inline long long bytes_of_model_rows(const std::vector<session::ModelRow> &rows) {
+    long long bytes = static_cast<long long>(rows.size() * sizeof(session::ModelRow));
+    for (const session::ModelRow &row : rows)
+        bytes += static_cast<long long>(row.identity.size() + row.name.size());
+    return bytes;
+}
+
 //   A chain plan: per derived constraint the texts it names, per generated chain the names it recognized and the two
 //   controllers it plans, and the tracks and constraints that came with them.
 inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
@@ -405,7 +412,7 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
           &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256, &value.preview,
           &value.render_device})
         bytes += static_cast<long long>(text->size());
-    bytes += bytes_of_texts(value.model_order) + bytes_of_texts(value.selected_bones) +
+    bytes += bytes_of_model_rows(value.models) + bytes_of_texts(value.selected_bones) +
              bytes_of_texts(value.selected_morphs) + bytes_of_texts(value.gesture_bones) +
              bytes_of_texts(value.gesture_morphs);
     bytes += static_cast<long long>((value.selected_bone_indices.size() + value.selected_morph_indices.size()) *

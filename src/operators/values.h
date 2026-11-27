@@ -48,6 +48,9 @@ std::size_t index_of_model(const EditData &edit, int identity);
 std::string model_identity_cell(const EditData &edit, std::size_t index);
 std::string model_reference(const EditData &edit, std::size_t index);
 std::vector<std::string> model_order(const EditData &edit);
+//   The scene's models as the state carries them: one row per instance, in the order the scene stands in, with the
+//   position it stands at, the identity the readings write down and the name its asset carries.
+std::vector<session::ModelRow> model_rows(const EditData &edit);
 //   The model the selection stands on: the identity in the view, resolved against this value's own order.
 session::CurrentModel current_model(const EditData &edit, const session::View &view);
 

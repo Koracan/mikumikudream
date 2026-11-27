@@ -204,9 +204,10 @@ REQUESTS = (
      'call("set_frame", frame=__FRAME__)\n'
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
      'copied = a_script("copy_keys")\n'
-     'say(order=state()["model_order"], model_name=state()["model_name"], copy_lines=copied)\n'),
+     'say(order=[one["identity"] for one in state()["models"]], model_name=state()["model_name"],\n'
+     '    copy_lines=copied)\n'),
     (ELSEWHERE_MODEL,
-     'first = state()["model_order"][0]\n'
+     'first = state()["models"][0]["identity"]\n'
      'call("select_row", row="model:1")\n'
      'second = state()["model_identity"]\n'
      'call("set_frame", frame=__FRAME__)\n'
