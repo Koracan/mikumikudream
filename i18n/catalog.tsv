@@ -394,6 +394,22 @@ prop.curve_y1	en	y1
 prop.curve_y1	zh	y1
 prop.curve_y2	en	y2
 prop.curve_y2	zh	y2
+prop.external_parent	en	External parent
+prop.external_parent	zh	外部親
+prop.external_parent_bind	en	Bind
+prop.external_parent_bind	zh	绑
+prop.external_parent_bound	en	hangs on %1 %2
+prop.external_parent_bound	zh	绑到 %1 %2
+prop.external_parent_dead	en	the target is gone: %1 %2
+prop.external_parent_dead	zh	目标已不存在：%1 %2
+prop.external_parent_records	en	'%1' keeps its binding record on frames %2
+prop.external_parent_records	zh	'%1' 的绑定记录在 第 %2 帧
+prop.external_parent_records_none	en	'%1' keeps no binding record, so it hangs on nothing
+prop.external_parent_records_none	zh	'%1' 没有绑定记录，所以哪里都不挂
+prop.external_parent_unbind	en	Unbind
+prop.external_parent_unbind	zh	解除
+prop.external_parent_unbound	en	not bound
+prop.external_parent_unbound	zh	没有绑
 prop.ik_none	en	None
 prop.ik_none	zh	无
 prop.ik_off	en	Off

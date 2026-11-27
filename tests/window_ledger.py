@@ -245,6 +245,12 @@ WINDOW_COLD_START_BUDGETS = {
     "test_155_two_root_bones_take_one_gesture": (2, "one launch per gesture: the arm that drags both root bones and"
         " the arm that drags one of them are two selections of two different shapes, and a key write lands in the"
         " session that holds it, so one window cannot answer both (2 launches)"),
+    "test_165_the_cell_in_the_window": (1, "ONE control port carries the whole string (two models, the prop's root"
+        " bone, the two dropdowns of the cell and the one pick that moves the second of them, the click that binds, the"
+        " click that unbinds and the two undos between them, the key that tweaks the bound node, and the delete that"
+        " takes the target model away) because the cell, the lists its dropdowns stand on, the boxes a click lands in and"
+        " the history undo walks are one window's own panel and one session: a second launch would be another panel,"
+        " another list and another history (1 launch, measured 2026-11-27)"),
     "test_164_the_drag_and_the_key_land_in_the_parent_space": (1, "ONE control port carries the whole string (six"
         " scenes built, bound, dragged and keyed inside one window: the loose bone's drag and its key, the same bone"
         " hung on a turned parent bone, the same scene with one binding elsewhere, the controller hung on that parent,"
@@ -482,6 +488,11 @@ WINDOW_HOST_REASONS = {
         " window's own control port answering a run that raised, read back through that window's session. A host with no"
         " window refuses the console call and has no window run to compare with the command line's, so this row stays on"
         " the window host and pays for its one launch",
+    "test_165_the_cell_in_the_window": "[window-run] what it judges is a row of a window's own properties panel: the"
+        " cell, its three states, the two lists its dropdowns stand on and the two boxes a click asks are that window's"
+        " own publish, the click is a press and a release into its item tree, and the writes that bind and unbind are"
+        " that window's own calls landing in that process's session and history. A host with no window has no panel, no"
+        " dropdown, no pointer delivery and no history, so this row stays on the window host and pays for its one launch",
     "test_155_two_root_bones_take_one_gesture": "[window-run] what it judges is a window's own hand on its own"
         " viewport: the two root bones of a 206 bone model are selected through its structure rows, the drag is the"
         " viewport's own keyboard gesture (g, the bare moves it lives on and the left press that stages the candidate)"

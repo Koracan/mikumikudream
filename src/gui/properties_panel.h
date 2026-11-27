@@ -8,6 +8,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QSortFilterProxyModel>
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 
 #include <functional>
 #include <string>
@@ -59,6 +60,13 @@ class PropertiesModel : public QAbstractListModel {
     std::vector<Row> rows_;
 };
 
+//   One model the external parent cell can hang the selected node on, as the dropdown above the bind stands on it: the
+//   identity the record carries and the words the box shows.
+struct TargetCandidate {
+    std::string model;
+    std::string label;
+};
+
 //   The properties panel's body: the summary of the session it stands on, the pose of the selection as seven cells, the
 //   selected morph's weight, and the scene camera's framing. A cell hands its number to the window, and the window
 //   turns it into one call; the panel changes no value itself. It reads two answers (the session's state and the
@@ -83,6 +91,18 @@ class PropertiesPanel : public QObject {
     Q_PROPERTY(QString ikNoneLabel READ ik_none_label_q NOTIFY changed)
     Q_PROPERTY(QString ikState READ ik_state_q NOTIFY changed)
     Q_PROPERTY(bool ikPage READ ik_page_is_shown NOTIFY changed)
+    Q_PROPERTY(bool externalParentPage READ external_parent_page_is_shown NOTIFY changed)
+    Q_PROPERTY(QString externalParentLabel READ external_parent_label_q NOTIFY changed)
+    Q_PROPERTY(QString externalParentText READ external_parent_text_q NOTIFY changed)
+    Q_PROPERTY(QString externalParentRecords READ external_parent_records_q NOTIFY changed)
+    Q_PROPERTY(QStringList externalParentModelLabels READ external_parent_model_labels_q NOTIFY changed)
+    Q_PROPERTY(int externalParentModelIndex READ external_parent_model_index NOTIFY changed)
+    Q_PROPERTY(QStringList externalParentBones READ external_parent_bones_q NOTIFY changed)
+    Q_PROPERTY(int externalParentBoneIndex READ external_parent_bone_index NOTIFY changed)
+    Q_PROPERTY(bool externalParentBound READ external_parent_bound NOTIFY changed)
+    Q_PROPERTY(bool externalParentCanBind READ external_parent_can_bind NOTIFY changed)
+    Q_PROPERTY(QString externalParentBindLabel READ external_parent_bind_label_q NOTIFY changed)
+    Q_PROPERTY(QString externalParentUnbindLabel READ external_parent_unbind_label_q NOTIFY changed)
     Q_PROPERTY(bool bonePage READ bone_page_is_shown NOTIFY changed)
     Q_PROPERTY(bool transformPage READ transform_page_is_shown NOTIFY changed)
     Q_PROPERTY(bool morphPage READ morph_page_is_shown NOTIFY changed)
@@ -106,6 +126,15 @@ class PropertiesPanel : public QObject {
     static constexpr const char *ik_on_component() { return "ik_on"; }
     static constexpr const char *ik_off_component() { return "ik_off"; }
     static constexpr const char *ik_none_component() { return "ik_none"; }
+    //   The external parent cell: the two boxes that say what this frame is (the state it reads and the frames the
+    //   node's track carries records on), the two dropdowns a bind names its target by, and the two cells that ask for
+    //   one write each. Their names are the words the cells stand for, so a cell's box is asked for by what it says.
+    static constexpr const char *external_parent_state_component() { return "external_parent_state"; }
+    static constexpr const char *external_parent_records_component() { return "external_parent_records"; }
+    static constexpr const char *external_parent_model_component() { return "external_parent_model"; }
+    static constexpr const char *external_parent_bone_component() { return "external_parent_bone"; }
+    static constexpr const char *external_parent_bind_component() { return "external_parent_bind"; }
+    static constexpr const char *external_parent_unbind_component() { return "external_parent_unbind"; }
     //   The number a person reads turned back into the number the data layer stores: the inverse of the conversion the
     //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
     //   handed the data layer's own spelling.
@@ -156,6 +185,20 @@ class PropertiesPanel : public QObject {
         std::string ik_records;
         FrameIndex ik_frame = 0;
         std::string ik_state;
+        //   The external parent cell: the node it stands on, the three states it reads (bound, unbound, and a record
+        //   whose target is gone), the frames that node's track carries records on, and the two choices a bind names.
+        bool external_parent_shown = false;
+        std::string external_parent_node;
+        std::string external_parent_model_identity;
+        FrameIndex external_parent_frame = 0;
+        std::string external_parent_state;
+        std::string external_parent_text;
+        std::vector<FrameIndex> external_parent_frames;
+        std::string external_parent_records;
+        std::vector<TargetCandidate> external_parent_models;
+        std::string external_parent_model;
+        std::vector<std::string> external_parent_bones;
+        std::string external_parent_bone;
         std::string problem;
     };
 
@@ -165,6 +208,10 @@ class PropertiesPanel : public QObject {
     void set_commit_callback(std::function<bool(const std::string &, double, EditPhase, std::string *)> callback);
     void set_step_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_cancel_callback(std::function<void(const std::string &)> callback);
+    //   The bones one model offers as a parent: the cell asks the window for them when the model its dropdown stands on
+    //   changes, and the window turns that ask into the call that answers a skeleton.
+    void
+    set_targets_callback(std::function<void(const std::string &, std::vector<std::string> *, std::string *)> callback);
 
     //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
     //   of the selection, so the panel shows what those answers say instead of a second copy of them.
@@ -206,6 +253,10 @@ class PropertiesPanel : public QObject {
     //   plot's two axes are read in, so no language shows that name.
     Q_INVOKABLE QString curve_cell_label(const QString &component) const;
     Q_INVOKABLE void perspective_toggled(bool checked);
+    //   The two dropdowns of the external parent cell: an entry picked, by the place it holds in the list the cell was
+    //   given. The choice is the panel's own cell and nothing else is told: a bind is the one call that writes.
+    Q_INVOKABLE void external_parent_model_chosen(int index);
+    Q_INVOKABLE void external_parent_bone_chosen(int index);
 
     QObject *model() { return model_; }
     QObject *pose_model() { return pose_rows_; }
@@ -226,6 +277,25 @@ class PropertiesPanel : public QObject {
     QString ik_none_label_q() const { return QString::fromStdString(ik_none_label_); }
     QString ik_state_q() const { return QString::fromStdString(ik_state_); }
     bool ik_page_is_shown() const { return ik_shown_; }
+    bool external_parent_page_is_shown() const { return external_parent_shown_; }
+    QString external_parent_label_q() const { return QString::fromStdString(external_parent_label_); }
+    QString external_parent_text_q() const { return QString::fromStdString(external_parent_text_); }
+    QString external_parent_records_q() const { return QString::fromStdString(external_parent_records_); }
+    QStringList external_parent_model_labels_q() const;
+    int external_parent_model_index() const;
+    QStringList external_parent_bones_q() const;
+    int external_parent_bone_index() const;
+    bool external_parent_bound() const { return external_parent_bound_; }
+    bool external_parent_can_bind() const;
+    QString external_parent_bind_label_q() const { return QString::fromStdString(external_parent_bind_label_); }
+    QString external_parent_unbind_label_q() const { return QString::fromStdString(external_parent_unbind_label_); }
+    //   The node this cell stands on and the frame it was read at: the window writes both back as the call that binds
+    //   or unbinds names them, so the cell and the call are one node at one frame.
+    const std::string &external_parent_node() const { return external_parent_node_; }
+    FrameIndex external_parent_frame() const { return external_parent_frame_; }
+    const std::string &external_parent_model_identity() const { return external_parent_model_identity_; }
+    const std::string &external_parent_chosen_model() const { return external_parent_model_; }
+    const std::string &external_parent_chosen_bone() const { return external_parent_bone_; }
     bool bone_page_is_shown() const { return visible_.bone; }
     bool transform_page_is_shown() const { return visible_.transform; }
     bool morph_page_is_shown() const { return visible_.morph; }
@@ -239,6 +309,8 @@ class PropertiesPanel : public QObject {
   private:
     void refresh_lines();
     void refresh_cells(const Reading &properties_reading);
+    void refresh_external_parent(const Reading &cell);
+    void ask_for_the_bones();
     void show_a_number(const std::string &component, double value);
     void show_curve_numbers();
     void put_curve_number(const std::string &component, bool past_the_keyboard);
@@ -282,11 +354,33 @@ class PropertiesPanel : public QObject {
     std::string ik_bone_;
     std::vector<FrameIndex> ik_frames_;
     std::string ik_records_;
+    //   The external parent cell: whether it stands at all, the node and frame it stands on, the three states it reads,
+    //   the frames its track speaks at, the models it could hang on, and which of them and which of their bones the two
+    //   dropdowns were last left on. The bone list belongs to the model it was answered for, so a model this scene lost
+    //   never leaves another model's bones standing under it.
+    bool external_parent_shown_ = false;
+    bool external_parent_bound_ = false;
+    std::string external_parent_state_;
+    std::string external_parent_label_;
+    std::string external_parent_text_;
+    std::string external_parent_records_;
+    std::string external_parent_bind_label_;
+    std::string external_parent_unbind_label_;
+    std::string external_parent_node_;
+    std::string external_parent_model_identity_;
+    FrameIndex external_parent_frame_ = 0;
+    std::vector<FrameIndex> external_parent_frames_;
+    std::vector<TargetCandidate> external_parent_models_;
+    std::string external_parent_model_;
+    std::string external_parent_bones_for_;
+    std::vector<std::string> external_parent_bones_;
+    std::string external_parent_bone_;
     PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
     std::function<bool(const std::string &, double, EditPhase, std::string *)> commit_;
     std::function<bool(const std::string &, double, std::string *)> step_;
     std::function<void(const std::string &)> cancel_;
+    std::function<void(const std::string &, std::vector<std::string> *, std::string *)> targets_;
 };
 
 }

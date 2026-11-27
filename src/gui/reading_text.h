@@ -24,6 +24,10 @@ class Reading {
     double number_cell(const char *name, double fallback = 0.0) const;
     bool truth_cell(const char *name) const;
     std::vector<double> numbers_cell(const char *name) const;
+    std::vector<std::string> texts_cell(const char *name) const;
+    //   The objects a list carries, each read as an answer of its own: the panel's cells are lists of entries whose own
+    //   keys name what they hold, not lists of bare numbers.
+    std::vector<Reading> sections_cell(const char *name) const;
     long long integer_cell(const char *name, long long fallback) const;
 
   private:
