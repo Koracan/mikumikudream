@@ -96,7 +96,7 @@ from mmdm_edit import keys         # one group's helpers, beside its entry scrip
 import mmd_pmm.importer            # a plugin called mmd_pmm
 ```
 
-`mmdm` is also the module that carries the operator entry, so the library is a part of it: `mmdm.i18n.tr` and `mmdm.dialogs.open_path` are the two a script most often wants.
+{{module:mmdm}} is the module that carries the operator entry, and the library is a part of it: `mmdm.i18n.tr` and `mmdm.dialogs.open_path` are the two a script most often wants.
 
 ## Operators
 
