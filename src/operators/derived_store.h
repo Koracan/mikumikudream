@@ -7,6 +7,7 @@
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/skeleton_evaluator.h"
+#include "eval/world_walk.h"
 #include "session/app_state.h"
 #include "session/asset_cache.h"
 #include "operators/frame_cells.h"
@@ -193,14 +194,6 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
-    //   One bone the world's write-back wrote: the model it stands in, the bone, and the row it wrote. The pose it
-    //   settles on and the frame's own pose it was written from are both in that row, which is what lets a pose
-    //   computed again carry the settled one along with it.
-    struct WrittenBackBone {
-        std::size_t model = 0;
-        std::size_t bone = 0;
-        BonePoseSample sample;
-    };
     //   The world: the machine that steps it, the key it was built on, the rule it was walked by, and its own account.
     //   Its key is the physics inputs the document names together with the evaluation projected on the physical bone
     //   set, so "does this world answer this value" is one comparison of two values and never a record of what was
@@ -218,7 +211,9 @@ struct DerivedStore {
         //   frame is folded onto those rows, so a reader of the pose reads the settled one and never the animation one.
         //   They go with the world: a world built again or thrown away has settled nothing.
         FrameIndex settled_frame = -1;
-        std::vector<WrittenBackBone> written_back;
+        //   One row per bone a rigid body drove, carrying the pose it settled on and the frame's own pose it was written
+        //   from: that is what lets a pose computed again carry the settled one along with it.
+        std::vector<WorldWrittenRow> written_back;
         //   How many substeps this store's world has taken over its whole life, plus one per world it built: a number
         //   that only grows. The stepper's own step count belongs to the world in hand and starts over with a build, so
         //   it cannot say "the world moved" across one.
@@ -231,10 +226,8 @@ struct DerivedStore {
         double elapsed_ms = 0.0;
 
         long long bytes() const;
-        //   What the write-back just wrote into the channel, taken as this world's answer for that frame: one row per
-        //   bone a rigid body drives. False when it wrote nothing, which is what a frame the world advanced no step on
-        //   leaves behind.
-        bool hold_write_back(const PoseSet &poses, FrameIndex frame);
+        //   What the write-back just wrote into the channel, taken as this world's answer for that frame.
+        void hold_write_back(const std::vector<WorldWrittenRow> &rows, FrameIndex frame);
         //   The rows go with the world: a world built again, thrown away or stepped past that frame has no settled pose.
         void let_write_back_go();
     };
@@ -509,7 +502,7 @@ inline long long DerivedStore::MaxKeyFrameSlot::bytes() const {
 }
 
 inline long long DerivedStore::WorldSlot::bytes() const {
-    const long long written_back_bytes = static_cast<long long>(written_back.size() * sizeof(WrittenBackBone));
+    const long long written_back_bytes = static_cast<long long>(written_back.size() * sizeof(WorldWrittenRow));
     if (stepper == nullptr)
         return written_back_bytes;
     //   The stepper's own byte count is the ring it last measured, so a ring that holds no snapshot costs nothing again:

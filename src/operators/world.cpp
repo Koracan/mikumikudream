@@ -1,9 +1,9 @@
 #include "operators/world.h"
 
 #include "eval/ik_chains.h"
+#include "eval/world_walk.h"
 #include "operators/derived_store.h"
 #include "physics/physics_bone_set.h"
-#include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
 #include "operators/values.h"
@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -112,6 +113,33 @@ WorldKey world_key_of(const EditData &edit, const std::vector<PhysicsModelSource
     return key;
 }
 
+//   The world this read walks, composed out of the rows this value stands for. The machine that derives the pose is the
+//   store's own, and the store builds another one when the profile or the substep count moves, so the pose of every frame
+//   hands it back here before that frame is settled.
+WorldInHand world_in_hand(const EditData &edit, const session::View &view) {
+    DerivedStore &store = derived_store();
+    WorldInHand in_hand = a_world_in_hand(evaluation_model_sources_of(edit, store.assets), *store.world.stepper,
+                                          store.rig.poses, view.candidate());
+    in_hand.machine = store.rig.machine.get();
+    return in_hand;
+}
+
+//   What the store keeps of one settlement: the rows the world's write-back wrote are the world's own answer for that
+//   frame, and a frame it wrote none on leaves the world with no settled pose at all. A frame the world advanced no step
+//   on wrote nothing back either, and what the frame before it settled stands. The pose the frame hands out is derived
+//   again by whoever reads it, so the half runs for that reader and not for this walk.
+void the_write_back_is_taken(DerivedStore &store, FrameIndex frame, bool advanced,
+                             const std::vector<WorldWrittenRow> &rows) {
+    if (!advanced)
+        return;
+    if (rows.empty()) {
+        store.world.let_write_back_go();
+        return;
+    }
+    store.world.hold_write_back(rows, frame);
+    store.pose_was_derived_again();
+}
+
 //   The pose a frame's write-back wrote, folded into the pose this store hands out for that frame: the rows the world
 //   wrote go into the channel for the trip that runs after a write-back, and the frame's own rows come back afterwards.
 //   The channel is where the world places its bodies, so what a fold leaves behind is the frame's own pose and never
@@ -119,27 +147,24 @@ WorldKey world_key_of(const EditData &edit, const std::vector<PhysicsModelSource
 void write_back_folds_into_pose(const EditData &edit, const session::View &view, FrameIndex frame) {
     DerivedStore &store = derived_store();
     DerivedStore::WorldSlot &world = store.world;
-    const std::vector<DerivedStore::WrittenBackBone> &rows = world.written_back;
+    const std::vector<WorldWrittenRow> &rows = world.written_back;
     if (store.rig.machine == nullptr || world.settled_frame != frame || rows.empty())
         return;
-    for (const DerivedStore::WrittenBackBone &row : rows) {
+    for (const WorldWrittenRow &row : rows) {
         if (row.model >= store.rig.poses.size() || row.bone >= store.rig.poses.at(row.model).bones.size())
             return;
     }
     std::vector<BonePoseSample> frame_kept;
     frame_kept.reserve(rows.size());
-    for (const DerivedStore::WrittenBackBone &row : rows) {
+    for (const WorldWrittenRow &row : rows) {
         PoseChannel &channel = store.rig.poses.at(row.model);
         frame_kept.push_back(channel.bones[row.bone]);
         channel.bones[row.bone] = row.sample;
     }
-    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, store.assets);
     //   The state this runs on is the FK pass of this frame (the pose was computed for it a moment ago), so the cheap
     //   half answers; a state that no longer holds asks for the pass over the bones again, which is the expensive half.
-    if (!store.rig.machine->republish_physics_pass(models, store.rig.poses)) {
-        const std::vector<char> every_model = {};
-        store.rig.machine->republish_after_physics(models, store.rig.poses, frame, view.candidate(), every_model);
-    }
+    republish_after_write_back(*store.rig.machine, evaluation_model_sources_of(edit, store.assets), store.rig.poses,
+                               frame, view.candidate());
     //   That trip derived the frame's pose again, from the motion it sampled: the rows the controller half wrote are not
     //   in the pose it left, so the bit goes and the next reader of the pose runs the half once more.
     store.pose_was_derived_again();
@@ -252,23 +277,26 @@ WorldRead world_stands_on_frame(const EditData &edit, const session::View &view,
     const bool tail_came_from_a_snapshot = read.restored >= 0;
     if (tail_came_from_a_snapshot)
         world.snapshot_restores += 1;
-    //   The frames this read walks, walked by the one driver a bake walks too. The pose of every frame goes into the
-    //   channel first (the world places its bodies on it), and the rows its write-back wrote are folded into that
-    //   frame's pose - only when its own account says the frame settled: a world that advanced no step wrote nothing
-    //   back, and that frame's pose stays the animation one.
-    FrameWalk walk;
+    //   The frames this read walks, walked by the one walk a bake walks too: the pose of every frame goes into the
+    //   channel first (the world places its bodies on it), and every walked frame is settled by that same walk.
+    WorldInHand in_hand = world_in_hand(edit, view);
+    WorldWalk walk;
+    walk.world = &in_hand;
+    walk.profile = &resolved_profile(edit);
+    walk.substeps = edit.project().session().substeps;
     walk.first = read.walked_from;
     walk.last = frame;
     walk.keep_from = read.walked_from;
-    walk.step = step_of_profile(resolved_profile(edit), edit.project().session().substeps);
-    walk.pose_of_frame = [&store, &edit, &view](FrameIndex at) { store.pose_at(edit, view, at); };
-    walk.keep_frame = [&store, &edit, &view, &world, &walk](FrameIndex at) {
-        world.substeps += walk.step.substeps;
-        world.moves += walk.step.substeps;
-        if (world.stepper->last_frame_advanced() && world.hold_write_back(store.rig.poses, at))
-            write_back_folds_into_pose(edit, view, at);
+    walk.pose_of_frame = [&store, &edit, &view, &in_hand](FrameIndex at) {
+        store.pose_at(edit, view, at);
+        in_hand.machine = store.rig.machine.get();
     };
-    walk_frames(*world.stepper, models, store.rig.poses, walk);
+    walk.frame_is_walked = [&store](FrameIndex at, bool advanced, const std::vector<WorldWrittenRow> &rows) {
+        the_write_back_is_taken(store, at, advanced, rows);
+    };
+    const WorldWalkResult walked = walk_the_world(walk);
+    world.substeps += walked.substeps;
+    world.moves += walked.substeps;
     read.replayed = tail_came_from_a_snapshot ? static_cast<long long>(frame - read.walked_from) + 1 : 0;
     world.replayed_frames += read.replayed;
     world.built_on = wanted;
@@ -306,8 +334,12 @@ WorldBeat world_advances_one_beat(const EditData &edit, const session::View &vie
     beat.advanced = world.stepper->last_frame_advanced();
     //   A beat is the real-time rule carrying the world on: what the export rule walked from the start frame is gone.
     world.walked_from_start_frame = false;
-    if (beat.advanced && world.hold_write_back(store.rig.poses, frame))
-        write_back_folds_into_pose(edit, view, frame);
+    if (beat.advanced) {
+        WorldInHand in_hand = world_in_hand(edit, view);
+        std::vector<WorldWrittenRow> rows;
+        settle_the_world_frame(in_hand, frame, rows);
+        the_write_back_is_taken(store, frame, true, rows);
+    }
     return beat;
 }
 
