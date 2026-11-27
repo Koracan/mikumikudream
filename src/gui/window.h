@@ -313,6 +313,14 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void ik_switch_on();
     Q_INVOKABLE void ik_switch_off();
     Q_INVOKABLE void ik_switch_clear();
+    //   The external parent cell's two cells, one call each: a bind names the target the two dropdowns were left on,
+    //   and an unbind names none, which writes the record that says the node hangs on nothing from this frame on.
+    Q_INVOKABLE void external_parent_bound();
+    Q_INVOKABLE void external_parent_unbound();
+    //   The two dropdowns of that cell: the entry a person picked, by the place it holds in the list the cell was given.
+    //   Which entries they list and what a pick means stay the panel's, so the boxes and the calls read one choice.
+    Q_INVOKABLE void external_parent_model_chosen(int index);
+    Q_INVOKABLE void external_parent_bone_chosen(int index);
     //   The one quit road: the File menu's row, the key that lands on that row and the title bar's close all enter here,
     //   and the script at its end answers whether the window closes.
     Q_INVOKABLE void quit();
@@ -436,6 +444,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
     //   doors of their own, so their step lands as the number the panel moved the cell to.
     bool step_a_field(const std::string &component, double notches, std::string *problem);
+    //   The external parent cell's one write, and the bones one model offers as a parent: the cell asks for that list
+    //   when the model its first dropdown stands on moves, and this window turns the ask into the call that answers a
+    //   skeleton.
+    void land_an_external_parent(const operators::Params &params);
+    void bones_of_a_target(const std::string &model, std::vector<std::string> *bones, std::string *problem);
     ScriptInterpreter &interpreter();
     void start_beat();
     void stop_beat();

@@ -53,6 +53,38 @@ struct IkSwitchCellReading {
     std::string problem;
 };
 
+//   One model a node can hang on: the identity a record carries and the words the row above the dropdowns shows.
+struct ExternalParentTargetModelReading {
+    std::string model;
+    std::string label;
+};
+
+//   The external parent cell the selection stands on at one frame: whether the selected node is one a record can be
+//   indexed by, where it hangs on at this frame, whether that target still stands, and the frames its own track carries
+//   records on. The models beside the cell are the ones it could hang on here, which is every other model of the scene
+//   this session parsed - a record naming the node's own model is an append parent's job, not this edge's.
+struct ExternalParentCellReading {
+    bool selected = false;
+    std::string model;
+    std::string node;
+    int frame = 0;
+    bool bound = false;
+    std::string target_model;
+    std::string target_bone;
+    bool alive = false;
+    std::vector<FrameIndex> records;
+    std::vector<ExternalParentTargetModelReading> models;
+    std::string problem;
+};
+
+//   The bones of one model a node of another can hang on: the skeleton this session parsed, named as the record names
+//   them. The target side of the edge refuses only a model or a name nothing answers, so the list is that skeleton.
+struct ExternalParentTargetsReading {
+    std::string model;
+    std::string name;
+    std::vector<std::string> bones;
+};
+
 //   The scene camera's framing at one frame: which track answered, where it looks and how it is shaped.
 struct CameraFramingReading {
     bool selected = false;
@@ -71,6 +103,7 @@ struct PropertiesReading {
     MorphWeightReading morph;
     CameraFramingReading camera;
     IkSwitchCellReading ik;
+    ExternalParentCellReading external_parent;
 };
 
 //   The camera this viewport lays a frame out by: the editor camera when that is the one looking, the scene camera's

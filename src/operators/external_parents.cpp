@@ -257,15 +257,60 @@ Answer external_parents_of_one_model(const Params &params, OperatorData data, co
     return answer;
 }
 
+void write_external_parent_targets_data(OperatorData data, const ExternalParentTargetsReading &reading) {
+    data.key("model").text(reading.model);
+    data.key("name").text(reading.name);
+    data.key("bones").begin_array();
+    for (const std::string &bone : reading.bones)
+        data.text(bone);
+    data.end_array();
+}
+
+//   The bones one model offers as a parent, in skeleton order: the write refuses a target only when that model or that
+//   name is not there, so every bone this model parsed is a candidate and nothing is filtered a second time here.
+Answer external_parent_targets_of_one_model(const Params &params, OperatorData data, const EditData &edit,
+                                            const session::View &view, const session::EditStack &) {
+    Answer answer;
+    const std::string op = "external_parent_targets";
+    std::size_t model = 0;
+    std::string refusal;
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+        answer.refuse(
+            TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
+        return answer;
+    }
+    const ModelValue *held = edit.model_at(model);
+    const ModelAsset *asset = asset_of(edit, model);
+    if (held == nullptr || asset == nullptr) {
+        answer.refuse(TextBuilder()
+                          .literal(op)
+                          .literal(": refusing: the model this call names names no file this session parsed, so its"
+                                   " bones cannot be answered; nothing was read")
+                          .take());
+        return answer;
+    }
+    ExternalParentTargetsReading reading;
+    reading.model = model_identity_text(held->model_identity());
+    reading.name = asset->name;
+    reading.bones.reserve(asset->skeleton.bones.size());
+    for (const Bone &bone : asset->skeleton.bones)
+        reading.bones.push_back(bone.name);
+    write_external_parent_targets_data(data, reading);
+    return answer;
+}
+
 using ExternalParentWriteOp = decltype(&external_parent_written);
 using ExternalParentsReadOp = decltype(&external_parents_of_one_model);
+using ExternalParentTargetsOp = decltype(&external_parent_targets_of_one_model);
 
 //   The face and the form are read off the implementation and never written in a declaration: the write may write the
 //   edit data, the reading writes none of the three values, and neither touches a cell of this layer's state.
 static_assert(writes_of_implementation<ExternalParentWriteOp> == Writes{true, false, false});
 static_assert(writes_of_implementation<ExternalParentsReadOp>.empty());
+static_assert(writes_of_implementation<ExternalParentTargetsOp>.empty());
 static_assert(!touches_state_of_implementation<ExternalParentWriteOp>);
 static_assert(!touches_state_of_implementation<ExternalParentsReadOp>);
+static_assert(!touches_state_of_implementation<ExternalParentTargetsOp>);
 
 template <class Implementation>
 Operator a_binding_operator(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -274,6 +319,83 @@ Operator a_binding_operator(const char *name, OperatorVisibility visibility, Imp
     return op;
 }
 
+}
+
+//   The cell the properties panel shows for one node at one frame: whether a record can be indexed by that node at all,
+//   where it hangs on here, whether that target still stands, the frames its own track speaks at, and the models of this
+//   scene it could hang on. The writer question and the target question are answered where the write answers them, so the
+//   cell and the call that would refuse say the same thing.
+ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::size_t model, const std::string &node,
+                                                  FrameIndex frame) {
+    ExternalParentCellReading out;
+    out.frame = static_cast<int>(frame);
+    out.node = node;
+    const ModelValue *held = edit.model_at(model);
+    if (held != nullptr)
+        out.model = model_identity_text(held->model_identity());
+    const ModelAsset *asset = asset_of(edit, model);
+    const MotionValue *motion = edit.motion_of(model);
+    if (node.empty()) {
+        out.problem = "nothing is selected (click a bone in the viewport or a row in the structure view): a record is"
+                      " indexed by one node of this model";
+        return out;
+    }
+    if (held == nullptr || asset == nullptr || motion == nullptr) {
+        out.problem = "the model this session stands on names no file this session parsed, so no node of it can hang on"
+                      " another model";
+        return out;
+    }
+    switch (node_local_writer(*asset, planned_controllers_of(*asset), node)) {
+    case NodeLocalWriter::Missing:
+        out.problem = TextBuilder()
+                          .literal("'")
+                          .literal(node)
+                          .literal("' is neither a bone of this model nor a controller its chain plan names, so no"
+                                   " record can be indexed by it")
+                          .take();
+        return out;
+    case NodeLocalWriter::AnIkChain:
+        out.problem = TextBuilder()
+                          .literal("'")
+                          .literal(node)
+                          .literal("' is a bone an IK chain of its model solves, and a solve writes that bone's"
+                                   " rotation: a binding here would be a second writer of one cell")
+                          .take();
+        return out;
+    case NodeLocalWriter::ThePhysicsWriteBack:
+        out.problem = TextBuilder()
+                          .literal("'")
+                          .literal(node)
+                          .literal("' is a physics bone, and the world's write-back writes its local: a binding here"
+                                   " would be a second writer of one cell")
+                          .take();
+        return out;
+    case NodeLocalWriter::TheNodeItself:
+    case NodeLocalWriter::ItsControllerTrack:
+        break;
+    }
+    out.selected = true;
+    if (const ExternalParentTrackValue *track = external_parent_track_named(*motion, node)) {
+        note_record_frames(track->keyframes, out.records);
+        const ExternalParentReading at = external_parent_at(*track, frame);
+        out.bound = at.bound;
+        if (at.bound) {
+            out.target_model = model_identity_text(at.target_model);
+            out.target_bone = at.target_bone;
+            out.alive = target_stands(edit, at.target_model, at.target_bone) == ExternalParentTarget::Stands;
+        }
+    }
+    for (std::size_t at = 0; at < edit.models(); ++at) {
+        const ModelValue *model_at = edit.model_at(at);
+        const ModelAsset *target = asset_of(edit, at);
+        if (at == model || model_at == nullptr || target == nullptr)
+            continue;
+        ExternalParentTargetModelReading one;
+        one.model = model_identity_text(model_at->model_identity());
+        one.label = model_label_text(model_at->model_identity(), target->name);
+        out.models.push_back(std::move(one));
+    }
+    return out;
 }
 
 void register_external_parents() {
@@ -341,6 +463,22 @@ void register_external_parents() {
         write_external_parents_data(data, reading);
     };
     add_operator(read);
+
+    Operator targets = a_binding_operator("external_parent_targets", OperatorVisibility::Internal,
+                                          external_parent_targets_of_one_model);
+    targets.summary =
+        "the bones one model offers a node of another model to hang on: that model's identity, its name and every bone"
+        " its skeleton names, in skeleton order; a model whose file this session could not parse is refused by name."
+        " The target side of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton"
+        " is left out: external_parent_targets(model)";
+    targets.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+    targets.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        ExternalParentTargetsReading reading;
+        reading.bones.push_back(std::string());
+        write_external_parent_targets_data(data, reading);
+    };
+    add_operator(targets);
 }
 
 }

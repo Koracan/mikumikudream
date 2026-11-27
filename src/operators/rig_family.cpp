@@ -9,6 +9,7 @@
 #include "core/text_builder.h"
 #include "io/text_spelling.h"
 #include "operators/derived_store.h"
+#include "operators/external_parents.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -564,6 +565,32 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
     data.key("problem").text(ik.problem);
 }
 
+//   The external parent cell: the node it stands on, where that node hangs on at this frame, whether that target still
+//   stands, the frames its own track carries records on, and the models it could hang on here.
+void write_external_parent_cell_data(OperatorData data, const ExternalParentCellReading &cell) {
+    data.key("selected").truth(cell.selected);
+    data.key("model").text(cell.model);
+    data.key("node").text(cell.node);
+    data.key("frame").integer(cell.frame);
+    data.key("bound").truth(cell.bound);
+    data.key("target_model").text(cell.target_model);
+    data.key("target_bone").text(cell.target_bone);
+    data.key("alive").truth(cell.alive);
+    data.key("records").begin_array();
+    for (const FrameIndex frame : cell.records)
+        data.integer(static_cast<long long>(frame));
+    data.end_array();
+    data.key("models").begin_array();
+    for (const ExternalParentTargetModelReading &model : cell.models) {
+        data.begin_object();
+        data.key("model").text(model.model);
+        data.key("label").text(model.label);
+        data.end_object();
+    }
+    data.end_array();
+    data.key("problem").text(cell.problem);
+}
+
 void write_properties_data(OperatorData data, const PropertiesReading &reading) {
     data.key("pose").begin_object();
     write_pose_data(data, reading.pose);
@@ -579,6 +606,9 @@ void write_properties_data(OperatorData data, const PropertiesReading &reading) 
     data.end_object();
     data.key("ik").begin_object();
     write_ik_switch_cell_data(data, reading.ik);
+    data.end_object();
+    data.key("external_parent").begin_object();
+    write_external_parent_cell_data(data, reading.external_parent);
     data.end_object();
 }
 
@@ -739,6 +769,18 @@ Answer properties_of_selection(const Params &, OperatorData data, const EditData
     reading.morph = morph_weight_of(edit, view, frame);
     reading.camera = camera_framing_of(edit, view, frame);
     reading.ik = ik_switch_of(edit, view, frame);
+    //   The external parent cell stands on the selected node: a bone of this model, or the controller the model's own
+    //   chain plan names. Which node that is, is the selection's answer; where it hangs on is the track's, read in one
+    //   place - the same one the write refuses from.
+    const std::size_t model = current_model(edit, view).index;
+    const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
+    const BoneIndex bone = view.selection().main_bone();
+    std::string node;
+    if (asset != nullptr && bone >= 0 && static_cast<std::size_t>(bone) < asset->skeleton.bones.size())
+        node = asset->skeleton.bones[static_cast<std::size_t>(bone)].name;
+    else
+        node = view.selection().controller;
+    reading.external_parent = external_parent_cell_of(edit, model, node, frame);
     write_properties_data(data, reading);
     return Answer();
 }
@@ -816,10 +858,12 @@ void register_rig_family() {
         "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the"
         " selected bone (as they stand, and only if this frame has been computed) or of the selected controller (the"
         " value its own key holds at this frame, with the gesture candidate over it), the selected morph's weight, the"
-        " scene camera's framing, and the IK switch cell the selection stands on (the one chain whose goal that bone or"
+        " scene camera's framing, the IK switch cell the selection stands on (the one chain whose goal that bone or"
         " that controller is, whether this frame drives it, and the frames that carry that chain's record, which lives"
-        " on the switch bone even when the cell does not). Reading them assembles nothing: a frame that has not been"
-        " computed says so instead";
+        " on the switch bone even when the cell does not), and the external parent cell the selection stands on (where"
+        " that node hangs on at this frame, whether that target still stands, the frames its own track carries records"
+        " on, and the other models of this scene it could hang on). Reading them assembles nothing: a frame that has not"
+        " been computed says so instead";
     properties.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_properties_data(data, PropertiesReading{});

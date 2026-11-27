@@ -29,10 +29,6 @@ TYPED_FRAME = 100
 MOVED_FRAME = 110
 #: 视口里那一回车的落点：键写在它上面。
 VIEWPORT_FRAME = 60
-#: 属性面板那一格的落点：正文里从上往下按格高试探，面板前面多一行少一行都不该让这条判据失去落点。
-PROBE_FROM = 60
-PROBE_TO = 600
-PROBE_STEP = 10
 MARK = "[T489] "
 
 SCRIPT = """
@@ -74,6 +70,15 @@ def a_widget(name):
 def typed(text):
     for char in text:
         call("window_key", key=char)
+
+
+def pose_cell_boxes():
+    '''面板上那七格里能打字的那几格的盒子：读数说哪几格可打字，盒子就说它在哪。'''
+    scene = call("widgets")["data"] or {}
+    editable = set(one.get("component") for one in ((scene.get("properties") or {}).get("values") or [])
+                   if one.get("enabled"))
+    return [one for one in (scene.get("properties_scroll") or {}).get("cells") or []
+            if one.get("component") in editable and one.get("visible")]
 
 
 def toasts():
@@ -134,23 +139,24 @@ out["panel"] = {"body": body, "selected": state().get("selected_bones"), "frame"
 call("screenshot", path=os.path.join(__TMP__, "one-frame.png"))
 
 probe = {"found": False, "at": "", "focus": ""}
-# 面板的格子是它自己那一拍 publish 的产物：先让这一拍落地，再试探；试探不到就再落一拍。
+# 面板的格子是它自己那一拍 publish 的产物：先让这一拍落地，再按读数给出的盒子点进一格能打字的那一格。
 if body:
-    x = body.get("x", 0) + 80
     for attempt in range(4):
         call("refresh_widgets")
-        for dy in range(__PROBE_FROM__, __PROBE_TO__ + 1, __PROBE_STEP__):
-            at = "%d,%d" % (x, body.get("y", 0) + dy)
+        cells = pose_cell_boxes()
+        if cells:
+            cell = cells[0]
+            at = "%d,%d" % (cell.get("x", 0) + cell.get("width", 0) // 2,
+                            cell.get("y", 0) + cell.get("height", 0) // 2)
             # 指针先移过去，按下才落到那个像素上的条目里（没有 hover 的那一下，按下只到窗口）。
             call("window_pointer", at=at, phase="move")
             call("window_pointer", at=at, phase="press", button="left")
             call("window_pointer", at=at, phase="release", button="left")
             where = focus()
-            probe = {"found": str(where).startswith("mmdm_prop_"), "at": at, "focus": where, "attempt": attempt}
+            probe = {"found": str(where).startswith("mmdm_prop_"), "at": at, "focus": where, "attempt": attempt,
+                     "component": cell.get("component")}
             if probe["found"]:
                 break
-        if probe["found"]:
-            break
 out["probe"] = probe
 if probe["found"]:
     keys_before_cell = timeline().get("max_key_frame")
@@ -178,8 +184,7 @@ def script_of():
     body = body.replace("__FRAME_BOX__", repr(FRAME_BOX))
     body = body.replace("__TYPED_FRAME__", str(TYPED_FRAME)).replace("__MOVED_FRAME__", str(MOVED_FRAME))
     body = body.replace("__VIEWPORT_FRAME__", str(VIEWPORT_FRAME))
-    body = body.replace("__TMP__", repr(TMP)).replace("__PROBE_FROM__", str(PROBE_FROM)).replace("__PROBE_TO__", str(PROBE_TO))
-    body = body.replace("__PROBE_STEP__", str(PROBE_STEP)).replace("__MARK__", repr(MARK))
+    body = body.replace("__TMP__", repr(TMP)).replace("__MARK__", repr(MARK))
     return body
 
 
@@ -248,8 +253,8 @@ def follows_problems(block):
 def cell_problems(block):
     probe = block.get("probe") or {}
     if not probe.get("found"):
-        return ["属性面板正文里按格高试探了 %d..%d，一个格子都没拿到键盘（最后落在 %r，位置 %r；面板 %r）"
-                % (PROBE_FROM, PROBE_TO, probe.get("focus"), probe.get("at"), block.get("panel"))]
+        return ["属性面板里那七格可打的格子，一格都没拿到键盘（最后落在 %r，位置 %r，格子 %r；面板 %r）"
+                % (probe.get("focus"), probe.get("at"), probe.get("component"), block.get("panel"))]
     problems = []
     seen = block.get("cell") or {}
     if str(seen.get("focus") or "").startswith("mmdm_prop_"):

@@ -42,6 +42,32 @@ std::vector<double> Reading::numbers_cell(const char *name) const {
     return out;
 }
 
+std::vector<std::string> Reading::texts_cell(const char *name) const {
+    std::vector<std::string> out;
+    const json::Value *one = cell(name);
+    if (one == nullptr || !one->is_array())
+        return out;
+    out.reserve(one->array.size());
+    for (const json::Value &each : one->array)
+        out.push_back(each.is_string() ? each.text : std::string());
+    return out;
+}
+
+std::vector<Reading> Reading::sections_cell(const char *name) const {
+    std::vector<Reading> out;
+    const json::Value *one = cell(name);
+    if (one == nullptr || !one->is_array())
+        return out;
+    out.reserve(one->array.size());
+    for (const json::Value &each : one->array) {
+        Reading section;
+        if (each.is_object())
+            section.value_ = each;
+        out.push_back(std::move(section));
+    }
+    return out;
+}
+
 long long Reading::integer_cell(const char *name, long long fallback) const {
     const json::Value *one = cell(name);
     return one != nullptr && one->is_number() && one->integral ? one->integer : fallback;
