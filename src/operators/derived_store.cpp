@@ -123,21 +123,9 @@ long long DerivedStore::ik_half_runs() const { return rig.machine == nullptr ? 0
 
 const SkeletonEvaluator *DerivedStore::rig_machine() const { return rig.machine.get(); }
 
-bool DerivedStore::WorldSlot::hold_write_back(const PoseSet &poses, FrameIndex frame) {
-    written_back.clear();
-    settled_frame = -1;
-    for (std::size_t model = 0; model < poses.size(); model++) {
-        const PoseChannel &channel = poses.at(model);
-        for (std::size_t bone = 0; bone < channel.bones.size(); bone++) {
-            if (!channel.bones[bone].physics_driven)
-                continue;
-            written_back.push_back(WrittenBackBone{model, bone, channel.bones[bone]});
-        }
-    }
-    if (written_back.empty())
-        return false;
+void DerivedStore::WorldSlot::hold_write_back(const std::vector<WorldWrittenRow> &rows, FrameIndex frame) {
+    written_back = rows;
     settled_frame = frame;
-    return true;
 }
 
 void DerivedStore::WorldSlot::let_write_back_go() {

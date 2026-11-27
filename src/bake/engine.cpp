@@ -14,6 +14,7 @@
 #include "core/math.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
+#include "eval/world_walk.h"
 #include "core/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/text_encoding.h"
@@ -21,7 +22,6 @@
 #include "io/vmd_file.h"
 #include "mmdm_version.h"
 #include "core/progress.h"
-#include "physics/physics_driver.h"
 #include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
@@ -226,8 +226,8 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 using KeptFrame = std::function<void(FrameIndex, const std::vector<LocalPose> &, const std::vector<BonePose> &)>;
 
 //   Everything one bake pass reads, named one by one: the shared asset (bones, morphs, rigid bodies, joints), the
-//   action value it samples, where the model stands, and the pose table the pass fills. The two per-call tables the
-//   evaluator and the stepper take are built here out of those three, and nowhere else in this layer.
+//   action value it samples, where the model stands, and the pose table the pass fills. The world table this pass walks
+//   is built here out of those three, and the two per-call tables the evaluator and the stepper read come out of it.
 EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, InstanceTransform transform,
                           PoseSet &poses, PhysicsStepper *stepper, const PhysicsProfile &profile, int substeps,
                           long long seed, long long to, long long keep_from, const KeptFrame &keep_frame,
@@ -239,38 +239,37 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     out.poses.assign(static_cast<std::size_t>(walk_count), std::vector<LocalPose>(bone_count));
     if (want_worlds)
         out.worlds.assign(static_cast<std::size_t>(walk_count), std::vector<Mat4>(bone_count));
-    const FrameStep step = step_of_profile(profile, substeps);
     SkeletonEvaluator evaluator;
     evaluator.set_start_frame(static_cast<FrameIndex>(seed));
     NullPhysicsStepper null_stepper;
     PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
-    const std::vector<EvaluationModelSource> models = {{&asset, &motion, transform}};
-    FrameWalk walk;
+    WorldInHand world = a_world_in_hand(WorldTable{{&asset, &motion, transform, 0}}, physics, poses, GestureOverride{});
+    world.machine = &evaluator;
+    WorldWalk walk;
+    walk.world = &world;
+    walk.profile = &profile;
+    walk.substeps = substeps;
     walk.first = static_cast<FrameIndex>(seed);
     walk.last = static_cast<FrameIndex>(to);
     walk.keep_from = static_cast<FrameIndex>(keep_from);
-    walk.step = step;
-    walk.pose_of_frame = [&evaluator, &poses, &models](FrameIndex frame) {
-        evaluator.evaluate(models, poses, frame, GestureOverride{});
+    walk.pose_of_frame = [&evaluator, &poses, &world](FrameIndex frame) {
+        evaluator.evaluate(world.table, poses, frame, GestureOverride{});
     };
     //   The row the frame just walked published, kept for the keep callback that runs right after it on that same frame:
     //   the publish of the next frame is what overwrites it, and that one is a frame later.
     const std::vector<BonePose> *published = nullptr;
-    walk.frame_is_walked = [&](FrameIndex frame, FrameStep) {
+    walk.frame_is_walked = [&](FrameIndex frame, bool, const std::vector<WorldWrittenRow> &rows) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - seed + 1, walk_count);
         }
         //   The rows a frame's write-back wrote are the world's answer for that frame: the pose this pass reads is the
         //   settled one, the way a reader of the picture reads it. A frame the world advanced no step on wrote nothing
         //   back, and its pose stays the animation one.
-        if (physics.last_frame_advanced() && evaluator.republish_physics_pass(models, poses)) {
-            //   That trip derived the frame's pose again from the motion it sampled, so the rows the controller half
-            //   wrote are not in it: the half runs once more on the pose this pass reads, as the preview runs it.
-            evaluator.solve_controller_half(models, poses, frame, GestureOverride{});
-        }
-        if (evaluator.results().empty())
+        const std::vector<ModelEvaluation> &settled =
+            rows.empty() ? evaluator.results() : frame_pose_handed_out(world, frame);
+        if (settled.empty())
             return;
-        const std::vector<BonePose> &bones = evaluator.results()[0].bones;
+        const std::vector<BonePose> &bones = settled[0].bones;
         published = &bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         std::vector<LocalPose> &row = out.poses[at];
@@ -315,10 +314,9 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         keep_frame(frame, out.poses[at], published != nullptr ? *published : kNoPublishedPose);
     };
-    const std::vector<PhysicsModelSource> physics_models = {{&asset, &motion, transform}};
-    walk_frames(physics, physics_models, poses, walk);
+    walk_the_world(walk);
     out.warnings = evaluator.warnings();
-    const PhysicsRunReport &report = physics.report(physics_models, poses);
+    const PhysicsRunReport &report = physics.report(world.physics, poses);
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
     out.settling = report.settling;
@@ -334,8 +332,8 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     note_settling("max_linear_velocity", out.settling.max_linear_velocity);
     note_settling("max_angular_velocity", out.settling.max_angular_velocity);
     note_settling("max_step_displacement", out.settling.max_step_displacement);
-    out.preroll_end = physics.feasibility(physics_models, PhysicsBoxPoint::PrerollEnd);
-    out.start_frame = physics.feasibility(physics_models, PhysicsBoxPoint::StartFrame);
+    out.preroll_end = physics.feasibility(world.physics, PhysicsBoxPoint::PrerollEnd);
+    out.start_frame = physics.feasibility(world.physics, PhysicsBoxPoint::StartFrame);
     return out;
 }
 
