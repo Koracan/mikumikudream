@@ -245,31 +245,31 @@ dialog.export-baked-vmd.caption	zh	导出烘焙 VMD
 dialog.export-baked-vmd.dismiss	en	Cancel
 dialog.export-baked-vmd.dismiss	zh	取消
 dialog.export-baked-vmd.first-frame	en	First frame
-dialog.export-baked-vmd.first-frame	zh	第一帧
-dialog.export-baked-vmd.frames	en	Write window
-dialog.export-baked-vmd.frames	zh	写出范围
-dialog.export-baked-vmd.generated	en	Each file is named <prefix>-<model name>-<number>.vmd, where the number is the model's place in the scene
-dialog.export-baked-vmd.generated	zh	每个文件按 <前缀>-<模型名>-<序号>.vmd 命名，序号是那份模型在场景里的位置
+dialog.export-baked-vmd.first-frame	zh	首帧
+dialog.export-baked-vmd.frames	en	Frame window
+dialog.export-baked-vmd.frames	zh	帧范围
+dialog.export-baked-vmd.generated	en	Each file is named <prefix>-<model name>-<number>.vmd
+dialog.export-baked-vmd.generated	zh	每个文件按 <前缀>-<模型名>-<序号>.vmd 命名
 dialog.export-baked-vmd.last-frame	en	Last frame
-dialog.export-baked-vmd.last-frame	zh	最后一帧
-dialog.export-baked-vmd.models	en	Which models
-dialog.export-baked-vmd.models	zh	哪些模型
+dialog.export-baked-vmd.last-frame	zh	末帧
+dialog.export-baked-vmd.models	en	Models
+dialog.export-baked-vmd.models	zh	模型
 dialog.export-baked-vmd.path	en	File
 dialog.export-baked-vmd.path	zh	文件
 dialog.export-baked-vmd.prefix	en	Prefix
 dialog.export-baked-vmd.prefix	zh	前缀
 dialog.export-baked-vmd.problem.first-before-start	en	The first frame %s is before this session's start frame %s
-dialog.export-baked-vmd.problem.first-before-start	zh	第一帧 %s 在本会话的起始帧 %s 之前
+dialog.export-baked-vmd.problem.first-before-start	zh	首帧 %s 在本会话的起始帧 %s 之前
 dialog.export-baked-vmd.problem.last-before-first	en	The last frame %s is before the first frame %s
-dialog.export-baked-vmd.problem.last-before-first	zh	最后一帧 %s 在第一帧 %s 之前
+dialog.export-baked-vmd.problem.last-before-first	zh	末帧 %s 在首帧 %s 之前
 dialog.export-baked-vmd.problem.no-model	en	Tick at least one model
 dialog.export-baked-vmd.problem.no-model	zh	至少勾选一份模型
 dialog.export-baked-vmd.problem.no-prefix	en	Name the file to write
 dialog.export-baked-vmd.problem.no-prefix	zh	请填写要写出的文件
-dialog.export-baked-vmd.target	en	Where to write
-dialog.export-baked-vmd.target	zh	写到哪里
-dialog.export-baked-vmd.use-default	en	Use the default (%s)
-dialog.export-baked-vmd.use-default	zh	用默认值（%s）
+dialog.export-baked-vmd.target	en	Target path
+dialog.export-baked-vmd.target	zh	目标路径
+dialog.export-baked-vmd.use-default	en	Default (%s)
+dialog.export-baked-vmd.use-default	zh	默认（%s）
 dialog.filter.all	en	All files
 dialog.filter.all	zh	全部文件
 dialog.filter.model	en	PMX model
