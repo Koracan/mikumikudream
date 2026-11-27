@@ -107,6 +107,25 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
             }
         }
     }
+    //   A bone the action hangs on a bone of another model at some frame carries an answer no source key holds: where it
+    //   stands is another skeleton's. It is sampled like every other dense bone, and which frame hangs it on what is the
+    //   world's own binding read, not this layout.
+    std::size_t count_external_parent = 0;
+    motion.external_parent_tracks().for_each(
+        [this, &skeleton, &count_external_parent](const ExternalParentTrackValue &track) {
+            const BoneIndex bone = skeleton.find(track.node_name);
+            if (bone < 0 || static_cast<std::size_t>(bone) >= dense_.size())
+                return;
+            bool hangs_somewhere = false;
+            track.keyframes.for_each([&hangs_somewhere](const ExternalParentKeyframe &record) {
+                hangs_somewhere = hangs_somewhere || record.has_a_target();
+            });
+            DenseReasons &reason = dense_[static_cast<std::size_t>(bone)];
+            if (!hangs_somewhere || reason.external_parent)
+                return;
+            reason.external_parent = true;
+            count_external_parent++;
+        });
     for (const std::string &name : ik_bone_names) {
         const std::size_t bytes = io::utf8_to_ansi(name).size();
         if (bytes > 15) {
@@ -245,7 +264,9 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
              .integer(static_cast<long long>(count_controller_chain))
              .literal(" of ")
              .integer(static_cast<long long>(controller_chains))
-             .literal(" chain(s), source keys outside the write window ")
+             .literal(" chain(s), external parent ")
+             .integer(static_cast<long long>(count_external_parent))
+             .literal(", source keys outside the write window ")
              .integer(static_cast<long long>(outside_bones))
              .literal("; categories overlap) | ")
              .integer(static_cast<long long>(sparse_bones))
@@ -268,12 +289,14 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
 }
 
 void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
-                                      const std::vector<BonePose> &published) {
+                                      const std::vector<BonePose> &published, const ExternalParentPlan &bindings,
+                                      std::size_t model) {
     if (model_ == nullptr)
         return;
     const DeformSkeleton &skeleton = model_->skeleton;
     const std::size_t bone_count = bone_count_;
     const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed_);
+    const std::vector<int> &hangs = bindings.hanging_of_bone(model);
     for (BoneIndex ordered : write_order_) {
         const std::size_t i = static_cast<std::size_t>(ordered);
         if (!dense_[i].any())
@@ -297,6 +320,26 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
             const Mat4 &local = published[i].local;
             local_translate = Vec3{local.m[3], local.m[7], local.m[11]};
             local_rotate = quat_from_mat4(local);
+        }
+        //   A node that hangs on a bone of another model this frame writes the key that stands it where the world put it:
+        //   the world moved into the space the node's own parent stands in, and then the same pair every other key goes
+        //   through. That space already carries the rest offset of the node, so nothing is subtracted to find it here --
+        //   the world the preview handed out is the one number this reads.
+        const int hang = i < hangs.size() ? hangs[i] : -1;
+        if (hang >= 0 && i < published.size()) {
+            const BoneIndex own_parent = skeleton.bones[i].parent;
+            const bool stands_under_a_parent = own_parent >= 0 && static_cast<std::size_t>(own_parent) < bone_count &&
+                                               own_parent != static_cast<BoneIndex>(i) &&
+                                               static_cast<std::size_t>(own_parent) < published.size();
+            const Mat4 parent_world =
+                stands_under_a_parent ? published[static_cast<std::size_t>(own_parent)].world : Mat4{};
+            const Mat4 in_the_space_of_its_own_parent = mat4_mul(mat4_inverse_rigid(parent_world), published[i].world);
+            local_translate = Vec3{in_the_space_of_its_own_parent.m[3], in_the_space_of_its_own_parent.m[7],
+                                   in_the_space_of_its_own_parent.m[11]};
+            local_rotate = quat_from_mat4(in_the_space_of_its_own_parent);
+            const std::vector<ExternalParentBone> &rows = bindings.hanging_bones(model);
+            if (static_cast<std::size_t>(hang) < rows.size())
+                note_folded(rows[static_cast<std::size_t>(hang)]);
         }
         Vec3 append_translate = truth.append_translate;
         Quat append_rotate = truth.append_rotate;
@@ -328,6 +371,14 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
             written_append_[i][at].rotate = append_rotate;
         }
     }
+}
+
+void BakeKeyPlan::note_folded(const ExternalParentBone &binding) {
+    for (const FoldedBinding &known : folded_) {
+        if (known.target_model == binding.target_model && known.target_bone == binding.target_bone)
+            return;
+    }
+    folded_.push_back(FoldedBinding{binding.target_model, binding.target_bone});
 }
 
 const std::vector<std::vector<BakedKey>> &BakeKeyPlan::keys() {

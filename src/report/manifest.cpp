@@ -103,6 +103,16 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
         if (settling.blend_steps < 0 || settling.hold_steps < 0 || settling.steps < 0 || settling.dynamic_bodies < 0)
             return refuse(err, TextBuilder().literal("settling carries a negative value"));
     }
+    if (manifest.folds.recorded) {
+        if (manifest.folds.targets.empty())
+            return refuse(err, TextBuilder().literal("folds.targets must name at least one binding the keys were folded"
+                                                     " from"));
+        for (const ManifestFoldedTarget &target : manifest.folds.targets) {
+            if (target.model < 0 || target.bone.empty())
+                return refuse(err,
+                              TextBuilder().literal("folds.targets carries a negative model number or no bone name"));
+        }
+    }
     if (manifest.feasibility.recorded) {
         const ManifestJointBoxSnapshot *snapshots[2] = {&manifest.feasibility.preroll_end,
                                                         &manifest.feasibility.start_frame};
@@ -189,6 +199,12 @@ void write_settling(TextBuilder &out, const ManifestSettling &settling) {
     out.literal(",\"max_linear_velocity\":").number(settling.max_linear_velocity);
     out.literal(",\"max_angular_velocity\":").number(settling.max_angular_velocity);
     out.literal(",\"max_step_displacement\":").number(settling.max_step_displacement);
+    out.literal("}");
+}
+
+void write_folded_target(TextBuilder &out, const ManifestFoldedTarget &target) {
+    out.literal("{\"model\":").integer(target.model);
+    out.literal(",\"bone\":").text(target.bone);
     out.literal("}");
 }
 
@@ -384,6 +400,11 @@ std::string manifest_json(const Manifest &manifest, bool stamp) {
     if (manifest.settling.recorded) {
         out.literal(",\"settling\":");
         write_settling(out, manifest.settling);
+    }
+    if (manifest.folds.recorded) {
+        out.literal(",\"folds\":{\"targets\":");
+        write_list(out, manifest.folds.targets, write_folded_target);
+        out.literal("}");
     }
     if (manifest.feasibility.recorded) {
         out.literal(",\"start_pose_feasibility\":");

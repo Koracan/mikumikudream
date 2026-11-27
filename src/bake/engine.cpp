@@ -181,9 +181,10 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 
 //   The frame a walk keeps, handed over as the two rows the walk wrote for it: the animated cells a key is written
 //   from and the pose the evaluator published, whose own local cells carry the answer for the bones a controller chain
-//   moved (their animated cells are not where the half left it). The ordinal is the written model this frame belongs to.
-using KeptFrame =
-    std::function<void(std::size_t, FrameIndex, const std::vector<LocalPose> &, const std::vector<BonePose> &)>;
+//   moved (their animated cells are not where the half left it). The ordinal is the written model this frame belongs to;
+//   the bindings are that frame's own, and the row of the table that model stands in.
+using KeptFrame = std::function<void(std::size_t, FrameIndex, const std::vector<LocalPose> &,
+                                     const std::vector<BonePose> &, const ExternalParentPlan &, std::size_t)>;
 
 //   Everything one bake pass reads, named one by one: the world table it walks (one row per model of the scene), the
 //   rows of it this batch writes, and the pose table each of them keeps. The two per-call tables the evaluator and the
@@ -281,11 +282,12 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
         }
     };
     static const std::vector<BonePose> kNoPublishedPose;
-    walk.keep_frame = [&out, &keep_frame, &published, &written, seed](FrameIndex frame) {
+    walk.keep_frame = [&out, &keep_frame, &published, &written, &evaluator, seed](FrameIndex frame) {
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         for (std::size_t kept = 0; kept < written.size(); kept++) {
             keep_frame(kept, frame, out.poses[kept][at],
-                       published[kept] != nullptr ? *published[kept] : kNoPublishedPose);
+                       published[kept] != nullptr ? *published[kept] : kNoPublishedPose,
+                       evaluator.external_parent_plan(), written[kept]);
         }
     };
     const WorldWalkResult walked = walk_the_world(walk);
@@ -651,11 +653,11 @@ BakedBatch bake_models(const BakeRequest &request) {
         plans[at].prepare(model, request.world[row].motion, seed, from, to, model_info, model_warn);
     }
 
-    const auto write_keys_of_frame = [&plans](std::size_t kept, FrameIndex frame,
-                                              const std::vector<LocalPose> &pose_of_frame,
-                                              const std::vector<BonePose> &published) {
-        plans[kept].write_keys_of_frame(frame, pose_of_frame, published);
-    };
+    const auto write_keys_of_frame =
+        [&plans](std::size_t kept, FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
+                 const std::vector<BonePose> &published, const ExternalParentPlan &bindings, std::size_t model) {
+            plans[kept].write_keys_of_frame(frame, pose_of_frame, published, bindings, model);
+        };
 
     std::unique_ptr<PhysicsStepper> stepper;
     if (physics_on)
@@ -1101,6 +1103,19 @@ BakedBatch bake_models(const BakeRequest &request) {
             one.rigid_bodies = static_cast<long long>(each.asset->rigid_bodies.size());
             one.joints = static_cast<long long>(each.asset->joints.size());
             manifest.world.models.push_back(one);
+        }
+
+        //   The bindings this product's keys were folded from, named the way the world's own rows name them: the folded
+        //   target is a row of the table and a bone of it, and the manifest says who that is. A product no binding reached
+        //   records nothing, so the two manifests differ by this section.
+        if (const std::vector<FoldedBinding> &folded = plans[at].folded_bindings(); !folded.empty()) {
+            manifest.folds.recorded = true;
+            for (const FoldedBinding &binding : folded) {
+                ManifestFoldedTarget one;
+                one.model = table[binding.target_model].model_identity;
+                one.bone = table[binding.target_model].asset->skeleton.bones[binding.target_bone].name;
+                manifest.folds.targets.push_back(std::move(one));
+            }
         }
 
         manifest.settling.recorded = physics_on;
