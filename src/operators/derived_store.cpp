@@ -71,6 +71,11 @@ bool DerivedStore::pose_stands_at(const Identity &edit_version, const Identity &
     return rig.holds && rig.edit_version == edit_version && rig.frame_key == frame_key && rig.frame == frame;
 }
 
+void DerivedStore::the_pose_no_longer_stands() {
+    rig.holds = false;
+    rig.solved = false;
+}
+
 const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, const session::View &view,
                                                           FrameIndex frame) {
     bind_assets(edit);
@@ -83,7 +88,7 @@ const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, 
         rig.machine = std::make_unique<SkeletonEvaluator>();
         rig.profile = profile_name;
         rig.substeps = substeps;
-        rig.holds = false;
+        the_pose_no_longer_stands();
     }
     const Identity edit_version = edit.identity();
     const Identity frame_key = view.frame_key();

@@ -352,9 +352,11 @@ bool reset_world() {
     if (!world_is_built(world))
         return false;
     //   The payload goes with the key: the bodies, the snapshots and the frame the world stood on are what the stepper
-    //   built, and it keeps only the two numbers it counts its whole life with.
+    //   built, and it keeps only the two numbers it counts its whole life with. The pose in hand goes too: the rows the
+    //   world wrote back are what a reader still sees there, and a world built again must not be seeded from them.
     world.stepper->reset_world();
     world.let_write_back_go();
+    derived_store().the_pose_no_longer_stands();
     world.built_on = WorldKey{};
     world.walked_from_start_frame = false;
     world.seeded_from_start_frame = false;
