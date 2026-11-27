@@ -77,8 +77,6 @@ def the_closed_arm():
     environment = gui_environment()
     root = os.path.join(TMP, "closed")
     shutil.rmtree(root, ignore_errors=True)
-    shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(environment.exe)), "python_scripts"),
-                    os.path.join(root, "python_scripts"))
     os.makedirs(os.path.join(root, "config"))
     with open(os.path.join(root, "config", "control-port"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("off\n")

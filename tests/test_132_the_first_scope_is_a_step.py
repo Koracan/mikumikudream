@@ -17,7 +17,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
-from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t132-first-scope")
 MARK = "[FIRST] "
@@ -27,9 +26,6 @@ def _data_root():
     data = os.path.join(TMP, "data")
     shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data)
-    scripts = os.path.join(os.path.dirname(os.path.abspath(gui_environment().exe)), "python_scripts")
-    shutil.copytree(scripts, os.path.join(data, "python_scripts"),
-                    ignore=shutil.ignore_patterns("__pycache__"))
     return data
 
 

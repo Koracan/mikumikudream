@@ -86,7 +86,7 @@ The scene is a QQuickWindow, not a QWidget. Give a dialog the visible scene as i
 
 One interpreter serves every script of a run and is not restarted between them, so `sys.path` is one list with no fresh copy per script.
 
-The program puts two directories of its own on that list: `python_scripts` beside the executable (when the data root is another directory, its copy of that tree comes first) and `plugins` beside the executable. A plugin directory is not put there: it is a package named after itself, one level below the root.
+The program puts two directories of its own on that list, both beside the executable: `python_scripts`, the script tree that ships with the package, and `plugins`. A plugin directory is not put there: it is a package named after itself, one level below the root.
 
 So every module this program carries is imported through the package it lives in:
 

@@ -536,8 +536,8 @@ toast.problem.commands_import	en	the commands module at %1 could not be imported
 toast.problem.commands_import	zh	%1 那个 commands 模块导入失败：%2
 toast.problem.commands_missing	en	no commands module is at %1
 toast.problem.commands_missing	zh	没有 commands 模块在 %1
-toast.problem.commands_no_data_root	en	this run has no data root
-toast.problem.commands_no_data_root	zh	这一跑没有数据根
+toast.problem.commands_no_exe_dir	en	this run cannot get the exe's own directory, so its commands module has no path
+toast.problem.commands_no_exe_dir	zh	这一跑取不到 exe 自己的目录，它的 commands 模块没有路径
 toast.problem.commands_no_object	en	the commands module at %1 published no object
 toast.problem.commands_no_object	zh	%1 那个 commands 模块没有交出对象
 toast.problem.gesture_failed	en	the time view's gesture failed: %1

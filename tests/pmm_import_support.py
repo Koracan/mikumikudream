@@ -198,16 +198,10 @@ def key_at(track, frame):
 
 
 def data_root_beside(label):
-    """One writable data root carrying the program's own script tree: the window reads commands.py from there."""
+    """One writable data root of its own: the script tree ships beside the exe and is not copied here."""
     import shutil
-    from gui_shell_support import gui_environment
     data = os.path.join(TMP, label)
     shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data)
-    exe_dir = os.path.dirname(os.path.abspath(gui_environment().exe))
-    shutil.copytree(os.path.join(exe_dir, "python_scripts"), os.path.join(data, "python_scripts"),
-                    ignore=shutil.ignore_patterns("__pycache__"))
-    if os.path.isdir(os.path.join(exe_dir, "i18n")):
-        shutil.copytree(os.path.join(exe_dir, "i18n"), os.path.join(data, "i18n"))
     return data
 

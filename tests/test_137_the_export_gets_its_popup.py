@@ -17,7 +17,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import control_port_support                                                 # noqa: E402
 import tmp_root                                                            # noqa: E402
 from control_port_support import Port, run_cli, run_code, wait_for_a_reading  # noqa: E402
 
@@ -227,15 +226,6 @@ def _wait(port, satisfied, what, attempts=800):
     return wait_for_a_reading(lambda: _reading(port), satisfied, attempts=attempts, what=what)
 
 
-def _a_data_root_with_the_commands_module():
-    root = os.path.join(control_port_support.TMP, LABEL)
-    shutil.rmtree(root, ignore_errors=True)
-    os.makedirs(root)
-    shutil.copytree(os.path.join(ROOT, "src", "python_scripts"), os.path.join(root, "python_scripts"),
-                    ignore=shutil.ignore_patterns("__pycache__"))
-    return root
-
-
 def _toasts_since(before, after):
     known = [one["id"] for one in before]
     return [one for one in after if one["id"] not in known]
@@ -247,7 +237,6 @@ def _run_the_arm():
             os.remove(path)
     shutil.rmtree(FAIL_DIR, ignore_errors=True)
     os.makedirs(FAIL_DIR)
-    _a_data_root_with_the_commands_module()
     arm = {}
     with Port(label=LABEL) as port:
         arm["setup"] = _ask(port, _script(SETUP))

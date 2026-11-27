@@ -18,7 +18,6 @@
 #include "core/json_writer.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
-#include "runtime/data_dirs.h"
 
 #include <Python.h>
 
@@ -862,8 +861,8 @@ ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
 
 namespace {
 
-//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及这一跑那两处 python_scripts
-//  与两处 plugins 都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
+//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及 exe 旁那棵 python_scripts
+//  与 plugins 都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
 //  插在最前面还是追加在最后是两件事：脚本树要压过别处，插件的名字不许压过标准库。
 void a_directory_on_path(const std::string &directory, bool last = false) {
     PyObject *sys = PyImport_ImportModule("sys");
@@ -907,50 +906,15 @@ void script_directory_on_path(const std::string &path) {
     a_directory_on_path(path.substr(0, slash));
 }
 
-bool the_same_directory(const std::string &one, const std::string &other) {
-#ifdef _WIN32
-    if (one.size() != other.size())
-        return false;
-    for (std::size_t i = 0; i < one.size(); ++i) {
-        const auto left = static_cast<unsigned char>(one[i]);
-        const auto right = static_cast<unsigned char>(other[i]);
-        if (std::tolower(left) != std::tolower(right))
-            return false;
-    }
-    return true;
-#else
-    return one == other;
-#endif
 }
 
-//  这一跑有两处根：数据根那份是这个人自己的，程序自己那份随 exe 走；同名时数据根那份赢，所以它在前面。
-const std::vector<std::string> &program_script_roots() {
-    static const std::vector<std::string> roots = [] {
-        std::vector<std::string> found;
-        const DataDirs dirs = resolve_data_dirs();
-        if (!dirs.root.empty())
-            found.push_back(dirs.root);
-        const std::string exe_dir = executable_dir();
-        if (!exe_dir.empty())
-            found.push_back(exe_dir);
-        std::vector<std::string> unique;
-        for (const std::string &root : found) {
-            const bool taken = std::any_of(unique.begin(), unique.end(),
-                                           [&root](const std::string &one) { return the_same_directory(one, root); });
-            if (!taken)
-                unique.push_back(root);
-        }
-        return unique;
-    }();
-    return roots;
-}
-
-}
-
+//  脚本树只有一处：exe 旁那份 python_scripts，随包分发。数据根装的是这个人的配置与项目，脚本不在那里。
 std::vector<std::string> program_script_directories() {
+    const std::string exe_dir = executable_dir();
+    if (exe_dir.empty())
+        return std::vector<std::string>();
     std::vector<std::string> directories;
-    for (const std::string &root : program_script_roots())
-        directories.push_back(TextBuilder().literal(root).literal("/python_scripts").take());
+    directories.push_back(TextBuilder().literal(exe_dir).literal("/python_scripts").take());
     return directories;
 }
 
@@ -962,7 +926,7 @@ std::string program_plugin_directory() {
     return TextBuilder().literal(exe_dir).literal("/plugins").take();
 }
 
-//  库与脚本同住一棵树：每个 python_scripts 旁边那份 mmdm 都是这个模块的一格，顺序与脚本搜索同。
+//  库与脚本同住一棵树：脚本树旁边那份 mmdm 是这个模块的一格。
 void give_mmdm_its_path(PyObject *module) {
     if (module == nullptr)
         return;
@@ -1005,11 +969,9 @@ std::string program_module_file(const std::string &module) {
 }
 
 void program_directories_on_path() {
-    //  脚本树插在最前面，插的次序与搜索的次序相反，后插的站在最前面，数据根那份因此赢；插件根追加在最后，插件的名字
-    //  因此永远压不过标准库与装好的包。
-    const std::vector<std::string> scripts = program_script_directories();
-    for (auto it = scripts.rbegin(); it != scripts.rend(); ++it)
-        a_directory_on_path(*it);
+    //  脚本树插在最前面，插件根追加在最后，插件的名字因此永远压不过标准库与装好的包。
+    for (const std::string &directory : program_script_directories())
+        a_directory_on_path(directory);
     const std::string plugins = program_plugin_directory();
     if (!plugins.empty())
         a_directory_on_path(plugins, true);

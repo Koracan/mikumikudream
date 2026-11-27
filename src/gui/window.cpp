@@ -18,7 +18,6 @@
 #include "operators/registry.h"
 #include "operators/scope.h"
 #include "operators/values.h"
-#include "runtime/data_dirs.h"
 #include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
@@ -196,9 +195,9 @@ void for_each_scene_item(const QQuickWindow *window, OnRow on_row, OnMenu on_men
     }
 }
 
-//   The commands module is a person's file under this run's data root: this program imports it, hands it the window it
-//   publishes on, and reads back whether it arrived. The path is put in as one literal, so the file it names and the
-//   file this text runs cannot drift apart.
+//   The commands module ships with the package, one module of the script tree beside the exe: this program imports it,
+//   hands it the window it publishes on, and reads back whether it arrived. The path is put in as one literal, so the
+//   file it names and the file this text runs cannot drift apart.
 std::string commands_import_source(const std::string &path) {
     return TextBuilder()
         .literal("import importlib.util\n"
@@ -451,15 +450,14 @@ void MainWindow::load_scene() {
 //   One import, once per run: the module runs inside the embedded interpreter, so a broken one is a failed execution
 //   and not a crash, and the window it stands in goes on with the seven rows that module answers for switched off.
 void MainWindow::load_commands() {
-    const DataDirs dirs = resolve_data_dirs();
-    const std::string path = TextBuilder().literal(dirs.root).literal("/python_scripts/commands.py").take();
+    const std::string path = mmdm::program_module_file("commands");
     ScriptReport report;
     //   The line stderr and commandsProblem carry is the English contract; the row this window says is the same fact
     //   read out of the catalog in the language this run speaks.
     QString said;
-    if (dirs.root.empty()) {
-        commands_problem_ = "this run has no data root, so its commands module has no path";
-        said = mmdm::gui::tr("toast.problem.commands_no_data_root");
+    if (path.empty()) {
+        commands_problem_ = "this run cannot get the exe's own directory, so its commands module has no path";
+        said = mmdm::gui::tr("toast.problem.commands_no_exe_dir");
     } else if (!file_exists(path)) {
         commands_problem_ = TextBuilder().literal("no commands module is at ").literal(path).take();
         said = mmdm::gui::tr("toast.problem.commands_missing").arg(QString::fromStdString(path));

@@ -152,11 +152,6 @@ WINDOW_COLD_START_BUDGETS = {
         " with nothing unsaved, the three answers to the question, and the product's own offscreen guard, which can only"
         " speak where no fake is installed. A session is unsaved once per process and the question is answered once in"
         " it, so five answers are five launches; the number is the bound"),
-    "test_111_a_broken_commands_module_leaves_the_window_usable": (2, "one launch per interface language: the same"
-        " broken data root is started once in Chinese and once in English, because the failure row is the catalog's"
-        " sentence in each while commandsProblem and stderr stay the same English line, and one process speaks one"
-        " language. Each launch reads that process's own rows, its own commandsProblem and its own close button"
-        " (measured 2026-11-22); the number is the bound"),
     "test_135_the_elided_sentence_and_the_expand_key": (1, "one control port carries the whole question: the"
         " elided row, the key a click opens it with, the rows that make way, the second row that takes the place of"
         " the first and the informational row's own clock are all rows of one live stack, and a second launch would"
@@ -442,11 +437,6 @@ WINDOW_HOST_REASONS = {
         " is that process's own evaluation of one frame, and the key's four numbers and the undo depth are read off the"
         " same session. A host with no window registers neither the call nor the beat, so this row stays on the window"
         " host and pays for its one launch",
-    "test_111_a_broken_commands_module_leaves_the_window_usable": "[window-run] the object under test is the window"
-        " program starting on a data root whose commands module is broken: the rows it switches off, the sentence its"
-        " status line and its stderr carry, the C++ row that still lands and the close button that closes it are all"
-        " that process's own. A host with no window imports no commands module and shows no window to judge, so this"
-        " row stays on the window host and pays for its one launch",
     "test_116_the_close_button_asks_before_it_closes": "[window-run] what it judges is that window's own close: the"
         " close is the scene's closing handler, the question it asks and its three answers are read from the catalog that"
         " program resolves, the save answer runs that window's own save, and whether the window closed is that same"
