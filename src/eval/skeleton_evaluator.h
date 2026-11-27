@@ -6,6 +6,7 @@
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
 #include "core/math.h"
+#include "eval/external_parent_plan.h"
 #include "eval/ik_readings.h"
 #include "eval/model_workers.h"
 #include "eval/motion_sampler.h"
@@ -71,7 +72,9 @@ class SkeletonEvaluator {
     //   One batch of models, by index into the table the caller hands over. The three passes of a frame each take
     //   one, so a caller that splits a frame's models into layers runs a round per layer: inside a layer the work
     //   is still one round, between layers it is serial. A batch that names every model runs the pass a door
-    //   without a batch runs, byte for byte; a batch that names none runs nothing.
+    //   without a batch runs, byte for byte; a batch that names none runs nothing. A pass also splits the batch by
+    //   itself when a model of it hangs on another, because then the models are not independent any more: every pass
+    //   runs one round per layer, in layer order, and a table that hangs nothing is one round over the whole batch.
     using ModelBatch = std::vector<std::size_t>;
 
     //   Which models want their skin in the SAME round as the trip after the physics write-back: a beat that
@@ -105,14 +108,15 @@ class SkeletonEvaluator {
     //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
     //   never runs the FK pass and never steps the physics. False means there is no state of those models
     //   to run it on (nothing was republished).
-    bool republish_physics_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
+    bool republish_physics_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame);
 
     //   The trip above over one batch of models: the same round, the same cells, on those models alone. A frame
     //   whose models are split into batches runs one trip per batch, and what it leaves adds up to one trip over
     //   every model. This pass reads what the physics write-back left in the channel, so the batches of a split
-    //   frame all run after every batch's FK pass and after that write-back.
+    //   frame all run after every batch's FK pass and after that write-back. The frame is the one the bindings are
+    //   read at: a bone hanging on a bone the write-back moved follows it in this trip.
     void run_physics_trip(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
-                          const ModelBatch &batch, SkinTheModels skin = SkinTheModels::None,
+                          const ModelBatch &batch, FrameIndex frame, SkinTheModels skin = SkinTheModels::None,
                           std::size_t skin_model = 0);
 
     //   世界读的是姿态通道，而"同一帧的姿态又算了一遍"（拖动、数值输入，含控制器那一半解完之后）这一趟不经过
@@ -178,6 +182,9 @@ class SkeletonEvaluator {
     void skin(const std::vector<EvaluationModelSource> &models, const PoseSet &poses, std::size_t model_index);
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
+    //   This frame's bindings and the layers they order the models in, as the pose the results carry was solved from: a
+    //   reader that has to say where a node that hangs on another model stands reads it here instead of asking again.
+    const ExternalParentPlan &external_parent_plan() const { return plan_; }
     //   这一帧的控制器半：每一条控制器驱动的链这一帧解出来的是什么、残差多少、离作者的目标还差多远。它是求值的
     //   一步，所以每一扇给出姿态的门交出来的都是同一个答案，实时预览与烘焙读的也是同一段。
     const IkApplyReadings &ik_half() const { return ik_half_; }
@@ -216,6 +223,15 @@ class SkeletonEvaluator {
     //   per code. A door that names every model in model order then makes a beat's sequence a function of the
     //   scene, not of which worker finished first.
     void merge_warnings(const ModelBatch &batch);
+    //   The bindings of this frame, read once per door call: a plan that is already this table's and this frame's is
+    //   kept, so the passes of one frame read one answer and the runtimes holding it stay valid.
+    void hold_the_plan(const std::vector<EvaluationModelSource> &models, FrameIndex frame);
+    //   The plan each runtime of this batch reads, stamped after the plan and after a state is built or kept: a runtime
+    //   is never asked to hang on a plan the door it runs under did not make.
+    void stamp_bindings(const ModelBatch &batch);
+    //   The bones of the models the batch names that hang on another model follow it inside the pose the controller half
+    //   wrote: the half answers in the evaluation and not in the state, so the world below a hanging bone is walked there.
+    bool settle_hanging_in_the_pose(const ModelBatch &batch);
     //   The FK pass over one batch, into the before-the-write-back half: one round, one job per model, and the
     //   state of those models already kept or built by the door above.
     void run_fk_round(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
@@ -261,6 +277,9 @@ class SkeletonEvaluator {
 
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
+    //   This frame's bindings and the layers they order the models in, and the rounds one pass of that frame runs.
+    ExternalParentPlan plan_;
+    std::vector<ModelBatch> rounds_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;

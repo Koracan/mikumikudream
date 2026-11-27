@@ -2,6 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
+#include "eval/external_parent_plan.h"
 #include "eval/ik_chains.h"
 #include "eval/ik_readings.h"
 #include "eval/internal_ik.h"
@@ -12,21 +13,36 @@
 
 namespace mmdm {
 
+//   Where the controllers of one model stand when they hang on a bone of another model: the world of that bone, read off
+//   the pose a caller passes - the evaluation the half answers in, so a chain a layer later than the model it hangs on
+//   starts from what that model's half already wrote. A controller that hangs on nothing is read the way it always is.
+struct HangingControllerWorld {
+    const std::vector<ModelEvaluation> *published = nullptr;
+    const ExternalParentPlan *plan = nullptr;
+    std::size_t model = 0;
+
+    bool world_of(const std::string &node, Mat4 *out) const;
+};
+
 //  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
 //  非骨控制器按捕获骨的世界变换把它捕获的 rest 与键上的偏移搬到世界，骨型控制器就是那根骨的头。
 //  A candidate pose names the model it belongs to by the number its document gives it, not by the slot it happens to
 //  stand in: that number is what the two doors below take, and a slot passed here would silently drop the candidate.
+//   A controller that hangs on a bone of another model stands in that bone's space, so a caller that has this frame's
+//   bindings in hand passes them and reads the one answer the pose itself was solved from; nullptr reads the controller
+//   where its own capture bone puts it.
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                const PlannedControllers &planned, const std::vector<BonePose> &bones, FrameIndex frame,
                                const GestureOverride &candidate, const std::string &name, Vec3 *out,
-                               IkTurn *out_turn = nullptr);
+                               IkTurn *out_turn = nullptr, const HangingControllerWorld *hanging = nullptr);
 
 inline bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                       const PlannedControllers &planned, const ModelEvaluation &evaluation,
                                       FrameIndex frame, const GestureOverride &candidate, const std::string &name,
-                                      Vec3 *out, IkTurn *out_turn = nullptr) {
+                                      Vec3 *out, IkTurn *out_turn = nullptr,
+                                      const HangingControllerWorld *hanging = nullptr) {
     return controller_world_position(model_identity, asset, motion, planned, evaluation.bones, frame, candidate, name,
-                                     out, out_turn);
+                                     out, out_turn, hanging);
 }
 
 //   一条链的目标（或极向量）住在哪：骨键里，还是它自己的一条控制器轨道里。捕获骨与捕获位置是计划那一份，
@@ -54,6 +70,6 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
                                     const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, FrameIndex frame,
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
-                                    const MotionSampler *sampler);
+                                    const MotionSampler *sampler, const HangingControllerWorld *hanging = nullptr);
 
 }
