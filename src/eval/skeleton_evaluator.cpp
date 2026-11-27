@@ -1259,7 +1259,7 @@ void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelS
                 continue;
             //   A controller that hangs on a bone of another model stands there while this half solves: the chain it names
             //   pulls to that model's bone, and the layer it hangs on answered before this one runs.
-            const HangingControllerWorld hanging{&results_, &plan_, index};
+            const HangingWorld hanging{&results_, &plan_, index};
             IkApplyReadings one = apply_controller_ik(slot.runtime->half_constraints, models[index].model_identity,
                                                       *asset, *motion, slot.runtime->half_controllers, frame, candidate,
                                                       results_[index], sampler_of_beat(index), &hanging);

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 这一整个模块只判一件事：绑上去之后拖动，按键空间就是它挂着的那根骨的父空间——手柄、拖出来的数与落下去的键都是同一个空间里的数。
-"""绑定的节点拖一点微调时，画面跟着指针走同样的量，落下来的键是父骨空间里的偏移；没绑的骨拖起来与今天一样。"""
+# WINDOW-MODULE: 这一整个模块只判一件事：绑上去之后，键空间就是它挂着的那根骨的父空间——手柄、拖出来的数、落下去的键与一条链的 goal 那一格都是同一个空间里的数。
+"""绑定的节点拖一点微调时，画面跟着指针走同样的量，落下来的键是父骨空间里的偏移；没绑的骨拖起来与今天一样。
+一条链的 goal 住在骨里时（足ＩＫ 那一格），把它写成末端此刻的世界点之后，同一帧再读回来末端不动。"""
 import json
 import os
 import sys
@@ -19,6 +20,7 @@ from control_port_support import Port, run_code  # noqa: E402
 TMP = tmp_root.tmp_dir("t164-the-drag-lands-in-the-parent-space")
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 ARMS = os.path.join(ROOT, "assets", "fixtures", "arms-without-ik.pmx")
+LEG = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
 MARK = "[T164] "
 #  绕 z 转四分之一圈的那一格（正弦与余弦）：父骨的世界因此不是单位阵，键空间与"自家父骨"才分得开。
 QUARTER_TURN = 0.7071067811865476
@@ -33,6 +35,10 @@ PARENT_OFFSET = (0.0, 1.0, 0.0)
 HANGING_BONE = "支点"
 FAR_BONE = "先端"
 PARENT_BONE = "全ての親"
+#  足ＩＫ 那一格：goal 住在骨里，而那根骨可以挂到别的模型的骨上——它自己就是那条链的目标。
+ROD = "棒"
+LEG_GOAL = "左足ＩＫ"
+LEG_END = "左足首"
 #  控制器是它的链计划给它起的名字；它自己的一条轨，挂上去之后仍然按父骨空间里的偏移读。
 GOAL = "left_arm_ik"
 
@@ -44,6 +50,7 @@ import mmdm
 
 PENDULUM = %r
 ARMS = %r
+LEG = %r
 OUT = %r
 QUARTER_TURN = %r
 DRAG_START = %r
@@ -53,6 +60,8 @@ FAR_BONE = %r
 PARENT_BONE = %r
 GOAL = %r
 PARENT_OFFSET = %r
+ROD = %r
+LEG_GOAL = %r
 
 
 def call(op, **params):
@@ -211,9 +220,50 @@ if goal_flat is not None:
     drag("controller-flat-during")
     reading["controller_flat_keys_during"] = cells()
 
+
+# 六、goal 住在骨里、而那根骨挂在另一份模型的骨上（足ＩＫ 那一格就是它）：ik_snapshot 把末端此刻的世界点写进那一格，
+# 同一帧再读回来末端一个位置也不动；不挂的那一份作对照。
+def bone_row(name):
+    rows = (call("row_model").get("data") or {}).get("rows") or []
+    found = [row for row in rows if row.get("kind") == "bone" and row.get("name") == name]
+    return found[0] if found else None
+
+
+def goal_worlds():
+    chains = (call("ik_chains", model="#2").get("data") or {}).get("chains") or []
+    return {chain["goal"]: chain["goal_world"] for chain in chains}
+
+
+def leg_scene(bound):
+    call("new_project")
+    call("switch_physics", on=False)
+    call("add_model", path=PENDULUM)
+    call("add_model", path=LEG)
+    call("select_bone", index=0, model="#1")
+    call("edit_pose", component="py", value=PARENT_OFFSET[1])
+    call("edit_pose", component="rz", value=QUARTER_TURN)
+    call("edit_pose", component="rw", value=QUARTER_TURN)
+    call("keypose", frame=0)
+    out = {"write": None}
+    if bound:
+        call("select_row", row=bone_row(LEG_GOAL)["identity"])
+        out["write"] = call("external_parent", node=LEG_GOAL, frame=0, target_model="#1", target_bone=ROD)
+    call("select_row", row=bone_row(LEG_GOAL)["identity"])
+    out["before"] = bones("leg-bound-before" if bound else "leg-loose-before")
+    out["chains_before"] = goal_worlds()
+    out["snapshot"] = call("ik_snapshot", chain=LEG_GOAL, frame=0)
+    out["after"] = bones("leg-bound-after" if bound else "leg-loose-after")
+    out["chains_after"] = goal_worlds()
+    return out
+
+
+reading["leg_found"] = bone_row(LEG_GOAL) is not None
+reading["leg_bound"] = leg_scene(True) if reading["leg_found"] else None
+reading["leg_loose"] = leg_scene(False) if reading["leg_found"] else None
+
 print(%r + json.dumps(reading, ensure_ascii=False, sort_keys=True))
-""" % (PENDULUM, ARMS, TMP, QUARTER_TURN, DRAG_START, DRAG_STEPS, HANGING_BONE, FAR_BONE, PARENT_BONE, GOAL,
-       PARENT_OFFSET, MARK)
+""" % (PENDULUM, ARMS, LEG, TMP, QUARTER_TURN, DRAG_START, DRAG_STEPS, HANGING_BONE, FAR_BONE, PARENT_BONE, GOAL,
+       PARENT_OFFSET, ROD, LEG_GOAL, MARK)
 
 
 _ARM = {}
@@ -338,6 +388,31 @@ class TheDragAndTheKeyLandInTheParentSpace(unittest.TestCase):
         goals = {chain["goal"]: chain["goal_world"] for chain in arm["controller_chains_landed"]["data"]["chains"]}
         self.assertPlaced("the key that landed is not the offset the chain's goal stands at, read in the parent's"
                           " space", goals[GOAL], placed(arm["controller_parent"][PARENT_BONE], landed))
+
+    def the_goal_takes_the_end_place(self, scene, what):
+        '''这一格写成末端此刻站的那一点：写完之后 goal 就站在末端站过的地方，同一帧再读回来末端不动。'''
+        self.assertTrue(scene["snapshot"]["data"]["written"], "%s: the snapshot wrote nothing: %r" % (what, scene["snapshot"]))
+        end_before = head(scene["before"][LEG_END])
+        goal_before = head(scene["before"][LEG_GOAL])
+        goal_after = scene["chains_after"][LEG_GOAL]
+        self.assertGreater(max(abs(a - b) for a, b in zip(goal_before, goal_after)), TOLERANCE,
+                           "%s: the goal already stood where the end bone stands, so this scene judges nothing"
+                           % what)
+        self.assertPlaced("%s: the goal does not stand where the end bone stood, so the key written is not that"
+                          " point read in the space the goal lives in" % what, end_before, goal_after)
+        self.assertPlaced("%s: reading the frame back after the snapshot moved the end bone" % what, end_before,
+                          head(scene["after"][LEG_END]))
+
+    def test_a_goal_bone_that_hangs_takes_the_end_s_place(self):
+        arm = the_window_arm()
+        self.assertTrue(arm["leg_found"], "the fixture carries no goal bone this scene can name")
+        self.assertTrue(arm["leg_bound"]["write"]["ok"], arm["leg_bound"]["write"])
+        self.the_goal_takes_the_end_place(arm["leg_bound"], "a goal bone hanging on another model's bone")
+
+    def test_a_goal_bone_under_its_own_parent_takes_the_end_s_place(self):
+        arm = the_window_arm()
+        self.assertTrue(arm["leg_found"], "the fixture carries no goal bone this scene can name")
+        self.the_goal_takes_the_end_place(arm["leg_loose"], "a goal bone under its own parent")
 
 
 if __name__ == "__main__":

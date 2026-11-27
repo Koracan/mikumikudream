@@ -157,7 +157,7 @@ void fill_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camer
 void fill_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsset &asset, const MotionValue &motion,
                        const IkChainPlan *plan, const ModelEvaluation &evaluation, FrameIndex frame,
                        const GestureOverride &candidate, const std::vector<int> &selected,
-                       const std::string &selected_controller, int main, const HangingControllerWorld *hanging) {
+                       const std::string &selected_controller, int main, const HangingWorld *hanging) {
     scene->bone_overlay = bone_overlay_facts_of(model_identity, asset, motion, plan, evaluation, frame, candidate,
                                                 selected, selected_controller, main, hanging);
     const values::BoneOverlayFacts &facts = scene->bone_overlay;
@@ -582,8 +582,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         const MotionValue *motion = edit.motion_of(model);
         const operators::ChainPlanLookup planned = operators::chains_planned_for(*world[model].asset);
         const SkeletonEvaluator *machine = derived.rig_machine();
-        const HangingControllerWorld hanging =
-            machine == nullptr ? HangingControllerWorld{} : HangingControllerWorld::of(poses, *machine, model);
+        const HangingWorld hanging = machine == nullptr ? HangingWorld{} : HangingWorld::of(poses, *machine, model);
         fill_bone_overlay(&scene, world[model].model_identity, *world[model].asset, *motion, planned.plan, poses[model],
                           frame, view.candidate(), request.selected_bones, request.selected_controller,
                           request.main_bone, machine == nullptr ? nullptr : &hanging);

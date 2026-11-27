@@ -207,9 +207,8 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
         //   A controller that hangs on a bone of another model stands there: the point below is where the pose this call
         //   just read was solved towards, not where that controller's own capture bone would put it.
         const SkeletonEvaluator *machine = derived_store().rig_machine();
-        const HangingControllerWorld hanging{&poses, machine == nullptr ? nullptr : &machine->external_parent_plan(),
-                                             model};
-        const HangingControllerWorld *binding = machine == nullptr ? nullptr : &hanging;
+        const HangingWorld hanging{&poses, machine == nullptr ? nullptr : &machine->external_parent_plan(), model};
+        const HangingWorld *binding = machine == nullptr ? nullptr : &hanging;
         reading.goal_world.reserve(reading.list.chains.size());
         reading.pole_world.reserve(reading.list.chains.size());
         for (const IkChain &chain : reading.list.chains) {

@@ -158,8 +158,8 @@ bool controller_position_at(const EditData &edit, const View &view, FrameIndex f
     const ModelEvaluation *evaluated = model_pose(machine.results(), here.index);
     if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr)
         return false;
-    const HangingControllerWorld hanging =
-        HangingControllerWorld::of(gizmo_detail::pose_before_write_back(edit, view, frame), machine, here.index);
+    const HangingWorld hanging =
+        HangingWorld::of(gizmo_detail::pose_before_write_back(edit, view, frame), machine, here.index);
     return controller_world_position(here.value->model_identity(), *here.asset, here.value->motion(),
                                      planned_controllers_of(*here.asset), *evaluated, frame, view.candidate(), name,
                                      out, nullptr, &hanging);
@@ -355,12 +355,12 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     //   capture bone otherwise. A world delta becomes a key delta by that one rotation, so the drag's two ends read the
     //   same space the candidate is read back in.
     const SkeletonEvaluator &machine = gizmo_detail::machine_at(edit, view, frame);
-    const HangingControllerWorld hanging =
-        HangingControllerWorld::of(gizmo_detail::pose_before_write_back(edit, view, frame), machine, here.index);
+    const HangingWorld hanging =
+        HangingWorld::of(gizmo_detail::pose_before_write_back(edit, view, frame), machine, here.index);
     Mat4 space;
     gesture.drag_controller.parent_world = Quat{};
     gesture.drag_controller.parent_origin = Vec3{};
-    if (hanging.world_of(name, &space)) {
+    if (hanging.world_of_controller(name, &space)) {
         gesture.drag_controller.parent_world = quat_normalize(quat_from_mat4(space));
         gesture.drag_controller.parent_origin = Vec3{space.m[3], space.m[7], space.m[11]};
     } else {
@@ -699,8 +699,8 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
         return result;
     }
     const SkeletonEvaluator &machine = gizmo_detail::machine_at(edit, next, frame);
-    const HangingControllerWorld hanging =
-        HangingControllerWorld::of(gizmo_detail::pose_before_write_back(edit, next, frame), machine, here.index);
+    const HangingWorld hanging =
+        HangingWorld::of(gizmo_detail::pose_before_write_back(edit, next, frame), machine, here.index);
     const session::PickResult pick =
         session::pick_bone(here.index, *here.asset, here.value->motion(), planned_controllers_of(*here.asset),
                            *evaluated, looking, site.width, site.height, px, py, frame, view.candidate(), &hanging);

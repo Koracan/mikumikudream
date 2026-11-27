@@ -186,7 +186,7 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
                                                const IkChainPlan *plan, const ModelEvaluation &evaluation,
                                                FrameIndex frame, const GestureOverride &candidate,
                                                const std::vector<int> &selected, const std::string &selected_controller,
-                                               int main, const HangingControllerWorld *hanging) {
+                                               int main, const HangingWorld *hanging) {
     values::BoneOverlayFacts facts;
     PlannedControllers planned;
     if (plan != nullptr)
@@ -348,7 +348,7 @@ CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 
 PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                      const PlannedControllers &planned, const ModelEvaluation &eval, const CameraParameters &camera,
                      int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate,
-                     const HangingControllerWorld *hanging) {
+                     const HangingWorld *hanging) {
     PickResult result;
     result.px = px;
     result.py = py;

@@ -208,8 +208,7 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
     //   The space this frame's answers were solved in: a goal that hangs on another model's bone stands there, and the
     //   value written for it is the offset in that bone's space.
     const SkeletonEvaluator *machine = derived_store().rig_machine();
-    const HangingControllerWorld hanging =
-        machine == nullptr ? HangingControllerWorld{} : HangingControllerWorld::of(poses, *machine, model);
+    const HangingWorld hanging = machine == nullptr ? HangingWorld{} : HangingWorld::of(poses, *machine, model);
     Vec3 value;
     std::string problem;
     if (!ik_value_landing_at(*asset, pose, the_goals_place(chain), shown, &value, problem,
@@ -261,7 +260,7 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
                                        .take());
         numbers.has_rotation = true;
         Mat4 space;
-        const bool hangs = machine != nullptr && hanging.world_of(chain.goal, &space);
+        const bool hangs = machine != nullptr && hanging.world_of_controller(chain.goal, &space);
         numbers.rotation =
             vec4(ik_value_of_turn(turn, hangs ? space : capture_world_of(*asset, pose, chain.capture_bone)));
         reading.has_rotation = true;

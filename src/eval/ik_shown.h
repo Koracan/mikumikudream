@@ -21,6 +21,6 @@ Quat ik_value_of_turn(const Quat &turn, const Mat4 &parent_world);
 bool ik_turn_keeping_the_shown_pose(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, const IkConstraint &constraint,
                                     const ModelEvaluation &pose, FrameIndex frame, const Vec3 &goal, Quat *out,
-                                    std::string &problem, const HangingControllerWorld *hanging = nullptr);
+                                    std::string &problem, const HangingWorld *hanging = nullptr);
 
 }

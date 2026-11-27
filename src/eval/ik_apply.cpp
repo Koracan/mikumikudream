@@ -93,8 +93,7 @@ class TheFrameControllers {
 //  同一次落地也交出它的转：骨型控制器的值是那根骨的键，没有转这一档。
 bool world_position_of_reading(int model_identity, const ModelAsset &asset, const std::vector<BonePose> &bones,
                                const ControllerReading &reading, const GestureOverride &candidate,
-                               const std::string &name, const HangingControllerWorld *hanging, Vec3 *out,
-                               IkTurn *out_turn) {
+                               const std::string &name, const HangingWorld *hanging, Vec3 *out, IkTurn *out_turn) {
     if (reading.place.kind == ControllerKind::Missing)
         return false;
     if (reading.place.kind == ControllerKind::Bone) {
@@ -120,7 +119,7 @@ bool world_position_of_reading(int model_identity, const ModelAsset &asset, cons
     //   its own capture offset is not part of that: zero offset stands on the bone it hangs on.
     Mat4 parent_world;
     Vec3 rest = reading.rest;
-    if (hanging != nullptr && hanging->world_of(name, &parent_world)) {
+    if (hanging != nullptr && hanging->world_of_controller(name, &parent_world)) {
         rest = Vec3{};
     } else {
         parent_world = parent_world_of(asset, bones, reading.parent_bone);
@@ -174,21 +173,21 @@ long long bytes_of_ik_readings(const IkApplyReadings &readings) {
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                const PlannedControllers &planned, const std::vector<BonePose> &bones, FrameIndex frame,
                                const GestureOverride &candidate, const std::string &name, Vec3 *out, IkTurn *out_turn,
-                               const HangingControllerWorld *hanging) {
+                               const HangingWorld *hanging) {
     if (name.empty())
         return false;
     const ControllerReading reading = read_controller_value(asset, motion, planned, name, frame);
     return world_position_of_reading(model_identity, asset, bones, reading, candidate, name, hanging, out, out_turn);
 }
 
-HangingControllerWorld HangingControllerWorld::of(const std::vector<ModelEvaluation> &published,
-                                                  const SkeletonEvaluator &machine, std::size_t model) {
-    return HangingControllerWorld{&published, &machine.external_parent_plan(), model};
+HangingWorld HangingWorld::of(const std::vector<ModelEvaluation> &published, const SkeletonEvaluator &machine,
+                              std::size_t model) {
+    return HangingWorld{&published, &machine.external_parent_plan(), model};
 }
 
 //   The world of the bone one controller hangs on, read off the pose the caller passed: a controller of a model this
 //   pose carries no row for, and a target bone that row does not carry, both answer "it hangs on nothing here".
-bool HangingControllerWorld::world_of(const std::string &node, Mat4 *out) const {
+bool HangingWorld::world_of_controller(const std::string &node, Mat4 *out) const {
     if (plan == nullptr || published == nullptr)
         return false;
     const ExternalParentController *hanging_one = plan->hanging_controller(model, node);
@@ -204,7 +203,7 @@ bool HangingControllerWorld::world_of(const std::string &node, Mat4 *out) const 
 
 //   The same reading one bone at a time: the plan's own cells say which bones of this model hang, and the pose table
 //   says where the bone each of them hangs on stands.
-bool HangingControllerWorld::world_of_bone(BoneIndex bone, Mat4 *out) const {
+bool HangingWorld::world_of_bone(BoneIndex bone, Mat4 *out) const {
     if (plan == nullptr || published == nullptr || bone < 0)
         return false;
     const std::vector<int> &cells = plan->hanging_of_bone(model);
@@ -228,7 +227,7 @@ bool HangingControllerWorld::world_of_bone(BoneIndex bone, Mat4 *out) const {
 }
 
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
-                         const Vec3 &world, Vec3 *out, std::string &error, const HangingControllerWorld *hanging) {
+                         const Vec3 &world, Vec3 *out, std::string &error, const HangingWorld *hanging) {
     const DeformSkeleton &skeleton = asset.skeleton;
     const auto world_of = [&evaluation](BoneIndex bone) {
         return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
@@ -246,16 +245,29 @@ bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluat
             return false;
         }
         const BonePose &pose = evaluation.bones[static_cast<std::size_t>(bone)];
-        const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(bone)].parent;
-        const Vec3 in_parent = mat4_transform_point(mat4_inverse_rigid(world_of(parent)), world);
-        *out = in_parent - (pose.base_translate + pose.append_translate);
+        const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
+        //   The space this cell lives in is the world above the bone, and the rest term it takes out is the one that
+        //   world carries: a bone that hangs on another model's bone is measured from that bone, so the offset it keeps
+        //   from its own parent - zero offset stands on the bone it hangs on - is not part of the cell.
+        Mat4 above;
+        Vec3 base = pose.base_translate;
+        if (hanging != nullptr && hanging->world_of_bone(bone, &above)) {
+            const Vec3 parent_origin = one.parent >= 0 && static_cast<std::size_t>(one.parent) < skeleton.bones.size()
+                                           ? skeleton.bones[static_cast<std::size_t>(one.parent)].origin
+                                           : Vec3{};
+            base = pose.base_translate - (one.origin - parent_origin);
+        } else {
+            above = world_of(one.parent);
+        }
+        const Vec3 in_that_world = mat4_transform_point(mat4_inverse_rigid(above), world);
+        *out = in_that_world - (base + pose.append_translate);
         return true;
     }
     //   The space the value stands in is the one the read side answers with: a controller that hangs stands on the bone
     //   it hangs on and its own capture offset is not part of that, exactly as world_position_of_reading reads it.
     Mat4 parent_world;
     Vec3 rest = place.rest;
-    if (hanging != nullptr && hanging->world_of(place.name, &parent_world)) {
+    if (hanging != nullptr && hanging->world_of_controller(place.name, &parent_world)) {
         rest = Vec3{};
     } else {
         parent_world = place.capture_bone.empty() ? Mat4{} : world_of(skeleton.find(place.capture_bone));
@@ -268,7 +280,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
                                     const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, FrameIndex frame,
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
-                                    const MotionSampler *sampler, const HangingControllerWorld *hanging) {
+                                    const MotionSampler *sampler, const HangingWorld *hanging) {
     IkApplyReadings out;
     const DeformSkeleton &skeleton = asset.skeleton;
     if (evaluation.bones.size() != skeleton.bones.size())
