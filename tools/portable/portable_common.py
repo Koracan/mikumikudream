@@ -336,9 +336,9 @@ def render_env(language, extra=None):
 
 SCRIPT_DIR = "src/python_scripts"
 
-SCRIPT_REASON = ("a built-in script of this tree: the window runs it or a menu row names it as a path under the data"
-                 " root, and it decides what to do entirely out of operator calls, so a run prints the same per-call"
-                 " facts as any other script")
+SCRIPT_REASON = ("a built-in script of this tree: the window runs it by module name or a menu row names it, and it"
+                 " decides what to do entirely out of operator calls, so a run prints the same per-call facts as any"
+                 " other script")
 
 
 def built_in_scripts():
@@ -356,9 +356,9 @@ def built_in_scripts():
 
 PLUGIN_DIR = "plugins"
 
-PLUGIN_REASON = ("a module of a plugin that ships with this tree: the window loads every directory under plugins/ that"
-                 " holds plugin.py at start-up and puts that directory on sys.path, so the plugin's sibling modules"
-                 " travel with it and are imported by ordinary import")
+PLUGIN_REASON = ("a module of a plugin that ships with this tree: plugins/ is on the search path and a plugin's"
+                 " directory name is its package name, so the window imports <name>.plugin at start-up and the plugin's"
+                 " own modules travel with it as <name>.<module>")
 
 
 def shipped_plugin_files(root=REPO_ROOT):
