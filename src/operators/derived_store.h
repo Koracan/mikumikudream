@@ -306,6 +306,9 @@ struct DerivedStore {
 
     //   Whether the resident pose answers this value at this frame: the three cells that decide it, and nothing else.
     bool pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const;
+    //   The pose in hand stops being an answer to anything: a machine that was replaced no longer posed it, and a world
+    //   a writer threw away had already written its bodies into it, so the next reader has to pose the frame again.
+    void the_pose_no_longer_stands();
     //   The pose of one frame, one row per model: computed when the key moved, handed back otherwise. The controller
     //   half runs on that pose before it is handed back, so what a reader takes is the solved one.
     const std::vector<ModelEvaluation> &pose_at(const EditData &edit, const session::View &view, FrameIndex frame);
