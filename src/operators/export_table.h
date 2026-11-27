@@ -18,8 +18,11 @@ struct ExportFlight {
     ExportProgress report;
     std::atomic<bool> cancel{false};
     std::atomic<bool> done{false};
-    //   The files this flight would install into, in product order: what a cancel says was left alone.
+    //   The files this flight would install into, in product order, and how many of them were files before the bake
+    //   began: a cancel says what was left alone, and which of those files it left alone was already there is half of
+    //   that sentence.
     std::vector<std::string> targets;
+    long long targets_existed = 0;
     std::thread worker;
 };
 

@@ -23,6 +23,7 @@
 #include "core/text_builder.h"
 #include "io/text_spelling.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -38,13 +39,15 @@ namespace operators {
 
 namespace {
 
-//   One product this call writes: where it lands, the manifest that travels beside it, and the model it carries, by the
-//   identity the readings write down and by its own name.
+//   One product this call writes: where it lands, the manifest that travels beside it, the model it carries (by the
+//   identity the readings write down and by its own name), and whether a file was already at that target, which the
+//   cancel verdict counts and nothing else reads.
 struct ExportTarget {
     std::filesystem::path path;
     std::filesystem::path manifest;
     std::string identity;
     std::string name;
+    bool existed = false;
 };
 
 //   The table's own bookkeeping, in one place: every reader takes the table's mutex, and the flights are joined
@@ -125,15 +128,20 @@ std::string cancelled_verdict(const ExportFlight &flight, const ExportProgress &
             targets.literal(", ");
         targets.literal(io::quote(flight.targets[at]));
     }
+    const long long wanted = static_cast<long long>(flight.targets.size());
+    const long long existed = std::min(flight.targets_existed, wanted);
     TextBuilder why;
     why.literal("export baked VMD: CANCELLED ")
         .literal(cancel_landing(report))
         .literal(" (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: none of the ")
-        .integer(static_cast<long long>(flight.targets.size()))
+        .integer(wanted)
         .literal(" target(s) (")
         .literal(flight.targets.empty() ? std::string("(none)") : targets.take())
-        .literal(") was written by a single byte (a file that was already there still holds its bytes, and a file that"
-                 " was not exist was never created), no part file was left behind, and the temporary directory ")
+        .literal(") was written by a single byte - the ")
+        .integer(existed)
+        .literal(" that were already there still hold their own bytes, and the ")
+        .integer(wanted - existed)
+        .literal(" that were not were never created -, no part file was left behind, and the temporary directory ")
         .literal(io::quote(report.scratch))
         .literal(" and the motions it held are deleted as the bake winds down; an export is not an undoable action, so"
                  " none of the three values was touched");
@@ -219,9 +227,37 @@ std::string read_a_product_file(const std::string &path, const char *what, std::
     return {};
 }
 
+//   One file this call puts in place: where it lands, and - because a batch that cannot finish puts every target back the
+//   way it found it - whether the call created it and the bytes that were already there.
+struct InstalledFile {
+    std::string path;
+    bool created = false;
+    std::vector<std::uint8_t> previous;
+};
+
+//   Undo what a batch has already put in place, newest first: a file this call created is removed, a file that was
+//   already there gets its own bytes back. Answers the files that could not be put back, named.
+std::string put_installed_files_back(std::vector<InstalledFile> &installed) {
+    TextBuilder failed;
+    for (auto it = installed.rbegin(); it != installed.rend(); ++it) {
+        std::error_code ignored;
+        if (it->created) {
+            std::filesystem::remove(from_utf8(it->path), ignored);
+            continue;
+        }
+        std::string write_error;
+        if (write_bytes(it->path, it->previous, &write_error))
+            continue;
+        if (!failed.value().empty())
+            failed.literal(", ");
+        failed.literal(io::quote(it->path));
+    }
+    return failed.take();
+}
+
 //   The products a bake wrote take their targets' names, every manifest first so the last thing that lands is a product
 //   itself, and both are read back here, because what lands is those bytes and not the bake's word for them. A batch is
-//   all or nothing: an install that fails anywhere removes everything this call had already installed.
+//   all or nothing: an install that fails anywhere puts every file it had already written back the way it found it.
 std::string install_baked_products(const BakedBatch &batch, const std::vector<ExportTarget> &targets, long long events,
                                    std::vector<ExportProduct> *landed) {
     const auto nothing_installed = [&targets](const std::string &why) {
@@ -280,58 +316,71 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
             return nothing_installed(problem);
         }
     }
-    std::vector<std::string> installed;
-    const auto remove_installed = [&installed]() {
-        for (const std::string &one : installed) {
-            std::error_code ignored;
-            std::filesystem::remove(from_utf8(one), ignored);
+    //   Every file this call puts in place, manifests first and then the products, and what was at each of those names
+    //   before the call touched anything: the probe decides what a rollback removes and what it puts back, so it is read
+    //   before the first byte lands and never again.
+    const std::size_t planned = targets.size() * 2;
+    std::vector<const std::vector<std::uint8_t> *> bytes_of;
+    std::vector<InstalledFile> prepared;
+    bytes_of.reserve(planned);
+    prepared.reserve(planned);
+    for (std::size_t at = 0; at < targets.size(); at++)
+        bytes_of.push_back(&manifest_bytes[at]);
+    for (std::size_t at = 0; at < targets.size(); at++)
+        bytes_of.push_back(&vmd_bytes[at]);
+    for (std::size_t at = 0; at < planned; at++) {
+        InstalledFile one;
+        one.path = to_utf8(at < targets.size() ? targets[at].manifest : targets[at - targets.size()].path);
+        std::error_code probe_error;
+        one.created = !std::filesystem::is_regular_file(from_utf8(one.path), probe_error);
+        if (!one.created) {
+            std::string read_error;
+            if (!nanoem_support::read_binary_file(one.path, one.previous, read_error)) {
+                return nothing_installed(TextBuilder()
+                                             .literal("the file that is already at ")
+                                             .literal(io::quote(one.path))
+                                             .literal(" cannot be read back (")
+                                             .literal(read_error)
+                                             .literal("), so a batch that had to put it back could not")
+                                             .take());
+            }
         }
-    };
-    for (std::size_t at = 0; at < targets.size(); at++) {
-        std::string problem;
-        const std::string manifest_target = to_utf8(targets[at].manifest);
-        if (!install_bytes(manifest_target, manifest_bytes[at], &problem)) {
-            remove_installed();
-            return nothing_installed(
-                TextBuilder()
-                    .literal("the manifest of the model ")
-                    .literal(targets[at].identity)
-                    .literal(" could not take its name ")
-                    .literal(io::quote(manifest_target))
-                    .literal(": ")
-                    .literal(problem)
-                    .literal(" (the products themselves were not installed, and every manifest this call had already "
-                             "written was removed)")
-                    .take());
-        }
-        installed.push_back(manifest_target);
+        prepared.push_back(std::move(one));
     }
-    for (std::size_t at = 0; at < targets.size(); at++) {
+    std::vector<InstalledFile> installed;
+    for (std::size_t at = 0; at < prepared.size(); at++) {
         std::string problem;
-        const std::string target = to_utf8(targets[at].path);
-        if (!install_bytes(target, vmd_bytes[at], &problem)) {
-            remove_installed();
-            return nothing_installed(
-                TextBuilder()
-                    .literal("the product of the model ")
-                    .literal(targets[at].identity)
-                    .literal(" could not take its name ")
-                    .literal(io::quote(target))
-                    .literal(": ")
-                    .literal(problem)
-                    .literal(" (every product and manifest this call had already installed was removed, so the two "
-                             "never disagree about which file the document describes)")
-                    .take());
+        if (!install_bytes(prepared[at].path, *bytes_of[at], &problem)) {
+            const std::size_t product = at % targets.size();
+            const bool a_manifest = at < targets.size();
+            const std::string not_put_back = put_installed_files_back(installed);
+            TextBuilder why;
+            why.literal(a_manifest ? "the manifest of the model " : "the product of the model ")
+                .literal(targets[product].identity)
+                .literal(" could not take its name ")
+                .literal(io::quote(prepared[at].path))
+                .literal(": ")
+                .literal(problem)
+                .literal(a_manifest
+                             ? " (no product was installed, and every file this call had already put in place was put"
+                               " back as it was)"
+                             : " (every file this call had already put in place was put back as it was)");
+            if (!not_put_back.empty())
+                why.literal("; except ").literal(not_put_back).literal(", which could not be put back");
+            return nothing_installed(why.take());
         }
-        installed.push_back(target);
+        installed.push_back(std::move(prepared[at]));
+        if (at < targets.size())
+            continue;
+        const std::size_t product = at - targets.size();
         ExportProduct one;
-        one.path = target;
-        one.manifest = to_utf8(targets[at].manifest);
-        one.bytes = static_cast<long long>(vmd_bytes[at].size());
-        one.sha256 = sha256_of_bytes(vmd_bytes[at]);
-        one.model_identity = targets[at].identity;
-        one.model_name = targets[at].name;
-        report_export_commit(target, one.bytes, one.sha256, events);
+        one.path = installed.back().path;
+        one.manifest = to_utf8(targets[product].manifest);
+        one.bytes = static_cast<long long>(vmd_bytes[product].size());
+        one.sha256 = sha256_of_bytes(vmd_bytes[product]);
+        one.model_identity = targets[product].identity;
+        one.model_name = targets[product].name;
+        report_export_commit(one.path, one.bytes, one.sha256, events);
         landed->push_back(one);
     }
     return {};
@@ -755,6 +804,8 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         }
         ExportTarget one;
         one.path = target;
+        std::error_code probe_error;
+        one.existed = std::filesystem::is_regular_file(target, probe_error);
         one.manifest =
             from_utf8(TextBuilder().literal(name_without_extension(resolved[at])).literal(".manifest.json").take());
         one.identity = model_identity_cell(edit, models[at]);
@@ -808,8 +859,11 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         for (const ExportTarget &one : targets)
             report.models.push_back(one.identity);
     }
-    for (const ExportTarget &one : targets)
+    for (const ExportTarget &one : targets) {
         flight->targets.push_back(to_utf8(one.path));
+        if (one.existed)
+            ++flight->targets_existed;
+    }
     try {
         flight->worker = std::thread([flight, request, scratch, targets]() {
             try {
