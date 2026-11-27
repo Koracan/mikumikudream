@@ -48,6 +48,13 @@ def morph_key_rows(model):
     return rows
 
 
+def camera_key_rows(project):
+    #   A PMM counts its camera keyframes from 1: the one key read before the count is frame 0 of the track, so it is
+    #   the key the track starts at and the counted ones come after it.
+    return [(key.frame, key.distance, key.look_at, key.angle, key.curves, key.fov, key.perspective)
+            for key in [project.camera] + sorted(project.camera_keys, key=lambda one: one.frame)]
+
+
 def ik_key_rows(model):
     rows = []
     for key in [model.initial_model_key] + model.model_keys:

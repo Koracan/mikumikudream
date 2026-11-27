@@ -88,12 +88,11 @@ def _motion_file(model, directory, index):
 
 
 def _camera_file(project, directory):
-    rows = [(key.frame, key.distance, key.look_at, key.angle, key.curves, key.fov, key.perspective)
-            for key in project.camera_keys]
+    rows = tracks.camera_key_rows(project)
     path = os.path.join(directory, 'camera.vmd')
     with open(path, 'wb') as handle:
         handle.write(vmd.camera(rows))
-    return path
+    return path, len(rows)
 
 
 def _may_replace(say):
@@ -207,9 +206,8 @@ def import_project(path, say=None):
             bone_keys += landed.bone_keys
             morph_keys += landed.morph_keys
             ik_keys += landed.ik_keys
-        if project.camera_keys:
-            _call('open_camera', path=_camera_file(project, work))
-            camera_keys = len(project.camera_keys)
+        camera_path, camera_keys = _camera_file(project, work)
+        _call('open_camera', path=camera_path)
         _call('switch_physics', on=project.physics_on)
         _call('set_frame', frame=0)
     finally:

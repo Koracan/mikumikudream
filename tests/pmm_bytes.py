@@ -183,6 +183,8 @@ class Project(object):
         self.fov = fov
         self.physics = physics
         self.models = []
+        self.initial_camera = dict(frame=0, distance=-45.0, look_at=(0.0, 10.0, 0.0), angle=(0.0, 0.0, 0.0),
+                                   curves=None, fov=30, perspective=True)
         self.camera_keys = []
         self.light_keys = []
         self.accessories = []
@@ -202,6 +204,12 @@ class Project(object):
                perspective=True):
         self.camera_keys.append(dict(frame=frame, distance=distance, look_at=look_at, angle=angle, curves=curves,
                                      fov=fov, perspective=perspective, index=len(self.camera_keys)))
+        return self
+
+    def camera_initial(self, frame=0, distance=-45.0, look_at=(0.0, 10.0, 0.0), angle=(0.0, 0.0, 0.0), curves=None,
+                       fov=30, perspective=True):
+        self.initial_camera = dict(frame=frame, distance=distance, look_at=look_at, angle=angle, curves=curves,
+                                   fov=fov, perspective=perspective)
         return self
 
     def light(self, frame, color=(1.0, 1.0, 1.0), direction=(-0.5, -1.0, 0.5)):
@@ -255,10 +263,11 @@ class Project(object):
         return bytes(out)
 
     def _camera_initial(self):
-        out = _base(0, 0, 0)
-        out += struct.pack('<f3f3fii', -45.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, -1, -1)
-        out += _curves_six(None)
-        out += struct.pack('<BiB', 0, 30, 0)
+        key = self.initial_camera
+        out = _base(key['frame'], 0, 0)
+        out += struct.pack('<f3f3fii', key['distance'], *key['look_at'], *key['angle'], -1, -1)
+        out += _curves_six(key['curves'])
+        out += struct.pack('<BiB', 0 if key['perspective'] else 1, key['fov'], 0)
         return out
 
     def _light_initial(self):

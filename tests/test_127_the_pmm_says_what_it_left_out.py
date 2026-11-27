@@ -203,9 +203,11 @@ def _told(path, key, *values):
     return _catalog(path)[(key, WINDOW_LANGUAGE)] % values
 
 
-def _summary(imported, bone_keys, morph_keys, phrases):
+def _summary(cache, index, imported, bone_keys, morph_keys, phrases):
     #   插件自己译好再交，窗口与宿主都不给框：该有的那一句就是插件目录里那一句。
-    return _told(PMM_CATALOG, "plugin.mmd_pmm.summary", imported, bone_keys, morph_keys, 0, 0, ", ".join(phrases))
+    camera_keys = len(tracks.camera_key_rows(pmm.load(cache["paths"][index])))
+    return _told(PMM_CATALOG, "plugin.mmd_pmm.summary", imported, bone_keys, morph_keys, 0, camera_keys,
+                 ", ".join(phrases))
 
 
 def _rich_phrases():
@@ -236,7 +238,7 @@ def summary_problems(cache):
     arm = _arm(cache, 0)
     line = arm["after"] or ""
     bone_total, morph_total = _rich_counts(cache)
-    wanted = _summary(2, bone_total, morph_total, _rich_phrases())
+    wanted = _summary(cache, 0, 2, bone_total, morph_total, _rich_phrases())
     if line != wanted:
         problems.append("the summary says %r instead of %r" % (line, wanted))
     if arm["instances"] != 2:
@@ -276,7 +278,8 @@ def sparse_problems(cache):
     arm = _arm(cache, 3)
     line = arm["after"] or ""
     bone_total, morph_total = _counts(cache, 3, 1)
-    wanted = _summary(1, bone_total, morph_total, [_told(PMM_CATALOG, "plugin.mmd_pmm.note.missing", MISSING)])
+    wanted = _summary(cache, 3, 1, bone_total, morph_total,
+                      [_told(PMM_CATALOG, "plugin.mmd_pmm.note.missing", MISSING)])
     if line != wanted:
         problems.append("the sparse project's summary says %r instead of %r" % (line, wanted))
     if arm["instances"] != 1:
@@ -344,7 +347,8 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     def test_a_summary_that_leaves_a_phrase_out_is_red(self):
         def drop(cache):
             bone_total, morph_total = _rich_counts(cache)
-            cache["reading"]["arms"][0]["after"] = _summary(2, bone_total, morph_total, _rich_phrases()[1:])
+            cache["reading"]["arms"][0]["after"] = _summary(cache, 0, 2, bone_total, morph_total,
+                                                            _rich_phrases()[1:])
 
         problems = summary_problems(doctored(drop))
         self.assertTrue(problems, "a summary that forgot the accessories was accepted")
@@ -354,7 +358,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     def test_a_count_that_disagrees_with_the_session_is_red(self):
         def miscount(cache):
             bone_total, morph_total = _rich_counts(cache)
-            cache["reading"]["arms"][0]["after"] = _summary(99, bone_total, morph_total, _rich_phrases())
+            cache["reading"]["arms"][0]["after"] = _summary(cache, 0, 99, bone_total, morph_total, _rich_phrases())
 
         problems = summary_problems(doctored(miscount))
         self.assertTrue(problems, "a summary with a wrong key count was accepted")

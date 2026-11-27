@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""A .pmm becomes the scene: its models in file order through their own files, its camera track, its physics
-switch, and an empty project path on a dirty session; a path nobody can read and a .pmd are named and skipped; a
-project a machine with another ANSI code page wrote still finds its model."""
+"""A .pmm becomes the scene: its models in file order through their own files, its camera track from the start camera
+the file keeps beside the keyframes it counts, its physics switch, and an empty project path on a dirty session; a path
+nobody can read and a .pmd are named and skipped; a project a machine with another ANSI code page wrote still finds its
+model."""
 import os
 import shutil
 import sys
@@ -22,6 +23,8 @@ SECOND = os.path.join(ROOT, "assets", "fixtures", "two-material-faces.pmx")
 MISSING = "models/not-here.pmx"
 PMD = "stage.pmd"
 CURVES = (10, 20, 30, 40)
+START_CURVES = (11, 12, 13, 14)
+START_CAMERA = dict(distance=-33.0, look_at=(7.0, 8.0, 9.0), angle=(0.05, 0.06, 0.07), curves=START_CURVES, fov=37)
 ELSEWHERE = "雨竹"
 
 
@@ -49,11 +52,13 @@ def _arms():
 
     camera = pmm_bytes.Project(width=16, height=9, physics=2)
     camera.model(pmm_bytes.Model(support.PENDULUM, name="one", bone_names=["全ての親"]))
+    camera.camera_initial(**START_CAMERA)
     camera.camera(3, distance=-42.0, look_at=(1.0, 2.0, 3.0), angle=(0.1, 0.2, 0.3), curves=CURVES, fov=41)
     camera.camera(77, distance=-50.0, look_at=(4.0, 5.0, 6.0), angle=(0.4, 0.5, 0.6), curves=(5, 6, 7, 8), fov=42)
 
     bare = pmm_bytes.Project(width=16, height=9)
     bare.model(pmm_bytes.Model(support.PENDULUM, name="bare", bone_names=["全ての親"]))
+    bare.camera_initial(distance=-21.0, look_at=(2.0, 3.0, 4.0), fov=39)
 
     elsewhere = pmm_bytes.Project(width=16, height=9)
     elsewhere.model(pmm_bytes.Model(_elsewhere_model().encode("gbk"), name=ELSEWHERE.encode("gbk"),
@@ -115,15 +120,30 @@ def scene_problems(reading):
     return problems
 
 
+def _near(one, other):
+    return len(one) == len(other) and all(abs(a - b) <= 1e-4 for a, b in zip(one, other))
+
+
 def camera_problems(reading):
     problems = []
     camera = reading["projects"]["camera"]
     keys = camera["scene"]["camera_keys"]
-    if [key["frame"] for key in keys] != [3, 77]:
-        problems.append("the camera keys sit at %r while the file carries them at frames 3 and 77"
-                        % ([key["frame"] for key in keys],))
+    if [key["frame"] for key in keys] != [0, 3, 77]:
+        problems.append("the camera keys sit at %r while the file carries the start key at frame 0 and keys at 3"
+                        " and 77" % ([key["frame"] for key in keys],))
         return problems
-    first = keys[0]
+    start = keys[0]
+    for name, wanted in (("distance", START_CAMERA["distance"]), ("fov", START_CAMERA["fov"])):
+        if abs(start[name] - wanted) > 1e-4:
+            problems.append("the key at frame 0 holds %s=%r while the file's start camera says %r"
+                            % (name, start[name], wanted))
+    if not _near(start["look_at"], START_CAMERA["look_at"]):
+        problems.append("the key at frame 0 looks at %r while the file's start camera looks at %r"
+                        % (start["look_at"], START_CAMERA["look_at"]))
+    if start["ix"] != list(START_CURVES):
+        problems.append("the key at frame 0 carries the x curve %r while the file says %r"
+                        % (start["ix"], START_CURVES))
+    first = keys[1]
     for name, wanted in (("distance", -42.0), ("fov", 41)):
         if abs(first[name] - wanted) > 1e-4:
             problems.append("the first camera key holds %s=%r while the file says %r" % (name, first[name], wanted))
@@ -133,10 +153,13 @@ def camera_problems(reading):
         problems.append("the first camera key's x curve is %r while the file carries %r" % (first["ix"], CURVES))
     if reading["arms"][2]["state"]["max_key_frame"] != 77:
         problems.append("the scene's last key sits at %r" % (reading["arms"][2]["state"]["max_key_frame"],))
-    bare = reading["projects"]["bare"]
-    if bare["scene"]["camera_keys"]:
-        problems.append("a file with no camera key left %d camera key(s) in the scene"
-                        % (len(bare["scene"]["camera_keys"]),))
+    bare = reading["projects"]["bare"]["scene"]["camera_keys"]
+    if [key["frame"] for key in bare] != [0]:
+        problems.append("a file with no camera keyframe and its start camera at frame 0 left %r in the scene"
+                        % ([key["frame"] for key in bare],))
+    elif abs(bare[0]["distance"] + 21.0) > 1e-4 or not _near(bare[0]["look_at"], [2.0, 3.0, 4.0]):
+        problems.append("the start camera of a file with no camera keyframe landed as distance=%r look_at=%r"
+                        % (bare[0]["distance"], bare[0]["look_at"]))
     return problems
 
 
@@ -262,6 +285,24 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "a camera track with another frame was accepted")
         self.assertIn("camera keys", " ".join(problems))
         print("[PMM] counter-proof (camera frame moved): %s" % problems[0][:200])
+
+    def test_a_start_camera_that_did_not_land_is_red(self):
+        def lose(reading):
+            reading["projects"]["bare"]["scene"]["camera_keys"] = []
+
+        problems = camera_problems(doctored(lose))
+        self.assertTrue(problems, "a scene that lost the file's start camera was accepted")
+        self.assertIn("start camera", " ".join(problems))
+        print("[PMM] counter-proof (start camera lost): %s" % problems[0][:200])
+
+    def test_a_start_camera_with_another_value_is_red(self):
+        def replace(reading):
+            reading["projects"]["camera"]["scene"]["camera_keys"][0]["distance"] = -45.0
+
+        problems = camera_problems(doctored(replace))
+        self.assertTrue(problems, "a frame 0 key that is not the file's start camera was accepted")
+        self.assertIn("start camera", " ".join(problems))
+        print("[PMM] counter-proof (start camera replaced): %s" % problems[0][:200])
 
     def test_a_silent_missing_model_is_red(self):
         def quiet(reading):
