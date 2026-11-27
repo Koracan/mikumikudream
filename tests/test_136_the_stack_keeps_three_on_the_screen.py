@@ -27,7 +27,7 @@ MARK = "[T136] "
 #: 只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -36,91 +36,91 @@ from PySide6.QtTest import QTest
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 
 for _ in range(6):
-    rows = mmdm_ui.toasts()
+    rows = ui.toasts()
     if not rows:
         break
     row = rows[-1]
     QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                       QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = mmdm_ui.toasts()
+result = ui.toasts()
 '''
 
 #: 同一句话两个类别：类别是句子的一部分，所以它是第二条。
 SAME_WORDS = r'''
-import mmdm_ui
+from mmdm import ui
 
 words = "the same words in the two kinds"
-info = mmdm_ui.toast(words, "info")
-failure = mmdm_ui.toast(words, "failure")
-result = {"info": info, "failure": failure, "rows": mmdm_ui.toasts()}
+info = ui.toast(words, "info")
+failure = ui.toast(words, "failure")
+result = {"info": info, "failure": failure, "rows": ui.toasts()}
 '''
 
 #: 连起四条：前三条在屏上，第四条在排队；再起那两句已经有的，屏上与队列都不该增加。
 FOUR = r'''
-import mmdm_ui
+from mmdm import ui
 
 names = ["the first row",
          "the second row",
          "the third row",
          "the fourth row"]
-ids = [mmdm_ui.toast(text, "failure") for text in names]
-rows = mmdm_ui.toasts()
+ids = [ui.toast(text, "failure") for text in names]
+rows = ui.toasts()
 result = {
     "names": names,
     "ids": ids,
     "rows": rows,
     "keys": sorted(rows[0]) if rows else [],
-    "again": mmdm_ui.toast(names[0], "failure"),
-    "waiting_again": mmdm_ui.toast(names[3], "failure"),
-    "after_the_duplicates": mmdm_ui.toasts(),
+    "again": ui.toast(names[0], "failure"),
+    "waiting_again": ui.toast(names[3], "failure"),
+    "after_the_duplicates": ui.toasts(),
 }
 '''
 
 #: 一个句子的时钟腾出格子，队首接手同一个位置。
 CLOCKS = r'''
-import mmdm_ui
+from mmdm import ui
 
-ids = [mmdm_ui.toast("a failure that stays", "failure"),
-       mmdm_ui.toast("another failure that stays", "failure"),
-       mmdm_ui.toast("a note that leaves on its own", "info"),
-       mmdm_ui.toast("a note that waits its turn", "info")]
-result = {"ids": ids, "rows": mmdm_ui.toasts()}
+ids = [ui.toast("a failure that stays", "failure"),
+       ui.toast("another failure that stays", "failure"),
+       ui.toast("a note that leaves on its own", "info"),
+       ui.toast("a note that waits its turn", "info")]
+result = {"ids": ids, "rows": ui.toasts()}
 '''
 
 READ = r'''
-import mmdm_ui
-result = mmdm_ui.toasts()
+from mmdm import ui
+result = ui.toasts()
 '''
 
 #: 点掉一条：按读数里的矩形中心双击，不读像素。
 CLICK = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = [one for one in mmdm_ui.toasts() if one["id"] == __ID__][0]
+row = [one for one in ui.toasts() if one["id"] == __ID__][0]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                   QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = mmdm_ui.toasts()
+result = ui.toasts()
 '''
 
 CLICK_THE_LOWEST = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = mmdm_ui.toasts()[-1]
+row = ui.toasts()[-1]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                   QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = mmdm_ui.toasts()
+result = ui.toasts()
 '''
 
 _ARM = {}

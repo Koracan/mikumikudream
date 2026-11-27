@@ -3,11 +3,10 @@ import shutil
 import tempfile
 
 import mmdm
-import mmdm_i18n
-
-import pmm
-import tracks
-import vmd
+from mmdm import i18n
+from mmd_pmm import pmm
+from mmd_pmm import tracks
+from mmd_pmm import vmd
 
 _PMD = '.pmd'
 
@@ -50,7 +49,7 @@ def _say(say, line, told):
 def _told(key, english, *values):
     #   A run with no host registered this plugin's catalog (the importer alone, as the harness runs it): then the plugin
     #   has no translated line to hand over and speaks its English one.
-    template = mmdm_i18n.tr(key)
+    template = i18n.tr(key)
     return english if template == key else template % values
 
 
@@ -98,8 +97,8 @@ def _camera_file(project, directory):
 def _may_replace(say):
     if not _state()['dirty']:
         return True
-    import mmdm_dialogs
-    answer = mmdm_dialogs.choice('plugin.mmd_pmm.replace.title', 'plugin.mmd_pmm.replace.question',
+    from mmdm import dialogs
+    answer = dialogs.choice('plugin.mmd_pmm.replace.title', 'plugin.mmd_pmm.replace.question',
                                  REPLACE_BUTTONS)
     if answer == 'save':
         import commands

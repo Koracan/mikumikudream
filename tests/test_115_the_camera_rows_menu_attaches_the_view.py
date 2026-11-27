@@ -34,7 +34,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_i18n
+from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -82,7 +82,7 @@ def words(language):
     invoke("set_language", language=language)
     os.reload_environ()
     return {"language": language,
-            "expect_label": mmdm_i18n.tr("action.view_attach"),
+            "expect_label": i18n.tr("action.view_attach"),
             "expect_tip": "action_tip.view_attach"}
 '''
 

@@ -5,8 +5,8 @@
 它是 exe 之外的第二份解释器（mcp/mmdm-mcp 就是 exec 它），路径配置读的是它加载到的
 python3XX.dll 旁边那份 ._pth —— 那两个 DLL 在包根，所以这一条判的是包根那份 ._pth
 写对了没有，而不是 python/ 里有没有文件。三件事（encodings / PySide6+shiboken6 /
-mmdm_i18n）各自只在一处成立：前两件由包内的 zip 与 site-packages 给，第三件由包根的
-python_scripts/ 给。
+mmdm 库）各自只在一处成立：前两件由包内的 zip 与 site-packages 给，第三件由包根的
+python_scripts/ 给。._pth 的路径里没有 plugins：这个 stub 不装载插件，插件根是宿主放进 sys.path 的那一条。
 
 判据自己造一个用户站（临时的 APPDATA 里放一个标记模块），所以机器上有没有用户站都不影响
 读数：包说它自带一切，那这个标记就必须 import 不到，sys.path 也必须整个落在包内。
@@ -29,7 +29,7 @@ STUB_LINE_PREFIX = "[STUB] "
 STUB_TIMEOUT = 300
 STUB_MARKER_NAME = "mmdm_user_site_marker"
 STUB_MARKER_VALUE = "from-the-user-site"
-STUB_FACTS = ("python", "prefix", "path", "usersite", "leaked", "qversion", "shiboken6", "widgets", "mmdm_i18n")
+STUB_FACTS = ("python", "prefix", "path", "usersite", "leaked", "qversion", "shiboken6", "widgets", "mmdm")
 
 #: 问解释器自己它的用户站在哪：APPDATA 已经是判据造的那一份，所以答案就是这一趟要种标记的地方。
 USER_SITE_PROBE = "import site;print(site.getusersitepackages() or '')"
@@ -43,7 +43,7 @@ STUB_PROBE = ("import sys\n"
               "else:\n"
               "    print('[STUB] leaked ' + " + STUB_MARKER_NAME + ".VALUE)\n"
               "import encodings\n"
-              "import mmdm_i18n\n"
+              "from mmdm import i18n\n"
               "import shiboken6\n"
               "from PySide6 import QtCore, QtWidgets\n"
               "print('[STUB] python ' + sys.version.split()[0])\n"
@@ -53,7 +53,7 @@ STUB_PROBE = ("import sys\n"
               "print('[STUB] qversion ' + QtCore.qVersion())\n"
               "print('[STUB] shiboken6 ' + shiboken6.__version__)\n"
               "print('[STUB] widgets ' + QtWidgets.QLabel.__name__)\n"
-              "print('[STUB] mmdm_i18n ' + mmdm_i18n.__file__)\n")
+              "print('[STUB] mmdm ' + i18n.__file__)\n")
 
 
 def stub_path(package_root):
@@ -149,7 +149,7 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     if facts["shiboken6"] != verify_pyside6.PIN:
         lines.append("[FAIL] the stub interpreter imports shiboken6 %s and the pin is %s"
                      % (facts["shiboken6"], verify_pyside6.PIN))
-    for key in ("prefix", "mmdm_i18n"):
+    for key in ("prefix", "mmdm"):
         if not common.is_inside(facts[key], root):
             lines.append("[FAIL] what the stub interpreter reports as its %s is %s, which is not inside the package %s: "
                          "something outside the package answered" % (key, facts[key], root))
@@ -160,7 +160,8 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     if lines:
         return 2, lines
     lines.append("[OK] the packaged stub interpreter runs in the purified environment: Python %s imports encodings, "
-                 "PySide6 %s (QtCore and the QtWidgets the dialogs draw with), shiboken6 %s and mmdm_i18n, it cannot "
+                 "PySide6 %s (QtCore and the QtWidgets the dialogs draw with), shiboken6 %s and the mmdm library, it "
+                 "cannot "
                  "import %s from the user site-packages it was handed (site's user site is off), and its whole search "
                  "path is inside the package (%s)"
                  % (facts["python"], facts["qversion"], facts["shiboken6"], STUB_MARKER_NAME, facts["path"]))

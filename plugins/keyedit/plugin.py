@@ -1,9 +1,9 @@
 import os
 
-import key_actions
-import key_keys
-import mmdm_dialogs
-import mmdm_i18n
+from keyedit import key_actions
+from keyedit import key_keys
+from mmdm import dialogs
+from mmdm import i18n
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QMessageBox
 
@@ -18,7 +18,7 @@ _HOST = None
 
 def _told(key, english, *values):
     #   A run that never read this plugin's catalog has no translated line, and then its English one is the sentence.
-    template = mmdm_i18n.tr(key)
+    template = i18n.tr(key)
     return english if template == key else template % values
 
 
@@ -36,17 +36,17 @@ def _asked_to_overwrite(count):
               ' shown and would wait forever, so nobody could answer it; nothing was done')
         return None
     box = QMessageBox()
-    box.setWindowTitle(mmdm_i18n.tr('plugin.keyedit.move.title'))
-    box.setText(mmdm_i18n.tr('plugin.keyedit.move.overwrite') % count)
-    overwrite = box.addButton(mmdm_i18n.tr('plugin.keyedit.overwrite'), QMessageBox.AcceptRole)
-    cancel = box.addButton(mmdm_i18n.tr('plugin.keyedit.cancel'), QMessageBox.RejectRole)
+    box.setWindowTitle(i18n.tr('plugin.keyedit.move.title'))
+    box.setText(i18n.tr('plugin.keyedit.move.overwrite') % count)
+    overwrite = box.addButton(i18n.tr('plugin.keyedit.overwrite'), QMessageBox.AcceptRole)
+    cancel = box.addButton(i18n.tr('plugin.keyedit.cancel'), QMessageBox.RejectRole)
     box.setEscapeButton(cancel)
     box.exec()
     return _OVERWRITE if box.clickedButton() is overwrite else None
 
 
 def move_keys_in_time():
-    delta = mmdm_dialogs.integer('plugin.keyedit.move.title', 'plugin.keyedit.move.label', 0,
+    delta = dialogs.integer('plugin.keyedit.move.title', 'plugin.keyedit.move.label', 0,
                                  -_ANY_INTEGER, _ANY_INTEGER)
     if delta is None:
         print('the keys were not moved: nobody answered')
@@ -62,7 +62,7 @@ def move_keys_in_time():
 
 
 def scale_keys_in_time():
-    percent = mmdm_dialogs.integer('plugin.keyedit.scale.title', 'plugin.keyedit.scale.label', 100, 1,
+    percent = dialogs.integer('plugin.keyedit.scale.title', 'plugin.keyedit.scale.label', 100, 1,
                                    _ANY_INTEGER)
     if percent is None:
         print('the keys were not scaled: nobody answered')
@@ -78,7 +78,7 @@ def reverse_keys_in_time():
 
 
 def sample_keys_in_time():
-    step = mmdm_dialogs.integer('plugin.keyedit.sample.title', 'plugin.keyedit.sample.label', 5, 1,
+    step = dialogs.integer('plugin.keyedit.sample.title', 'plugin.keyedit.sample.label', 5, 1,
                                 _ANY_INTEGER)
     if step is None:
         print('the keys were not sampled: nobody answered')

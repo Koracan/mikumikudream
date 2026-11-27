@@ -24,16 +24,16 @@ from gui_shell_support import gui_environment                              # noq
 TMP = tmp_root.tmp_dir("t134-the-port-cell")
 MARK = "[T134] "
 
-#: 一格由窗口画、由同一段脚本读回：读走 mmdm_ui.port_text()，同时读那一格控件自己的字。
+#: 一格由窗口画、由同一段脚本读回：读走 ui.port_text()，同时读那一格控件自己的字。
 CELL = r'''
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 label = scene.findChild(QObject, "mmdm_statusbar_port")
-result = {"text": mmdm_ui.port_text(),
+result = {"text": ui.port_text(),
           "label": None if label is None else label.property("text")}
 '''
 
@@ -41,22 +41,22 @@ result = {"text": mmdm_ui.port_text(),
 CLOSED = r'''
 import json
 
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 label = scene.findChild(QObject, "mmdm_statusbar_port")
-print(__MARK__ + json.dumps({"text": mmdm_ui.port_text(),
+print(__MARK__ + json.dumps({"text": ui.port_text(),
                              "label": None if label is None else label.property("text")},
                             ensure_ascii=False))
 '''
 
 NO_WINDOW = r'''
-import mmdm_ui
+from mmdm import ui
 
-print("port_text=%s" % (mmdm_ui.port_text(),))
+print("port_text=%s" % (ui.port_text(),))
 '''
 
 CATALOG = os.path.join(ROOT, "i18n", "catalog.tsv")

@@ -1,6 +1,6 @@
 import os
 
-import bone_dialog
+from pmx_bone_names import bone_dialog
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 

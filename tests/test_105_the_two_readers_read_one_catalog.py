@@ -34,7 +34,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_i18n
+from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -64,8 +64,8 @@ def disagreements():
     scene = the_scene()
     for name in sorted(scene):
         key = "action." + name[len("mmdm_action_"):]
-        if mmdm_i18n.tr(key) != scene[name]:
-            trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": scene[name]})
+        if i18n.tr(key) != scene[name]:
+            trouble.append({"key": key, "python": i18n.tr(key), "cpp": scene[name]})
     return len(scene), trouble
 """ % (MARK, SAMPLED_KEYS)
 
@@ -75,16 +75,16 @@ os.reload_environ()
 from_the_scene, trouble = disagreements()
 titles = own["menus"].split(",")
 for key, title in zip(MENU_KEYS, titles):
-    if mmdm_i18n.tr(key) != title:
-        trouble.append({"key": key, "python": mmdm_i18n.tr(key), "cpp": title})
+    if i18n.tr(key) != title:
+        trouble.append({"key": key, "python": i18n.tr(key), "cpp": title})
 say(language=own["language"], env=os.environ.get("MMDM_UI_LANG", ""), menus=titles,
     from_the_scene=from_the_scene, trouble=trouble,
-    texts={key: mmdm_i18n.tr(key) for key in SAMPLED})
+    texts={key: i18n.tr(key) for key in SAMPLED})
 """
 
 READ_AGAIN = """
 os.reload_environ()
-say(env=os.environ.get("MMDM_UI_LANG", ""), texts={key: mmdm_i18n.tr(key) for key in SAMPLED})
+say(env=os.environ.get("MMDM_UI_LANG", ""), texts={key: i18n.tr(key) for key in SAMPLED})
 """
 
 

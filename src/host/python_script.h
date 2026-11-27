@@ -89,6 +89,10 @@ struct ScriptReport {
 //  holds it, so a caller that must name the file (or judge that it is missing) names the one the module name resolves to.
 std::string program_module_file(const std::string &module);
 
+//  The one plugin root: plugins/ beside the program. It goes on the search path with the script trees, so a plugin is
+//  the top-level package its directory is named after.
+std::string program_plugin_directory();
+
 //  One report's own text in the order a reader wants it: what it refused with, or what it printed and the traceback an
 //  uncaught exception left behind. An empty answer says so instead of looking like a silent success.
 std::string text_of_a_report(const ScriptReport &report);

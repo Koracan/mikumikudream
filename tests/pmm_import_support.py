@@ -2,8 +2,9 @@
 """Run the plugin's importer on a session of its own and read what it left.
 
 Every arm is one import in the session of one mmdm python process: the session, the line the import printed
-and the project it saved are that process's own answers. The plugin directory goes on sys.path inside the driver, which
-is also what shows the importer needs nothing but the operator table.
+and the project it saved are that process's own answers. The plugins root goes on sys.path inside the driver, so the
+plugin is the package its directory is named after, which is also what shows the importer needs nothing but the
+operator table.
 """
 import json
 import os
@@ -34,7 +35,7 @@ def _module_scratch():
 TMP = _module_scratch()
 os.makedirs(TMP, exist_ok=True)
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-PLUGIN = os.path.join(ROOT, "plugins", "mmd_pmm")
+PLUGINS = os.path.join(ROOT, "plugins")
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MARK = "[PMM] "
 
@@ -45,7 +46,7 @@ import os
 import sys
 
 MARK = sys.argv[1]
-sys.path.insert(0, __PLUGIN__)
+sys.path.insert(0, __PLUGINS__)
 import mmdm
 
 
@@ -63,7 +64,7 @@ def state():
 
 
 def run_import(path, use_say=False):
-    import importer
+    from mmd_pmm import importer
     said = []
     printed = io.StringIO()
     failure = None
@@ -119,7 +120,7 @@ def _write(source):
     _COUNT[0] += 1
     path = os.path.join(TMP, "driver-%d-%d.py" % (os.getpid(), _COUNT[0]))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(source.replace("__PLUGIN__", repr(PLUGIN)))
+        handle.write(source.replace("__PLUGINS__", repr(PLUGINS)))
     return path
 
 
@@ -196,16 +197,17 @@ def key_at(track, frame):
     return None
 
 
-def plugin_data_root(label):
+def data_root_beside(label):
+    """One writable data root carrying the program's own script tree: the window reads commands.py from there."""
     import shutil
     from gui_shell_support import gui_environment
     data = os.path.join(TMP, label)
     shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data)
     exe_dir = os.path.dirname(os.path.abspath(gui_environment().exe))
-    shutil.copytree(os.path.join(exe_dir, "python_scripts"), os.path.join(data, "python_scripts"))
+    shutil.copytree(os.path.join(exe_dir, "python_scripts"), os.path.join(data, "python_scripts"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
     if os.path.isdir(os.path.join(exe_dir, "i18n")):
         shutil.copytree(os.path.join(exe_dir, "i18n"), os.path.join(data, "i18n"))
-    shutil.copytree(PLUGIN, os.path.join(data, "plugins", "mmd_pmm"), ignore=shutil.ignore_patterns("__pycache__"))
     return data
 

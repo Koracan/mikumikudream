@@ -38,6 +38,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -221,15 +222,13 @@ std::string commands_import_source(const std::string &path) {
         .take();
 }
 
-//   The plugins module ships beside the executable and is handed the two roots this run resolved, so the directories
-//   it scans are the ones this executable was built to scan.
-std::string plugins_import_source(const std::string &data_root, const std::string &exe_dir) {
+//   The plugins module is handed the one plugin root this run resolved, so the directory it scans is the one this
+//   executable was built to scan.
+std::string plugins_import_source(const std::string &root) {
     return TextBuilder()
         .literal("import mmdm_plugins\n"
                  "mmdm_plugins.start(")
-        .literal(json::quote(data_root))
-        .literal(", ")
-        .literal(json::quote(exe_dir))
+        .literal(json::quote(root))
         .literal(")\n")
         .take();
 }
@@ -494,12 +493,10 @@ void MainWindow::load_commands() {
     emit commands_changed();
 }
 
-//   The plugin host is this program's own module beside the executable: it scans the two roots, imports every plugin and
+//   The plugin host is a module of this program's own script tree: it takes the plugin roots, imports every plugin and
 //   publishes the one object the scene reads. A host that does not arrive costs the plugin rows and nothing else.
 void MainWindow::load_plugins() {
-    const DataDirs dirs = resolve_data_dirs();
-    const std::string exe_dir = mmdm::executable_dir();
-    const std::string path = TextBuilder().literal(exe_dir).literal("/python_scripts/mmdm_plugins.py").take();
+    const std::string path = mmdm::program_module_file("mmdm_plugins");
     ScriptReport report;
     std::string problem;
     QString said;
@@ -507,7 +504,7 @@ void MainWindow::load_plugins() {
         problem = TextBuilder().literal("no plugins module is at ").literal(path).take();
         said = mmdm::gui::tr("toast.problem.plugins_missing").arg(QString::fromStdString(path));
     } else {
-        report = interpreter().run_fresh(plugins_import_source(dirs.root, exe_dir));
+        report = interpreter().run_fresh(plugins_import_source(mmdm::program_plugin_directory()));
     }
     //   What the host wrote on stderr is a reading of this run and not the answer to one question, so it is printed
     //   whether or not the host arrived: a skipped plugin directory has nowhere else to be said.
@@ -663,11 +660,11 @@ std::string MainWindow::run_console_line(const std::string &code) {
     return said;
 }
 
-//   The gesture's script is this program's own: it ships beside the executable, which is where a build puts every
-//   script of src/python_scripts, and not under the data root, where a person's own scripts live.
+//   The gesture's script is a module of this program's own script tree, run by name on the search path that tree
+//   publishes: the file the name stands for is what a missing one is said by, and nothing here spells a path of its own.
 void MainWindow::run_time_gesture() {
-    const std::string path =
-        TextBuilder().literal(mmdm::executable_dir()).literal("/python_scripts/time_view_gesture.py").take();
+    const std::string module = "mmdm_view.time_view_gesture";
+    const std::string path = mmdm::program_module_file(module);
     ScriptReport report;
     const bool missing = !mmdm::file_exists(path);
     if (missing) {
@@ -681,7 +678,7 @@ void MainWindow::run_time_gesture() {
         report.text = report.refusal;
     } else {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        report = interpreter().run_file(path);
+        report = interpreter().run_module(module);
         if (scope != nullptr && !the_run_completed(report))
             scope->it_failed(why_the_run_did_not_complete(report));
     }
@@ -698,13 +695,12 @@ void MainWindow::run_time_gesture() {
     }
 }
 
-//   The IK switch's own scripts, beside the executable as every script of this program is: on and off write this frame's
-//   record and none takes it out, and all three read the chain and the frame off the session's own reading. A script that
-//   is not there, or that did not land, says its one sentence on the panel the cells were clicked on, like every other
-//   refusal that panel's cells earn.
-void MainWindow::run_ik_script(const char *script) {
-    const std::string path =
-        TextBuilder().literal(mmdm::executable_dir()).literal("/python_scripts/").literal(script).take();
+//   The IK switch's own scripts, modules of this program's script tree like the gesture's: on and off write this
+//   frame's record and none takes it out, and all three read the chain and the frame off the session's own reading. A
+//   script that is not there, or that did not land, says its one sentence on the panel the cells were clicked on, like
+//   every other refusal that panel's cells earn.
+void MainWindow::run_ik_script(const std::string &module) {
+    const std::string path = mmdm::program_module_file(module);
     ScriptReport report;
     if (!mmdm::file_exists(path)) {
         report.refused = true;
@@ -717,7 +713,7 @@ void MainWindow::run_ik_script(const char *script) {
         report.text = report.refusal;
     } else {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        report = interpreter().run_file(path);
+        report = interpreter().run_module(module);
         if (scope != nullptr && !the_run_completed(report))
             scope->it_failed(why_the_run_did_not_complete(report));
     }
@@ -738,11 +734,11 @@ void MainWindow::run_ik_script(const char *script) {
     std::fflush(stderr);
 }
 
-void MainWindow::ik_switch_on() { run_ik_script("ik_switch_on.py"); }
+void MainWindow::ik_switch_on() { run_ik_script("mmdm_ik.ik_switch_on"); }
 
-void MainWindow::ik_switch_off() { run_ik_script("ik_switch_off.py"); }
+void MainWindow::ik_switch_off() { run_ik_script("mmdm_ik.ik_switch_off"); }
 
-void MainWindow::ik_switch_clear() { run_ik_script("ik_switch_clear.py"); }
+void MainWindow::ik_switch_clear() { run_ik_script("mmdm_ik.ik_switch_clear"); }
 
 //   A row the scene writes is an Action of the menu bar, and its name is the one a click and a key both give it: a
 //   checkable row toggles its own tick and then says it was triggered, so both roads reach one handler. A greyed row is

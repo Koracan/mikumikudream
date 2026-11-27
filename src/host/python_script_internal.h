@@ -16,10 +16,10 @@ PyObject *PyInit_mmdm();
 //  and never one shared one.
 bool preset_result_global(PyObject *globals);
 
-//  The two python_scripts directories of this run (the data root's, then the program's own): a script under the data
-//  root or from the control port reads the library and the groups beside them like the scripts that live there, and one
-//  interpreter gets the entries once.
-void program_script_directory_on_path();
+//  The script trees and the plugin roots of this run (the data root's, then the program's own), in that order: a script
+//  under the data root or from the control port reads the library and the groups beside it like the scripts that live
+//  there, and the loader imports a plugin by the name of its directory. One interpreter gets the entries once.
+void program_directories_on_path();
 
 //  Where those directories are, in search order: the one list the library's own home is read off as well.
 std::vector<std::string> program_script_directories();

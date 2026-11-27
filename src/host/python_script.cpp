@@ -718,7 +718,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         report.text = host_->problem();
         return report;
     }
-    program_script_directory_on_path();
+    program_directories_on_path();
     if (globals_ == nullptr) {
         globals_ = host_->fresh_globals();
         if (globals_ == nullptr) {
@@ -862,9 +862,10 @@ ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
 
 namespace {
 
-//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及程序旁边那两处 python_scripts
-//  都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
-void a_directory_on_path(const std::string &directory) {
+//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及这一跑那两处 python_scripts
+//  与两处 plugins 都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
+//  插在最前面还是追加在最后是两件事：脚本树要压过别处，插件的名字不许压过标准库。
+void a_directory_on_path(const std::string &directory, bool last = false) {
     PyObject *sys = PyImport_ImportModule("sys");
     if (sys == nullptr) {
         PyErr_Clear();
@@ -891,7 +892,8 @@ void a_directory_on_path(const std::string &directory) {
     if (wanted == nullptr) {
         PyErr_Clear();
     } else {
-        if (PyList_Insert(entries, 0, wanted) != 0)
+        const int failed = last ? PyList_Append(entries, wanted) : PyList_Insert(entries, 0, wanted);
+        if (failed != 0)
             PyErr_Clear();
         Py_DECREF(wanted);
     }
@@ -952,6 +954,14 @@ std::vector<std::string> program_script_directories() {
     return directories;
 }
 
+//  插件只有一处：程序自己旁边那个 plugins/。它底下的每个目录就是那个插件的包名。
+std::string program_plugin_directory() {
+    const std::string exe_dir = executable_dir();
+    if (exe_dir.empty())
+        return std::string();
+    return TextBuilder().literal(exe_dir).literal("/plugins").take();
+}
+
 //  库与脚本同住一棵树：每个 python_scripts 旁边那份 mmdm 都是这个模块的一格，顺序与脚本搜索同。
 void give_mmdm_its_path(PyObject *module) {
     if (module == nullptr)
@@ -994,11 +1004,15 @@ std::string program_module_file(const std::string &module) {
     return TextBuilder().literal(directories.front()).literal("/").literal(relative).take();
 }
 
-void program_script_directory_on_path() {
-    //  插在最前面，插的次序与搜索的次序相反：后插的站在最前面，数据根那份因此赢。
-    const std::vector<std::string> directories = program_script_directories();
-    for (auto it = directories.rbegin(); it != directories.rend(); ++it)
+void program_directories_on_path() {
+    //  脚本树插在最前面，插的次序与搜索的次序相反，后插的站在最前面，数据根那份因此赢；插件根追加在最后，插件的名字
+    //  因此永远压不过标准库与装好的包。
+    const std::vector<std::string> scripts = program_script_directories();
+    for (auto it = scripts.rbegin(); it != scripts.rend(); ++it)
         a_directory_on_path(*it);
+    const std::string plugins = program_plugin_directory();
+    if (!plugins.empty())
+        a_directory_on_path(plugins, true);
 }
 
 ScriptReport ScriptInterpreter::run_file(const std::string &path) {

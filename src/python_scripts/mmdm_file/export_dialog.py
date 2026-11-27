@@ -1,8 +1,8 @@
 import os
 
 import mmdm
-import mmdm_dialogs
-import mmdm_i18n
+from mmdm import dialogs
+from mmdm import i18n
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout)
@@ -53,7 +53,7 @@ class ExportBakedVmdDialog(QDialog):
         self._models = list(models)
         self._start_frame = start_frame
         self._default_last_frame = default_last_frame
-        self.setWindowTitle(mmdm_i18n.tr('dialog.export-baked-vmd.caption'))
+        self.setWindowTitle(i18n.tr('dialog.export-baked-vmd.caption'))
         self.resize(660, 580)
         page = QVBoxLayout(self)
         page.addWidget(self._model_group(current_position), 1)
@@ -65,15 +65,15 @@ class ExportBakedVmdDialog(QDialog):
         page.addWidget(self._reason)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
         self._accept = buttons.button(QDialogButtonBox.Ok)
-        self._accept.setText(mmdm_i18n.tr('dialog.export-baked-vmd.accept'))
-        buttons.button(QDialogButtonBox.Cancel).setText(mmdm_i18n.tr('dialog.export-baked-vmd.dismiss'))
+        self._accept.setText(i18n.tr('dialog.export-baked-vmd.accept'))
+        buttons.button(QDialogButtonBox.Cancel).setText(i18n.tr('dialog.export-baked-vmd.dismiss'))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         page.addWidget(buttons)
         self._refresh()
 
     def _model_group(self, current_position):
-        group = QGroupBox(mmdm_i18n.tr('dialog.export-baked-vmd.models'))
+        group = QGroupBox(i18n.tr('dialog.export-baked-vmd.models'))
         column = QVBoxLayout(group)
         self._list = QListWidget(group)
         for model in self._models:
@@ -90,7 +90,7 @@ class ExportBakedVmdDialog(QDialog):
         return group
 
     def _window_group(self):
-        group = QGroupBox(mmdm_i18n.tr('dialog.export-baked-vmd.frames'))
+        group = QGroupBox(i18n.tr('dialog.export-baked-vmd.frames'))
         rows = QGridLayout(group)
         self._first = self._a_frame_row(rows, 0, 'dialog.export-baked-vmd.first-frame', self._start_frame)
         self._last = self._a_frame_row(rows, 1, 'dialog.export-baked-vmd.last-frame', self._default_last_frame)
@@ -98,33 +98,33 @@ class ExportBakedVmdDialog(QDialog):
         return group
 
     def _a_frame_row(self, rows, row, label_key, default):
-        rows.addWidget(QLabel(mmdm_i18n.tr(label_key)), row, 0)
+        rows.addWidget(QLabel(i18n.tr(label_key)), row, 0)
         box = QSpinBox()
         box.setRange(0, FRAME_MAX)
         box.setValue(default)
         box.valueChanged.connect(lambda _value: self._refresh())
         rows.addWidget(box, row, 1)
-        use_default = QCheckBox(mmdm_i18n.tr('dialog.export-baked-vmd.use-default') % default)
+        use_default = QCheckBox(i18n.tr('dialog.export-baked-vmd.use-default') % default)
         use_default.setChecked(True)
         use_default.stateChanged.connect(lambda _state: self._refresh())
         rows.addWidget(use_default, row, 2)
         return box, use_default
 
     def _target_group(self):
-        group = QGroupBox(mmdm_i18n.tr('dialog.export-baked-vmd.target'))
+        group = QGroupBox(i18n.tr('dialog.export-baked-vmd.target'))
         column = QVBoxLayout(group)
         row = QGridLayout()
-        self._where = QLabel(mmdm_i18n.tr('dialog.export-baked-vmd.path'))
+        self._where = QLabel(i18n.tr('dialog.export-baked-vmd.path'))
         row.addWidget(self._where, 0, 0)
         self._path = QLineEdit(group)
         self._path.textChanged.connect(lambda _text: self._refresh())
         row.addWidget(self._path, 0, 1)
-        browse = QPushButton(mmdm_i18n.tr('dialog.export-baked-vmd.browse'), group)
+        browse = QPushButton(i18n.tr('dialog.export-baked-vmd.browse'), group)
         browse.clicked.connect(self._browse)
         row.addWidget(browse, 0, 2)
         row.setColumnStretch(1, 1)
         column.addLayout(row)
-        self._hint = QLabel(mmdm_i18n.tr('dialog.export-baked-vmd.generated'))
+        self._hint = QLabel(i18n.tr('dialog.export-baked-vmd.generated'))
         self._hint.setWordWrap(True)
         column.addWidget(self._hint)
         self._preview = QListWidget(group)
@@ -134,7 +134,7 @@ class ExportBakedVmdDialog(QDialog):
         return group
 
     def _browse(self):
-        chosen = mmdm_dialogs.save_path('dialog.export-baked-vmd.caption', [('dialog.filter.motion', '*.vmd')])
+        chosen = dialogs.save_path('dialog.export-baked-vmd.caption', [('dialog.filter.motion', '*.vmd')])
         if chosen is not None:
             self._path.setText(chosen)
 
@@ -154,14 +154,14 @@ class ExportBakedVmdDialog(QDialog):
         ticked = self.ticked()
         paths, problem = plan(self._path.text(), ticked, first, last, self._start_frame, self._default_last_frame)
         several = len(ticked) > 1
-        self._where.setText(mmdm_i18n.tr('dialog.export-baked-vmd.prefix' if several
+        self._where.setText(i18n.tr('dialog.export-baked-vmd.prefix' if several
                                          else 'dialog.export-baked-vmd.path'))
         self._hint.setVisible(several)
         self._preview.setVisible(several)
         self._preview.clear()
         for one in paths:
             self._preview.addItem(one)
-        self._reason.setText('' if problem is None else mmdm_i18n.tr(problem[0]) % problem[1])
+        self._reason.setText('' if problem is None else i18n.tr(problem[0]) % problem[1])
         self._accept.setEnabled(problem is None)
 
     def decision(self):
@@ -178,12 +178,12 @@ class ExportBakedVmdDialog(QDialog):
 
 def ask():
     """What the person decided, as the arguments of one export call, or None when nobody answered."""
-    if mmdm_dialogs._nobody_can_answer('export'):
+    if dialogs._nobody_can_answer('export'):
         return None
     state = mmdm.invoke_operator('state')['data']
     dialog = ExportBakedVmdDialog(state['models'], state.get('model_index'), state['start_frame'],
                                   state['max_key_frame'])
-    mmdm_dialogs._stand_over_the_main_window(dialog)
+    dialogs._stand_over_the_main_window(dialog)
     if dialog.exec() != QDialog.Accepted:
         return None
     return dialog.decision()

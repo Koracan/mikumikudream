@@ -58,7 +58,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_external_parent_dialog
+from mmdm_edit import external_parent_dialog
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 
@@ -176,11 +176,11 @@ def a_write(node, frame, **target):
 def plans(cell):
     out = {}
     for name, model, bone in (("bind", TARGET, HAND), ("unbind", None, None), ("delete", None, None)):
-        params, problem = mmdm_external_parent_dialog.plan(cell, model, bone, name)
+        params, problem = external_parent_dialog.plan(cell, model, bone, name)
         out[name] = {"params": params, "problem": problem}
-    params, problem = mmdm_external_parent_dialog.plan(cell, TARGET, None, "bind")
+    params, problem = external_parent_dialog.plan(cell, TARGET, None, "bind")
     out["no_bone"] = {"params": params, "problem": problem}
-    out["state"] = mmdm_external_parent_dialog.state_of(cell)
+    out["state"] = external_parent_dialog.state_of(cell)
     return out
 """
 
@@ -336,7 +336,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 READ_TARGET_GONE = HELPERS + r"""
 call("set_frame", frame=__NINE__)
 out = {"before": depth(), "cell": cell_reading(), "line": line(),
-       "state": mmdm_external_parent_dialog.state_of(cell_reading())}
+       "state": external_parent_dialog.state_of(cell_reading())}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -348,7 +348,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 
 READ_TARGET_BACK = HELPERS + r"""
 call("set_frame", frame=__NINE__)
-out = {"cell": cell_reading(), "state": mmdm_external_parent_dialog.state_of(cell_reading())}
+out = {"cell": cell_reading(), "state": external_parent_dialog.state_of(cell_reading())}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -374,7 +374,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_external_parent_dialog
+from mmdm_edit import external_parent_dialog
 
 MARK = __MARK__
 NODE = __NODE__
@@ -395,7 +395,7 @@ def watched(name, **params):
 
 
 mmdm.invoke_operator = watched
-print(MARK + json.dumps({"decision": mmdm_external_parent_dialog.ask(), "called": called}, ensure_ascii=False))
+print(MARK + json.dumps({"decision": external_parent_dialog.ask(), "called": called}, ensure_ascii=False))
 """
 
 REQUESTS = (

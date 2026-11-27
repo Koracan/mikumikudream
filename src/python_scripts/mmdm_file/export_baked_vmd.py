@@ -1,9 +1,9 @@
 import mmdm
-import mmdm_export_dialog
+from mmdm_file import export_dialog
 
 
 def main():
-    decision = mmdm_export_dialog.ask()
+    decision = export_dialog.ask()
     if decision is None:
         print('nothing was exported: nobody answered the export dialog')
         return

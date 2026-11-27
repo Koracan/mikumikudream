@@ -1,9 +1,9 @@
 import mmdm
-import mmdm_dialogs
+from mmdm import dialogs
 
 
 def main():
-    path = mmdm_dialogs.open_path('dialog.open-vmd.caption', [('dialog.filter.vmd', '*.vmd')])
+    path = dialogs.open_path('dialog.open-vmd.caption', [('dialog.filter.vmd', '*.vmd')])
     if path is None:
         print('no VMD was imported: nobody answered')
         return

@@ -73,12 +73,15 @@ class TheStartFrameRowTest(unittest.TestCase):
         run = the_answered_arm()
         reading = run.the_reading()
         dialogs, i18n = reading["modules"]
-        self.assertEqual(os.path.basename(dialogs), "mmdm_dialogs.py",
-                         "the driver did not read mmdm_dialogs from the app's module directory: %r" % (dialogs,))
-        self.assertEqual(os.path.basename(i18n), "mmdm_i18n.py",
-                         "the driver did not read mmdm_i18n from the app's module directory: %r" % (i18n,))
-        self.assertEqual(os.path.basename(os.path.dirname(os.path.abspath(dialogs))), "python_scripts",
-                         "mmdm_dialogs was not read from the program's python_scripts directory: %r" % (dialogs,))
+        self.assertEqual(os.path.basename(dialogs), "dialogs.py",
+                         "the driver did not read the dialogs helper from the app's library: %r" % (dialogs,))
+        self.assertEqual(os.path.basename(i18n), "i18n.py",
+                         "the driver did not read the text reader from the app's library: %r" % (i18n,))
+        self.assertEqual(os.path.basename(os.path.dirname(os.path.abspath(dialogs))), "mmdm",
+                         "the dialogs helper is not the module of the library's own package: %r" % (dialogs,))
+        self.assertEqual(os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(dialogs)))),
+                         "python_scripts",
+                         "the library was not read from the program's python_scripts directory: %r" % (dialogs,))
         self.assertNotEqual(os.path.dirname(os.path.abspath(run.driver)),
                             os.path.dirname(os.path.abspath(dialogs)),
                             "the driver sits in the very directory whose import it was meant to prove: %r"

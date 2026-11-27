@@ -23,7 +23,7 @@ import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t4146-a-driven-link-refuses-a-key")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
-PLUGINS = os.path.join(ROOT, "plugins", "keyedit")
+PLUGINS = os.path.join(ROOT, "plugins")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MARK = "[T146] "
 
@@ -121,7 +121,7 @@ out["overlap_chains"] = sorted(chain.get("name") for chain in reading.get("chain
 
 # 四、打包脚本的批量预检：落第一条之前就问同一个算子。
 sys.path.insert(0, __PLUGINS__)
-import key_keys
+from keyedit import key_keys
 
 
 def row_of(bone):

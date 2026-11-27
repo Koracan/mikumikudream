@@ -10,7 +10,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins", "mmd_pmm")):
+for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
@@ -30,8 +30,8 @@ import json
 import os
 
 import mmdm
-import mmdm_dialogs
-import mmdm_ui
+from mmdm import dialogs
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -64,9 +64,9 @@ def save_path(caption, filters):
     return plan["save"]
 
 
-mmdm_dialogs.open_path = open_path
-mmdm_dialogs.choice = choice
-mmdm_dialogs.save_path = save_path
+dialogs.open_path = open_path
+dialogs.choice = choice
+dialogs.save_path = save_path
 '''
 
 CLICK = '''
@@ -88,7 +88,7 @@ print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state[
 STATUS = '''
 
 print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
-                                  "said": [[str(one["kind"]), str(one["text"])] for one in mmdm_ui.toasts()]},
+                                  "said": [[str(one["kind"]), str(one["text"])] for one in ui.toasts()]},
                                  ensure_ascii=False))
 '''
 
@@ -124,7 +124,7 @@ def the_window():
     if "arms" in _CACHE:
         return _CACHE
     os.makedirs(TMP, exist_ok=True)
-    data = support.plugin_data_root("t128-data")
+    data = support.data_root_beside("t128-data")
     pmm = _pmm()
     with open(os.path.join(TMP, "a-file.txt"), "w", encoding="utf-8") as handle:
         handle.write("a file, not a directory")

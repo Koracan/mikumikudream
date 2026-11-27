@@ -33,7 +33,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_i18n
+from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -68,9 +68,9 @@ def read(language):
     mmdm.invoke_operator("set_language", language=language)
     os.reload_environ()
     out = words()
-    out["expected_title"] = mmdm_i18n.tr("menu.file")
-    out["expected_texts"] = dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS)
-    out["expected_tips"] = dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS)
+    out["expected_title"] = i18n.tr("menu.file")
+    out["expected_texts"] = dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS)
+    out["expected_tips"] = dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS)
     return out
 
 

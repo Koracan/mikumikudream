@@ -51,8 +51,8 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_i18n
-import mmdm_ui
+from mmdm import i18n
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -134,10 +134,10 @@ def words(language):
     os.reload_environ()
     say(arm="words", language=language,
         title=scene.findChild(QObject, MENU).property("title"),
-        expect_title=mmdm_i18n.tr("menu.view"),
+        expect_title=i18n.tr("menu.view"),
         rows=the_rows(),
-        expect_texts=dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
-        expect_tips=dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
+        expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
+        expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
         keymap=the_keymap())
 '''
 
@@ -224,7 +224,7 @@ REQUESTS = (
                   tuple(STEPS),)),
     ("reset physics", 'row("mmdm_action_view_reset_physics").trigger(None)\n'
                       'mmdm.invoke_operator("refresh_widgets")\n'
-                      'say(arm="reset", said=[one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"],\n'
+                      'say(arm="reset", said=[one["text"] for one in ui.toasts() if one["kind"] == "failure"],\n'
                       '    preview=state()["preview"])\n'),
     ("keys", 'mmdm.invoke_operator("set_frame", frame=20)\n'
              'out = {}\n'

@@ -209,7 +209,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void run_time_gesture();
     //   The same road for the IK switch's three cells: the script decides which chain the selection is the goal of and
     //   what its frame's record is, and this window only runs it and says what it said when it did not land.
-    void run_ik_script(const char *script);
+    void run_ik_script(const std::string &module);
 
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.

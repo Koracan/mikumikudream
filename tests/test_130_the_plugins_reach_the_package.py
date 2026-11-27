@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: three arms, each one start of the packaged window program (one unpacked copy outside the repository).
-"""The package carries the plugins next to the exe, the unpacked window loads their row, user mode still reads the copy
-beside the exe, and a plugin of the same name under the data root wins and is named on stderr."""
+# WINDOW-MODULE: two arms, each one start of the packaged window program (one unpacked copy outside the repository).
+"""The package carries the plugins next to the exe, the unpacked window loads their row, and user mode -- whose data root
+is another directory -- still reads the copy beside the exe."""
 import json
 import os
 import shutil
@@ -25,10 +25,8 @@ PLUGIN = "mmd_pmm"
 ENTRY = "plugin.py"
 ROW_NAME = "mmdm_plugin_row_%s_import_pmm" % PLUGIN
 LABEL_KEY = "plugin.mmd_pmm.import"
-SHADOW_LABEL = "Data Root Row"
 MARK = "[T130] "
 TMP = tmp_root.tmp_dir("t130-plugins-package")
-EXTRA_DATA_PLUGINS = os.path.join("plugins", PLUGIN)
 
 ROW_PROBE = '''
 import json
@@ -45,10 +43,6 @@ print(%(mark)r + json.dumps({
                    if item.objectName().startswith("mmdm_plugin_row_")),
 }, sort_keys=True))
 ''' % {"row": ROW_NAME, "mark": MARK}
-
-SHADOW_PLUGIN = '''def register(host):
-    host.add_menu_row(menu="file", name="import_pmm", label=%r, run=lambda: None)
-''' % SHADOW_LABEL
 
 _ARMS = {}
 
@@ -166,23 +160,6 @@ class ThePackagedPluginsTest(unittest.TestCase):
                          "in user mode the row's text is %r, so the plugin beside the exe was not the one loaded"
                          % (reading["text"],))
 
-    def test_a_data_root_plugin_of_the_same_name_shadows_the_exe_copy_and_says_so(self):
-        data_root = os.path.join(self.work, "data-root")
-        shadow = os.path.join(data_root, EXTRA_DATA_PLUGINS.replace("/", os.sep))
-        shutil.rmtree(data_root, ignore_errors=True)
-        os.makedirs(shadow)
-        with open(os.path.join(shadow, ENTRY), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(SHADOW_PLUGIN)
-        arm = self.the_window("shadow", {"MMDM_DATA_DIR": data_root})
-        reading = self.assert_the_row_is_there(arm)
-        self.assertEqual(reading["text"], SHADOW_LABEL,
-                         "the row's text is %r: the plugin under the data root (%s) did not win over the one beside"
-                         " the exe" % (reading["text"], shadow))
-        shipped = os.path.join(self.copy, common.PLUGIN_DIR.replace("/", os.sep), PLUGIN)
-        self.assertIn("not loaded", arm["blob"],
-                      "the window did not say that it skipped the copy beside the exe: %s" % arm["blob"][-600:])
-        self.assertIn(shipped, arm["blob"],
-                      "the skipped copy is not named by its path (%s): %s" % (shipped, arm["blob"][-600:]))
 
 
 if __name__ == "__main__":

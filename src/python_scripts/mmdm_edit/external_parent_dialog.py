@@ -1,6 +1,6 @@
 import mmdm
-import mmdm_dialogs
-import mmdm_i18n
+from mmdm import dialogs
+from mmdm import i18n
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout)
@@ -66,7 +66,7 @@ def _no_window():
 
 
 def _sentence(key, cells=()):
-    text = mmdm_i18n.tr(key)
+    text = i18n.tr(key)
     return text % cells if cells else text
 
 
@@ -78,7 +78,7 @@ class ExternalParentDialog(QDialog):
         self._cell = cell
         self._bones = bones
         self._decision = None
-        self.setWindowTitle(mmdm_i18n.tr('dialog.external-parent.caption'))
+        self.setWindowTitle(i18n.tr('dialog.external-parent.caption'))
         self.resize(440, 260)
         page = QVBoxLayout(self)
         key, where = state_of(cell)
@@ -92,33 +92,33 @@ class ExternalParentDialog(QDialog):
         self._reason.setMinimumHeight(20)
         page.addWidget(self._reason)
         closing = QDialogButtonBox(QDialogButtonBox.Close, parent=self)
-        closing.button(QDialogButtonBox.Close).setText(mmdm_i18n.tr('dialog.external-parent.close'))
+        closing.button(QDialogButtonBox.Close).setText(i18n.tr('dialog.external-parent.close'))
         closing.rejected.connect(self.reject)
         page.addWidget(closing)
         self._model.currentIndexChanged.connect(lambda _index: self._refill())
         self._refill()
 
     def _chooser(self):
-        group = QGroupBox(mmdm_i18n.tr('dialog.external-parent.target'))
+        group = QGroupBox(i18n.tr('dialog.external-parent.target'))
         rows = QGridLayout(group)
         self._model = QComboBox(group)
         for one in self._cell.get('models') or []:
             self._model.addItem(one.get('label') or one.get('model') or '', one.get('model') or '')
-        rows.addWidget(QLabel(mmdm_i18n.tr('dialog.external-parent.model')), 0, 0)
+        rows.addWidget(QLabel(i18n.tr('dialog.external-parent.model')), 0, 0)
         rows.addWidget(self._model, 0, 1)
         self._bone = QComboBox(group)
-        rows.addWidget(QLabel(mmdm_i18n.tr('dialog.external-parent.bone')), 1, 0)
+        rows.addWidget(QLabel(i18n.tr('dialog.external-parent.bone')), 1, 0)
         rows.addWidget(self._bone, 1, 1)
         rows.setColumnStretch(1, 1)
         return group
 
     def _buttons(self):
         row = QHBoxLayout()
-        self._bind = QPushButton(mmdm_i18n.tr('dialog.external-parent.bind'))
+        self._bind = QPushButton(i18n.tr('dialog.external-parent.bind'))
         self._bind.clicked.connect(lambda: self._choose(BIND))
-        self._unbind = QPushButton(mmdm_i18n.tr('dialog.external-parent.unbind'))
+        self._unbind = QPushButton(i18n.tr('dialog.external-parent.unbind'))
         self._unbind.clicked.connect(lambda: self._choose(UNBIND))
-        self._delete = QPushButton(mmdm_i18n.tr('dialog.external-parent.delete'))
+        self._delete = QPushButton(i18n.tr('dialog.external-parent.delete'))
         self._delete.clicked.connect(lambda: self._choose(DELETE))
         for button in (self._bind, self._unbind, self._delete):
             row.addWidget(button)
@@ -143,13 +143,13 @@ class ExternalParentDialog(QDialog):
         self._unbind.setEnabled(asks[UNBIND][0] is not None)
         self._delete.setEnabled(asks[DELETE][0] is not None)
         reason = next((problem for _call, problem in asks.values() if problem), None)
-        self._reason.setText('' if reason is None else mmdm_i18n.tr(reason))
+        self._reason.setText('' if reason is None else i18n.tr(reason))
 
     def _choose(self, action):
         model, bone = self._chosen()
         call, problem = plan(self._cell, model, bone, action)
         if call is None:
-            self._reason.setText(mmdm_i18n.tr(problem))
+            self._reason.setText(i18n.tr(problem))
             return
         self._decision = call
         self.accept()
@@ -160,14 +160,14 @@ class ExternalParentDialog(QDialog):
 
 def ask():
     """What the person decided, as the arguments of one external_parent call, or None when nobody answered."""
-    if _no_window() or mmdm_dialogs._nobody_can_answer('external parent'):
+    if _no_window() or dialogs._nobody_can_answer('external parent'):
         return None
     cell = mmdm.invoke_operator('properties')['data']['external_parent']
     if not cell.get('selected'):
         print('nothing was written: %s' % (cell.get('problem') or 'no node of this model can carry a record'))
         return None
     dialog = ExternalParentDialog(cell, bones_of(cell.get('models')))
-    mmdm_dialogs._stand_over_the_main_window(dialog)
+    dialogs._stand_over_the_main_window(dialog)
     if dialog.exec() != QDialog.Accepted:
         return None
     return dialog.decision()

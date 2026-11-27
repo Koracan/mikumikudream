@@ -32,8 +32,8 @@ import json
 import os
 
 import mmdm
-import mmdm_dialogs
-import mmdm_ui
+from mmdm import dialogs
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlContext, QQmlEngine, QQmlExpression
@@ -77,7 +77,7 @@ reading["texts"]["zh"] = row.property("text")
 mmdm.invoke_operator("set_language", language="en")
 reading["texts"]["back"] = row.property("text")
 
-original = mmdm_dialogs.open_path
+original = dialogs.open_path
 
 
 def answered(caption, filters):
@@ -85,12 +85,12 @@ def answered(caption, filters):
     return PMM
 
 
-mmdm_dialogs.open_path = answered
+dialogs.open_path = answered
 reading["status_before"] = backend.property("statusText")
 row.click()
 reading["status_after"] = backend.property("statusText")
-reading["failed_after"] = [one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"]
-mmdm_dialogs.open_path = original
+reading["failed_after"] = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]
+dialogs.open_path = original
 state = mmdm.invoke_operator("state")["data"]
 reading["state"] = {key: state[key] for key in ("instances", "dirty", "project_path", "physics", "frame",
                                                "max_key_frame")}
@@ -124,7 +124,7 @@ def _the_project():
 def the_window():
     if "port" in _CACHE:
         return _CACHE
-    data = support.plugin_data_root("t124-data")
+    data = support.data_root_beside("t124-data")
     pmm = _the_project()
     port = Port(env={"MMDM_DATA_DIR": data}, label="pmm-row")
     try:

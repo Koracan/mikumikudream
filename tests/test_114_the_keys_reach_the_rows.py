@@ -54,7 +54,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -235,7 +235,7 @@ REQUESTS = (
      'after = cells()\n'
      'invoke("refresh_widgets")\n'
      'status = backend.property("statusText")\n'
-     'said = [one["text"] for one in mmdm_ui.toasts() if one["kind"] == "failure"]\n'
+     'said = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]\n'
      'invoke("set_frame", frame=20)\n'
      'other = press(RIGHT)\n'
      'moved = invoke("state")["frame"]\n'
