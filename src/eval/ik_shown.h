@@ -2,6 +2,7 @@
 
 #include "core/gesture_override.h"
 #include "core/model_asset.h"
+#include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/internal_ik.h"
 #include "eval/skeleton_evaluator.h"
@@ -20,6 +21,6 @@ Quat ik_value_of_turn(const Quat &turn, const Mat4 &parent_world);
 bool ik_turn_keeping_the_shown_pose(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, const IkConstraint &constraint,
                                     const ModelEvaluation &pose, FrameIndex frame, const Vec3 &goal, Quat *out,
-                                    std::string &problem);
+                                    std::string &problem, const HangingWorld *hanging = nullptr);
 
 }

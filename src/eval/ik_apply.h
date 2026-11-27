@@ -13,15 +13,24 @@
 
 namespace mmdm {
 
-//   Where the controllers of one model stand when they hang on a bone of another model: the world of that bone, read off
-//   the pose a caller passes - the evaluation the half answers in, so a chain a layer later than the model it hangs on
-//   starts from what that model's half already wrote. A controller that hangs on nothing is read the way it always is.
-struct HangingControllerWorld {
+//   Where the nodes of one model stand when they hang on a bone of another model: the world of that bone, read off the
+//   pose a caller passes - the evaluation the half answers in, so a chain a layer later than the model it hangs on
+//   starts from what that model's half already wrote. A node that hangs on nothing is read the way it always was.
+struct HangingWorld {
     const std::vector<ModelEvaluation> *published = nullptr;
     const ExternalParentPlan *plan = nullptr;
     std::size_t model = 0;
 
-    bool world_of(const std::string &node, Mat4 *out) const;
+    //   The bindings one pose table carries: the plan is the one that table was solved from, so a caller holding both
+    //   names them once here and reads every node it has in hand off that answer.
+    static HangingWorld of(const std::vector<ModelEvaluation> &published, const SkeletonEvaluator &machine,
+                           std::size_t model);
+
+    //   The world one controller stands in, by the name its chain plan gives it.
+    bool world_of_controller(const std::string &node, Mat4 *out) const;
+    //   The world one bone stands in, by its index. Both answer "the bone it hangs on", and both say false for a node
+    //   this frame hangs on nothing - the read and the write side of a value ask these two and nothing else.
+    bool world_of_bone(BoneIndex bone, Mat4 *out) const;
 };
 
 //  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
@@ -34,13 +43,12 @@ struct HangingControllerWorld {
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                const PlannedControllers &planned, const std::vector<BonePose> &bones, FrameIndex frame,
                                const GestureOverride &candidate, const std::string &name, Vec3 *out,
-                               IkTurn *out_turn = nullptr, const HangingControllerWorld *hanging = nullptr);
+                               IkTurn *out_turn = nullptr, const HangingWorld *hanging = nullptr);
 
 inline bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                       const PlannedControllers &planned, const ModelEvaluation &evaluation,
                                       FrameIndex frame, const GestureOverride &candidate, const std::string &name,
-                                      Vec3 *out, IkTurn *out_turn = nullptr,
-                                      const HangingControllerWorld *hanging = nullptr) {
+                                      Vec3 *out, IkTurn *out_turn = nullptr, const HangingWorld *hanging = nullptr) {
     return controller_world_position(model_identity, asset, motion, planned, evaluation.bones, frame, candidate, name,
                                      out, out_turn, hanging);
 }
@@ -55,9 +63,10 @@ struct IkValuePlace {
 };
 
 //   让这个住处的世界点落在给定点上要写的值（骨键的平移 / 控制器键的偏移）：controller_world_position 的逆，
-//   与它并排，两个方向不会各算一套。
+//   与它并排，两个方向不会各算一套。住处所在的那个空间由同一个读者回答：挂在别的模型的骨上时它站在那根骨上，
+//   于是它自己的 rest 偏移（捕获骨的捕获位置、骨相对父骨的位移）不进这一格——零偏移就贴在父骨上。
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
-                         const Vec3 &world, Vec3 *out, std::string &error);
+                         const Vec3 &world, Vec3 *out, std::string &error, const HangingWorld *hanging = nullptr);
 
 //   The half of a frame the controller's chains drive: every constraint a controller sources, whose goal carries a
 //   value on this frame (its track extrapolates both ends, so a frame between two keys has one) and whose switch is on,
@@ -70,6 +79,6 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
                                     const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, FrameIndex frame,
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
-                                    const MotionSampler *sampler, const HangingControllerWorld *hanging = nullptr);
+                                    const MotionSampler *sampler, const HangingWorld *hanging = nullptr);
 
 }

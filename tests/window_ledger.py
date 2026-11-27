@@ -245,6 +245,13 @@ WINDOW_COLD_START_BUDGETS = {
     "test_155_two_root_bones_take_one_gesture": (2, "one launch per gesture: the arm that drags both root bones and"
         " the arm that drags one of them are two selections of two different shapes, and a key write lands in the"
         " session that holds it, so one window cannot answer both (2 launches)"),
+    "test_164_the_drag_and_the_key_land_in_the_parent_space": (1, "ONE control port carries the whole string (six"
+        " scenes built, bound, dragged and keyed inside one window: the loose bone's drag and its key, the same bone"
+        " hung on a turned parent bone, the same scene with one binding elsewhere, the controller hung on that parent,"
+        " and the two halves of a leg chain whose goal is a bone - hung and not hung - made the goal of the pose the"
+        " frame shows), because a drag is one window's own hand - the pixel g stands on, the hover moves it lives on,"
+        " the candidate the picture follows and the key Return lands are one viewport, one camera and one session"
+        " (1 launch, measured 2026-11-27)"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -490,6 +497,12 @@ WINDOW_HOST_REASONS = {
         " right-click menu: the camera row it opens, the catalog-backed label of the item it holds, and the cell"
         " choosing that item turns are all that window's own tree and session, and no host without a window builds a"
         " structure view or a row menu. One launch pays for it",
+    "test_164_the_drag_and_the_key_land_in_the_parent_space": "[window-run] what it judges is a window's own hand on"
+        " its own viewport: g lands on that window's viewport item, the bare moves a keyboard drag lives on reach it as"
+        " hover events, the handle's pixels are that window's own handle geometry, and the candidate the picture"
+        " follows, the key Return lands and the frame whose goal a chain takes over are that process's session over one"
+        " frame. A host with no window has no viewport item, no pointer delivery, no keyboard and no handle, so this row"
+        " stays on the window host and pays for its one launch",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。

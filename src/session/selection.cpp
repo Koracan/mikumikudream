@@ -186,7 +186,7 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
                                                const IkChainPlan *plan, const ModelEvaluation &evaluation,
                                                FrameIndex frame, const GestureOverride &candidate,
                                                const std::vector<int> &selected, const std::string &selected_controller,
-                                               int main) {
+                                               int main, const HangingWorld *hanging) {
     values::BoneOverlayFacts facts;
     PlannedControllers planned;
     if (plan != nullptr)
@@ -207,7 +207,7 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
     for (const PlannedController &one : planned) {
         Vec3 position;
         if (!controller_world_position(model_identity, asset, motion, planned, evaluation, frame, candidate, one.name,
-                                       &position))
+                                       &position, nullptr, hanging))
             continue;
         values::BoneOverlayControllerFacts controller;
         controller.name = one.name;
@@ -347,7 +347,8 @@ CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 
 
 PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                      const PlannedControllers &planned, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate) {
+                     int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate,
+                     const HangingWorld *hanging) {
     PickResult result;
     result.px = px;
     result.py = py;
@@ -420,7 +421,7 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
     for (const PlannedController &controller : planned) {
         Vec3 position;
         if (!controller_world_position(model_identity, asset, motion, planned, eval, frame, candidate, controller.name,
-                                       &position))
+                                       &position, nullptr, hanging))
             continue;
         PickCandidate one;
         one.bone = -1;
