@@ -200,6 +200,8 @@ try:
     back = call("digest", scope="edit_data")["data"]["value"]
     call("new_project")
     call("open_project", path=project)
+    # 新建项目把视图重新出生一次，当前模型因此是空的：这份工程回来了不等于有一份模型站在选区里。
+    call("select_row", row="model:0")
     opened = call("state")["data"]
     call("set_frame", frame=scrub)
     again = call("digest", scope="edit_data")["data"]["value"]
