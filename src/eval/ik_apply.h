@@ -13,15 +13,23 @@
 
 namespace mmdm {
 
-//   Where the controllers of one model stand when they hang on a bone of another model: the world of that bone, read off
-//   the pose a caller passes - the evaluation the half answers in, so a chain a layer later than the model it hangs on
-//   starts from what that model's half already wrote. A controller that hangs on nothing is read the way it always is.
+//   Where the nodes of one model stand when they hang on a bone of another model: the world of that bone, read off the
+//   pose a caller passes - the evaluation the half answers in, so a chain a layer later than the model it hangs on
+//   starts from what that model's half already wrote. A node that hangs on nothing is read the way it always was.
 struct HangingControllerWorld {
     const std::vector<ModelEvaluation> *published = nullptr;
     const ExternalParentPlan *plan = nullptr;
     std::size_t model = 0;
 
+    //   The bindings one pose table carries: the plan is the one that table was solved from, so a caller holding both
+    //   names them once here and reads every node it has in hand off that answer.
+    static HangingControllerWorld of(const std::vector<ModelEvaluation> &published, const SkeletonEvaluator &machine,
+                                     std::size_t model);
+
+    //   The world one controller stands in, by the name its chain plan gives it.
     bool world_of(const std::string &node, Mat4 *out) const;
+    //   The world one bone of this model stands in, by its index: false when it hangs on nothing this frame.
+    bool world_of_bone(BoneIndex bone, Mat4 *out) const;
 };
 
 //  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
@@ -55,9 +63,11 @@ struct IkValuePlace {
 };
 
 //   让这个住处的世界点落在给定点上要写的值（骨键的平移 / 控制器键的偏移）：controller_world_position 的逆，
-//   与它并排，两个方向不会各算一套。
+//   与它并排，两个方向不会各算一套。住处所在的那个空间由同一个读者回答：挂在别的模型的骨上时，它站在那根骨上，
+//   自己的捕获偏移不进这一格。
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
-                         const Vec3 &world, Vec3 *out, std::string &error);
+                         const Vec3 &world, Vec3 *out, std::string &error,
+                         const HangingControllerWorld *hanging = nullptr);
 
 //   The half of a frame the controller's chains drive: every constraint a controller sources, whose goal carries a
 //   value on this frame (its track extrapolates both ends, so a frame between two keys has one) and whose switch is on,

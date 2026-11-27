@@ -29,7 +29,7 @@ Quat ik_value_of_turn(const Quat &turn, const Mat4 &parent_world) {
 bool ik_turn_keeping_the_shown_pose(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, const IkConstraint &constraint,
                                     const ModelEvaluation &pose, FrameIndex frame, const Vec3 &goal, Quat *out,
-                                    std::string &problem) {
+                                    std::string &problem, const HangingControllerWorld *hanging) {
     const std::size_t end = static_cast<std::size_t>(constraint.end_bone);
     if (constraint.end_bone < 0 || end >= pose.bones.size()) {
         refuse(&problem, TextBuilder()
@@ -43,7 +43,7 @@ bool ik_turn_keeping_the_shown_pose(int model_identity, const ModelAsset &asset,
     if (constraint.has_pole()) {
         Vec3 position;
         if (controller_world_position(model_identity, asset, motion, planned, pose.bones, frame, GestureOverride{},
-                                      constraint.pole_controller, &position)) {
+                                      constraint.pole_controller, &position, nullptr, hanging)) {
             pole.has = true;
             pole.position = position;
         }

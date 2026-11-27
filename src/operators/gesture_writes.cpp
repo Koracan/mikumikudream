@@ -2,6 +2,7 @@
 
 #include "core/gesture_override.h"
 #include "eval/camera_components.h"
+#include "eval/key_space.h"
 #include "eval/pose_components.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
@@ -213,8 +214,8 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
                                              .literal(" has no evaluated pose for bone #")
                                              .integer(bone));
     const BonePose &pose = poses[cells.index].bones[static_cast<std::size_t>(bone)];
-    Vec3 translation = pose.anim_translate;
-    Quat rotation = pose.anim_rotate;
+    Vec3 translation = key_space_translate(pose);
+    Quat rotation = key_space_rotation(pose);
     bool holds_translation = false;
     bool holds_rotation = false;
     FixedAxisProjection projection;

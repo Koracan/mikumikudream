@@ -2,6 +2,7 @@
 
 #include "core/gesture_override.h"
 #include "core/log_line.h"
+#include "eval/key_space.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
@@ -228,8 +229,8 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             if (candidate_is_here && candidate != nullptr && candidate->holds() && poses != nullptr &&
                 cells.index < poses->size() && static_cast<std::size_t>(index) < (*poses)[cells.index].bones.size()) {
                 const BonePose &read = (*poses)[cells.index].bones[static_cast<std::size_t>(index)];
-                sample.translate = read.anim_translate;
-                sample.rotate = read.anim_rotate;
+                sample.translate = key_space_translate(read);
+                sample.rotate = key_space_rotation(read);
                 held = true;
             }
             BoneKeyNumbers numbers;

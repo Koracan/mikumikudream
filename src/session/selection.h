@@ -4,6 +4,7 @@
 #include "core/camera.h"
 #include "core/gesture_override.h"
 #include "core/math.h"
+#include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/bone_overlay.h"
@@ -64,7 +65,7 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
                                                const IkChainPlan *plan, const ModelEvaluation &evaluation,
                                                FrameIndex frame, const GestureOverride &candidate,
                                                const std::vector<int> &selected, const std::string &selected_controller,
-                                               int main);
+                                               int main, const HangingControllerWorld *hanging = nullptr);
 
 struct PickCandidate {
     //  骨那一档：骨架里的号；控制器那一档是 -1，名字在 controller 那一格。
@@ -143,7 +144,8 @@ CameraGazePick pick_camera_gaze(const CameraParameters &view_camera, const Vec3 
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。控制器那几条读的是叠加层画的同一份计划。
 PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                      const PlannedControllers &planned, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate);
+                     int width, int height, float px, float py, FrameIndex frame, const GestureOverride &candidate,
+                     const HangingControllerWorld *hanging = nullptr);
 
 }
 }

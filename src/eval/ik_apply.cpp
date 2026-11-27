@@ -181,6 +181,11 @@ bool controller_world_position(int model_identity, const ModelAsset &asset, cons
     return world_position_of_reading(model_identity, asset, bones, reading, candidate, name, hanging, out, out_turn);
 }
 
+HangingControllerWorld HangingControllerWorld::of(const std::vector<ModelEvaluation> &published,
+                                                  const SkeletonEvaluator &machine, std::size_t model) {
+    return HangingControllerWorld{&published, &machine.external_parent_plan(), model};
+}
+
 //   The world of the bone one controller hangs on, read off the pose the caller passed: a controller of a model this
 //   pose carries no row for, and a target bone that row does not carry, both answer "it hangs on nothing here".
 bool HangingControllerWorld::world_of(const std::string &node, Mat4 *out) const {
@@ -197,8 +202,33 @@ bool HangingControllerWorld::world_of(const std::string &node, Mat4 *out) const 
     return true;
 }
 
+//   The same reading one bone at a time: the plan's own cells say which bones of this model hang, and the pose table
+//   says where the bone each of them hangs on stands.
+bool HangingControllerWorld::world_of_bone(BoneIndex bone, Mat4 *out) const {
+    if (plan == nullptr || published == nullptr || bone < 0)
+        return false;
+    const std::vector<int> &cells = plan->hanging_of_bone(model);
+    if (static_cast<std::size_t>(bone) >= cells.size())
+        return false;
+    const int at = cells[static_cast<std::size_t>(bone)];
+    if (at < 0)
+        return false;
+    const std::vector<ExternalParentBone> &hanging_bones = plan->hanging_bones(model);
+    if (static_cast<std::size_t>(at) >= hanging_bones.size())
+        return false;
+    const ExternalParentBone &hanging_one = hanging_bones[static_cast<std::size_t>(at)];
+    if (hanging_one.target_model >= published->size() || hanging_one.target_bone < 0)
+        return false;
+    const std::vector<BonePose> &worlds = (*published)[hanging_one.target_model].bones;
+    const std::size_t target = static_cast<std::size_t>(hanging_one.target_bone);
+    if (target >= worlds.size())
+        return false;
+    *out = worlds[target].world;
+    return true;
+}
+
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
-                         const Vec3 &world, Vec3 *out, std::string &error) {
+                         const Vec3 &world, Vec3 *out, std::string &error, const HangingControllerWorld *hanging) {
     const DeformSkeleton &skeleton = asset.skeleton;
     const auto world_of = [&evaluation](BoneIndex bone) {
         return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
@@ -221,8 +251,16 @@ bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluat
         *out = in_parent - (pose.base_translate + pose.append_translate);
         return true;
     }
-    const Mat4 parent_world = place.capture_bone.empty() ? Mat4{} : world_of(skeleton.find(place.capture_bone));
-    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - place.rest;
+    //   The space the value stands in is the one the read side answers with: a controller that hangs stands on the bone
+    //   it hangs on and its own capture offset is not part of that, exactly as world_position_of_reading reads it.
+    Mat4 parent_world;
+    Vec3 rest = place.rest;
+    if (hanging != nullptr && hanging->world_of(place.name, &parent_world)) {
+        rest = Vec3{};
+    } else {
+        parent_world = place.capture_bone.empty() ? Mat4{} : world_of(skeleton.find(place.capture_bone));
+    }
+    *out = mat4_transform_point(mat4_inverse_rigid(parent_world), world) - rest;
     return true;
 }
 

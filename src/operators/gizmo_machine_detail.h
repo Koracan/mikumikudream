@@ -31,8 +31,9 @@ const std::vector<ModelEvaluation> &pose_before_write_back(const EditData &edit,
 std::size_t model_selection_stands_on(const EditData &edit, const session::View &view);
 const ModelAsset *standing_asset(const EditData &edit, const session::View &view);
 
-//   The parent bone's world rotation on this frame: a root bone has no parent bone, so the rotation above it is read
-//   back out of that bone's own world and local matrices instead of a second matrix built here.
+//   The rotation of the world this bone is measured in on this frame: the bone it hangs on when it hangs on one of
+//   another model's, its own parent otherwise. A root bone has no parent bone, so the rotation above it is read back out
+//   of that bone's own world and local matrices instead of a second matrix built here.
 Quat parent_world_rotation(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone);
 
 //   The ray one pointer pixel casts: the pixels are the call's own (the widget that asked, or the pair a script

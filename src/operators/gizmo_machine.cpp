@@ -58,6 +58,12 @@ Quat parent_world_rotation(const EditData &edit, const session::View &view, Fram
     if (static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
         static_cast<std::size_t>(bone) >= evaluated.bones.size())
         return Quat{};
+    //   A bone that hangs on a bone of another model is measured from that bone, so the world above it is the one it
+    //   hangs on - the same cell the world write reads, and the one the key it stands for is written in.
+    const HangingControllerWorld hanging = HangingControllerWorld::of(poses, machine_at(edit, view, frame), model);
+    Mat4 above;
+    if (hanging.world_of_bone(bone, &above))
+        return quat_normalize(quat_from_mat4(above));
     const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(bone)].parent;
     if (parent >= 0 && static_cast<std::size_t>(parent) < evaluated.bones.size())
         return quat_normalize(quat_from_mat4(evaluated.bones[static_cast<std::size_t>(parent)].world));
@@ -152,9 +158,11 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
         Vec3 pivot;
         const ModelValue *held = edit.model_at(model);
         const MotionValue *motion = edit.motion_of(model);
+        const HangingControllerWorld hanging = HangingControllerWorld::of(rows, machine_at(edit, view, frame), model);
         if (asset == nullptr || held == nullptr || motion == nullptr || model >= rows.size() ||
             !controller_world_position(held->model_identity(), *asset, *motion, planned_controllers_of(*asset),
-                                       rows[model], frame, view.candidate(), view.selection().controller, &pivot)) {
+                                       rows[model], frame, view.candidate(), view.selection().controller, &pivot,
+                                       nullptr, &hanging)) {
             return refuse(error, TextBuilder()
                                      .literal("[FAIL] gizmo hit: the selected controller '")
                                      .literal(view.selection().controller)
@@ -183,9 +191,16 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                                  .literal(" is out of range"));
     request.pivot = world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
     if (view.gesture().grab_spec.space == values::GizmoSpace::Local) {
-        const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;
-        if (parent >= 0 && static_cast<std::size_t>(parent) < rows[model].bones.size())
-            request.basis = quat_normalize(quat_from_mat4(rows[model].bones[static_cast<std::size_t>(parent)].world));
+        const HangingControllerWorld hanging = HangingControllerWorld::of(rows, machine_at(edit, view, frame), model);
+        Mat4 above;
+        if (hanging.world_of_bone(static_cast<BoneIndex>(selected), &above)) {
+            request.basis = quat_normalize(quat_from_mat4(above));
+        } else {
+            const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;
+            if (parent >= 0 && static_cast<std::size_t>(parent) < rows[model].bones.size())
+                request.basis =
+                    quat_normalize(quat_from_mat4(rows[model].bones[static_cast<std::size_t>(parent)].world));
+        }
     }
     *out = request;
     return true;

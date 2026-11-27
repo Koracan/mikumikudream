@@ -10,4 +10,8 @@ Vec3 key_space_translate(const Vec3 &local, const Vec3 &base_translate, const Ve
     return local - base_translate - append_translate;
 }
 
+Vec3 key_space_translate(const BonePose &pose) { return pose.anim_translate; }
+
+Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
+
 }

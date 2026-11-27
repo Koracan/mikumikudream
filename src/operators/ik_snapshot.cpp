@@ -205,9 +205,15 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
                                    .take());
     const Mat4 &end_world = pose.bones[static_cast<std::size_t>(end)].world;
     const Vec3 shown{end_world.m[3], end_world.m[7], end_world.m[11]};
+    //   The space this frame's answers were solved in: a goal that hangs on another model's bone stands there, and the
+    //   value written for it is the offset in that bone's space.
+    const SkeletonEvaluator *machine = derived_store().rig_machine();
+    const HangingControllerWorld hanging =
+        machine == nullptr ? HangingControllerWorld{} : HangingControllerWorld::of(poses, *machine, model);
     Vec3 value;
     std::string problem;
-    if (!ik_value_landing_at(*asset, pose, the_goals_place(chain), shown, &value, problem))
+    if (!ik_value_landing_at(*asset, pose, the_goals_place(chain), shown, &value, problem,
+                             machine == nullptr ? nullptr : &hanging))
         return a_refusal(
             edit,
             TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was written").take());
@@ -245,7 +251,8 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
         planned_controllers(*planned.plan, controllers);
         Quat turn;
         if (!ik_turn_keeping_the_shown_pose(held->model_identity(), *asset, held->motion(), controllers, *constraint,
-                                            pose, frame, shown, &turn, problem))
+                                            pose, frame, shown, &turn, problem,
+                                            machine == nullptr ? nullptr : &hanging))
             return a_refusal(edit, TextBuilder()
                                        .literal(op)
                                        .literal(": refusing: ")
@@ -253,7 +260,10 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
                                        .literal("; nothing was written")
                                        .take());
         numbers.has_rotation = true;
-        numbers.rotation = vec4(ik_value_of_turn(turn, capture_world_of(*asset, pose, chain.capture_bone)));
+        Mat4 space;
+        const bool hangs = machine != nullptr && hanging.world_of(chain.goal, &space);
+        numbers.rotation =
+            vec4(ik_value_of_turn(turn, hangs ? space : capture_world_of(*asset, pose, chain.capture_bone)));
         reading.has_rotation = true;
         reading.rotation = numbers.rotation;
     }

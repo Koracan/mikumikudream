@@ -5,6 +5,7 @@
 #include "core/sha256.h"
 #include "eval/ik_apply.h"
 #include "core/text_builder.h"
+#include "eval/key_space.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
@@ -46,10 +47,6 @@ struct ModelHere {
     const ModelValue *value = nullptr;
     const ModelAsset *asset = nullptr;
 };
-
-//   The key-space half of a pose: one definition, because the drag, the candidate and the written key all read it.
-Vec3 key_space_translation(const BonePose &pose) { return pose.anim_translate; }
-Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
 
 //   One selected bone this gesture does not apply to, and which rule said so.
 struct SkippedBone {
@@ -151,15 +148,21 @@ CameraParameters framing_now(const EditData &edit, const View &view, FrameIndex 
     return scene_camera_at(edit, view, frame).camera;
 }
 
+//   Where one controller of the model the selection stands on stands this frame: the bindings of this frame are part of
+//   the answer, because a controller that hangs on another model's bone stands there and not where its capture bone
+//   would put it. The marker, the handle and the drag all read this one point.
 bool controller_position_at(const EditData &edit, const View &view, FrameIndex frame, const std::string &name,
                             Vec3 *out) {
     const ModelHere here = model(edit, view);
-    const ModelEvaluation *evaluated = model_pose(gizmo_detail::machine_at(edit, view, frame).results(), here.index);
+    const SkeletonEvaluator &machine = gizmo_detail::machine_at(edit, view, frame);
+    const ModelEvaluation *evaluated = model_pose(machine.results(), here.index);
     if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr)
         return false;
+    const HangingControllerWorld hanging =
+        HangingControllerWorld::of(gizmo_detail::pose_before_write_back(edit, view, frame), machine, here.index);
     return controller_world_position(here.value->model_identity(), *here.asset, here.value->motion(),
                                      planned_controllers_of(*here.asset), *evaluated, frame, view.candidate(), name,
-                                     out);
+                                     out, nullptr, &hanging);
 }
 
 //   One drag bone's key-space numbers: the world delta each bone reads through its own parent's rotation.
@@ -348,15 +351,27 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.drag_controller.key_space = GizmoTransform{
         reading.value, Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
     gesture.drag_controller.pivot = pivot;
-    const BoneIndex parent =
-        reading.parent_bone.empty() ? static_cast<BoneIndex>(-1) : here.asset->skeleton.find(reading.parent_bone);
-    const ModelEvaluation *evaluated = model_pose(gizmo_detail::machine_at(edit, view, frame).results(), here.index);
+    //   The space the value is written in: the bone the controller hangs on this frame when it hangs on one, its own
+    //   capture bone otherwise. A world delta becomes a key delta by that one rotation, so the drag's two ends read the
+    //   same space the candidate is read back in.
+    const SkeletonEvaluator &machine = gizmo_detail::machine_at(edit, view, frame);
+    const HangingControllerWorld hanging =
+        HangingControllerWorld::of(gizmo_detail::pose_before_write_back(edit, view, frame), machine, here.index);
+    Mat4 space;
     gesture.drag_controller.parent_world = Quat{};
     gesture.drag_controller.parent_origin = Vec3{};
-    if (parent >= 0 && evaluated != nullptr && static_cast<std::size_t>(parent) < evaluated->bones.size()) {
-        const Mat4 &world = evaluated->bones[static_cast<std::size_t>(parent)].world;
-        gesture.drag_controller.parent_world = quat_normalize(quat_from_mat4(world));
-        gesture.drag_controller.parent_origin = Vec3{world.m[3], world.m[7], world.m[11]};
+    if (hanging.world_of(name, &space)) {
+        gesture.drag_controller.parent_world = quat_normalize(quat_from_mat4(space));
+        gesture.drag_controller.parent_origin = Vec3{space.m[3], space.m[7], space.m[11]};
+    } else {
+        const BoneIndex parent =
+            reading.parent_bone.empty() ? static_cast<BoneIndex>(-1) : here.asset->skeleton.find(reading.parent_bone);
+        const ModelEvaluation *evaluated = model_pose(machine.results(), here.index);
+        if (parent >= 0 && evaluated != nullptr && static_cast<std::size_t>(parent) < evaluated->bones.size()) {
+            const Mat4 &world = evaluated->bones[static_cast<std::size_t>(parent)].world;
+            gesture.drag_controller.parent_world = quat_normalize(quat_from_mat4(world));
+            gesture.drag_controller.parent_origin = Vec3{world.m[3], world.m[7], world.m[11]};
+        }
     }
     gesture.drag_start = gesture.drag_controller.key_space;
     gesture.drag_parent_world = gesture.drag_controller.parent_world;
@@ -462,7 +477,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     gesture.drag_request.constraint = spec.constraint;
     gesture.drag_request.snap = spec.snap;
     gesture.drag_request.pivot = gizmo_detail::world_translation(pose.world);
-    gesture.drag_request.start = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
+    gesture.drag_request.start = GizmoTransform{key_space_translate(pose), key_space_rotation(pose)};
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
         camera_forward(camera_viewport_looks_through(edit, view, frame).camera, site.aspect());
@@ -503,7 +518,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
         GizmoDragBone entry;
         entry.bone = bone;
         const BonePose &bone_pose = evaluated_bones.bones[static_cast<std::size_t>(bone)];
-        entry.key_space = GizmoTransform{key_space_translation(bone_pose), key_space_rotation(bone_pose)};
+        entry.key_space = GizmoTransform{key_space_translate(bone_pose), key_space_rotation(bone_pose)};
         entry.parent_world = parent_world;
         if (bone == selected)
             gesture.drag_main = gesture.drag_bones.size();
@@ -683,9 +698,12 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
         result.problem = why.take();
         return result;
     }
+    const SkeletonEvaluator &machine = gizmo_detail::machine_at(edit, next, frame);
+    const HangingControllerWorld hanging =
+        HangingControllerWorld::of(gizmo_detail::pose_before_write_back(edit, next, frame), machine, here.index);
     const session::PickResult pick =
         session::pick_bone(here.index, *here.asset, here.value->motion(), planned_controllers_of(*here.asset),
-                           *evaluated, looking, site.width, site.height, px, py, frame, view.candidate());
+                           *evaluated, looking, site.width, site.height, px, py, frame, view.candidate(), &hanging);
     if (!pick.error.empty()) {
         result.ok = false;
         result.problem = pick.error;
