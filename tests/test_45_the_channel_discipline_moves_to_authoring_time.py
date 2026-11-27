@@ -37,6 +37,7 @@ DECLARED = {
     "arms-named-like-a-controller": {"bone": 5, "morph": 0, "camera": 0, "light": 0, "ik": 1},
     "overlapping-ik": {"bone": 1, "morph": 0, "camera": 0, "light": 0, "ik": 1},
     "key-reads-bone": {"bone": 4, "morph": 0, "camera": 0, "light": 0, "ik": 0},
+    "append-child-first": {"bone": 7, "morph": 0, "camera": 0, "light": 0, "ik": 0},
     "key-reads-camera": {"bone": 0, "morph": 0, "camera": 4, "light": 0, "ik": 0},
 }
 

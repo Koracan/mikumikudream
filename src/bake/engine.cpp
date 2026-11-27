@@ -825,7 +825,6 @@ BakedProduct bake_model(const BakeRequest &request) {
                skeleton.bones[static_cast<std::size_t>(b)].deform_layer;
     });
     std::vector<std::vector<WrittenAppend>> written_append(bone_count);
-    std::vector<char> written(bone_count, 0);
     for (BoneIndex ordered : write_order) {
         const std::size_t i = static_cast<std::size_t>(ordered);
         if (dense[i].any() && eats_append(skeleton, i))
@@ -845,8 +844,10 @@ BakedProduct bake_model(const BakeRequest &request) {
                 continue;
             const BoneAppend &append = skeleton.bones[i].append;
             const std::size_t append_parent = append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
-            const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
-                                             dense[append_parent].any() && written[append_parent] != 0;
+            //   A dense bone writes one key per frame of the write window, so a parent whose keys run past this frame's
+            //   slot already holds the key this bone reads: the write order can put this bone before its parent.
+            const bool parent_key_is_written = append.parent >= 0 && append_parent < bone_count &&
+                                               dense[append_parent].any() && baked[append_parent].size() > out_at;
             const LocalPose &truth = pose_of_frame[i];
             BakedKey key;
             key.frame = frame;
@@ -863,7 +864,7 @@ BakedProduct bake_model(const BakeRequest &request) {
             }
             Vec3 append_translate = truth.append_translate;
             Quat append_rotate = truth.append_rotate;
-            if (read_written_parent) {
+            if (parent_key_is_written) {
                 const LocalPose &parent_truth = pose_of_frame[append_parent];
                 AppendSourcePose source;
                 source.anim_translate = baked[append_parent][out_at].pos;
@@ -890,7 +891,6 @@ BakedProduct bake_model(const BakeRequest &request) {
                 written_append[i][at].translate = append_translate;
                 written_append[i][at].rotate = append_rotate;
             }
-            written[i] = 1;
         }
     };
 

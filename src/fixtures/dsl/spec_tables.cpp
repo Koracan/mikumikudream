@@ -48,6 +48,7 @@ const SymbolRow kSymbols[] = {
     {"bone.append-parent", mmd::names::kSampleBoneTranslationAppendParent},
     {"bone.named-like-a-controller", mmd::names::kSampleBoneNamedLikeAController},
     {"bone.append-child", mmd::names::kSampleBoneTranslationAppendChild},
+    {"bone.rotation-append-child", mmd::names::kSampleBoneRotationAppendChild},
     {"material.bare", mmd::names::kSampleMaterialBare},
     {"morph.blink", mmd::names::kMmdMorphBlink},
     {"morph.blink2", mmd::names::kMmdMorphBlink2},
