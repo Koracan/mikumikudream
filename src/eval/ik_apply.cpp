@@ -93,7 +93,8 @@ class TheFrameControllers {
 //  同一次落地也交出它的转：骨型控制器的值是那根骨的键，没有转这一档。
 bool world_position_of_reading(int model_identity, const ModelAsset &asset, const std::vector<BonePose> &bones,
                                const ControllerReading &reading, const GestureOverride &candidate,
-                               const std::string &name, Vec3 *out, IkTurn *out_turn) {
+                               const std::string &name, const HangingControllerWorld *hanging, Vec3 *out,
+                               IkTurn *out_turn) {
     if (reading.place.kind == ControllerKind::Missing)
         return false;
     if (reading.place.kind == ControllerKind::Bone) {
@@ -115,8 +116,16 @@ bool world_position_of_reading(int model_identity, const ModelAsset &asset, cons
         if (held->has_rotation)
             value.rotation = Vec4{held->rotation.x, held->rotation.y, held->rotation.z, held->rotation.w};
     }
-    const Mat4 parent_world = parent_world_of(asset, bones, reading.parent_bone);
-    const ControllerWorld world = controller_in_world(reading.rest, value, parent_world);
+    //   A controller that hangs on a bone of another model stands in that bone's space instead of its capture bone's, and
+    //   its own capture offset is not part of that: zero offset stands on the bone it hangs on.
+    Mat4 parent_world;
+    Vec3 rest = reading.rest;
+    if (hanging != nullptr && hanging->world_of(name, &parent_world)) {
+        rest = Vec3{};
+    } else {
+        parent_world = parent_world_of(asset, bones, reading.parent_bone);
+    }
+    const ControllerWorld world = controller_in_world(rest, value, parent_world);
     if (out != nullptr)
         *out = world.position;
     if (out_turn != nullptr) {
@@ -164,11 +173,28 @@ long long bytes_of_ik_readings(const IkApplyReadings &readings) {
 
 bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                const PlannedControllers &planned, const std::vector<BonePose> &bones, FrameIndex frame,
-                               const GestureOverride &candidate, const std::string &name, Vec3 *out, IkTurn *out_turn) {
+                               const GestureOverride &candidate, const std::string &name, Vec3 *out, IkTurn *out_turn,
+                               const HangingControllerWorld *hanging) {
     if (name.empty())
         return false;
     const ControllerReading reading = read_controller_value(asset, motion, planned, name, frame);
-    return world_position_of_reading(model_identity, asset, bones, reading, candidate, name, out, out_turn);
+    return world_position_of_reading(model_identity, asset, bones, reading, candidate, name, hanging, out, out_turn);
+}
+
+//   The world of the bone one controller hangs on, read off the pose the caller passed: a controller of a model this
+//   pose carries no row for, and a target bone that row does not carry, both answer "it hangs on nothing here".
+bool HangingControllerWorld::world_of(const std::string &node, Mat4 *out) const {
+    if (plan == nullptr || published == nullptr)
+        return false;
+    const ExternalParentController *hanging_one = plan->hanging_controller(model, node);
+    if (hanging_one == nullptr || hanging_one->target_model >= published->size() || hanging_one->target_bone < 0)
+        return false;
+    const std::vector<BonePose> &worlds = (*published)[hanging_one->target_model].bones;
+    const std::size_t bone = static_cast<std::size_t>(hanging_one->target_bone);
+    if (bone >= worlds.size())
+        return false;
+    *out = worlds[bone].world;
+    return true;
 }
 
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
@@ -204,7 +230,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
                                     const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, FrameIndex frame,
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
-                                    const MotionSampler *sampler) {
+                                    const MotionSampler *sampler, const HangingControllerWorld *hanging) {
     IkApplyReadings out;
     const DeformSkeleton &skeleton = asset.skeleton;
     if (evaluation.bones.size() != skeleton.bones.size())
@@ -259,7 +285,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
             Vec3 position;
             if (world_position_of_reading(model_identity, asset, evaluation.bones,
                                           controllers.of(base.pole_controller).reading, candidate, base.pole_controller,
-                                          &position, nullptr)) {
+                                          hanging, &position, nullptr)) {
                 pole.has = true;
                 pole.position = position;
             }
@@ -270,7 +296,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
         Vec3 goal;
         IkTurn turn;
         if (!world_position_of_reading(model_identity, asset, evaluation.bones, goal_reading.reading, candidate,
-                                       base.goal_controller, &goal, &turn) ||
+                                       base.goal_controller, hanging, &goal, &turn) ||
             (!goal_reading.has_a_value && !held)) {
             entry.has_value = false;
             ++out.without_a_value;

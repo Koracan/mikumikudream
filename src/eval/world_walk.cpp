@@ -44,7 +44,7 @@ WorldInHand a_world_in_hand(WorldTable table, PhysicsStepper &stepper, PoseSet &
 
 void republish_after_write_back(SkeletonEvaluator &machine, const WorldTable &table, PoseSet &poses, FrameIndex frame,
                                 const GestureOverride &candidate) {
-    if (machine.republish_physics_pass(table, poses))
+    if (machine.republish_physics_pass(table, poses, frame))
         return;
     const std::vector<char> every_model = {};
     machine.republish_after_physics(table, poses, frame, candidate, every_model);
