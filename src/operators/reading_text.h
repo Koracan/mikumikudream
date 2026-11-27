@@ -175,6 +175,9 @@ struct ExportProgress {
     std::string product_sha256;
     std::string scratch;
     std::string problem;
+    //   How wide the world this product was walked in is: the models and the rigid bodies the bake's slice carried.
+    long long world_models = 0;
+    long long world_rigid_bodies = 0;
 
     //   A flight that has not finished may still be winding down after a cancel: this is the one place "is a bake
     //   running right now" is computed, and it is not the same question as "was it cancelled".

@@ -292,6 +292,8 @@ void wrap_export_up(const std::shared_ptr<ExportFlight> &flight, const BakedProd
         std::lock_guard<std::mutex> lock(flight->mutex);
         flight->report.product_bytes = bytes;
         flight->report.product_sha256 = sha;
+        flight->report.world_models = product.world_models;
+        flight->report.world_rigid_bodies = product.world_rigid_bodies;
         flight->report.ok = true;
         flight->report.finished = true;
         std::filesystem::remove_all(scratch, cleanup_error);
@@ -380,15 +382,24 @@ bool bake_window(const Params &params, const EditData &edit, BakeWindow *window,
     return true;
 }
 
-//   The bake's arguments, one per cell: the action value this session holds (handed over by copy, so the worker
-//   samples memory the session can no longer move under it), the seed the world is built at with the window its
-//   product keeps, and the profile the document's own cell names. A document with the physics cell off bakes the plain
-//   FK motion whatever profile it names.
-BakeRequest bake_request(const EditData &edit, const std::string &model_source, const MotionValue &motion,
-                         const std::string &scratch, const std::string &product_name, const BakeWindow &window) {
+//   The bake's arguments, one per cell: the slice this session's scene composes (every row's action handed over by
+//   copy, so the worker samples memory the session can no longer move under it, and every row's asset by the path its
+//   record names), the row of it the product carries, the seed the world is built at with the window its product
+//   keeps, and the profile the document's own cell names. A document with the physics cell off bakes the plain FK
+//   motion whatever profile it names.
+BakeRequest bake_request(const EditData &edit, std::size_t written, const std::string &scratch,
+                         const std::string &product_name, const BakeWindow &window) {
     BakeRequest request;
-    request.model = model_source;
-    request.motion = motion;
+    request.world.reserve(edit.models());
+    for (std::size_t position = 0; position < edit.models(); position++) {
+        const ModelValue *model = edit.model_at(position);
+        BakeWorldRow row;
+        row.asset_path = model == nullptr ? std::string() : model->record().source_path();
+        row.motion = model == nullptr ? MotionValue() : model->motion();
+        row.model_identity = model == nullptr ? 0 : model->model_identity();
+        request.world.push_back(std::move(row));
+    }
+    request.written_model = written;
     request.output_dir = scratch;
     request.product_name = product_name;
     request.seed = static_cast<long long>(edit.start_frame());
@@ -434,6 +445,8 @@ void write_export_progress_data(OperatorData data, const ExportProgress &report)
     data.key("sha256").text(report.product_sha256);
     data.key("scratch").text(report.scratch);
     data.key("problem").text(report.problem);
+    data.key("world_models").integer(report.world_models);
+    data.key("world_rigid_bodies").integer(report.world_rigid_bodies);
 }
 
 //   A flight this call has just started: the progress cell as it stands, plus the action that was handed to the bake -
@@ -520,9 +533,10 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         answer.refuse(TextBuilder()
                           .literal("export baked VMD: refusing: model ")
                           .integer(static_cast<long long>(model))
-                          .literal(" carries no motion yet - what is baked is that model's OWN motion, and with no"
-                                   " motion there is nothing to collapse into pure FK. Open a .vmd on it first, or open"
-                                   " a project whose file carries that model's keys; nothing was written"));
+                          .literal(" carries no motion yet - what is baked is the motion that model has in this"
+                                   " scene, and with no motion there is nothing to collapse into pure FK. Open a .vmd"
+                                   " on it first, or open a project whose file carries that model's keys; nothing was"
+                                   " written"));
         return answer;
     }
     BakeWindow window;
@@ -620,8 +634,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                           .literal(" (not one byte was written out)"));
         return answer;
     }
-    const BakeRequest request =
-        bake_request(edit, model_source, held->motion(), scratch.string(), product_name, window);
+    const BakeRequest request = bake_request(edit, model, scratch.string(), product_name, window);
     const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     flight->target_existed = target_existed;
     {
@@ -713,13 +726,14 @@ void register_export_family() {
 
     Operator export_now = an_export_operator("export_baked_vmd", OperatorVisibility::Visible, export_baked_vmd);
     export_now.summary =
-        "bake the motion of the model this call names and write it as a VMD, with the manifest that says what it was"
-        " baked from beside it (path's own name with .manifest.json): the product carries that model's bones and"
-        " shapes and no camera key at all (the scene's camera track has its own door, export_camera). The product"
-        " carries the frames first_frame..last_frame, which default to this session's start frame and the largest"
-        " frame any key reaches; the world is always seeded at the start frame and walked to last_frame, so cutting"
-        " the product short changes which frames are written, never where their values come from. Left out (or None)"
-        " means the current model: export_baked_vmd(model, path, first_frame, last_frame)";
+        "bake the motion the model this call names has in this scene and write it as a VMD, with the manifest that"
+        " says what it was baked from beside it (path's own name with .manifest.json): the world the bake walks is"
+        " the whole scene's, so the other models' rigid bodies collide with this one's, and the product carries that"
+        " one model's bones and shapes and no camera key at all (the scene's camera track has its own door,"
+        " export_camera). The product carries the frames first_frame..last_frame, which default to this session's"
+        " start frame and the largest frame any key reaches; the world is always seeded at the start frame and walked"
+        " to last_frame, so cutting the product short changes which frames are written, never where their values come"
+        " from. Left out (or None) means the current model: export_baked_vmd(model, path, first_frame, last_frame)";
     export_now.params = {OperatorParam{"model", false,
                                        "which model this call is about, by the identity the readings report (#3);"
                                        " left out means the model the selection stands on",
