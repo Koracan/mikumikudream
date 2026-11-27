@@ -56,3 +56,4 @@
 - [0052](0052-the-bake-reads-the-world-the-preview-reads.md)：烘焙读的是导出预览那一份世界，两条路共用同一段走世界
 - [0053](0053-a-model-has-no-model-level-matrix.md)：模型没有模型级矩阵，站在哪就是它根骨的姿态，那一格整个删掉
 - [0054](0054-a-bake-is-one-walk-with-one-product-per-model.md)：一次烘焙只走一趟世界，点名的每份模型各得一份产物
+- [0055](0055-the-external-parent-is-a-scene-edge-the-bake-folds.md)：外部親是编辑期的场景边，烘焙折进被绑节点自己的键
