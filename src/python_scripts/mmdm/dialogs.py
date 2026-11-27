@@ -1,4 +1,4 @@
-import mmdm_i18n
+from mmdm import i18n
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
@@ -37,14 +37,14 @@ def _stand_over_the_main_window(dialog):
 
 
 def _filters(filters):
-    named = ['%s (%s)' % (mmdm_i18n.tr(key), globs) for key, globs in filters]
-    return named + ['%s (*)' % mmdm_i18n.tr('dialog.filter.all')]
+    named = ['%s (%s)' % (i18n.tr(key), globs) for key, globs in filters]
+    return named + ['%s (*)' % i18n.tr('dialog.filter.all')]
 
 
 def _path(caption_key, filters, accept_mode):
     if _nobody_can_answer('file'):
         return None
-    dialog = QFileDialog(_parent(), mmdm_i18n.tr(caption_key))
+    dialog = QFileDialog(_parent(), i18n.tr(caption_key))
     dialog.setAcceptMode(accept_mode)
     dialog.setFileMode(QFileDialog.ExistingFile if accept_mode == QFileDialog.AcceptOpen else QFileDialog.AnyFile)
     dialog.setNameFilters(_filters(filters))
@@ -67,14 +67,14 @@ def integer(title_key, label_key, value, minimum, maximum):
     if _nobody_can_answer('number'):
         return None
     dialog = QInputDialog(_parent())
-    dialog.setWindowTitle(mmdm_i18n.tr(title_key))
-    dialog.setLabelText(mmdm_i18n.tr(label_key))
+    dialog.setWindowTitle(i18n.tr(title_key))
+    dialog.setLabelText(i18n.tr(label_key))
     dialog.setInputMode(QInputDialog.IntInput)
     dialog.setIntMinimum(minimum)
     dialog.setIntMaximum(maximum)
     dialog.setIntValue(value)
-    dialog.setOkButtonText(mmdm_i18n.tr('dialog.number_accept'))
-    dialog.setCancelButtonText(mmdm_i18n.tr('dialog.number_dismiss'))
+    dialog.setOkButtonText(i18n.tr('dialog.number_accept'))
+    dialog.setCancelButtonText(i18n.tr('dialog.number_dismiss'))
     _stand_over_the_main_window(dialog)
     if dialog.exec() != QInputDialog.Accepted:
         return None
@@ -85,12 +85,12 @@ def choice(title_key, question_key, buttons):
     if _nobody_can_answer('question'):
         return None
     box = QMessageBox(_parent())
-    box.setWindowTitle(mmdm_i18n.tr(title_key))
-    box.setText(mmdm_i18n.tr(question_key))
+    box.setWindowTitle(i18n.tr(title_key))
+    box.setText(i18n.tr(question_key))
     offered = []
     clicked = []
     for answer, label_key in buttons:
-        button = box.addButton(mmdm_i18n.tr(label_key), QMessageBox.AcceptRole)
+        button = box.addButton(i18n.tr(label_key), QMessageBox.AcceptRole)
         button.clicked.connect(lambda _checked=False, button=button: clicked.append(button))
         offered.append((button, answer))
     if offered:

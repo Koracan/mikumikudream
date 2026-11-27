@@ -41,7 +41,7 @@ from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
 
 import mmdm
-import mmdm_ui
+from mmdm import ui
 
 MARK = __MARK__
 DATA_ROWS = __DATA_ROWS__
@@ -53,7 +53,7 @@ reading = {"windows": len(QGuiApplication.topLevelWindows()),
            "problem": backend.property("commandsProblem"),
            "status": backend.property("statusText"),
            "refreshed_status": mmdm.invoke_operator("refresh_widgets")["data"]["status"],
-           "said": [{"text": one["text"], "kind": one["kind"]} for one in mmdm_ui.toasts()],
+           "said": [{"text": one["text"], "kind": one["kind"]} for one in ui.toasts()],
            "enabled": {},
            "visible_before": scene.isVisible()}
 for name in DATA_ROWS + ("mmdm_action_new_project",):

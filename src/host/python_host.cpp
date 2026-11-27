@@ -319,7 +319,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     if (joins_an_interpreter) {
         join_the_interpreter();
         set_script_arguments(argv_strings);
-        program_script_directory_on_path();
+        program_directories_on_path();
     } else {
         PyConfig config;
         PyConfig_InitPythonConfig(&config);
@@ -360,7 +360,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
         std::fflush(stdout);
         join_the_interpreter();
-        program_script_directory_on_path();
+        program_directories_on_path();
     }
 
     int rc = 0;

@@ -1,6 +1,6 @@
 import os
 
-from importer import import_project
+from mmd_pmm.importer import import_project
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -8,8 +8,8 @@ _HOST = None
 
 
 def import_pmm():
-    import mmdm_dialogs
-    path = mmdm_dialogs.open_path('plugin.mmd_pmm.open.caption', [('plugin.mmd_pmm.filter', '*.pmm')])
+    from mmdm import dialogs
+    path = dialogs.open_path('plugin.mmd_pmm.open.caption', [('plugin.mmd_pmm.filter', '*.pmm')])
     if path is None:
         print('no MMD project was imported: nobody answered')
         return

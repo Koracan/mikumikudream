@@ -1,4 +1,4 @@
-import bone_names
+from pmx_bone_names import bone_names
 
 
 class Row:

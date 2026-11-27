@@ -5,7 +5,7 @@
 
 链的目标收到这一行：派生链是那根 IK 骨，生成链是那个控制器。三格说的是这一帧带着哪一条记录——开与关是这一帧的那条记录，
 无是没有记录（没有记录就是开，但那和一条写着"开"的记录不是同一件事）。生成链的记录住在末端手腕上，但三格不在那儿。
-一次点击跑内置脚本（ik_switch_on / ik_switch_off / ik_switch_clear），脚本读 properties 的 ik 一格拿链与帧，再走 ik_key
+一次点击跑内置脚本（mmdm_ik.ik_switch_on / ik_switch_off / ik_switch_clear），脚本读 properties 的 ik 一格拿链与帧，再走 ik_key
 那个唯一的写门；亮起来的那一格是读数算出来的，所以拒绝之后还是原来那一格，拒绝那句话落在同一面板的句子上。正常编辑不弹
 提示。没有链以它为目标的行，这一行根本不在面板上。
 """
@@ -45,11 +45,13 @@ import runpy
 import sys
 
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 
 _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
+if _scripts not in sys.path:
+    sys.path.insert(0, _scripts)
 
 
 def call(_operator, **params):
@@ -67,7 +69,7 @@ def a_script(name):
     written = io.StringIO()
     sys.stdout = written
     try:
-        runpy.run_path(os.path.join(_scripts, name + ".py"), run_name="__main__")
+        runpy.run_module(name, run_name="__main__")
     finally:
         sys.stdout = kept
     return [line for line in written.getvalue().splitlines() if line.strip()]
@@ -148,12 +150,12 @@ def chain():
 
 
 def newest_toast():
-    ids = [int(one.get("id") or 0) for one in mmdm_ui.toasts()]
+    ids = [int(one.get("id") or 0) for one in ui.toasts()]
     return max(ids) if ids else 0
 
 
 def toasts_since(mark):
-    return [one.get("text") or "" for one in mmdm_ui.toasts() if int(one.get("id") or 0) > mark]
+    return [one.get("text") or "" for one in ui.toasts() if int(one.get("id") or 0) > mark]
 """
 
 SCRIPT = HELPERS + """
@@ -222,8 +224,8 @@ call("refresh_widgets")
 out["spine_box"] = cell_box(__ON__)
 out["spine_live"] = panel_cell()
 out["spine_reading"] = switch_cell()
-for name in ("ik_switch_on", "ik_switch_off", "ik_switch_clear"):
-    out["spine_" + name] = a_script_ran(name)
+for name in ("mmdm_ik.ik_switch_on", "mmdm_ik.ik_switch_off", "mmdm_ik.ik_switch_clear"):
+    out["spine_" + name.split(".")[-1]] = a_script_ran(name)
 
 # 一次被拒绝的写：这一帧在时间轴能表示的界外，写门按名字拒绝，面板上那句说清了，亮着的那一格仍是原来那一格。
 call("select_row", row=__GOAL__)

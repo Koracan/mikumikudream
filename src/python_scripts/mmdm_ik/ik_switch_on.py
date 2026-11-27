@@ -1,8 +1,8 @@
-import mmdm_ik
+from mmdm_ik import switch
 
 
 def main():
-    reading = mmdm_ik.switch(True)
+    reading = switch.switch(True)
     print('IK on at frame %d on the chain %s' % (reading['frame'], reading['chain']))
 
 

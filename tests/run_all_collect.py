@@ -195,7 +195,7 @@ FULL_TIER_ONLY = {
         "and the same row on the dev build beside it: the claim is that the packaged row leaves the same session and the same project file behind, so the "
         "evidence is the packaged artifact and the two arms start one window each; it goes into the full tier together with the other packaging criteria",
     "test_130_the_plugins_reach_the_package": "[portable] the plugins inside the package and the window program that reads them there: the package tree, "
-        "the manifest entries and the three starts (a portable copy, a user-mode data root and a data root of the same name) all need the artifact the "
+        "the manifest entries and the two starts (a portable copy and a copy whose data root is the user directory) all need the artifact the "
         "packaging stage produces, so it goes into the full tier together with the other packaging criteria",
 }
 
@@ -428,7 +428,7 @@ PACKAGE_STAGE_CONSUMERS = {
     "test_17_packaged_menu_row": "the menu row it triggers is the package's own (the script, the catalog and the dialog helper all come out of the package), "
         "and the dev build is run beside it, so the packaging stage has to put that artifact there first",
     "test_130_the_plugins_reach_the_package": "the plugin row it reads belongs to the window program inside the package (the host, the plugin and its "
-        "catalog all come out of the package), and the two data-root arms are that program's own roots, so the packaging stage has to put the artifact "
+        "catalog all come out of the package), and the two arms resolve two data roots for that program, so the packaging stage has to put the artifact "
         "there first",
 }
 

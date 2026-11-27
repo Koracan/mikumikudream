@@ -17,7 +17,7 @@ def _window():
 def _no_window(entry):
     #   A run with no window is a normal run: a script that says something to a window the run does not have is told so
     #   on stderr and goes on, because the sentence is not what the script was for.
-    print("mmdm_ui.%s: this run has no window, so there is nothing to say it on and nothing to read back" % entry,
+    print("mmdm.ui.%s: this run has no window, so there is nothing to say it on and nothing to read back" % entry,
           file=sys.stderr, flush=True)
     return NO_WINDOW
 

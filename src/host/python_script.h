@@ -85,6 +85,14 @@ struct ScriptReport {
     bool interrupted = false;
 };
 
+//  Where one program module of this build stands: <root>/python_scripts/<group>/<module>.py for the first root that
+//  holds it, so a caller that must name the file (or judge that it is missing) names the one the module name resolves to.
+std::string program_module_file(const std::string &module);
+
+//  The one plugin root: plugins/ beside the program. It goes on the search path with the script trees, so a plugin is
+//  the top-level package its directory is named after.
+std::string program_plugin_directory();
+
 //  One report's own text in the order a reader wants it: what it refused with, or what it printed and the traceback an
 //  uncaught exception left behind. An empty answer says so instead of looking like a silent success.
 std::string text_of_a_report(const ScriptReport &report);
@@ -131,6 +139,9 @@ class ScriptInterpreter {
     ScriptReport run_fresh(const std::string &code);
     //  One script file: one fresh namespace each time, and a traceback that points at that file on disk (name and line).
     ScriptReport run_file(const std::string &path);
+    //  One program module by name: runpy runs it as __main__, so it gets a namespace of its own and calls its own main()
+    //  on its last line the way the same file does when a caller runs it.
+    ScriptReport run_module(const std::string &module);
 
   private:
     ScriptReport run_source(const std::string &code, const std::string &filename, bool program);

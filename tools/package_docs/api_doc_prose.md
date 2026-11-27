@@ -79,14 +79,24 @@ Only the GUI program links Qt.
 
 The package ships PySide6, so a script's `import PySide6` gets the program's Qt and not a second copy. There is one application object, and scripts run on the drawing thread; a modal dialog therefore blocks the script until answered.
 
-The scene is a QQuickWindow, not a QWidget. Give a dialog the visible scene as its transient parent. mmdm_dialogs provides the program's question shapes, translated through mmdm_i18n.tr and already parented to the scene; it gives up where nobody can answer.
+The scene is a QQuickWindow, not a QWidget. Give a dialog the visible scene as its transient parent. mmdm.dialogs provides the program's question shapes, translated through mmdm.i18n.tr and already parented to the scene; it gives up where nobody can answer.
 
 ### sys.path
 <!-- skill/sys.path: the search path of the one interpreter, the directories this run puts on it, and a change that outlives its script -->
 
 One interpreter serves every script of a run and is not restarted between them, so `sys.path` is one list with no fresh copy per script.
 
-The program's own `python_scripts` directory beside the executable is there from the start. A plugin directory joins the list while the window loads it. You can use them when needed.
+The program puts two directories of its own on that list: `python_scripts` beside the executable (when the data root is another directory, its copy of that tree comes first) and `plugins` beside the executable. A plugin directory is not put there: it is a package named after itself, one level below the root.
+
+So every module this program carries is imported through the package it lives in:
+
+```python
+from mmdm import dialogs, i18n     # the library the program itself reads
+from mmdm_edit import keys         # one group's helpers, beside its entry scripts
+import mmd_pmm.importer            # a plugin called mmd_pmm
+```
+
+{{module:mmdm}} is the module that carries the operator entry, and the library is a part of it: `mmdm.i18n.tr` and `mmdm.dialogs.open_path` are the two a script most often wants.
 
 ## Operators
 

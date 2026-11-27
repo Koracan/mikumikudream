@@ -48,7 +48,7 @@ PREFIX_ENV = "MMDM_PYTHON_ROOT"
 PYTHON_DIR_NAME = "python"
 #: 包内 site-packages（相对 python/）：绑定住在这里，._pth 的那一行也读它。
 SITE_PACKAGES_REL = "Lib/site-packages"
-#: 包内内建脚本的目录（相对包根）：mmdm_i18n 这些模块就从这里 import。
+#: 包内内建脚本的目录（相对包根）：mmdm 与 mmdm_<家族> 这些模块就从这里 import。
 SCRIPTS_DIR_NAME = "python_scripts"
 
 

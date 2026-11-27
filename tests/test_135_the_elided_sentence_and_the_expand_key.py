@@ -38,7 +38,7 @@ LONG_NOTE = ("a note that is far too long for one line and must not run down whi
 #   只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -47,89 +47,89 @@ from PySide6.QtTest import QTest
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 
 for _ in range(6):
-    rows = mmdm_ui.toasts()
+    rows = ui.toasts()
     if not rows:
         break
     row = rows[-1]
     QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                       QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = mmdm_ui.toasts()
+result = ui.toasts()
 '''
 
 STEP_ONE = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 
 size = mmdm.invoke_operator("window")["data"]
-short = mmdm_ui.toast(__SHORT__, "failure")
-long_a = mmdm_ui.toast(__LONG_A__, "failure")
+short = ui.toast(__SHORT__, "failure")
+long_a = ui.toast(__LONG_A__, "failure")
 result = {"size": [size["width"], size["height"]], "short": short, "long_a": long_a,
-          "rows": mmdm_ui.toasts()}
+          "rows": ui.toasts()}
 '''
 
 STEP_TWO = r'''
-import mmdm_ui
+from mmdm import ui
 
-long_b = mmdm_ui.toast(__LONG_B__, "failure")
-result = {"long_b": long_b, "rows": mmdm_ui.toasts()}
+long_b = ui.toast(__LONG_B__, "failure")
+result = {"long_b": long_b, "rows": ui.toasts()}
 '''
 
 STEP_NOTE = r'''
-import mmdm_ui
+from mmdm import ui
 
-note = mmdm_ui.toast(__LONG_NOTE__, "info")
-result = {"note": note, "rows": mmdm_ui.toasts()}
+note = ui.toast(__LONG_NOTE__, "info")
+result = {"note": note, "rows": ui.toasts()}
 '''
 
 READ = r'''
-import mmdm_ui
-result = mmdm_ui.toasts()
+from mmdm import ui
+result = ui.toasts()
 '''
 
 CLICK_THE_KEY = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 
-row = [one for one in mmdm_ui.toasts() if one["id"] == __ID__][0]
+row = [one for one in ui.toasts() if one["id"] == __ID__][0]
 key = row["expand"]
 at = "%d,%d" % (key["x"] + key["width"] // 2, key["y"] + key["height"] // 2)
 for phase in ("press", "release"):
     mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
-result = mmdm_ui.toasts()
+result = ui.toasts()
 '''
 
 #: 正文上的一次点击什么都不做，同一处再补一个完整双击才关（展开着的那条也一样）。
 CLICK_THE_BODY = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = [one for one in mmdm_ui.toasts() if one["id"] == __ID__][0]
+row = [one for one in ui.toasts() if one["id"] == __ID__][0]
 x, y = int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)
 for phase in ("press", "release"):
     mmdm.invoke_operator("window_pointer", at="%d,%d" % (x, y), phase=phase, button="left")
-one_click = mmdm_ui.toasts()
+one_click = ui.toasts()
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
-result = {"one_click": one_click, "two": mmdm_ui.toasts()}
+result = {"one_click": one_click, "two": ui.toasts()}
 '''
 
 CLICK_THE_LOWEST = r'''
 import mmdm
-import mmdm_ui
+from mmdm import ui
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = mmdm_ui.toasts()[-1]
+row = ui.toasts()[-1]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                   QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = mmdm_ui.toasts()
+result = ui.toasts()
 '''
 
 _ARM = {}

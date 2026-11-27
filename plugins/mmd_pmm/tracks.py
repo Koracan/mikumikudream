@@ -1,4 +1,4 @@
-import vmd
+from mmd_pmm import vmd
 
 
 def _track_of(everything, key, initial_count):

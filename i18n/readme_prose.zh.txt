@@ -48,8 +48,8 @@ MikuMikuDream %version 便携版（%platform）
   %gui / %cli   两个入口（GUI 与 CLI；CLI 不链 Qt）
   Qt %qt                     运行库在根目录，插件在 platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
   CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
-  python_scripts/                 随包的内置脚本：菜单行按文件指向它们
-  plugins/                        随包的插件：一个插件一个目录，窗口启动时读（见下面那一节）
+  python_scripts/                 随包的内置脚本：mmdm 库与一族一个目录，菜单行按模块名跑它们
+  plugins/                        随包的插件：一个插件一个目录，目录名就是窗口启动时导入的那个包名（见下面那一节）
   C/C++ 运行库                   系统里没有的那一部分随包（app-local）；Linux 上它属于发行版（glibc / libstdc++）—— 两个平台都不需要另装
   licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
   docs/                           随包的文档：SKILL.md 与 PYTHON-API.md、以及 CONTROL-PORT.md

@@ -1,9 +1,9 @@
 import os
 
-import bone_names
-import bone_plan
-import mmdm_i18n
-import pmx_reader
+from mmdm import i18n
+from pmx_bone_names import bone_names
+from pmx_bone_names import bone_plan
+from pmx_bone_names import pmx_reader
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QHBoxLayout,
@@ -32,7 +32,7 @@ _REASONS = {'duplicate': ('plugin.pmx_bone_names.reason.duplicate', 'another bon
 def _told(key, english, *values):
     #   A run whose catalog was never added (the plugin alone, as a probe runs it) has no translated line, and its
     #   English one is then the sentence.
-    template = mmdm_i18n.tr(key)
+    template = i18n.tr(key)
     return english if template == key else template % values
 
 
@@ -52,11 +52,11 @@ def _may_write_over(path):
               ' would never be shown and would wait forever, so nobody could answer it' % path)
         return False
     box = QMessageBox()
-    box.setWindowTitle(mmdm_i18n.tr('plugin.pmx_bone_names.overwrite.title'))
+    box.setWindowTitle(i18n.tr('plugin.pmx_bone_names.overwrite.title'))
     box.setText(_told('plugin.pmx_bone_names.overwrite.question', '%s already stands there. Write over it?' % path,
                       path))
-    write = box.addButton(mmdm_i18n.tr('plugin.pmx_bone_names.write'), QMessageBox.ButtonRole.AcceptRole)
-    cancel = box.addButton(mmdm_i18n.tr('plugin.pmx_bone_names.close'), QMessageBox.ButtonRole.RejectRole)
+    write = box.addButton(i18n.tr('plugin.pmx_bone_names.write'), QMessageBox.ButtonRole.AcceptRole)
+    cancel = box.addButton(i18n.tr('plugin.pmx_bone_names.close'), QMessageBox.ButtonRole.RejectRole)
     box.setEscapeButton(cancel)
     box.exec()
     return box.clickedButton() is write
@@ -77,22 +77,22 @@ class NamesDialog(QDialog):
         self._changes = {}
         self._source = ''
         self._filling = False
-        self.setWindowTitle(mmdm_i18n.tr('plugin.pmx_bone_names.title'))
+        self.setWindowTitle(i18n.tr('plugin.pmx_bone_names.title'))
         self.resize(1040, 620)
         self._build()
         self._over_the_scene()
         self._review()
 
     def _build(self):
-        note = QLabel(mmdm_i18n.tr('plugin.pmx_bone_names.note'))
+        note = QLabel(i18n.tr('plugin.pmx_bone_names.note'))
         note.setWordWrap(True)
 
         self._source_edit = QLineEdit()
         self._source_edit.setReadOnly(True)
-        self._source_button = QPushButton(mmdm_i18n.tr('plugin.pmx_bone_names.browse'))
+        self._source_button = QPushButton(i18n.tr('plugin.pmx_bone_names.browse'))
         self._source_button.clicked.connect(self._choose_source)
         source_row = QHBoxLayout()
-        source_row.addWidget(QLabel(mmdm_i18n.tr('plugin.pmx_bone_names.source')))
+        source_row.addWidget(QLabel(i18n.tr('plugin.pmx_bone_names.source')))
         source_row.addWidget(self._source_edit, 1)
         source_row.addWidget(self._source_button)
 
@@ -100,7 +100,7 @@ class NamesDialog(QDialog):
         self._summary.setWordWrap(True)
 
         self._table = QTableWidget(0, len(_HEADERS))
-        self._table.setHorizontalHeaderLabels([mmdm_i18n.tr(key) for key in _HEADERS])
+        self._table.setHorizontalHeaderLabels([i18n.tr(key) for key in _HEADERS])
         self._table.verticalHeader().setVisible(False)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
@@ -112,25 +112,25 @@ class NamesDialog(QDialog):
                 else QHeaderView.ResizeMode.ResizeToContents)
         self._table.itemChanged.connect(self._on_item_changed)
 
-        self._in_place = QCheckBox(mmdm_i18n.tr('plugin.pmx_bone_names.in_place'))
+        self._in_place = QCheckBox(i18n.tr('plugin.pmx_bone_names.in_place'))
         self._in_place.toggled.connect(self._on_in_place)
 
         self._output_edit = QLineEdit()
-        self._output_button = QPushButton(mmdm_i18n.tr('plugin.pmx_bone_names.browse'))
+        self._output_button = QPushButton(i18n.tr('plugin.pmx_bone_names.browse'))
         self._output_button.clicked.connect(self._choose_output)
         output_row = QHBoxLayout()
-        output_row.addWidget(QLabel(mmdm_i18n.tr('plugin.pmx_bone_names.output')))
+        output_row.addWidget(QLabel(i18n.tr('plugin.pmx_bone_names.output')))
         output_row.addWidget(self._output_edit, 1)
         output_row.addWidget(self._output_button)
 
         self._state = QLabel()
         self._state.setWordWrap(True)
 
-        self._write_button = QPushButton(mmdm_i18n.tr('plugin.pmx_bone_names.write'))
+        self._write_button = QPushButton(i18n.tr('plugin.pmx_bone_names.write'))
         self._write_button.setDefault(True)
         self._write_button.setEnabled(False)
         self._write_button.clicked.connect(self._write)
-        self._close_button = QPushButton(mmdm_i18n.tr('plugin.pmx_bone_names.close'))
+        self._close_button = QPushButton(i18n.tr('plugin.pmx_bone_names.close'))
         self._close_button.clicked.connect(self.reject)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -164,8 +164,8 @@ class NamesDialog(QDialog):
     def _choose_source(self):
         global _DIRECTORY
         path, _chosen_filter = QFileDialog.getOpenFileName(
-            self, mmdm_i18n.tr('plugin.pmx_bone_names.open.caption'), _DIRECTORY,
-            mmdm_i18n.tr(_FILTER))
+            self, i18n.tr('plugin.pmx_bone_names.open.caption'), _DIRECTORY,
+            i18n.tr(_FILTER))
         if not path:
             print('no PMX was read: the file dialog was dismissed')
             return
@@ -174,8 +174,8 @@ class NamesDialog(QDialog):
 
     def _choose_output(self):
         chosen, _chosen_filter = QFileDialog.getSaveFileName(
-            self, mmdm_i18n.tr('plugin.pmx_bone_names.save.caption'),
-            self._output_edit.text() or _default_output(self._source), mmdm_i18n.tr(_FILTER))
+            self, i18n.tr('plugin.pmx_bone_names.save.caption'),
+            self._output_edit.text() or _default_output(self._source), i18n.tr(_FILTER))
         if chosen:
             self._output_edit.setText(chosen)
 
@@ -226,7 +226,7 @@ class NamesDialog(QDialog):
             stem = QTableWidgetItem(row.chosen)
             stem.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable)
             if row.invented:
-                stem.setToolTip(mmdm_i18n.tr('plugin.pmx_bone_names.invented'))
+                stem.setToolTip(i18n.tr('plugin.pmx_bone_names.invented'))
             self._table.setItem(row.position, _STEM, stem)
         self._filling = False
 

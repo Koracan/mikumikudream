@@ -1,7 +1,9 @@
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <deque>
@@ -16,6 +18,7 @@
 #include "core/json_writer.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
+#include "runtime/data_dirs.h"
 
 #include <Python.h>
 
@@ -715,7 +718,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         report.text = host_->problem();
         return report;
     }
-    program_script_directory_on_path();
+    program_directories_on_path();
     if (globals_ == nullptr) {
         globals_ = host_->fresh_globals();
         if (globals_ == nullptr) {
@@ -859,9 +862,10 @@ ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
 
 namespace {
 
-//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及程序旁边的 python_scripts
-//  都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
-void a_directory_on_path(const std::string &directory) {
+//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及这一跑那两处 python_scripts
+//  与两处 plugins 都要能在 sys.path 上，否则"放在那里"对它们没有用。已经在那里的不插第二次。
+//  插在最前面还是追加在最后是两件事：脚本树要压过别处，插件的名字不许压过标准库。
+void a_directory_on_path(const std::string &directory, bool last = false) {
     PyObject *sys = PyImport_ImportModule("sys");
     if (sys == nullptr) {
         PyErr_Clear();
@@ -888,7 +892,8 @@ void a_directory_on_path(const std::string &directory) {
     if (wanted == nullptr) {
         PyErr_Clear();
     } else {
-        if (PyList_Insert(entries, 0, wanted) != 0)
+        const int failed = last ? PyList_Append(entries, wanted) : PyList_Insert(entries, 0, wanted);
+        if (failed != 0)
             PyErr_Clear();
         Py_DECREF(wanted);
     }
@@ -902,10 +907,112 @@ void script_directory_on_path(const std::string &path) {
     a_directory_on_path(path.substr(0, slash));
 }
 
+bool the_same_directory(const std::string &one, const std::string &other) {
+#ifdef _WIN32
+    if (one.size() != other.size())
+        return false;
+    for (std::size_t i = 0; i < one.size(); ++i) {
+        const auto left = static_cast<unsigned char>(one[i]);
+        const auto right = static_cast<unsigned char>(other[i]);
+        if (std::tolower(left) != std::tolower(right))
+            return false;
+    }
+    return true;
+#else
+    return one == other;
+#endif
 }
 
-void program_script_directory_on_path() {
-    a_directory_on_path(TextBuilder().literal(executable_dir()).literal("/python_scripts").take());
+//  这一跑有两处根：数据根那份是这个人自己的，程序自己那份随 exe 走；同名时数据根那份赢，所以它在前面。
+const std::vector<std::string> &program_script_roots() {
+    static const std::vector<std::string> roots = [] {
+        std::vector<std::string> found;
+        const DataDirs dirs = resolve_data_dirs();
+        if (!dirs.root.empty())
+            found.push_back(dirs.root);
+        const std::string exe_dir = executable_dir();
+        if (!exe_dir.empty())
+            found.push_back(exe_dir);
+        std::vector<std::string> unique;
+        for (const std::string &root : found) {
+            const bool taken = std::any_of(unique.begin(), unique.end(),
+                                           [&root](const std::string &one) { return the_same_directory(one, root); });
+            if (!taken)
+                unique.push_back(root);
+        }
+        return unique;
+    }();
+    return roots;
+}
+
+}
+
+std::vector<std::string> program_script_directories() {
+    std::vector<std::string> directories;
+    for (const std::string &root : program_script_roots())
+        directories.push_back(TextBuilder().literal(root).literal("/python_scripts").take());
+    return directories;
+}
+
+//  插件只有一处：程序自己旁边那个 plugins/。它底下的每个目录就是那个插件的包名。
+std::string program_plugin_directory() {
+    const std::string exe_dir = executable_dir();
+    if (exe_dir.empty())
+        return std::string();
+    return TextBuilder().literal(exe_dir).literal("/plugins").take();
+}
+
+//  库与脚本同住一棵树：每个 python_scripts 旁边那份 mmdm 都是这个模块的一格，顺序与脚本搜索同。
+void give_mmdm_its_path(PyObject *module) {
+    if (module == nullptr)
+        return;
+    PyObject *path = PyList_New(0);
+    if (path == nullptr) {
+        PyErr_Clear();
+        return;
+    }
+    for (const std::string &directory : program_script_directories()) {
+        const std::string one = TextBuilder().literal(directory).literal("/mmdm").take();
+        PyObject *entry = PyUnicode_DecodeFSDefault(one.c_str());
+        if (entry == nullptr || PyList_Append(path, entry) != 0) {
+            PyErr_Clear();
+            Py_XDECREF(entry);
+            continue;
+        }
+        Py_DECREF(entry);
+    }
+    if (PyObject_SetAttrString(module, "__path__", path) != 0)
+        PyErr_Clear();
+    Py_DECREF(path);
+}
+
+std::string program_module_file(const std::string &module) {
+    std::string relative = module;
+    for (char &character : relative) {
+        if (character == '.')
+            character = '/';
+    }
+    relative = TextBuilder().literal(relative).literal(".py").take();
+    const std::vector<std::string> directories = program_script_directories();
+    for (const std::string &directory : directories) {
+        const std::string candidate = TextBuilder().literal(directory).literal("/").literal(relative).take();
+        if (file_exists(candidate))
+            return candidate;
+    }
+    if (directories.empty())
+        return std::string();
+    return TextBuilder().literal(directories.front()).literal("/").literal(relative).take();
+}
+
+void program_directories_on_path() {
+    //  脚本树插在最前面，插的次序与搜索的次序相反，后插的站在最前面，数据根那份因此赢；插件根追加在最后，插件的名字
+    //  因此永远压不过标准库与装好的包。
+    const std::vector<std::string> scripts = program_script_directories();
+    for (auto it = scripts.rbegin(); it != scripts.rend(); ++it)
+        a_directory_on_path(*it);
+    const std::string plugins = program_plugin_directory();
+    if (!plugins.empty())
+        a_directory_on_path(plugins, true);
 }
 
 ScriptReport ScriptInterpreter::run_file(const std::string &path) {
@@ -927,6 +1034,17 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     if (host_->ok())
         script_directory_on_path(path);
     return run_source(code, path, true);
+}
+
+ScriptReport ScriptInterpreter::run_module(const std::string &module) {
+    //  The module name is the whole request: runpy resolves it on the search path the program just published, and a
+    //  module that is not there is an ordinary exception on this run.
+    const std::string source = TextBuilder()
+                                   .literal("import runpy\n\nrunpy.run_module(")
+                                   .literal(json::quote(module))
+                                   .literal(", run_name='__main__')\n")
+                                   .take();
+    return run_source(source, TextBuilder().literal("<module ").literal(module).literal(">").take(), true);
 }
 
 //  打断由别人提（端口那一条线程），所以这一句先把事实记下再置 CPython 那个旗标：只置旗标的执行

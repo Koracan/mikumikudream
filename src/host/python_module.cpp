@@ -724,6 +724,9 @@ PyObject *PyInit_mmdm() {
     PyObject *module = PyModule_Create(&kModuleDef);
     if (module == nullptr)
         return nullptr;
+    //  This module is the program's library as well as its one entry: the same name carries the modules under
+    //  python_scripts/mmdm, so it is a package from the moment it exists.
+    give_mmdm_its_path(module);
     PyObject *module_dict = PyModule_GetDict(module);
     const char *const sources[] = {kRefusalTypes, kCommandApi};
     for (const char *source : sources) {

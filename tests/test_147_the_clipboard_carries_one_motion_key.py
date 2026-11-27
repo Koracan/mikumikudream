@@ -28,7 +28,7 @@ TMP = tmp_root.tmp_dir("t147-the-clipboard-carries-one-motion-key")
 MARK = "[T147] "
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 FIXTURES = os.path.join(TMP, "fixtures")
-PLUGINS = os.path.join(ROOT, "plugins", "keyedit")
+PLUGINS = os.path.join(ROOT, "plugins")
 
 GOAL = "left_arm_ik"
 ARM = "\u5de6\u8155"
@@ -114,7 +114,7 @@ def a_script(name):
     written = io.StringIO()
     sys.stdout = written
     try:
-        runpy.run_path(os.path.join(_scripts, name + ".py"), run_name="__main__")
+        runpy.run_module(name, run_name="__main__")
     finally:
         sys.stdout = kept
     return [line for line in written.getvalue().splitlines() if line.strip()]
@@ -156,9 +156,9 @@ REQUESTS = (
     (ONTO,
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
      'call("set_frame", frame=__FRAME__)\n'
-     'copied = a_script("copy_keys")\n'
+     'copied = a_script("mmdm_edit.copy_keys")\n'
      'call("set_frame", frame=__OTHER_FRAME__)\n'
-     'pasted = a_script("paste_keys_relatively")\n'
+     'pasted = a_script("mmdm_edit.paste_keys_relatively")\n'
      'say(copy_lines=copied, paste_lines=pasted, pasted_to=key(GOAL, __OTHER_FRAME__),\n'
      '    kept=key(GOAL, __FRAME__), depth=state()["undo_depth"], cursor=state()["undo_cursor"])\n'),
     (UNDONE,
@@ -172,9 +172,9 @@ REQUESTS = (
      'call("select_key", row=row_of("controller", GOAL)["identity"], frame=__FRAME__, mode="add")\n'
      'call("select_key", row=row_of("bone", CENTER)["identity"], frame=__FRAME__, mode="add")\n'
      'call("set_frame", frame=__FRAME__)\n'
-     'copied = a_script("copy_keys")\n'
+     'copied = a_script("mmdm_edit.copy_keys")\n'
      'call("set_frame", frame=__PASTED_TO__)\n'
-     'pasted = a_script("paste_keys_relatively")\n'
+     'pasted = a_script("mmdm_edit.paste_keys_relatively")\n'
      'say(copy_lines=copied, paste_lines=pasted, goal_at=key(GOAL, __PASTED_TO__),\n'
      '    center_at=key(CENTER, __PASTED_TO__), depth=state()["undo_depth"], cursor=state()["undo_cursor"],\n'
      '    selected=sorted(one["row"] for one in call("time_view")["data"]["selected_keys"]))\n'),
@@ -187,10 +187,10 @@ REQUESTS = (
      '    depth=state()["undo_depth"], cursor=state()["undo_cursor"])\n'),
     (CUT,
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
-     'cut = a_script("cut_keys")\n'
+     'cut = a_script("mmdm_edit.cut_keys")\n'
      'gone = key(GOAL, __FRAME__)\n'
      'call("set_frame", frame=__FRAME__)\n'
-     'back = a_script("paste_keys")\n'
+     'back = a_script("mmdm_edit.paste_keys")\n'
      'restored = key(GOAL, __FRAME__)\n'
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
      'deleted = call("delete_key")\n'
@@ -203,7 +203,7 @@ REQUESTS = (
      'a_key_written(GOAL, __FRAME__, __COPIED__)\n'
      'call("set_frame", frame=__FRAME__)\n'
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
-     'copied = a_script("copy_keys")\n'
+     'copied = a_script("mmdm_edit.copy_keys")\n'
      'say(order=[one["identity"] for one in state()["models"]], model_name=state()["model_name"],\n'
      '    copy_lines=copied)\n'),
     (ELSEWHERE_MODEL,
@@ -212,7 +212,7 @@ REQUESTS = (
      'second = state()["model_identity"]\n'
      'call("set_frame", frame=__FRAME__)\n'
      'try:\n'
-     '    pasted = {"refused": False, "lines": a_script("paste_keys")}\n'
+     '    pasted = {"refused": False, "lines": a_script("mmdm_edit.paste_keys")}\n'
      'except BaseException as refused:\n'
      '    pasted = {"refused": True, "error": str(refused)}\n'
      'say(first=first, second=second, pasted=pasted, landed_here=key(GOAL, __FRAME__, model=second),\n'
@@ -225,14 +225,14 @@ REQUESTS = (
     (PRECHECK,
      'select_key(row_of("bone", ARM)["identity"], 0)\n'
      'call("set_frame", frame=0)\n'
-     'copied = a_script("copy_keys")\n'
+     'copied = a_script("mmdm_edit.copy_keys")\n'
      'call("set_frame", frame=__DRIVEN_FRAME__)\n'
      'try:\n'
-     '    pasted = {"refused": False, "lines": a_script("paste_keys_relatively")}\n'
+     '    pasted = {"refused": False, "lines": a_script("mmdm_edit.paste_keys_relatively")}\n'
      'except BaseException as refused:\n'
      '    pasted = {"refused": True, "error": str(refused)}\n'
      'gate = call("motion_set_key", name=ARM, frame=__DRIVEN_FRAME__, rotation=__ROTATION__)\n'
-     'import key_keys\n'
+     'from keyedit import key_keys\n'
      'landing = [key_keys.at(key_keys.a_key("bone", ARM, state()["model_identity"],\n'
      '                                     row_of("bone", ARM)["identity"], 0, key(ARM, 0)), __DRIVEN_FRAME__)]\n'
      'try:\n'
@@ -246,8 +246,8 @@ REQUESTS = (
      'a_scene()\n'
      'a_key_written(GOAL, __FRAME__, __COPIED__)\n'
      'a_key_written(GOAL, 30, __FURTHER__)\n'
-     'import key_actions\n'
-     'import key_keys\n'
+     'from keyedit import key_actions\n'
+     'from keyedit import key_keys\n'
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
      'try:\n'
      '    kinds = [one["kind"] for one in key_keys.the_keys_of_the_selection()]\n'

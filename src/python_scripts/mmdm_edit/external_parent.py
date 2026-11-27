@@ -1,9 +1,9 @@
 import mmdm
-import mmdm_external_parent_dialog
+from mmdm_edit import external_parent_dialog
 
 
 def main():
-    decision = mmdm_external_parent_dialog.ask()
+    decision = external_parent_dialog.ask()
     if decision is None:
         print('nothing was written: the external parent dialog was not answered')
         return

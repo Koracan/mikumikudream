@@ -1,14 +1,14 @@
-import mmdm_i18n
-import mmdm_keys
-import mmdm_ui
+from mmdm import i18n
+from mmdm import ui
+from mmdm_edit import keys
 
 
 def main():
-    reading = mmdm_keys.paste_keys()
+    reading = keys.paste_keys()
     first, last = reading['frames']
     print('pasted %d key(s) onto frames %d to %d: %d written, %d unchanged'
           % (reading['keys'], first, last, reading['written'], reading['no_op']))
-    mmdm_ui.toast(mmdm_i18n.tr('toast.keys.pasted')
+    ui.toast(i18n.tr('toast.keys.pasted')
                   % (reading['keys'], first, last, reading['written'], reading['no_op']))
 
 

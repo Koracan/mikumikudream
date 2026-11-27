@@ -1,5 +1,5 @@
 import mmdm
-import mmdm_dialogs
+from mmdm import dialogs
 
 QUIT_BUTTONS = (('save', 'dialog.quit.save'), ('discard', 'dialog.quit.discard'), ('cancel', 'dialog.quit.cancel'))
 
@@ -7,7 +7,7 @@ QUIT_BUTTONS = (('save', 'dialog.quit.save'), ('discard', 'dialog.quit.discard')
 def main():
     if not mmdm.invoke_operator('state')['data']['dirty']:
         return True
-    answer = mmdm_dialogs.choice('dialog.quit.title', 'dialog.quit.question', QUIT_BUTTONS)
+    answer = dialogs.choice('dialog.quit.title', 'dialog.quit.question', QUIT_BUTTONS)
     if answer is None:
         print('the window was left open: nobody answered')
         return False

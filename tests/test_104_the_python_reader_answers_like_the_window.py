@@ -16,7 +16,7 @@ import tmp_root  # noqa: E402
 
 #   The module imported here lives in the source tree, so this process leaves no __pycache__ beside it.
 sys.dont_write_bytecode = True
-import mmdm_i18n  # noqa: E402
+from mmdm import i18n  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t104-the-python-reader")
 MAIN = os.path.join(TMP, "catalog.tsv")
@@ -55,7 +55,7 @@ def catalogs_are_written_and_the_plugin_is_appended():
         handle.write(MAIN_ROWS)
     with open(PLUGIN, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(PLUGIN_ROWS)
-    mmdm_i18n.add_catalog(PLUGIN)
+    i18n.add_catalog(PLUGIN)
     READY.append(True)
 
 
@@ -65,7 +65,7 @@ def a_reader(language, catalog=MAIN):
     os.environ[CATALOG_ENV] = catalog
     os.environ[LANGUAGE_ENV] = language
     try:
-        yield mmdm_i18n
+        yield i18n
     finally:
         for name, value in saved.items():
             if value is None:

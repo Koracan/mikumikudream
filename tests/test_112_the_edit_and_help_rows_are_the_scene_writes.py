@@ -37,8 +37,8 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-import mmdm_dialogs
-import mmdm_i18n
+from mmdm import dialogs
+from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -113,9 +113,9 @@ def words(language):
     say(arm="words", language=language,
         titles=dict((name, scene.findChild(QObject, name).property("title")) for name in MENUS),
         rows=the_rows(),
-        expect_texts=dict((name, mmdm_i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
-        expect_tips=dict((name, mmdm_i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
-        expect_titles=dict((name, mmdm_i18n.tr("menu." + name[len("mmdm_menu_"):])) for name in MENUS),
+        expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
+        expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
+        expect_titles=dict((name, i18n.tr("menu." + name[len("mmdm_menu_"):])) for name in MENUS),
         keymap=the_keymap())
 '''
 
@@ -173,7 +173,7 @@ STEPS = (
                     '    asked.append([json.loads(json.dumps(one)) for one in args])\n'
                     '    return 37\n'
                     '\n'
-                    'mmdm_dialogs.integer = answered\n'
+                    'dialogs.integer = answered\n'
                     'before = mmdm.invoke_operator("state")["data"]["start_frame"]\n'
                     'row("mmdm_action_edit_start_frame").trigger(None)\n'
                     'say(arm="start_frame", asked=asked, before=before,\n'
@@ -184,7 +184,7 @@ STEPS = (
                               '    asked.append([json.loads(json.dumps(one)) for one in args])\n'
                               '    return None\n'
                               '\n'
-                              'mmdm_dialogs.integer = dismissed\n'
+                              'dialogs.integer = dismissed\n'
                               'before = mmdm.invoke_operator("state")["data"]["start_frame"]\n'
                               'row("mmdm_action_edit_start_frame").trigger(None)\n'
                               'say(arm="start_frame_dismissed", asked=asked, before=before,\n'

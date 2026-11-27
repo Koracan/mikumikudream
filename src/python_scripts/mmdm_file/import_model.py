@@ -1,9 +1,9 @@
 import mmdm
-import mmdm_dialogs
+from mmdm import dialogs
 
 
 def main():
-    path = mmdm_dialogs.open_path('dialog.open-model.caption', [('dialog.filter.model', '*.pmx')])
+    path = dialogs.open_path('dialog.open-model.caption', [('dialog.filter.model', '*.pmx')])
     if path is None:
         print('no model was imported: nobody answered')
         return

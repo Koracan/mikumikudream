@@ -1,4 +1,4 @@
-import key_keys
+from keyedit import key_keys
 
 CURVE_MAXIMUM = 127
 LEFT = '左'

@@ -9,14 +9,14 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins", "mmd_pmm")):
+for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import pmm  # noqa: E402
+from mmd_pmm import pmm  # noqa: E402
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
-import tracks  # noqa: E402
+from mmd_pmm import tracks  # noqa: E402
 
 CENTRE = "\u30bb\u30f3\u30bf\u30fc"
 BONES = ["全ての親", "アンカー", "ブロック"]

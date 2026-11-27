@@ -1,11 +1,11 @@
-import importlib.util
+import importlib
 import os
 import sys
 import traceback
 
 import mmdm
-import mmdm_i18n
-import mmdm_ui
+from mmdm import i18n
+from mmdm import ui
 from PySide6.QtCore import QObject, QUrl, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlContext, QQmlEngine, QQmlExpression
@@ -28,7 +28,9 @@ def _stderr(text):
 
 
 def _legal(name):
-    return bool(name) and all(character in _NAME_CHARACTERS for character in name)
+    #   The directory name is the name of the package its modules are imported through, so it has to be one a person can
+    #   write after import: lowercase letters, digits and underscores, and not starting with a digit.
+    return bool(name) and all(character in _NAME_CHARACTERS for character in name) and name.isidentifier()
 
 
 def _last_line(failure):
@@ -38,7 +40,7 @@ def _last_line(failure):
 
 def _told(key, english, *values):
     #   A run with no catalog read (no window) has no translated line: this speaker then hands over its English one.
-    template = mmdm_i18n.tr(key)
+    template = i18n.tr(key)
     return english if template == key else template % values
 
 
@@ -49,7 +51,7 @@ def _report(plugin, directory, what, key, failure):
     english = "plugin '%s' at %s: %s: %s" % (plugin, directory, what, reason)
     _stderr(english)
     _stderr(''.join(traceback.format_exception(failure)).rstrip('\n'))
-    mmdm_ui.toast(_told(key, english, plugin, directory, reason), 'failure')
+    ui.toast(_told(key, english, plugin, directory, reason), 'failure')
 
 
 def _the_scene():
@@ -59,49 +61,29 @@ def _the_scene():
     return scene
 
 
-def _plugin_directories(root):
-    plugins = os.path.join(root, 'plugins')
-    if not os.path.isdir(plugins):
+def _plugin_directories(container):
+    if not os.path.isdir(container):
         return []
     try:
-        names = sorted(os.listdir(plugins))
+        names = sorted(os.listdir(container))
     except OSError as failure:
-        _stderr("plugins: cannot list %s: %s" % (plugins, failure))
+        _stderr("plugins: cannot list %s: %s" % (container, failure))
         return []
     found = []
     for name in names:
-        path = os.path.join(plugins, name)
+        path = os.path.join(container, name)
         if not os.path.isdir(path) or name == '__pycache__' or name.startswith('.'):
             continue
         if not _legal(name):
             _stderr(
                 "plugins: skipped directory '%s' at %s: a plugin name may hold only lowercase letters, digits and "
-                "underscores" % (name, path))
+                "underscores, and has to be a name Python can import" % (name, path))
             continue
         if not os.path.isfile(os.path.join(path, _ENTRY)):
             continue
         found.append((name, path))
     return found
 
-
-def _chosen_directories(data_root, exe_dir):
-    roots = []
-    for root in (data_root, exe_dir):
-        if not root:
-            continue
-        folded = os.path.normcase(os.path.abspath(root))
-        if folded not in [os.path.normcase(os.path.abspath(one)) for one in roots]:
-            roots.append(root)
-    named = {}
-    for root in roots:
-        for name, path in _plugin_directories(root):
-            if name in named:
-                _stderr(
-                    "plugins: '%s' at %s is not loaded: the same name under the data root at %s is the one loaded"
-                    % (name, path, named[name]))
-                continue
-            named[name] = path
-    return [(name, named[name]) for name in sorted(named)]
 
 
 class PluginHost(QObject):
@@ -133,7 +115,7 @@ class PluginHost(QObject):
     @Slot()
     def retranslate(self):
         for item, label in self._rows:
-            item.setProperty('text', mmdm_i18n.tr(label))
+            item.setProperty('text', i18n.tr(label))
 
     def menu(self, name):
         found = self._menus.get(name)
@@ -180,7 +162,7 @@ class PluginHost(QObject):
                                        % ', '.join(error.toString() for error in self._component.errors()))
                 QQmlEngine.setObjectOwnership(item, QQmlEngine.ObjectOwnership.CppOwnership)
                 item.setObjectName(_ROW_PREFIX + plugin + '_' + name)
-                item.setProperty('text', mmdm_i18n.tr(label))
+                item.setProperty('text', i18n.tr(label))
                 item.setParent(menu)
                 menu.insertItem(position, item)
                 item.triggered.connect(self._command(plugin, name, run))
@@ -236,37 +218,30 @@ class PluginApi:
         if not isinstance(path, str) or not path:
             raise ValueError('add_catalog: path must be a non-empty str')
         try:
-            handle = mmdm_i18n.add_catalog(path)
+            handle = i18n.add_catalog(path)
         except Exception as failure:
             _stderr("plugin '%s': catalog '%s' was not read: %s" % (self._name, path, failure))
             return
         self._catalogs.append(handle)
 
 
+#   One plugin is the package its directory is named after: its entry is <name>.plugin and everything beside it is
+#   <name>.<module>, so nothing it imports can take a name another plugin or the program's own library uses. The root is
+#   on the search path from startup, so this is an ordinary import.
 def _load_one(host, name, directory):
-    path = os.path.join(directory, _ENTRY)
-    module_name = 'mmdm_plugin_' + name
+    module_name = name + '.plugin'
     api = PluginApi(host, name)
-    added = directory not in sys.path
-    if added:
-        sys.path.insert(0, directory)
     try:
-        spec = importlib.util.spec_from_file_location(module_name, path)
-        if spec is None or spec.loader is None:
-            raise ImportError('plugin.py cannot be imported')
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        spec.loader.exec_module(module)
+        module = importlib.import_module(module_name)
         register = getattr(module, 'register', None)
         if not callable(register):
             raise AttributeError('plugin.py has no register(host)')
         register(api)
     except Exception as failure:
-        sys.modules.pop(module_name, None)
-        if added and directory in sys.path:
-            sys.path.remove(directory)
+        for loaded in [one for one in sys.modules if one == name or one.startswith(name + '.')]:
+            sys.modules.pop(loaded, None)
         for handle in api._catalogs:
-            mmdm_i18n.drop_catalog(handle)
+            i18n.drop_catalog(handle)
         _report(name, directory, 'could not be loaded', 'toast.problem.plugin_not_loaded', failure)
         return
     host.add_rows(name, directory, api._rows)
@@ -275,11 +250,11 @@ def _load_one(host, name, directory):
 _HOST = None
 
 
-def start(data_root, exe_dir):
+def start(container):
     #   The window keeps a C++ pointer, not a reference: this one Python name is what keeps the object alive.
     global _HOST
     _HOST = PluginHost(_the_scene())
-    for name, directory in _chosen_directories(data_root, exe_dir):
+    for name, directory in _plugin_directories(container):
         _load_one(_HOST, name, directory)
     backend = QQmlEngine.contextForObject(_HOST._scene).contextProperty('backend')
     if backend is None:

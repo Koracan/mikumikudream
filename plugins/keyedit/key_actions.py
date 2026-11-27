@@ -1,6 +1,6 @@
-import key_keys
-import key_rules
-from key_keys import Refused
+from keyedit import key_keys
+from keyedit import key_rules
+from keyedit.key_keys import Refused
 
 
 def move_keys(frames, overwrite=False):

@@ -48,8 +48,8 @@ What is in the package
   %gui / %cli   the two entry points (GUI and CLI; the CLI does not link Qt)
   Qt %qt                      the runtime is in the root, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
   CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
-  python_scripts/                 the built-in scripts that ship with the package: the menu rows point at them by file
-  plugins/                        the plugins that ship with the package: one directory per plugin, read when the window starts (see the section below)
+  python_scripts/                 the built-in scripts that ship with the package: the mmdm library and one directory per group, and the menu rows run them by module name
+  plugins/                        the plugins that ship with the package: one directory per plugin, and its directory name is the package the window imports when it starts (see the section below)
   C/C++ runtime                  app-local wherever it is not part of the system; on Linux it is the distribution's (glibc / libstdc++), and nothing has to be installed on either
   licenses/                       licences and third-party notices; how to get the Qt sources: licenses/Qt-SOURCE-OFFER.txt
   docs/                           the documents that ship with the package: SKILL.md and PYTHON-API.md and CONTROL-PORT.md

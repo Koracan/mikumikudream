@@ -31,7 +31,7 @@ import json
 import os
 
 import mmdm
-import mmdm_export_dialog
+from mmdm_file import export_dialog
 
 
 def a_model(name, position):
@@ -39,7 +39,7 @@ def a_model(name, position):
 
 
 def planned(prefix, models, first=None, last=None, start=0, default_last=120):
-    paths, problem = mmdm_export_dialog.plan(prefix, models, first, last, start, default_last)
+    paths, problem = export_dialog.plan(prefix, models, first, last, start, default_last)
     return {'paths': paths, 'problem': None if problem is None else problem[0]}
 
 
@@ -53,7 +53,7 @@ mmdm.invoke_operator('add_model', path=__ONE_MODEL__)
 mmdm.invoke_operator('select_row', row='model:0')
 mmdm.invoke_operator('open_motion', path=__MOTION__)
 one = mmdm.invoke_operator('state')['data']
-paths, problem = mmdm_export_dialog.plan(__WITHOUT_AN_EXTENSION__, one['models'], None, None, one['start_frame'],
+paths, problem = export_dialog.plan(__WITHOUT_AN_EXTENSION__, one['models'], None, None, one['start_frame'],
                                          one['max_key_frame'])
 mmdm.invoke_operator('export_baked_vmd', models=[one['models'][0]['identity']], paths=paths)
 progress = {}

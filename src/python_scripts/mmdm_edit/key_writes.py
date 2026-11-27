@@ -1,5 +1,5 @@
 import mmdm
-import mmdm_key_value
+from mmdm_edit import key_value
 
 
 class Refused(Exception):
@@ -22,7 +22,7 @@ def rows():
 
 
 def model_identity_of(identity, kind):
-    if kind not in mmdm_key_value.MODEL_KINDS:
+    if kind not in key_value.MODEL_KINDS:
         return ''
     order = state()['models']
     head, slash, _rest = identity.partition('/')
@@ -44,33 +44,33 @@ def row_of(kind, name, model, held=None):
     for entry in found:
         if entry['kind'] != kind or entry['name'] != name:
             continue
-        if kind in mmdm_key_value.MODEL_KINDS and model_identity_of(entry['identity'], kind) != model:
+        if kind in key_value.MODEL_KINDS and model_identity_of(entry['identity'], kind) != model:
             continue
         return entry['identity']
     return ''
 
 
 def read_one(where, frame):
-    if where['kind'] in mmdm_key_value.MOTION_KINDS:
+    if where['kind'] in key_value.MOTION_KINDS:
         return call('motion_key', name=where['name'], frame=frame, model=where['model'])
-    if where['kind'] == mmdm_key_value.MORPH:
+    if where['kind'] == key_value.MORPH:
         return call('motion_morph_key', morph=where['name'], frame=frame, model=where['model'])
     return call('camera_key', frame=frame)
 
 
 def write_one(key):
-    params = mmdm_key_value.params_of(key)
-    if key['kind'] in mmdm_key_value.MOTION_KINDS:
+    params = key_value.params_of(key)
+    if key['kind'] in key_value.MOTION_KINDS:
         return call('motion_set_key', name=key['name'], model=key['model'], **params)
-    if key['kind'] == mmdm_key_value.MORPH:
+    if key['kind'] == key_value.MORPH:
         return call('motion_set_morph_key', morph=key['name'], **params)
     return call('camera_set_key', **params)
 
 
 def delete_one(key):
-    if key['kind'] in mmdm_key_value.MOTION_KINDS:
+    if key['kind'] in key_value.MOTION_KINDS:
         return call('motion_delete_key', name=key['name'], frame=key['frame'])
-    if key['kind'] == mmdm_key_value.MORPH:
+    if key['kind'] == key_value.MORPH:
         return call('motion_delete_morph_key', morph=key['name'], frame=key['frame'])
     return call('camera_delete_key', frame=key['frame'])
 

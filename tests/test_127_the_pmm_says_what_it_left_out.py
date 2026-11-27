@@ -10,16 +10,16 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins", "mmd_pmm")):
+for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import pmm  # noqa: E402
+from mmd_pmm import pmm  # noqa: E402
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
 import tmp_root  # noqa: E402
-import tracks  # noqa: E402
-import vmd  # noqa: E402
+from mmd_pmm import tracks  # noqa: E402
+from mmd_pmm import vmd  # noqa: E402
 from control_port_support import Port, run_code, WINDOW_LANGUAGE  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t127-pmm-say")
@@ -40,8 +40,8 @@ import json
 import os
 
 import mmdm
-import mmdm_dialogs
-import mmdm_ui
+from mmdm import dialogs
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -63,7 +63,7 @@ def chosen(caption, filters):
         return handle.read().strip()
 
 
-mmdm_dialogs.open_path = chosen
+dialogs.open_path = chosen
 '''
 
 CLICK = '''
@@ -76,7 +76,7 @@ print("[CLICK] " + json.dumps({"done": True}))
 STATUS = '''
 
 print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
-                                  "said": [str(one["text"]) for one in mmdm_ui.toasts()]},
+                                  "said": [str(one["text"]) for one in ui.toasts()]},
                                  ensure_ascii=False))
 '''
 
@@ -145,7 +145,7 @@ def the_window():
     if "reading" in _CACHE:
         return _CACHE
     os.makedirs(TMP, exist_ok=True)
-    data = support.plugin_data_root("t127-data")
+    data = support.data_root_beside("t127-data")
     paths = _paths()
     prelude = (PRELUDE.replace("__ROW__", repr(ROW)).replace("__ANSWER__", repr(ANSWER))
                .replace("__STATE_FILE__", repr(STATE_FILE)))
