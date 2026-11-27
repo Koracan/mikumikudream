@@ -1,3 +1,5 @@
+import os
+
 import mmdm
 import mmdm_dialogs
 import mmdm_i18n
@@ -39,7 +41,7 @@ def plan(prefix, models, first_frame, last_frame, start_frame, default_last_fram
     if last < first:
         return [], ('dialog.export-baked-vmd.problem.last-before-first', (last, first))
     if len(models) == 1:
-        return [prefix], None
+        return [prefix if os.path.splitext(prefix)[1] else prefix + EXTENSION], None
     return [_generated(prefix, model) for model in models], None
 
 
