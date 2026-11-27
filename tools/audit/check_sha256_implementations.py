@@ -36,6 +36,14 @@ EXEMPTIONS = [
                " cannot reach the one implementation from there.",
     ),
     dict(
+        path="tests/test_166_the_bake_folds_the_edge_into_keys.py",
+        count=1,
+        reason="the digest is taken inside a session script, where the host publishes mmdm and nothing else on sys.path;"
+               " it is the digest of a **model file** on disk, before and after a bake, so that the criterion can say"
+               " the PMX came out byte for byte the same, and no operator answers a file's digest for a path a script"
+               " can name. The harness side hashes nothing here.",
+    ),
+    dict(
         path="tests/run_all_plan.py",
         count=1,
         reason="the digest of a **declared** block partition (the module name and the declared shape), built on the spot in memory: it is not"

@@ -116,7 +116,6 @@ print(MARK + json.dumps(out, ensure_ascii=False))
 """
 
 BAKE = r"""
-import hashlib
 import json
 import os
 import sys
@@ -157,11 +156,9 @@ if ARM == "thrown":
 product = os.path.join(WORK, "baked-%s.vmd" % ARM)
 call("export_baked_vmd", paths=[product], first_frame=0, last_frame=FRAME)
 progress = wait()
-out = {"arm": ARM, "finished": progress.get("finished") is True, "bytes": 0, "sha256": None}
-if os.path.isfile(product):
-    with open(product, "rb") as handle:
-        out["sha256"] = hashlib.sha256(handle.read()).hexdigest()
-    out["bytes"] = os.path.getsize(product)
+landed = (progress.get("products") or [{}])[0]
+out = {"arm": ARM, "finished": progress.get("finished") is True, "bytes": landed.get("bytes") or 0,
+       "sha256": landed.get("sha256")}
 print(MARK + json.dumps(out, ensure_ascii=False))
 """
 
