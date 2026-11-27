@@ -24,7 +24,6 @@ std::vector<EvaluationModelSource> evaluation_model_sources_of(const EditData &e
         EvaluationModelSource row;
         row.asset = asset_of_model(edit, assets, position);
         row.motion = model == nullptr ? nullptr : &model->motion();
-        row.transform = model == nullptr ? InstanceTransform{} : model->static_half().transform();
         row.model_identity = model == nullptr ? 0 : model->model_identity();
         models.push_back(row);
     }
@@ -39,7 +38,6 @@ std::vector<PhysicsModelSource> physics_model_sources_of(const EditData &edit, c
         PhysicsModelSource row;
         row.asset = asset_of_model(edit, assets, position);
         row.motion = model == nullptr ? nullptr : &model->motion();
-        row.transform = model == nullptr ? InstanceTransform{} : model->static_half().transform();
         models.push_back(row);
     }
     return models;

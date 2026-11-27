@@ -236,7 +236,6 @@ format::ProjectDocument project_document(const EditData &edit, const session::Vi
             continue;
         format::ProjectModel &written = doc.scene.models[index];
         written.identity = held->model_identity();
-        written.transform = held->static_half().transform();
         written.motion = motion_a_draft_writes(held->motion());
         const std::string &source = held->record().source_path();
         written.reference = source.empty() ? std::string() : values::project_relative_reference(path, source);

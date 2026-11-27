@@ -10,12 +10,11 @@
 namespace mmdm {
 namespace format {
 
-//   One model of the document: the identity every reading names it by, the file it comes from, where it stands on the
-//   stage, and the motion that came with it.
+//   One model of the document: the identity every reading names it by, the file it comes from, and the motion that
+//   came with it. Where the model stands is a key of that motion, on its root bone.
 struct ProjectModel {
     int identity = 0;
     std::string reference;
-    InstanceTransform transform;
     Motion motion;
 };
 

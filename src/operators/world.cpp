@@ -55,8 +55,8 @@ void world_is_seeded_for(const EditData &edit, bool starts_over) {
     world.seeded_from_start_frame = starts_over;
 }
 
-//   The table a physics call reads, one row per model: the asset its bodies come from, the motion this frame samples
-//   and the transform the world places it by. Built per read and kept by nobody.
+//   The table a physics call reads, one row per model: the asset its bodies come from and the motion this frame
+//   samples. Built per read and kept by nobody.
 std::vector<PhysicsModelSource> models_of(const EditData &edit) {
     return physics_model_sources_of(edit, derived_store().assets);
 }

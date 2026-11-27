@@ -1,7 +1,6 @@
 #include "eval/skeleton_evaluator.h"
 
 #include "core/env.h"
-#include "core/instance_transform.h"
 #include "core/physics_model_sources.h"
 #include "core/text_builder.h"
 #include "eval/append_source.h"
@@ -29,12 +28,6 @@ bool same_pose(const Vec3 &position, const Vec4 &rotation, const Vec3 &other_pos
     return position.x == other_position.x && position.y == other_position.y && position.z == other_position.z &&
            rotation.x == other_rotation.x && rotation.y == other_rotation.y && rotation.z == other_rotation.z &&
            rotation.w == other_rotation.w;
-}
-
-bool same_instance(const InstanceTransform &a, const InstanceTransform &b) {
-    return a.translation.x == b.translation.x && a.translation.y == b.translation.y &&
-           a.translation.z == b.translation.z && a.rotation.x == b.rotation.x && a.rotation.y == b.rotation.y &&
-           a.rotation.z == b.rotation.z && a.rotation.w == b.rotation.w;
 }
 
 long long sum_of(const std::vector<SkeletonEvaluator::ModelUsage> &rows,
@@ -75,24 +68,6 @@ struct IkChain {
 };
 
 Vec3 world_position(const Mat4 &m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
-
-Mat4 mat4_from_instance_transform(const InstanceTransform &transform) {
-    const InstanceTransformBasis basis = instance_transform_basis(transform);
-    Mat4 m;
-    m.m[0] = basis.rotation[0];
-    m.m[1] = basis.rotation[1];
-    m.m[2] = basis.rotation[2];
-    m.m[3] = basis.translation.x;
-    m.m[4] = basis.rotation[3];
-    m.m[5] = basis.rotation[4];
-    m.m[6] = basis.rotation[5];
-    m.m[7] = basis.translation.y;
-    m.m[8] = basis.rotation[6];
-    m.m[9] = basis.rotation[7];
-    m.m[10] = basis.rotation[8];
-    m.m[11] = basis.translation.z;
-    return m;
-}
 
 Vec4 vec4_from_quat(const Quat &q) { return Vec4{q.x, q.y, q.z, q.w}; }
 Quat quat_from_vec4(const Vec4 &v) { return Quat{v.x, v.y, v.z, v.w}; }
@@ -666,9 +641,7 @@ struct Runtime {
     }
 
     //   交出去的这份姿态与上一份逐位相同吗：同一个循环里顺手判，不为它再走一遍、也不留第二份姿态。
-    void collect(const InstanceTransform &transform, std::vector<BonePose> &out, bool *moved) const {
-        const bool identity = instance_transform_is_identity(transform);
-        const Mat4 instance = identity ? Mat4{} : mat4_from_instance_transform(transform);
+    void collect(std::vector<BonePose> &out, bool *moved) const {
         out.resize(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
             const BonePose before = moved != nullptr ? out[i] : BonePose{};
@@ -683,7 +656,7 @@ struct Runtime {
             pose.append_translate = state[i].append_translate;
             pose.append_rotate = state[i].append_rotate;
             pose.local = state[i].local;
-            pose.world = identity ? state[i].world : mat4_mul(instance, state[i].world);
+            pose.world = state[i].world;
             if (moved != nullptr && std::memcmp(&before, &pose, sizeof(BonePose)) != 0)
                 *moved = true;
         }
@@ -743,7 +716,7 @@ void collect_one(std::size_t index, Slot &slot, const EvaluationModelSource &sou
     Runtime &runtime = *slot.runtime;
     out->model_index = index;
     bool this_model_moved = everything_is_new;
-    runtime.collect(source.transform, out->bones, compare ? &this_model_moved : nullptr);
+    runtime.collect(out->bones, compare ? &this_model_moved : nullptr);
     if (!compare) {
         out->morph_weights = runtime.morph_weights;
     } else if (out->morph_weights != runtime.morph_weights) {
@@ -1155,7 +1128,6 @@ void SkeletonEvaluator::publish_pose_world_reads(const std::vector<EvaluationMod
     poses.resize(models.size());
     const std::size_t rows = results_.size() < models.size() ? results_.size() : models.size();
     for (std::size_t index = 0; index < rows; index++) {
-        const InstanceTransform &transform = models[index].transform;
         PoseChannel &channel = poses.at(index);
         const std::size_t bones = models[index].asset->skeleton.bones.size();
         if (!channel.aligned(bones) || results_[index].bones.size() != bones)
@@ -1164,8 +1136,6 @@ void SkeletonEvaluator::publish_pose_world_reads(const std::vector<EvaluationMod
         if (index < resident_->slots.size() && resident_->slots[index].runtime != nullptr &&
             resident_->slots[index].runtime->fk_pose_of_this_pass.size() == bones)
             belongs_to = &resident_->slots[index].runtime->fk_pose_of_this_pass;
-        const bool identity = instance_transform_is_identity(transform);
-        const Mat4 to_model = identity ? Mat4{} : mat4_inverse_rigid(mat4_from_instance_transform(transform));
         for (std::size_t bone = 0; bone < bones; bone++) {
             BonePoseSample &row = channel.bones[bone];
             if (belongs_to != nullptr) {
@@ -1178,8 +1148,7 @@ void SkeletonEvaluator::publish_pose_world_reads(const std::vector<EvaluationMod
             }
             if (row.physics_driven)
                 continue;
-            const Mat4 shown =
-                identity ? results_[index].bones[bone].world : mat4_mul(to_model, results_[index].bones[bone].world);
+            const Mat4 &shown = results_[index].bones[bone].world;
             const Vec3 position = world_position(shown);
             const Vec4 rotation = vec4_from_quat(quat_from_mat4(shown));
             if (same_position(row.position, position) && same_rotation(row.rotation, rotation))
@@ -1227,8 +1196,7 @@ SkeletonEvaluator::KeptSkin &SkeletonEvaluator::kept_skin_of(std::size_t model_i
 }
 
 SkeletonEvaluator::SkinnedModel SkeletonEvaluator::skin_of(std::size_t model_index, const ModelEvaluation &row,
-                                                           const ModelAsset &asset,
-                                                           const InstanceTransform &transform) {
+                                                           const ModelAsset &asset) {
     ModelEvaluation &out = results_[model_index];
     const DeformSkeleton &skeleton = asset.skeleton;
     const bool have_bind =
@@ -1265,14 +1233,13 @@ SkeletonEvaluator::SkinnedModel SkeletonEvaluator::skin_of(std::size_t model_ind
     const bool kept_one_is_this_pose =
         kept.held && kept.asset == &asset && kept.asset_vertices == asset.vertices.size() &&
         kept.asset_morphs == asset.morphs.size() && kept.vertices == out.skinned_positions.size() &&
-        kept.vertices == out.skinned_normals.size() && same_instance(kept.transform, transform) &&
-        kept.morph_weights == row.morph_weights && kept.bones.size() == scratch.worlds.size() &&
+        kept.vertices == out.skinned_normals.size() && kept.morph_weights == row.morph_weights &&
+        kept.bones.size() == scratch.worlds.size() &&
         std::memcmp(kept.bones.data(), scratch.worlds.data(), scratch.worlds.size() * sizeof(Mat4)) == 0;
     if (kept_one_is_this_pose)
         return SkinnedModel{&out.skinned_positions, &out.skinned_normals};
     kept.bones.swap(scratch.worlds);
     kept.morph_weights = row.morph_weights;
-    kept.transform = transform;
     kept.asset = &asset;
     kept.asset_vertices = asset.vertices.size();
     kept.asset_morphs = asset.morphs.size();
@@ -1292,7 +1259,7 @@ void SkeletonEvaluator::skin(const std::vector<EvaluationModelSource> &models, c
     (void)poses;
     if (model_index >= models.size() || model_index >= results_.size())
         return;
-    skin_of(model_index, results_[model_index], *models[model_index].asset, models[model_index].transform);
+    skin_of(model_index, results_[model_index], *models[model_index].asset);
 }
 
 }

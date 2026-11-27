@@ -1,6 +1,5 @@
 #include "physics/physics_stepper_impl.h"
 
-#include "core/instance_transform.h"
 #include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
@@ -105,18 +104,13 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
     bone_pose.assign(models.size(), {});
     driven_position.assign(models.size(), {});
     driven_rotation.assign(models.size(), {});
-    instance_world.assign(models.size(), btTransform::getIdentity());
-    instance_world_inverse.assign(models.size(), btTransform::getIdentity());
     for (std::size_t model = 0; model < models.size(); ++model) {
-        instance_world[model] = bullet_stepper_detail::instance_bt_transform(models[model].transform);
-        instance_world_inverse[model] = instance_world[model].inverse();
         const std::size_t bone_count = models[model].asset->skeleton.bones.size();
         bone_pose[model].resize(bone_count);
         driven_position[model].assign(bone_count, 0);
         driven_rotation[model].assign(bone_count, 0);
         for (std::size_t bone = 0; bone < bone_count; ++bone) {
-            bone_pose[model][bone] =
-                instance_world[model] * translation_transform(models[model].asset->skeleton.bones[bone].origin);
+            bone_pose[model][bone] = translation_transform(models[model].asset->skeleton.bones[bone].origin);
         }
     }
 
@@ -321,8 +315,8 @@ void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource
 
     const bool have_host_pose = rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size() &&
                                 static_cast<std::size_t>(rb.bone) < bone_pose[model_index].size();
-    const btTransform rb_mat = have_host_pose ? bone_pose[model_index][static_cast<std::size_t>(rb.bone)] * offset
-                                              : instance_of(model_index) * rb_mat_model;
+    const btTransform rb_mat =
+        have_host_pose ? bone_pose[model_index][static_cast<std::size_t>(rb.bone)] * offset : rb_mat_model;
     bullet_stepper_detail::BodyRowSeed row;
     row.position = bullet_stepper_detail::to_vec3(rb_mat.getOrigin());
     row.rotation = bullet_stepper_detail::to_vec4(rb_mat.getRotation());

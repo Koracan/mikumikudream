@@ -91,7 +91,6 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         ModelFileCells cells;
         cells.path = values::project_resolve_reference(path, record.reference);
         cells.reference = record.reference;
-        cells.transform = record.transform;
         cells.motion = value_of_a_loaded_motion(record.motion);
         const ModelFileRead read = model_a_file_holds(cells);
         if (read.asset == nullptr) {

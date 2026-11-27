@@ -16,8 +16,7 @@ ModelFileRead model_a_file_holds(const ModelFileCells &cells) {
         read.problem = asset_error;
         return read;
     }
-    read.model =
-        ModelValue(0, StaticValue(cells.transform), cells.motion, ModelRecord(read.asset->key.path, cells.reference));
+    read.model = ModelValue(0, cells.motion, ModelRecord(read.asset->key.path, cells.reference));
     return read;
 }
 

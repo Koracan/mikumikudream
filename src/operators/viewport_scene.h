@@ -2,7 +2,6 @@
 
 #include "core/camera.h"
 #include "session/edit_data.h"
-#include "core/instance_transform.h"
 #include "core/math.h"
 #include "core/model_asset.h"
 #include "cpu_render/material_segment.h"
@@ -153,7 +152,6 @@ struct ViewportInstanceData {
     std::string name;
     //   这一份交出去的字节是哪一份姿态的：命中时它仍是那一批字节自己的号（字节没动，号就不动）。
     InstancePoseIdentity pose;
-    InstanceTransform transform;
     Mat4 model_matrix;
     ViewportStillHalf still;
     ViewportBeatHalf beat;

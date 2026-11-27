@@ -13,13 +13,12 @@
 namespace mmdm {
 
 //   One model as a physics call reads it, aligned with the model index the world numbers its bindings by: the shared
-//   asset its rigid bodies, joints and skeleton come from, the motion value an edit against it is judged by, and the
-//   static transform the world places it by. A caller builds this table per call out of what it owns; the stepper
-//   keeps none of it -- what it keeps is the world those inputs built.
+//   asset its rigid bodies, joints and skeleton come from and the motion value an edit against it is judged by. A
+//   caller builds this table per call out of what it owns; the stepper keeps none of it -- what it keeps is the world
+//   those inputs built.
 struct PhysicsModelSource {
     const ModelAsset *asset = nullptr;
     const MotionValue *motion = nullptr;
-    InstanceTransform transform;
 };
 
 struct PhysicsStepContext {

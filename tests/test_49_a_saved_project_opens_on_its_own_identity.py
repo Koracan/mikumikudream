@@ -190,10 +190,6 @@ def a_probe_set(saved):
     the_model(renumbered)["identity"] = 7
     write("the model number rewritten", "the-model-number-rewritten", renumbered, "the file unchanged", same=False)
 
-    turned = json.loads(json.dumps(plain))
-    the_model(turned)["transform"]["rotation"] = [0, 0.258819044, 0, 0.965925813]
-    write("the static transform rewritten", "the-static-transform-rewritten", turned, "the file unchanged", same=False)
-
     camera_named = json.loads(json.dumps(camera))
     the_model(camera_named)["reference"] = os.path.abspath(MODEL)
     write("the camera project unchanged", "the-camera-project-unchanged", camera_named, shape="a camera track")

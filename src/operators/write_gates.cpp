@@ -81,11 +81,5 @@ WrittenEdit a_model_moved(const EditData &old, std::size_t from, std::size_t to)
     return written;
 }
 
-WrittenEdit a_model_transform_written(const EditData &old, const ModelTransformWrite &write) {
-    WrittenEdit written;
-    written.value = write_a_model_transform(old, write, &written.problem);
-    return written;
-}
-
 }
 }

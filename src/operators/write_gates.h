@@ -32,7 +32,6 @@ WrittenEdit a_project_written(const EditData &old, const ProjectValue &project);
 WrittenEdit a_model_added(const EditData &old, const ModelAddWrite &write);
 WrittenEdit a_model_removed(const EditData &old, std::size_t at);
 WrittenEdit a_model_moved(const EditData &old, std::size_t from, std::size_t to);
-WrittenEdit a_model_transform_written(const EditData &old, const ModelTransformWrite &write);
 
 }
 }

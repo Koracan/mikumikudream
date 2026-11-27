@@ -34,15 +34,15 @@ class ModelRecord {
     std::string reference_;
 };
 
-//   One model of the edit data: its number in the pool, its static half, its action and its record.
+//   One model of the edit data: its number in the pool, its action and its record. Where the model stands is not a
+//   cell here: it is the pose of its root bone, which is a key inside the action.
 class ModelValue {
   public:
     ModelValue();
-    ModelValue(int model_identity, StaticValue static_half, MotionValue motion, ModelRecord record);
+    ModelValue(int model_identity, MotionValue motion, ModelRecord record);
 
     const Identity &identity() const { return identity_; }
     int model_identity() const { return model_identity_; }
-    const StaticValue &static_half() const { return static_half_; }
     const MotionValue &motion() const { return motion_; }
     const ModelRecord &record() const { return record_; }
 
@@ -51,7 +51,6 @@ class ModelValue {
 
     Identity identity_;
     int model_identity_ = 0;
-    StaticValue static_half_;
     MotionValue motion_;
     ModelRecord record_;
 };

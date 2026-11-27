@@ -1,6 +1,5 @@
 #include "physics/physics_stepper_impl.h"
 
-#include "core/instance_transform.h"
 #include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
@@ -342,10 +341,9 @@ void BulletPhysicsStepper::end_frame(const std::vector<PhysicsModelSource> &mode
 
         PoseChannel *channel = binding->model < poses.size() ? &poses.at(binding->model) : nullptr;
         const bool posed = channel != nullptr && channel->aligned(impl_->bone_pose[binding->model].size());
-        const btTransform in_model = impl_->instance_inverse_of(binding->model) * bone_world;
         btTransform model_bone;
-        model_bone.setOrigin(in_model.getOrigin());
-        model_bone.setRotation(in_model.getRotation());
+        model_bone.setOrigin(bone_world.getOrigin());
+        model_bone.setRotation(bone_world.getRotation());
         if (binding->mode == RigidBodyMode::Physics) {
             pose.setOrigin(bone_world.getOrigin());
             impl_->driven_position[binding->model][bone] = 1;

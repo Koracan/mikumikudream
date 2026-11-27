@@ -376,8 +376,8 @@ PLUGIN_REASONS = {
         " filter and the three answers to the question the import asks, one sentence per language",
     "mmd_pmm/importer.py":
         "the plugin's conversion route: it walks the parsed project through the session (new_project, add_model,"
-        " set_model_transform, the per-model VMD and open_motion, open_camera, switch_physics) and writes the line"
-        " that says what it left out",
+        " the per-model VMD whose bone keys carry where each model stands, open_motion, open_camera, switch_physics)"
+        " and writes the line that says what it left out",
     "mmd_pmm/pmm.py":
         "the .pmm reader: the project's signature and version, the model paths with their placement, the motion"
         " tracks, the camera track and the physics switch, decoded out of the bytes the person picked",

@@ -242,6 +242,9 @@ WINDOW_COLD_START_BUDGETS = {
         " and the two selections the panel's sentence and the viewport's marker are read on) because the panel, its"
         " curve section, the selection and the history are one window's own session: a second launch would be another"
         " panel, another plot pixel, another selection and another history"),
+    "test_155_two_root_bones_take_one_gesture": (2, "one launch per gesture: the arm that drags both root bones and"
+        " the arm that drags one of them are two selections of two different shapes, and a key write lands in the"
+        " session that holds it, so one window cannot answer both (2 launches)"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -472,6 +475,11 @@ WINDOW_HOST_REASONS = {
         " window's own control port answering a run that raised, read back through that window's session. A host with no"
         " window refuses the console call and has no window run to compare with the command line's, so this row stays on"
         " the window host and pays for its one launch",
+    "test_155_two_root_bones_take_one_gesture": "[window-run] what it judges is a window's own hand on its own"
+        " viewport: the two root bones of a 206 bone model are selected through its structure rows, the drag is the"
+        " viewport's own keyboard gesture (g, the bare moves it lives on and the left press that stages the candidate)"
+        " and the keys are landed by its Return. A host with no window has no viewport item, no pointer delivery, no"
+        " keyboard and no selection, so this row stays on the window host and pays for its two launches",
     "test_150_the_editor_sees_a_bone": "[window-run] what it judges is a window's own hand on its own panel and its"
         " own views: the seven cells and the sentence above them are that window's publish, the numbers are typed into"
         " its cell items and landed by its viewport's Return, the curve section's plot and cells are the pixels that"
