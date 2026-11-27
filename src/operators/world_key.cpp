@@ -1,6 +1,7 @@
 #include "operators/world_key.h"
 
 #include "core/edit_values.h"
+#include "core/external_parent.h"
 
 namespace mmdm {
 namespace values {
@@ -42,6 +43,13 @@ Identity evaluation_world_reads(const EditData &edit, const PhysicsBoneSet &set)
                     note_track(bytes, "controller", name, track->keyframes.identity());
             }
         }
+        //   A node of this model that hangs on a bone of another one is moved by no key of its own: where its record says
+        //   it stands is where it stands, so another record is another world. The other side of the edge enters through the
+        //   bone set, whose reach follows the edges into the model that carries the bone it hangs on.
+        motion->external_parent_tracks().for_each([&](const ExternalParentTrackValue &track) {
+            if (set.reaches(model, track.node_name))
+                note_track(bytes, "external-parent", track.node_name, track.keyframes.identity());
+        });
     }
     return merkle_identity("session.world-evaluation", nullptr, 0, bytes.value());
 }
