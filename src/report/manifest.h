@@ -117,6 +117,19 @@ struct ManifestJointBoxSnapshot {
     ManifestJointBoxFamily angular;
 };
 
+//   One binding a product's keys were folded from: the number of the model the node hung on and the name of the bone of
+//   it. The product carries the edge in its own keys and no longer depends on it, so this is the only place a reader of
+//   the product can learn who it was folded from.
+struct ManifestFoldedTarget {
+    long long model = 0;
+    std::string bone;
+};
+
+struct ManifestFolds {
+    bool recorded = false;
+    std::vector<ManifestFoldedTarget> targets;
+};
+
 struct ManifestStartPoseFeasibility {
     bool recorded = false;
     ManifestJointBoxSnapshot preroll_end;
@@ -133,6 +146,7 @@ struct Manifest {
     ManifestWorld world;
     ManifestSettling settling;
     ManifestStartPoseFeasibility feasibility;
+    ManifestFolds folds;
     std::vector<ManifestEntry> inputs;
     std::vector<ManifestEntry> outputs;
     std::vector<ManifestOperator> operators;

@@ -29,6 +29,13 @@ struct LocalPose {
 //   One line of the bake's own log, said by the model that knows it: the batch adds which model it was.
 using BakeLog = std::function<void(std::string_view)>;
 
+//   One binding a product's keys were folded from: the row of the world's own table the node hung on and the bone of it.
+//   The fold reads the world and needs neither, so these are kept only to say what the product no longer depends on.
+struct FoldedBinding {
+    std::size_t target_model = 0;
+    BoneIndex target_bone = -1;
+};
+
 //   Whether a track carries a key the write window does not hold. One track's records stand in frame order, so its
 //   first and its last are the only two that can lie outside.
 template <class T> bool a_key_lies_outside_window(const PersistentKeyMap<T> &keys, long long from, long long to) {
@@ -49,14 +56,21 @@ class BakeKeyPlan {
     void prepare(const ModelAsset &model, const MotionValue &motion, long long seed, long long from, long long to,
                  const BakeLog &info, const BakeLog &warn);
 
-    //   The keys one frame of the write window contributes, in the space the product carries them in.
+    //   The keys one frame of the write window contributes, in the space the product carries them in. The bindings are
+    //   the frame's own, read by the world this frame walked: a node listed as hanging there is folded into the space its
+    //   own parent stands in, and the folded targets are kept for the manifest.
     void write_keys_of_frame(FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
-                             const std::vector<BonePose> &published);
+                             const std::vector<BonePose> &published, const ExternalParentPlan &bindings,
+                             std::size_t model);
 
     //   The keys this plan has written so far, bone by bone, with the curve bytes of every per-frame run derived once.
     const std::vector<std::vector<BakedKey>> &keys();
 
     const std::vector<std::string> &ik_bone_names() const { return ik_bone_names_; }
+
+    //   The bindings this product's keys were folded from, as the frames of the write window named them: empty for a
+    //   product no binding reached.
+    const std::vector<FoldedBinding> &folded_bindings() const { return folded_; }
 
   private:
     struct WrittenAppend {
@@ -77,11 +91,17 @@ class BakeKeyPlan {
         //   A bone that would otherwise keep its own keys, except that a source key lies outside the write window: the
         //   window would then cut the curve that key bends, so this bone's frames are sampled instead.
         bool source_outside_window = false;
+        //   A bone the action hangs on a bone of another model at some frame: the pose its own keys cannot carry, because
+        //   what moves it stands in another model's skeleton.
+        bool external_parent = false;
         bool any() const {
             return physics_driver || physics_child || ik_link || after_physics || append || controller_chain ||
-                   source_outside_window;
+                   source_outside_window || external_parent;
         }
     };
+
+    //   The binding one folded frame read, kept once: the manifest names each target once however many frames hung on it.
+    void note_folded(const ExternalParentBone &binding);
 
     const ModelAsset *model_ = nullptr;
     std::size_t bone_count_ = 0;
@@ -93,6 +113,7 @@ class BakeKeyPlan {
     std::vector<BoneIndex> write_order_;
     std::vector<std::vector<WrittenAppend>> written_append_;
     std::vector<std::vector<BakedKey>> baked_;
+    std::vector<FoldedBinding> folded_;
     bool curves_derived_ = false;
 };
 
