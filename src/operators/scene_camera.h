@@ -1,14 +1,13 @@
 #pragma once
 
-#include "core/edit_values.h"
 #include "core/gesture_override.h"
+#include "core/key_types.h"
 #include "core/model_asset.h"
 #include "core/persistent_key_map.h"
 #include "cpu_render/renderer.h"
 #include "core/camera.h"
 #include "core/editor_camera.h"
 
-#include <string>
 #include <vector>
 
 namespace mmdm {
@@ -16,20 +15,27 @@ namespace values {
 
 CameraParameters viewport_default_camera(FrameIndex frame);
 
+//   Where a frame's framing came from, as an answer spells it: the track's own key, the defaults that stand in when the
+//   track carries none, a gesture's candidate, or the editor camera. The only judgement anyone makes on the set is
+//   whether a gesture's candidate holds the frame.
+enum class SceneCameraSource { Track, VmdKeyDefaults, Candidate, EditorCamera, kCount };
+
+inline constexpr const char *kSceneCameraSourceNames[] = {"track", "vmd-key-defaults", "candidate", "editor-camera"};
+static_assert(std::size(kSceneCameraSourceNames) == static_cast<std::size_t>(SceneCameraSource::kCount));
+
+inline const char *scene_camera_source_name(SceneCameraSource source) {
+    return kSceneCameraSourceNames[static_cast<std::size_t>(source)];
+}
+
 struct SceneCamera {
     CameraParameters camera;
-    bool from_track = false;
-    SceneCameraOrigin origin;
+    SceneCameraSource source = SceneCameraSource::Track;
 };
 
 //   The framing this frame reads off the track, with the curves a candidate camera key gives put in their place: the
 //   pose candidate still wins over it, and a channel the candidate does not name stays the key's own.
-SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const SceneCameraOrigin &origin,
-                            FrameIndex frame, const GestureOverrideCurve *curves = nullptr);
-
-//   Where this frame's framing came from, as an answer spells it: the source's name, and the file's path where the
-//   source was read out of one.
-std::string scene_camera_source_label(const SceneCameraOrigin &origin);
+SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame,
+                            const GestureOverrideCurve *curves = nullptr);
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 

@@ -133,8 +133,8 @@ void fill_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluation, 
 
 void fill_camera(ViewportScene *scene, const values::SceneCamera &scene_camera, float aspect) {
     scene->camera = scene_camera.camera;
-    scene->camera_source = values::scene_camera_source_label(scene_camera.origin);
-    scene->camera_from_track = scene_camera.from_track;
+    scene->camera_source = values::scene_camera_source_name(scene_camera.source);
+    scene->camera_from_track = scene_camera.source == values::SceneCameraSource::Track;
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
@@ -587,7 +587,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     }
     fill_camera_gizmo(&scene, operators::scene_camera_at(edit, view, frame).camera, request.camera_selected,
                       values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
-    if (!camera.from_track) {
+    if (camera.source == values::SceneCameraSource::VmdKeyDefaults) {
         scene.log.push_back(
             log_line(LogLevel::Warn,
                      "viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"

@@ -111,8 +111,6 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
 //   every key moves by the same amount and a key that lands at a frame the track already has replaces that record.
 struct CameraTrackWrite {
     std::vector<CameraKeyframe> keys;
-    //   这一条轨从哪里读出来的：读者问"这帧镜头是谁说的"就是这一格。
-    SceneCameraOrigin origin;
     FrameIndex shift = 0;
 };
 EditData write_camera_track(const EditData &old, const CameraTrackWrite &write);

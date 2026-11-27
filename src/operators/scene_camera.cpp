@@ -2,7 +2,6 @@
 
 #include "eval/motion_sampler.h"
 #include "core/view_orbit.h"
-#include "core/text_builder.h"
 #include "report/digest.h"
 #include "session/bone_overlay.h"
 
@@ -22,26 +21,17 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
     return camera;
 }
 
-std::string scene_camera_source_label(const SceneCameraOrigin &origin) {
-    TextBuilder out;
-    out.literal(scene_camera_source_name(origin.source));
-    if (!origin.path.empty())
-        out.literal("(").literal(origin.path).literal(")");
-    return out.take();
-}
-
-SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const SceneCameraOrigin &origin,
-                            FrameIndex frame, const GestureOverrideCurve *curves) {
+SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame,
+                            const GestureOverrideCurve *curves) {
     SceneCamera out;
     const SampledCamera sampled = sample_camera(keys, frame, curves);
     if (!sampled.has_keys) {
         out.camera = viewport_default_camera(frame);
-        out.origin.source = SceneCameraSource::VmdKeyDefaults;
+        out.source = SceneCameraSource::VmdKeyDefaults;
         return out;
     }
     out.camera = sampled.camera;
-    out.from_track = true;
-    out.origin = origin;
+    out.source = SceneCameraSource::Track;
     return out;
 }
 

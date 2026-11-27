@@ -231,13 +231,11 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
         if (removed != nullptr)
             *removed = gone;
     }
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_origin(), std::move(next)),
-                    old.project());
+    return EditData(old.model_slots(), old.order(), std::move(next), old.project());
 }
 
 EditData write_camera_track(const EditData &old, const CameraTrackWrite &write) {
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.origin, camera_key_map_of(write.keys)),
-                    old.project());
+    return EditData(old.model_slots(), old.order(), camera_key_map_of(write.keys), old.project());
 }
 
 EditData merge_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem) {
@@ -258,14 +256,12 @@ EditData merge_camera_track(const EditData &old, const CameraTrackWrite &write, 
                             .literal(")"));
         return old;
     }
-    const PersistentKeyMap<CameraKeyframe> keys =
-        camera_keys_merged_at_shift(old.camera_keys(), write.keys, write.shift);
-    const SceneCameraOrigin origin = write.keys.empty() ? old.camera_origin() : write.origin;
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(origin, keys), old.project());
+    return EditData(old.model_slots(), old.order(),
+                    camera_keys_merged_at_shift(old.camera_keys(), write.keys, write.shift), old.project());
 }
 
 EditData write_project(const EditData &old, const ProjectValue &project) {
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_origin(), old.camera_keys()), project);
+    return EditData(old.model_slots(), old.order(), old.camera_keys(), project);
 }
 
 namespace {
@@ -278,8 +274,7 @@ PersistentVector<int> order_with_a_slot(const PersistentVector<int> &order, std:
 
 EditData with_order(const EditData &old, PersistentVector<int> order, PersistentVector<ModelValue> slots,
                     ProjectValue project) {
-    return EditData(std::move(slots), std::move(order), CameraTrackValue(old.camera_origin(), old.camera_keys()),
-                    std::move(project));
+    return EditData(std::move(slots), std::move(order), old.camera_keys(), std::move(project));
 }
 
 }

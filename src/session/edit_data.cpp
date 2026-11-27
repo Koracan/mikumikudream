@@ -43,9 +43,9 @@ Identity ModelValue::compute() const {
 
 EditData::EditData() : project_(ProjectValue()) { identity_ = compute(); }
 
-EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
-                   ProjectValue project)
-    : model_slots_(std::move(model_slots)), order_(std::move(order)), camera_track_(std::move(camera_track)),
+EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order,
+                   PersistentKeyMap<CameraKeyframe> camera_keys, ProjectValue project)
+    : model_slots_(std::move(model_slots)), order_(std::move(order)), camera_keys_(std::move(camera_keys)),
       project_(std::move(project)) {
     identity_ = compute();
 }
@@ -55,7 +55,7 @@ Identity EditData::compute() const {
     children.reserve(model_slots_.size() + 3);
     model_slots_.for_each([&children](const ModelValue &model) { children.push_back(model.identity()); });
     children.push_back(order_.identity());
-    children.push_back(camera_track_.identity());
+    children.push_back(camera_keys_.identity());
     children.push_back(project_.identity());
     CanonicalBytes payload;
     payload.size(model_slots_.size());

@@ -257,7 +257,7 @@ AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorD
     View next = session::write_view_attachment(view, now);
     if (!now)
         next = session::write_framing_handed_back(next, editor_camera_from(scene.camera));
-    write_attachment_data(data, now, frame, values::scene_camera_source_label(scene.origin), true);
+    write_attachment_data(data, now, frame, values::scene_camera_source_name(scene.source), true);
     return view_this_call_wrote(std::move(answer), std::move(next));
 }
 

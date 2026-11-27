@@ -60,8 +60,8 @@ class ModelValue {
 class EditData {
   public:
     EditData();
-    EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
-             ProjectValue project);
+    EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order,
+             PersistentKeyMap<CameraKeyframe> camera_keys, ProjectValue project);
 
     const Identity &identity() const { return identity_; }
 
@@ -69,8 +69,7 @@ class EditData {
     //   Precondition: position < models(). Null means the position names no model.
     const ModelValue *model_at(std::size_t position) const;
     const MotionValue *motion_of(std::size_t position) const;
-    const PersistentKeyMap<CameraKeyframe> &camera_keys() const { return camera_track_.keys(); }
-    const SceneCameraOrigin &camera_origin() const { return camera_track_.origin(); }
+    const PersistentKeyMap<CameraKeyframe> &camera_keys() const { return camera_keys_; }
     const ProjectValue &project() const { return project_; }
     FrameIndex start_frame() const { return project_.timeline().start_frame(); }
     int fps() const { return project_.timeline().fps(); }
@@ -87,7 +86,7 @@ class EditData {
     Identity identity_;
     PersistentVector<ModelValue> model_slots_;
     PersistentVector<int> order_;
-    CameraTrackValue camera_track_;
+    PersistentKeyMap<CameraKeyframe> camera_keys_;
     ProjectValue project_;
 };
 

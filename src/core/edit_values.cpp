@@ -461,20 +461,4 @@ MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, co
     return old.with_bone_track_at(at, std::move(track));
 }
 
-CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
-
-CameraTrackValue::CameraTrackValue(SceneCameraOrigin origin, PersistentKeyMap<CameraKeyframe> keys)
-    : origin_(std::move(origin)), keys_(std::move(keys)) {
-    identity_ = compute();
-}
-
-//   The keys are the content; the source says which file they came from (this project, or the motion file they were
-//   read out of), a cell that a save and an open rewrites.
-Identity CameraTrackValue::compute() const {
-    const Identity children[1] = {keys_.identity()};
-    CanonicalBytes payload;
-    payload.size(keys_.size());
-    return merkle_identity("edit-data.camera-track", children, 1, payload.value());
-}
-
 }
