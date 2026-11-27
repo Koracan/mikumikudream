@@ -85,13 +85,13 @@ for row, name in __PREVIEWS__:
     out["pick_%s" % name] = call("select_row", row="model:%d" % row)
     out["previews"][name], out["dump_%s" % name] = bones(
         os.path.join(__PREVIEW_HOME__, "preview-%s.jsonl" % name))
-out["bake"] = call("export_baked_vmd", path=__PRODUCT__, model=__WRITTEN__,
+out["bake"] = call("export_baked_vmd", paths=[__PRODUCT__], models=[__WRITTEN__],
                    first_frame=__FIRST__, last_frame=__LAST__)
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 BAKE = CALLS + """
-out = {"bake": call("export_baked_vmd", path=__PRODUCT__, model=__WRITTEN__,
+out = {"bake": call("export_baked_vmd", paths=[__PRODUCT__], models=[__WRITTEN__],
                     first_frame=__FIRST__, last_frame=__LAST__)}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """

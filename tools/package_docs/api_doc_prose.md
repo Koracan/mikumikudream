@@ -16,7 +16,7 @@ Both programs embed {{module:mmdm}}. Run a script with either executable's pytho
 
 `{{module_entry:invoke_operator}}(name, **params)` is the only entry that calls an operator. Pass the name positionally and each parameter by keyword, without the leading dashes shown in its section.
 
-Match the table's type: text to str, integer to int, number to int or float, switch to bool, integers or numbers to a list or tuple of numbers, and curves to a dict whose keys are declared channel names and whose values are four-number lists.
+Match the table's type: text to str, integer to int, number to int or float, switch to bool, integers or numbers to a list or tuple of numbers, texts to a list or tuple of str, and curves to a dict whose keys are declared channel names and whose values are four-number lists.
 
 ```python
 import mmdm
