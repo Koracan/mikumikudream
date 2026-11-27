@@ -57,3 +57,6 @@
 - [0053](0053-a-model-has-no-model-level-matrix.md)：模型没有模型级矩阵，站在哪就是它根骨的姿态，那一格整个删掉
 - [0054](0054-a-bake-is-one-walk-with-one-product-per-model.md)：一次烘焙只走一趟世界，点名的每份模型各得一份产物
 - [0055](0055-the-external-parent-is-a-scene-edge-the-bake-folds.md)：外部親是编辑期的场景边，烘焙折进被绑节点自己的键
+- [0056](0056-the-preroll-seed-is-one-of-three.md)：预滚的起点有三种，默认把模型放在它在起始帧的站位
+- [0057](0057-the-preroll-length-and-curve-live-in-a-document-cell.md)：预滚的四个量是一份文档格，曲线只改速度形状
+- [0058](0058-the-physics-configuration-is-a-script-dialog.md)：物理配置是一段脚本弹窗，读一次写一次都经算子
