@@ -3,6 +3,7 @@
 #include "operators/camera_family.h"
 #include "operators/digest_family.h"
 #include "operators/edit_writes.h"
+#include "operators/external_parents.h"
 #include "operators/export_family.h"
 #include "operators/frame_family.h"
 #include "operators/gesture_writes.h"
@@ -46,6 +47,7 @@ void register_every_family() {
     register_picture_family();
     register_gesture_writes();
     register_ik_writes();
+    register_external_parents();
     register_ik_snapshot();
     register_export_family();
     register_json_echo();

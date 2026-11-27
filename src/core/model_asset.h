@@ -386,11 +386,12 @@ struct Motion {
     std::vector<MorphTrack> morph_tracks;
     std::vector<IkTrack> ik_tracks;
     std::vector<ControllerTrack> controller_tracks;
+    std::vector<ExternalParentTrack> external_parent_tracks;
     std::vector<CameraKeyframe> camera_keyframes;
 
     bool empty() const {
         return bone_tracks.empty() && morph_tracks.empty() && ik_tracks.empty() && controller_tracks.empty() &&
-               camera_keyframes.empty();
+               external_parent_tracks.empty() && camera_keyframes.empty();
     }
     std::size_t bone_keyframe_count() const {
         std::size_t n = 0;
@@ -493,6 +494,10 @@ inline std::string model_label_text(int identity, const std::string &name) {
         text.literal(" ").literal(name);
     return text.take();
 }
+
+//   A physics bone: the host of a rigid body the solver drives. A rigid body that follows its bone is driven by that
+//   bone instead, so it says nothing about who writes the bone's local.
+bool bone_is_driven_by_physics(const ModelAsset &asset, BoneIndex bone);
 
 struct SceneObject {
     enum class Kind { Model, Accessory };

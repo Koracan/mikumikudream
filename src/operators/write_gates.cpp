@@ -33,6 +33,12 @@ WrittenEdit an_ik_switch_written(const EditData &old, const IkSwitchWrite &write
     return written;
 }
 
+WrittenEdit an_external_parent_written(const EditData &old, const ExternalParentWrite &write) {
+    WrittenEdit written;
+    written.value = write_an_external_parent(old, write, &written.problem);
+    return written;
+}
+
 WrittenEdit a_motion_written(const EditData &old, const MotionWrite &write) {
     WrittenEdit written;
     written.value = write_motion(old, write, &written.problem);

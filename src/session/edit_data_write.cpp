@@ -119,6 +119,179 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
     return old.with_model_at(slot, model_with(*model, motion.with_ik_track(std::move(track))));
 }
 
+namespace {
+
+//   The model numbers one model's records bind to at this frame.
+std::vector<int> models_bound_from(const EditData &old, int model, FrameIndex frame) {
+    std::vector<int> out;
+    for (std::size_t at = 0; at < old.models(); at++) {
+        const ModelValue *held = old.model_at(at);
+        if (held == nullptr || held->model_identity() != model)
+            continue;
+        held->motion().external_parent_tracks().for_each([&out, frame](const ExternalParentTrackValue &track) {
+            const ExternalParentReading reading = external_parent_at(track, frame);
+            if (reading.bound)
+                out.push_back(reading.target_model);
+        });
+    }
+    return out;
+}
+
+//   Whether that model reaches this one through the bindings every model's own records carry at this frame: a target that
+//   reaches back would leave the two models feeding each other, so the edge that closes the ring is refused.
+bool reaches_through_bindings(const EditData &old, int from, int to, FrameIndex frame) {
+    std::vector<int> pending{from};
+    std::vector<int> seen{from};
+    while (!pending.empty()) {
+        const int model = pending.back();
+        pending.pop_back();
+        for (const int next : models_bound_from(old, model, frame)) {
+            if (next == to)
+                return true;
+            if (std::find(seen.begin(), seen.end(), next) != seen.end())
+                continue;
+            seen.push_back(next);
+            pending.push_back(next);
+        }
+    }
+    return false;
+}
+
+EditData a_refused_binding(EditData old, std::string *problem, const TextBuilder &why) {
+    refuse(problem, why);
+    return old;
+}
+
+//   That node's records as the value already carries them, or an empty track a record is about to land in.
+ExternalParentTrackValue binding_track_of(const ModelValue &model, const std::string &node) {
+    if (const ExternalParentTrackValue *held = external_parent_track_named(model.motion(), node))
+        return *held;
+    return ExternalParentTrackValue{std::string(), {}};
+}
+
+//   That track with this frame's record set: the target the call names, or no target at all for the record that ends a
+//   binding here.
+EditData a_binding_landed(const EditData &old, std::size_t slot, const ModelValue &model,
+                          ExternalParentTrackValue track, const ExternalParentWrite &write) {
+    track.node_name = write.node;
+    ExternalParentKeyframe record;
+    record.frame = write.frame;
+    if (write.has_a_target) {
+        record.target_model = write.target_model;
+        record.target_bone = write.target_bone;
+    }
+    track.keyframes = track.keyframes.set(record);
+    const MotionValue next = model.motion().with_external_parent_track(std::move(track));
+    return old.with_model_at(slot, ModelValue(model.model_identity(), next, model.record()));
+}
+
+}
+
+EditData write_an_external_parent(const EditData &old, const ExternalParentWrite &write, std::string *problem) {
+    std::size_t slot = 0;
+    const ModelValue *model = nullptr;
+    if (!slot_of(old, write.model, &slot, &model, problem))
+        return old;
+    const int own = model->model_identity();
+    //   The two nodes a cell is not written by are refused by the cell's own writer, and a name that is nothing at all can
+    //   carry no record either.
+    switch (write.writer) {
+    case NodeLocalWriter::Missing:
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("'")
+                                     .literal(write.node)
+                                     .literal("' is neither a bone of model #")
+                                     .integer(own)
+                                     .literal(" nor a controller its chain plan names, so a record cannot be "
+                                              "indexed by it"));
+    case NodeLocalWriter::AnIkChain:
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("'")
+                                     .literal(write.node)
+                                     .literal("' is a bone an IK chain of its model solves, and a solve writes that "
+                                              "bone's rotation: a binding here would be a second writer of one cell"));
+    case NodeLocalWriter::ThePhysicsWriteBack:
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("'")
+                                     .literal(write.node)
+                                     .literal("' is a physics bone, and the world's write-back writes its local: a "
+                                              "binding here would be a second writer of one cell"));
+    case NodeLocalWriter::TheNodeItself:
+    case NodeLocalWriter::ItsControllerTrack:
+        break;
+    }
+    if (!write.has_a_target)
+        return a_binding_landed(old, slot, *model, binding_track_of(*model, write.node), write);
+    if (write.target_model <= 0 || write.target_bone.empty())
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("a record names both a model and a bone or neither: this call named ")
+                                     .literal(write.target_model > 0 ? "the model only" : "the bone only")
+                                     .literal(", so it names no target to hang on"));
+    if (write.target_model == own) {
+        if (write.target_bone == write.node)
+            return a_refused_binding(old, problem,
+                                     TextBuilder()
+                                         .literal("the target is the node itself (#")
+                                         .integer(own)
+                                         .literal(" '")
+                                         .literal(write.node)
+                                         .literal("'): a node cannot hang on itself"));
+        return a_refused_binding(
+            old, problem,
+            TextBuilder()
+                .literal("the bone '")
+                .literal(write.target_bone)
+                .literal("' stands in the model the node stands in (#")
+                .integer(own)
+                .literal("): changing a parent inside one model is an append parent's job, and two roads to one thing "
+                         "are two sources"));
+    }
+    switch (write.target) {
+    case ExternalParentTarget::NoSuchModel:
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("no model of this scene carries the identity #")
+                                     .integer(write.target_model)
+                                     .literal(", so the record would name a target nothing answers"));
+    case ExternalParentTarget::NoSuchBone:
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("model #")
+                                     .integer(write.target_model)
+                                     .literal(" carries no bone named '")
+                                     .literal(write.target_bone)
+                                     .literal("', so the record would name a target nothing answers"));
+    case ExternalParentTarget::Unreadable:
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("model #")
+                                     .integer(write.target_model)
+                                     .literal(" names no file this session parsed, so no bone of it can be answered"));
+    case ExternalParentTarget::Stands:
+        break;
+    }
+    if (reaches_through_bindings(old, write.target_model, own, write.frame))
+        return a_refused_binding(
+            old, problem,
+            TextBuilder()
+                .literal("binding #")
+                .integer(own)
+                .literal(" to #")
+                .integer(write.target_model)
+                .literal(" at frame ")
+                .integer(write.frame)
+                .literal(" would close a ring: #")
+                .integer(write.target_model)
+                .literal(" already reaches #")
+                .integer(own)
+                .literal(" through this frame's bindings, so the two models would feed each other"));
+    return a_binding_landed(old, slot, *model, binding_track_of(*model, write.node), write);
+}
+
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, std::size_t *removed,
                                 std::string *problem) {
     if (removed != nullptr)
@@ -174,12 +347,14 @@ EditData drop_controller_track_named(const EditData &old, const ControllerTrackD
     return old.with_model_at(slot, model_with(*model, next));
 }
 
+//   Keys come from a file and a binding is an edge an author drew, which no file carries: an action that replaces the
+//   one a model holds, and an action folded into it, both leave the fifth track where it stands.
 EditData write_motion(const EditData &old, const MotionWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
-    const ModelValue landed(model->model_identity(), write.motion, model->record());
+    const ModelValue landed(model->model_identity(), write.motion.with_bindings_of(model->motion()), model->record());
     return old.with_model_at(slot, std::move(landed));
 }
 

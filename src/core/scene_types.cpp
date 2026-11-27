@@ -2,6 +2,18 @@
 
 namespace mmdm {
 
+bool bone_is_driven_by_physics(const ModelAsset &asset, BoneIndex bone) {
+    if (bone < 0)
+        return false;
+    for (const RigidBody &body : asset.rigid_bodies) {
+        if (body.bone != bone)
+            continue;
+        if (body.mode == RigidBodyMode::Physics || body.mode == RigidBodyMode::PhysicsAndBone)
+            return true;
+    }
+    return false;
+}
+
 bool morph_type_changes_picture(MorphType type) {
     switch (type) {
     case MorphType::Group:

@@ -24,6 +24,7 @@ WrittenEdit a_morph_key_written(const EditData &old, const MorphKeyWrite &write)
 WrittenEdit a_controller_key_written(const EditData &old, const ControllerKeyWrite &write);
 WrittenEdit a_controller_track_dropped(const EditData &old, const ControllerTrackDrop &write);
 WrittenEdit an_ik_switch_written(const EditData &old, const IkSwitchWrite &write);
+WrittenEdit an_external_parent_written(const EditData &old, const ExternalParentWrite &write);
 WrittenEdit a_motion_written(const EditData &old, const MotionWrite &write);
 WrittenEdit a_motion_merged(const EditData &old, const MotionMergeWrite &write);
 WrittenEdit a_camera_key_written(const EditData &old, const CameraKeyWrite &write);
