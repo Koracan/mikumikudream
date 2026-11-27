@@ -1,5 +1,6 @@
 #include "eval/ik_generate.h"
 
+#include "core/bone_hierarchy.h"
 #include "core/text_builder.h"
 #include "eval/internal_ik.h"
 #include "eval/ik_pose.h"
@@ -28,26 +29,8 @@ std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std:
     const std::size_t count = skeleton.bones.size();
     std::vector<BoneIndex> parent(count, -1);
     std::vector<std::vector<BoneIndex>> children(count);
-    for (std::size_t i = 0; i < count; i++) {
-        const BoneIndex p = skeleton.bones[i].parent;
-        if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == i)
-            continue;
-        bool loop = false;
-        BoneIndex walk = p;
-        for (std::size_t step = 0; step <= count; step++) {
-            if (walk == static_cast<BoneIndex>(i)) {
-                loop = true;
-                break;
-            }
-            const BoneIndex next = skeleton.bones[static_cast<std::size_t>(walk)].parent;
-            if (next < 0 || static_cast<std::size_t>(next) >= count || next == walk)
-                break;
-            walk = next;
-        }
-        if (loop)
-            continue;
-        parent[i] = p;
-    }
+    for (std::size_t i = 0; i < count; i++)
+        parent[i] = bone_link(skeleton, static_cast<BoneIndex>(i)).parent;
     for (std::size_t i = 0; i < count; i++) {
         if (parent[i] >= 0)
             children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));

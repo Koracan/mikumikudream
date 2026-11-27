@@ -1,5 +1,6 @@
 #include "eval/skeleton_evaluator.h"
 
+#include "core/bone_hierarchy.h"
 #include "core/env.h"
 #include "core/physics_model_sources.h"
 #include "core/text_builder.h"
@@ -186,27 +187,12 @@ struct Runtime {
         after_physics.assign(bone_count, false);
 
         for (std::size_t i = 0; i < bone_count; i++) {
-            const Bone &bone = skeleton.bones[i];
-            const BoneIndex p = bone.parent;
-            if (p < 0 || static_cast<std::size_t>(p) >= bone_count)
-                continue;
-            bool loop = false;
-            BoneIndex walk = p;
-            for (std::size_t step = 0; step <= bone_count; step++) {
-                if (walk == static_cast<BoneIndex>(i)) {
-                    loop = true;
-                    break;
-                }
-                const BoneIndex next = skeleton.bones[static_cast<std::size_t>(walk)].parent;
-                if (next < 0 || static_cast<std::size_t>(next) >= bone_count || next == walk)
-                    break;
-                walk = next;
-            }
-            if (loop) {
+            const BoneLink link = bone_link(skeleton, static_cast<BoneIndex>(i));
+            if (link.closes_a_loop) {
                 warn("eval.bone_hierarchy_loop",
                      TextBuilder()
                          .literal("bone '")
-                         .literal(bone.name)
+                         .literal(skeleton.bones[i].name)
                          .literal("' (index ")
                          .integer(static_cast<long long>(i))
                          .literal(") is part of a parent loop; it is evaluated as a root and its parent link is "
@@ -214,7 +200,7 @@ struct Runtime {
                          .take());
                 continue;
             }
-            parent[i] = p;
+            parent[i] = link.parent;
         }
         for (std::size_t i = 0; i < bone_count; i++) {
             if (parent[i] >= 0)
@@ -231,9 +217,7 @@ struct Runtime {
         for (std::size_t i = 0; i < bone_count; i++) {
             const Bone &bone = skeleton.bones[i];
             after_physics[i] = bone.deform_after_physics;
-            const Vec3 parent_origin =
-                parent[i] >= 0 ? skeleton.bones[static_cast<std::size_t>(parent[i])].origin : Vec3{};
-            initial_translate[i] = bone.origin - parent_origin;
+            initial_translate[i] = bone_rest_offset(skeleton, static_cast<BoneIndex>(i));
             if (bone.append.external) {
                 warn("eval.append_external_parent_skipped",
                      TextBuilder()

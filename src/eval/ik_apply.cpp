@@ -1,5 +1,6 @@
 #include "eval/ik_apply.h"
 
+#include "core/bone_hierarchy.h"
 #include "core/env.h"
 #include "core/text_builder.h"
 #include "eval/ik_chains.h"
@@ -252,10 +253,7 @@ bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluat
         Mat4 above;
         Vec3 base = pose.base_translate;
         if (hanging != nullptr && hanging->world_of_bone(bone, &above)) {
-            const Vec3 parent_origin = one.parent >= 0 && static_cast<std::size_t>(one.parent) < skeleton.bones.size()
-                                           ? skeleton.bones[static_cast<std::size_t>(one.parent)].origin
-                                           : Vec3{};
-            base = pose.base_translate - (one.origin - parent_origin);
+            base = pose.base_translate - bone_rest_offset(skeleton, bone);
         } else {
             above = world_of(one.parent);
         }

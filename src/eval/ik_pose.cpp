@@ -1,5 +1,6 @@
 #include "eval/ik_pose.h"
 
+#include "core/bone_hierarchy.h"
 #include "core/text_builder.h"
 #include "eval/ik_cli_text.h"
 
@@ -7,39 +8,12 @@
 #include <cmath>
 
 namespace mmdm {
-namespace {
-
-std::vector<BoneIndex> sanitized_parents(const DeformSkeleton &skeleton) {
-    const std::size_t count = skeleton.bones.size();
-    std::vector<BoneIndex> parent(count, -1);
-    for (std::size_t i = 0; i < count; i++) {
-        const BoneIndex p = skeleton.bones[i].parent;
-        if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == i)
-            continue;
-        bool loop = false;
-        BoneIndex walk = p;
-        for (std::size_t step = 0; step <= count; step++) {
-            if (walk == static_cast<BoneIndex>(i)) {
-                loop = true;
-                break;
-            }
-            const BoneIndex next = skeleton.bones[static_cast<std::size_t>(walk)].parent;
-            if (next < 0 || static_cast<std::size_t>(next) >= count || next == walk)
-                break;
-            walk = next;
-        }
-        if (loop)
-            continue;
-        parent[i] = p;
-    }
-    return parent;
-}
-
-}
 
 std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton) {
-    const std::vector<BoneIndex> parent = sanitized_parents(skeleton);
     const std::size_t count = skeleton.bones.size();
+    std::vector<BoneIndex> parent(count, -1);
+    for (std::size_t i = 0; i < count; i++)
+        parent[i] = bone_link(skeleton, static_cast<BoneIndex>(i)).parent;
     std::vector<IkBoneTransform> pose(count);
     std::vector<char> done(count, 0);
     for (std::size_t i = 0; i < count; i++) {
@@ -63,7 +37,7 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton) 
             const BoneIndex p = parent[index];
             if (p >= 0 && done[static_cast<std::size_t>(p)] != 0) {
                 const IkBoneTransform &parent_pose = pose[static_cast<std::size_t>(p)];
-                const Vec3 local = skeleton.bones[index].origin - skeleton.bones[static_cast<std::size_t>(p)].origin;
+                const Vec3 local = bone_rest_offset(skeleton, static_cast<BoneIndex>(index));
                 pose[index].position = parent_pose.position + quat_rotate(parent_pose.rotation, local);
                 pose[index].rotation = parent_pose.rotation;
             } else {
