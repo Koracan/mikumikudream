@@ -10,6 +10,7 @@ PMX_BONE_FLAG_APPEND_MOVE = 0x0200
 PMX_BONE_FLAG_FIXED_AXIS = 0x0400
 PMX_BONE_FLAG_LOCAL_AXIS = 0x0800
 PMX_BONE_FLAG_EXTERNAL_PARENT = 0x2000
+PMX_BONE_FLAG_DEFORM_AFTER_PHYSICS = 0x1000
 PMX_BONE_FLAG_IK = 0x0020
 
 PMX_MORPH_GROUP = 0
@@ -101,6 +102,7 @@ def pmx(data):
         name_en, off = text(off)
         off += 12
         parent, off = index(off, "bone_index_size")
+        layer = int.from_bytes(data[off:off + 4], "little", signed=True)
         off += 4
         flags = int.from_bytes(data[off:off + 2], "little")
         off += 2
@@ -129,7 +131,7 @@ def pmx(data):
                 if has_limit:
                     off += 24
             ik = {"target": target, "loop": loop_count, "angle_limit": angle_limit, "links": links}
-        bones.append({"index": index_no, "name": name, "name_en": name_en, "parent": parent,
+        bones.append({"index": index_no, "name": name, "name_en": name_en, "parent": parent, "layer": layer,
                       "flags": flags, "append_parent": append_parent, "ik": ik})
 
     morph_count = int.from_bytes(data[off:off + 4], "little")

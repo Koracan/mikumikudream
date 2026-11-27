@@ -27,6 +27,8 @@ from windowless_host_support import PortOnAHostWithNoWindow             # noqa: 
 TMP = tmp_root.tmp_dir("t88-one-driver-a-slice")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PIVOT = "\u652f\u70b9"
+#: 合成手臂链的名字，也是它目标的控制器轨道名：目标值是这条轨道上的一条骨键。
+ARM_CHAIN = "left_arm_ik"
 MARK = "[T088] "
 TOLERANCE = 1e-5
 
@@ -44,8 +46,9 @@ CASES = (
     {"name": "an-append-host-under-physics", "model": "append-physics-host", "motion": "append-physics-host",
      "push": None, "first": 0, "last": 30, "frame": 20},
     {"name": "an-arm-a-controller-drives", "model": "arms-without-ik", "motion": "arms-without-ik",
-     "push": [("ik_key", {"chain": "left_arm_ik", "frame": 0, "goal": [4.6, 27.1, 0.4]}),
-              ("ik_key", {"chain": "left_arm_ik", "frame": 20, "goal": [3.4, 26.6, 1.4]})],
+     "push": [("ik_key", {"chain": ARM_CHAIN, "frame": 0, "driven": True}),
+              ("motion_set_key", {"name": ARM_CHAIN, "frame": 0, "translation": [2.4, 7.4, 0.5]}),
+              ("motion_set_key", {"name": ARM_CHAIN, "frame": 20, "translation": [0.8, 7.6, -0.6]})],
      "first": 0, "last": 30, "frame": 15},
 )
 
@@ -67,10 +70,13 @@ def call(_operator, **params):
 PREVIEW = CALLS + """
 out = {}
 out["session"] = call("new_project")
+# 每一格自己带一份物理档：上一格的读数把这一跑的物理档留成 none，那与这一格要看的那个世界无关。
+out["profile"] = call("set_profile", profile="stable")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 out["motion"] = call("open_motion", path=__MOTION__)
-out["push"] = __PUSH__
+out["push"] = []
+__PUSH__
 out["timeline"] = call("timeline")
 out["frame"] = call("set_frame", frame=__FRAME__)
 out["dump"] = call("dump_bones", output=__PREVIEW__)
@@ -110,6 +116,8 @@ def fold(text, limit=900):
 
 def script_of(text, **values):
     body = text.replace("__MARK__", repr(MARK))
+    #: 那几笔是按算子名与参数写出来的语句，不是值：它要按原样落进脚本里才会被执行。
+    body = body.replace("__PUSH__", values.pop("PUSH", ""))
     for name, value in values.items():
         body = body.replace("__%s__" % name, repr(value))
     return body
@@ -169,8 +177,8 @@ def the_arm():
             for stale in (product, preview_out, source_out, baked_out):
                 if os.path.isfile(stale):
                     os.remove(stale)
-            push = "None" if case["push"] is None else "\n".join(
-                "call(%r, **%r)" % (op, params) for op, params in case["push"])
+            push = "\n".join('out["push"].append(call(%r, **%r))' % (op, params)
+                              for op, params in case["push"] or ())
             prepared = ran(host, script_of(PREVIEW, MODEL=model, MOTION=motion, PUSH=push, FRAME=case["frame"],
                                            PREVIEW=preview_out),
                            "the %s session" % name)

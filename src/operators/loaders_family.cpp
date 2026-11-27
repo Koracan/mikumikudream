@@ -1,6 +1,7 @@
 #include "operators/loaders_family.h"
 
 #include "session/edit_data_write.h"
+#include "session/view_write.h"
 #include "core/model_asset.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
@@ -169,20 +170,23 @@ void write_opened_project_data(OperatorData data, const std::string &path, const
     write_document_data(data, opened);
 }
 
-AnswerWith<EditData> new_project(const Params &params, OperatorData data, const EditData &edit, const session::View &,
-                                 const session::EditStack &, State &state) {
-    AnswerWith<EditData> answer;
+//   The document a new project stands on, and the view born with it: a session that takes a new document stands where
+//   that document begins, and the preview is the one this run's shape draws, exactly as the session was born the first
+//   time. A view kept from the document before would leave the cursor on a frame the new document does not begin at.
+AnswerWith<EditData, session::View> new_project(const Params &params, OperatorData data, const EditData &edit,
+                                                const session::View &view, const session::EditStack &, State &state) {
+    AnswerWith<EditData, session::View> answer;
     const bool aspect_named = param_named(params, "camera_aspect");
     float aspect = edit.project().viewport().camera_aspect;
     if (aspect_named) {
         const double asked = param_number(params, "camera_aspect");
         if (!(asked > 0.0))
-            return keep_document(std::move(answer), edit,
-                                 TextBuilder()
-                                     .literal("new_project: refusing: the camera aspect ")
-                                     .number(asked)
-                                     .literal(" is not a width over height (it must be greater than 0); nothing was"
-                                              " opened"));
+            return keep_both(std::move(answer), edit, view,
+                             TextBuilder()
+                                 .literal("new_project: refusing: the camera aspect ")
+                                 .number(asked)
+                                 .literal(" is not a width over height (it must be greater than 0); nothing was"
+                                          " opened"));
         aspect = static_cast<float>(asked);
     }
     const EditData fresh = empty_project_of_this_run(edit.project(), aspect);
@@ -190,6 +194,7 @@ AnswerWith<EditData> new_project(const Params &params, OperatorData data, const 
     state.save_point.identity = fresh.identity();
     write_new_project_data(data, fresh, aspect_named);
     answer.edit() = fresh;
+    answer.view() = session::birth_view(fresh.start_frame(), state.real_window);
     return answer;
 }
 
@@ -381,7 +386,7 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_implementation<decltype(&new_project)> == Writes{true, false, false});
+static_assert(writes_of_implementation<decltype(&new_project)> == Writes{true, true, false});
 static_assert(writes_of_implementation<decltype(&project_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&motion_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&camera_track_this_call_names)> == Writes{true, false, false});
@@ -406,11 +411,12 @@ void register_loaders_family() {
     Operator fresh = a_loader("new_project", OperatorVisibility::Visible, new_project);
     fresh.summary =
         "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
-        " shape, the project path cleared and the save point at the new value. The camera aspect a call names"
-        " is the one the empty document is laid out by, and a number that is not a width over height is"
-        " refused by name; a call that names none answers exactly the cells it always did. Its data is the"
-        " document it stands on: instances, camera_keys, start_frame, max_key_frame, profile and physics, and"
-        " camera_aspect when the call named one";
+        " shape, the project path cleared and the save point at the new value, and the view born again - the"
+        " cursor on the frame the new document begins at, on the preview this run is born with. The camera"
+        " aspect a call names is the one the empty document is laid out by, and a number that is not a width"
+        " over height is refused by name; a call that names none answers exactly the cells it always did."
+        " Its data is the document it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
+        " and physics, and camera_aspect when the call named one";
     fresh.params = {OperatorParam{"camera_aspect", false,
                                   "the width over height the scene camera of the new document is laid out by; it has to"
                                   " be greater than 0",

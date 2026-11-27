@@ -92,7 +92,6 @@ class BakeKeyPlan {
     std::vector<int> source_track_;
     std::vector<BoneIndex> write_order_;
     std::vector<std::vector<WrittenAppend>> written_append_;
-    std::vector<char> written_;
     std::vector<std::vector<BakedKey>> baked_;
     bool curves_derived_ = false;
 };

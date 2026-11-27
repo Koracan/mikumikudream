@@ -43,6 +43,9 @@ namespace {
 
 session::Session a_session_born_here(bool a_real_window) {
     EditData edit;
+    //   The run's own shape is written where the session is born: this is the only place that knows whether a real window
+    //   stands behind it, so a call that births a view again reads it here instead of guessing.
+    operators::state().real_window = a_real_window;
     session::View birth = session::birth_view(edit.start_frame(), a_real_window);
     //   A session is born saved: the save point is the identity of the edit data it was born with, so a window nobody
     //   has touched yet is not dirty and its title wears no star.

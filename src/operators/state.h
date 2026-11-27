@@ -19,6 +19,9 @@ struct State {
     SavePoint save_point;
     std::string project_path;
     ExportTable exports;
+    //   The shape of this run, written once by the host that is born with it: whether a real window stands in front of
+    //   the session. It is the one form a birth view is drawn from, and this layer has no other way to ask.
+    bool real_window = false;
 };
 
 //   The one instance: this layer holds it, one per process, and the door hands it to the implementations whose

@@ -219,7 +219,6 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
                skeleton.bones[static_cast<std::size_t>(b)].deform_layer;
     });
     written_append_.assign(bone_count, std::vector<WrittenAppend>{});
-    written_.assign(bone_count, 0);
     const std::size_t walk_count = static_cast<std::size_t>(to - seed + 1);
     for (BoneIndex ordered : write_order_) {
         const std::size_t i = static_cast<std::size_t>(ordered);
@@ -281,8 +280,10 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
             continue;
         const BoneAppend &append = skeleton.bones[i].append;
         const std::size_t append_parent = append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
-        const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
-                                         dense_[append_parent].any() && written_[append_parent] != 0;
+        //   A dense parent writes one key per frame of the write window, so what says whether it holds this frame's
+        //   key is how far its own keys reach: the write order can put this bone before its parent on the same frame.
+        const bool parent_key_is_written = append.parent >= 0 && append_parent < bone_count &&
+                                           dense_[append_parent].any() && baked_[append_parent].size() > at;
         const LocalPose &truth = pose_of_frame[i];
         BakedKey key;
         key.frame = frame;
@@ -299,7 +300,7 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
         }
         Vec3 append_translate = truth.append_translate;
         Quat append_rotate = truth.append_rotate;
-        if (read_written_parent) {
+        if (parent_key_is_written) {
             const LocalPose &parent_truth = pose_of_frame[append_parent];
             AppendSourcePose source;
             source.anim_translate = baked_[append_parent][at].pos;
@@ -326,7 +327,6 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
             written_append_[i][at].translate = append_translate;
             written_append_[i][at].rotate = append_rotate;
         }
-        written_[i] = 1;
     }
 }
 
