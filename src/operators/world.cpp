@@ -62,10 +62,14 @@ std::vector<PhysicsModelSource> models_of(const EditData &edit) {
 }
 
 //   The bones this value's world can reach, and the chains the plan names into them. A bone the world cannot reach
-//   carries no key that can change what the world computed, so a key on it moves not one byte of it.
+//   carries no key that can change what the world computed, so a key on it moves not one byte of it. A binding is read by
+//   the number its record names, so the table's numbers go with the table.
 PhysicsBoneSet physical_bone_set(const EditData &edit, const std::vector<PhysicsModelSource> &models) {
     std::vector<PhysicsGraphSource> graphs(edit.models());
+    std::vector<int> numbers(edit.models());
     for (std::size_t model = 0; model < edit.models(); model++) {
+        const ModelValue *held = edit.model_at(model);
+        numbers[model] = held == nullptr ? 0 : held->model_identity();
         const ModelAsset *asset = models[model].asset;
         if (asset == nullptr)
             continue;
@@ -93,7 +97,7 @@ PhysicsBoneSet physical_bone_set(const EditData &edit, const std::vector<Physics
                 graphs[model].controllers.push_back(controller);
         }
     }
-    return physics_bone_set_of(models, graphs);
+    return physics_bone_set_of(models, graphs, numbers);
 }
 
 //   The key a world is addressed by: the digest of its physics inputs (the profile, the frame rate, the substeps, the
