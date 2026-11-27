@@ -52,7 +52,6 @@ SITE_PACKAGES_REL = "Lib/site-packages"
 SCRIPTS_DIR_NAME = "python_scripts"
 
 
-
 def candidate_prefixes():
     """本机 CPython 前缀候选按查找顺序；显式环境变量优先，其次本脚本自己的前缀。"""
     found = []
