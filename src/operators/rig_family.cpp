@@ -566,7 +566,8 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
 }
 
 //   The external parent cell: the node it stands on, where that node hangs on at this frame, whether that target still
-//   stands, the frames its own track carries records on, and the models it could hang on here.
+//   stands, the frames it is bound on, whether this frame carries a record of its own, and the models it could hang on
+//   here.
 void write_external_parent_cell_data(OperatorData data, const ExternalParentCellReading &cell) {
     data.key("selected").truth(cell.selected);
     data.key("model").text(cell.model);
@@ -576,8 +577,9 @@ void write_external_parent_cell_data(OperatorData data, const ExternalParentCell
     data.key("target_model").text(cell.target_model);
     data.key("target_bone").text(cell.target_bone);
     data.key("alive").truth(cell.alive);
-    data.key("records").begin_array();
-    for (const FrameIndex frame : cell.records)
+    data.key("has_record").truth(cell.has_record);
+    data.key("bindings").begin_array();
+    for (const FrameIndex frame : cell.bindings)
         data.integer(static_cast<long long>(frame));
     data.end_array();
     data.key("models").begin_array();

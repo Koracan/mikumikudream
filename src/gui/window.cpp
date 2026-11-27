@@ -312,8 +312,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_->set_step_callback([this](const std::string &component, double notches, std::string *problem) {
         return this->step_a_field(component, notches, problem);
     });
-    properties_->set_targets_callback([this](const std::string &model, std::vector<std::string> *bones,
-                                             std::string *problem) { this->bones_of_a_target(model, bones, problem); });
     properties_->set_cancel_callback([this](const std::string &component) {
         operators::Params params;
         operators::put_param(params, "properties_field", "component", component);
@@ -738,69 +736,6 @@ void MainWindow::run_ik_script(const char *script) {
         return;
     std::fprintf(stderr, "[FAIL] %s\n", text_of_a_report(report).c_str());
     std::fflush(stderr);
-}
-
-//   The external parent cell's one write: the node the cell stands on, the frame it was read at, and - for a bind -
-//   the model and the bone the two dropdowns were left on. One call is one layer, so one click is one step, and a refusal
-//   is the sentence the panel shows over its pages.
-void MainWindow::external_parent_bound() {
-    if (properties_ == nullptr)
-        return;
-    operators::Params params;
-    if (!properties_->external_parent_model_identity().empty())
-        operators::put_param(params, "external_parent", "model", properties_->external_parent_model_identity());
-    operators::put_param(params, "external_parent", "node", properties_->external_parent_node());
-    operators::put_param(params, "external_parent", "frame", properties_->external_parent_frame());
-    operators::put_param(params, "external_parent", "target_model", properties_->external_parent_chosen_model());
-    operators::put_param(params, "external_parent", "target_bone", properties_->external_parent_chosen_bone());
-    land_an_external_parent(params);
-}
-
-void MainWindow::external_parent_unbound() {
-    if (properties_ == nullptr)
-        return;
-    operators::Params params;
-    if (!properties_->external_parent_model_identity().empty())
-        operators::put_param(params, "external_parent", "model", properties_->external_parent_model_identity());
-    operators::put_param(params, "external_parent", "node", properties_->external_parent_node());
-    operators::put_param(params, "external_parent", "frame", properties_->external_parent_frame());
-    land_an_external_parent(params);
-}
-
-void MainWindow::external_parent_model_chosen(int index) {
-    if (properties_ != nullptr)
-        properties_->external_parent_model_chosen(index);
-}
-
-void MainWindow::external_parent_bone_chosen(int index) {
-    if (properties_ != nullptr)
-        properties_->external_parent_bone_chosen(index);
-}
-
-void MainWindow::land_an_external_parent(const operators::Params &params) {
-    operators::OperatorResult answer;
-    const operators::CallStatus status = call("external_parent", params, answer);
-    if (status == operators::CallStatus::Ran && answer.ok)
-        return;
-    if (properties_ != nullptr)
-        properties_->show_problem(answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error);
-}
-
-//   The bones one model offers as a parent, read through the one call that answers that skeleton: the cell holds them
-//   until the model its first dropdown stands on moves, because no edit of the action moves a bone.
-void MainWindow::bones_of_a_target(const std::string &model, std::vector<std::string> *bones, std::string *problem) {
-    operators::Params params;
-    operators::put_param(params, "external_parent_targets", "model", model);
-    io::TextSink sink;
-    operators::OperatorResult answer;
-    const operators::CallStatus status = host_.call("external_parent_targets", params, answer, &sink);
-    if (status != operators::CallStatus::Ran || !answer.ok) {
-        if (problem != nullptr)
-            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
-        return;
-    }
-    if (bones != nullptr)
-        *bones = Reading(sink.take()).texts_cell("bones");
 }
 
 void MainWindow::ik_switch_on() { run_ik_script("ik_switch_on.py"); }

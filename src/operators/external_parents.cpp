@@ -47,6 +47,19 @@ void note_record_frames(const PersistentKeyMap<ExternalParentKeyframe> &records,
     });
 }
 
+//   The frames a node is bound on, ascending: the frame is a bound one when the record the reading takes at it names a
+//   target. The record that ends a binding is a record of the track and not a frame the node hangs on, and a frame a file
+//   repeated is read by its first record, so the list and the state are one answer.
+void note_binding_frames(const PersistentKeyMap<ExternalParentKeyframe> &records, std::vector<FrameIndex> &out) {
+    out.clear();
+    records.for_each([&out](const ExternalParentKeyframe &record) {
+        if (!out.empty() && out.back() == record.frame)
+            return;
+        if (record.has_a_target())
+            out.push_back(record.frame);
+    });
+}
+
 //   The cells a binding call answers with: one node, the frame its record starts at, and where it hangs on after the
 //   call. The answer and the declaration are written by this one function, so what a caller is told the answer carries
 //   and what it carries are one code path.
@@ -59,6 +72,7 @@ struct ExternalParentBinding {
     std::string target_model;
     std::string target_bone;
     bool written = false;
+    bool deleted = false;
 };
 
 void write_binding_data(OperatorData data, const ExternalParentBinding &binding) {
@@ -69,13 +83,16 @@ void write_binding_data(OperatorData data, const ExternalParentBinding &binding)
     data.key("bound").truth(binding.bound);
     data.key("target_model").text(binding.target_model);
     data.key("target_bone").text(binding.target_bone);
+    data.key("deleted").truth(binding.deleted);
     if (binding.written)
         data.key("written").truth(true);
     else
         data.key("no_op").truth(true);
 }
 
-//   What the binding call answers: the record the call leaves standing at its frame, read off the value the write landed.
+//   What the binding call answers: where the node hangs on after the call, read off the value the write landed. A record
+//   that names no target is the answer an unbind writes, and a delete hands the frame back to the record before it, so
+//   the one reading of "where does it hang on now" answers all three calls.
 ExternalParentBinding binding_after(const EditData &landed, const ExternalParentWrite &write,
                                     const std::string &model_name) {
     ExternalParentBinding binding;
@@ -84,17 +101,18 @@ ExternalParentBinding binding_after(const EditData &landed, const ExternalParent
     binding.node = write.node;
     binding.frame = write.frame;
     binding.written = true;
+    binding.deleted = write.delete_the_record;
     const MotionValue *motion = landed.motion_of(write.model);
     const ExternalParentTrackValue *track =
         motion == nullptr ? nullptr : external_parent_track_named(*motion, write.node);
     if (track == nullptr)
         return binding;
-    const ExternalParentKeyframe *record = track->keyframes.find(write.frame);
-    if (record == nullptr || !record->has_a_target())
+    const ExternalParentReading at = external_parent_at(*track, write.frame);
+    if (!at.bound)
         return binding;
     binding.bound = true;
-    binding.target_model = model_identity_text(record->target_model);
-    binding.target_bone = record->target_bone;
+    binding.target_model = model_identity_text(at.target_model);
+    binding.target_bone = at.target_bone;
     return binding;
 }
 
@@ -163,6 +181,7 @@ AnswerWith<EditData> external_parent_written(const Params &params, OperatorData 
     write.model = cells.index;
     write.node = node;
     write.frame = static_cast<FrameIndex>(frame_number);
+    write.delete_the_record = param_switch(params, "delete");
     write.has_a_target = !target_text.empty() || !target_bone.empty();
     write.writer = node_local_writer(*cells.asset, planned_controllers_of(*cells.asset), node);
     if (write.has_a_target) {
@@ -321,10 +340,11 @@ Operator a_binding_operator(const char *name, OperatorVisibility visibility, Imp
 
 }
 
-//   The cell the properties panel shows for one node at one frame: whether a record can be indexed by that node at all,
-//   where it hangs on here, whether that target still stands, the frames its own track speaks at, and the models of this
-//   scene it could hang on. The writer question and the target question are answered where the write answers them, so the
-//   cell and the call that would refuse say the same thing.
+//   The cell the dialog and the panel's one line stand on for one node at one frame: whether a record can be indexed by
+//   that node at all, where it hangs on here, whether that target still stands, the frames it is bound on, whether this
+//   frame carries a record to take away, and the models of this scene it could hang on. The writer question and the
+//   target question are answered where the write answers them, so the cell and the call that would refuse say the same
+//   thing.
 ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::size_t model, const std::string &node,
                                                   FrameIndex frame) {
     ExternalParentCellReading out;
@@ -376,7 +396,8 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
     }
     out.selected = true;
     if (const ExternalParentTrackValue *track = external_parent_track_named(*motion, node)) {
-        note_record_frames(track->keyframes, out.records);
+        note_binding_frames(track->keyframes, out.bindings);
+        out.has_record = track->keyframes.find(frame) != nullptr;
         const ExternalParentReading at = external_parent_at(*track, frame);
         out.bound = at.bound;
         if (at.bound) {
@@ -401,16 +422,19 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
 void register_external_parents() {
     Operator write = a_binding_operator("external_parent", OperatorVisibility::Visible, external_parent_written);
     write.summary =
-        "bind one node of one model to a bone of another model from one frame on, or end that binding there: a node is a"
-        " bone of its model or a controller its chain plan names, and the target is named by the model's identity (#3)"
-        " and the bone's name. The record holds until the node's next record, and a frame before the first record is not"
-        " bound. Leaving both target cells out writes the record that says the node hangs on nothing from this frame on;"
-        " naming only one of them is refused. A binding is refused by name when the node is the target itself, when the"
-        " target stands in the node's own model (that is an append parent's job), when the target model or the bone is"
-        " not there, when the edge would close a ring between two models, and when the node is a bone an IK chain solves"
-        " or a physics bone - the two whose local is written by something else. A record the frame already carries writes"
-        " nothing (no_op). Its data is the node, the frame, where it hangs on after the call and whether this call wrote:"
-        " external_parent(node, frame, target_model, target_bone, model)";
+        "bind one node of one model to a bone of another model from one frame on, end that binding there, or take this"
+        " frame's record of that node away: a node is a bone of its model or a controller its chain plan names, and the"
+        " target is named by the model's identity (#3) and the bone's name. The record holds until the node's next"
+        " record, and a frame before the first record is not bound. Leaving both target cells out writes the record that"
+        " says the node hangs on nothing from this frame on; naming only one of them is refused. --delete takes this"
+        " frame's record out whole, which hands the frame back to the record before it, and names no target: a call that"
+        " carries both is refused. A binding is refused by name when the node is the target itself, when the target"
+        " stands in the node's own model (that is an append parent's job), when the target model or the bone is not"
+        " there, when the edge would close a ring between two models, and when the node is a bone an IK chain solves or a"
+        " physics bone - the two whose local is written by something else. A record the frame already carries writes"
+        " nothing (no_op), and a delete at a frame that carries no record is refused. Its data is the node, the frame,"
+        " where it hangs on after the call, whether this call wrote and whether it took a record away:"
+        " external_parent(node, frame, target_model, target_bone, model, delete)";
     write.params = {
         OperatorParam{"node", true,
                       "the name of the node that hangs: a bone of that model, or a controller its chain plan names", "",
@@ -425,6 +449,10 @@ void register_external_parents() {
                       "the name of the bone the node hangs on, in the target model's skeleton; left out together with"
                       " target_model means this frame's record says the node hangs on nothing",
                       "", ParamType::Text},
+        OperatorParam{"delete", false,
+                      "true = take this frame's record of that node out whole instead of writing one, so the record"
+                      " before it holds again; it names no target, and a frame that carries no record is refused",
+                      kSwitchValues, ParamType::Switch},
         OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
     write.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -438,6 +466,10 @@ void register_external_parents() {
         ExternalParentBinding unbound;
         unbound.written = true;
         write_binding_data(data, unbound);
+        ExternalParentBinding taken_away;
+        taken_away.written = true;
+        taken_away.deleted = true;
+        write_binding_data(data, taken_away);
     };
     add_operator(write);
 

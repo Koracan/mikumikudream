@@ -23,6 +23,20 @@ MenuItem {
         font: theItem.font
     }
 
+    //   A row that carries a reason says it while the pointer rests on it, so a greyed row is not a silence: the reason
+    //   outranks the row's own tip, because that is the sentence the moment made.
+    ToolTip.visible: theItem.hovered && theItem.toolTipText.length > 0
+    ToolTip.text: theItem.toolTipText
+    ToolTip.delay: 400
+
+    readonly property string toolTipText: {
+        if (!action)
+            return "";
+        if (action.reason && action.reason.length > 0)
+            return action.reason;
+        return action.toolTip ? action.toolTip : "";
+    }
+
     contentItem: Item {
         id: theContent
 

@@ -75,12 +75,15 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
 enum class ExternalParentTarget { Stands = 0, NoSuchModel, NoSuchBone, Unreadable };
 
 //   One node's record at one frame. A record naming no target says the node hangs on nothing from that frame on, which is
-//   the write that ends a binding; the two facts below are read by the caller, because a value holds no skeleton.
+//   the write that ends a binding, and taking the frame's record out whole is a write of its own: it hands the frame back
+//   to the record before it, so it names no target either. The two facts below are read by the caller, because a value
+//   holds no skeleton.
 struct ExternalParentWrite {
     std::size_t model = 0;
     std::string node;
     FrameIndex frame = 0;
     bool has_a_target = false;
+    bool delete_the_record = false;
     int target_model = 0;
     std::string target_bone;
     NodeLocalWriter writer = NodeLocalWriter::Missing;

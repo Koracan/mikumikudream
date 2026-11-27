@@ -190,7 +190,8 @@ void write_a_cell_row(OperatorData &data, const PropertiesPanel::Cell &cell, boo
 
 //   The properties panel's own cells: which of its four pages it shows, the seven pose rows with the one bit that says
 //   whether a row can be typed into, the two lines it prints, the camera's numbers, the IK switch cell the selection is
-//   the goal of with the frames that carry its chain's record, and the sentence the last field call refused with.
+//   the goal of with the frames that carry its chain's record, the external parent line and the Edit menu row's two
+//   cells, and the sentence the last field call refused with.
 void write_properties_panel(OperatorData &data, const PropertiesPanel::LiveFields &live) {
     data.key("visible").begin_object();
     data.key("bone").truth(live.visible.bone);
@@ -233,30 +234,15 @@ void write_properties_panel(OperatorData &data, const PropertiesPanel::LiveField
     data.end_object();
     data.key("external_parent").begin_object();
     data.key("shown").truth(live.external_parent_shown);
+    data.key("selected").truth(live.external_parent_selected);
     data.key("node").text(live.external_parent_node);
-    data.key("model").text(live.external_parent_model_identity);
     data.key("frame").integer(static_cast<long long>(live.external_parent_frame));
-    data.key("state").text(live.external_parent_state);
-    data.key("text").text(live.external_parent_text);
     data.key("frames").begin_array();
     for (const auto frame : live.external_parent_frames)
         data.integer(static_cast<long long>(frame));
     data.end_array();
     data.key("records").text(live.external_parent_records);
-    data.key("models").begin_array();
-    for (const TargetCandidate &model : live.external_parent_models) {
-        data.begin_object();
-        data.key("model").text(model.model);
-        data.key("label").text(model.label);
-        data.end_object();
-    }
-    data.end_array();
-    data.key("bones").begin_array();
-    for (const std::string &bone : live.external_parent_bones)
-        data.text(bone);
-    data.end_array();
-    data.key("model_chosen").text(live.external_parent_model);
-    data.key("bone_chosen").text(live.external_parent_bone);
+    data.key("problem").text(live.external_parent_problem);
     data.end_object();
     data.key("problem").text(live.problem);
 }
@@ -744,8 +730,9 @@ void register_window_calls() {
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
         " it can be typed into, the two lines it prints, its camera's numbers and the sentence its last field call"
-        " refused with, the external parent cell with the two lists its dropdowns stand on, where that panel stands and"
-        " how far it is scrolled (its viewport, its content, the bar and every cell's box), the curve of the main"
+        " refused with, the external parent line with the frames the selected node is bound on and the Edit menu row's"
+        " own two cells, where that panel stands and how far it is scrolled (its viewport, its content, the bar and"
+        " every cell's box), the curve of the main"
         " selected key (its channels, its four numbers, where its page, plot and"
         " cells stand in the window, its handles and its cursor point), the time view's frame, zoom, scroll and row"
         " filter, the console panel's output and how many lines it let through, and the roster of the key widgets the"

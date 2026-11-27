@@ -50,6 +50,11 @@ class Commands(QObject):
 
     @Slot()
     @mmdm.command
+    def external_parent(self):
+        _the_script('external_parent_dialog')
+
+    @Slot()
+    @mmdm.command
     def copy_keys(self):
         _the_script('copy_keys')
 
