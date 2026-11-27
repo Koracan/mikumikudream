@@ -96,12 +96,12 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 BAKE = CALLS + """
-out = {"answer": call("export_baked_vmd", path=__PATH__, **__WINDOW__)}
+out = {"answer": call("export_baked_vmd", paths=[__PATH__], **__WINDOW__)}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 REFUSED = CALLS + """
-out = {"answer": call("export_baked_vmd", path=__PATH__, **__WINDOW__), "temp": temp_entries(),
+out = {"answer": call("export_baked_vmd", paths=[__PATH__], **__WINDOW__), "temp": temp_entries(),
        "product": os.path.isfile(__PATH__), "manifest": os.path.isfile(__MANIFEST__)}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -339,6 +339,12 @@ def frames_problems(read, name, first, last, what):
     return problems
 
 
+def landed_sha256(progress):
+    """一次烘焙落下的那一份产物的 sha256：批量只写一份模型时它只有一个。"""
+    products = (progress or {}).get("products") or []
+    return products[0].get("sha256") if len(products) == 1 else None
+
+
 def default_window_problems(read):
     problems = bake_problems(read, "full")
     timeline = ((read["prepare"] or {}).get("timeline") or {}).get("data") or {}
@@ -348,8 +354,8 @@ def default_window_problems(read):
     problems += frames_problems(read, "full", START, LAST_KEY, "a bake with no window")
     problems += bake_problems(read, "at_the_start")
     problems += frames_problems(read, "at_the_start", START, LAST_KEY, "a bake whose left bound is the start frame")
-    one = (read["bakes"]["full"]["progress"] or {}).get("sha256")
-    two = (read["bakes"]["at_the_start"]["progress"] or {}).get("sha256")
+    one = landed_sha256(read["bakes"]["full"]["progress"])
+    two = landed_sha256(read["bakes"]["at_the_start"]["progress"])
     if not one or one != two:
         problems.append("naming the start frame as the left bound produced %r, while leaving the window out produced"
                         " %r: the two windows are the same one" % (two, one))

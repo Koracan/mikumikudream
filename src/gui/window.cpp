@@ -1390,9 +1390,20 @@ void MainWindow::read_export_progress() {
     export_running_ = running;
     export_frames_ = integer_of("frames");
     export_total_ = integer_of("frame_total");
-    export_bytes_ = integer_of("bytes");
+    export_bytes_ = 0;
+    export_sha256_.clear();
+    if (const json::Value *products = field("products"); products != nullptr && products->is_array()) {
+        for (const json::Value &one : products->array) {
+            if (const json::Value *bytes = one.find("bytes"); bytes != nullptr && bytes->is_number())
+                export_bytes_ += bytes->integer;
+        }
+        if (products->array.size() == 1) {
+            if (const json::Value *sha = products->array.front().find("sha256"); sha != nullptr && sha->is_string()) {
+                export_sha256_ = sha->text;
+            }
+        }
+    }
     export_problem_ = text_of("problem");
-    export_sha256_ = text_of("sha256");
     emit export_popup_changed();
     if (running)
         export_poll_->start();

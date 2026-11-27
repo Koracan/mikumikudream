@@ -14,6 +14,8 @@ std::string type_expectation(ParamType type, std::uint8_t count) {
     switch (type) {
     case ParamType::Text:
         return "text";
+    case ParamType::Texts:
+        return "a list of text";
     case ParamType::Integer:
         return "an integer";
     case ParamType::Number:
@@ -58,6 +60,16 @@ void store_text(Params &params, const Operator &op, std::string_view name, std::
     if (spec == nullptr)
         return;
     if (spec->type != ParamType::Text)
+        return;
+    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
+        *slot = value;
+}
+
+void store_texts(Params &params, const Operator &op, std::string_view name, const Texts &value) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    if (spec->type != ParamType::Texts)
         return;
     if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
         *slot = value;
@@ -150,6 +162,8 @@ const char *param_type_name(ParamType type) {
     switch (type) {
     case ParamType::Text:
         return "text";
+    case ParamType::Texts:
+        return "texts";
     case ParamType::Integer:
         return "integer";
     case ParamType::Number:
@@ -173,6 +187,9 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
     bool fits = false;
     switch (type) {
     case ParamType::Text:
+        break;
+    case ParamType::Texts:
+        fits = kind == NativeValueKind::TextList;
         break;
     case ParamType::Integer:
         fits = kind == NativeValueKind::WholeNumber;
@@ -235,6 +252,16 @@ std::string_view param_text(const Params &params, std::string_view param_name) {
         return text == nullptr ? std::string_view() : *text;
     }
     return std::string_view();
+}
+
+TextsView param_texts(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        const Texts *list = std::get_if<Texts>(&params.entries[at].value);
+        return list == nullptr ? TextsView() : TextsView{list->value.data(), list->count};
+    }
+    return TextsView();
 }
 
 long long param_integer(const Params &params, std::string_view param_name) {
@@ -328,6 +355,10 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value) {
     store_channel_curves(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value) {
+    store_texts(params, op, param_name, value);
 }
 
 std::vector<std::string> split_csv(const std::string &declared) {
