@@ -819,10 +819,7 @@ QString MainWindow::export_popup_text() const {
     }
     if (!export_problem_.empty())
         return QString::fromStdString(export_problem_);
-    return mmdm::gui::tr("export.progress.format_done")
-        .arg(export_frames_)
-        .arg(export_bytes_)
-        .arg(QString::fromStdString(export_sha256_));
+    return mmdm::gui::tr("export.progress.format_done").arg(export_landed_).arg(export_wanted_).arg(export_bytes_);
 }
 
 void MainWindow::export_popup_pressed() {
@@ -1390,17 +1387,13 @@ void MainWindow::read_export_progress() {
     export_running_ = running;
     export_frames_ = integer_of("frames");
     export_total_ = integer_of("frame_total");
+    export_landed_ = integer_of("products_landed");
+    export_wanted_ = integer_of("products_wanted");
     export_bytes_ = 0;
-    export_sha256_.clear();
     if (const json::Value *products = field("products"); products != nullptr && products->is_array()) {
         for (const json::Value &one : products->array) {
             if (const json::Value *bytes = one.find("bytes"); bytes != nullptr && bytes->is_number())
                 export_bytes_ += bytes->integer;
-        }
-        if (products->array.size() == 1) {
-            if (const json::Value *sha = products->array.front().find("sha256"); sha != nullptr && sha->is_string()) {
-                export_sha256_ = sha->text;
-            }
         }
     }
     export_problem_ = text_of("problem");

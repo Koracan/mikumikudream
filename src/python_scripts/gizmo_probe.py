@@ -14,7 +14,7 @@ def call(name, **params):
 
 # One model is named the way the readings write it down: the session keeps no "the model added last", so a script that
 # means one model says which one.
-MODEL = mmdm.invoke_operator('state')['data']['model_order'][0]
+MODEL = mmdm.invoke_operator('state')['data']['models'][0]['identity']
 
 call('select_bone', index=BONE, model=MODEL)
 here = call('pixel_of', bone=BONE)['data']
