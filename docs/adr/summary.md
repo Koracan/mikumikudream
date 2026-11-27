@@ -53,3 +53,5 @@
 - [0049](0049-text-assembly-lives-at-the-bottom.md)：拼装住在最底层，一个数只有一种拼法，加号拼文本按目录禁
 - [0050](0050-a-row-is-addressed-by-a-structure.md)：一行由四格结构寻址，文本只在算子参数、答案与 QML 那一角色
 - [0051](0051-one-reading-one-writing.md)：JSON 只有一份读法，写出端不动，判词是独立实现
+- [0052](0052-the-bake-reads-the-world-the-preview-reads.md)：烘焙读的是导出预览那一份世界，两条路共用同一段走世界
+- [0053](0053-a-model-has-no-model-level-matrix.md)：模型没有模型级矩阵，站在哪就是它根骨的姿态，那一格整个删掉
