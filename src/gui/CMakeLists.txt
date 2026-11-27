@@ -100,7 +100,7 @@ add_custom_command(
 add_custom_target(mmdm_gui_i18n_catalog ALL DEPENDS "${MMDM_I18N_CATALOG_DEPLOYED}")
 add_dependencies(mmdm_gui mmdm_gui_i18n_catalog)
 
-# python_scripts 目录整份摆到 exe 旁。
+# python_scripts 目录整份摆到 exe 旁：先删再拷，挪过位置的脚本才不会留在构建产物里。
 set(MMDM_PYTHON_SCRIPTS_SOURCE "${CMAKE_SOURCE_DIR}/src/python_scripts")
 if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
   set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/python_scripts")
@@ -108,6 +108,7 @@ else()
   set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_BINARY_DIR}/python_scripts")
 endif()
 add_custom_target(mmdm_gui_python_scripts ALL
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "${MMDM_PYTHON_SCRIPTS_DEPLOYED}"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${MMDM_PYTHON_SCRIPTS_SOURCE}" "${MMDM_PYTHON_SCRIPTS_DEPLOYED}"
   COMMENT "copy src/python_scripts next to mmdm_gui.exe")
 add_dependencies(mmdm_gui mmdm_gui_python_scripts)

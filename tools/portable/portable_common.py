@@ -342,8 +342,16 @@ SCRIPT_REASON = ("a built-in script of this tree: the window runs it or a menu r
 
 
 def built_in_scripts():
-    root = os.path.join(REPO_ROOT, SCRIPT_DIR)
-    return sorted(name for name in os.listdir(root) if name.endswith(".py"))
+    """python_scripts/ 下随包的每个脚本，按它在那个目录里的相对路径（posix 分隔符）：脚本按组住在子目录里。"""
+    base = os.path.join(REPO_ROOT, SCRIPT_DIR)
+    found = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [name for name in dirnames if name != "__pycache__"]
+        for name in filenames:
+            if not name.endswith(".py"):
+                continue
+            found.append(os.path.relpath(os.path.join(dirpath, name), base).replace(os.sep, "/"))
+    return sorted(found)
 
 
 PLUGIN_DIR = "plugins"
