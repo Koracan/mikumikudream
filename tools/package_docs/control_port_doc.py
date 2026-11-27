@@ -31,11 +31,20 @@ PROSE_NAME = "control_port_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
 
+SECTION_WHAT_THIS_IS = "## What this is"
+SECTION_FINDING_THE_PORT = "## Finding the port"
+SECTION_ONE_CONVERSATION = "## One conversation"
+SECTION_THE_TWO_REQUESTS = "## The two requests"
+SECTION_A_CLIENT_IN_PYTHON = "## A client in Python"
+SECTION_WHEN_A_REQUEST_IS_WRONG = "## When a request is wrong"
+
 DOC_SECTIONS = (
-    "## What this is",
-    "## One conversation",
-    "## The two requests",
-    "## When a request is wrong",
+    SECTION_WHAT_THIS_IS,
+    SECTION_FINDING_THE_PORT,
+    SECTION_ONE_CONVERSATION,
+    SECTION_THE_TWO_REQUESTS,
+    SECTION_A_CLIENT_IN_PYTHON,
+    SECTION_WHEN_A_REQUEST_IS_WRONG,
 )
 GROUP_PREFIX = "## "
 SECTION_PREFIX = "### "
@@ -274,7 +283,7 @@ def group_lines(text, heading):
 
 
 def request_sections(text):
-    block = group_lines(text, DOC_SECTIONS[2])
+    block = group_lines(text, SECTION_THE_TWO_REQUESTS)
     if block is None:
         return None
     sections = []
@@ -404,13 +413,13 @@ def _request_problems(payload, text):
     sections = request_sections(text)
     if sections is None:
         return ["control-port-requests: the document has no %r section (the export reports %d requests)"
-                % (DOC_SECTIONS[2], len(wanted))]
+                % (SECTION_THE_TWO_REQUESTS, len(wanted))]
     problems = []
     found = [section["request"] for section in sections]
     for name in sorted(set(wanted) - set(found)):
         problems.append("control-port-request-missing: the document has no section for the request %s,"
                         " which the export reports (expected one %r heading under %r)"
-                        % (name, SECTION_PREFIX, DOC_SECTIONS[2]))
+                        % (name, SECTION_PREFIX, SECTION_THE_TWO_REQUESTS))
     for name in sorted(set(found) - set(wanted)):
         problems.append("control-port-request-extra: the document has a section for the request %s,"
                         " which the export does not report" % name)
@@ -501,10 +510,63 @@ def _number_problems(payload, text):
             if str(found[name]) != wanted[name]:
                 problems.append("control-port-number-drift: %s is documented as %r, the export reports"
                                 " %r" % (name, str(found[name]), wanted[name]))
+    #   A fenced block is the prose's own: a listing shows a port a host happened to get, a byte count it
+    #   reads, a limit it divides - numbers the export cannot report because they are an example's. Every
+    #   number in the sentences and in the tables still has to be one the export reports.
+    inside = prose_forms.fenced_lines(text.splitlines())
     allowed = set(DIGITS.findall(json.dumps(payload)))
-    for number in sorted(set(DIGITS.findall(text)) - allowed):
-        problems.append("control-port-number-not-declared: the document carries the number %s, which"
-                        " the machine-readable export does not report anywhere" % number)
+    for number, line in enumerate(text.splitlines(), 1):
+        if inside[number - 1]:
+            continue
+        for written in sorted(set(DIGITS.findall(line)) - allowed):
+            problems.append("control-port-number-not-declared: line %d of the document carries the number %s,"
+                            " which the machine-readable export does not report anywhere (a number the prose"
+                            " writes of its own belongs in a fenced block)" % (number, written))
+    return problems
+
+
+def _section_body_problems(text):
+    lines = str(text).splitlines()
+    problems = []
+    for at, line in enumerate(lines):
+        if not line.startswith(GROUP_PREFIX):
+            continue
+        body = []
+        for after in lines[at + 1:]:
+            if after.startswith(GROUP_PREFIX):
+                break
+            body.append(after)
+        if not any(one.strip() for one in body):
+            problems.append("control-port-section-body: the document's section %r has nothing under it; a"
+                            " heading with no sentence beside it names a part of this port a reader cannot use"
+                            % line)
+    return problems
+
+
+def _code_block_problems(text):
+    lines = str(text).splitlines()
+    problems = []
+    blocks = 0
+    filled = 0
+    opened = False
+    for line in lines:
+        if line.strip().startswith(prose_forms.FENCE):
+            if opened:
+                blocks += 1
+                if filled == 0:
+                    problems.append("control-port-code-block: fenced block %d of the document has nothing in it"
+                                    % blocks)
+                filled = 0
+                opened = False
+            else:
+                opened = True
+            continue
+        if opened and line.strip():
+            filled += 1
+    if blocks == 0:
+        problems.append("control-port-code-block: the document carries no fenced block at all, and this is the"
+                        " document a client is written from: the shape of a request, of an answer and of a"
+                        " connection are bytes, and words alone do not give them")
     return problems
 
 
@@ -514,7 +576,8 @@ def the_two_promises(text):
     sections = request_sections(text)
     if sections is None:
         return ["control-port-request-answered-by: the document has no %r section at all, so neither the"
-                " script path nor the request that stops a run is rendered anywhere" % DOC_SECTIONS[2]]
+                " script path nor the request that stops a run is rendered anywhere"
+                % SECTION_THE_TWO_REQUESTS]
     found = {section["request"]: section for section in sections}
     section = found.get(SCRIPT_PATH)
     if section is None:
@@ -552,6 +615,8 @@ def control_port_doc_problems(payload, text, prose=None):
     problems += _request_problems(payload, text)
     problems += _field_table_problems(payload, text)
     problems += _number_problems(payload, text)
+    problems += _section_body_problems(text)
+    problems += _code_block_problems(text)
     problems += the_two_promises(text)
     return problems
 

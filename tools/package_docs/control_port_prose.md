@@ -1,94 +1,72 @@
 # MikuMikuDream control port
 
-This file is written by the packager out of the control-port block of the machine-readable export
-that the window program in this package prints (and that is the export the packager reads for every
-document in this directory), so every name and every number below is a name and a number that binary
-really has. Do not edit it: the next build overwrites it.
+Rendered by the packager from this package's machine-readable export; do not edit, the next build overwrites it.
 
 ## What this is
 
-A host opens one control port while it holds a session: a listener on the loopback address that any
-program on the same machine may connect to in order to drive the session that host holds. A host with
-a window in front of the session and a host with no window at all are both such hosts, and either one
-opens the port when it starts. Both of them serve the same two requests; there is no second half of
-this document for one kind of host.
+A host is one program holding one session, in one of two shapes: %gui, with a window in front of the
+session, or %cli, with no window at all. Either opens one control port on the loopback address when it
+starts, which is how other programs on this machine drive the session; nothing authenticates.
 
-The number the port listens on is not fixed, so the host reports it in two places at once, and both
-carry one and the same number: the line it prints on standard output when it starts, and a file it
-writes into the config directory of its data directory, called control-port.json. Read whichever one
-is convenient. The host removes that file when it goes down, and picks a new number the next time it
-starts. The one way to number a client wrongly is to remember a number instead of reading one.
+## Finding the port
 
-The port is shaped by the numbers below as well. They are what this build is running with, and the
-same values are in the port file and on that startup line, so a client reads them instead of
-assuming them.
+The host picks the number at startup, so nothing may remember one: it publishes a JSON object with the address,
+the port, the pid and the three limits, as `control-port.json` in the config directory of its data root - what
+`--data-dir` prints - and prints the same number on its startup line. `%cli --session start` puts a windowless
+host in the background and `--session stop` ends it.
 
-{{numbers}}
+A host removes that file when it goes down, and a crash leaves it behind, so a file is not a host: connect,
+and let the connection be the reading.
 
 ## One conversation
 
-One connection carries exactly one request and exactly one response.
+One connection carries one request and one answer - JSON bytes with a NUL byte at the end of each - and the
+port then closes it: no handshake, no second request on it, no keep-alive, nothing streamed. Do not half-close
+to signal the end of a request; a half-closed connection that waits is dropped before a slow answer comes back.
 
-- The client connects to the number the host reports.
-- The client sends one compact JSON request, and a single NUL byte ends it. That NUL byte is the
-  whole of the shape: the client does not shut down the writing half to say it has finished
-  sending, and it has no reason to - it leaves the connection open and reads the answer to its end.
-- Closing the writing half still counts as having sent the whole request, because the port accepts
-  that as well. It is not the shape to write a client in: a connection that has been half-closed
-  and then left idle is dropped by the environment long before a slow answer can come back, and
-  that answer is lost on the way. The request ends at its NUL byte.
-- The port reads that request, runs it, and sends one JSON response, also ended by a single NUL
-  byte.
-- The port closes the connection. There is no second request on the same connection, no handshake
-  before the first one, and no session that outlives the connection.
-
-Nothing is streamed and no partial answer is ever sent: an answer arrives as one piece, or the
-connection fails and no answer arrives at all.
+{{numbers}}
 
 ## The two requests
 
-A request is one JSON object. One member says which request it is; the rest is read by the request
-that declares it. A member a request does not declare is ignored rather than answered, so a request
-that is not one of these two is a request this port does not serve. Values are typed: a string where
-a string is expected, and an object where an object is expected.
-
-Two hosts, one table: every host that opens this port serves every request below. Each section
-carries the sentence the binary has for that request, the request fields it takes, and which thread
-answers it. The last line of the section that does not queue says why it cannot wait its turn.
+A request names itself in its type member, and a member it does not declare is ignored.
 
 {{requests}}
 
-An answer is one JSON object, and every answer carries all of these cells, whether the request ran
-or not. The script puts things into the cell named result; what it prints goes into the two stream
-cells, and a run that raised carries its traceback in stderr.
+{{op:run_script}} is the one that runs code: its {{request_field:code}} is one string of Python source, run on the live
+session. No request returns a reading of that session, so a client asks for one inside the code it sends, and the
+operators {{module:mmdm}} exposes in ./PYTHON-API.md are how that code reads and edits anything. A run gets a fresh
+namespace with an empty {{field:result}} in it already, and what that global holds at the end is the answer's
+{{field:result}} cell - JSON-able values only; anything else turns the whole answer into an error naming the key.
 
 {{response_fields}}
 
-A script's own reading is a request as well: there is no request that reads the session, the window
-or this port, so a client that wants a reading asks for it inside the code it runs, and it comes back
-in result or on the stream it printed it to. The operators the Python API document beside this one
-lists are all reachable that way, including the one that reads the phase table.
+## A client in Python
+
+```python
+import json
+import socket
+
+def ask(host, request):
+    body = json.dumps(request, separators=(",", ":")).encode("utf-8") + b"\0"
+    with socket.create_connection((host["address"], host["port"])) as sock:
+        sock.sendall(body)
+        chunks = []
+        while (chunk := sock.recv(65536)):
+            chunks.append(chunk)
+    return json.loads(b"".join(chunks).rstrip(b"\0").decode("utf-8"))
+
+with open("C:/path/to/the/config/directory/control-port.json", encoding="utf-8") as handle:
+    host = json.load(handle)
+code = "import mmdm\nresult = mmdm.invoke_operator('state')"
+print(ask(host, {"type": "run_script", "code": code}))
+```
 
 ## When a request is wrong
 
-There is one error channel and one predicate. A request is a protocol error when it is not one JSON
-object, when its type names no request this port serves, when the field that request needs is
-missing or is not the type it is declared as, when it is larger than the request limit, or when the
-client did not deliver it whole within the limit for that.
+A request this port cannot serve at all - not one JSON object, a type it does not serve, the declared field
+missing or of the wrong type - comes back with the error status, empty cells and one message line naming what
+was wrong and what this port does serve; nothing ran, so sending it again unchanged is not a retry.
 
-Every one of those answers the same five cells with the status error, the empty object in result,
-an empty standard output and an empty standard error, and one line in message naming what was wrong
-and what this port does serve. Nothing was done for such a request, so there is nothing else to read
-about it.
-
-A script that raises is not one of those. It is the script's own failure: the answer says error,
-result carries whatever the script had put there when it raised, stderr carries the whole
-traceback, and message carries one line naming the exception and the place it was raised. A script
-that is interrupted by a kill reads as that too, and says so in its message instead of blaming the
-script's code.
-
-What a client should not do is treat a missing answer as a slow one. While the host's thread is busy
-inside the request in front of it, the port keeps answering, and the one request that stops work
-already running is answered by the port's own thread - it does not wait for its turn. A forgotten
-script that never returns takes the whole host's thread with it, so a client that ran one knows
-where to go.
+A script's own failure is the other kind: the error status with what the script had reached in {{field:result}}, the
+traceback in {{field:stderr}}, and one message line naming the exception and where it was raised - a kind about the
+code, so fixing it and sending again is worth it.

@@ -174,6 +174,9 @@ def export_names(payload):
     if isinstance(block, dict):
         for row in block.get("requests") or []:
             add(row, "type")
+            if isinstance(row, dict):
+                for name in (row.get("required") or []) + (row.get("optional") or []):
+                    names.add(str(name))
         for row in block.get("ops") or []:
             add(row, "op")
         for row in block.get("blocks") or []:
@@ -212,6 +215,7 @@ INLINE_KIND_OPERATOR = "operator"
 INLINE_KIND_PARAMETER = "parameter"
 INLINE_KIND_VALUE = "value"
 INLINE_KIND_OP = "op"
+INLINE_KIND_REQUEST_FIELD = "request_field"
 INLINE_KIND_FIELD = "field"
 INLINE_KIND_EXIT_CODE = "exit_code"
 
@@ -294,6 +298,15 @@ def _inline_op(payload, key):
     return None
 
 
+def _inline_request_field(payload, key):
+    block = _control_port_block(payload)
+    for row in _rows(block.get("requests")):
+        named = [str(item) for item in (row.get("required") or []) + (row.get("optional") or [])]
+        if key in named:
+            return key
+    return None
+
+
 def _inline_field(payload, key):
     block = _control_port_block(payload)
     for name, table in block.items():
@@ -321,6 +334,7 @@ INLINE_LOOKUPS = (
     (INLINE_KIND_PARAMETER, _inline_parameter, False),
     (INLINE_KIND_VALUE, _inline_value, False),
     (INLINE_KIND_OP, _inline_op, False),
+    (INLINE_KIND_REQUEST_FIELD, _inline_request_field, False),
     (INLINE_KIND_FIELD, _inline_field, False),
     (INLINE_KIND_EXIT_CODE, _inline_exit_code, True),
 )

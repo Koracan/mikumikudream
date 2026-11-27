@@ -58,8 +58,8 @@ What is in the package
 
 Using the package from an agent (the client folder and the skill)
   put the mcp/ folder on PATH: it holds the wrapper program (mmdm-mcp.py) and the two shims (mmdm-mcp, mmdm-mcp.ps1) that let an agent drive this session.
-  copy the two documents that ship in the package into the place your harness reads skills from: docs/SKILL.md and docs/PYTHON-API.md.
-  the usual place for a skill is .agents/skills/ under your home directory, or .agents/skills/ under the working directory - follow whatever your harness actually does.
+  copy the documents that ship in the package into the place your harness reads skills from: docs/*.
+  the usual place for a skill is .agents/skills/mikumikudream/ under your home directory, or .agents/skills/mikumikudream/ under the working directory - follow whatever your harness actually does.
 
 Where the data lives (config / projects / cache)
   unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/

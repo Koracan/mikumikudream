@@ -62,7 +62,7 @@
 
 ## 3. 包里那四份文档是生成的
 
-四份都是打包时从刚构建出来的窗口程序 `--api-json` 渲染，同一趟、同一个出口；SKILL 的行号是对同一趟渲染出来的那份 `PYTHON-API.md` 数的。散文源与渲染器并排：`tools/package_docs/api_doc_prose.md`、`tools/package_docs/api_doc_internal_prose.md`、`tools/package_docs/control_port_prose.md` —— 名字、数字、表都由出口注入，散文里没有一行表、一个数字。
+四份都是打包时从刚构建出来的窗口程序 `--api-json` 渲染，同一趟、同一个出口；SKILL 的行号是对同一趟渲染出来的那份 `PYTHON-API.md` 数的。散文源与渲染器并排：`tools/package_docs/api_doc_prose.md`、`tools/package_docs/api_doc_internal_prose.md`、`tools/package_docs/control_port_prose.md` —— 名字、数字、表都由出口注入，散文里没有一行表：正文里的数字只能是出口报的那些，示例代码围栏里的数字是例子，不是契约。
 
 渲染与判据共用一份形状：少一节、多一节、少一个参数、少一条 entry 的用法介绍都红并点名是哪一条。不打包也想读内部那份清单：`mise run api-internal`。
 
