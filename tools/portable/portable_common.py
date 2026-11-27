@@ -336,23 +336,6 @@ def render_env(language, extra=None):
 
 SCRIPT_DIR = "src/python_scripts"
 
-#   The scripts are the directory: a script written tomorrow ships without anyone listing it here. Only the reason is
-#   written by name, because a reason cannot be derived; a name this table does not know still gets one, which says what
-#   the directory as a whole is for.
-SCRIPT_REASONS = {
-    "save_project.py": "the built-in script behind the File menu's save row and the save branch of the close-the-window flow: it reads where the session already writes, asks for a path only when there is none, and then calls the save_project operator",
-    "close_window.py": "the built-in script behind the File menu's quit row: it reads the save point, asks the one question the three answers belong to, runs the save row when the answer is save, and closes the window otherwise",
-    "time_view_gesture.py": "the built-in script behind the time view's pointer: the window answers the gesture the pointer makes and hands that answer to this script, which decides what the gesture means -- a release on the ruler moves the cursor, a release on the grid takes the block between the pointer's row and the anchor or the one key it stands on (a plain click replaces the set, control adds that key or takes it out again, shift takes the block), and a band takes every key the rectangle covers",
-    "import_model.py": "the built-in script behind the File menu's import-model row: it asks for a model path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls add_model",
-    "import_motion.py": "the built-in script behind the File menu's import-VMD row: it asks for a VMD path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls open_camera when the scene camera is selected and open_motion for a model",
-    "open_project.py": "the built-in script behind the File menu's open-project row: it asks for a project path through the one dialog and, when the person cancelled, prints that nothing was opened and calls no operator at all; otherwise it calls open_project",
-    "export_baked_vmd.py": "the built-in script behind the File menu's export row: it asks, through the export dialog, which models to bake, the frames to write and where the files land, and, when the person cancelled, prints that nothing was exported and calls no operator at all; otherwise it calls export_baked_vmd once with that answer",
-    "mmdm_export_dialog.py": "the export row's dialog, beside the one that asks for a path: the three decisions an export asks for (which models, the write window, where the products land) and the pure function that turns a prefix and the ticked models into the final path of every product",
-    "timeline_probe.py": "the timeline driver an unattended run uses: it walks the cursor over a few frames, starts the playback, steps two frames on, reads the playback cell and puts the cursor back",
-    "gizmo_probe.py": "the gizmo driver an unattended run uses: it selects a bone, reads where that bone lands on the screen, presses there, drags one step, lets go and reads the pixel again",
-    "gizmo_window.py": "the same gizmo drive with a flush named after each edit: it is the arm that reads the picture the window hands over after every step",
-}
-
 SCRIPT_REASON = ("a built-in script of this tree: the window runs it or a menu row names it as a path under the data"
                  " root, and it decides what to do entirely out of operator calls, so a run prints the same per-call"
                  " facts as any other script")
@@ -364,31 +347,6 @@ def built_in_scripts():
 
 
 PLUGIN_DIR = "plugins"
-
-#   A plugin is a directory: the entry and the modules it imports by ordinary import. Only the reason is written by
-#   name; a file this table does not know still gets the reason of the directory as a whole.
-PLUGIN_REASONS = {
-    "mmd_pmm/plugin.py":
-        "the entry of the first plugin that ships: its register(host) adds the File menu's Import MMD Project… row"
-        " (after the import-motion row, behind a separator) and hands the host the catalog beside it; the row runs"
-        " the importer in the window's own command scope",
-    "mmd_pmm/catalog.tsv":
-        "the plugin's own text catalog, in the shape of i18n/catalog.tsv: the row's label, the dialog's caption and"
-        " filter and the three answers to the question the import asks, one sentence per language",
-    "mmd_pmm/importer.py":
-        "the plugin's conversion route: it walks the parsed project through the session (new_project, add_model,"
-        " the per-model VMD whose bone keys carry where each model stands, open_motion, open_camera, switch_physics)"
-        " and writes the line that says what it left out",
-    "mmd_pmm/pmm.py":
-        "the .pmm reader: the project's signature and version, the model paths with their placement, the motion"
-        " tracks, the camera track and the physics switch, decoded out of the bytes the person picked",
-    "mmd_pmm/tracks.py":
-        "the bone, morph and camera tracks the importer hands to the VMD writer: it is where a key's VMD name,"
-        " interpolation block and the model's centre bone land",
-    "mmd_pmm/vmd.py":
-        "the VMD writer the plugin bakes with: the header, the bone, morph, camera and IK sections, so the motion"
-        " lands with the curves the project carried instead of linear keys",
-}
 
 PLUGIN_REASON = ("a module of a plugin that ships with this tree: the window loads every directory under plugins/ that"
                  " holds plugin.py at start-up and puts that directory on sys.path, so the plugin's sibling modules"
@@ -460,12 +418,12 @@ PACKAGE_TEXT_FILES = (
 ) + tuple(
     dict(path=python_embed.SCRIPTS_DIR_NAME + "/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name),
          component="app",
-         why=SCRIPT_REASONS.get(name, SCRIPT_REASON))
+         why=SCRIPT_REASON)
     for name in built_in_scripts()
 ) + tuple(
     dict(path="%s/%s" % (PLUGIN_DIR, name), origin="repo:%s/%s" % (PLUGIN_DIR, name),
          component="app",
-         why=PLUGIN_REASONS.get(name, PLUGIN_REASON))
+         why=PLUGIN_REASON)
     for name in shipped_plugin_files()
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
