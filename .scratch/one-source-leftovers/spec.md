@@ -1,6 +1,6 @@
 # 同一件事写了两处：本批各代理报上来、决定不在本批处理的重复
 
-这三批（读法、行身份、剩下的加号）没有处理下面这些。它们都不是加号问题，也不是读法或身份问题，而是同一句判断、同一段转换在仓库里各写了一份。记在这里，免得只留在某次会话的对话里。
+前面几批（读法、行身份、剩下的加号、一次走世界）没有处理下面这些。它们都不是加号问题，也不是读法或身份问题，而是同一句判断、同一段转换在仓库里各写了一份。记在这里，免得只留在某次会话的对话里。
 
 ## 同一件判断两份以上
 
@@ -9,6 +9,7 @@
 - 「若干行拼成一段文本」两份：`src/host/python_host.cpp` 的 `u8()` 与 `src/runtime/runtime_home.cpp` 的 `join_lines()`，逐字节同义。
 - 十六进制解码两份：`src/format/project_text.cpp` 的 `hex_value()`（校验大小写、坏对按名拒绝）与 `src/format/project_binary.cpp` 的内联算术（什么都不校验，只因为输入永远是八个小写十六进制位才安全）。后者遇到非小写输入会静默算错。
 - 字节变十六进制六份（外加三处一字节/一整数的小渲染）：`src/fixtures/probe.cpp`、`src/operators/json_echo.cpp`、`src/core/sha256.cpp`、`src/core/merkle.cpp`、`src/format/project_text.cpp`、`src/format/project_binary.cpp`。六份输出一致，只有汇与缓冲策略不同。
+- 烘焙的 manifest 两处说同一件事：旧的 physics 块与 physics_inputs 都记 profile 名与摘要、子步、重力、起始帧，取值一致，仓库里没有读者。本批新增的世界组成因此只写新东西（模型行），没有把同一份事实抄第三遍；删掉旧的那块是另一件事，manifest 不是承诺。
 
 ## 声明了却没有任何读者
 
