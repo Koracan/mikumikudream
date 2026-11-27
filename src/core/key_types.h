@@ -104,14 +104,4 @@ template <class Key> bool canonical_key_order(const Key &a, const Key &b) {
     return a.file_record < b.file_record;
 }
 
-struct InstanceTransform {
-    Vec3 translation;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
-
-    bool is_identity() const {
-        return translation.x == 0.0f && translation.y == 0.0f && translation.z == 0.0f && rotation.x == 0.0f &&
-               rotation.y == 0.0f && rotation.z == 0.0f && rotation.w == 1.0f;
-    }
-};
-
 }

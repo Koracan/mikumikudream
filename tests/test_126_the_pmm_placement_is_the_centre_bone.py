@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""A model stands where its centre bone's own key says: the .pmm's centre track is imported as motion and the
-project's instance transform stays identity."""
+"""A model stands where its centre bone's own key says: the .pmm's centre track is imported as motion, and the
+project file's model row carries no place of its own."""
 import json
 import os
 import sys
@@ -66,11 +66,6 @@ def _close(one, other, tolerance=TOLERANCE):
     return len(one) == len(other) and all(abs(a - b) <= tolerance for a, b in zip(one, other))
 
 
-def _identity(transform):
-    return _close(transform["translation"], (0.0, 0.0, 0.0), 1e-9) and \
-        _close(transform["rotation"], (0.0, 0.0, 0.0, 1.0), 1e-9)
-
-
 def _rows(model):
     return {row[1]: (row[2], row[3]) for row in tracks.bone_key_rows(model) if row[0] == CENTRE}
 
@@ -82,10 +77,6 @@ def places_problems(reading):
     if len(models) != 2:
         problems.append("the file names two models and the project holds %d" % len(models))
         return problems
-    for index, model in enumerate(models):
-        if not _identity(model["transform"]):
-            problems.append("model %d carries the instance transform %r; a .pmm's place is its centre bone key"
-                            % (index, model["transform"]))
     references = [os.path.basename(model["reference"]) for model in models]
     if references != ["single-joint-pendulum.pmx", "collision-pair.pmx"]:
         problems.append("the models are %r, not the file's own order" % (references,))
@@ -127,7 +118,7 @@ class ThePlaceIsTheCentreKeyTest(unittest.TestCase):
     def test_two_models_keep_their_own_places(self):
         problems = places_problems(self.reading)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[PMM] places: %r" % ([(model["reference"], model["transform"])
+        print("[PMM] places: %r" % ([model["reference"]
                                       for model in self.reading["project"]["scene"]["models"]],))
         print("[PMM] centre rows: %r" % ([_rows(pmm.load(self.reading["file"]).models[index])
                                           for index in (0, 1)],))
@@ -138,16 +129,6 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def setUp(self):
         self.assertEqual(places_problems(the_run()), [], "the control reading is not green")
-
-    def test_an_instance_transform_that_carries_the_place_is_red(self):
-        def carry(reading):
-            reading["project"]["scene"]["models"][1]["transform"] = {"translation": list(SECOND_AT),
-                                                                   "rotation": list(SECOND_TURN)}
-
-        problems = places_problems(doctored(carry))
-        self.assertTrue(problems, "a project that places a model through its instance transform was accepted")
-        self.assertIn("instance transform", " ".join(problems))
-        print("[PMM] counter-proof (instance transform): %s" % problems[0][:200])
 
     def test_a_centre_key_rebased_onto_the_first_one_is_red(self):
         def rebase(reading):

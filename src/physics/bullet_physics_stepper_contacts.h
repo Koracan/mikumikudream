@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/instance_transform.h"
 #include "core/physics_snapshot.h"
 #include "physics/math.h"
 #include "physics/bullet_physics_stepper_internal.h"

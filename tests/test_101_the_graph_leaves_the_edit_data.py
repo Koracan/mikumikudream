@@ -250,7 +250,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         for kept in ("ik_chains", "ik_key", "delete_key", "keypose"):
             self.assertIn(kept, names, kept)
         reading = self.read()
-        self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference", "transform"],
+        self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference"],
                          "工程文件里没有图那个成员: %s" % fold(reading["d_model_members"]))
 
     def test_a_project_that_still_carries_a_graph_still_opens(self):

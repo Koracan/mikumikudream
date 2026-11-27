@@ -12,11 +12,10 @@ namespace mmdm {
 namespace operators {
 
 //   The cells a caller knows about the model it is putting into a value: the file it comes from, and the record and
-//   the halves that stand beside that file.
+//   the action that stand beside that file.
 struct ModelFileCells {
     std::string path;
     std::string reference;
-    InstanceTransform transform;
     MotionValue motion;
 };
 

@@ -1,7 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/env.h"
-#include "core/instance_transform.h"
 #include "core/log_line.h"
 #include "core/physics_snapshot.h"
 #include "core/text_builder.h"

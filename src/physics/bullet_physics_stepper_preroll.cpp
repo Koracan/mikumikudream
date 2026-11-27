@@ -1,6 +1,5 @@
 #include "physics/physics_stepper_impl.h"
 
-#include "core/instance_transform.h"
 #include "core/log_line.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
@@ -69,8 +68,7 @@ void BulletPhysicsStepper::Impl::place_anchors(const std::vector<PhysicsModelSou
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
         if (!channel.aligned(instance.asset->skeleton.bones.size()) || bone >= channel.bones.size())
             continue;
-        const btTransform wanted =
-            bullet_stepper_detail::channel_bone_world(instance.transform, channel, bone) * binding->offset;
+        const btTransform wanted = bullet_stepper_detail::channel_bone_world(channel, bone) * binding->offset;
         btTransform held;
         binding->kinematic_state->getWorldTransform(held);
         if (held.getOrigin() == wanted.getOrigin() && held.getRotation() == wanted.getRotation())
@@ -90,7 +88,7 @@ void BulletPhysicsStepper::Impl::capture_blend_target(const std::vector<PhysicsM
         if (!channel.aligned(instance.asset->skeleton.bones.size()))
             continue;
         for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
-            blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(instance.transform, channel, bone);
+            blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(channel, bone);
         }
     }
 }
@@ -255,17 +253,13 @@ PhysicsFeasibilitySnapshot BulletPhysicsStepper::Impl::feasibility(const std::ve
 btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const std::vector<PhysicsModelSource> &models,
                                                                    const PoseSet &poses, std::size_t model,
                                                                    std::size_t bone, bool posed) const {
-    const PhysicsModelSource &instance = models[model];
     if (posed)
-        return bullet_stepper_detail::channel_bone_world(instance.transform, poses.at(model), bone);
+        return bullet_stepper_detail::channel_bone_world(poses.at(model), bone);
     btTransform pose = bone_pose[model][bone];
     if (!driven_position[model][bone])
-        pose.setOrigin(
-            to_bt(instance_transform_point(instance.transform, instance.asset->skeleton.bones[bone].origin)));
-    if (!driven_rotation[model][bone]) {
-        pose.setRotation(instance_transform_is_identity(instance.transform) ? btQuaternion(0.0f, 0.0f, 0.0f, 1.0f)
-                                                                            : instance_of(model).getRotation());
-    }
+        pose.setOrigin(to_bt(models[model].asset->skeleton.bones[bone].origin));
+    if (!driven_rotation[model][bone])
+        pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
     return pose;
 }
 

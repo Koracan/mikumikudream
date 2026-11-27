@@ -23,20 +23,6 @@ namespace mmdm {
 namespace session {
 namespace {
 
-Mat4 instance_matrix(const InstanceTransform &transform) {
-    const InstanceTransformBasis basis = instance_transform_basis(transform);
-    Mat4 matrix;
-    for (int row = 0; row < 3; row++) {
-        for (int col = 0; col < 3; col++) {
-            matrix.m[row * 4 + col] = basis.rotation[row * 3 + col];
-        }
-    }
-    matrix.m[3] = basis.translation.x;
-    matrix.m[7] = basis.translation.y;
-    matrix.m[11] = basis.translation.z;
-    return matrix;
-}
-
 AssetIdentity asset_identity_of(const ModelAsset &asset) {
     AssetIdentity identity;
     identity.source_path = asset.key.path;
@@ -94,9 +80,8 @@ void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<flo
         std::copy(still.rest.begin(), still.rest.end(), buffer->begin());
 }
 
-bool fill_instance_data(std::size_t index, const ModelAsset &asset, const InstanceTransform &transform,
-                        const AssetGeometryRef &geometry, const VertexStream &vertices, ViewportInstanceData *data,
-                        std::string *error) {
+bool fill_instance_data(std::size_t index, const ModelAsset &asset, const AssetGeometryRef &geometry,
+                        const VertexStream &vertices, ViewportInstanceData *data, std::string *error) {
     if (geometry->still.vertex_count != asset.vertices.size() || vertices.size() != geometry->still.rest.size()) {
         return refuse(error, TextBuilder()
                                  .literal("[FAIL] viewport: instance ")
@@ -121,8 +106,7 @@ bool fill_instance_data(std::size_t index, const ModelAsset &asset, const Instan
     }
     data->index = index;
     data->name = TextBuilder().literal(asset.name).literal(" #").integer(static_cast<long long>(index)).take();
-    data->transform = transform;
-    data->model_matrix = instance_matrix(transform);
+    data->model_matrix = Mat4{};
     data->still.vertices = vertices;
     data->still.geometry = geometry;
     data->still.indices = IndexStream(geometry->indices.data(), geometry->indices.size());
@@ -470,7 +454,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     const std::vector<ModelEvaluation> &poses = derived.pose_at(edit, world_view, frame);
     //   0 份模型的会话照出一帧：这一批字节里一个实例都没有（顶点与索引都是 0），但帧号、相机与身份都在。
     const std::size_t instance_count = edit.models();
-    //   The table the assembly reads: one row per model position, its asset and the transform it stands at.
+    //   The table the assembly reads: one row per model position, with the asset it is and the action it samples.
     const std::vector<EvaluationModelSource> world = evaluation_model_sources_of(edit, derived.assets);
     if (poses.size() != instance_count) {
         refuse(&scene.error, TextBuilder()
@@ -531,8 +515,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
             std::shared_ptr<std::vector<float>> &buffer = pool.take();
             write_vertex_stream(pool, buffer, geometries[i]->still);
             std::string fill_error;
-            if (!fill_instance_data(i, instance, world[i].transform, geometries[i], VertexStream(buffer), &data,
-                                    &fill_error)) {
+            if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), &data, &fill_error)) {
                 scene.error = fill_error;
                 return scene;
             }

@@ -54,8 +54,6 @@ inline std::uint64_t physics_instance_identity_digest(const std::vector<PhysicsM
     hash = digest_mix_u64(hash, static_cast<std::uint64_t>(models.size()));
     for (const PhysicsModelSource &model : models) {
         hash = digest_mix_text(hash, model.asset->name);
-        hash = digest_mix_vec3(hash, model.transform.translation);
-        hash = digest_mix_vec4(hash, model.transform.rotation);
         hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->skeleton.bones.size()));
         hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->rigid_bodies.size()));
         hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->joints.size()));

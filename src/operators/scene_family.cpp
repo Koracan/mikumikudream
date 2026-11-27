@@ -13,7 +13,6 @@
 #include "session/selection.h"
 #include "session/view_write.h"
 
-#include <cmath>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -63,24 +62,6 @@ void write_model_moved_data(OperatorData data, const std::string &identity, std:
     data.key("to").integer(static_cast<long long>(to));
     data.key("instances").integer(static_cast<long long>(landing.models()));
     write_order_data(data, landing);
-}
-
-//   What a transform write landed: the model it stands on and the seven numbers it now carries.
-void write_model_transform_data(OperatorData data, const std::string &identity, const InstanceTransform &transform) {
-    data.key("identity").text(identity);
-    data.key("translation")
-        .begin_array()
-        .number(transform.translation.x)
-        .number(transform.translation.y)
-        .number(transform.translation.z)
-        .end_array();
-    data.key("rotation")
-        .begin_array()
-        .number(transform.rotation.x)
-        .number(transform.rotation.y)
-        .number(transform.rotation.z)
-        .number(transform.rotation.w)
-        .end_array();
 }
 
 AnswerWith<EditData, session::View> model_file_added(const Params &params, OperatorData data, const EditData &edit,
@@ -215,61 +196,16 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
     return answer;
 }
 
-AnswerWith<EditData> model_transform_written(const Params &params, OperatorData data, const EditData &edit,
-                                             const session::View &view, const session::EditStack &) {
-    AnswerWith<EditData> answer;
-    const std::string op = "set_model_transform:";
-    std::size_t model = 0;
-    std::string refusal;
-    if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &model, &refusal))
-        return keep_document(
-            std::move(answer), edit,
-            TextBuilder().literal(op).literal(" refusing: ").literal(refusal).literal("; nothing was done"));
-    const NumbersView translation = param_numbers(params, "translation");
-    const NumbersView rotation = param_numbers(params, "rotation");
-    InstanceTransform transform;
-    transform.translation = Vec3{static_cast<float>(translation[0]), static_cast<float>(translation[1]),
-                                 static_cast<float>(translation[2])};
-    transform.rotation = Vec4{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
-                              static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
-    const float numbers[7] = {transform.translation.x, transform.translation.y, transform.translation.z,
-                              transform.rotation.x,    transform.rotation.y,    transform.rotation.z,
-                              transform.rotation.w};
-    for (const float number : numbers) {
-        if (!std::isfinite(number))
-            return keep_document(std::move(answer), edit,
-                                 TextBuilder().literal(op).literal(
-                                     " refusing: one of the seven numbers is not a finite number (NaN or"
-                                     " Inf), and a transform that carries one would make every frame the model"
-                                     " drives unrenderable; nothing was written"));
-    }
-    ModelTransformWrite write;
-    write.model = model;
-    write.transform = transform;
-    WrittenEdit written = a_model_transform_written(edit, write);
-    if (!written.landed())
-        return keep_document(
-            std::move(answer), edit,
-            TextBuilder().literal(op).literal(" refusing: ").literal(written.problem).literal("; nothing was written"));
-    answer.edit() = std::move(written.value);
-    const ModelValue *landed = answer.edit().model_at(model);
-    write_model_transform_data(data, model_identity_cell(answer.edit(), model),
-                               landed == nullptr ? InstanceTransform{} : landed->static_half().transform());
-    return answer;
-}
-
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_implementation<decltype(&model_file_added)> == Writes{true, true, false});
 static_assert(writes_of_implementation<decltype(&model_taken_out)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&model_moved)> == Writes{true, false, false});
-static_assert(writes_of_implementation<decltype(&model_transform_written)> == Writes{true, false, false});
-//   These four write no cell of this layer's state: a model file is read, a scene is reordered, a transform is written,
-//   and not one cell of the state beside the three values moves.
+//   These three write no cell of this layer's state: a model file is read, a scene is reordered, and not one cell of
+//   the state beside the three values moves.
 static_assert(!touches_state_of_implementation<decltype(&model_file_added)>);
 static_assert(!touches_state_of_implementation<decltype(&model_taken_out)>);
 static_assert(!touches_state_of_implementation<decltype(&model_moved)>);
-static_assert(!touches_state_of_implementation<decltype(&model_transform_written)>);
 
 template <class Implementation>
 Operator a_scene_operator(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -300,7 +236,7 @@ void register_scene_family() {
     add_operator(add);
 
     Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, model_taken_out);
-    remove.summary = "take one model instance out of the scene: its motion and its transform go with it, and the models"
+    remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
                      " after it move up by one position and keep their own numbers: delete_model(model). Its data says"
                      " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
                      " instances and order the scene holds afterwards";
@@ -318,7 +254,7 @@ void register_scene_family() {
     Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, model_moved);
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
                    " nothing but the order moves - every model keeps its own number, its"
-                   " motion and its transform. A move to the position the model already"
+                   " motion and where that motion puts it. A move to the position the model already"
                    " stands on moves nothing and is refused by name: move_model(identity, to). Its data says what"
                    " moved: identity, from, to, instances and the order the scene stands in afterwards";
     move.params = {
@@ -336,28 +272,6 @@ void register_scene_family() {
         write_model_moved_data(data, std::string(), 0, 0, EditData{});
     };
     add_operator(move);
-
-    Operator transform = a_scene_operator("set_model_transform", OperatorVisibility::Visible, model_transform_written);
-    transform.summary =
-        "write where one model instance stands in the scene: its translation and its rotation become the numbers this"
-        " call gives, and the rest of the model stays as it was - its number, its action and the file it came from."
-        " Every number has to be finite: a NaN or an Inf is refused by name before anything is written, and so is an"
-        " identity no model of this scene carries. set_model_transform(identity, translation, rotation). Its data"
-        " says what landed: identity, translation is the x,y,z it now carries and rotation the x,y,z,w quaternion";
-    transform.params = {
-        OperatorParam{"identity", true,
-                      "the model whose transform this call writes, by the identity the readings report (#3): a position"
-                      " is not an identity, so a number without the #, or one no model of this scene carries, is"
-                      " refused by name",
-                      "", ParamType::Text, false},
-        OperatorParam{"translation", true, "x,y,z in MMD units, written exactly as given", "", ParamType::Numbers, 3},
-        OperatorParam{"rotation", true, "x,y,z,w quaternion in VMD order, written exactly as given", "",
-                      ParamType::Numbers, 4}};
-    transform.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_model_transform_data(data, std::string(), InstanceTransform{});
-    };
-    add_operator(transform);
 }
 
 }

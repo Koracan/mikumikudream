@@ -477,15 +477,4 @@ Identity CameraTrackValue::compute() const {
     return merkle_identity("edit-data.camera-track", children, 1, payload.value());
 }
 
-StaticValue::StaticValue() { identity_ = compute(); }
-
-StaticValue::StaticValue(InstanceTransform transform) : transform_(transform) { identity_ = compute(); }
-
-Identity StaticValue::compute() const {
-    CanonicalBytes payload;
-    payload.vec3(transform_.translation);
-    payload.vec4(transform_.rotation);
-    return merkle_identity("edit-data.static", nullptr, 0, payload.value());
-}
-
 }

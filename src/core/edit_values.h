@@ -193,20 +193,4 @@ class CameraTrackValue {
 //   the bytes they carry, so the same records are the same track whatever order they arrived in.
 PersistentKeyMap<CameraKeyframe> camera_key_map_of(std::vector<CameraKeyframe> keys);
 
-//   One model's static half: where the instance stands in the world.
-class StaticValue {
-  public:
-    StaticValue();
-    explicit StaticValue(InstanceTransform transform);
-
-    const Identity &identity() const { return identity_; }
-    const InstanceTransform &transform() const { return transform_; }
-
-  private:
-    Identity compute() const;
-
-    Identity identity_;
-    InstanceTransform transform_;
-};
-
 }

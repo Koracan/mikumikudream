@@ -29,17 +29,16 @@ Identity ModelRecord::compute() const {
 
 ModelValue::ModelValue() { identity_ = compute(); }
 
-ModelValue::ModelValue(int model_identity, StaticValue static_half, MotionValue motion, ModelRecord record)
-    : model_identity_(model_identity), static_half_(std::move(static_half)), motion_(std::move(motion)),
-      record_(std::move(record)) {
+ModelValue::ModelValue(int model_identity, MotionValue motion, ModelRecord record)
+    : model_identity_(model_identity), motion_(std::move(motion)), record_(std::move(record)) {
     identity_ = compute();
 }
 
 Identity ModelValue::compute() const {
-    const Identity children[3] = {static_half_.identity(), motion_.identity(), record_.identity()};
+    const Identity children[2] = {motion_.identity(), record_.identity()};
     CanonicalBytes payload;
     payload.i64(model_identity_);
-    return merkle_identity("edit-data.model", children, 3, payload.value());
+    return merkle_identity("edit-data.model", children, 2, payload.value());
 }
 
 EditData::EditData() : project_(ProjectValue()) { identity_ = compute(); }

@@ -151,9 +151,8 @@ class SkeletonEvaluator {
         const std::vector<Vec3> *normals = nullptr;
     };
     //   The skin of one row: kept when that row was made from the pose this model was last skinned for (the kept
-    //   one is the pose, the morph weights and the instance it was made for), made and kept otherwise.
-    SkinnedModel skin_of(std::size_t model_index, const ModelEvaluation &row, const ModelAsset &asset,
-                         const InstanceTransform &transform);
+    //   one is the pose and its morph weights), made and kept otherwise.
+    SkinnedModel skin_of(std::size_t model_index, const ModelEvaluation &row, const ModelAsset &asset);
     //   The skin door of this evaluator: the result row of this model, skinned if the kept one is another pose's.
     void skin(const std::vector<EvaluationModelSource> &models, const PoseSet &poses, std::size_t model_index);
 
@@ -245,10 +244,9 @@ class SkeletonEvaluator {
     std::vector<ModelUsage> model_usage_;
     ModelUsage &usage_of(std::size_t model_index);
 
-    //   The skin one model has made, and the three things it was made from: a pose (the bone matrices, one row per
-    //   bone plus the identity row a width-carrying skin reads past the last bone), that pose's morph weights, and
-    //   the instance the model is. A reader that names the same three reads the bytes that model's row already
-    //   carries.
+    //   The skin one model has made, and the two things it was made from: a pose (the bone matrices, one row per
+    //   bone plus the identity row a width-carrying skin reads past the last bone) and that pose's morph weights. A
+    //   reader that names the same two reads the bytes that model's row already carries.
     struct KeptSkin {
         bool held = false;
         long long serial = 0;
@@ -256,7 +254,6 @@ class SkeletonEvaluator {
         const ModelAsset *asset = nullptr;
         std::size_t asset_vertices = 0;
         std::size_t asset_morphs = 0;
-        InstanceTransform transform;
         std::vector<Mat4> bones;
         std::vector<float> morph_weights;
     };

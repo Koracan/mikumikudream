@@ -95,10 +95,6 @@ template <> struct TagOf<ProjectSessionOptions> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "session";
 };
-template <> struct TagOf<InstanceTransform> {
-    static constexpr Tag tag = Tag::Object;
-    static constexpr std::string_view name = "transform";
-};
 template <> struct TagOf<SceneObject> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "object";
@@ -192,7 +188,6 @@ struct RulesFor {
 template <class Visitor> void describe(const ProjectModel &v, Visitor &f) {
     f.field("identity", &ProjectModel::identity, f.refuse(1, 2147483647));
     f.field("reference", &ProjectModel::reference, f.text());
-    f.field("transform", &ProjectModel::transform);
     f.field("motion", &ProjectModel::motion);
 }
 
@@ -284,11 +279,6 @@ template <class Visitor> void describe(const ProjectSessionOptions &v, Visitor &
     f.field("profile", &ProjectSessionOptions::profile, f.text());
     f.field("substeps", &ProjectSessionOptions::substeps);
     f.field("physics", &ProjectSessionOptions::physics);
-}
-
-template <class Visitor> void describe(const InstanceTransform &v, Visitor &f) {
-    f.field("translation", &InstanceTransform::translation);
-    f.field("rotation", &InstanceTransform::rotation);
 }
 
 template <class Visitor> void describe(const SceneObject &v, Visitor &f) {

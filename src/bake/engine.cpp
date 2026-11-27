@@ -226,12 +226,12 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 using KeptFrame = std::function<void(FrameIndex, const std::vector<LocalPose> &, const std::vector<BonePose> &)>;
 
 //   Everything one bake pass reads, named one by one: the shared asset (bones, morphs, rigid bodies, joints), the
-//   action value it samples, where the model stands, and the pose table the pass fills. The world table this pass walks
-//   is built here out of those three, and the two per-call tables the evaluator and the stepper read come out of it.
-EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, InstanceTransform transform,
-                          PoseSet &poses, PhysicsStepper *stepper, const PhysicsProfile &profile, int substeps,
-                          long long seed, long long to, long long keep_from, const KeptFrame &keep_frame,
-                          bool want_worlds, bool report_progress = false) {
+//   action value it samples, and the pose table the pass fills. The world table this pass walks is built here out of
+//   those two, and the two per-call tables the evaluator and the stepper read come out of it.
+EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, PoseSet &poses, PhysicsStepper *stepper,
+                          const PhysicsProfile &profile, int substeps, long long seed, long long to,
+                          long long keep_from, const KeptFrame &keep_frame, bool want_worlds,
+                          bool report_progress = false) {
     EvalOutput out;
     const DeformSkeleton &skeleton = asset.skeleton;
     const std::size_t bone_count = skeleton.bones.size();
@@ -243,7 +243,7 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     evaluator.set_start_frame(static_cast<FrameIndex>(seed));
     NullPhysicsStepper null_stepper;
     PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
-    WorldInHand world = a_world_in_hand(WorldTable{{&asset, &motion, transform, 0}}, physics, poses, GestureOverride{});
+    WorldInHand world = a_world_in_hand(WorldTable{{&asset, &motion, 0}}, physics, poses, GestureOverride{});
     world.machine = &evaluator;
     WorldWalk walk;
     walk.world = &world;
@@ -973,9 +973,8 @@ BakedProduct bake_model(const BakeRequest &request) {
     if (physics_on)
         stepper = make_bullet_physics_stepper(profile, gravity);
     PoseSet poses;
-    const EvalOutput ground_truth =
-        evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), profile, substeps, seed, to, from,
-                       write_keys_of_frame, !ground_truth_path.empty(), true);
+    const EvalOutput ground_truth = evaluate_range(model, motion, poses, stepper.get(), profile, substeps, seed, to,
+                                                   from, write_keys_of_frame, !ground_truth_path.empty(), true);
     if (!ground_truth.non_finite.empty()) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }

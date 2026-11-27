@@ -62,33 +62,12 @@ inline btQuaternion quaternion_from_vec4(const Vec4 &value) {
 inline Vec3 to_vec3(const btVector3 &value) { return Vec3{value.x(), value.y(), value.z()}; }
 inline Vec4 to_vec4(const btQuaternion &value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
 
-inline btTransform instance_bt_transform(const InstanceTransform &transform) {
-    const InstanceTransformBasis basis = instance_transform_basis(transform);
-    btTransform out;
-    out.setBasis(btMatrix3x3(basis.rotation[0], basis.rotation[1], basis.rotation[2], basis.rotation[3],
-                             basis.rotation[4], basis.rotation[5], basis.rotation[6], basis.rotation[7],
-                             basis.rotation[8]));
-    out.setOrigin(to_bt(basis.translation));
-    return out;
-}
-
-inline btTransform pose_sample_to_world(const InstanceTransform &transform, const BonePoseSample &sample) {
-    btTransform local;
-    local.setOrigin(to_bt(sample.position));
-    local.setRotation(quaternion_from_vec4(sample.rotation));
-    return instance_bt_transform(transform) * local;
-}
-
-inline btTransform channel_bone_world(const InstanceTransform &transform, const PoseChannel &channel,
-                                      std::size_t bone) {
+inline btTransform channel_bone_world(const PoseChannel &channel, std::size_t bone) {
     const BonePoseSample &sample = channel.bones[bone];
-    if (instance_transform_is_identity(transform)) {
-        btTransform pose;
-        pose.setOrigin(to_bt(sample.position));
-        pose.setRotation(quaternion_from_vec4(sample.rotation));
-        return pose;
-    }
-    return pose_sample_to_world(transform, sample);
+    btTransform pose;
+    pose.setOrigin(to_bt(sample.position));
+    pose.setRotation(quaternion_from_vec4(sample.rotation));
+    return pose;
 }
 
 inline float axis_value(const Vec3 &value, int axis) {
@@ -236,9 +215,6 @@ struct BulletPhysicsStepper::Impl {
     std::unique_ptr<btRigidBody> ground_body;
     std::unique_ptr<bullet_stepper_detail::GroundFilterCallback> ground_filter;
 
-    std::vector<btTransform> instance_world;
-    std::vector<btTransform> instance_world_inverse;
-
     std::vector<std::vector<btTransform>> bone_pose;
     std::vector<std::vector<char>> driven_position;
     std::vector<std::vector<char>> driven_rotation;
@@ -339,8 +315,6 @@ struct BulletPhysicsStepper::Impl {
         broadphase.reset();
         dispatcher.reset();
         config.reset();
-        instance_world.clear();
-        instance_world_inverse.clear();
         bone_pose.clear();
         driven_position.clear();
         driven_rotation.clear();
@@ -410,15 +384,6 @@ struct BulletPhysicsStepper::Impl {
 
     std::uint64_t current_world_digest(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
                                        const Vec3 &gravity) const;
-
-    const btTransform &instance_of(std::size_t model) const {
-        static const btTransform identity = btTransform::getIdentity();
-        return model < instance_world.size() ? instance_world[model] : identity;
-    }
-    const btTransform &instance_inverse_of(std::size_t model) const {
-        static const btTransform identity = btTransform::getIdentity();
-        return model < instance_world_inverse.size() ? instance_world_inverse[model] : identity;
-    }
 };
 
 }

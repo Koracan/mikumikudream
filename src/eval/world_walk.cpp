@@ -37,7 +37,6 @@ WorldInHand a_world_in_hand(WorldTable table, PhysicsStepper &stepper, PoseSet &
         rigid_bodies += asset == nullptr ? 0 : static_cast<long long>(asset->rigid_bodies.size());
         physics[model].asset = asset;
         physics[model].motion = table[model].motion;
-        physics[model].transform = table[model].transform;
     }
     WorldInHand world{std::move(table), std::move(physics), stepper, poses, nullptr, candidate, rigid_bodies};
     return world;
