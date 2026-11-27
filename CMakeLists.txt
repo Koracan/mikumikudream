@@ -8,7 +8,7 @@ project(MikuMikuDream VERSION 0.1.0 LANGUAGES C CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
 
 # 算子表的形状号是唯一的对外承诺，它的唯一来源就是这一个数；其余都是它的读者。
-set(MMDM_API_VERSION 39)
+set(MMDM_API_VERSION 40)
 if(NOT MMDM_API_VERSION MATCHES "^[1-9][0-9]*$")
   message(FATAL_ERROR "MMDM_API_VERSION 必须是正整数，现在是 '${MMDM_API_VERSION}'")
 endif()
