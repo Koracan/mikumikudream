@@ -16,6 +16,7 @@
 #include <limits>
 #include <numeric>
 #include <string>
+#include <utility>
 
 namespace mmdm {
 namespace {
@@ -752,6 +753,13 @@ void fk_pass_of(Slot &slot, std::size_t index, const EvaluationModelSource &sour
     collect_one(index, slot, source, out, false, false, nullptr);
 }
 
+//   The batch a door that names no models runs on: every row of the caller's table, in model order.
+SkeletonEvaluator::ModelBatch every_model_of(std::size_t count) {
+    SkeletonEvaluator::ModelBatch batch(count);
+    std::iota(batch.begin(), batch.end(), std::size_t{0});
+    return batch;
+}
+
 bool this_beat_skins(SkeletonEvaluator::SkinTheModels skin, std::size_t named, std::size_t index) {
     if (skin == SkeletonEvaluator::SkinTheModels::EveryModel)
         return true;
@@ -932,13 +940,14 @@ void SkeletonEvaluator::reserve_per_model_rows(std::size_t models) {
         model_usage_.resize(models);
 }
 
-//   The models' warning lines merged into the evaluator's own list: model order, one line per code. The
-//   smaller model index wins, so a beat's sequence is a function of the scene and not of which worker
-//   finished first.
-void SkeletonEvaluator::merge_warnings() {
+//   The models' warning lines merged into the evaluator's own list: the batch's order, one line per code. A
+//   door that names every model in model order makes the smaller model index win, so a beat's sequence is a
+//   function of the scene and not of which worker finished first.
+void SkeletonEvaluator::merge_warnings(const ModelBatch &batch) {
     std::vector<Slot> &slots = resident_->slots;
-    const std::size_t count = slots.size();
-    for (std::size_t at = 0; at < count; at++) {
+    for (std::size_t at : batch) {
+        if (at >= slots.size())
+            continue;
         Slot &slot = slots[at];
         if (slot.runtime == nullptr)
             continue;
@@ -961,18 +970,22 @@ void SkeletonEvaluator::merge_warnings() {
 //   motion, and built only when that model's identity moved. Building one slot is the whole per-bone pass (the
 //   parent chain with its loop walk, the draw order, the IK chains), so a beat that keeps a slot pays none of
 //   that for it. A beat that keeps every slot wakes no worker at all.
-void SkeletonEvaluator::keep_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses) {
+void SkeletonEvaluator::keep_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
+                                   const ModelBatch &batch) {
     reserve_per_model_rows(models.size());
     poses.resize(models.size());
     resident_->resize(models.size());
-    //   The sampler of every model is asked about serially: rebinding one drops THAT model's state, and that
-    //   answer decides which slots the round below has to build.
-    for (std::size_t i = 0; i < models.size(); i++)
-        sampler_for(i, models[i]);
+    //   The sampler of every model of the batch is asked about serially: rebinding one drops THAT model's state,
+    //   and that answer decides which slots the round below has to build. A model the batch does not name keeps
+    //   the sampler it has: it is bound when the round that names it runs.
+    for (std::size_t index : batch) {
+        if (index < models.size())
+            sampler_for(index, models[index]);
+    }
     std::vector<std::size_t> rebuild;
-    for (std::size_t i = 0; i < models.size(); i++) {
-        if (!resident_->slots[i].holds(models[i], poses.at(i)))
-            rebuild.push_back(i);
+    for (std::size_t index : batch) {
+        if (index < resident_->slots.size() && !resident_->slots[index].holds(models[index], poses.at(index)))
+            rebuild.push_back(index);
     }
     workers_->run(rebuild.size(), [this, &models, &poses, &rebuild](std::size_t at) {
         const std::size_t index = rebuild[at];
@@ -984,33 +997,41 @@ void SkeletonEvaluator::keep_state(const std::vector<EvaluationModelSource> &mod
         slot.bone_count = models[index].asset->skeleton.bones.size();
         usage_of(index).runtime_builds++;
     });
-    merge_warnings();
+    merge_warnings(batch);
 }
 
 //   One beat's frame per model, and the skin pass on the tail of the same round: the two halves that used to
 //   be woken apart share one round here, so a beat that wants both pays for two rounds (the FK pass, and the
 //   trip the physics write-back leaves behind) and never for one round per model.
-void SkeletonEvaluator::trip_after_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
-                                              SkinTheModels which_models, std::size_t skin_model) {
+void SkeletonEvaluator::run_physics_trip(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                                         const ModelBatch &batch, SkinTheModels which_models, std::size_t skin_model) {
     std::vector<Slot> &slots = resident_->slots;
-    const bool everything_is_new = results_.size() != slots.size();
-    results_.resize(slots.size());
-    workers_->run(slots.size(),
-                  [this, &models, &poses, &slots, everything_is_new, which_models, skin_model](std::size_t index) {
-                      Slot &slot = slots[index];
-                      ModelUsage &usage = usage_of(index);
-                      const long long wrote = slot.runtime->apply_physics_pose() + slot.runtime->evaluate_pass(true);
-                      usage.world_matrix_updates += wrote;
-                      usage.after_physics_world_matrix_updates += wrote;
-                      collect_one(index, slot, models[index], &results_[index], true, everything_is_new, nullptr);
-                      if (this_beat_skins(which_models, skin_model, index))
-                          skin(models, poses, index);
-                  });
-    merge_warnings();
+    if (results_.size() != slots.size()) {
+        results_.resize(slots.size());
+        //   A row the table did not have before is nobody's pose: every row is marked, not just the ones this
+        //   trip runs, so that a frame running its models in batches rebuilds each of them once.
+        rows_to_rebuild_.assign(slots.size(), 1);
+    }
+    workers_->run(batch.size(), [this, &models, &poses, &slots, &batch, which_models, skin_model](std::size_t at) {
+        const std::size_t index = batch[at];
+        if (index >= slots.size() || slots[index].runtime == nullptr)
+            return;
+        const bool everything_is_new = rows_to_rebuild_[index] != 0;
+        rows_to_rebuild_[index] = 0;
+        Slot &slot = slots[index];
+        ModelUsage &usage = usage_of(index);
+        const long long wrote = slot.runtime->apply_physics_pose() + slot.runtime->evaluate_pass(true);
+        usage.world_matrix_updates += wrote;
+        usage.after_physics_world_matrix_updates += wrote;
+        collect_one(index, slot, models[index], &results_[index], true, everything_is_new, nullptr);
+        if (this_beat_skins(which_models, skin_model, index))
+            skin(models, poses, index);
+    });
+    merge_warnings(batch);
 }
 
-void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
-                                 const GestureOverride &candidate, SkinTheModels which_models, std::size_t skin_model) {
+void SkeletonEvaluator::run_fk_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
+                                    const GestureOverride &candidate, const ModelBatch &batch) {
     bool capture_bind = bind_origins_.size() != models.size();
     if (!capture_bind) {
         for (std::size_t i = 0; i < models.size() && !capture_bind; i++) {
@@ -1029,19 +1050,37 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
         }
     }
 
-    keep_state(models, poses);
+    keep_state(models, poses, batch);
+    run_fk_round(models, frame, candidate, batch);
+    publish_poses(batch, frame);
+    resolve_start_frame(frame);
+}
+
+void SkeletonEvaluator::run_fk_round(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
+                                     const GestureOverride &candidate, const ModelBatch &batch) {
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
-    workers_->run(slots.size(), [this, &models, &slots, frame, &candidate](std::size_t index) {
+    workers_->run(batch.size(), [this, &models, &slots, &batch, frame, &candidate](std::size_t at) {
+        const std::size_t index = batch[at];
+        if (index >= slots.size())
+            return;
         fk_pass_of(slots[index], index, models[index], frame, candidate, &before_write_back_[index], usage_of(index));
     });
+}
 
-    for (Slot &slot : slots)
-        slot.runtime->publish_pose(frame);
+void SkeletonEvaluator::publish_poses(const ModelBatch &batch, FrameIndex frame) {
+    std::vector<Slot> &slots = resident_->slots;
+    for (std::size_t index : batch) {
+        if (index < slots.size() && slots[index].runtime != nullptr)
+            slots[index].runtime->publish_pose(frame);
+    }
+}
 
-    resolve_start_frame(frame);
-
-    trip_after_write_back(models, poses, which_models, skin_model);
+void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
+                                 const GestureOverride &candidate, SkinTheModels which_models, std::size_t skin_model) {
+    const ModelBatch every_model = every_model_of(models.size());
+    run_fk_pass(models, poses, frame, candidate, every_model);
+    run_physics_trip(models, poses, every_model, which_models, skin_model);
     solve_controller_half(models, poses, frame, candidate);
 }
 
@@ -1051,11 +1090,22 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
 //   already solved it.
 void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
                                               FrameIndex frame, const GestureOverride &candidate) {
-    ik_half_ = IkApplyReadings{};
+    solve_controller_half(models, poses, frame, candidate, every_model_of(models.size()));
+}
+
+void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
+                                              FrameIndex frame, const GestureOverride &candidate,
+                                              const ModelBatch &batch) {
     ik_half_runs_ += 1;
+    ik_half_rows_.resize(models.size());
     std::vector<Slot> &slots = resident_->slots;
     bool pose_moved = false;
-    for (std::size_t index = 0; index < slots.size() && index < models.size(); index++) {
+    for (std::size_t index : batch) {
+        if (index >= slots.size() || index >= models.size())
+            continue;
+        //   A model this frame solves nothing for contributes nothing to the fold: the row it carried last time
+        //   goes first, so a chain that stopped being solved does not answer for the ones still running.
+        ik_half_rows_[index] = IkApplyReadings{};
         Slot &slot = slots[index];
         if (slot.runtime == nullptr || !slot.runtime->chains_planned || slot.runtime->half_constraints.empty())
             continue;
@@ -1063,17 +1113,25 @@ void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelS
         const MotionValue *motion = models[index].motion;
         if (asset == nullptr || motion == nullptr || index >= results_.size())
             continue;
-        const IkApplyReadings one = apply_controller_ik(slot.runtime->half_constraints, models[index].model_identity,
-                                                        *asset, *motion, slot.runtime->half_controllers, frame,
-                                                        candidate, results_[index], sampler_of_beat(index));
+        IkApplyReadings one = apply_controller_ik(slot.runtime->half_constraints, models[index].model_identity, *asset,
+                                                  *motion, slot.runtime->half_controllers, frame, candidate,
+                                                  results_[index], sampler_of_beat(index));
         if (!one.ran)
             continue;
-        fold_ik_readings(one, &ik_half_);
-        if (one.solved == 0)
-            continue;
-        pose_moved = true;
-        note_pose_half_wrote(index);
+        if (one.solved != 0) {
+            pose_moved = true;
+            note_pose_half_wrote(index);
+        }
+        ik_half_rows_[index] = std::move(one);
     }
+    IkApplyReadings folded;
+    for (const IkApplyReadings &row : ik_half_rows_) {
+        if (row.ran)
+            fold_ik_readings(row, &folded);
+    }
+    ik_half_ = std::move(folded);
+    //   The channel is what the world reads, so a half that moved one model of this batch makes every row of the
+    //   frame read again: a batch that ran on its own then leaves the table a call over every model leaves.
     if (pose_moved)
         publish_pose_world_reads(models, poses);
 }
@@ -1099,20 +1157,17 @@ void SkeletonEvaluator::republish_after_physics(const std::vector<EvaluationMode
                                                 FrameIndex frame, const GestureOverride &candidate,
                                                 const std::vector<char> &pose_moved, SkinTheModels which_models,
                                                 std::size_t skin_model) {
-    keep_state(models, poses);
+    const ModelBatch every_model = every_model_of(models.size());
+    keep_state(models, poses, every_model);
     std::vector<Slot> &slots = resident_->slots;
-    before_write_back_.resize(slots.size());
     std::vector<std::size_t> recompute;
     for (std::size_t index = 0; index < slots.size(); index++) {
         const bool caller_says_so = index >= pose_moved.size() || pose_moved[index] != 0;
         if (caller_says_so || fk_pass_has_to_run(index, poses, models, candidate))
             recompute.push_back(index);
     }
-    workers_->run(recompute.size(), [this, &models, &slots, &recompute, frame, &candidate](std::size_t at) {
-        const std::size_t index = recompute[at];
-        fk_pass_of(slots[index], index, models[index], frame, candidate, &before_write_back_[index], usage_of(index));
-    });
-    trip_after_write_back(models, poses, which_models, skin_model);
+    run_fk_round(models, frame, candidate, recompute);
+    run_physics_trip(models, poses, every_model, which_models, skin_model);
 }
 
 //   同一帧的姿态又算了一遍，而世界读的是姿态通道：把这一趟显示的那一份写回去。刚体写回的那几行不改位置与
@@ -1172,7 +1227,7 @@ bool SkeletonEvaluator::republish_physics_pass(const std::vector<EvaluationModel
                     " edit data moved); nothing was republished");
         return false;
     }
-    trip_after_write_back(models, poses, SkinTheModels::None, 0);
+    run_physics_trip(models, poses, every_model_of(models.size()));
     return true;
 }
 

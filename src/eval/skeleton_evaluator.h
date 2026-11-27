@@ -68,6 +68,12 @@ class SkeletonEvaluator {
     void set_start_frame(FrameIndex frame);
     FrameIndex start_frame() const { return start_frame_; }
 
+    //   One batch of models, by index into the table the caller hands over. The three passes of a frame each take
+    //   one, so a caller that splits a frame's models into layers runs a round per layer: inside a layer the work
+    //   is still one round, between layers it is serial. A batch that names every model runs the pass a door
+    //   without a batch runs, byte for byte; a batch that names none runs nothing.
+    using ModelBatch = std::vector<std::size_t>;
+
     //   Which models want their skin in the SAME round as the trip after the physics write-back: a beat that
     //   needs both halves wakes the workers twice, never three times (once for the FK pass, once for the trip
     //   the physics left behind with the skin on its tail), and never once per model.
@@ -79,6 +85,13 @@ class SkeletonEvaluator {
     void evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
                   const GestureOverride &candidate, SkinTheModels skin = SkinTheModels::None,
                   std::size_t skin_model = 0);
+
+    //   The FK pass over one batch of models: the state of those models kept or built, the frame sampled into
+    //   them, the pass over their bones, and the pose it produced published into their rows of the channel. It is
+    //   the first of the three passes a frame runs, and a frame whose models are split into batches gets the same
+    //   bytes out of them as one call that names every model.
+    void run_fk_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
+                     const GestureOverride &candidate, const ModelBatch &batch);
 
     //   The caller's half of "which models the pose cannot be taken from the resident state for": one entry
     //   per model, in model order, 1 meaning that model's pose has to be computed again (the frame the state
@@ -93,6 +106,14 @@ class SkeletonEvaluator {
     //   never runs the FK pass and never steps the physics. False means there is no state of those models
     //   to run it on (nothing was republished).
     bool republish_physics_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
+
+    //   The trip above over one batch of models: the same round, the same cells, on those models alone. A frame
+    //   whose models are split into batches runs one trip per batch, and what it leaves adds up to one trip over
+    //   every model. This pass reads what the physics write-back left in the channel, so the batches of a split
+    //   frame all run after every batch's FK pass and after that write-back.
+    void run_physics_trip(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                          const ModelBatch &batch, SkinTheModels skin = SkinTheModels::None,
+                          std::size_t skin_model = 0);
 
     //   世界读的是姿态通道，而"同一帧的姿态又算了一遍"（拖动、数值输入，含控制器那一半解完之后）这一趟不经过
     //   换帧，于是通道得由会话点名写一次：刚体写回的那几行只换"属于哪一份姿态"，其余行连位置一起换成这一趟
@@ -165,6 +186,12 @@ class SkeletonEvaluator {
     //   caller that derived the pose again (the physics write-back) runs it once more instead of paying for the pass.
     void solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
                                const GestureOverride &candidate);
+    //   The same half over one batch of models. Its readings are one row per model, and ik_half() is that table
+    //   folded in model order: the half run a layer at a time answers what one call over every model answers. The
+    //   channel it republishes is the whole table's either way: the world reads the channel, so one model moving
+    //   makes every row of the frame read again.
+    void solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
+                               const GestureOverride &candidate, const ModelBatch &batch);
     //   这一拍求值这份模型用的那一份采样器（求值刚跑完时它就在）：IK 半边借它读控制器值，只读，不改这一层留着的
     //   状态。空指针 = 这份模型这一拍还没被采过，调用方得自己建一份。
     const MotionSampler *sampler_of_beat(std::size_t model_index) const {
@@ -185,13 +212,18 @@ class SkeletonEvaluator {
     //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads
     //   (the kept skins are one of them: a skin grown inside the round would move the row a sibling thread holds).
     void reserve_per_model_rows(std::size_t models);
-    //   The models' warning lines merged into the evaluator's own list: model order, one line per code.
-    void merge_warnings();
-    //   The frame the per-model workers sample (the beat's own, unless a counter-proof arm asks otherwise).
-    //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
-    void trip_after_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
-                               SkinTheModels skin, std::size_t skin_model);
-    //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
+    //   The models' warning lines merged into the evaluator's own list: in the order the batch names them, one line
+    //   per code. A door that names every model in model order then makes a beat's sequence a function of the
+    //   scene, not of which worker finished first.
+    void merge_warnings(const ModelBatch &batch);
+    //   The FK pass over one batch, into the before-the-write-back half: one round, one job per model, and the
+    //   state of those models already kept or built by the door above.
+    void run_fk_round(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
+                      const GestureOverride &candidate, const ModelBatch &batch);
+    //   The pose each model of the batch hands to the channel: the frame the workers sampled it at, and the world
+    //   matrices the pass just wrote.
+    void publish_poses(const ModelBatch &batch, FrameIndex frame);
+    //   Whether the trip has to build this model's pose again instead of keeping the one that is resident.
     bool fk_pass_has_to_run(std::size_t index, const PoseSet &poses, const std::vector<EvaluationModelSource> &models,
                             const GestureOverride &candidate) const;
 
@@ -225,7 +257,7 @@ class SkeletonEvaluator {
     //   trip on the same models keeps it: this is where a beat stops rebuilding what it could keep.
     struct Resident;
     std::unique_ptr<Resident> resident_;
-    void keep_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
+    void keep_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses, const ModelBatch &batch);
 
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
@@ -233,9 +265,16 @@ class SkeletonEvaluator {
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;
     //   What the controller half left on the last pose this evaluator handed out, and how many times it has run in this
-    //   evaluator's life.
+    //   evaluator's life. The readings are one row per model, folded in model order below: a half run a batch at a
+    //   time and a half run over every model then read the same, and a model the batch does not name keeps its row
+    //   for the round that does name it.
     IkApplyReadings ik_half_;
+    std::vector<IkApplyReadings> ik_half_rows_;
     long long ik_half_runs_ = 0;
+    //   Which result rows came from another model: every row of the table is marked when the table is resized, and
+    //   the trip that rebuilds a row clears its mark. A trip over a batch leaves the other rows marked, so a frame
+    //   split into batches rebuilds each row once, exactly as one trip over every model does.
+    std::vector<char> rows_to_rebuild_;
     std::vector<std::vector<Vec3>> bind_origins_;
     std::vector<std::vector<Mat4>> bind_worlds_;
     std::vector<SkinScratch> skin_scratch_;
