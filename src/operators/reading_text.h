@@ -60,9 +60,11 @@ struct ExternalParentTargetModelReading {
 };
 
 //   The external parent cell the selection stands on at one frame: whether the selected node is one a record can be
-//   indexed by, where it hangs on at this frame, whether that target still stands, and the frames its own track carries
-//   records on. The models beside the cell are the ones it could hang on here, which is every other model of the scene
-//   this session parsed - a record naming the node's own model is an append parent's job, not this edge's.
+//   indexed by, where it hangs on at this frame, whether that target still stands, the frames it is bound on, and
+//   whether this frame carries a record of its own. A binding is a record that names a target; the record that ends one
+//   is a record of the track and not a frame the node hangs on, so the two lists are two facts. The models beside the
+//   cell are the ones it could hang on here, which is every other model of the scene this session parsed - a record
+//   naming the node's own model is an append parent's job, not this edge's.
 struct ExternalParentCellReading {
     bool selected = false;
     std::string model;
@@ -72,7 +74,8 @@ struct ExternalParentCellReading {
     std::string target_model;
     std::string target_bone;
     bool alive = false;
-    std::vector<FrameIndex> records;
+    bool has_record = false;
+    std::vector<FrameIndex> bindings;
     std::vector<ExternalParentTargetModelReading> models;
     std::string problem;
 };

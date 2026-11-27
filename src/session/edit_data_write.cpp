@@ -223,6 +223,30 @@ EditData write_an_external_parent(const EditData &old, const ExternalParentWrite
     case NodeLocalWriter::ItsControllerTrack:
         break;
     }
+    //   The record taken out whole: the frame it names carries one, and the record before it holds again from there. A
+    //   call that names both a deletion and a target is refused, because the two writes say opposite things.
+    if (write.delete_the_record) {
+        if (write.has_a_target)
+            return a_refused_binding(
+                old, problem,
+                TextBuilder().literal("this call takes the frame's record out (delete) and names a target "
+                                      "as well: a record is written or taken away, not both"));
+        ExternalParentTrackValue track = binding_track_of(*model, write.node);
+        const std::size_t carried = track.keyframes.count_at(write.frame);
+        if (carried == 0)
+            return a_refused_binding(old, problem,
+                                     TextBuilder()
+                                         .literal("'")
+                                         .literal(write.node)
+                                         .literal("' carries no record at frame ")
+                                         .integer(write.frame)
+                                         .literal(" (that track carries ")
+                                         .integer(static_cast<long long>(track.keyframes.size()))
+                                         .literal(" record(s)), so there is nothing to delete"));
+        track.keyframes = track.keyframes.erase(write.frame);
+        const MotionValue next = model->motion().with_external_parent_track(std::move(track));
+        return old.with_model_at(slot, ModelValue(model->model_identity(), next, model->record()));
+    }
     if (!write.has_a_target)
         return a_binding_landed(old, slot, *model, binding_track_of(*model, write.node), write);
     if (write.target_model <= 0 || write.target_bone.empty())

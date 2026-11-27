@@ -216,103 +216,19 @@ PanelFrame {
                     }
                 }
 
-                //   The external parent cell: where the selected node hangs on at this frame, the two dropdowns a bind
-                //   names its target by, and the line saying which frames its own track carries a record on. The three
-                //   words are the three states - bound to a target, bound to nothing, and a record whose target is gone -
-                //   and the two cells under the dropdowns ask for one write each. The lists are the other models of this
-                //   scene and their bones: a record naming this node's own model is an append parent's job.
-                Column {
-                    id: externalParentPage
-
-                    readonly property int cellWidth: 64
-
-                    width: parent.width
-                    spacing: 4
+                //   The external parent, as the one line this panel keeps of it: the frames the selected node is bound
+                //   on, and nothing at all when it hangs on nothing. The bind, the unbind and the delete stand behind the
+                //   Edit menu's row, where they take a whole paragraph of their own and no pixels of this panel.
+                Label {
+                    objectName: "mmdm_prop_external_parent_records"
+                    x: backend.panelInset
+                    width: parent.width - 2 * backend.panelInset
+                    wrapMode: Text.Wrap
+                    color: backend.colorWindowText
                     visible: panel.view.externalParentPage
                     height: visible ? implicitHeight : 0
-
-                    Label {
-                        objectName: "mmdm_prop_external_parent_label"
-                        x: backend.panelInset
-                        width: parent.width - 2 * backend.panelInset
-                        text: panel.view.externalParentLabel
-                        font.bold: true
-                        color: backend.colorWindowText
-                        elide: Text.ElideRight
-                    }
-
-                    Label {
-                        objectName: "mmdm_prop_external_parent_state"
-                        x: backend.panelInset
-                        width: parent.width - 2 * backend.panelInset
-                        wrapMode: Text.Wrap
-                        color: backend.colorWindowText
-                        text: panel.view.externalParentText
-                        Component.onCompleted: backend.register_named("mmdm_prop_external_parent_state", this)
-                    }
-
-                    PanelDropDown {
-                        id: externalParentModel
-
-                        objectName: "mmdm_prop_external_parent_model"
-                        x: backend.panelInset
-                        width: parent.width - 2 * backend.panelInset
-                        model: panel.view.externalParentModelLabels
-                        onPicked: (index) => backend.external_parent_model_chosen(index)
-                        Component.onCompleted: backend.register_named("mmdm_prop_external_parent_model", this)
-                    }
-
-                    PanelDropDown {
-                        id: externalParentBone
-
-                        objectName: "mmdm_prop_external_parent_bone"
-                        x: backend.panelInset
-                        width: parent.width - 2 * backend.panelInset
-                        model: panel.view.externalParentBones
-                        onPicked: (index) => backend.external_parent_bone_chosen(index)
-                        Component.onCompleted: backend.register_named("mmdm_prop_external_parent_bone", this)
-                    }
-
-                    Row {
-                        id: externalParentCells
-
-                        x: backend.panelInset
-                        width: parent.width - 2 * backend.panelInset
-                        spacing: 4
-
-                        PanelChoice {
-                            id: externalParentBind
-
-                            objectName: "mmdm_prop_external_parent_bind"
-                            text: panel.view.externalParentBindLabel
-                            width: externalParentPage.cellWidth
-                            enabled: panel.view.externalParentCanBind
-                            onClicked: backend.external_parent_bound()
-                            Component.onCompleted: backend.register_named("mmdm_prop_external_parent_bind", this)
-                        }
-
-                        PanelChoice {
-                            id: externalParentUnbind
-
-                            objectName: "mmdm_prop_external_parent_unbind"
-                            text: panel.view.externalParentUnbindLabel
-                            width: externalParentPage.cellWidth
-                            enabled: panel.view.externalParentBound
-                            onClicked: backend.external_parent_unbound()
-                            Component.onCompleted: backend.register_named("mmdm_prop_external_parent_unbind", this)
-                        }
-                    }
-
-                    Label {
-                        objectName: "mmdm_prop_external_parent_records"
-                        x: backend.panelInset
-                        width: parent.width - 2 * backend.panelInset
-                        wrapMode: Text.Wrap
-                        color: backend.colorWindowText
-                        visible: text.length > 0
-                        text: panel.view.externalParentRecords
-                        Component.onCompleted: backend.register_named("mmdm_prop_external_parent_records", this)
-                    }
+                    text: panel.view.externalParentRecords
+                    Component.onCompleted: backend.register_named("mmdm_prop_external_parent_records", this)
                 }
 
                 Column {
@@ -420,12 +336,6 @@ PanelFrame {
         function onChanged() {
             if (perspective.checked !== panel.view.perspective)
                 perspective.checked = panel.view.perspective;
-            //   The two dropdowns of the external parent cell follow the choice the panel holds: a model this scene lost
-            //   takes its list down with it, and the boxes are told rather than keeping an entry nothing answers.
-            if (externalParentModel.currentIndex !== panel.view.externalParentModelIndex)
-                externalParentModel.currentIndex = panel.view.externalParentModelIndex;
-            if (externalParentBone.currentIndex !== panel.view.externalParentBoneIndex)
-                externalParentBone.currentIndex = panel.view.externalParentBoneIndex;
         }
     }
 

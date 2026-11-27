@@ -177,9 +177,7 @@ const std::vector<std::string> &PropertiesPanel::components() {
         for (std::size_t slot = 0; slot < kPanelFieldCount; slot++)
             out.push_back(panel_field_name(panel_field_at(slot)));
         for (const char *one :
-             {ik_on_component(), ik_off_component(), ik_none_component(), external_parent_state_component(),
-              external_parent_records_component(), external_parent_model_component(), external_parent_bone_component(),
-              external_parent_bind_component(), external_parent_unbind_component()})
+             {ik_on_component(), ik_off_component(), ik_none_component(), external_parent_records_component()})
             out.push_back(one);
         return out;
     }();
@@ -284,11 +282,6 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
     cancel_ = std::move(callback);
 }
 
-void PropertiesPanel::set_targets_callback(
-    std::function<void(const std::string &, std::vector<std::string> *, std::string *)> callback) {
-    targets_ = std::move(callback);
-}
-
 //   The summary names the model the session stands on with its bone count; a scene with no model says so instead of
 //   naming an empty model or zero bones. The two lines of the pages name the bone, the morph and the camera the answers
 //   stand on, and they are read here rather than kept, so a new language is the same answers read again.
@@ -351,50 +344,29 @@ void PropertiesPanel::refresh_lines() {
         }
     }
 
-    external_parent_label_ = mmdm::gui::tr("prop.external_parent").toStdString();
-    external_parent_bind_label_ = mmdm::gui::tr("prop.external_parent_bind").toStdString();
-    external_parent_unbind_label_ = mmdm::gui::tr("prop.external_parent_unbind").toStdString();
-    //   The external parent cell's three states, the node it stands on and the frames that node's track carries records
-    //   on: the third state is a record whose model or bone is gone, which is not the same fact as never bound, and the
-    //   words say which one it is instead of reading as the first.
+    //   The external parent line: the frames this node is bound on, and nothing before it - a node that hangs on nothing
+    //   has no line at all, and the bind, the unbind and the delete are the dialog's, behind the Edit menu's row. The
+    //   frames are the reading's own bindings, the list the record is indexed by, so the line and the dialog's cell are
+    //   one answer.
     const Reading external_parent = properties_reading_.section("external_parent");
-    external_parent_shown_ = external_parent.truth_cell("selected");
+    external_parent_selected_ = external_parent.truth_cell("selected");
+    external_parent_shown_ = external_parent_selected_ && external_parent.truth_cell("bound");
+    external_parent_problem_ = external_parent.text_cell("problem");
     external_parent_node_ = external_parent.text_cell("node");
-    external_parent_model_identity_ = external_parent.text_cell("model");
     external_parent_frame_ = static_cast<FrameIndex>(external_parent.integer_cell("frame", 0));
-    external_parent_bound_ = external_parent.truth_cell("bound");
     external_parent_frames_.clear();
-    for (const double frame : external_parent.numbers_cell("records"))
+    for (const double frame : external_parent.numbers_cell("bindings"))
         external_parent_frames_.push_back(static_cast<FrameIndex>(frame));
     if (!external_parent_shown_) {
-        external_parent_state_.clear();
-        external_parent_text_.clear();
         external_parent_records_.clear();
     } else {
-        const QString model = QString::fromStdString(external_parent.text_cell("target_model"));
-        const QString bone = QString::fromStdString(external_parent.text_cell("target_bone"));
-        if (!external_parent_bound_) {
-            external_parent_state_ = "unbound";
-            external_parent_text_ = mmdm::gui::tr("prop.external_parent_unbound").toStdString();
-        } else if (external_parent.truth_cell("alive")) {
-            external_parent_state_ = "bound";
-            external_parent_text_ = mmdm::gui::tr("prop.external_parent_bound").arg(model, bone).toStdString();
-        } else {
-            external_parent_state_ = "dead";
-            external_parent_text_ = mmdm::gui::tr("prop.external_parent_dead").arg(model, bone).toStdString();
-        }
-        const QString node = QString::fromStdString(external_parent_node_);
-        if (external_parent_frames_.empty()) {
-            external_parent_records_ = mmdm::gui::tr("prop.external_parent_records_none").arg(node).toStdString();
-        } else {
-            QStringList frames;
-            for (const FrameIndex frame : external_parent_frames_)
-                frames.push_back(QString::number(frame));
-            external_parent_records_ = mmdm::gui::tr("prop.external_parent_records")
-                                           .arg(node)
-                                           .arg(frames.join(QStringLiteral(", ")))
-                                           .toStdString();
-        }
+        QStringList frames;
+        for (const FrameIndex frame : external_parent_frames_)
+            frames.push_back(QString::number(frame));
+        external_parent_records_ =
+            mmdm::gui::tr("prop.external_parent_records")
+                .arg(QString::fromStdString(external_parent_node_), frames.join(QStringLiteral(", ")))
+                .toStdString();
     }
 
     const std::string source = camera.text_cell("source");
@@ -484,108 +456,10 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
     const bool carries = ik_shown_ && std::find(ik_frames_.begin(), ik_frames_.end(), ik_frame_) != ik_frames_.end();
     ik_state_ = !carries ? ik_none_component() : (ik_driven_ ? ik_on_component() : ik_off_component());
 
-    refresh_external_parent(properties_reading.section("external_parent"));
-
     visible_.bone = pose_ok;
     visible_.transform = pose_ok;
     visible_.morph = morph_selected;
     visible_.camera = camera_selected;
-}
-
-//   The two dropdowns of the external parent cell: the models the node could hang on stand in the cell's own reading,
-//   and the bones of the model the first box was left on are asked for once and held - a skeleton does not follow the
-//   action, so the list is answered when the box moves and not on every publish. A choice the scene no longer offers goes
-//   back to the first one it does.
-void PropertiesPanel::refresh_external_parent(const Reading &cell) {
-    std::vector<TargetCandidate> models;
-    for (const Reading &one : cell.sections_cell("models"))
-        models.push_back(TargetCandidate{one.text_cell("model"), one.text_cell("label")});
-    external_parent_models_ = std::move(models);
-    const bool chosen_stands =
-        std::any_of(external_parent_models_.begin(), external_parent_models_.end(),
-                    [this](const TargetCandidate &one) { return one.model == external_parent_model_; });
-    if (!chosen_stands)
-        external_parent_model_ =
-            external_parent_models_.empty() ? std::string() : external_parent_models_.front().model;
-    if (!external_parent_shown_ || external_parent_model_.empty()) {
-        external_parent_bones_.clear();
-        external_parent_bones_for_.clear();
-        external_parent_bone_.clear();
-        return;
-    }
-    if (external_parent_bones_for_ != external_parent_model_)
-        ask_for_the_bones();
-    if (std::find(external_parent_bones_.begin(), external_parent_bones_.end(), external_parent_bone_) ==
-        external_parent_bones_.end())
-        external_parent_bone_ = external_parent_bones_.empty() ? std::string() : external_parent_bones_.front();
-}
-
-void PropertiesPanel::ask_for_the_bones() {
-    std::vector<std::string> bones;
-    std::string problem;
-    external_parent_bones_for_ = external_parent_model_;
-    external_parent_bones_.clear();
-    external_parent_bone_.clear();
-    if (targets_)
-        targets_(external_parent_model_, &bones, &problem);
-    external_parent_bones_ = std::move(bones);
-    if (!external_parent_bones_.empty())
-        external_parent_bone_ = external_parent_bones_.front();
-}
-
-void PropertiesPanel::external_parent_model_chosen(int index) {
-    if (index < 0 || static_cast<std::size_t>(index) >= external_parent_models_.size())
-        return;
-    const std::string model = external_parent_models_[static_cast<std::size_t>(index)].model;
-    if (model == external_parent_model_)
-        return;
-    external_parent_model_ = model;
-    ask_for_the_bones();
-    emit changed();
-}
-
-void PropertiesPanel::external_parent_bone_chosen(int index) {
-    if (index < 0 || static_cast<std::size_t>(index) >= external_parent_bones_.size())
-        return;
-    const std::string bone = external_parent_bones_[static_cast<std::size_t>(index)];
-    if (bone == external_parent_bone_)
-        return;
-    external_parent_bone_ = bone;
-    emit changed();
-}
-
-QStringList PropertiesPanel::external_parent_model_labels_q() const {
-    QStringList out;
-    for (const TargetCandidate &one : external_parent_models_)
-        out.push_back(QString::fromStdString(one.label));
-    return out;
-}
-
-int PropertiesPanel::external_parent_model_index() const {
-    for (std::size_t at = 0; at < external_parent_models_.size(); ++at) {
-        if (external_parent_models_[at].model == external_parent_model_)
-            return static_cast<int>(at);
-    }
-    return -1;
-}
-
-QStringList PropertiesPanel::external_parent_bones_q() const {
-    QStringList out;
-    for (const std::string &one : external_parent_bones_)
-        out.push_back(QString::fromStdString(one));
-    return out;
-}
-
-int PropertiesPanel::external_parent_bone_index() const {
-    for (std::size_t at = 0; at < external_parent_bones_.size(); ++at) {
-        if (external_parent_bones_[at] == external_parent_bone_)
-            return static_cast<int>(at);
-    }
-    return -1;
-}
-
-bool PropertiesPanel::external_parent_can_bind() const {
-    return external_parent_shown_ && !external_parent_model_.empty() && !external_parent_bone_.empty();
 }
 
 void PropertiesPanel::refresh(const std::string &state_reading, const std::string &properties_reading) {
@@ -641,17 +515,12 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.ik_frame = ik_frame_;
     live.ik_state = ik_state_;
     live.external_parent_shown = external_parent_shown_;
+    live.external_parent_selected = external_parent_selected_;
     live.external_parent_node = external_parent_node_;
-    live.external_parent_model_identity = external_parent_model_identity_;
     live.external_parent_frame = external_parent_frame_;
-    live.external_parent_state = external_parent_state_;
-    live.external_parent_text = external_parent_text_;
     live.external_parent_frames = external_parent_frames_;
     live.external_parent_records = external_parent_records_;
-    live.external_parent_models = external_parent_models_;
-    live.external_parent_model = external_parent_model_;
-    live.external_parent_bones = external_parent_bones_;
-    live.external_parent_bone = external_parent_bone_;
+    live.external_parent_problem = external_parent_problem_;
     for (std::size_t slot = 0; slot < static_cast<std::size_t>(CameraComponent::kCount); slot++) {
         const CameraComponent one = static_cast<CameraComponent>(slot);
         if (camera_component_is_a_switch(one))

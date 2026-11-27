@@ -18,6 +18,8 @@ action.edit_start_frame	en	Set Start Frame…
 action.edit_start_frame	zh	设置起始帧…
 action.export_baked_vmd	en	Export Baked VMD
 action.export_baked_vmd	zh	导出烘焙 VMD
+action.external_parent	en	External parent
+action.external_parent	zh	外部親
 action.help_about	en	About
 action.help_about	zh	关于
 action.help_usage	en	Usage
@@ -90,6 +92,8 @@ action_tip.edit_start_frame	en	Edit: ask for the frame this timeline begins at a
 action_tip.edit_start_frame	zh	Edit：问一个帧号，把时间轴的起点改成它
 action_tip.export_baked_vmd	en	File: export a baked VMD
 action_tip.export_baked_vmd	zh	File：导出烘焙 VMD
+action_tip.external_parent	en	Edit: bind, unbind or take this frame's record away
+action_tip.external_parent	zh	编辑：绑、解，或删掉这一帧的记录
 action_tip.help_about	en	Help: about (version and platform)
 action_tip.help_about	zh	Help：关于（版本与平台）
 action_tip.help_usage	en	Help: usage
@@ -270,6 +274,36 @@ dialog.export-baked-vmd.target	en	Target path
 dialog.export-baked-vmd.target	zh	目标路径
 dialog.export-baked-vmd.use-default	en	Default (%s)
 dialog.export-baked-vmd.use-default	zh	默认（%s）
+dialog.external-parent.bind	en	Bind
+dialog.external-parent.bind	zh	绑
+dialog.external-parent.bone	en	Bone
+dialog.external-parent.bone	zh	骨骼
+dialog.external-parent.caption	en	External parent
+dialog.external-parent.caption	zh	外部親
+dialog.external-parent.close	en	Close
+dialog.external-parent.close	zh	关掉
+dialog.external-parent.delete	en	Delete this frame's record
+dialog.external-parent.delete	zh	删除这一帧的记录
+dialog.external-parent.model	en	Model
+dialog.external-parent.model	zh	模型
+dialog.external-parent.problem.no-node	en	Nothing is selected (click a bone in the viewport or a row in the structure view): a record is indexed by one node of this model
+dialog.external-parent.problem.no-node	zh	没有选中任何东西（在视口里点一根骨，或在结构视图里点一行）：记录是按这份模型的一个节点索引的
+dialog.external-parent.problem.no-record	en	This frame carries no record of that node, so there is nothing to delete
+dialog.external-parent.problem.no-record	zh	这一帧没有那个节点的记录，所以没有可删的
+dialog.external-parent.problem.no-target	en	Pick a model and one of its bones: a binding names both
+dialog.external-parent.problem.no-target	zh	请选一份模型和它的一根骨：绑定把两者都写上
+dialog.external-parent.problem.not-bound	en	That node hangs on nothing at this frame, so there is nothing to unbind
+dialog.external-parent.problem.not-bound	zh	那个节点在这一帧什么都不挂，所以没有可解的
+dialog.external-parent.state.bound	en	hangs on %s %s
+dialog.external-parent.state.bound	zh	绑到 %s %s
+dialog.external-parent.state.dead	en	the target is gone: %s %s
+dialog.external-parent.state.dead	zh	目标已不存在：%s %s
+dialog.external-parent.state.unbound	en	not bound
+dialog.external-parent.state.unbound	zh	没有绑
+dialog.external-parent.target	en	Target
+dialog.external-parent.target	zh	目标
+dialog.external-parent.unbind	en	Unbind
+dialog.external-parent.unbind	zh	解除
 dialog.filter.all	en	All files
 dialog.filter.all	zh	全部文件
 dialog.filter.model	en	PMX model
@@ -394,22 +428,8 @@ prop.curve_y1	en	y1
 prop.curve_y1	zh	y1
 prop.curve_y2	en	y2
 prop.curve_y2	zh	y2
-prop.external_parent	en	External parent
-prop.external_parent	zh	外部親
-prop.external_parent_bind	en	Bind
-prop.external_parent_bind	zh	绑
-prop.external_parent_bound	en	hangs on %1 %2
-prop.external_parent_bound	zh	绑到 %1 %2
-prop.external_parent_dead	en	the target is gone: %1 %2
-prop.external_parent_dead	zh	目标已不存在：%1 %2
 prop.external_parent_records	en	'%1' keeps its binding record on frames %2
 prop.external_parent_records	zh	'%1' 的绑定记录在 第 %2 帧
-prop.external_parent_records_none	en	'%1' keeps no binding record, so it hangs on nothing
-prop.external_parent_records_none	zh	'%1' 没有绑定记录，所以哪里都不挂
-prop.external_parent_unbind	en	Unbind
-prop.external_parent_unbind	zh	解除
-prop.external_parent_unbound	en	not bound
-prop.external_parent_unbound	zh	没有绑
 prop.ik_none	en	None
 prop.ik_none	zh	无
 prop.ik_off	en	Off

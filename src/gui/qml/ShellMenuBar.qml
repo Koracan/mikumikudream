@@ -87,6 +87,16 @@ MenuBar {
             onTriggered: backend.keypose()
         }
 
+        //   The external parent's dialog: one box binds, unbinds or takes this frame's record away, each as one write of
+        //   its own. The row greys when the selection is no node a record can be indexed by, and the reason cell carries
+        //   the reading's own sentence about why.
+        ShellAction {
+            objectName: "mmdm_action_external_parent"
+            enabled: backend.propertiesPanel.externalParentRow
+            reason: backend.propertiesPanel.externalParentRowProblem
+            onTriggered: commands.external_parent()
+        }
+
         ShellAction {
             objectName: "mmdm_action_copy_keys"
             enabled: backend.commandsReady
