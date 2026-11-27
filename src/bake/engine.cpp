@@ -1,5 +1,6 @@
 #include "bake/engine.h"
 
+#include "bake/bake_keys.h"
 #include "core/evaluation_model_sources.h"
 #include "core/path_text.h"
 #include "core/file_ops.h"
@@ -14,6 +15,7 @@
 #include "core/math.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
+#include "eval/vmd_draft.h"
 #include "eval/world_walk.h"
 #include "core/json_writer.h"
 #include "io/pmx_reader.h"
@@ -106,17 +108,6 @@ void append_matrix(TextBuilder &out, const Mat4 &m) {
     out.literal("]");
 }
 
-float quat_angle_between(const Quat &a, const Quat &b) {
-    const float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    const float sign = dot < 0.0f ? -1.0f : 1.0f;
-    const float dx = a.x - sign * b.x;
-    const float dy = a.y - sign * b.y;
-    const float dz = a.z - sign * b.z;
-    const float dw = a.w - sign * b.w;
-    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
-    return 4.0f * std::asin(std::fmin(1.0f, 0.5f * distance));
-}
-
 ManifestJointBoxFamily to_manifest_family(const JointBoxFamily &family) {
     ManifestJointBoxFamily out;
     out.judged = family.judged;
@@ -200,6 +191,8 @@ struct EvalOutput {
     PhysicsFeasibilitySnapshot start_frame;
     std::vector<std::string> non_finite;
     long long non_finite_values = 0;
+    long long world_models = 0;
+    long long world_rigid_bodies = 0;
 };
 
 std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
@@ -225,14 +218,16 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 //   moved (their animated cells are not where the half left it).
 using KeptFrame = std::function<void(FrameIndex, const std::vector<LocalPose> &, const std::vector<BonePose> &)>;
 
-//   Everything one bake pass reads, named one by one: the shared asset (bones, morphs, rigid bodies, joints), the
-//   action value it samples, and the pose table the pass fills. The world table this pass walks is built here out of
-//   those two, and the two per-call tables the evaluator and the stepper read come out of it.
-EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, PoseSet &poses, PhysicsStepper *stepper,
+//   Everything one bake pass reads, named one by one: the world table it walks (one row per model of the scene), the
+//   row of it whose keys the product carries, and the pose table the pass fills. The two per-call tables the evaluator
+//   and the stepper read come out of the table, so the pass walks the same world the export preview walks.
+EvalOutput evaluate_range(const WorldTable &table, std::size_t written, PoseSet &poses, PhysicsStepper *stepper,
                           const PhysicsProfile &profile, int substeps, long long seed, long long to,
                           long long keep_from, const KeptFrame &keep_frame, bool want_worlds,
                           bool report_progress = false) {
     EvalOutput out;
+    const ModelAsset &asset = *table[written].asset;
+    const MotionValue &motion = *table[written].motion;
     const DeformSkeleton &skeleton = asset.skeleton;
     const std::size_t bone_count = skeleton.bones.size();
     const long long walk_count = to - seed + 1;
@@ -243,7 +238,7 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, Po
     evaluator.set_start_frame(static_cast<FrameIndex>(seed));
     NullPhysicsStepper null_stepper;
     PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
-    WorldInHand world = a_world_in_hand(WorldTable{{&asset, &motion, 0}}, physics, poses, GestureOverride{});
+    WorldInHand world = a_world_in_hand(table, physics, poses, GestureOverride{});
     world.machine = &evaluator;
     WorldWalk walk;
     walk.world = &world;
@@ -267,9 +262,9 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, Po
         //   back, and its pose stays the animation one.
         const std::vector<ModelEvaluation> &settled =
             rows.empty() ? evaluator.results() : frame_pose_handed_out(world, frame);
-        if (settled.empty())
+        if (written >= settled.size())
             return;
-        const std::vector<BonePose> &bones = settled[0].bones;
+        const std::vector<BonePose> &bones = settled[written].bones;
         published = &bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         std::vector<LocalPose> &row = out.poses[at];
@@ -314,7 +309,9 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, Po
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         keep_frame(frame, out.poses[at], published != nullptr ? *published : kNoPublishedPose);
     };
-    walk_the_world(walk);
+    const WorldWalkResult walked = walk_the_world(walk);
+    out.world_models = walked.models;
+    out.world_rigid_bodies = walked.rigid_bodies;
     out.warnings = evaluator.warnings();
     const PhysicsRunReport &report = physics.report(world.physics, poses);
     out.stepper_warnings = report.warnings;
@@ -336,13 +333,6 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, Po
     out.start_frame = physics.feasibility(world.physics, PhysicsBoxPoint::StartFrame);
     return out;
 }
-
-struct BakedKey {
-    FrameIndex frame = 0;
-    Vec3 pos;
-    Quat rot;
-    io::VmdBezier curve[4];
-};
 
 struct DenseReasons {
     bool physics_driver = false;
@@ -374,134 +364,6 @@ template <class T> bool a_key_lies_outside_window(const PersistentKeyMap<T> &key
     return static_cast<long long>(*first) < from || static_cast<long long>(*last) > to;
 }
 
-float axis_value(const Vec3 &value, int axis) {
-    switch (axis) {
-    case 0:
-        return value.x;
-    case 1:
-        return value.y;
-    default:
-        return value.z;
-    }
-}
-
-std::uint8_t quantize_unit(float value) {
-    const long long highest = kCurveByteMaximum;
-    if (!(value > 0.0f))
-        return 0;
-    if (value >= 1.0f)
-        return static_cast<std::uint8_t>(highest);
-    const long long rounded = std::lround(static_cast<double>(value) * static_cast<double>(highest));
-    return static_cast<std::uint8_t>(rounded < 0 ? 0 : (rounded > highest ? highest : rounded));
-}
-
-// VMD 的曲线字节与读侧（motion_sampler、mmd_tools）是同一档量化。
-
-io::VmdBezier curve_from_tangents(float t0, float t1) {
-    const float y1 = std::fmax(0.0f, std::fmin(1.0f, t0 / 3.0f));
-    const float y2 = std::fmax(0.0f, std::fmin(1.0f, 1.0f - t1 / 3.0f));
-    io::VmdBezier curve;
-    curve.x1 = 42;
-    curve.x2 = 85;
-    curve.y1 = quantize_unit(y1);
-    curve.y2 = quantize_unit(y2);
-    return curve;
-}
-
-float slope_at(const std::vector<float> &values, const std::vector<BakedKey> &keys, std::size_t i) {
-    const std::size_t n = values.size();
-    if (n < 2)
-        return 0.0f;
-    if (i == 0 || i + 1 >= n) {
-        const std::size_t at = i == 0 ? 0 : n - 2;
-        const float span = static_cast<float>(keys[at + 1].frame - keys[at].frame);
-        return span > 0.0f ? (values[at + 1] - values[at]) / span : 0.0f;
-    }
-    const float back_span = static_cast<float>(keys[i].frame - keys[i - 1].frame);
-    const float fwd_span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
-    const float back = back_span > 0.0f ? (values[i] - values[i - 1]) / back_span : 0.0f;
-    const float fwd = fwd_span > 0.0f ? (values[i + 1] - values[i]) / fwd_span : 0.0f;
-    return 0.5f * (back + fwd);
-}
-
-void derive_dense_curves(std::vector<BakedKey> &keys) {
-    const std::size_t n = keys.size();
-    if (n == 0)
-        return;
-    if (n == 1) {
-        for (int channel = 0; channel < 4; channel++)
-            keys[0].curve[channel] = io::VmdBezier{};
-        return;
-    }
-    for (int axis = 0; axis < 3; axis++) {
-        std::vector<float> values(n);
-        for (std::size_t i = 0; i < n; i++)
-            values[i] = axis_value(keys[i].pos, axis);
-        for (std::size_t i = 0; i + 1 < n; i++) {
-            const float span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
-            const float delta = values[i + 1] - values[i];
-            float t0 = 1.0f;
-            float t1 = 1.0f;
-            if (span > 0.0f && std::fabs(delta) > 1.0e-9f) {
-                t0 = slope_at(values, keys, i) * span / delta;
-                t1 = slope_at(values, keys, i + 1) * span / delta;
-            }
-            keys[i].curve[axis] = curve_from_tangents(t0, t1);
-        }
-        keys[n - 1].curve[axis] = keys[n - 2].curve[axis];
-    }
-    std::vector<float> angles(n - 1);
-    for (std::size_t i = 0; i + 1 < n; i++)
-        angles[i] = quat_angle_between(keys[i].rot, keys[i + 1].rot);
-    for (std::size_t i = 0; i + 1 < n; i++) {
-        const float span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
-        const float delta = angles[i];
-        float t = 1.0f;
-        if (span > 0.0f && delta > 1.0e-6f) {
-            float slope = delta / span;
-            if (n >= 3) {
-                if (i == 0) {
-                    slope = (angles[1] - angles[0]) / static_cast<float>(keys[2].frame - keys[1].frame);
-                } else if (i + 1 >= angles.size()) {
-                    slope = (angles[i] - angles[i - 1]) / static_cast<float>(keys[i + 1].frame - keys[i].frame);
-                } else {
-                    const float back =
-                        (angles[i] - angles[i - 1]) / static_cast<float>(keys[i + 1].frame - keys[i].frame);
-                    const float fwd =
-                        (angles[i + 1] - angles[i]) / static_cast<float>(keys[i + 2].frame - keys[i + 1].frame);
-                    slope = 0.5f * (back + fwd);
-                }
-            }
-            t = slope * span / delta;
-        }
-        keys[i].curve[3] = curve_from_tangents(t, t);
-    }
-    keys[n - 1].curve[3] = keys[n - 2].curve[3];
-}
-
-io::VmdBezier to_vmd_curve(const InterpolationCurve &curve) {
-    io::VmdBezier out;
-    out.x1 = curve.x1;
-    out.y1 = curve.y1;
-    out.x2 = curve.x2;
-    out.y2 = curve.y2;
-    return out;
-}
-
-void fill_bone_key(io::VmdBoneKey &key, const std::string &name, const BakedKey &source) {
-    key.bone_name = name;
-    key.frame = static_cast<std::uint32_t>(source.frame);
-    key.position[0] = source.pos.x;
-    key.position[1] = source.pos.y;
-    key.position[2] = source.pos.z;
-    key.rotation[0] = source.rot.x;
-    key.rotation[1] = source.rot.y;
-    key.rotation[2] = source.rot.z;
-    key.rotation[3] = source.rot.w;
-    for (int channel = 0; channel < 4; channel++)
-        key.curve[channel] = source.curve[channel];
-}
-
 }
 
 BakedProduct bake_model(const BakeRequest &request) {
@@ -509,9 +371,17 @@ BakedProduct bake_model(const BakeRequest &request) {
     auto info = [&result](std::string_view text) { result.log.push_back(log_line(LogLevel::Info, text)); };
     auto warn = [&result](std::string_view text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
 
-    const std::string model_path = request.model;
-    if (model_path.empty())
-        return fail("bake requires --model <pmx>");
+    if (request.world.empty())
+        return fail("bake: the request carries no world - a bake writes one model of a scene, so it needs the slice "
+                    "that scene composes");
+    if (request.written_model >= request.world.size())
+        return fail(TextBuilder()
+                        .literal("bake: the request writes row ")
+                        .integer(static_cast<long long>(request.written_model))
+                        .literal(" of a slice that carries ")
+                        .integer(static_cast<long long>(request.world.size()))
+                        .literal(" model(s)")
+                        .take());
     const std::string output_dir = request.output_dir;
     if (output_dir.empty())
         return fail("bake requires --output-dir <dir> (or --output <dir>)");
@@ -519,17 +389,72 @@ BakedProduct bake_model(const BakeRequest &request) {
     const bool physics_on = request.physics == Switch::On;
     const bool stamp = request.stamp;
     const std::string ground_truth_path = request.ground_truth;
-
-    ModelAsset model;
     std::string error;
-    LoadStats load_stats;
-    if (!load_model_file(model_path, model, error, &load_stats)) {
-        return fail(
-            TextBuilder().literal("cannot read model '").literal(model_path).literal("': ").literal(error).take());
+
+    //   The slice, parsed on this thread: one row per model of the scene, in model order. A row whose file cannot be
+    //   read is left out of the world, which is what a world does with a model it holds no asset for; it is left out
+    //   instead of carried as a row with no asset because every reader of the physics table walks every row. The row
+    //   this bake writes must be readable, or there is no product.
+    std::vector<ModelAsset> parsed(request.world.size());
+    std::vector<char> read(request.world.size(), 0);
+    std::vector<std::size_t> unreadable;
+    {
+        LoadStats load_stats;
+        for (std::size_t row = 0; row < request.world.size(); row++) {
+            const std::string &path = request.world[row].asset_path;
+            const bool written = row == request.written_model;
+            if (path.empty()) {
+                if (written)
+                    return fail("bake: the row this bake writes records no model file, so its bones, bodies and "
+                                "joints cannot be read");
+                unreadable.push_back(row);
+                continue;
+            }
+            if (load_model_file(path, parsed[row], error, written ? &load_stats : nullptr)) {
+                read[row] = 1;
+                continue;
+            }
+            if (written) {
+                return fail(
+                    TextBuilder().literal("cannot read model '").literal(path).literal("': ").literal(error).take());
+            }
+            unreadable.push_back(row);
+        }
     }
-    const MotionValue &motion = request.motion;
+    WorldTable table;
+    table.reserve(request.world.size() - unreadable.size());
+    std::size_t written_at = 0;
+    for (std::size_t row = 0; row < request.world.size(); row++) {
+        if (read[row] == 0)
+            continue;
+        if (row == request.written_model)
+            written_at = table.size();
+        table.push_back(
+            EvaluationModelSource{&parsed[row], &request.world[row].motion, request.world[row].model_identity});
+    }
+    const ModelAsset &model = parsed[request.written_model];
+    const std::string &model_path = request.world[request.written_model].asset_path;
+    const MotionValue &motion = request.world[request.written_model].motion;
     const bool has_motion = !motion.empty();
     const std::size_t source_bone_keys = motion.bone_keyframe_count();
+    if (!unreadable.empty()) {
+        TextBuilder why;
+        why.literal("bake.world_rows_dropped: ")
+            .integer(static_cast<long long>(unreadable.size()))
+            .literal(" of ")
+            .integer(static_cast<long long>(request.world.size()))
+            .literal(" model(s) of this scene cannot be read, so they are not in the world this product was baked in "
+                     "(their bones, bodies and joints collide with nothing):");
+        for (std::size_t row : unreadable) {
+            why.literal(" row ")
+                .integer(static_cast<long long>(row))
+                .literal(" (model #")
+                .integer(request.world[row].model_identity)
+                .literal(")");
+        }
+        why.literal(" -- the product still carries the one model this call writes, whose own file was read");
+        warn(why.take());
+    }
 
     info(TextBuilder()
              .literal("bake: model '")
@@ -973,7 +898,7 @@ BakedProduct bake_model(const BakeRequest &request) {
     if (physics_on)
         stepper = make_bullet_physics_stepper(profile, gravity);
     PoseSet poses;
-    const EvalOutput ground_truth = evaluate_range(model, motion, poses, stepper.get(), profile, substeps, seed, to,
+    const EvalOutput ground_truth = evaluate_range(table, written_at, poses, stepper.get(), profile, substeps, seed, to,
                                                    from, write_keys_of_frame, !ground_truth_path.empty(), true);
     if (!ground_truth.non_finite.empty()) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
@@ -1008,6 +933,14 @@ BakedProduct bake_model(const BakeRequest &request) {
              .literal(" step(s), gravity ")
              .literal(gravity_text)
              .literal(")")
+             .take());
+    info(TextBuilder()
+             .literal("bake: the world this product was baked in carries ")
+             .integer(ground_truth.world_models)
+             .literal(" model(s) and ")
+             .integer(ground_truth.world_rigid_bodies)
+             .literal(" rigid bodies: every one of them collides with every other, and the product still carries "
+                      "only the bones and shapes of the model this call writes")
              .take());
     if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
         info(TextBuilder()
@@ -1294,6 +1227,8 @@ BakedProduct bake_model(const BakeRequest &request) {
     result.vmd_path = vmd_path;
     result.vmd_bytes = vmd_bytes;
     result.vmd_sha256 = vmd_sha;
+    result.world_models = ground_truth.world_models;
+    result.world_rigid_bodies = ground_truth.world_rigid_bodies;
 
     if (!ground_truth_path.empty()) {
         if (ground_truth.worlds.empty()) {
@@ -1395,6 +1330,19 @@ BakedProduct bake_model(const BakeRequest &request) {
     manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;
     manifest.physics_inputs.preroll_hold_steps = profile.preroll.hold_steps;
     manifest.physics_inputs.preroll_source = preroll_source;
+
+    //   The models the world was made of, in the order the world read them: the four inputs the world is keyed by are
+    //   already the cells above, and this section adds only the rows that say who was in it.
+    manifest.world.recorded = true;
+    for (const EvaluationModelSource &row : table) {
+        ManifestWorldModel one;
+        one.model = row.model_identity;
+        one.name = row.asset->name;
+        one.bones = static_cast<long long>(row.asset->skeleton.bones.size());
+        one.rigid_bodies = static_cast<long long>(row.asset->rigid_bodies.size());
+        one.joints = static_cast<long long>(row.asset->joints.size());
+        manifest.world.models.push_back(one);
+    }
 
     manifest.settling.recorded = physics_on;
     manifest.settling.blend_steps = ground_truth.settling.blend_steps;

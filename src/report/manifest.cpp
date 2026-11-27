@@ -89,6 +89,15 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
             return refuse(err, TextBuilder().literal("physics_inputs carries an out-of-range value"));
         }
     }
+    if (manifest.world.recorded) {
+        if (manifest.world.models.empty())
+            return refuse(err, TextBuilder().literal("world.models must name at least one model of the world"));
+        for (const ManifestWorldModel &model : manifest.world.models) {
+            if (model.model < 0 || model.bones < 0 || model.rigid_bodies < 0 || model.joints < 0) {
+                return refuse(err, TextBuilder().literal("world.models carries a negative count or model number"));
+            }
+        }
+    }
     if (manifest.settling.recorded) {
         const ManifestSettling &settling = manifest.settling;
         if (settling.blend_steps < 0 || settling.hold_steps < 0 || settling.steps < 0 || settling.dynamic_bodies < 0)
@@ -160,6 +169,15 @@ void write_physics_inputs(TextBuilder &out, const ManifestPhysicsInputs &inputs)
     out.literal(",\"preroll_blend_steps\":").integer(inputs.preroll_blend_steps);
     out.literal(",\"preroll_hold_steps\":").integer(inputs.preroll_hold_steps);
     out.literal(",\"preroll_source\":").text(inputs.preroll_source);
+    out.literal("}");
+}
+
+void write_world_model(TextBuilder &out, const ManifestWorldModel &model) {
+    out.literal("{\"model\":").integer(model.model);
+    out.literal(",\"name\":").text(model.name);
+    out.literal(",\"bones\":").integer(model.bones);
+    out.literal(",\"rigid_bodies\":").integer(model.rigid_bodies);
+    out.literal(",\"joints\":").integer(model.joints);
     out.literal("}");
 }
 
@@ -357,6 +375,11 @@ std::string manifest_json(const Manifest &manifest, bool stamp) {
     if (manifest.physics_inputs.recorded) {
         out.literal(",\"physics_inputs\":");
         write_physics_inputs(out, manifest.physics_inputs);
+    }
+    if (manifest.world.recorded) {
+        out.literal(",\"world\":{\"models\":");
+        write_list(out, manifest.world.models, write_world_model);
+        out.literal("}");
     }
     if (manifest.settling.recorded) {
         out.literal(",\"settling\":");

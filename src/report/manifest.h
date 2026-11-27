@@ -76,6 +76,22 @@ struct ManifestPhysicsInputs {
     std::string preroll_source;
 };
 
+//   One model of the world a product was baked in, named the way that world's own key names it: the number its document
+//   carries and the identity of the asset it stands for - the name and the three tables its bones, bodies and joints
+//   come from. The file behind it is what inputs records; this section says who the world was made of.
+struct ManifestWorldModel {
+    long long model = 0;
+    std::string name;
+    long long bones = 0;
+    long long rigid_bodies = 0;
+    long long joints = 0;
+};
+
+struct ManifestWorld {
+    bool recorded = false;
+    std::vector<ManifestWorldModel> models;
+};
+
 struct ManifestSettling {
     bool recorded = false;
     int blend_steps = 0;
@@ -114,6 +130,7 @@ struct Manifest {
     ManifestTimeline timeline;
     ManifestPhysics physics;
     ManifestPhysicsInputs physics_inputs;
+    ManifestWorld world;
     ManifestSettling settling;
     ManifestStartPoseFeasibility feasibility;
     std::vector<ManifestEntry> inputs;
