@@ -82,7 +82,7 @@ for one in (1, 2):
     key = "bake-%d" % one
     product = os.path.join(WORK, key + ".vmd")
     out["bakes"][key] = {"path": product,
-                         "started": call("export_baked_vmd", path=product, first_frame=FIRST, last_frame=LAST)}
+                         "started": call("export_baked_vmd", paths=[product], first_frame=FIRST, last_frame=LAST)}
     out["bakes"][key]["progress"] = wait_for_the_bake()
 for one in (1, 2):
     key = "bake-%d" % one
@@ -295,12 +295,17 @@ def collapse_problems(read):
     return problems
 
 
+def the_digest_of_one_product(progress):
+    products = (progress or {}).get("products") or []
+    return products[0].get("sha256") if len(products) == 1 else None
+
+
 def bytes_problems(read):
     problems = run_problems(read)
     if problems:
         return problems
-    one = (read["answer"]["bakes"]["bake-1"]["progress"] or {}).get("sha256")
-    two = (read["answer"]["bakes"]["bake-2"]["progress"] or {}).get("sha256")
+    one = the_digest_of_one_product(read["answer"]["bakes"]["bake-1"]["progress"])
+    two = the_digest_of_one_product(read["answer"]["bakes"]["bake-2"]["progress"])
     if not one or not two:
         problems.append("a bake answered without the digest of the product it landed (%r, %r)" % (one, two))
     elif one != two:
@@ -328,7 +333,7 @@ class AnAppendKeyIsTheKeyOfItsOwnFrameTest(unittest.TestCase):
         problems = bytes_problems(self.read)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T157] both bakes of one input: %s"
-              % (self.read["answer"]["bakes"]["bake-1"]["progress"] or {}).get("sha256"))
+              % the_digest_of_one_product(self.read["answer"]["bakes"]["bake-1"]["progress"]))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
