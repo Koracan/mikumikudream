@@ -18,7 +18,7 @@
 - [0014](0014-identities-and-content-digests.md)：身份拼自两个种子，摘要仍是 SHA-256
 - [0015](0015-render-members-and-skinning.md)：装配只交身份与骨矩阵流，蒙皮归渲染器
 - [0016](0016-the-drag-is-an-overlay-and-the-write-back-keeps-its-pose.md)：手势只改覆盖，落笔写一格的原生值，写回按记下的那份姿态搬
-- [0017](0017-interface-state-homes-and-a-new-project.md)：三档归属定死，新建项目只换编辑数据
+- [0017](0017-interface-state-homes-and-a-new-project.md)：三档归属定死，新建项目把编辑数据与视图一起换
 - [0018](0018-the-row-model-and-the-outline.md)：行按身份寻址，两块视图共用一份森林，一条链不出行
 - [0019](0019-operating-constraints-lock-the-editing-surface.md)：骨上的锁只挡编辑面，求值照旧
 - [0020](0020-the-window-is-a-projection.md)：菜单只是接线，一次只推一条正交命令
