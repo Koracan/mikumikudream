@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/external_parent.h"
 #include "core/persistent_key_map.h"
 #include "core/persistent_vector.h"
 #include "core/key_types.h"
@@ -60,27 +61,30 @@ template <> struct VectorElementBytes<ControllerTrackValue> {
     static void write(CanonicalBytes &out, const ControllerTrackValue &value);
 };
 
-//   Where a name stands in each of the four track lists. It is derived from the lists and never part of a value's
+//   Where a name stands in each of the five track lists. It is derived from the lists and never part of a value's
 //   bytes or identity: a name names at most one track, so this is the lists' own fact, read without walking them.
 struct TrackNames;
 
-//   One model's action: four track lists, each of them a vector of its own, so one key write rebuilds one path in
+//   One model's action: five track lists, each of them a vector of its own, so one key write rebuilds one path in
 //   one track and one path in the track list. The motion's own last frame is derived from the keys, so it is not
 //   here.
 class MotionValue {
   public:
     MotionValue();
     MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
-                PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks);
+                PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks,
+                PersistentVector<ExternalParentTrackValue> external_parent_tracks);
 
     const Identity &identity() const { return identity_; }
     const PersistentVector<BoneTrackValue> &bone_tracks() const { return bone_tracks_; }
     const PersistentVector<MorphTrackValue> &morph_tracks() const { return morph_tracks_; }
     const PersistentVector<IkTrackValue> &ik_tracks() const { return ik_tracks_; }
     const PersistentVector<ControllerTrackValue> &controller_tracks() const { return controller_tracks_; }
+    const PersistentVector<ExternalParentTrackValue> &external_parent_tracks() const { return external_parent_tracks_; }
     bool empty() const;
-    //   The last frame any of the four track lists carries: one last-frame query per track, so its cost is the track
-    //   count and not the key count. The two counts below are readings (they are the size the track already knows).
+    //   The last frame any of the four lists of keys carries: one last-frame query per track, so its cost is the track
+    //   count and not the key count. A binding record is not a key and reaches no frame here. The two counts below are
+    //   readings (they are the size the track already knows).
     FrameIndex max_frame() const;
     std::size_t bone_keyframe_count() const;
     std::size_t morph_keyframe_count() const;
@@ -93,23 +97,31 @@ class MotionValue {
     MotionValue with_morph_track(MorphTrackValue track) const;
     MotionValue with_ik_track(IkTrackValue track) const;
     MotionValue with_controller_track(ControllerTrackValue track) const;
+    MotionValue with_external_parent_track(ExternalParentTrackValue track) const;
+
+    //   These five lists with the fifth one taken from another action: an action's keys come from a file and its
+    //   bindings are an edge an author drew, so replacing or folding keys leaves the bindings where they stand.
+    MotionValue with_bindings_of(const MotionValue &other) const;
 
     //   That track gone; a name the motion does not carry is not a write (the value comes back).
     MotionValue without_morph_track(const std::string &morph) const;
     MotionValue without_controller_track(const std::string &name) const;
 
   private:
-    //   These five readings ask this value where a name stands out of its own index, and nothing else reads it.
+    //   These six readings ask this value where a name stands out of its own index, and nothing else reads it.
     friend const BoneTrackValue *bone_track_named(const MotionValue &motion, const std::string &bone);
     friend std::size_t bone_track_position(const MotionValue &motion, const std::string &bone);
     friend const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph);
     friend const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone);
     friend const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name);
+    friend const ExternalParentTrackValue *external_parent_track_named(const MotionValue &motion,
+                                                                       const std::string &name);
 
-    //   These four lists with the index they come with: the one way a write hands over lists it changed, because the
+    //   These five lists with the index they come with: the one way a write hands over lists it changed, because the
     //   index is what tells the reader where a name stands.
     MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
                 PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks,
+                PersistentVector<ExternalParentTrackValue> external_parent_tracks,
                 std::shared_ptr<const TrackNames> names);
 
     Identity compute() const;
@@ -119,6 +131,7 @@ class MotionValue {
     PersistentVector<MorphTrackValue> morph_tracks_;
     PersistentVector<IkTrackValue> ik_tracks_;
     PersistentVector<ControllerTrackValue> controller_tracks_;
+    PersistentVector<ExternalParentTrackValue> external_parent_tracks_;
     std::shared_ptr<const TrackNames> names_;
 };
 
@@ -133,6 +146,7 @@ std::size_t bone_track_position(const MotionValue &motion, const std::string &bo
 const MorphTrackValue *morph_track_named(const MotionValue &motion, const std::string &morph);
 const IkTrackValue *ik_track_named(const MotionValue &motion, const std::string &bone);
 const ControllerTrackValue *controller_track_named(const MotionValue &motion, const std::string &name);
+const ExternalParentTrackValue *external_parent_track_named(const MotionValue &motion, const std::string &name);
 
 //   The same write into the track at a position the caller has already read.
 MotionValue motion_with_a_bone_key_at(const MotionValue &old, std::size_t at, const std::string &bone, FrameIndex frame,

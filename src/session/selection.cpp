@@ -101,14 +101,7 @@ bool bone_can_be_handled(const ModelAsset &asset, std::size_t bone) {
     const Bone &candidate = asset.skeleton.bones[bone];
     if (!candidate.visible || !candidate.user_handleable)
         return false;
-    const BoneIndex index = static_cast<BoneIndex>(bone);
-    for (const RigidBody &body : asset.rigid_bodies) {
-        if (body.bone != index)
-            continue;
-        if (body.mode == RigidBodyMode::Physics || body.mode == RigidBodyMode::PhysicsAndBone)
-            return false;
-    }
-    return true;
+    return !bone_is_driven_by_physics(asset, static_cast<BoneIndex>(bone));
 }
 
 bool bone_can_be_translated(const Bone &bone) { return bone.movable; }

@@ -115,6 +115,14 @@ template <> struct TagOf<MorphKeyframe> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "morph-key";
 };
+template <> struct TagOf<ExternalParentKeyframe> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "external-parent-key";
+};
+template <> struct TagOf<ExternalParentTrack> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "external-parent-track";
+};
 template <> struct TagOf<MorphTrack> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "morph-track";
@@ -198,7 +206,19 @@ template <class Visitor> void describe(const Motion &v, Visitor &f) {
     f.field("morph_tracks", &Motion::morph_tracks);
     f.field("ik_tracks", &Motion::ik_tracks);
     f.field("controller_tracks", &Motion::controller_tracks);
+    f.field("external_parent_tracks", &Motion::external_parent_tracks);
     f.field("camera_keys", &Motion::camera_keyframes);
+}
+
+template <class Visitor> void describe(const ExternalParentTrack &v, Visitor &f) {
+    f.field("name", &ExternalParentTrack::node_name, f.text());
+    f.field("keys", &ExternalParentTrack::keyframes);
+}
+
+template <class Visitor> void describe(const ExternalParentKeyframe &v, Visitor &f) {
+    f.field("frame", &ExternalParentKeyframe::frame);
+    f.field("target_model", &ExternalParentKeyframe::target_model, f.refuse(0, 2147483647));
+    f.field("target_bone", &ExternalParentKeyframe::target_bone, f.text());
 }
 
 template <class Visitor> void describe(const BoneTrack &v, Visitor &f) {

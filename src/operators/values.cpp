@@ -128,10 +128,18 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
 
 namespace {
 
-//   An identity is written one way: a '#' and a positive whole number. A bare number is a position, and a position is
-//   not an identity.
-bool identity_shaped(std::string_view text) {
-    if (text.size() < 2 || text[0] != '#')
+std::string identities_of(const std::vector<std::string> &order) {
+    if (order.empty())
+        return "(none)";
+    TextBuilder out;
+    write_joined(out, order, ",");
+    return out.take();
+}
+
+}
+
+bool model_identity_in_text(std::string_view text, int *identity) {
+    if (identity == nullptr || text.size() < 2 || text[0] != '#')
         return false;
     long long value = 0;
     for (std::size_t at = 1; at < text.size(); at++) {
@@ -142,17 +150,24 @@ bool identity_shaped(std::string_view text) {
         if (value > 1000000000LL)
             return false;
     }
-    return value > 0;
+    if (value <= 0)
+        return false;
+    *identity = static_cast<int>(value);
+    return true;
 }
 
-std::string identities_of(const std::vector<std::string> &order) {
-    if (order.empty())
-        return "(none)";
-    TextBuilder out;
-    write_joined(out, order, ",");
-    return out.take();
-}
-
+std::string not_a_model_identity(const EditData &edit, std::string_view text) {
+    const std::vector<std::string> order = model_order(edit);
+    return TextBuilder()
+        .literal("'")
+        .literal(text)
+        .literal("' is not a model identity: a model is named the way the readings write it down"
+                 " (#3), and a position is not an identity (this scene holds ")
+        .integer(static_cast<long long>(order.size()))
+        .literal(" model instance(s): ")
+        .literal(identities_of(order))
+        .literal(")")
+        .take();
 }
 
 bool model_a_call_names(const EditData &edit, const session::View &view, bool named, std::string_view text,
@@ -185,17 +200,9 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool na
         }
     }
     const std::vector<std::string> order = model_order(edit);
-    if (!identity_shaped(text)) {
-        *refusal = TextBuilder()
-                       .literal("'")
-                       .literal(text)
-                       .literal("' is not a model identity: a model is named the way the readings write it down"
-                                " (#3), and a position is not an identity (this scene holds ")
-                       .integer(static_cast<long long>(order.size()))
-                       .literal(" model instance(s): ")
-                       .literal(identities_of(order))
-                       .literal(")")
-                       .take();
+    int identity = 0;
+    if (!model_identity_in_text(text, &identity)) {
+        *refusal = not_a_model_identity(edit, text);
         return false;
     }
     *refusal = TextBuilder()

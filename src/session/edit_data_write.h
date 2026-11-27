@@ -1,6 +1,7 @@
 #pragma once
 
 #include "session/edit_data.h"
+#include "session/external_parent.h"
 
 #include <cstddef>
 #include <string>
@@ -67,6 +68,26 @@ struct IkSwitchWrite {
 };
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std::size_t *removed = nullptr,
                             std::string *problem = nullptr);
+
+//   Whether the target a record names still stands: the model the number names, and the bone of that model's skeleton. A
+//   value holds neither, so the two answers are read off the scene and arrive together, and one enum says which of them
+//   is missing.
+enum class ExternalParentTarget { Stands = 0, NoSuchModel, NoSuchBone, Unreadable };
+
+//   One node's record at one frame. A record naming no target says the node hangs on nothing from that frame on, which is
+//   the write that ends a binding; the two facts below are read by the caller, because a value holds no skeleton.
+struct ExternalParentWrite {
+    std::size_t model = 0;
+    std::string node;
+    FrameIndex frame = 0;
+    bool has_a_target = false;
+    int target_model = 0;
+    std::string target_bone;
+    NodeLocalWriter writer = NodeLocalWriter::Missing;
+    ExternalParentTarget target = ExternalParentTarget::Stands;
+};
+EditData write_an_external_parent(const EditData &old, const ExternalParentWrite &write,
+                                  std::string *problem = nullptr);
 
 //   A whole action replacing the one a model carries: the keys alone, because the action does not remember the file.
 struct MotionWrite {

@@ -61,6 +61,12 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
 //   not an identity, so nothing here reads one as another.
 bool model_a_call_names(const EditData &edit, const session::View &view, bool named, std::string_view text,
                         std::size_t *index, std::string *refusal);
+//   The number an identity is written as ('#3'): a bare number is a position, and a position is not an identity, so it
+//   reads as no number here.
+bool model_identity_in_text(std::string_view text, int *identity);
+//   The sentence a text that names no model identity is refused with, this scene's identities spelled inside it: the one
+//   place that sentence is written, so every cell that names a model refuses a bad one the same way.
+std::string not_a_model_identity(const EditData &edit, std::string_view text);
 //   The answer's cell for "which model this is": the position, the identity and the name, all of one model.
 std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index);
 

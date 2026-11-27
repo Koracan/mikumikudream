@@ -61,24 +61,25 @@ float file_order_translate_x(const std::vector<mmdm::BoneKeyframe> &keys, mmdm::
 }
 
 mmdm::MotionValue a_motion_of(const std::vector<mmdm::BoneTrack> &bones, const std::vector<mmdm::MorphTrack> &morphs,
-                             const std::vector<mmdm::IkTrack> &iks) {
+                              const std::vector<mmdm::IkTrack> &iks) {
     std::vector<mmdm::BoneTrackValue> bone_values;
     for (const mmdm::BoneTrack &track : bones)
         bone_values.push_back({track.bone_name, mmdm::PersistentKeyMap<mmdm::BoneKeyframe>::from_a_sequence(
                                                     track.keyframes, mmdm::canonical_key_order<mmdm::BoneKeyframe>)});
     std::vector<mmdm::MorphTrackValue> morph_values;
     for (const mmdm::MorphTrack &track : morphs)
-        morph_values.push_back({track.morph_name, mmdm::PersistentKeyMap<mmdm::MorphKeyframe>::from_a_sequence(
-                                                       track.keyframes,
-                                                       mmdm::canonical_key_order<mmdm::MorphKeyframe>)});
+        morph_values.push_back(
+            {track.morph_name, mmdm::PersistentKeyMap<mmdm::MorphKeyframe>::from_a_sequence(
+                                   track.keyframes, mmdm::canonical_key_order<mmdm::MorphKeyframe>)});
     std::vector<mmdm::IkTrackValue> ik_values;
     for (const mmdm::IkTrack &track : iks)
         ik_values.push_back({track.bone_name, mmdm::PersistentKeyMap<mmdm::IkKeyframe>::from_a_sequence(
-                                                   track.keyframes, mmdm::frame_key_order<mmdm::IkKeyframe>)});
+                                                  track.keyframes, mmdm::frame_key_order<mmdm::IkKeyframe>)});
     return mmdm::MotionValue(mmdm::PersistentVector<mmdm::BoneTrackValue>::from_a_sequence(bone_values),
                              mmdm::PersistentVector<mmdm::MorphTrackValue>::from_a_sequence(morph_values),
                              mmdm::PersistentVector<mmdm::IkTrackValue>::from_a_sequence(ik_values),
-                             mmdm::PersistentVector<mmdm::ControllerTrackValue>());
+                             mmdm::PersistentVector<mmdm::ControllerTrackValue>(),
+                             mmdm::PersistentVector<mmdm::ExternalParentTrackValue>());
 }
 
 bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe> &keys, mmdm::FrameIndex frame) {

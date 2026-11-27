@@ -28,10 +28,17 @@ MotionValue value_of_a_loaded_motion(const Motion &loaded) {
         controller_tracks.push_back(ControllerTrackValue{
             track.name,
             PersistentKeyMap<BoneKeyframe>::from_a_sequence(track.keyframes, frame_key_order<BoneKeyframe>)});
+    std::vector<ExternalParentTrackValue> external_parent_tracks;
+    external_parent_tracks.reserve(loaded.external_parent_tracks.size());
+    for (const ExternalParentTrack &track : loaded.external_parent_tracks)
+        external_parent_tracks.push_back(
+            ExternalParentTrackValue{track.node_name, PersistentKeyMap<ExternalParentKeyframe>::from_a_sequence(
+                                                          track.keyframes, frame_key_order<ExternalParentKeyframe>)});
     return MotionValue(PersistentVector<BoneTrackValue>::from_a_sequence(bone_tracks),
                        PersistentVector<MorphTrackValue>::from_a_sequence(morph_tracks),
                        PersistentVector<IkTrackValue>::from_a_sequence(ik_tracks),
-                       PersistentVector<ControllerTrackValue>::from_a_sequence(controller_tracks));
+                       PersistentVector<ControllerTrackValue>::from_a_sequence(controller_tracks),
+                       PersistentVector<ExternalParentTrackValue>::from_a_sequence(external_parent_tracks));
 }
 
 Motion motion_a_draft_writes(const MotionValue &value) {
@@ -48,6 +55,9 @@ Motion motion_a_draft_writes(const MotionValue &value) {
     });
     value.controller_tracks().for_each([&out](const ControllerTrackValue &track) {
         out.controller_tracks.push_back(ControllerTrack{track.name, track.keyframes.to_a_sequence()});
+    });
+    value.external_parent_tracks().for_each([&out](const ExternalParentTrackValue &track) {
+        out.external_parent_tracks.push_back(ExternalParentTrack{track.node_name, track.keyframes.to_a_sequence()});
     });
     return out;
 }

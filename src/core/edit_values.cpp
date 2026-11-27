@@ -103,13 +103,14 @@ void VectorElementBytes<ControllerTrackValue>::write(CanonicalBytes &out, const 
     out.identity(value.keyframes.identity());
 }
 
-//   Where each name stands in each of the four lists. A name names at most one track, so this is the fact the lists
+//   Where each name stands in each of the five lists. A name names at most one track, so this is the fact the lists
 //   themselves hold, read without walking them; it is derived from the tracks, so no identity and no byte carries it.
 struct TrackNames {
     std::unordered_map<std::string, std::size_t> bones;
     std::unordered_map<std::string, std::size_t> morphs;
     std::unordered_map<std::string, std::size_t> ik_switches;
     std::unordered_map<std::string, std::size_t> controllers;
+    std::unordered_map<std::string, std::size_t> external_parents;
 };
 
 namespace {
@@ -118,6 +119,7 @@ const std::string &name_of(const BoneTrackValue &track) { return track.bone_name
 const std::string &name_of(const MorphTrackValue &track) { return track.morph_name; }
 const std::string &name_of(const IkTrackValue &track) { return track.bone_name; }
 const std::string &name_of(const ControllerTrackValue &track) { return track.name; }
+const std::string &name_of(const ExternalParentTrackValue &track) { return track.node_name; }
 
 template <class Track>
 void index_into(const PersistentVector<Track> &tracks, std::unordered_map<std::string, std::size_t> *into) {
@@ -129,12 +131,14 @@ void index_into(const PersistentVector<Track> &tracks, std::unordered_map<std::s
 std::shared_ptr<const TrackNames> names_of(const PersistentVector<BoneTrackValue> &bone_tracks,
                                            const PersistentVector<MorphTrackValue> &morph_tracks,
                                            const PersistentVector<IkTrackValue> &ik_tracks,
-                                           const PersistentVector<ControllerTrackValue> &controller_tracks) {
+                                           const PersistentVector<ControllerTrackValue> &controller_tracks,
+                                           const PersistentVector<ExternalParentTrackValue> &external_parent_tracks) {
     auto names = std::make_shared<TrackNames>();
     index_into(bone_tracks, &names->bones);
     index_into(morph_tracks, &names->morphs);
     index_into(ik_tracks, &names->ik_switches);
     index_into(controller_tracks, &names->controllers);
+    index_into(external_parent_tracks, &names->external_parents);
     return names;
 }
 
@@ -162,35 +166,40 @@ MotionValue::MotionValue() : names_(no_names()) { identity_ = compute(); }
 
 MotionValue::MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
                          PersistentVector<IkTrackValue> ik_tracks,
-                         PersistentVector<ControllerTrackValue> controller_tracks)
+                         PersistentVector<ControllerTrackValue> controller_tracks,
+                         PersistentVector<ExternalParentTrackValue> external_parent_tracks)
     : bone_tracks_(std::move(bone_tracks)), morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
-      controller_tracks_(std::move(controller_tracks)),
-      names_(names_of(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_)) {
+      controller_tracks_(std::move(controller_tracks)), external_parent_tracks_(std::move(external_parent_tracks)),
+      names_(names_of(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_, external_parent_tracks_)) {
     identity_ = compute();
 }
 
 MotionValue::MotionValue(PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
                          PersistentVector<IkTrackValue> ik_tracks,
                          PersistentVector<ControllerTrackValue> controller_tracks,
+                         PersistentVector<ExternalParentTrackValue> external_parent_tracks,
                          std::shared_ptr<const TrackNames> names)
     : bone_tracks_(std::move(bone_tracks)), morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
-      controller_tracks_(std::move(controller_tracks)), names_(std::move(names)) {
+      controller_tracks_(std::move(controller_tracks)), external_parent_tracks_(std::move(external_parent_tracks)),
+      names_(std::move(names)) {
     identity_ = compute();
 }
 
 Identity MotionValue::compute() const {
-    const Identity children[4] = {bone_tracks_.identity(), morph_tracks_.identity(), ik_tracks_.identity(),
-                                  controller_tracks_.identity()};
+    const Identity children[5] = {bone_tracks_.identity(), morph_tracks_.identity(), ik_tracks_.identity(),
+                                  controller_tracks_.identity(), external_parent_tracks_.identity()};
     CanonicalBytes payload;
     payload.size(bone_tracks_.size());
     payload.size(morph_tracks_.size());
     payload.size(ik_tracks_.size());
     payload.size(controller_tracks_.size());
-    return merkle_identity("edit-data.motion", children, 4, payload.value());
+    payload.size(external_parent_tracks_.size());
+    return merkle_identity("edit-data.motion", children, 5, payload.value());
 }
 
 bool MotionValue::empty() const {
-    return bone_tracks_.empty() && morph_tracks_.empty() && ik_tracks_.empty() && controller_tracks_.empty();
+    return bone_tracks_.empty() && morph_tracks_.empty() && ik_tracks_.empty() && controller_tracks_.empty() &&
+           external_parent_tracks_.empty();
 }
 
 namespace {
@@ -250,55 +259,77 @@ const ControllerTrackValue *controller_track_named(const MotionValue &motion, co
     return track_named(motion.controller_tracks(), motion.names_->controllers, name);
 }
 
+const ExternalParentTrackValue *external_parent_track_named(const MotionValue &motion, const std::string &name) {
+    return track_named(motion.external_parent_tracks(), motion.names_->external_parents, name);
+}
+
 MotionValue MotionValue::with_bone_track_at(std::size_t at, BoneTrackValue track) const {
     if (at < bone_tracks_.size()) {
         const std::string before = bone_tracks_.at(at).bone_name;
         if (before == track.bone_name)
             return MotionValue(bone_tracks_.set(at, std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
-                               names_);
+                               external_parent_tracks_, names_);
         TrackNames moved = *names_;
         moved.bones.erase(before);
         moved.bones.emplace(track.bone_name, at);
         return MotionValue(bone_tracks_.set(at, std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
-                           std::make_shared<const TrackNames>(std::move(moved)));
+                           external_parent_tracks_, std::make_shared<const TrackNames>(std::move(moved)));
     }
     TrackNames grown = *names_;
     grown.bones.emplace(track.bone_name, bone_tracks_.size());
     return MotionValue(bone_tracks_.push_back(std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
-                       std::make_shared<const TrackNames>(std::move(grown)));
+                       external_parent_tracks_, std::make_shared<const TrackNames>(std::move(grown)));
 }
 
 MotionValue MotionValue::with_morph_track(MorphTrackValue track) const {
     const std::size_t at = position_named(names_->morphs, track.morph_name);
     if (at != kNoSuchTrack)
         return MotionValue(bone_tracks_, morph_tracks_.set(at, std::move(track)), ik_tracks_, controller_tracks_,
-                           names_);
+                           external_parent_tracks_, names_);
     TrackNames grown = *names_;
     grown.morphs.emplace(track.morph_name, morph_tracks_.size());
     return MotionValue(bone_tracks_, morph_tracks_.push_back(std::move(track)), ik_tracks_, controller_tracks_,
-                       std::make_shared<const TrackNames>(std::move(grown)));
+                       external_parent_tracks_, std::make_shared<const TrackNames>(std::move(grown)));
 }
 
 MotionValue MotionValue::with_ik_track(IkTrackValue track) const {
     const std::size_t at = position_named(names_->ik_switches, track.bone_name);
     if (at != kNoSuchTrack)
         return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_.set(at, std::move(track)), controller_tracks_,
-                           names_);
+                           external_parent_tracks_, names_);
     TrackNames grown = *names_;
     grown.ik_switches.emplace(track.bone_name, ik_tracks_.size());
     return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_.push_back(std::move(track)), controller_tracks_,
-                       std::make_shared<const TrackNames>(std::move(grown)));
+                       external_parent_tracks_, std::make_shared<const TrackNames>(std::move(grown)));
 }
 
 MotionValue MotionValue::with_controller_track(ControllerTrackValue track) const {
     const std::size_t at = position_named(names_->controllers, track.name);
     if (at != kNoSuchTrack)
         return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.set(at, std::move(track)),
-                           names_);
+                           external_parent_tracks_, names_);
     TrackNames grown = *names_;
     grown.controllers.emplace(track.name, controller_tracks_.size());
     return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.push_back(std::move(track)),
+                       external_parent_tracks_, std::make_shared<const TrackNames>(std::move(grown)));
+}
+
+MotionValue MotionValue::with_external_parent_track(ExternalParentTrackValue track) const {
+    const std::size_t at = position_named(names_->external_parents, track.node_name);
+    if (at != kNoSuchTrack)
+        return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_,
+                           external_parent_tracks_.set(at, std::move(track)), names_);
+    TrackNames grown = *names_;
+    grown.external_parents.emplace(track.node_name, external_parent_tracks_.size());
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_,
+                       external_parent_tracks_.push_back(std::move(track)),
                        std::make_shared<const TrackNames>(std::move(grown)));
+}
+
+MotionValue MotionValue::with_bindings_of(const MotionValue &other) const {
+    if (external_parent_tracks_ == other.external_parent_tracks_)
+        return *this;
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_, other.external_parent_tracks_);
 }
 
 MotionValue MotionValue::without_morph_track(const std::string &morph) const {
@@ -311,7 +342,7 @@ MotionValue MotionValue::without_morph_track(const std::string &morph) const {
         if (entry.second > at)
             entry.second--;
     }
-    return MotionValue(bone_tracks_, morph_tracks_.erase(at), ik_tracks_, controller_tracks_,
+    return MotionValue(bone_tracks_, morph_tracks_.erase(at), ik_tracks_, controller_tracks_, external_parent_tracks_,
                        std::make_shared<const TrackNames>(std::move(left)));
 }
 
@@ -325,7 +356,7 @@ MotionValue MotionValue::without_controller_track(const std::string &name) const
         if (entry.second > at)
             entry.second--;
     }
-    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.erase(at),
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_, controller_tracks_.erase(at), external_parent_tracks_,
                        std::make_shared<const TrackNames>(std::move(left)));
 }
 
@@ -398,7 +429,8 @@ MotionValue motion_merged_at_shift(const MotionValue &onto, const MotionValue &f
         tracks_merged<BoneTrackValue, BoneKeyframe>(onto.bone_tracks(), from.bone_tracks(), shift),
         tracks_merged<MorphTrackValue, MorphKeyframe>(onto.morph_tracks(), from.morph_tracks(), shift),
         tracks_merged<IkTrackValue, IkKeyframe>(onto.ik_tracks(), from.ik_tracks(), shift),
-        tracks_merged<ControllerTrackValue, BoneKeyframe>(onto.controller_tracks(), from.controller_tracks(), shift));
+        tracks_merged<ControllerTrackValue, BoneKeyframe>(onto.controller_tracks(), from.controller_tracks(), shift),
+        onto.external_parent_tracks());
 }
 
 PersistentKeyMap<CameraKeyframe> camera_keys_merged_at_shift(const PersistentKeyMap<CameraKeyframe> &onto,
