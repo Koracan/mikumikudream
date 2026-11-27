@@ -106,6 +106,20 @@ std::vector<std::string> model_order(const EditData &edit) {
     return order;
 }
 
+std::vector<session::ModelRow> model_rows(const EditData &edit) {
+    std::vector<session::ModelRow> rows;
+    rows.reserve(edit.models());
+    for (std::size_t index = 0; index < edit.models(); index++) {
+        session::ModelRow row;
+        row.position = static_cast<long long>(index);
+        row.identity = model_identity_cell(edit, index);
+        const ModelAsset *asset = asset_of(edit, index);
+        row.name = asset == nullptr ? std::string() : asset->name;
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
 session::CurrentModel current_model(const EditData &edit, const session::View &view) {
     const std::size_t index = index_of_model(edit, view.selection().model_identity);
     session::CurrentModel cell;

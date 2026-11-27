@@ -74,10 +74,18 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
     case SessionCell::Instances:
         out.integer(cells.instances);
         return;
-    case SessionCell::ModelOrder:
+    case SessionCell::Models:
         out.begin_array();
-        for (const std::string &identity : cells.model_order)
-            out.text(identity);
+        for (const ModelRow &model : cells.models) {
+            out.begin_object();
+            out.key("position");
+            out.integer(model.position);
+            out.key("identity");
+            out.text(model.identity);
+            out.key("name");
+            out.text(model.name);
+            out.end_object();
+        }
         out.end_array();
         return;
     case SessionCell::SelectedBones:
@@ -181,7 +189,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::ModelIdentity, "model_identity", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelReference, "model_reference", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::Instances, "instances", SessionCellWhen::Always},
-        {SessionCell::ModelOrder, "model_order", SessionCellWhen::Always},
+        {SessionCell::Models, "models", SessionCellWhen::Always},
         {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::Always},
         {SessionCell::SelectedMorphs, "selected_morphs", SessionCellWhen::Always},
         {SessionCell::SelectedMorph, "selected_morph", SessionCellWhen::Always},

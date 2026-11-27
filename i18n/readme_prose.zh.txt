@@ -16,7 +16,7 @@ MikuMikuDream %version 便携版（%platform）
   - {{action:import_vmd}} —— 选一个 .vmd 把动作装进当前模型（底部时间轴上有帧可擦了）
   - {{action:open_project}} —— 打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
   - {{action:save_project}} —— 把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
-  - {{action:export_baked_vmd}} —— 把当前模型那一份动作烘焙成 VMD 写出来（与命令行 %cli bake 的产物逐字节相同）
+  - {{action:export_baked_vmd}} —— 挑要烘焙的模型、要写出的帧和文件落到哪里：每份模型一份 VMD，旁边跟着说明它由什么烘出来的清单（与命令行 %cli bake 的产物逐字节相同）
   - {{action:quit}} —— 关掉窗口
   - {{action:undo}} —— 退掉上一次编辑（一层最外层作用域 = 一步：一次调用，或一段脚本；擦洗不进撤销栈）
   - {{action:redo}} —— 把撤销掉的那一步再做回来

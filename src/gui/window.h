@@ -501,8 +501,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     long long export_frames_ = 0;
     long long export_total_ = 0;
     long long export_bytes_ = 0;
+    long long export_landed_ = 0;
+    long long export_wanted_ = 0;
     std::string export_problem_;
-    std::string export_sha256_;
     bool reading_export_progress_ = false;
     std::int64_t beat_anchor_ns_ = 0;
     long long beat_ordinal_ = 0;

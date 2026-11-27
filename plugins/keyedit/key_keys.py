@@ -99,10 +99,10 @@ def selection():
 def model_identity_of(identity, kind):
     if kind not in MODEL_KINDS:
         return ''
-    order = state()['model_order']
+    order = state()['models']
     head, slash, _rest = identity.partition('/')
     number = int(head[len('model:'):]) if slash and head.startswith('model:') else 0
-    return order[number] if number < len(order) else ''
+    return order[number]['identity'] if number < len(order) else ''
 
 
 def place(identity, held=None):

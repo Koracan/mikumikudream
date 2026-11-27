@@ -20,15 +20,15 @@ SAVED = os.path.join(TMP, "the-save-row.project.json")
 BARE = os.path.join(TMP, "the-save-row")
 SAVED_BARE = BARE + ".mmdm"
 BAKED = os.path.join(TMP, "the-export-row.vmd")
-MANIFEST = os.path.splitext(BAKED)[0] + ".manifest.json"
-MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
-MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
+SECOND_BAKED = os.path.join(TMP, "the-export-row-second.vmd")
+MANIFESTS = [os.path.splitext(one)[0] + ".manifest.json" for one in (BAKED, SECOND_BAKED)]
+MODELS = [os.path.join(ROOT, "assets", "fixtures", stem + ".pmx") for stem in ("collision-pair", "collision-pair.b")]
+MOTION = os.path.join(ROOT, "assets", "fixtures", "collision-pair.vmd")
 
 SAVE_ROW = "mmdm_action_save_project"
 EXPORT_ROW = "mmdm_action_export_baked_vmd"
 SAVE_ASKS = ["dialog.save-project.caption", [["dialog.filter.project-binary", "*.mmdm"],
                                               ["dialog.filter.project-text", "*.json"]]]
-EXPORT_ASKS = ["dialog.export-baked-vmd.caption", [["dialog.filter.motion", "*.vmd"]]]
 SAVE_SENTENCE = "nothing was saved"
 EXPORT_SENTENCE = "nothing was exported"
 GUARD_SENTENCE = "nobody could answer it"
@@ -86,18 +86,27 @@ out['reopened_named_project_path'] = _invoke('state')['data']['project_path']
 
 EXPORT_ANSWERED_PROBE = """
 import os
-out['product_there_before_the_scene_held_a_model'] = os.path.isfile(%s)
-out['model'] = _invoke('add_model', path=%s)
-out['selection'] = _invoke('select_row', row='model:0')
-out['motion'] = _invoke('open_motion', path=%s)
+out['products_there_before_the_scene_held_a_model'] = [os.path.isfile(one) for one in %(products)s]
+landed = []
+for path in %(models)s:
+    landed.append(_invoke('add_model', path=path)['data']['identity'])
+    _invoke('select_row', row='model:' + str(len(landed) - 1))
+    _invoke('open_motion', path=%(motion)s)
+out['identities'] = landed
 asked_before = len(asked)
 out['asked_by_the_first_export'] = asked[:asked_before]
 called_before = len(called)
 trigger_the_row()
 out['asked_by_the_second_export'] = asked[asked_before:]
 out['called_by_the_second_export'] = called[called_before:]
-out['product_there'] = os.path.isfile(%s)
-out['manifest_there'] = os.path.isfile(%s)
+progress = {}
+for _ in range(200000):
+    progress = _invoke('export_progress')['data']
+    if progress.get('finished'):
+        break
+out['progress'] = progress
+out['products_there'] = [os.path.isfile(one) for one in %(products)s]
+out['manifests_there'] = [os.path.isfile(one) for one in %(manifests)s]
 """
 
 
@@ -110,7 +119,7 @@ def _clear(*paths):
 
 
 def _asked(arm):
-    return [{"args": list(SAVE_ASKS if arm == "save" else EXPORT_ASKS), "kwargs": {}}]
+    return [{"args": list(SAVE_ASKS), "kwargs": {}}] if arm == "save" else [{"args": [], "kwargs": {}}]
 
 
 _ARMS = {}
@@ -140,18 +149,19 @@ def the_save_offscreen():
 
 
 def the_export_answer():
-    _clear(BAKED, MANIFEST)
-    return an_arm("export-answer", EXPORT_ROW, "save_path", BAKED,
-                  EXPORT_ANSWERED_PROBE % (repr(BAKED), repr(MODEL), repr(MOTION), repr(BAKED), repr(MANIFEST)))
+    _clear(*(BAKED, SECOND_BAKED) + tuple(MANIFESTS))
+    return an_arm("export-answer", EXPORT_ROW, "ask", {"models": ["#1", "#2"], "paths": [BAKED, SECOND_BAKED]},
+                  EXPORT_ANSWERED_PROBE % {"products": repr([BAKED, SECOND_BAKED]), "models": repr(MODELS),
+                                           "motion": repr(MOTION), "manifests": repr(MANIFESTS)})
 
 
 def the_export_dismissal():
-    _clear(BAKED, MANIFEST)
-    return an_arm("export-dismissal", EXPORT_ROW, "save_path", None, UNCHANGED_PROBE % repr(BAKED))
+    _clear(*(BAKED, SECOND_BAKED) + tuple(MANIFESTS))
+    return an_arm("export-dismissal", EXPORT_ROW, "ask", None, UNCHANGED_PROBE % repr(BAKED))
 
 
 def the_export_offscreen():
-    _clear(BAKED, MANIFEST)
+    _clear(*(BAKED, SECOND_BAKED) + tuple(MANIFESTS))
     return an_arm("export-offscreen", EXPORT_ROW, None, None, UNCHANGED_PROBE % repr(BAKED))
 
 
@@ -248,24 +258,35 @@ class TheSaveRowTest(unittest.TestCase):
 
 class TheExportRowTest(unittest.TestCase):
 
-    def test_the_row_always_asks_and_the_answered_path_reaches_the_export(self):
+    def test_the_row_asks_the_export_dialog_and_its_decision_reaches_the_export(self):
         run = the_export_answer()
         self.assertEqual(run.exit_code, 0, run.text)
         reading = run.the_reading()
         self.assertEqual(reading["asked_by_the_first_export"], _asked("export"),
-                         "the row asked for %r, not one save dialog with the motion's filter"
+                         "the row asked %r on the scene that holds no model"
                          % (reading["asked_by_the_first_export"],))
+        self.assertEqual(reading["identities"], ["#1", "#2"],
+                         "the scene holds the models %r, not the two this arm baked" % (reading["identities"],))
         self.assertEqual(reading["asked_by_the_second_export"], _asked("export"),
-                         "the row asked %r on a scene that holds a model, not the same save dialog"
-                         % (reading["asked_by_the_second_export"],))
+                         "the row asked %r, not its own export dialog" % (reading["asked_by_the_second_export"],))
         self.assertEqual(reading["called_by_the_second_export"], ["export_baked_vmd"],
-                         "the answered path reached %r, not export_baked_vmd alone"
+                         "the answered decision reached %r, not export_baked_vmd alone"
                          % (reading["called_by_the_second_export"],))
-        self.assertFalse(reading["product_there_before_the_scene_held_a_model"],
-                         "a scene that holds no model still left %r behind" % (BAKED,))
-        print("%s exported: %r" % (MARK, {"called": reading["called_by_the_second_export"],
-                                          "product": reading["product_there"],
-                                          "manifest": reading["manifest_there"]}))
+        self.assertFalse(any(reading["products_there_before_the_scene_held_a_model"]),
+                         "a scene that holds no model still left %r behind" % (reading["products_there"],))
+
+    def test_the_two_model_decision_lands_two_products(self):
+        progress = the_export_answer().the_reading()["progress"]
+        self.assertTrue(progress.get("ok"), "the export landed nothing: %r" % (progress.get("problem"),))
+        self.assertEqual(progress.get("products_wanted"), 2,
+                         "the row asked the export for %r product(s)" % (progress.get("products_wanted"),))
+        self.assertEqual([one.get("path") for one in progress["products"]], [BAKED, SECOND_BAKED],
+                         "the products landed at %r, not one per path the dialog answered"
+                         % ([one.get("path") for one in progress["products"]],))
+        self.assertEqual([one.get("model_identity") for one in progress["products"]], ["#1", "#2"],
+                         "the products carry the models %r" % ([one.get("model_identity")
+                                                                for one in progress["products"]],))
+        print("%s exported two: %r" % (MARK, [one.get("path") for one in progress["products"]]))
 
     def test_a_dismissed_export_box_writes_nothing_and_calls_no_operator(self):
         run = the_export_dismissal()
