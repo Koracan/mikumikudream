@@ -1,5 +1,6 @@
 #include "bake/bake_plan.h"
 
+#include "core/bone_hierarchy.h"
 #include "core/text_builder.h"
 #include "eval/append_source.h"
 #include "eval/ik_chains.h"
@@ -23,13 +24,8 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
     bone_count_ = bone_count;
 
     rest_offset_.assign(bone_count, Vec3{});
-    for (std::size_t i = 0; i < bone_count; i++) {
-        const BoneIndex parent = skeleton.bones[i].parent;
-        const bool has_parent =
-            parent >= 0 && static_cast<std::size_t>(parent) < bone_count && parent != static_cast<BoneIndex>(i);
-        const Vec3 parent_origin = has_parent ? skeleton.bones[static_cast<std::size_t>(parent)].origin : Vec3{};
-        rest_offset_[i] = skeleton.bones[i].origin - parent_origin;
-    }
+    for (std::size_t i = 0; i < bone_count; i++)
+        rest_offset_[i] = bone_rest_offset(skeleton, static_cast<BoneIndex>(i));
 
     dense_.assign(bone_count, DenseReasons{});
     std::vector<char> host_physics_mode1(bone_count, 0);
