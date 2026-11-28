@@ -802,6 +802,26 @@
       "sha256": "88a8c1e3df3b2f2804bb08333f0af68eee831e09ff94debc8b005645c32bd023"
     },
     {
+      "path": "assets/fixtures/sleeve-carried-by-the-wrist.pmx",
+      "kind": "pmx",
+      "serves": "07",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 4, "morphs": 0, "frames": 2, "rigid_bodies": 3, "joints": 1, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "26df46d0d3107bb8729b067b116c16a35c4b3a7dcf5fe2717577aba8c24a7263"
+    },
+    {
+      "path": "assets/fixtures/sleeve-carried-by-the-wrist.vmd",
+      "kind": "vmd",
+      "serves": "07",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "c51bd5766f3a4935f75ec6ee0e4984e787a05c30eb250e7f384a0c8786a0458c"
+    },
+    {
       "path": "assets/fixtures/fold-within-one-part.pmx",
       "kind": "pmx",
       "serves": "04",

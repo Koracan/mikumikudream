@@ -31,7 +31,13 @@ void TrialOfCandidates::open(const ModelAsset &asset, const PenetrationFacts &fa
                 turned[asked.bone] = 1;
         }
     }
-    reach_.open(asset.skeleton, turned);
+    //   Which bones the world drives, read off the asset once for the whole call: a bone a rigid body writes back to
+    //   stands where the export preview simulated it, so a call that moves a bone above it carries it rather than laying
+    //   its parent's transform on it.
+    std::vector<std::uint8_t> driven(asset.skeleton.bones.size(), 0);
+    for (std::size_t bone = 0; bone < driven.size(); bone++)
+        driven[bone] = bone_is_driven_by_physics(asset, static_cast<BoneIndex>(bone)) ? 1 : 0;
+    reach_.open(asset.skeleton, turned, driven);
     pose_.open(frame, asset.skeleton, reach_, hangs);
 
     frame_positions_ = positions;

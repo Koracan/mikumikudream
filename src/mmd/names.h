@@ -33,6 +33,7 @@ inline constexpr const char *kSampleModelArmsWithoutIk = "腕ＩＫ無し";
 inline constexpr const char *kSampleModelLegThroughSkirt = "スカート貫通";
 inline constexpr const char *kSampleModelFoldWithinOnePart = "部位内折り";
 inline constexpr const char *kSampleModelSharedCorner = "材質間共有頂点";
+inline constexpr const char *kSampleModelSleeveCarried = "手首が運ぶ袖";
 
 // MMD 标准骨架自带的那一套：骨、IK 骨与形变。
 inline constexpr const char *kMmdBoneAllParent = "全ての親";
@@ -121,6 +122,8 @@ inline constexpr const char *kSampleMaterialLeg = "脚";
 inline constexpr const char *kSampleMaterialFold = "折り面";
 inline constexpr const char *kSampleMaterialHolder = "受け材質";
 inline constexpr const char *kSampleMaterialSharer = "共有材質";
+inline constexpr const char *kSampleMaterialCloth = "布地";
+inline constexpr const char *kSampleMaterialSleeve = "袖地";
 inline constexpr const char *kSampleMorphTestPushUp = "テスト押上";
 inline constexpr const char *kSampleMorphImpulse = "インパルス";
 inline constexpr const char *kSampleFrameBody = "体";
@@ -142,6 +145,7 @@ inline constexpr const char *kSampleRigidBodyZeroFriction = "摩擦零";
 inline constexpr const char *kSampleRigidBodyHugeMass = "巨質量";
 inline constexpr const char *kSampleRigidBodyBall = "球";
 inline constexpr const char *kSampleRigidBodyCapsule = "カプセル";
+inline constexpr const char *kSampleRigidBodyHangingBall = "吊り球";
 inline constexpr const char *kSampleRigidBodyBroken = "壊れた剛体";
 inline constexpr const char *kSampleSoftBody = "軟体";
 

@@ -25,10 +25,17 @@ std::vector<std::vector<std::size_t>> children_of(const DeformSkeleton &skeleton
 
 }
 
-void TrialReach::open(const DeformSkeleton &skeleton, const std::vector<std::uint8_t> &turned) {
+void TrialReach::open(const DeformSkeleton &skeleton, const std::vector<std::uint8_t> &turned,
+                      const std::vector<std::uint8_t> &driven) {
     held_.assign(skeleton.bones.size(), 0);
+    carried_.assign(skeleton.bones.size(), 0);
+    root_of_.assign(skeleton.bones.size(), 0);
     parent_first_.clear();
     count_ = 0;
+    turned_count_ = 0;
+    carried_count_ = 0;
+    for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++)
+        turned_count_ += bone < turned.size() && turned[bone] != 0 ? 1 : 0;
     const std::vector<std::vector<std::size_t>> children = children_of(skeleton);
     std::vector<std::size_t> subtree;
     for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++) {
@@ -42,6 +49,13 @@ void TrialReach::open(const DeformSkeleton &skeleton, const std::vector<std::uin
             if (held_[one] != 0)
                 continue;
             held_[one] = 1;
+            root_of_[one] = bone;
+            //   A driven bone below a turned bone is carried, unless a candidate turns it too: then the caller's own turn
+            //   is the answer for it and carrying it as well would apply that rotation twice.
+            if (one < driven.size() && driven[one] != 0 && (one >= turned.size() || turned[one] == 0)) {
+                carried_[one] = 1;
+                carried_count_ += 1;
+            }
             parent_first_.push_back(one);
             count_ += 1;
         }
@@ -60,6 +74,8 @@ void TrialTurnedPose::open(const std::vector<BonePose> &frame, const DeformSkele
     rotations_.resize(frame.size());
     reached_.assign(frame.size(), 0);
     reached_list_.clear();
+    asked_.assign(frame.size(), 0);
+    asked_list_.clear();
     for (std::size_t bone = 0; bone < frame.size(); bone++) {
         worlds_[bone] = frame[bone].world;
         locals_[bone] = frame[bone].local;
@@ -75,7 +91,10 @@ void TrialTurnedPose::forget_the_last_candidate() {
         rotations_[bone] = (*frame_)[bone].rotate;
         reached_[bone] = 0;
     }
+    for (const std::size_t bone : asked_list_)
+        asked_[bone] = 0;
     reached_list_.clear();
+    asked_list_.clear();
     written_ = 0;
 }
 
@@ -106,6 +125,19 @@ Mat4 TrialTurnedPose::parent_world_of(std::size_t bone) const {
 void TrialTurnedPose::turn(std::size_t bone, const Quat &delta) {
     rotations_[bone] = quat_normalize(quat_mul(delta, rotations_[bone]));
     locals_[bone] = mat4_from_trs((*frame_)[bone].translate, rotations_[bone]);
+    if (asked_[bone] == 0) {
+        asked_[bone] = 1;
+        asked_list_.push_back(bone);
+    }
+}
+
+//   The world a carried bone stands at: the world the frame's own pose gave it, moved by the rigid increment of the
+//   turned bone it hangs under. That increment is read off this frame and off nothing else, because the pose the physics
+//   wrote is the only answer there is for where the body was - the asset says where the body hangs, not where it stands.
+Mat4 TrialTurnedPose::carried_world_of(std::size_t bone) const {
+    const std::size_t root = reach_->root_of(bone);
+    const Mat4 carry = mat4_mul(worlds_[root], mat4_inverse_rigid((*frame_)[root].world));
+    return mat4_mul(carry, (*frame_)[bone].world);
 }
 
 void TrialTurnedPose::apply(const std::vector<TrialTurn> &turns) {
@@ -119,7 +151,8 @@ void TrialTurnedPose::apply(const std::vector<TrialTurn> &turns) {
     for (const std::size_t bone : reach_->parent_first()) {
         if (reached_[bone] == 0)
             continue;
-        worlds_[bone] = mat4_mul(parent_world_of(bone), locals_[bone]);
+        worlds_[bone] = reach_->carried(bone) && asked_[bone] == 0 ? carried_world_of(bone)
+                                                                   : mat4_mul(parent_world_of(bone), locals_[bone]);
         written_ += 1;
     }
 }
