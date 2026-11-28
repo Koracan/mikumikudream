@@ -807,19 +807,19 @@
       "serves": "04",
       "counts": {"vertices": 8, "indices": 12, "materials": 1, "bones": 2, "morphs": 0, "frames": 0, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
-      "sha256": "3c45e86bdda9f103a8da98bd1c24b650bcd55b5e5157f6cd7e911404e2ae4db8"
+      "sha256": "a6168f0a2a5b43b4c1cce656f0a5ac39a1945652fca8b1e34556efe30c90d321"
     },
     {
       "path": "assets/fixtures/fold-within-one-part.vmd",
       "kind": "vmd",
       "serves": "04",
-      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
-      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "counts": {"bone_keys": 4, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 10, 20], "morph": [], "camera": [], "ik": []},
       "vmd_kind": "model_motion",
       "tracks": ["bone"],
       "measures": "bone",
       "pollution": "",
-      "sha256": "aae9968b6d5fa47dcdf7501493c565a5dc1728ca7c4d2ab907a1da4ecf135415"
+      "sha256": "c41d9066c73ec81ed6da031b1f8c98229961c23b87b1a86e49918cf38920c2db"
     },
     {
       "path": "assets/fixtures/shared-corner-across-parts.pmx",
