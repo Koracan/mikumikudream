@@ -43,6 +43,7 @@ DECLARED = {
     "fold-within-one-part": {"bone": 4, "morph": 0, "camera": 0, "light": 0, "ik": 0},
     "shared-corner-across-parts": {"bone": 4, "morph": 0, "camera": 0, "light": 0, "ik": 0},
     "sleeve-carried-by-the-wrist": {"bone": 2, "morph": 0, "camera": 0, "light": 0, "ik": 0},
+    "rest-ik-pull": {"bone": 1, "morph": 0, "camera": 0, "light": 0, "ik": 1},
 }
 
 

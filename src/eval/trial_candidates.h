@@ -24,10 +24,13 @@ class TrialOfCandidates {
     //   weights that skin reads, and the facts every crossing is read from. candidates is one run of turns per candidate,
     //   already resolved against the skeleton.
     //   hangs is one row per bone, non-zero for a bone whose parent is a bone of another model at this frame.
+    //   at_rest says this frame presents the asset's own rest pose: the two streams handed in are then the ones the
+    //   baseline was read from, so the frame is judged on them and not on whatever the engine's own rest pose made of
+    //   them, which is that same geometry plus the IK solve's residual.
     void open(const ModelAsset &asset, const PenetrationFacts &facts, const std::vector<BonePose> &frame,
               const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
               const std::vector<float> &morph_weights, const std::vector<std::uint8_t> &hangs,
-              const std::vector<std::vector<TrialTurn>> &candidates);
+              const std::vector<std::vector<TrialTurn>> &candidates, bool at_rest);
     //   What one candidate comes to, in part order and then vertex order, which is the order the frame's own crossings
     //   are in. The list belongs to the call and not to the candidate: it answers the candidate last asked for.
     const std::vector<PenetrationCrossing> &ask(std::size_t candidate);

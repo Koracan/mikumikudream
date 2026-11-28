@@ -7,7 +7,7 @@ namespace mmdm {
 void TrialOfCandidates::open(const ModelAsset &asset, const PenetrationFacts &facts, const std::vector<BonePose> &frame,
                              const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
                              const std::vector<float> &morph_weights, const std::vector<std::uint8_t> &hangs,
-                             const std::vector<std::vector<TrialTurn>> &candidates) {
+                             const std::vector<std::vector<TrialTurn>> &candidates, bool at_rest) {
     asset_ = &asset;
     facts_ = &facts;
     frame_ = &frame;
@@ -57,6 +57,20 @@ void TrialOfCandidates::open(const ModelAsset &asset, const PenetrationFacts &fa
                                   : frame[bone].world;
     }
     frame_stream_[frame.size()] = Mat4{};
+    if (at_rest) {
+        //   The rest pose is the asset's bind pose: the identity rows over a zero morph weight are its one skin, and the
+        //   normals are the asset's own declared vectors because that pose turns none. That is the pair the baseline is
+        //   read on, so the two ends of the subtraction read one geometry bit for bit however far the IK solve carried
+        //   the engine's own rest pose off the bind pose.
+        frame_stream_.assign(frame.size() + 1, Mat4{});
+        const std::vector<float> no_weights(asset.morphs.size(), 0.0f);
+        skin_vertices(asset, frame_stream_, no_weights, frame_positions_, nullptr);
+        frame_normals_.resize(asset.vertices.size());
+        for (std::size_t vertex = 0; vertex < asset.vertices.size(); vertex++)
+            frame_normals_[vertex] = asset.vertices[vertex].normal;
+        positions_ = frame_positions_;
+        normals_ = frame_normals_;
+    }
     stream_ = frame_stream_;
 
     //   Which vertices the whole call can move, read out of the reverse index bone by bone: a vertex is filed under the

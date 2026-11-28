@@ -30,7 +30,11 @@ FIXTURES = {
     "leg-through-skirt": (0, 12, 24),
     "fold-within-one-part": (0, 7),
     "shared-corner-across-parts": (0, 10, 20),
+    "rest-ik-pull": (0,),
 }
+#: 每一份样机在打印那一行里读的是哪一帧：有穿透的样机读它中间那一帧，静置的那一份读它的第一帧。
+PRINTED_FRAME = {"leg-through-skirt": 12, "fold-within-one-part": 7, "shared-corner-across-parts": 10,
+                 "rest-ik-pull": 0}
 #: 跨材质共用顶点那一对的归属：资产里两个材质自己的名字（受け = 菱形，共有 = 方片）。规则判的是哪一个持有下标 3，
 #: 所以这两个名字是判据的一半：换成「最后一个引用它的材质」时 a 与 b 会反过来、而读数变成零。
 SHARED_CORNER_WORST = ("\u53d7\u3051\u6750\u8cea", "\u5171\u6709\u6750\u8cea")
@@ -203,7 +207,7 @@ def a_parts_cell(where, data, bone_groups, vertex_groups):
 def answer_problems(report):
     problems = []
     for name in sorted(FIXTURES):
-        held = the_answer(report[name], "frame_%d" % FIXTURES[name][-1 if name == "fold-within-one-part" else 1])
+        held = the_answer(report[name], "frame_%d" % PRINTED_FRAME[name])
         if not held["ok"]:
             problems.append("%s 被拒绝了: %s" % (name, fold(held["said"], 400)))
             continue
@@ -237,6 +241,12 @@ def answer_problems(report):
         if resting["ok"]:
             problems += a_rest_pose("同部位内折第 %d 帧" % frame, resting["data"])
             problems += a_parts_cell("同部位内折第 %d 帧" % frame, resting["data"], 1, 1)
+
+    for frame in FIXTURES["rest-ik-pull"]:
+        resting = the_answer(report["rest-ik-pull"], "frame_%d" % frame)
+        if resting["ok"]:
+            problems += a_rest_pose("引擎静置第 %d 帧" % frame, resting["data"])
+            problems += a_parts_cell("引擎静置第 %d 帧" % frame, resting["data"], 2, 2)
     return problems
 
 
@@ -311,7 +321,7 @@ class TheTrialAnswersTheFrameWeStandOnTest(unittest.TestCase):
         problems = answer_problems(self.reading["report"])
         self.assertEqual(problems, [], "\n".join(problems))
         for name in sorted(FIXTURES):
-            frame = FIXTURES[name][-1 if name == "fold-within-one-part" else 1]
+            frame = PRINTED_FRAME[name]
             data = the_answer(self.reading["report"][name], "frame_%d" % frame)["data"]
             candidate = the_candidate(data)
             print("[T170] %s frame %d: %r worst=%r parts=%r"
@@ -379,6 +389,19 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "同部位的两片被凑成了一对（2 个顶点 2.00）被接受了")
         self.assertIn("内折第 0 帧", " ".join(problems))
         print("[T170] counter-proof (a fold that forms a pair): %s" % problems[0][:220])
+
+    def test_a_rest_pose_the_engine_carried_off_the_bind_pose_is_red(self):
+        def carried_off_the_bind(run):
+            candidate = run["report"]["rest-ik-pull"]["frame_0"]["data"]["candidates"][0]
+            candidate["tiers"]["hard_to_hard"] = {"vertices": 4, "deepest": 0.174468994140625,
+                                                  "depth_squared_sum": 0.0659660592500586}
+            candidate["worst"] = {"a": "\u5c0f\u7247", "b": "\u636e\u308f\u308a\u9762", "vertex": 4,
+                                  "depth": 0.174468994140625}
+
+        problems = answer_problems(doctored(carried_off_the_bind)["report"])
+        self.assertTrue(problems, "引擎自己的静置姿态（IK 解把它带离绑定姿态）留下了半格残量，却被当成零")
+        self.assertIn("引擎静置第 0 帧", " ".join(problems))
+        print("[T170] counter-proof (a rest pose off the bind pose): %s" % problems[0][:220])
 
     def test_a_trial_that_is_not_promised_is_red(self):
         def hidden(run):
