@@ -276,9 +276,10 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     reading.preview = view.preview();
     reading.bone_groups = facts.parts.bone_groups;
     reading.vertex_groups = facts.parts.vertex_groups;
-    //   A trial carries no bone rigidly and steps no physics: every bone no candidate turns stays at the value the export
-    //   preview already simulated, and that is the number this line says.
-    reading.rigidly_followed_bones = 0;
+    //   The bones a rigid body drives and no candidate of this call turns are carried with the turned bone above them.
+    //   bones_kept_at_truth is the bones no candidate reaches at all - a bone below a turned one moves with it whether or
+    //   not this layer carries anything, so it is not one of them - and no physics was stepped for any of them.
+    reading.rigidly_followed_bones = trial.bones_carried();
     reading.bones_kept_at_truth = asset->skeleton.bones.size() - trial.bones_reached();
     //   A call that names no candidate answers one candidate: the frame as it stands, which is the zero point every other
     //   answer of that call is read against.
@@ -305,9 +306,11 @@ void register_trial_family() {
         " named, once per candidate. A candidate is a list of turns, and a turn is a bone name, an axis and an angle laid"
         " onto that bone's own rotation in its parent's space, so the angle a candidate is chosen at is the angle a bone"
         " key is written at. The bones of a call - every bone its candidates name and every bone below each of them - are"
-        " the only bones it moves, and the frame's own skin and the index over its parts are read once for all of them. It"
-        " reads the pose the export preview has already simulated at that frame - any frame of the range this value's keys"
-        " cover - and steps no physics, and it writes nothing; try_poses(frame, model, candidates)";
+        " the only bones it moves, and the frame's own skin and the index over its parts are read once for all of them. A"
+        " bone a rigid body drives and no candidate names is carried with the turned bone above it, and the answer says"
+        " how many bones that came to. It reads the pose the export preview has already simulated at that frame - any"
+        " frame of the range this value's keys cover - and steps no physics, and it writes nothing;"
+        " try_poses(frame, model, candidates)";
     try_poses.params = {
         OperatorParam{"frame", true,
                       "the frame this call answers: any frame from the one this value's timeline starts on to the last"
