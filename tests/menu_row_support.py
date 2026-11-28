@@ -28,15 +28,18 @@ from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("menu-row-dialogs")
 MARK = "[ROW] "
-#: 每一个可以被假答复顶掉的弹窗函数，以及它住在哪个模块：前四个是那个共用的弹窗助手，导出行的那个对话框自己住。
-DIALOGS = {"open_path": "mmdm.dialogs", "save_path": "mmdm.dialogs", "integer": "mmdm.dialogs",
-           "choice": "mmdm.dialogs", "ask": "mmdm_file.export_dialog"}
+#: 每一个可以被假答复顶掉的弹窗函数，以及它住在哪个模块：前四个是那个共用的弹窗助手，导出行的那台与物理配置那台各自住。
+DIALOGS = {"open_path": ("mmdm.dialogs", "open_path"), "save_path": ("mmdm.dialogs", "save_path"),
+           "integer": ("mmdm.dialogs", "integer"), "choice": ("mmdm.dialogs", "choice"),
+           "ask": ("mmdm_file.export_dialog", "ask"),
+           "physics_ask": ("mmdm_edit.physics_config_dialog", "ask")}
 
 DRIVER = '''import json
 
 import mmdm
 from mmdm import dialogs
 from mmdm import i18n
+from mmdm_edit import physics_config_dialog
 from mmdm_file import export_dialog
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -47,7 +50,9 @@ FUNCTION = __FUNCTION__
 MODULE = __MODULE__
 ANSWER = json.loads(__ANSWER__)
 MARK = __MARK__
-MODULES = {'mmdm.dialogs': dialogs, 'mmdm_file.export_dialog': export_dialog}
+DIALOGS = __DIALOGS__
+MODULES = {'mmdm.dialogs': dialogs, 'mmdm_file.export_dialog': export_dialog,
+           'mmdm_edit.physics_config_dialog': physics_config_dialog}
 
 called = []
 _invoke = mmdm.invoke_operator
@@ -75,9 +80,8 @@ def unexpected(*args, **kwargs):
 
 
 if FUNCTION is not None:
-    for name in ('open_path', 'save_path', 'integer', 'choice'):
-        setattr(dialogs, name, unexpected)
-    setattr(export_dialog, 'ask', unexpected)
+    for module_name, attribute in DIALOGS.values():
+        setattr(MODULES[module_name], attribute, unexpected)
     setattr(MODULES[MODULE], FUNCTION, answered)
 
 win = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
@@ -146,10 +150,12 @@ _COUNT = [0]
 
 
 def _driver_source(action, dialog, answer, probe="", before=""):
+    module, attribute = DIALOGS.get(dialog, ("", dialog))
     source = DRIVER
     source = source.replace("__ACTION__", repr(action))
-    source = source.replace("__FUNCTION__", repr(dialog))
-    source = source.replace("__MODULE__", repr(DIALOGS.get(dialog, "")))
+    source = source.replace("__FUNCTION__", repr(attribute))
+    source = source.replace("__MODULE__", repr(module))
+    source = source.replace("__DIALOGS__", repr(dict(DIALOGS)))
     source = source.replace("__ANSWER__", repr(json.dumps(answer, ensure_ascii=False)))
     source = source.replace("__MARK__", repr(MARK))
     source = source.replace("__BEFORE__", before or "")

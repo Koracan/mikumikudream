@@ -126,6 +126,16 @@ MenuBar {
             enabled: backend.commandsReady
             onTriggered: commands.set_start_frame()
         }
+
+        MenuSeparator {
+        }
+
+        //   The physics configuration's box: it keeps no value of its own, so this row only opens it.
+        ShellAction {
+            objectName: "mmdm_action_physics_config"
+            enabled: backend.commandsReady
+            onTriggered: commands.physics_config()
+        }
     }
 
     //   The View menu is this file's own rows too. A row that holds a cell starts checked from that cell and hands the

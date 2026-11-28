@@ -38,6 +38,8 @@ action.paste_keys	en	Paste Keys
 action.paste_keys	zh	粘贴键
 action.paste_keys_relatively	en	Paste Keys Relatively
 action.paste_keys_relatively	zh	相对粘贴键
+action.physics_config	en	Physics Configuration
+action.physics_config	zh	物理配置
 action.play_pause	en	Play / Pause
 action.play_pause	zh	播放 / 暂停
 action.quit	en	Quit
@@ -112,6 +114,8 @@ action_tip.paste_keys	en	Edit: write the key clipboard onto the frames it was co
 action_tip.paste_keys	zh	Edit：把键剪贴板落回它们被复制时的帧
 action_tip.paste_keys_relatively	en	Edit: write the key clipboard moved to where the cursor stands
 action_tip.paste_keys_relatively	zh	Edit：把键剪贴板整体挪到光标所在帧落下
+action_tip.physics_config	en	Edit: this document's pre-roll - its start, its two lengths and its curve, with this run's reading
+action_tip.physics_config	zh	Edit：这份工程的预滚——起点、两段步数与曲线，连同这一次预滚的读数
 action_tip.play_pause	en	View: start or stop playback
 action_tip.play_pause	zh	View：播放或停止
 action_tip.quit	en	File: quit
@@ -326,6 +330,58 @@ dialog.open-project.caption	en	Open project file
 dialog.open-project.caption	zh	打开工程文件
 dialog.open-vmd.caption	en	Import VMD
 dialog.open-vmd.caption	zh	打开 VMD
+dialog.physics-config.blend-steps	en	Blend steps
+dialog.physics-config.blend-steps	zh	混合步数
+dialog.physics-config.caption	en	Physics configuration
+dialog.physics-config.caption	zh	物理配置
+dialog.physics-config.cells	en	Start and lengths
+dialog.physics-config.cells	zh	起点与步数
+dialog.physics-config.close	en	Close
+dialog.physics-config.close	zh	关掉
+dialog.physics-config.curve	en	Blend curve
+dialog.physics-config.curve	zh	混合段曲线
+dialog.physics-config.hold-steps	en	Hold steps
+dialog.physics-config.hold-steps	zh	保持步数
+dialog.physics-config.problem.curve	en	The four numbers %s are not a curve (each is one whole number from 0 to 127)
+dialog.physics-config.problem.curve	zh	这四个数 %s 不是一条曲线（每个都是 0..127 的整数）
+dialog.physics-config.problem.profile	en	This document already reads the profile's own pre-roll: there is no override to drop
+dialog.physics-config.problem.profile	zh	这份工程读的已经是 profile 自己的预滚：没有可删的覆写
+dialog.physics-config.problem.seed	en	%s is not one of the three starts
+dialog.physics-config.problem.seed	zh	%s 不是那三种起点之一
+dialog.physics-config.problem.steps	en	%s=%s is not a whole number of physics steps
+dialog.physics-config.problem.steps	zh	%s=%s 不是整数个物理步
+dialog.physics-config.problem.unchanged	en	These four cells are already the ones in effect, so there is nothing to write
+dialog.physics-config.problem.unchanged	zh	这四格就是现在生效的那四格，因此没有可写的东西
+dialog.physics-config.reading	en	This pre-roll
+dialog.physics-config.reading	zh	这一次预滚
+dialog.physics-config.reading.master-bone	en	%s: master bone %s
+dialog.physics-config.reading.master-bone	zh	%s：Master 骨 %s
+dialog.physics-config.reading.max-angular-velocity	en	Max angular velocity: %s
+dialog.physics-config.reading.max-angular-velocity	zh	最大角速度：%s
+dialog.physics-config.reading.max-linear-velocity	en	Max linear velocity: %s
+dialog.physics-config.reading.max-linear-velocity	zh	最大线速度：%s
+dialog.physics-config.reading.max-step-displacement	en	Max step displacement: %s
+dialog.physics-config.reading.max-step-displacement	zh	最大单步位移：%s
+dialog.physics-config.reading.none	en	No world has run this session's pre-roll yet
+dialog.physics-config.reading.none	zh	本会话还没有跑过预滚
+dialog.physics-config.reading.steps	en	Steps: %s
+dialog.physics-config.reading.steps	zh	步数：%s
+dialog.physics-config.reset	en	Back to the profile's default
+dialog.physics-config.reset	zh	回到 profile 默认
+dialog.physics-config.seed	en	Start
+dialog.physics-config.seed	zh	起点
+dialog.physics-config.seed.rest	en	Rest pose
+dialog.physics-config.seed.rest	zh	静置
+dialog.physics-config.seed.stance	en	Stance
+dialog.physics-config.seed.stance	zh	站位
+dialog.physics-config.seed.start_frame_pose	en	Start-frame pose
+dialog.physics-config.seed.start_frame_pose	zh	起始帧姿态
+dialog.physics-config.source	en	The four cells come from %s
+dialog.physics-config.source	zh	这四格来自%s
+dialog.physics-config.source.document	en	this document
+dialog.physics-config.source.document	zh	这份工程
+dialog.physics-config.source.profile	en	the profile
+dialog.physics-config.source.profile	zh	profile
 dialog.quit.cancel	en	Cancel
 dialog.quit.cancel	zh	取消
 dialog.quit.discard	en	Discard
