@@ -5,11 +5,10 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/pose_table.h"
 #include "operators/registry.h"
 #include "operators/values.h"
-#include "operators/world.h"
 #include "session/model_assets.h"
-#include "session/view_write.h"
 
 #include <algorithm>
 #include <array>
@@ -174,18 +173,7 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
                 .literal("') puts it in the one a trial answers); nothing was done"));
         return answer;
     }
-    const FrameIndex frame = frame_this_session_stands_on(edit, view);
     const long long asked = param_integer(params, "frame");
-    if (asked != static_cast<long long>(frame)) {
-        answer.refuse(TextBuilder()
-                          .literal("try_poses: refusing: this call answers the frame the session stands on, so --frame"
-                                   " has to name it (this session stands on ")
-                          .integer(static_cast<long long>(frame))
-                          .literal(", the call named ")
-                          .integer(asked)
-                          .literal("); nothing was done"));
-        return answer;
-    }
     const TurnGroups *candidates = param_turn_groups(params, "candidates");
     if (candidates != nullptr && candidates->groups > 0) {
         answer.refuse(
@@ -209,11 +197,16 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
                                             " parsed, so there is no surface to judge; nothing was done"));
         return answer;
     }
-    //   The base pose is the one the export preview has already simulated at this frame, read through the world the export
-    //   rule walks: asking the store's own evaluation alone would hand out the animation the world has not settled yet.
-    const session::View export_rule = session::write_preview(view, session::kPreviewExport);
-    world_stands_on_frame(edit, export_rule, frame);
-    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, export_rule, frame);
+    //   The base pose is the one the export preview has already simulated at this frame, taken out of this layer's table of
+    //   poses: the table is walked once for the whole range, and a frame it does not cover is refused by name.
+    const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
+    if (settled.poses == nullptr) {
+        answer.refuse(
+            TextBuilder().literal("try_poses: refusing: ").literal(settled.refusal).literal("; nothing was done"));
+        return answer;
+    }
+    const FrameIndex frame = static_cast<FrameIndex>(asked);
+    const std::vector<ModelEvaluation> &poses = *settled.poses;
     if (model >= poses.size() || poses[model].bones.size() != asset->skeleton.bones.size()) {
         answer.refuse(TextBuilder()
                           .literal("try_poses: refusing: the pose this frame answers does not line up with the skeleton"
@@ -252,16 +245,17 @@ void register_trial_family() {
     Operator try_poses{"try_poses", OperatorVisibility::Visible};
     try_poses.set_implementation(trial_of_one_frame);
     try_poses.summary =
-        "the trial: the frame this session stands on, judged against itself - every vertex that stays inside another"
+        "the trial: one frame of the export preview, judged against itself - every vertex that stays inside another"
         " part's surface once the depth its own rest pose already had there is taken off, kept apart by the three tiers"
         " its two ends add up to, with the deepest single crossing named. It reads the pose the export preview has"
-        " already simulated at that frame and steps no physics, and it writes nothing; try_poses(frame, model,"
-        " candidates)";
+        " already simulated at that frame - any frame of the range this value's keys cover - and steps no physics, and it"
+        " writes nothing; try_poses(frame, model, candidates)";
     try_poses.params = {
         OperatorParam{"frame", true,
-                      "the frame this call answers: it has to be the frame this session stands on, and any other is"
-                      " refused by name - a trial answers the pose the export preview has already simulated there and"
-                      " builds no frame of its own",
+                      "the frame this call answers: any frame from the one this value's timeline starts on to the last"
+                      " frame a key of it stands on, and a frame outside that range is refused by name. A trial answers"
+                      " the pose the export preview has already simulated there, and the layer walks that preview's"
+                      " world once for the whole range and keeps every frame of it",
                       "", ParamType::Integer},
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"

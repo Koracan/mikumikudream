@@ -65,7 +65,10 @@ for frame in FRAMES:
     call("set_frame", frame=frame)
     report["frame_%d" % frame] = call("try_poses", frame=frame)
 call("set_frame", frame=FRAMES[-1])
-report["refused_frame"] = call("try_poses", frame=FRAMES[-1] + 1)
+# 表覆盖到哪儿由产品自己说：最后一帧一个键落在哪儿是它读出来的，不是这份用例数的。
+report["timeline"] = call("timeline")
+past_the_table = (report["timeline"].get("data") or {}).get("max_key_frame", FRAMES[-1]) + 1
+report["refused_frame"] = call("try_poses", frame=past_the_table)
 report["refused_candidates"] = call("try_poses", frame=FRAMES[-1],
                                     candidates=[[["bone.holder", 0.0, 0.0, 1.0, 12.0]]])
 call("set_preview", name="real-time")
@@ -237,12 +240,13 @@ def answer_problems(report):
     return problems
 
 
-def the_refusals(name):
+def the_refusals(name, report):
     """三条具名拒绝各判一次：它拒绝了，而且那句话里点得出是哪一条（参数名、那一对帧号、那两个预览的名字是契约，
-    不是散文）。帧号按这份样机自己读的那一帧算，所以判据不钉一个数字。"""
-    standing = FIXTURES[name][-1]
+    不是散文）。帧号按这份样机自己读出来的那两个端点算，所以判据不钉一个数字。"""
+    timeline = (report.get("timeline") or {}).get("data") or {}
+    first, last = timeline.get("start_frame"), timeline.get("max_key_frame")
     return {
-        "refused_frame": ("--frame", (str(standing), str(standing + 1))),
+        "refused_frame": ("frame", (str(last), str(last + 1), str(first))),
         "refused_candidates": ("--candidates", ()),
         "refused_preview": ("preview", ("real-time",)),
     }
@@ -251,7 +255,7 @@ def the_refusals(name):
 def refusal_problems(report):
     problems = []
     for name in sorted(FIXTURES):
-        for key, (names, also) in sorted(the_refusals(name).items()):
+        for key, (names, also) in sorted(the_refusals(name, report[name]).items()):
             held = the_answer(report[name], key)
             if held["ok"]:
                 problems.append("%s 的 %s 没有被拒绝，答案是 %r" % (name, key, held["data"]))
@@ -317,7 +321,7 @@ class TheTrialAnswersTheFrameWeStandOnTest(unittest.TestCase):
     def test_each_of_the_three_refusals_names_itself(self):
         problems = refusal_problems(self.reading["report"])
         self.assertEqual(problems, [], "\n".join(problems))
-        for key in sorted(the_refusals("leg-through-skirt")):
+        for key in sorted(the_refusals("leg-through-skirt", self.reading["report"]["leg-through-skirt"])):
             print("[T170] %s: %s" % (key, fold(the_answer(self.reading["report"]["leg-through-skirt"], key)["said"],
                                                 200)))
 

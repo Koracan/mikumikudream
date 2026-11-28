@@ -155,36 +155,13 @@ void the_write_back_is_taken(DerivedStore &store, FrameIndex frame, bool advance
     store.pose_was_derived_again();
 }
 
-//   The pose a frame's write-back wrote, folded into the pose this store hands out for that frame: the rows the world
-//   wrote go into the channel for the trip that runs after a write-back, and the frame's own rows come back afterwards.
-//   The channel is where the world places its bodies, so what a fold leaves behind is the frame's own pose and never
-//   the settled one - the settled one is the answer, and it is handed out from the evaluation, not from the channel.
+//   The fold of the world in hand, when the frame it settled is the one this read is about: a frame another step
+//   settled carries other rows, and those are the ones the caller already read.
 void write_back_folds_into_pose(const EditData &edit, const session::View &view, FrameIndex frame) {
-    DerivedStore &store = derived_store();
-    DerivedStore::WorldSlot &world = store.world;
-    const std::vector<WorldWrittenRow> &rows = world.written_back;
-    if (store.rig.machine == nullptr || world.settled_frame != frame || rows.empty())
+    const DerivedStore::WorldSlot &world = derived_store().world;
+    if (world.settled_frame != frame)
         return;
-    for (const WorldWrittenRow &row : rows) {
-        if (row.model >= store.rig.poses.size() || row.bone >= store.rig.poses.at(row.model).bones.size())
-            return;
-    }
-    std::vector<BonePoseSample> frame_kept;
-    frame_kept.reserve(rows.size());
-    for (const WorldWrittenRow &row : rows) {
-        PoseChannel &channel = store.rig.poses.at(row.model);
-        frame_kept.push_back(channel.bones[row.bone]);
-        channel.bones[row.bone] = row.sample;
-    }
-    //   The state this runs on is the FK pass of this frame (the pose was computed for it a moment ago), so the cheap
-    //   half answers; a state that no longer holds asks for the pass over the bones again, which is the expensive half.
-    republish_after_write_back(*store.rig.machine, evaluation_model_sources_of(edit, store.assets), store.rig.poses,
-                               frame, view.candidate());
-    //   That trip derived the frame's pose again, from the motion it sampled: the rows the controller half wrote are not
-    //   in the pose it left, so the bit goes and the next reader of the pose runs the half once more.
-    store.pose_was_derived_again();
-    for (std::size_t at = 0; at < rows.size(); at++)
-        store.rig.poses.at(rows[at].model).bones[rows[at].bone] = frame_kept[at];
+    write_back_folded_into_the_pose(edit, view, frame, world.written_back);
 }
 
 //   The world this value asks for, built at that frame. The stepper is made once and kept; a rebuild is a request the
@@ -212,7 +189,42 @@ void world_is_built_again(const EditData &edit, const session::View &view, const
 
 }
 
-WorldRead world_stands_on_frame(const EditData &edit, const session::View &view, FrameIndex frame) {
+bool write_back_folded_into_the_pose(const EditData &edit, const session::View &view, FrameIndex frame,
+                                     const std::vector<WorldWrittenRow> &rows) {
+    DerivedStore &store = derived_store();
+    if (store.rig.machine == nullptr || rows.empty())
+        return false;
+    for (const WorldWrittenRow &row : rows) {
+        if (row.model >= store.rig.poses.size() || row.bone >= store.rig.poses.at(row.model).bones.size())
+            return false;
+    }
+    //   The channel is where the world places its bodies, so what this fold leaves behind is the frame's own pose and
+    //   never the settled one: the settled one is the answer, and it is handed out from the evaluation.
+    std::vector<BonePoseSample> frame_kept;
+    frame_kept.reserve(rows.size());
+    for (const WorldWrittenRow &row : rows) {
+        PoseChannel &channel = store.rig.poses.at(row.model);
+        frame_kept.push_back(channel.bones[row.bone]);
+        channel.bones[row.bone] = row.sample;
+    }
+    //   The state this runs on is the FK pass of this frame (the pose was computed for it a moment ago), so the cheap
+    //   half answers; a state that no longer holds asks for the pass over the bones again, which is the expensive half.
+    republish_after_write_back(*store.rig.machine, evaluation_model_sources_of(edit, store.assets), store.rig.poses,
+                               frame, view.candidate());
+    //   That trip derived the frame's pose again, from the motion it sampled: the rows the controller half wrote are not
+    //   in the pose it left, so the bit goes and the next reader of the pose runs the half once more.
+    store.pose_was_derived_again();
+    for (std::size_t at = 0; at < rows.size(); at++)
+        store.rig.poses.at(rows[at].model).bones[rows[at].bone] = frame_kept[at];
+    return true;
+}
+
+namespace {
+
+//   One read of the world, which both doors below are: a caller that asks for one frame is carried there, and a caller
+//   that asks for a run of them hears about every frame the read settles on its way.
+WorldRead the_read_of_one_frame(const EditData &edit, const session::View &view, FrameIndex frame,
+                                const FrameSettlement *settled) {
     DerivedStore &store = derived_store();
     DerivedStore::WorldSlot &world = store.world;
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
@@ -307,8 +319,10 @@ WorldRead world_stands_on_frame(const EditData &edit, const session::View &view,
         store.pose_at(edit, view, at);
         in_hand.machine = store.rig.machine.get();
     };
-    walk.frame_is_walked = [&store](FrameIndex at, bool advanced, const std::vector<WorldWrittenRow> &rows) {
+    walk.frame_is_walked = [&store, settled](FrameIndex at, bool advanced, const std::vector<WorldWrittenRow> &rows) {
         the_write_back_is_taken(store, at, advanced, rows);
+        if (settled != nullptr)
+            (*settled)(at, advanced, rows);
     };
     const WorldWalkResult walked = walk_the_world(walk);
     world.substeps += walked.substeps;
@@ -318,6 +332,25 @@ WorldRead world_stands_on_frame(const EditData &edit, const session::View &view,
     world.built_on = wanted;
     world.walked_from_start_frame = starts_over;
     return read;
+}
+
+}
+
+WorldRead world_stands_on_frame(const EditData &edit, const session::View &view, FrameIndex frame) {
+    return the_read_of_one_frame(edit, view, frame, nullptr);
+}
+
+WorldRead world_walked_over_a_run(const EditData &edit, const session::View &view, FrameIndex first, FrameIndex last,
+                                  const FrameSettlement &settled) {
+    const WorldRead landed = the_read_of_one_frame(edit, view, first, nullptr);
+    //   The frame the world landed on is settled by that read whether it took a step there or not, so its rows are the
+    //   ones the world in hand already carries; a frame it took no step on carries none.
+    DerivedStore::WorldSlot &world = derived_store().world;
+    const bool settled_there = world.settled_frame == first;
+    settled(first, settled_there, world.written_back);
+    if (last <= first)
+        return landed;
+    return the_read_of_one_frame(edit, view, last, &settled);
 }
 
 WorldBeat world_advances_one_beat(const EditData &edit, const session::View &view) {
