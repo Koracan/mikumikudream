@@ -186,6 +186,56 @@ void DerivedStore::note_chain_plan(const std::string &asset_key, std::shared_ptr
     chain_plans.push_back(std::move(fresh));
 }
 
+const DerivedStore::PenetrationSlot *DerivedStore::penetration_for(const std::string &asset_key) const {
+    for (const PenetrationSlot &slot : penetration) {
+        if (slot.holds && slot.asset_key == asset_key)
+            return &slot;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_penetration(const std::string &asset_key, std::shared_ptr<const PenetrationFacts> facts) {
+    for (PenetrationSlot &slot : penetration) {
+        if (!slot.holds || slot.asset_key == asset_key) {
+            slot.asset_key = asset_key;
+            slot.facts = std::move(facts);
+            slot.holds = true;
+            slot.builds++;
+            return;
+        }
+    }
+    PenetrationSlot fresh;
+    fresh.asset_key = asset_key;
+    fresh.facts = std::move(facts);
+    fresh.holds = true;
+    fresh.builds = 1;
+    penetration.push_back(std::move(fresh));
+}
+
+const std::vector<Vec3> &DerivedStore::skinned_positions_of(std::size_t model, const ModelAsset &asset) {
+    static const std::vector<Vec3> nothing;
+    if (rig.machine == nullptr || model >= rig.machine->results().size())
+        return nothing;
+    const SkeletonEvaluator::SkinnedModel skin = rig.machine->skin_of(model, rig.machine->results()[model], asset);
+    return skin.positions == nullptr ? nothing : *skin.positions;
+}
+
+const PenetrationFacts &penetration_facts_of(const ModelAsset &asset) {
+    static const PenetrationFacts nothing;
+    DerivedStore &store = derived_store();
+    const std::string key = asset.key.text();
+    const DerivedStore::PenetrationSlot *cell = store.penetration_for(key);
+    if (cell == nullptr) {
+        auto facts = std::make_shared<PenetrationFacts>();
+        derive_penetration_facts(asset, facts.get());
+        store.note_penetration(key, std::move(facts));
+        cell = store.penetration_for(key);
+        if (cell == nullptr || cell->facts == nullptr)
+            return nothing;
+    }
+    return *cell->facts;
+}
+
 ChainPlanLookup chains_planned_for(const ModelAsset &asset) {
     ChainPlanLookup out;
     DerivedStore &store = derived_store();
