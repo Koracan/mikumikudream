@@ -2,6 +2,7 @@
 
 #include "gui/language.h"
 
+#include "core/curve_eval.h"
 #include "core/text_builder.h"
 #include "eval/motion_sampler.h"
 

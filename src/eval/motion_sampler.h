@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/curve_eval.h"
 #include "core/model_asset.h"
 #include "core/camera.h"
 #include "core/gesture_override.h"
@@ -11,11 +12,6 @@
 #include <vector>
 
 namespace mmdm {
-
-float vmd_bezier_eval_x(const InterpolationCurve &curve, float t);
-float vmd_bezier_eval_y(const InterpolationCurve &curve, float t);
-float vmd_bezier_find_x(const InterpolationCurve &curve, float time);
-float vmd_bezier_eval(const InterpolationCurve &curve, float time);
 
 struct SampledBoneMotion {
     bool has_keys = false;

@@ -6,6 +6,7 @@
 #include "io/json_reader.h"
 
 #include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -166,6 +167,47 @@ bool read_vec3(const json::Value &object, const std::string &path, const char *k
     }
     out = Vec3{values[0], values[1], values[2]};
     return true;
+}
+
+//   The four numbers of a curve, each under the field name that names it and beside the cell it lands in: one table, so
+//   the reader and the list of names the loader accepts cannot drift apart.
+struct CurveField {
+    const char *name;
+    std::uint8_t InterpolationCurve::*cell;
+};
+
+constexpr CurveField kPrerollCurveFields[4] = {
+    {"curve_x1", &InterpolationCurve::x1},
+    {"curve_y1", &InterpolationCurve::y1},
+    {"curve_x2", &InterpolationCurve::x2},
+    {"curve_y2", &InterpolationCurve::y2},
+};
+
+bool read_curve(const json::Value &object, const std::string &path, InterpolationCurve &out,
+                std::vector<std::string> &errors) {
+    bool read = true;
+    for (const CurveField &field : kPrerollCurveFields) {
+        int value = 0;
+        if (!read_int(object, path, field.name, value, errors)) {
+            read = false;
+            continue;
+        }
+        if (value < 0 || value > kCurveByteMaximum) {
+            errors.push_back(TextBuilder()
+                                 .literal(path)
+                                 .literal(".")
+                                 .literal(field.name)
+                                 .literal(": expected an integer in [0, ")
+                                 .integer(kCurveByteMaximum)
+                                 .literal("], got ")
+                                 .integer(value)
+                                 .take());
+            read = false;
+            continue;
+        }
+        out.*field.cell = static_cast<std::uint8_t>(value);
+    }
+    return read;
 }
 
 const json::Value *require_object(const json::Value &object, const std::string &path, const char *key,
@@ -378,7 +420,11 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     if (const json::Value *preroll = require_object(root, "profile", "preroll", result.errors)) {
         read_int(*preroll, "profile.preroll", "blend_steps", p.preroll.blend_steps, result.errors);
         read_int(*preroll, "profile.preroll", "hold_steps", p.preroll.hold_steps, result.errors);
-        report_unknown_keys(*preroll, "profile.preroll", {"blend_steps", "hold_steps"}, result.log);
+        read_curve(*preroll, "profile.preroll", p.preroll.curve, result.errors);
+        std::vector<std::string> known = {"blend_steps", "hold_steps"};
+        for (const CurveField &field : kPrerollCurveFields)
+            known.push_back(field.name);
+        report_unknown_keys(*preroll, "profile.preroll", known, result.log);
     }
 
     report_unknown_keys(root, "profile",

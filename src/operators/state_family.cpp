@@ -98,6 +98,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             const PhysicsProfile &profile = resolved_profile(edit);
             state.profile_origin = options.profile == "none" ? std::string("null-stepper") : profile.origin_name();
             state.step_seconds = profile.step_seconds(options.substeps);
+            state.preroll_curve = profile.preroll.curve;
             state.gravity = edit.project().gravity();
             state.physics = options.physics;
         }
@@ -154,6 +155,7 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.project_path = value.project_path;
     cells.profile = value.profile;
     cells.profile_origin = value.profile_origin;
+    cells.preroll_curve = value.preroll_curve;
     cells.substeps = value.substeps;
     cells.step_seconds = value.step_seconds;
     cells.gravity = value.gravity;

@@ -41,7 +41,8 @@ profile 里没有散文：每个字段都只装数值或标识，说明写在本
 | `additional_damping.linear_threshold_sqr` | `m_additionalLinearDampingThresholdSqr` | `0.01` | 线速度平方的低速死区阈值 |
 | `additional_damping.angular_threshold_sqr` | `m_additionalAngularDampingThresholdSqr` | `0.01` | 角速度平方的低速死区阈值 |
 | `joints.disable_collisions_between_linked_bodies` | `btDiscreteDynamicsWorld::addConstraint(c, disableCollisionsBetweenLinkedBodies)` | `false` | 由关节连起来的两个刚体要不要互相碰撞。**这一项会改变结果**，所以也必须显式（见下） |
-| `preroll.blend_steps` / `preroll.hold_steps` | 无（世界**初始化**的过程，不是 Bullet 参数） | — | 可见范围之前先"沉下来"的两段长度，单位是**物理步**（不是帧）：混合（建模静置态 → 动作在起始帧的姿态，两端速度为零）+ 保持（控制骨完全不动）。`0` + `0` 表示关闭。它随 profile 一起被冻结与记账 |
+| `preroll.blend_steps` / `preroll.hold_steps` | 无（世界**初始化**的过程，不是 Bullet 参数） | — | 可见范围之前先"沉下来"的两段长度，单位是**物理步**（不是帧）：混合（建模静置态 → 动作在起始帧的姿态）+ 保持（控制骨完全不动）。`0` + `0` 表示关闭。它随 profile 一起被冻结与记账 |
+| `preroll.curve_x1` / `_y1` / `_x2` / `_y2` | 无（同上） | — | 混合段里进度怎么走：与键的插值曲线**同一种表示**（四个 0..127 的整数）、**同一个求值器**。四个都是必填的整数，缺一个就按名字拒绝；`53, 0, 74, 127` 是仓储里那一条的取值（两端速度为零、缓入缓出），而它与其它取值一样只改速度形状、不改路径（逐骨的直线与最短弧）与保持段。`0` + `0` 时它不参与 |
 
 引擎里还有两个**没有被 profile 覆盖**、但会参与 `applyDamping` 的成员，一并说明：
 

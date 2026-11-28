@@ -1,5 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
+#include "core/curve_eval.h"
 #include "core/log_line.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
@@ -149,8 +150,8 @@ void BulletPhysicsStepper::Impl::run_preroll(const std::vector<PhysicsModelSourc
     };
 
     for (int step = 1; step <= blend_steps; ++step) {
-        const double t = static_cast<double>(step) / static_cast<double>(blend_steps);
-        apply_blend_pose(t * t * (3.0 - 2.0 * t));
+        const float time = static_cast<float>(step) / static_cast<float>(blend_steps);
+        apply_blend_pose(static_cast<double>(curve_fraction(profile.preroll.curve, time)));
         place_kinematic_bodies();
         step_once();
     }

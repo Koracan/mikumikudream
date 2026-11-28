@@ -10,9 +10,9 @@ namespace mmdm {
 namespace values {
 
 //   The two keys a world is addressed by: the digest of its physics inputs (the profile, the frame rate, the
-//   substeps, the gravity, the solver, the damping, the pre-roll steps, each model's static identity, and the frame
-//   the run is seeded at -- a run seeded elsewhere is another world) and the evaluation projected on the physical
-//   bone set. Both are values: comparing them needs no position and no record of what was written when.
+//   substeps, the gravity, the solver, the damping, the pre-roll steps and curve, each model's static identity, and
+//   the frame the run is seeded at -- a run seeded elsewhere is another world) and the evaluation projected on the
+//   physical bone set. Both are values: comparing them needs no position and no record of what was written when.
 struct WorldKey {
     std::uint64_t inputs = 0;
     Identity evaluation;

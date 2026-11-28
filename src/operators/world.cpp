@@ -49,6 +49,7 @@ void world_is_seeded_for(const EditData &edit, bool starts_over) {
     const PhysicsProfile &profile = resolved_profile(edit);
     world.stepper->set_seed_preroll(starts_over ? profile.preroll.blend_steps : 0,
                                     starts_over ? profile.preroll.hold_steps : 0);
+    world.stepper->set_seed_preroll_curve(profile.preroll.curve);
     world.stepper->set_world_snapshots(starts_over);
     if (starts_over && !world.seeded_from_start_frame)
         world.built_on = WorldKey{};

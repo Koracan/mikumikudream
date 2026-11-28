@@ -91,6 +91,14 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
         .integer(profile.preroll.blend_steps)
         .literal("\npreroll.hold_steps=")
         .integer(profile.preroll.hold_steps)
+        .literal("\npreroll.curve_x1=")
+        .integer(static_cast<int>(profile.preroll.curve.x1))
+        .literal("\npreroll.curve_y1=")
+        .integer(static_cast<int>(profile.preroll.curve.y1))
+        .literal("\npreroll.curve_x2=")
+        .integer(static_cast<int>(profile.preroll.curve.x2))
+        .literal("\npreroll.curve_y2=")
+        .integer(static_cast<int>(profile.preroll.curve.y2))
         .literal("\n");
     return out.take();
 }

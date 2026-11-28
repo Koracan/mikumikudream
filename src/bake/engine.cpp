@@ -581,8 +581,7 @@ BakedBatch bake_models(const BakeRequest &request) {
 
     std::string preroll_source = "profile";
     if (request.preroll.has_value()) {
-        profile.preroll.blend_steps = request.preroll->blend_steps;
-        profile.preroll.hold_steps = request.preroll->hold_steps;
+        profile.preroll = *request.preroll;
         preroll_source = "override";
     }
     //   The gravity this bake runs on: the one the profile file declares, or the one the request names, or -- when
@@ -713,7 +712,15 @@ BakedBatch bake_models(const BakeRequest &request) {
                  .integer(seed)
                  .literal(" -- the physics world is seeded at the modeling rest pose, eases over ")
                  .integer(profile.preroll.blend_steps)
-                 .literal(" physics step(s) with zero velocity at both ends to THIS frame's animated pose, holds ")
+                 .literal(" physics step(s) along the curve ")
+                 .integer(static_cast<int>(profile.preroll.curve.x1))
+                 .literal(",")
+                 .integer(static_cast<int>(profile.preroll.curve.y1))
+                 .literal(",")
+                 .integer(static_cast<int>(profile.preroll.curve.x2))
+                 .literal(",")
+                 .integer(static_cast<int>(profile.preroll.curve.y2))
+                 .literal(" to THIS frame's animated pose, holds ")
                  .integer(profile.preroll.hold_steps)
                  .literal(" step(s) (")
                  .literal(preroll_source == "override" ? "overridden on the command line" : "from the profile")
@@ -1090,6 +1097,10 @@ BakedBatch bake_models(const BakeRequest &request) {
         manifest.physics_inputs.start_frame_source = "session_start_frame";
         manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;
         manifest.physics_inputs.preroll_hold_steps = profile.preroll.hold_steps;
+        manifest.physics_inputs.preroll_curve_x1 = static_cast<int>(profile.preroll.curve.x1);
+        manifest.physics_inputs.preroll_curve_y1 = static_cast<int>(profile.preroll.curve.y1);
+        manifest.physics_inputs.preroll_curve_x2 = static_cast<int>(profile.preroll.curve.x2);
+        manifest.physics_inputs.preroll_curve_y2 = static_cast<int>(profile.preroll.curve.y2);
         manifest.physics_inputs.preroll_source = preroll_source;
 
         //   The models the world was made of, in the order the world read them: the four inputs the world is keyed by

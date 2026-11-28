@@ -56,6 +56,7 @@ enum class SessionCell {
     ProjectPath,
     Profile,
     ProfileOrigin,
+    PrerollCurve,
     Substeps,
     StepSeconds,
     Gravity,
@@ -127,6 +128,7 @@ struct SessionStateCells {
     std::string project_path;
     std::string profile;
     std::string profile_origin;
+    InterpolationCurve preroll_curve;
     long long substeps = 0;
     double step_seconds = 0.0;
     Vec3 gravity;

@@ -55,6 +55,7 @@ struct AppState {
     std::string project_path;
     std::string profile;
     std::string profile_origin;
+    InterpolationCurve preroll_curve;
     int substeps = 0;
     double step_seconds = 0.0;
     //   The gravity the document this session runs on carries: the one cell every world input is resolved from.

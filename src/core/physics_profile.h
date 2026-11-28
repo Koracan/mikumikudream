@@ -30,9 +30,13 @@ struct PhysicsJointSettings {
     bool disable_collisions_between_linked_bodies = true;
 };
 
+//   预滚曲线默认那一组：两端速度为零、缓入缓出。四个数只写在这里，其余都是它的读者。
+inline constexpr InterpolationCurve kPrerollCurve = {53, 0, 74, 127};
+
 struct PhysicsPrerollSettings {
     int blend_steps = 20;
     int hold_steps = 200;
+    InterpolationCurve curve = kPrerollCurve;
 };
 
 struct PhysicsProfile {
