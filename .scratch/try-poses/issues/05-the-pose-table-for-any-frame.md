@@ -138,13 +138,21 @@
     counts: cases=684 passed=684 failed=0 errored=0 skipped=0 unknown=0 => green
     [FILE] build/test-results/20261128T165852Z-fast-j7.txt
 
-（最后一次整跑是反证改回来重编之后：684 passed，读数文件 `build/test-results/20261128T170707Z-fast-j7.txt`；之前两次整跑各 684 passed，读数文件 `20261128T165852Z-fast-j7.txt` 与 `20261128T170506Z-fast-j7.txt`。自检档也整跑过一次：413 passed，`20261128T170405Z-self-test-j7.txt`。）
+（最后一次整跑是反证改回来重编之后：684 passed，读数文件 `build/test-results/20261128T170707Z-fast-j7.txt`；之前两次整跑各 684 passed。）
+
+合并 main（票 03 的 `render_frame` 新参数）之后又整跑一遍，`-j 10`：
+
+    [INFO] tier=fast jobs=10 pattern=test_*.py elapsed=31.3s perf=0
+    counts: cases=691 passed=691 failed=0 errored=0 skipped=0 unknown=0 => green
+    [FILE] build/test-results/20261128T171034Z-fast-j10.txt
+
+691 比 684 多出来的 7 个 case 是票 03 带进来的模块。合并之后同一份证据脚本再跑一遍，本条与判据 1-5 的每一行读数与合之前逐字节相同（裙腿 0/12/24 仍是全零 / 4 个顶点 0.75 / 全零）。
 
 判据 7：这一节。
 
 ### 判据落在哪
 
-新模块 tests/test_171_the_pose_table_answers_any_frame.py（8 个 case，绿）。它只走两条既有的接缝：无窗口宿主的一条请求一段脚本（于是每段脚本是自己那一层最外层作用域，表被淘汰这件事看得见），以及 `--api-json` 那份表（没必要）。它判四件事：两趟问出来的答案逐位相同（裙腿 0/12/24 与后物理形变 7/23/30，最后那一帧都在）、两个端点各一次具名拒绝且拒绝里点得出那两个端点、写一次键之后同一帧的答案变了、表那一格在读数里有字节而压掉之后字节归零且淘汰数动了。四件各有一条反证（把这一侧手里的读数改坏，判据必须红并点名）。
+新模块 tests/test_172_the_pose_table_answers_any_frame.py（8 个 case，绿；票 03 落地时占了 171 这个号，合进来之后这一份顺到 172）。它只走一条既有接缝：无窗口宿主的一条请求一段脚本（于是每段脚本是自己那一层最外层作用域，表被淘汰这件事看得见）。它判四件事：两趟问出来的答案逐位相同（裙腿 0/12/24 与后物理形变 7/23/30，最后那一帧都在）、两个端点各一次具名拒绝且拒绝里点得出那两个端点、写一次键之后同一帧的答案变了、表那一格在读数里有字节而压掉之后字节归零且淘汰数动了。四件各有一条反证（把这一侧手里的读数改坏，判据必须红并点名）。
 
 既有那一条 tests/test_170 改了两处：帧的拒绝那一句换主语之后 `--frame` 这个钉子跟着换成 `frame`；"表外"那一帧原来按用例自己列的帧号 +1 算，现在按产品自己 `timeline` 读出来的 `max_key_frame` +1 算（`fold-within-one-part` 的动作到第 8 帧还有键，旧算法会把表内的帧当成表外）。tests/test_101 的 `c_version` 跟着账的版本号 12 → 13。
 
@@ -190,4 +198,4 @@
 
 ### 提交
 
-分支 try-poses/05-pose-table，基于 main 的 a1124042，未 merge、未 push。
+分支 try-poses/05-pose-table，基于 main 的 a1124042（之后把 main 的 1cb506b5 合进来，票 03 的 `render_frame` 新参数；冲突零处），未 merge 回 main、未 push。合并之后快档整档 691 passed（`20261128T171034Z-fast-j10.txt`）、自检档 413 passed（`20261128T171213Z-self-test-j10.txt`）。
