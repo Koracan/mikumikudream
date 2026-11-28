@@ -58,7 +58,7 @@ bool a_foot_falls_inside(const Vec3 &a, const Vec3 &b, const Vec3 &c, const Vec3
     return along_b >= 0.0 && along_c >= 0.0 && along_b + along_c <= 1.0;
 }
 
-CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const std::vector<PartMesh::Node> &boxes,
+CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const PartMesh::Node *boxes,
                                       const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
                                       const Vec3 &point) {
     CrossingOfPart best;
@@ -108,13 +108,15 @@ CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const std::vector<Pa
 }
 
 //   The boxes of one part's tree over one pose: the split stays the asset's, the bounds are the pose's.
-void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, std::vector<PartMesh::Node> *boxes) {
-    boxes->assign(mesh.nodes.begin(), mesh.nodes.end());
-    for (std::size_t at = boxes->size(); at-- > 0;) {
-        PartMesh::Node &node = (*boxes)[at];
+void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, PartMesh::Node *boxes) {
+    if (mesh.nodes.empty())
+        return;
+    std::copy(mesh.nodes.begin(), mesh.nodes.end(), boxes);
+    for (std::size_t at = mesh.nodes.size(); at-- > 0;) {
+        PartMesh::Node &node = boxes[at];
         if (node.count == 0) {
-            const PartMesh::Node &left = (*boxes)[node.first];
-            const PartMesh::Node &right = (*boxes)[node.second];
+            const PartMesh::Node &left = boxes[node.first];
+            const PartMesh::Node &right = boxes[node.second];
             node.lo =
                 Vec3{std::min(left.lo.x, right.lo.x), std::min(left.lo.y, right.lo.y), std::min(left.lo.z, right.lo.z)};
             node.hi =
@@ -150,20 +152,23 @@ void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, s
 //   Every (vertex, part) the given pose presses into, in part order and then in vertex order.
 std::vector<PenetrationCrossing> crossings_of_one_pose(const PenetrationFacts &facts,
                                                        const std::vector<Vec3> &positions,
-                                                       const std::vector<Vec3> &normals) {
+                                                       const std::vector<Vec3> &normals, PenetrationIndex *index) {
     std::vector<PenetrationCrossing> out;
     if (positions.size() != facts.parts.vertex_part.size() || normals.size() != positions.size())
         return out;
-    std::vector<PartMesh::Node> boxes;
+    PenetrationIndex built_here;
+    PenetrationIndex &boxes = index != nullptr ? *index : built_here;
+    boxes.open(facts);
     for (std::uint32_t part = 0; part < facts.meshes.size(); part++) {
         const PartMesh &mesh = facts.meshes[part];
         if (mesh.nodes.empty())
             continue;
-        place_the_boxes(mesh, positions, &boxes);
+        boxes.place(facts, part, positions);
         for (std::uint32_t vertex = 0; vertex < positions.size(); vertex++) {
             if (facts.parts.vertex_part[vertex] == part)
                 continue;
-            const CrossingOfPart crossing = shallowest_crossing_of(mesh, boxes, positions, normals, positions[vertex]);
+            const CrossingOfPart crossing =
+                shallowest_crossing_of(mesh, boxes.rows_of(part), positions, normals, positions[vertex]);
             if (!crossing.found)
                 continue;
             const bool vertex_soft = facts.parts.vertex_is_soft[vertex] != 0;
@@ -276,7 +281,7 @@ void note_the_rest_depths(const ModelAsset &asset, PenetrationFacts *out) {
     rest_normals.reserve(vertices);
     for (const Vertex &vertex : asset.vertices)
         rest_normals.push_back(vertex.normal);
-    const std::vector<PenetrationCrossing> crossings = crossings_of_one_pose(*out, rest, rest_normals);
+    const std::vector<PenetrationCrossing> crossings = crossings_of_one_pose(*out, rest, rest_normals, nullptr);
     for (const PenetrationCrossing &one : crossings)
         out->rest_start[one.vertex + 1] += 1;
     for (std::size_t vertex = 0; vertex < vertices; vertex++)
@@ -330,14 +335,65 @@ long long bytes_of_penetration_facts(const PenetrationFacts &facts) {
 
 std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts &facts,
                                                           const std::vector<Vec3> &positions,
-                                                          const std::vector<Vec3> &normals) {
+                                                          const std::vector<Vec3> &normals, PenetrationIndex *index) {
     std::vector<PenetrationCrossing> out;
-    for (PenetrationCrossing one : crossings_of_one_pose(facts, positions, normals)) {
+    for (PenetrationCrossing one : crossings_of_one_pose(facts, positions, normals, index)) {
         one.depth -= rest_depth_on(facts, one.vertex, one.triangle_part);
         if (one.depth > 0.0)
             out.push_back(one);
     }
     return out;
+}
+
+void PenetrationIndex::open(const PenetrationFacts &facts) {
+    std::size_t rows = 0;
+    for (const PartMesh &mesh : facts.meshes)
+        rows += mesh.nodes.size();
+    if (start_.size() == facts.meshes.size() + 1 && nodes_.size() == rows)
+        return;
+    start_.assign(facts.meshes.size() + 1, 0);
+    for (std::size_t part = 0; part < facts.meshes.size(); part++)
+        start_[part + 1] = start_[part] + facts.meshes[part].nodes.size();
+    nodes_.assign(rows, PartMesh::Node{});
+}
+
+void PenetrationIndex::place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions) {
+    if (part >= facts.meshes.size() || start_.size() != facts.meshes.size() + 1)
+        return;
+    place_the_boxes(facts.meshes[part], positions, nodes_.data() + start_[part]);
+}
+
+void PenetrationIndex::place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions) {
+    for (std::uint32_t part = 0; part < facts.meshes.size(); part++)
+        place(facts, part, positions);
+}
+
+bool penetration_crossing_between(const PenetrationFacts &facts, const PenetrationIndex &index, std::uint32_t vertex,
+                                  std::uint32_t part, const std::vector<Vec3> &positions,
+                                  const std::vector<Vec3> &normals, PenetrationCrossing *out) {
+    if (vertex >= positions.size() || normals.size() != positions.size() || part >= facts.meshes.size())
+        return false;
+    //   A vertex no material's triangle reaches carries no part, so it is a vertex of every part pair there is; only the
+    //   part a vertex is filed under is left out, which is the one pair no part pair covers.
+    if (facts.parts.vertex_part[vertex] == part)
+        return false;
+    const PartMesh &mesh = facts.meshes[part];
+    if (mesh.nodes.empty())
+        return false;
+    const CrossingOfPart crossing =
+        shallowest_crossing_of(mesh, index.rows_of(part), positions, normals, positions[vertex]);
+    if (!crossing.found)
+        return false;
+    const double depth = crossing.depth - rest_depth_on(facts, vertex, part);
+    if (!(depth > 0.0))
+        return false;
+    if (out != nullptr) {
+        const bool vertex_soft = facts.parts.vertex_is_soft[vertex] != 0;
+        const bool face_soft = mesh.soft[crossing.slot] != 0;
+        *out =
+            PenetrationCrossing{vertex, facts.parts.vertex_part[vertex], part, tier_of(vertex_soft, face_soft), depth};
+    }
+    return true;
 }
 
 }

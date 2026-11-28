@@ -78,8 +78,38 @@ struct PenetrationCrossing {
 //
 //   Both streams are per vertex and are the asset's own: the positions of the pose and the normals that side a triangle.
 //   Streams that do not line up with the asset answer no crossing at all.
+//
+//   A caller that judges many poses of one asset hands its own index in and gets it back placed over this pose, because
+//   the placement of one part is what a set of poses shares: the split of the tree never moves, only the boxes over it.
 std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts &facts,
                                                           const std::vector<Vec3> &positions,
-                                                          const std::vector<Vec3> &normals);
+                                                          const std::vector<Vec3> &normals,
+                                                          class PenetrationIndex *index = nullptr);
+
+//   The geometry index of one pose: every part's own tree placed over the positions being judged, one run of rows per
+//   part in part order. The split of each tree is the asset's and the bounds are the pose's, so one index serves every
+//   pose of that asset and a pose that moved one part's corners costs the placement of that part alone.
+class PenetrationIndex {
+  public:
+    //   Lay the index out for this asset's parts. It is a no-op when the index already has that shape, so a caller that
+    //   keeps one index over many poses pays for the rows once.
+    void open(const PenetrationFacts &facts);
+    void place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions);
+    void place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions);
+    const PartMesh::Node *rows_of(std::uint32_t part) const { return nodes_.data() + start_[part]; }
+    std::size_t rows() const { return nodes_.size(); }
+
+  private:
+    std::vector<std::size_t> start_;
+    std::vector<PartMesh::Node> nodes_;
+};
+
+//   The crossing one vertex has into one part under one pose: the shallowest depth of the two, less the depth the rest
+//   pose already had on that same pair and cut at zero. False when nothing of it stays strictly above zero, and false
+//   between a vertex and its own part, because a part pair is two parts. The index has to hold that part placed over
+//   these positions.
+bool penetration_crossing_between(const PenetrationFacts &facts, const PenetrationIndex &index, std::uint32_t vertex,
+                                  std::uint32_t part, const std::vector<Vec3> &positions,
+                                  const std::vector<Vec3> &normals, PenetrationCrossing *out);
 
 }
