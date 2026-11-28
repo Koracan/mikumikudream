@@ -71,7 +71,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     int seed_preroll_blend_ = 0;
     int seed_preroll_hold_ = 0;
     InterpolationCurve seed_preroll_curve_ = kPrerollCurve;
-    PrerollSeed seed_preroll_start_ = PrerollSeed::RestPose;
+    PrerollSeed seed_preroll_start_ = PhysicsPrerollSettings{}.seed;
     bool rebuild_pending_ = false;
     FrameIndex rebuild_seed_frame_ = -1;
     PhysicsWorldRebuildNote rebuild_note_;

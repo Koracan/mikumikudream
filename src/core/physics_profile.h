@@ -43,7 +43,7 @@ std::string preroll_seed_names_text();
 bool preroll_seed_named(const std::string &name, PrerollSeed *out);
 
 struct PhysicsPrerollSettings {
-    PrerollSeed seed = PrerollSeed::RestPose;
+    PrerollSeed seed = PrerollSeed::Stance;
     int blend_steps = 20;
     int hold_steps = 200;
     InterpolationCurve curve = kPrerollCurve;
