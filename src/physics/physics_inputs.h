@@ -71,7 +71,10 @@ struct ResolvedPhysicsInputs {
     std::uint64_t inputs_digest = 0;
 };
 
-inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, const ResolvedPhysicsInputs &inputs) {
+//   The digest of one world's inputs: the profile's own numbers and the pre-roll the world is actually seeded with,
+//   which is the profile's segment unless the document rewrote it.
+inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, const PhysicsPrerollSettings &preroll,
+                                              const ResolvedPhysicsInputs &inputs) {
     std::uint64_t hash = kPhysicsDigestSeed;
     hash = digest_mix_text(hash, "physics-inputs");
     hash = digest_mix_text(hash, profile.name);
@@ -94,13 +97,13 @@ inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, con
     hash = digest_mix_float(hash, profile.additional_damping.linear_threshold_sqr);
     hash = digest_mix_float(hash, profile.additional_damping.angular_threshold_sqr);
     hash = digest_mix_u64(hash, profile.joints.disable_collisions_between_linked_bodies ? 1u : 0u);
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.seed));
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.blend_steps_in_effect()));
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.hold_steps));
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.curve.x1));
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.curve.y1));
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.curve.x2));
-    return digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.curve.y2));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.seed));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.blend_steps_in_effect()));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.hold_steps));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.curve.x1));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.curve.y1));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.curve.x2));
+    return digest_mix_u64(hash, static_cast<std::uint64_t>(preroll.curve.y2));
 }
 
 inline std::uint64_t physics_world_digest(const ResolvedPhysicsInputs &inputs,
@@ -110,8 +113,9 @@ inline std::uint64_t physics_world_digest(const ResolvedPhysicsInputs &inputs,
 
 //   The gravity is not a setting of the profile: it is the document's own cell, and every caller hands over the
 //   one value its run stands on.
-inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profile, int substeps, const Vec3 &gravity,
-                                                    const char *gravity_source = "project") {
+inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profile,
+                                                    const PhysicsPrerollSettings &preroll, int substeps,
+                                                    const Vec3 &gravity, const char *gravity_source = "project") {
     ResolvedPhysicsInputs inputs;
     inputs.physics = true;
     inputs.substeps = substeps > 0 ? substeps : 1;
@@ -119,7 +123,7 @@ inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profil
     inputs.step_seconds = profile.step_seconds(inputs.substeps);
     inputs.gravity = gravity;
     inputs.gravity_source = gravity_source;
-    inputs.inputs_digest = physics_inputs_digest_of(profile, inputs);
+    inputs.inputs_digest = physics_inputs_digest_of(profile, preroll, inputs);
     return inputs;
 }
 

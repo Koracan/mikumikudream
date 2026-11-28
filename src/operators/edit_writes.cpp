@@ -1060,6 +1060,57 @@ void register_edit_writes_family() {
         write_physics_data(data, false, std::string(), 0, false);
     };
     add_operator(physics);
+
+    //   The document's pre-roll segment, written whole: one call names all four cells, so a call that is refused leaves
+    //   the document saying exactly what it said before - there is no half value to land.
+    Operator preroll = a_write("set_preroll", preroll_written);
+    preroll.summary =
+        "declare this document's own pre-roll: set_preroll(seed, blend_steps, hold_steps, curve). The four cells land"
+        " together in the document's physics segment and override the profile's segment whole, so they travel with the"
+        " project file, they are one step of the undo record, and the document counts as unsaved from here on. seed is"
+        " one of the three starts, a length is a whole number of physics steps (0 and 0 is off), and curve is the four"
+        " whole numbers of a key's curve (0..127). Every one of them is checked before anything lands: a call that names"
+        " a value outside those ranges is refused by name, writes not one byte, and says which parameter it refused. Its"
+        " data answers the four cells in effect, where they come from (profile or document) and whether this call moved"
+        " the document (written, or no_op when the document already declared exactly these cells)";
+    preroll.params = {
+        OperatorParam{"seed", true,
+                      TextBuilder()
+                          .literal("the start the pre-roll begins from, one of ")
+                          .literal(preroll_seed_names_text())
+                          .take(),
+                      preroll_seed_names_text(","), ParamType::Text},
+        a_param("blend_steps", true,
+                "how many physics steps the blend segment runs, from the start to this frame's animated pose (a whole"
+                " number from 0; it is read as 0 when the start is start_frame_pose, because nothing is swept there)",
+                ParamType::Integer),
+        a_param("hold_steps", true,
+                "how many physics steps the hold segment runs after the blend (a whole number from 0)",
+                ParamType::Integer),
+        a_param("curve", true,
+                "the curve the blend segment's progress walks, as the same four whole numbers a key's curve is: x1, y1,"
+                " x2, y2, each in 0..127",
+                ParamType::Numbers, kCurveNumbers),
+    };
+    preroll.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_preroll_data(data, ResolvedPreroll{}, true);
+        write_preroll_data(data, ResolvedPreroll{}, false);
+    };
+    add_operator(preroll);
+
+    Operator prune_preroll = a_write("reset_preroll", preroll_reset);
+    prune_preroll.summary =
+        "drop this document's own pre-roll: the override leaves the document's physics segment in one step of the undo"
+        " record, and the four cells in effect are the profile's segment again, which is what the reading's source says."
+        " A document that declares no pre-roll already reads the profile and answers no_op without moving anything. Its"
+        " data answers the same four cells and source set_preroll answers";
+    prune_preroll.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_preroll_data(data, ResolvedPreroll{}, true);
+        write_preroll_data(data, ResolvedPreroll{}, false);
+    };
+    add_operator(prune_preroll);
 }
 
 }

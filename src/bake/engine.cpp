@@ -580,11 +580,9 @@ BakedBatch bake_models(const BakeRequest &request) {
                             .take());
     }
 
-    std::string preroll_source = "profile";
-    if (request.preroll.has_value()) {
-        profile.preroll = *request.preroll;
-        preroll_source = "override";
-    }
+    const ResolvedPreroll preroll = request.preroll.value_or(ResolvedPreroll{profile.preroll, PrerollSource::Profile});
+    profile.preroll = preroll.settings;
+    const std::string preroll_source = preroll_source_name(preroll.source);
     //   The gravity this bake runs on: the one the profile file declares, or the one the request names, or -- when
     //   neither says anything -- the value a document that says nothing starts from.
     Vec3 gravity = profile_load.declares_gravity ? profile_load.gravity : kDefaultGravity;
@@ -726,7 +724,8 @@ BakedBatch bake_models(const BakeRequest &request) {
                  .literal(" to THIS frame's animated pose, holds ")
                  .integer(profile.preroll.hold_steps)
                  .literal(" step(s) (")
-                 .literal(preroll_source == "override" ? "overridden on the command line" : "from the profile")
+                 .literal(preroll.source == PrerollSource::Document ? "declared by this project's own physics segment"
+                                                                    : "from the physics profile")
                  .literal("), and only then does this frame advance its own ")
                  .integer(substeps)
                  .literal(" substep(s) like every other visible frame: the pre-roll is part of the world seed and "
@@ -1171,13 +1170,6 @@ BakedBatch bake_models(const BakeRequest &request) {
         bake_op.params["profile"] = profile.name;
         bake_op.params["profile_origin"] = profile.origin_name();
         bake_op.params["substeps"] = json::integer(substeps);
-        if (preroll_source == "override") {
-            bake_op.params["preroll"] = TextBuilder()
-                                            .integer(profile.preroll.blend_steps)
-                                            .literal(",")
-                                            .integer(profile.preroll.hold_steps)
-                                            .take();
-        }
         bake_op.params["seed"] = json::integer(seed);
         bake_op.params["from"] = json::integer(from);
         bake_op.params["to"] = json::integer(to);

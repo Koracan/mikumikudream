@@ -2,51 +2,55 @@
 
 #include "core/text_builder.h"
 
+#include <iterator>
+
 namespace mmdm {
 
 namespace {
 
-//   The three names a start is written under: the profile field, the reading cell and the manifest all spell it here.
-struct SeedName {
-    const char *name;
-    PrerollSeed seed;
-};
+//   The three names a start is written under, in the order its ordinals run: the profile field, the layout table's
+//   closed set, the reading cell and the manifest all spell it here.
+constexpr const char *const kPrerollSeedNameTable[3] = {"rest", "stance", "start_frame_pose"};
 
-constexpr SeedName kPrerollSeedNames[3] = {
-    {"rest", PrerollSeed::RestPose},
-    {"stance", PrerollSeed::Stance},
-    {"start_frame_pose", PrerollSeed::StartFramePose},
-};
+constexpr std::size_t kPrerollSeedCount = std::size(kPrerollSeedNameTable);
 
 }
 
 const char *preroll_seed_name(PrerollSeed seed) {
-    for (const SeedName &known : kPrerollSeedNames) {
-        if (known.seed == seed)
-            return known.name;
-    }
-    return "?";
+    const auto ordinal = static_cast<std::size_t>(seed);
+    return ordinal < kPrerollSeedCount ? kPrerollSeedNameTable[ordinal] : "?";
 }
 
-std::string preroll_seed_names_text() {
+PrerollSeedNames preroll_seed_names() {
+    PrerollSeedNames table;
+    table.names = kPrerollSeedNameTable;
+    table.count = kPrerollSeedCount;
+    return table;
+}
+
+std::string preroll_seed_names_text(const char *separator) {
     TextBuilder out;
-    for (std::size_t i = 0; i < 3; ++i) {
+    for (std::size_t i = 0; i < kPrerollSeedCount; ++i) {
         if (i != 0)
-            out.literal(", ");
-        out.literal(kPrerollSeedNames[i].name);
+            out.literal(separator);
+        out.literal(kPrerollSeedNameTable[i]);
     }
     return out.take();
 }
 
 bool preroll_seed_named(const std::string &name, PrerollSeed *out) {
-    for (const SeedName &known : kPrerollSeedNames) {
-        if (name == known.name) {
-            if (out != nullptr)
-                *out = known.seed;
-            return true;
-        }
+    for (std::size_t i = 0; i < kPrerollSeedCount; ++i) {
+        if (name != kPrerollSeedNameTable[i])
+            continue;
+        if (out != nullptr)
+            *out = static_cast<PrerollSeed>(i);
+        return true;
     }
     return false;
+}
+
+const char *preroll_source_name(PrerollSource source) {
+    return source == PrerollSource::Document ? "document" : "profile";
 }
 
 const char *PhysicsProfile::origin_name() const {

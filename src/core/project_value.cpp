@@ -35,12 +35,13 @@ ProjectValue::ProjectValue() {
     identity_ = compute();
 }
 
-ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
-                           ProjectViewport viewport, ProjectSessionOptions session) {
+ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, PrerollOverride preroll,
+                           std::vector<SceneObject> objects, ProjectViewport viewport, ProjectSessionOptions session) {
     auto body = std::make_shared<Body>();
     body->timeline = std::move(timeline);
     body->identity_cursor = identity_cursor;
     body->gravity = gravity;
+    body->preroll = std::move(preroll);
     body->objects = std::move(objects);
     body->viewport = std::move(viewport);
     body->session = std::move(session);
@@ -53,6 +54,14 @@ Identity ProjectValue::compute() const {
     CanonicalBytes payload;
     payload.i64(body_->identity_cursor);
     payload.vec3(body_->gravity);
+    payload.flag(body_->preroll.overridden);
+    payload.i64(static_cast<long long>(body_->preroll.settings.seed));
+    payload.i64(body_->preroll.settings.blend_steps);
+    payload.i64(body_->preroll.settings.hold_steps);
+    payload.i64(body_->preroll.settings.curve.x1);
+    payload.i64(body_->preroll.settings.curve.y1);
+    payload.i64(body_->preroll.settings.curve.x2);
+    payload.i64(body_->preroll.settings.curve.y2);
     write_objects(payload, body_->objects);
     //   The document's viewport carries the frame the cursor stands on and the aspect the call brings in; neither
     //   is an input of the document, so the viewport is not part of what this document is.
@@ -65,8 +74,13 @@ Identity ProjectValue::compute() const {
 }
 
 ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity) {
-    return ProjectValue(value.timeline(), value.identity_cursor(), gravity, value.objects(), value.viewport(),
-                        value.session());
+    return ProjectValue(value.timeline(), value.identity_cursor(), gravity, value.preroll(), value.objects(),
+                        value.viewport(), value.session());
+}
+
+ProjectValue project_with_preroll(const ProjectValue &value, PrerollOverride preroll) {
+    return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), std::move(preroll), value.objects(),
+                        value.viewport(), value.session());
 }
 
 ProjectValue project_with_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
@@ -77,12 +91,12 @@ ProjectValue project_with_run_options(const ProjectValue &value, float camera_as
     session.profile = profile;
     session.substeps = substeps;
     session.physics = physics;
-    return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.objects(),
+    return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.preroll(), value.objects(),
                         std::move(viewport), std::move(session));
 }
 
 ProjectValue project_with_timeline(const ProjectValue &value, TimelineValue timeline) {
-    return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.objects(),
+    return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.preroll(), value.objects(),
                         value.viewport(), value.session());
 }
 

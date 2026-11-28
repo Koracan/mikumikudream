@@ -75,6 +75,18 @@ template <> struct TagOf<ProjectTimeline> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "timeline";
 };
+template <> struct TagOf<PhysicsPrerollSettings> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "preroll-settings";
+};
+template <> struct TagOf<PrerollOverride> {
+    static constexpr Tag tag = Tag::Object;
+    static constexpr std::string_view name = "preroll";
+};
+template <> struct TagOf<PrerollSeed> {
+    static constexpr Tag tag = Tag::Kind;
+    static constexpr std::string_view name = "seed";
+};
 template <> struct TagOf<ProjectPhysics> {
     static constexpr Tag tag = Tag::Object;
     static constexpr std::string_view name = "physics";
@@ -272,8 +284,26 @@ template <class Visitor> void describe(const ProjectTimeline &v, Visitor &f) {
     f.field("start", &ProjectTimeline::start);
 }
 
+//   The four cells a pre-roll is made of, each row with the bounds a file may state for it: the start is one of the
+//   names the seed layer spells, and a length is a physics step count, so a negative one is no value at all.
+template <class Visitor> void describe(const PhysicsPrerollSettings &v, Visitor &f) {
+    const PrerollSeedNames seeds = preroll_seed_names();
+    f.field("seed", &PhysicsPrerollSettings::seed, f.named(seeds.names, seeds.count));
+    f.field("blend_steps", &PhysicsPrerollSettings::blend_steps, f.refuse(0, std::numeric_limits<int>::max()));
+    f.field("hold_steps", &PhysicsPrerollSettings::hold_steps, f.refuse(0, std::numeric_limits<int>::max()));
+    f.field("curve", &PhysicsPrerollSettings::curve);
+}
+
+//   A document's own pre-roll: whether it declares one at all, and the four cells it declares. A document that declares
+//   none reads the profile's segment.
+template <class Visitor> void describe(const PrerollOverride &v, Visitor &f) {
+    f.field("overridden", &PrerollOverride::overridden);
+    f.field("settings", &PrerollOverride::settings);
+}
+
 template <class Visitor> void describe(const ProjectPhysics &v, Visitor &f) {
     f.field("gravity", &ProjectPhysics::gravity);
+    f.field("preroll", &ProjectPhysics::preroll);
 }
 
 template <class Visitor> void describe(const ProjectScene &v, Visitor &f) {
@@ -335,6 +365,7 @@ bool holds_default(const Vec3 &value, const Vec3 &def);
 bool holds_default(const Vec4 &value, const Vec4 &def);
 bool holds_default(const InterpolationCurve &value, const InterpolationCurve &def);
 bool holds_default(SceneObject::Kind value, SceneObject::Kind def);
+bool holds_default(PrerollSeed value, PrerollSeed def);
 
 template <class T> bool holds_default(const T &value, const T &def);
 
@@ -423,6 +454,7 @@ bool encode_value(Encoder &out, const Path &at, const std::string &value, const 
 bool encode_value(Encoder &out, const Path &at, const RawRun &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const std::vector<std::uint8_t> &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules);
+bool encode_value(Encoder &out, const Path &at, PrerollSeed value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const Vec3 &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const Vec4 &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const InterpolationCurve &value, const Rules &rules);
@@ -435,6 +467,7 @@ bool decode_value(Decoder &in, const Path &at, std::string *out, const Rules &ru
 bool decode_value(Decoder &in, const Path &at, RawRun *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, std::vector<std::uint8_t> *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rules &rules);
+bool decode_value(Decoder &in, const Path &at, PrerollSeed *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, Vec3 *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, Vec4 *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, InterpolationCurve *out, const Rules &rules);

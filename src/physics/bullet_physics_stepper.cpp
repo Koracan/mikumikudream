@@ -23,7 +23,7 @@ namespace mmdm {
 std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const std::vector<PhysicsModelSource> &models,
                                                                const PhysicsProfile &profile,
                                                                const Vec3 &gravity) const {
-    return physics_world_digest(resolve_physics_inputs(profile, substeps, gravity), models);
+    return physics_world_digest(resolve_physics_inputs(profile, profile.preroll, substeps, gravity), models);
 }
 
 BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile &profile, Vec3 gravity)
@@ -32,10 +32,7 @@ BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile &profile, Vec3 g
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
-    seed_preroll_blend_ = profile_.preroll.blend_steps;
-    seed_preroll_hold_ = profile_.preroll.hold_steps;
-    seed_preroll_curve_ = profile_.preroll.curve;
-    seed_preroll_start_ = profile_.preroll.seed;
+    seed_preroll_ = profile_.preroll;
 }
 
 BulletPhysicsStepper::~BulletPhysicsStepper() = default;
@@ -51,21 +48,13 @@ void BulletPhysicsStepper::set_substeps(int substeps) {
     report_.step_seconds = step_seconds_;
 }
 
-void BulletPhysicsStepper::set_seed_preroll(int blend_steps, int hold_steps) {
-    seed_preroll_blend_ = blend_steps > 0 ? blend_steps : 0;
-    seed_preroll_hold_ = hold_steps > 0 ? hold_steps : 0;
-}
+void BulletPhysicsStepper::set_seed_preroll(const PhysicsPrerollSettings &preroll) { seed_preroll_ = preroll; }
 
-void BulletPhysicsStepper::set_seed_preroll_curve(const InterpolationCurve &curve) { seed_preroll_curve_ = curve; }
-
-void BulletPhysicsStepper::set_seed_preroll_start(PrerollSeed start) { seed_preroll_start_ = start; }
+PhysicsSettlingReport BulletPhysicsStepper::settling() const { return report_.settling; }
 
 PhysicsProfile BulletPhysicsStepper::seeded_profile() const {
     PhysicsProfile seeded = profile_;
-    seeded.preroll.seed = seed_preroll_start_;
-    seeded.preroll.blend_steps = seed_preroll_blend_;
-    seeded.preroll.hold_steps = seed_preroll_hold_;
-    seeded.preroll.curve = seed_preroll_curve_;
+    seeded.preroll = seed_preroll_;
     return seeded;
 }
 

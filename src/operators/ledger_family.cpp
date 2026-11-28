@@ -61,6 +61,21 @@ void write_ledger_data(OperatorData &data, const DerivedStore &store, bool writt
         data.key("written").truth(true);
 }
 
+//   The pre-roll the world in hand ran: whether there was one to ask, the two lengths it was seeded with, the dynamic
+//   bodies it moved, the steps it took and the three residuals it settled to. It is a reading of this run, not a
+//   judgement: nothing here says whether a residual is too large.
+void write_preroll_data(OperatorData &data, const WorldAccount &account) {
+    const PhysicsSettlingReport &preroll = account.preroll;
+    data.key("recorded").truth(account.has_preroll);
+    data.key("blend_steps").integer(preroll.blend_steps);
+    data.key("hold_steps").integer(preroll.hold_steps);
+    data.key("dynamic_bodies").integer(preroll.dynamic_bodies);
+    data.key("steps").integer(preroll.steps);
+    data.key("max_linear_velocity").number(static_cast<double>(preroll.max_linear_velocity));
+    data.key("max_angular_velocity").number(static_cast<double>(preroll.max_angular_velocity));
+    data.key("max_step_displacement").number(static_cast<double>(preroll.max_step_displacement));
+}
+
 //   The world's own account: the cells of one world, each its own number.
 void write_world_data(OperatorData &data, const WorldAccount &account) {
     data.key("world_builds").integer(account.world_builds);
@@ -71,6 +86,9 @@ void write_world_data(OperatorData &data, const WorldAccount &account) {
     data.key("steps").integer(account.steps);
     data.key("moves").integer(account.moves);
     data.key("elapsed_ms").number(account.elapsed_ms);
+    data.key("preroll").begin_object();
+    write_preroll_data(data, account);
+    data.end_object();
 }
 
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
@@ -223,8 +241,10 @@ void register_ledger_family() {
         "what this layer's world has paid, read now: how many times it was built over the stepper's whole life, how"
         " many times a snapshot put it back, how many frames such a tail replayed, whether the last read was a hit (the"
         " world took no substep), how many substeps that read took, how many steps the world has taken over its whole"
-        " life, and how long the last read took in milliseconds. None of it is a cell of any of the three values: it is"
-        " the cost's own reading, and it fills and moves nothing";
+        " life, and how long the last read took in milliseconds. Its preroll object is what the pre-roll of the world in"
+        " hand ran: whether there was a world to ask, the two lengths it was seeded with, the dynamic bodies it moved,"
+        " the steps it took and the three residuals it settled to (reported, never judged). None of it is a cell of any"
+        " of the three values: it is the cost's own reading, and it fills and moves nothing";
     world_diagnostics.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_world_data(data, WorldAccount{});

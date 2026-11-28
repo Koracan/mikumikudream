@@ -57,7 +57,10 @@ enum class SessionCell {
     Profile,
     ProfileOrigin,
     PrerollSeed,
+    PrerollBlendSteps,
+    PrerollHoldSteps,
     PrerollCurve,
+    PrerollSource,
     Substeps,
     StepSeconds,
     Gravity,
@@ -131,8 +134,12 @@ struct SessionStateCells {
     std::string project_path;
     std::string profile;
     std::string profile_origin;
+    //   生效的预滚：起点、两段步数与曲线，以及它出自哪里（profile / document）。
     std::string preroll_seed;
+    long long preroll_blend_steps = 0;
+    long long preroll_hold_steps = 0;
     InterpolationCurve preroll_curve;
+    std::string preroll_source;
     long long substeps = 0;
     double step_seconds = 0.0;
     Vec3 gravity;

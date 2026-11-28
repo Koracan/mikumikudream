@@ -41,7 +41,9 @@ struct BakeRequest {
     std::optional<long long> from;
     std::optional<long long> to;
     std::optional<Vec3> gravity;
-    std::optional<PhysicsPrerollSettings> preroll;
+    //   The pre-roll the world is seeded with and where those four cells came from, resolved by the caller that has both
+    //   the document and the profile in hand: the bake reads them, it never resolves a second time.
+    std::optional<ResolvedPreroll> preroll;
     std::string ground_truth;
     Switch physics = Switch::On;
     bool stamp = false;

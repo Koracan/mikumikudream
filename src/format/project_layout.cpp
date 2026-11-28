@@ -191,6 +191,8 @@ bool holds_default(const InterpolationCurve &value, const InterpolationCurve &de
 
 bool holds_default(SceneObject::Kind value, SceneObject::Kind def) { return value == def; }
 
+bool holds_default(PrerollSeed value, PrerollSeed def) { return value == def; }
+
 bool check_integer(const Path &at, long long value, const Rules &rules, std::string *error) {
     if (rules.bounded && (value < rules.minimum || value > rules.maximum)) {
         *error = TextBuilder()
@@ -274,6 +276,10 @@ bool encode_value(Encoder &out, const Path &at, const std::vector<std::uint8_t> 
 }
 
 bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules) {
+    return out.named(at, rules.closed, static_cast<int>(value));
+}
+
+bool encode_value(Encoder &out, const Path &at, PrerollSeed value, const Rules &rules) {
     return out.named(at, rules.closed, static_cast<int>(value));
 }
 
@@ -378,6 +384,14 @@ bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rul
     if (!in.named(at, rules.closed, &ordinal))
         return false;
     *out = static_cast<SceneObject::Kind>(ordinal);
+    return true;
+}
+
+bool decode_value(Decoder &in, const Path &at, PrerollSeed *out, const Rules &rules) {
+    int ordinal = 0;
+    if (!in.named(at, rules.closed, &ordinal))
+        return false;
+    *out = static_cast<PrerollSeed>(ordinal);
     return true;
 }
 
