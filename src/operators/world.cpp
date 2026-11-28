@@ -38,6 +38,18 @@ bool world_answers(const DerivedStore::WorldSlot &world, const WorldKey &wanted,
     return world_is_built(world) && world.built_on == wanted && (!starts_over || world.walked_from_start_frame);
 }
 
+//   The pre-roll the rule in hand runs: the one this value stands on, and none at all for the real-time preview, which
+//   carries the world it has instead of walking it from the start frame. The whole value goes over, so the lengths, the
+//   start and the curve a world is seeded with are the ones of one resolution and never a mix of two.
+PhysicsPrerollSettings preroll_the_rule_runs(const ResolvedPreroll &resolved, bool starts_over) {
+    if (starts_over)
+        return resolved.settings;
+    PhysicsPrerollSettings off = resolved.settings;
+    off.blend_steps = 0;
+    off.hold_steps = 0;
+    return off;
+}
+
 //   The seed the rule in hand asks for, put on the world before it is read or advanced: the pre-roll and the snapshot
 //   ring belong to the rule that walks the world, not to the world, so a switch that left them behind would walk the
 //   world the way the rule it was built under walks it. A world seeded by the other rule is not the world this value
@@ -46,11 +58,7 @@ void world_is_seeded_for(const EditData &edit, bool starts_over) {
     DerivedStore::WorldSlot &world = derived_store().world;
     if (world.stepper == nullptr)
         return;
-    const PhysicsProfile &profile = resolved_profile(edit);
-    world.stepper->set_seed_preroll(starts_over ? profile.preroll.blend_steps : 0,
-                                    starts_over ? profile.preroll.hold_steps : 0);
-    world.stepper->set_seed_preroll_curve(profile.preroll.curve);
-    world.stepper->set_seed_preroll_start(profile.preroll.seed);
+    world.stepper->set_seed_preroll(preroll_the_rule_runs(resolved_preroll(edit), starts_over));
     world.stepper->set_world_snapshots(starts_over);
     if (starts_over && !world.seeded_from_start_frame)
         world.built_on = WorldKey{};
@@ -109,7 +117,8 @@ PhysicsBoneSet physical_bone_set(const EditData &edit, const std::vector<Physics
 WorldKey world_key_of(const EditData &edit, const std::vector<PhysicsModelSource> &models) {
     const ProjectSessionOptions &options = edit.project().session();
     const PhysicsProfile &profile = resolved_profile(edit);
-    const ResolvedPhysicsInputs inputs = resolve_physics_inputs(profile, options.substeps, edit.project().gravity());
+    const ResolvedPhysicsInputs inputs =
+        resolve_physics_inputs(profile, resolved_preroll(edit).settings, options.substeps, edit.project().gravity());
     std::uint64_t digest = physics_world_digest(inputs, models);
     digest = digest_mix_u64(digest, options.physics ? 1u : 0u);
     digest = digest_mix_u64(digest, static_cast<std::uint64_t>(edit.start_frame()));
@@ -383,6 +392,8 @@ WorldAccount world_account() {
         const PhysicsWorldReadings readings = world.stepper->readings();
         account.world_builds = readings.world_builds;
         account.steps = readings.steps;
+        account.has_preroll = readings.has_world;
+        account.preroll = world.stepper->settling();
     }
     return account;
 }

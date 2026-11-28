@@ -504,8 +504,8 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
     const PersistentVector<ModelValue> slots = old.model_slots().push_back(landed);
     const PersistentVector<int> order = order_with_a_slot(old.order(), write.at, static_cast<int>(slot));
     const ProjectValue project(old.project().timeline(), std::max(old.project().identity_cursor(), identity),
-                               old.project().gravity(), old.project().objects(), old.project().viewport(),
-                               old.project().session());
+                               old.project().gravity(), old.project().preroll(), old.project().objects(),
+                               old.project().viewport(), old.project().session());
     return with_order(old, order, slots, project);
 }
 

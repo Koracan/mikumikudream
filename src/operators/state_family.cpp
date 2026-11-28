@@ -98,8 +98,12 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             const PhysicsProfile &profile = resolved_profile(edit);
             state.profile_origin = options.profile == "none" ? std::string("null-stepper") : profile.origin_name();
             state.step_seconds = profile.step_seconds(options.substeps);
-            state.preroll_seed = preroll_seed_name(profile.preroll.seed);
-            state.preroll_curve = profile.preroll.curve;
+            const ResolvedPreroll preroll = resolved_preroll(edit);
+            state.preroll_seed = preroll_seed_name(preroll.settings.seed);
+            state.preroll_blend_steps = preroll.settings.blend_steps_in_effect();
+            state.preroll_hold_steps = preroll.settings.hold_steps;
+            state.preroll_curve = preroll.settings.curve;
+            state.preroll_source = preroll_source_name(preroll.source);
             state.gravity = edit.project().gravity();
             state.physics = options.physics;
         }
@@ -157,7 +161,10 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.profile = value.profile;
     cells.profile_origin = value.profile_origin;
     cells.preroll_seed = value.preroll_seed;
+    cells.preroll_blend_steps = value.preroll_blend_steps;
+    cells.preroll_hold_steps = value.preroll_hold_steps;
     cells.preroll_curve = value.preroll_curve;
+    cells.preroll_source = value.preroll_source;
     cells.substeps = value.substeps;
     cells.step_seconds = value.step_seconds;
     cells.gravity = value.gravity;

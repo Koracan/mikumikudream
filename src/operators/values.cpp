@@ -18,6 +18,13 @@
 namespace mmdm {
 namespace operators {
 
+ResolvedPreroll resolved_preroll(const EditData &edit) {
+    const PrerollOverride &document = edit.project().preroll();
+    if (document.overridden)
+        return ResolvedPreroll{document.settings, PrerollSource::Document};
+    return ResolvedPreroll{resolved_profile(edit).preroll, PrerollSource::Profile};
+}
+
 std::size_t camera_keys(const EditData &edit) { return edit.camera_keys().size(); }
 
 FrameIndex camera_track_end(const EditData &edit) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/physics_report.h"
 #include "session/edit_data.h"
 #include "session/view.h"
 
@@ -23,6 +24,10 @@ struct WorldAccount {
     //   so a reader asking "did the world move" can compare it across a build.
     long long moves = 0;
     double elapsed_ms = 0.0;
+    //   What the pre-roll of the world in hand ran, and whether there was a world to ask: the two lengths it was seeded
+    //   with, the dynamic bodies it moved, the steps it took and the residuals it settled to.
+    bool has_preroll = false;
+    PhysicsSettlingReport preroll;
 };
 
 //   What one read of the world did: whether it was a hit (the world took no substep), whether the world was built

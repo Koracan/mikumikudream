@@ -159,6 +159,10 @@ AnswerWith<EditData> profile_put(const Params &, OperatorData, const EditData &,
                                  const session::EditStack &);
 AnswerWith<EditData> physics_switched(const Params &, OperatorData, const EditData &, const session::View &,
                                       const session::EditStack &);
+AnswerWith<EditData> preroll_written(const Params &, OperatorData, const EditData &, const session::View &,
+                                     const session::EditStack &);
+AnswerWith<EditData> preroll_reset(const Params &, OperatorData, const EditData &, const session::View &,
+                                   const session::EditStack &);
 
 //   One row of a call that writes a set of rows: which subject it is (a bone, a morph or the scene camera), its name,
 //   the frame, and whether the numbers it landed were the ones the gesture held. A call that writes a set answers with an
@@ -182,6 +186,7 @@ void write_morph_key_data(OperatorData &data, const std::string &morph, FrameInd
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
 void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
+void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool changed);
 
 //   What one fold of repeated records wrote: how many frames each of the five lists folded, and how many records went.
 struct FoldCounts {

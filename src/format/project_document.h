@@ -24,9 +24,11 @@ struct ProjectTimeline {
     FrameIndex start = 0;
 };
 
-//   The gravity a document starts from, in MMD's units (one unit is about 8cm).
+//   The physics segment of a document: the gravity it starts from, in MMD's units (one unit is about 8cm), and the
+//   pre-roll it declares for itself - all four cells of the profile's own segment, or none of them.
 struct ProjectPhysics {
     Vec3 gravity = kDefaultGravity;
+    PrerollOverride preroll;
 };
 
 struct ProjectScene {

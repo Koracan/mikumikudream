@@ -78,7 +78,8 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     const FrameIndex start = doc.scene.timeline.start;
     //   The file's own start frame goes in here so that every number read below is read against it.
     const ProjectValue project(TimelineValue(start, kTimelineFPS), value.project().identity_cursor(),
-                               doc.scene.physics.gravity, doc.scene.objects, doc.viewport, doc.session);
+                               doc.scene.physics.gravity, doc.scene.physics.preroll, doc.scene.objects, doc.viewport,
+                               doc.session);
     value = write_project(value, project);
     if (!doc.scene.camera_keys.empty()) {
         CameraTrackWrite track;

@@ -531,6 +531,10 @@ BakeRequest bake_request(const EditData &edit, const std::vector<std::size_t> &w
     request.profile_sha256 = profile_source_sha256(profile, &digest_error);
     request.gravity = edit.project().gravity();
     request.substeps = options.substeps;
+    //   The pre-roll the walk is seeded with: the four cells this value stands on, and the source the manifest records
+    //   beside them. A product that did not say which of its two sources they came from could not be told apart from one
+    //   baked under the other's numbers.
+    request.preroll = resolved_preroll(edit);
     return request;
 }
 

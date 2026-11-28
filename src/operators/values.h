@@ -23,6 +23,10 @@ namespace operators {
 //   The last frame the camera track and every motion carry, and never earlier than the start frame: it is derived
 //   from the keys and remembered per leaf, so reading it costs one comparison per model and one last-frame query per
 //   track it recomputes.
+//   The pre-roll this value stands on: the document's own four cells when it declares them, and the profile's segment
+//   otherwise. The resolution happens here and nowhere else; the source it answers with is what the readings and the
+//   manifest record.
+ResolvedPreroll resolved_preroll(const EditData &edit);
 FrameIndex max_key_frame(const EditData &edit);
 //   The camera track's span: how many keys it holds, and the frame its last one stands on (0 for a track that holds
 //   none).

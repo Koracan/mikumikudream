@@ -128,17 +128,13 @@ class PhysicsStepper {
 
     virtual void set_substeps(int substeps) { (void)substeps; }
 
-    virtual void set_seed_preroll(int blend_steps, int hold_steps) {
-        (void)blend_steps;
-        (void)hold_steps;
-    }
+    //   The pre-roll the world is seeded with, put on it whole by the read that walks it: which of the three starts it
+    //   begins from, both lengths and the blend's curve are one value, so a world never runs a mix of two of them.
+    virtual void set_seed_preroll(const PhysicsPrerollSettings &preroll) { (void)preroll; }
 
-    //   The curve the blend steps walk is part of the same seed the two lengths are: it is put on the world by the
-    //   read that walks it, so a profile picked while the world stands still reaches the blend.
-    virtual void set_seed_preroll_curve(const InterpolationCurve &curve) { (void)curve; }
-
-    //   And so is the pose the pre-roll starts from: which of the three a world stands on is not the world's own guess.
-    virtual void set_seed_preroll_start(PrerollSeed start) { (void)start; }
+    //   What the pre-roll of the world in hand ran: its two lengths, the dynamic bodies it moved and the residuals it
+    //   settled to. Reading it assembles nothing; a stepper that never ran one answers a zero report.
+    virtual PhysicsSettlingReport settling() const { return PhysicsSettlingReport{}; }
 
     virtual long long steps() const { return 0; }
     virtual bool last_frame_advanced() const { return false; }

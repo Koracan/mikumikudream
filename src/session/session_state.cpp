@@ -126,6 +126,12 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
     case SessionCell::PrerollSeed:
         out.text(cells.preroll_seed);
         return;
+    case SessionCell::PrerollBlendSteps:
+        out.integer(cells.preroll_blend_steps);
+        return;
+    case SessionCell::PrerollHoldSteps:
+        out.integer(cells.preroll_hold_steps);
+        return;
     case SessionCell::PrerollCurve:
         out.begin_array();
         out.integer(cells.preroll_curve.x1);
@@ -133,6 +139,9 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
         out.integer(cells.preroll_curve.x2);
         out.integer(cells.preroll_curve.y2);
         out.end_array();
+        return;
+    case SessionCell::PrerollSource:
+        out.text(cells.preroll_source);
         return;
     case SessionCell::Substeps:
         out.integer(cells.substeps);
@@ -213,7 +222,10 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::Profile, "profile", SessionCellWhen::Always},
         {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::Always},
         {SessionCell::PrerollSeed, "preroll_seed", SessionCellWhen::Always},
+        {SessionCell::PrerollBlendSteps, "preroll_blend_steps", SessionCellWhen::Always},
+        {SessionCell::PrerollHoldSteps, "preroll_hold_steps", SessionCellWhen::Always},
         {SessionCell::PrerollCurve, "preroll_curve", SessionCellWhen::Always},
+        {SessionCell::PrerollSource, "preroll_source", SessionCellWhen::Always},
         {SessionCell::Substeps, "substeps", SessionCellWhen::Always},
         {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::Always},
         {SessionCell::Gravity, "gravity", SessionCellWhen::Always},

@@ -4,6 +4,7 @@
 #include "core/merkle.h"
 #include "core/persistent_key_map.h"
 #include "core/model_asset.h"
+#include "core/physics_profile.h"
 
 #include <memory>
 #include <string>
@@ -51,13 +52,14 @@ constexpr Vec3 kDefaultGravity{0.0f, -98.0f, 0.0f};
 class ProjectValue {
   public:
     ProjectValue();
-    ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
-                 ProjectViewport viewport, ProjectSessionOptions session);
+    ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, PrerollOverride preroll,
+                 std::vector<SceneObject> objects, ProjectViewport viewport, ProjectSessionOptions session);
 
     const Identity &identity() const { return identity_; }
     const TimelineValue &timeline() const { return body_->timeline; }
     int identity_cursor() const { return body_->identity_cursor; }
     const Vec3 &gravity() const { return body_->gravity; }
+    const PrerollOverride &preroll() const { return body_->preroll; }
     const std::vector<SceneObject> &objects() const { return body_->objects; }
     const ProjectViewport &viewport() const { return body_->viewport; }
     const ProjectSessionOptions &session() const { return body_->session; }
@@ -67,6 +69,7 @@ class ProjectValue {
         TimelineValue timeline;
         int identity_cursor = 0;
         Vec3 gravity = kDefaultGravity;
+        PrerollOverride preroll;
         std::vector<SceneObject> objects;
         ProjectViewport viewport;
         ProjectSessionOptions session;
@@ -78,9 +81,10 @@ class ProjectValue {
     std::shared_ptr<const Body> body_;
 };
 
-//   The same document with one of the two cells a session writes on its own changed (the resolved gravity and the
-//   span of the timeline a call names): a value is replaced, never edited in place.
+//   The same document with one of the cells a session writes on its own changed (the resolved gravity, the pre-roll
+//   the document declares, and the span of the timeline a call names): a value is replaced, never edited in place.
 ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity);
+ProjectValue project_with_preroll(const ProjectValue &value, PrerollOverride preroll);
 ProjectValue project_with_timeline(const ProjectValue &value, TimelineValue timeline);
 //   The run's own options land in the document's own two segments: the viewport (the aspect a call brings in) and
 //   the session options (the profile the call named, the substeps it resolved and whether the stepper runs).

@@ -55,8 +55,12 @@ struct AppState {
     std::string project_path;
     std::string profile;
     std::string profile_origin;
+    //   生效的预滚四格与它的来源（profile / document）：读数报的是它，不是 profile 那份默认。
     std::string preroll_seed;
+    int preroll_blend_steps = 0;
+    int preroll_hold_steps = 0;
     InterpolationCurve preroll_curve;
+    std::string preroll_source;
     int substeps = 0;
     double step_seconds = 0.0;
     //   The gravity the document this session runs on carries: the one cell every world input is resolved from.

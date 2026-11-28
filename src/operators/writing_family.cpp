@@ -224,6 +224,7 @@ format::ProjectDocument project_document(const EditData &edit, const session::Vi
     doc.scene.camera_keys = edit.camera_keys().to_a_sequence();
     doc.scene.objects = project.objects();
     doc.scene.physics.gravity = project.gravity();
+    doc.scene.physics.preroll = project.preroll();
     doc.viewport = project.viewport();
     const int displayed = display_frame(edit, view);
     doc.viewport.frame = displayed < 0 ? edit.start_frame() : static_cast<FrameIndex>(displayed);
