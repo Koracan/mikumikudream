@@ -780,6 +780,26 @@
       "measures": "bone",
       "pollution": "",
       "sha256": "e1b1a0768dbf7ca1ae61c0aa06c26759f0204dd2b055d022c54ef7a0f1a64adb"
+    },
+    {
+      "path": "assets/fixtures/leg-through-skirt.pmx",
+      "kind": "pmx",
+      "serves": "03,04,07",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 6, "morphs": 0, "frames": 3, "rigid_bodies": 3, "joints": 1, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "61b5938c535f88a800df4851a2b80ebb93bc6a50228de308f0f33b947c59203b"
+    },
+    {
+      "path": "assets/fixtures/leg-through-skirt.vmd",
+      "kind": "vmd",
+      "serves": "03,04,07",
+      "counts": {"bone_keys": 3, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 12, 24], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "88a8c1e3df3b2f2804bb08333f0af68eee831e09ff94debc8b005645c32bd023"
     }
   ],
   "malformed": [
