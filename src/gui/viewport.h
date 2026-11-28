@@ -13,6 +13,7 @@
 #include <rhi/qrhi.h>
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -39,6 +40,18 @@ struct PointerEvent {
 std::string pointer_button_values(std::string_view separator);
 
 class ViewportRenderer;
+
+//   One beat's batch, as the thread that assembles it publishes it and the thread that draws borrows it: the scene, the
+//   display switches and the handle wires in one object that nobody writes once it is published.
+//   The drawing thread holds this object for as long as it draws from it. The frame it builds out of it borrows the
+//   scene's own arrays and the byte strings of its texture paths, so a batch that is replaced while a round reads it
+//   would hand that round memory that is already back in the heap - the batch therefore lives in a shared snapshot and
+//   not in cells this item overwrites on the next beat.
+struct ViewportBatch {
+    session::ViewportScene scene;
+    cpu_render::DisplayOptions display;
+    std::vector<operators::HandleWire> handles;
+};
 
 //   The viewport draws into its own render target: the batch the store assembled goes up to the device in the round
 //   the window presents and is drawn there, so the pixels a person sees never leave the device and come back as an
@@ -98,10 +111,14 @@ class Viewport : public QQuickRhiItem {
     //   The pointer event this item last took, recorded by the door that processed it, so the answer and the ledger
     //   read the same two cells whichever front end delivered the event.
     void note_pointer(const PointerEvent &event);
-    const session::ViewportScene &scene() const { return scene_; }
+    //   The batch this item holds now, as a snapshot the drawing thread may keep: it is replaced, never written, so
+    //   the round that holds one goes on reading the bytes it borrowed even after a newer beat landed.
+    std::shared_ptr<const ViewportBatch> batch_in_hand() const;
+    //   The batch a round has yet to see: it moves with every hand-over, on both threads.
+    long long batch_serial() const { return batch_serial_.load(); }
 
-    //   The batch this item holds as the frame a drawing round takes, at the pair the item draws at.
-    RenderCoreFrame frame_of_batch();
+    //   This batch as the frame a drawing round takes, at the pair the item draws at.
+    RenderCoreFrame frame_of(const ViewportBatch &batch, const QSize &pixels);
     //   The canvas this run's calls stand on: the pair a pointer is measured in and the pair the handles are laid out
     //   for. It is the item's logical pair, which is the space the pointer's own pixels are in.
     QSize canvas() const;
@@ -122,7 +139,6 @@ class Viewport : public QQuickRhiItem {
   private:
     friend class ViewportRenderer;
 
-    RenderCoreFrame frame_at(const QSize &pixels);
     float device_ratio_at(const QSize &pixels) const;
 
     //   What the drawing round leaves behind, written on the thread that draws and read by the calls of this window.
@@ -133,9 +149,8 @@ class Viewport : public QQuickRhiItem {
     void note_drawing_round(const RenderCoreCost &cost, double building_us, double round_us, const QSize &pixels);
     void note_phases(double hand_over_us, double upload_us, double draw_us);
 
-    session::ViewportScene scene_;
-    cpu_render::DisplayOptions display_;
-    std::vector<operators::HandleWire> handles_;
+    mutable std::mutex batch_mutex_;
+    std::shared_ptr<const ViewportBatch> batch_;
     std::string identity_;
     std::string batch_key_;
     ViewportSite batch_site_;
@@ -145,7 +160,7 @@ class Viewport : public QQuickRhiItem {
     long long pointer_events_ = 0;
     //   The batch a round has yet to see: the count moves with every hand-over, and the round that drew it remembers
     //   which one it staged.
-    long long batch_serial_ = 0;
+    std::atomic<long long> batch_serial_{0};
     //   The target's own pair, published by the thread that holds it: a size and not the target, because a dangling
     //   pair is a wrong picture and a stale pointer is a wrong byte.
     std::atomic<int> target_across_{0};
@@ -177,6 +192,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     bool upload_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost, std::string *failure);
 
     Viewport *viewport_ = nullptr;
+    //   The batch this round draws from, held from the round's own synchronize until it has drawn: that is what keeps
+    //   every array and every path the frame points at out of the heap while the round reads it.
+    std::shared_ptr<const ViewportBatch> batch_in_hand_;
     RenderCore core_;
     bool resources_ready_ = false;
     bool batch_is_ok_ = false;

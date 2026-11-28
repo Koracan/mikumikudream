@@ -88,24 +88,32 @@ Viewport::~Viewport() = default;
 void Viewport::take_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
                           const std::vector<operators::HandleWire> &handles, const std::string &key,
                           const ViewportSite &site) {
-    scene_ = std::move(scene);
-    display_ = display;
-    handles_ = handles;
+    auto fresh = std::make_shared<const ViewportBatch>(ViewportBatch{std::move(scene), display, handles});
     batch_key_ = key;
     batch_site_ = site;
-    identity_ = scene_.identity;
-    frame_ = scene_.frame;
-    instances_ = static_cast<int>(scene_.instances.size());
+    identity_ = fresh->scene.identity;
+    frame_ = fresh->scene.frame;
+    instances_ = static_cast<int>(fresh->scene.instances.size());
     ++handovers_;
     //   What came down is the batch's bytes and the drawing is a later round: a batch that was not assembled leaves
     //   its reason here, so the round does not guess one.
-    if (!scene_.ok) {
+    if (!fresh->scene.ok) {
         std::lock_guard<std::mutex> guard(round_mutex_);
         report_.ok = false;
-        report_.failure = scene_.error.empty() ? std::string("no batch was assembled for this beat") : scene_.error;
+        report_.failure =
+            fresh->scene.error.empty() ? std::string("no batch was assembled for this beat") : fresh->scene.error;
+    }
+    {
+        std::lock_guard<std::mutex> guard(batch_mutex_);
+        batch_ = std::move(fresh);
     }
     ++batch_serial_;
     update();
+}
+
+std::shared_ptr<const ViewportBatch> Viewport::batch_in_hand() const {
+    std::lock_guard<std::mutex> guard(batch_mutex_);
+    return batch_;
 }
 
 bool Viewport::holds_batch(const std::string &key, const ViewportSite &site) const {
@@ -134,23 +142,22 @@ float Viewport::device_ratio_at(const QSize &pixels) const {
     return static_cast<float>(pixels.width()) / static_cast<float>(painted.width());
 }
 
-RenderCoreFrame Viewport::frame_of_batch() { return frame_at(pixels()); }
-
 //   This batch as the drawing takes it: the vertices, the skin attributes, the morph offsets, one beat's bone
 //   matrices and morph weights, the index stream and the material segments, the lines in the world (the grid and the
 //   axes), the handle wires on the screen, and the bone overlay's facts. The camera and the pixel pair come from the
 //   batch that was handed down; this item computes neither.
-RenderCoreFrame Viewport::frame_at(const QSize &pixels) {
+RenderCoreFrame Viewport::frame_of(const ViewportBatch &batch, const QSize &pixels) {
+    const session::ViewportScene &scene = batch.scene;
     RenderCoreFrame frame;
     frame.pixels = pixels;
     const float ratio = device_ratio_at(pixels);
-    frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
-    frame.view = scene_.matrices.view;
-    frame.eye = scene_.camera.eye;
-    frame.texture_tables.resize(scene_.instances.size());
-    frame.instances.reserve(scene_.instances.size());
-    for (std::size_t at = 0; at < scene_.instances.size(); at++) {
-        const session::ViewportInstanceData &data = scene_.instances[at];
+    frame.view_projection = mat4_mul(scene.matrices.projection, scene.matrices.view);
+    frame.view = scene.matrices.view;
+    frame.eye = scene.camera.eye;
+    frame.texture_tables.resize(scene.instances.size());
+    frame.instances.reserve(scene.instances.size());
+    for (std::size_t at = 0; at < scene.instances.size(); at++) {
+        const session::ViewportInstanceData &data = scene.instances[at];
         const session::AssetGeometry *geometry = data.still.geometry.get();
         RenderCoreInstance instance;
         instance.vertices = data.still.vertices.data();
@@ -180,13 +187,13 @@ RenderCoreFrame Viewport::frame_at(const QSize &pixels) {
         instance.index = data.index;
         frame.instances.push_back(instance);
     }
-    frame.world_line_identity = cpu_render::world_line_identity_of(display_);
-    frame.batch_identity = scene_.identity;
-    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
+    frame.world_line_identity = cpu_render::world_line_identity_of(batch.display);
+    frame.batch_identity = scene.identity;
+    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(batch.display))
         frame.in_world.push_back(wire_of(segment.from, segment.to, segment.colour));
-    for (const operators::HandleWire &handle : handles_)
+    for (const operators::HandleWire &handle : batch.handles)
         frame.on_screen.push_back(handle_wire_of(handle, ratio));
-    frame.bone_overlay = scene_.bone_overlay;
+    frame.bone_overlay = scene.bone_overlay;
     frame.bone_overlay_scale = ratio;
     return frame;
 }
@@ -411,19 +418,27 @@ bool ViewportRenderer::upload_batch(QRhiCommandBuffer *cb, const RenderCoreFrame
 
 void ViewportRenderer::synchronize(QQuickRhiItem *item) {
     viewport_ = static_cast<Viewport *>(item);
-    batch_is_ok_ = viewport_->scene_.ok;
-    const long long batch = viewport_->batch_serial_;
-    if (!batch_is_ok_)
+    //   The batch crosses over here: this thread takes the snapshot and keeps it until it has drawn from it, so the
+    //   operators that assemble the next beat can replace the item's own cell without pulling bytes out from under
+    //   this round. The count is read before the snapshot: a hand-over that lands between the two reads then costs
+    //   this round one frame it did not need, where the other order could hand the next round a frame that looks new.
+    const long long batch = viewport_->batch_serial();
+    std::shared_ptr<const ViewportBatch> fresh = viewport_->batch_in_hand();
+    batch_is_ok_ = fresh != nullptr && fresh->scene.ok;
+    if (fresh == nullptr)
         return;
-    //   The batch crosses over here, on the thread that owns the item's data, and only when it is a different
-    //   batch or a different pair: a frame with nothing new to draw keeps the frame it already holds.
     const QSize pixels = viewport_->pixels();
-    if (frame_built_ && batch == batch_ && pixels == frame_.pixels)
+    //   A frame with nothing new to draw keeps the frame it already holds, and the batch it borrowed it from.
+    if (batch_is_ok_ && frame_built_ && batch == batch_ && pixels == frame_.pixels)
+        return;
+    batch_in_hand_ = std::move(fresh);
+    batch_ = batch;
+    frame_built_ = false;
+    if (!batch_is_ok_)
         return;
     QElapsedTimer hand_over_clock;
     hand_over_clock.start();
-    frame_ = viewport_->frame_of_batch();
-    batch_ = batch;
+    frame_ = viewport_->frame_of(*batch_in_hand_, pixels);
     frame_built_ = true;
     building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
 }
@@ -487,10 +502,11 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
     }
     if (!core_.prepared_for(graphics, target))
         reset_resources();
-    if (pixels != frame_.pixels) {
+    if (batch_in_hand_ != nullptr && (pixels != frame_.pixels || !frame_built_)) {
         QElapsedTimer hand_over_clock;
         hand_over_clock.start();
-        frame_ = viewport_->frame_of_batch();
+        frame_ = viewport_->frame_of(*batch_in_hand_, pixels);
+        frame_built_ = true;
         building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
     }
     QElapsedTimer round_clock;

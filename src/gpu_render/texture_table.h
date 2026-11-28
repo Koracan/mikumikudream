@@ -48,9 +48,10 @@ class TextureTable {
     //   程序生成的那条渐变与它自己的采样器：寻址夹取，于是 v = 1 落在最亮那一行上，不会绕回最暗那一行。
     QRhiTexture *generated_ramp() const { return ramp_; }
     QRhiSampler *ramp_sampler() const { return ramp_sampler_; }
-    //   形态偏移表（RGBA32F，只经 texelFetch 读）那一份采样器：Nearest + 夹取。它不采这张表，但布局里那一格
-    //   要一个采样器，而 32 位浮点的线性过滤在 Vulkan 上是可选的，借贴图那张 Linear+Repeat 会变成随卡而定。
-    QRhiSampler *morph_sampler() const { return morph_sampler_; }
+    //   两张浮点表（骨矩阵流与形态偏移表，都是一张 RGBA32F，只经 texelFetch 读）那一份采样器：Nearest + 夹取。
+    //   它不采这两张表，但布局里那两格各要一个采样器，而 32 位浮点的线性过滤在 Vulkan 上是可选的，借贴图那张
+    //   Linear+Repeat 会变成随卡而定。
+    QRhiSampler *float_table_sampler() const { return float_table_sampler_; }
 
   private:
     bool upload_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure);
@@ -59,7 +60,7 @@ class TextureTable {
     QRhi *graphics_ = nullptr;
     QRhiSampler *sampler_ = nullptr;
     QRhiSampler *ramp_sampler_ = nullptr;
-    QRhiSampler *morph_sampler_ = nullptr;
+    QRhiSampler *float_table_sampler_ = nullptr;
     QRhiTexture *white_ = nullptr;
     QRhiTexture *magenta_ = nullptr;
     QRhiTexture *ramp_ = nullptr;

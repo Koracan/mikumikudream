@@ -144,7 +144,7 @@ void RenderCore::drop_geometry() {
         delete resident.vertices;
         delete resident.attributes;
         delete resident.morph_hits_texture;
-        delete resident.bone_matrices;
+        delete resident.bone_stream_texture;
         delete resident.morph_weights;
     }
     skinned_.clear();
@@ -157,8 +157,7 @@ void RenderCore::drop_geometry() {
     world_line_identity_ = 0;
 }
 
-void RenderCore::release() {
-    drop_geometry();
+void RenderCore::drop_device_layer() {
     delete uniform_buffer_;
     uniform_buffer_ = nullptr;
     delete shader_resources_;
@@ -167,6 +166,12 @@ void RenderCore::release() {
     placeholder_material_buffer_ = nullptr;
     delete placeholder_material_resources_;
     placeholder_material_resources_ = nullptr;
+    delete placeholder_bone_texture_;
+    placeholder_bone_texture_ = nullptr;
+    delete placeholder_morph_weight_buffer_;
+    placeholder_morph_weight_buffer_ = nullptr;
+    delete placeholder_morph_hit_texture_;
+    placeholder_morph_hit_texture_ = nullptr;
     for (auto &row : model_pipelines_.cells) {
         for (QRhiGraphicsPipeline *&pipeline : row)
             delete pipeline;
@@ -186,6 +191,11 @@ void RenderCore::release() {
     bone_overlay_.release();
     //   贴图与采样器是这台设备的资源：核心放下它们之前，逐段的着色资源（引用它们的那一批）已经在上一步删掉了。
     textures_.release();
+}
+
+void RenderCore::release() {
+    drop_geometry();
+    drop_device_layer();
     graphics_ = nullptr;
     target_ = nullptr;
     display_ = RenderCoreDisplay();
@@ -205,31 +215,7 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         *failure = "[FAIL] viewport: the render core was given no render target (there is nothing to render into)";
         return false;
     }
-    delete uniform_buffer_;
-    uniform_buffer_ = nullptr;
-    delete shader_resources_;
-    shader_resources_ = nullptr;
-    delete placeholder_material_buffer_;
-    placeholder_material_buffer_ = nullptr;
-    delete placeholder_material_resources_;
-    placeholder_material_resources_ = nullptr;
-    for (auto &row : model_pipelines_.cells) {
-        for (QRhiGraphicsPipeline *&pipeline : row)
-            delete pipeline;
-        for (QRhiGraphicsPipeline *&pipeline : row)
-            pipeline = nullptr;
-    }
-    delete pixel_uniform_buffer_;
-    pixel_uniform_buffer_ = nullptr;
-    delete pixel_shader_resources_;
-    pixel_shader_resources_ = nullptr;
-    delete world_wire_pipeline_;
-    world_wire_pipeline_ = nullptr;
-    delete screen_wire_pipeline_;
-    screen_wire_pipeline_ = nullptr;
-    delete screen_wire_buffer_;
-    screen_wire_buffer_ = nullptr;
-    bone_overlay_.release();
+    drop_device_layer();
     //   逐段材质的着色资源与它们那一份缓冲跟的是管线那一套布局：新管线建的是另一份布局，旧的这一族
     //   不能再拿去画（几何缓冲不在这里，它们按身份留到下一张图）。
     for (QRhiShaderResourceBindings *resources : material_resources_)
@@ -270,10 +256,9 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         *failure = "[FAIL] viewport: cannot create the placeholder material uniform buffer";
         return false;
     }
-    placeholder_bone_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
-                                                   static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
-    if (placeholder_bone_buffer_ == nullptr || !placeholder_bone_buffer_->create()) {
-        *failure = "[FAIL] viewport: cannot create the placeholder bone matrix buffer";
+    placeholder_bone_texture_ = graphics->newTexture(QRhiTexture::RGBA32F, QSize(1, 1));
+    if (placeholder_bone_texture_ == nullptr || !placeholder_bone_texture_->create()) {
+        *failure = "[FAIL] viewport: cannot create the placeholder bone matrix texture";
         return false;
     }
     placeholder_morph_weight_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
@@ -300,12 +285,14 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
          //   没有球面图的材质绑的是 1x1 白：布局里这一格必须在，模式为 0 时着色器不采它。
          QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
                                                    textures_.sampler()),
-         //   顶点阶段那三格：这一拍的骨矩阵流、这一拍的形态权重、常驻的形态偏移表。
-         QRhiShaderResourceBinding::uniformBuffer(5, QRhiShaderResourceBinding::VertexStage, placeholder_bone_buffer_),
+         //   顶点阶段那三格：这一拍的骨矩阵流（一张 RGBA32F 贴图，只经 texelFetch 读）、这一拍的形态权重、
+         //   常驻的形态偏移表。
+         QRhiShaderResourceBinding::sampledTexture(5, QRhiShaderResourceBinding::VertexStage, placeholder_bone_texture_,
+                                                   textures_.float_table_sampler()),
          QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
                                                   placeholder_morph_weight_buffer_),
          QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::VertexStage,
-                                                   placeholder_morph_hit_texture_, textures_.morph_sampler())});
+                                                   placeholder_morph_hit_texture_, textures_.float_table_sampler())});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
         return false;
@@ -615,17 +602,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         const std::string_view version = instance.bone_stream_version == nullptr
                                              ? std::string_view()
                                              : std::string_view(instance.bone_stream_version);
-        if (instance.bone_count + 1 > kSkinBoneLimit) {
-            refuse(failure, TextBuilder()
-                                .literal("[FAIL] viewport: instance ")
-                                .integer(static_cast<long long>(instance.index))
-                                .literal(" carries ")
-                                .integer(static_cast<long long>(instance.bone_count))
-                                .literal(" bone(s) and the bone matrix stream of one skeleton holds ")
-                                .integer(static_cast<long long>(kSkinBoneLimit - 1))
-                                .literal(": refuse to draw it with a stream that would be cut short"));
-            return false;
-        }
         if (instance.morph_weight_count > kSkinMorphLimit) {
             refuse(failure, TextBuilder()
                                 .literal("[FAIL] viewport: instance ")
@@ -637,10 +613,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                 .literal(": refuse to draw it with a stream that would be cut short"));
             return false;
         }
-        const std::size_t bone_bytes = (instance.bone_count + 1) * sizeof(Mat4);
+        const std::size_t bone_rows = instance.bone_count + 1;
+        const std::size_t bone_bytes = bone_rows * sizeof(Mat4);
         const std::size_t weight_rows = (instance.morph_weight_count + 3) / 4;
         const std::size_t weight_bytes = weight_rows * 4 * sizeof(float);
-        if (resident.bone_matrices != nullptr && resident.morph_weights != nullptr &&
+        if (resident.bone_stream_texture != nullptr && resident.morph_weights != nullptr &&
             version == std::string_view(resident.bone_stream_version)) {
             skipped.literal(skipped_lines++ == 0 ? "" : "; ")
                 .literal("instance ")
@@ -649,15 +626,26 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 .literal(version)
                 .literal("' did not change: the bone matrices and the morph weights are already on the device)");
         } else {
-            //   两个缓冲都按版本命中：容量不变就复用，只把这一拍的字节写进去。
-            if (resident.bone_matrices == nullptr) {
-                resident.bone_matrices = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
-                                                              static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
-                if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
+            //   两张表都按版本命中：容量不变就复用，只把这一拍的字节写进去。
+            const std::size_t bone_texels = bone_rows * kBoneStreamTexelsPerBone;
+            const std::size_t bone_texture_rows = (bone_texels + kBoneStreamColumns - 1) / kBoneStreamColumns;
+            const bool bone_fits = resident.bone_stream_texture != nullptr &&
+                                   resident.bone_stream_texture->pixelSize() ==
+                                       QSize(static_cast<int>(kBoneStreamColumns), static_cast<int>(bone_texture_rows));
+            if (!bone_fits) {
+                delete resident.bone_stream_texture;
+                resident.bone_stream_texture =
+                    graphics_->newTexture(QRhiTexture::RGBA32F, QSize(static_cast<int>(kBoneStreamColumns),
+                                                                      static_cast<int>(bone_texture_rows)));
+                if (resident.bone_stream_texture == nullptr || !resident.bone_stream_texture->create()) {
+                    delete resident.bone_stream_texture;
+                    resident.bone_stream_texture = nullptr;
                     refuse(failure, TextBuilder()
-                                        .literal("[FAIL] viewport: cannot create the bone matrix buffer (")
-                                        .integer(static_cast<long long>(kSkinBoneLimit * sizeof(Mat4)))
-                                        .literal(" bytes, instance ")
+                                        .literal("[FAIL] viewport: cannot create the bone matrix texture (")
+                                        .integer(static_cast<long long>(kBoneStreamColumns))
+                                        .literal("x")
+                                        .integer(static_cast<long long>(bone_texture_rows))
+                                        .literal(" RGBA32F, instance ")
                                         .integer(static_cast<long long>(instance.index))
                                         .literal(")"));
                     return false;
@@ -682,10 +670,19 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             }
             //   只传这一具骨架真的有的那几行：骨数加最后那一行单位矩阵（形态权重同理，只传用到的那几行）。
             if (instance.bone_matrices != nullptr && bone_bytes > 0) {
-                batch->updateDynamicBuffer(resident.bone_matrices, 0, bone_bytes, instance.bone_matrices);
+                //   贴图整张按满行上传，最后一行的尾巴补 0：读不到的那几格永远没人取（每根骨的格数正好满四格）。
+                const std::size_t padded_floats = bone_texture_rows * kBoneStreamColumns * 4;
+                bone_stream_scratch_.assign(padded_floats, 0.0f);
+                std::memcpy(bone_stream_scratch_.data(), instance.bone_matrices, bone_bytes);
+                batch->uploadTexture(
+                    resident.bone_stream_texture,
+                    QRhiTextureUploadDescription(QRhiTextureUploadEntry(
+                        0, 0,
+                        QRhiTextureSubresourceUploadDescription(bone_stream_scratch_.data(),
+                                                                static_cast<quint32>(padded_floats * sizeof(float))))));
                 tally.bone_matrix_bytes += bone_bytes;
                 tally.facts.uploaded_bone_matrix_bytes += bone_bytes;
-                tally.facts.uploaded_bone_matrix_rows += instance.bone_count + 1;
+                tally.facts.uploaded_bone_matrix_rows += bone_rows;
             }
             if (instance.morph_weights != nullptr && weight_bytes > 0) {
                 batch->updateDynamicBuffer(resident.morph_weights, 0, weight_bytes, instance.morph_weights);
@@ -937,15 +934,16 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                                sphere == nullptr ? textures_.white() : sphere,
                                                                textures_.sampler()),
                      //   顶点阶段那三格：这一份实例这一拍的骨矩阵流与形态权重，加上随资产常驻的形态偏移表。
-                     QRhiShaderResourceBinding::uniformBuffer(5, QRhiShaderResourceBinding::VertexStage,
-                                                              resident.bone_matrices),
+                     QRhiShaderResourceBinding::sampledTexture(5, QRhiShaderResourceBinding::VertexStage,
+                                                               resident.bone_stream_texture,
+                                                               textures_.float_table_sampler()),
                      QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
                                                               resident.morph_weights),
                      QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::VertexStage,
                                                                resident.morph_hits_texture != nullptr
                                                                    ? resident.morph_hits_texture
                                                                    : placeholder_morph_hit_texture_,
-                                                               textures_.morph_sampler())});
+                                                               textures_.float_table_sampler())});
                 if (!resources->create()) {
                     refuse(failure, TextBuilder()
                                         .literal("[FAIL] viewport: cannot create the shader resource bindings of "
@@ -1091,7 +1089,7 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
         const RenderCoreInstance &instance = frame.instances[i];
         const std::size_t segments = segment_count_of(instance);
         const InstanceBuffers &resident = skinned_[i];
-        if (resident.vertices == nullptr || resident.attributes == nullptr || resident.bone_matrices == nullptr ||
+        if (resident.vertices == nullptr || resident.attributes == nullptr || resident.bone_stream_texture == nullptr ||
             resident.morph_weights == nullptr || resident.morph_hits_texture == nullptr ||
             index_buffers_[i] == nullptr || index_counts_[i] == 0) {
             segment += segments;

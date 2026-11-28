@@ -55,8 +55,8 @@ void TextureTable::release_textures() {
     sampler_ = nullptr;
     delete ramp_sampler_;
     ramp_sampler_ = nullptr;
-    delete morph_sampler_;
-    morph_sampler_ = nullptr;
+    delete float_table_sampler_;
+    float_table_sampler_ = nullptr;
     built_ins_uploaded_ = false;
 }
 
@@ -89,10 +89,11 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
         *failure = "[FAIL] viewport: cannot create the sampler the toon ramp is read through";
         return false;
     }
-    morph_sampler_ = graphics->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None,
-                                          QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge);
-    if (morph_sampler_ == nullptr || !morph_sampler_->create()) {
-        *failure = "[FAIL] viewport: cannot create the sampler the morph offset table is bound with";
+    float_table_sampler_ = graphics->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None,
+                                                QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge);
+    if (float_table_sampler_ == nullptr || !float_table_sampler_->create()) {
+        *failure = "[FAIL] viewport: cannot create the sampler the bone matrix stream and the morph offset table are "
+                   "bound with";
         return false;
     }
     //   两张 1x1 的标记：白 = 没挂贴图（于是着色那句只有一份），品红 = 挂了解不开。

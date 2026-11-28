@@ -41,10 +41,14 @@ constexpr float kSphereUvYSign = -1.0f;
 //   MMD 自己的成图对照定出来（见这条常量旁边那一份读数）。
 constexpr float kAmbientShare = 0.0f;
 
-//   骨矩阵流能放几根骨（顶点着色器里那条 cbuffer 的长度就是它）：每骨一行 mat4，外加最后一行单位矩阵。
-//   一具骨架超过这个数就是具名拒绝，不是画一半。1024 行正好是一条恒定缓冲能有的全部（64 KiB），再多
-//   硬件就不收这一份了：要更长的流得换一种存法（贴图或结构化缓冲），不是把这个数改大。
-constexpr std::size_t kSkinBoneLimit = 1024;
+//   骨矩阵流铺成一张 RGBA32F 贴图：一具骨架的每一根骨占四格（4x4 的一条矩阵，按行的次序），最后再来四格
+//   单位矩阵（它替"没有骨"那一档，与 CPU 那一侧同一行）。一行有多少格就是这一格。
+//   为什么不是恒定缓冲：一条 uniform 缓冲最多 64 KiB，也就是 1024 条 mat4，而一具骨架的骨数没有这个上限
+//   （标准资产里 1110 根的就有），撞上去只能拒绝画它。顶点阶段读缓冲的 SRV 在 D3D11 那一侧读出来全是 0，
+//   于是这一族与形态偏移表一样走贴图：格数只受贴图边长限制（16384 列），一行 512 格时上限是两百万根骨。
+constexpr std::size_t kBoneStreamColumns = 512;
+//   每根骨在贴图上占几格：一条 mat4 的 16 个 float，每格 4 个。
+constexpr std::size_t kBoneStreamTexelsPerBone = 4;
 //   形态权重每四个一行；模型管线按这个行数声明那条 cbuffer。
 constexpr std::size_t kSkinMorphRows = 256;
 constexpr std::size_t kSkinMorphLimit = kSkinMorphRows * 4;
@@ -180,6 +184,9 @@ class RenderCore {
 
   private:
     void drop_geometry();
+    //   设备那一层（相机与像素的两条 uniform、两种着色资源、四格管线、世界线与手柄的缓冲、骨骼叠加层、
+    //   贴图表）跟着一台设备走：换设备时整份放下，再按新设备重建。
+    void drop_device_layer();
 
     QRhi *graphics_ = nullptr;
     QRhiRenderTarget *target_ = nullptr; // 借来的，不释放
@@ -190,7 +197,7 @@ class RenderCore {
     QRhiBuffer *placeholder_material_buffer_ = nullptr;
     QRhiShaderResourceBindings *placeholder_material_resources_ = nullptr;
     //   模型管线的布局里还有"一条骨矩阵流、一条形态权重、一条形态偏移表"这几格：同样只给布局看。
-    QRhiBuffer *placeholder_bone_buffer_ = nullptr;
+    QRhiTexture *placeholder_bone_texture_ = nullptr;
     QRhiBuffer *placeholder_morph_weight_buffer_ = nullptr;
     QRhiTexture *placeholder_morph_hit_texture_ = nullptr;
     //   一台设备一张贴图表：白 = 没挂贴图、品红 = 挂了解不开，两张标记与采样器都随它一起建、一起删。
@@ -220,7 +227,7 @@ class RenderCore {
         QRhiBuffer *vertices = nullptr;
         QRhiBuffer *attributes = nullptr;
         QRhiTexture *morph_hits_texture = nullptr;
-        QRhiBuffer *bone_matrices = nullptr;
+        QRhiTexture *bone_stream_texture = nullptr;
         QRhiBuffer *morph_weights = nullptr;
         std::size_t asset_geometry_id = 0;
         std::size_t vertex_bytes = 0;
@@ -228,6 +235,8 @@ class RenderCore {
         std::string bone_stream_version;
     };
     std::vector<InstanceBuffers> skinned_;
+    //   骨矩阵流铺成贴图时那一段满行的字节：一拍的暂存，容量留着，一拍只改它的内容。
+    std::vector<float> bone_stream_scratch_;
     std::vector<QRhiBuffer *> index_buffers_;
     std::vector<std::uint32_t> index_counts_;
     //   上一拍每一份实例用的资产几何身份：身份没变就命中（材质段那一族按它决定重建与否）。

@@ -25,11 +25,11 @@ layout(binding = 0, row_major) uniform Camera {
     vec4 spare;
 };
 
-//   骨矩阵流：每骨一行，第 boneStreamFacts.x 行是单位矩阵（它替"没有骨"那一档，与 CPU 那一侧同一行）。
-//   长度就是 RenderCore 里那个 kSkinBoneLimit：改一处要改两处。1024 行是恒定缓冲的上限，满 64 KiB。
-layout(binding = 5, row_major) uniform BoneStream {
-    mat4 bones[1024];
-};
+//   骨矩阵流：每根骨占四格，一格是那条 4x4 矩阵的一行；最后一根之后那四格是单位矩阵（它替"没有骨"那一档，
+//   与 CPU 那一侧同一行）。一条恒定缓冲最多 64 KiB（1024 条 mat4），一具骨架的骨数没有这个上限，于是这一族与
+//   形态偏移表一样走贴图：顶点阶段读缓冲的 SRV 在 D3D11 那一侧读出来全是 0。
+//   列数由这张贴图自己答，一根骨的四格不跨行（建它的那一侧让列数是 4 的倍数）。
+layout(binding = 5) uniform sampler2D bone_stream;
 
 //   形态权重：第 m 个形态在第 m/4 行的第 m%4 格。
 layout(binding = 6) uniform MorphWeights {
@@ -39,6 +39,20 @@ layout(binding = 6) uniform MorphWeights {
 //   形态的顶点偏移表：每一段是 (形态号, 偏移 xyz)，一段接一段，铺在一张 RGBA32F 纹理上。
 //   顶点阶段不读缓冲的 SRV（D3D11 那一侧读出来全是 0），所以这一族走纹理；一行的段数见 kMorphHitColumns。
 layout(binding = 7) uniform sampler2D morph_hits;
+
+//   骨的四格按行的次序铺开，而 mat4 的构造取的是四列：这里转一次，于是 m * v 与 CPU 那一侧同一份算式。
+mat4 bone_matrix(int bone) {
+    const int columns = textureSize(bone_stream, 0).x;
+    const int at = bone * 4;
+    const int column = at % columns;
+    const int row = at / columns;
+    const vec4 r0 = texelFetch(bone_stream, ivec2(column, row), 0);
+    const vec4 r1 = texelFetch(bone_stream, ivec2(column + 1, row), 0);
+    const vec4 r2 = texelFetch(bone_stream, ivec2(column + 2, row), 0);
+    const vec4 r3 = texelFetch(bone_stream, ivec2(column + 3, row), 0);
+    return mat4(vec4(r0.x, r1.x, r2.x, r3.x), vec4(r0.y, r1.y, r2.y, r3.y), vec4(r0.z, r1.z, r2.z, r3.z),
+                vec4(r0.w, r1.w, r2.w, r3.w));
+}
 
 //   core/math.h 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
 vec4 quat_from_matrix(mat4 m) {
@@ -112,8 +126,8 @@ void main() {
         //   SDEF：中心与两个偏移随权重摊平，旋转取两条骨的四元数 slerp，位移按各骨的权重加。
         const float w0 = weight.x;
         const float w1 = 1.0 - w0;
-        const mat4 m0 = bones[int(bone.x)];
-        const mat4 m1 = bones[int(bone.y)];
+        const mat4 m0 = bone_matrix(int(bone.x));
+        const mat4 m1 = bone_matrix(int(bone.y));
         const vec3 rw = sdef_r0 * w0 + sdef_r1 * w1;
         const vec3 r0 = sdef_c + sdef_r0 - rw;
         const vec3 r1 = sdef_c + sdef_r1 - rw;
@@ -126,7 +140,7 @@ void main() {
     } else if ((kind == 0 || kind == 3) && weights < 2) {
         //   SDEF 只有一条骨权重时与 BDEF1 同一支（CPU 那一侧也是从这个 case 穿过去的）。
         if (weights == 1) {
-            const mat4 m0 = bones[int(bone.x)];
+            const mat4 m0 = bone_matrix(int(bone.x));
             skinned_position = (m0 * vec4(morphed_position, 1.0)).xyz;
             skinned_normal = normalize((m0 * vec4(normal, 0.0)).xyz);
         }
@@ -137,7 +151,7 @@ void main() {
         for (int k = 0; k < 4; k++) {
             if (k >= weights)
                 continue;
-            const mat4 m = bones[int(bone[k])];
+            const mat4 m = bone_matrix(int(bone[k]));
             position_sum = position_sum + (m * vec4(morphed_position, 1.0)).xyz * weight[k];
             normal_sum = normal_sum + (m * vec4(normal, 0.0)).xyz * weight[k];
             weight_sum += weight[k];
@@ -149,8 +163,8 @@ void main() {
     } else if (kind == 0 || kind == 1) {
         //   BDEF1 带两条骨（资产里那一种）与 BDEF2 是同一份两骨混合：权重从第 0 格起算，另一条取 1 - w0。
         const float w0 = weight.x;
-        const mat4 m0 = bones[int(bone.x)];
-        const mat4 m1 = weights >= 2 ? bones[int(bone.y)] : m0;
+        const mat4 m0 = bone_matrix(int(bone.x));
+        const mat4 m1 = weights >= 2 ? bone_matrix(int(bone.y)) : m0;
         const vec3 p0 = (m0 * vec4(morphed_position, 1.0)).xyz;
         const vec3 p1 = (m1 * vec4(morphed_position, 1.0)).xyz;
         const vec3 n0 = (m0 * vec4(normal, 0.0)).xyz;
