@@ -162,6 +162,8 @@ PACKAGED_PYTHON = "python/python.exe"
 AGENT_FILES = (tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FILES)
                + (PACKAGED_PYTHON,))
 
+NATIVE_PATH_SHAPE = r"C:\Windows\system32;C:\Windows"
+
 BASH = shutil.which("bash")
 POWERSHELL = shutil.which("powershell")
 
@@ -215,6 +217,32 @@ def run_bash_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
 def run_ps_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
     launcher = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"] if POWERSHELL else None
     return _run_shim(tree, MCP_SHIM_PS1, launcher, argv, work, data_dir, stdin, extra)
+
+
+def run_bash_shim_under(tree, argv, work, shape, data_dir=None, stdin=None):
+    #   shim 得看见调用者那种拼法的 PATH 本身：所以源进来跑，起一个 bash 子进程会先把原生拼法转写一遍。
+    script = os.path.join(os.path.abspath(tree), common.MCP_DIR, MCP_SHIM)
+    if not os.path.isfile(script):
+        raise AssertionError("[FAIL] the package has no %s/%s -- that is the agent front end this criterion "
+                             "drives (tried: %s)" % (common.MCP_DIR, MCP_SHIM, script))
+    if not BASH:
+        raise AssertionError("[FAIL] this machine has no shell to run the %s shim with (%s): the shim itself is "
+                             "in the package, but nothing here can read it" % (MCP_SHIM, script))
+    env = shim_env()
+    env["PATH"] = shape
+    if data_dir:
+        env["MMDM_DATA_DIR"] = os.path.abspath(data_dir)
+    try:
+        return subprocess.run([BASH, "-c", 'PATH="%s"; export PATH; . "%s" %s' % (shape, script, " ".join(argv))],
+                              input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=work)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AssertionError("[FAIL] cannot run the %s shim %s: %s" % (MCP_SHIM, script, exc))
+
+
+def path_shapes():
+    if common.IS_WINDOWS:
+        return [NATIVE_PATH_SHAPE, common.PURIFIED_PATH]
+    return [common.PURIFIED_PATH]
 
 
 def shim_json(proc):
@@ -367,6 +395,16 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         self.assertIsInstance(result, int, "the run through the shim brought no frame back: %r" % (result,))
         self.assertEqual(str((self.port.port_file or {}).get("pid")), str(self.port.proc.pid),
                          "the port file in the package copy does not belong to that window")
+
+    def test_the_shim_comes_up_under_either_path_shape(self):
+        for shape in path_shapes():
+            proc = run_bash_shim_under(self.copy, ["run", "-"], self.work, shape,
+                                       stdin=b"result = {'reached': True}\n")
+            self.assertEqual(proc.returncode, 0,
+                             "the shim did not come up with the caller's PATH spelled as %r (rc=%s): %s"
+                             % (shape, proc.returncode, proc.stderr.decode("utf-8", "replace")[-300:]))
+            self.assertEqual(json.loads(proc.stdout.decode("utf-8")), {"reached": True},
+                             "the shim ran under %r but handed no result back: %r" % (shape, proc.stdout[-200:]))
 
 
 class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):

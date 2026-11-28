@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """包内那个 python/python.exe：净化环境里真的跑一次，标准库、绑定与内建脚本都要 import 到。
 
-它是 exe 之外的第二份解释器（mcp/mmdm-mcp 就是 exec 它），路径配置读的是它加载到的
+它是 exe 之外的第二份解释器（mcp/mmdm-mcp 就是跑它），路径配置读的是它加载到的
 python3XX.dll 旁边那份 ._pth —— 那两个 DLL 在包根，所以这一条判的是包根那份 ._pth
 写对了没有，而不是 python/ 里有没有文件。三件事（encodings / PySide6+shiboken6 /
 mmdm 库）各自只在一处成立：前两件由包内的 zip 与 site-packages 给，第三件由包根的
@@ -110,7 +110,7 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     stub = stub_path(root)
     if not os.path.isfile(stub):
         return 2, ["[FAIL] the package has no %s: an outside agent drives the package's Python through that file "
-                   "(mcp/mmdm-mcp execs exactly it), so without it the front door is closed" % rel]
+                   "(mcp/mmdm-mcp runs exactly it), so without it the front door is closed" % rel]
     work = tempfile.mkdtemp(prefix="mmdm-stub-interpreter-")
     try:
         env = stub_env(root, os.path.join(work, "appdata"))
