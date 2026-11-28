@@ -84,6 +84,11 @@ struct QuadParams {
     std::int32_t winding = 0;
 };
 
+// tri 原语只追加三个已经存在的顶点下标：它不长生顶点，所以它指的那几行必须在它上面。
+struct TriParams {
+    std::int32_t indices[3] = {-1, -1, -1};
+};
+
 struct RecordElement {
     io::PmxBone bone;
     io::PmxMaterial material;
@@ -109,6 +114,7 @@ struct RecordElement {
     io::VmdIkKey ik_key;
     io::VmdIkEnable ik_enable;
     QuadParams quad;
+    TriParams tri;
 };
 
 struct RecordLine;
@@ -177,6 +183,7 @@ std::string symbol_names();
 std::string channel_discipline_problem(const SpecFile &spec);
 
 void emit_quad(SpecFile &spec, const QuadParams &params);
+void emit_tri(SpecFile &spec, const TriParams &params);
 
 bool parse_spec_text(const std::string &path, const std::string &text, SpecFile &out, SpecDiagnostic *error);
 bool parse_spec_file(const std::string &path, SpecFile &out, SpecDiagnostic *error);

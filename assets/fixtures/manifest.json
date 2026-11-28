@@ -800,6 +800,46 @@
       "measures": "bone",
       "pollution": "",
       "sha256": "88a8c1e3df3b2f2804bb08333f0af68eee831e09ff94debc8b005645c32bd023"
+    },
+    {
+      "path": "assets/fixtures/fold-within-one-part.pmx",
+      "kind": "pmx",
+      "serves": "04",
+      "counts": {"vertices": 8, "indices": 12, "materials": 1, "bones": 2, "morphs": 0, "frames": 0, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "3c45e86bdda9f103a8da98bd1c24b650bcd55b5e5157f6cd7e911404e2ae4db8"
+    },
+    {
+      "path": "assets/fixtures/fold-within-one-part.vmd",
+      "kind": "vmd",
+      "serves": "04",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "aae9968b6d5fa47dcdf7501493c565a5dc1728ca7c4d2ab907a1da4ecf135415"
+    },
+    {
+      "path": "assets/fixtures/shared-corner-across-parts.pmx",
+      "kind": "pmx",
+      "serves": "03,04",
+      "counts": {"vertices": 8, "indices": 15, "materials": 2, "bones": 2, "morphs": 0, "frames": 0, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "af763a796af3293aa913d629c54be622eac07f41fa05e0b9762faa1753283bb7"
+    },
+    {
+      "path": "assets/fixtures/shared-corner-across-parts.vmd",
+      "kind": "vmd",
+      "serves": "03,04",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "7166f363cac90797f5db6fc002fc094ffd910eb8206ddcc4eaa1d22aa9fa2428"
     }
   ],
   "malformed": [

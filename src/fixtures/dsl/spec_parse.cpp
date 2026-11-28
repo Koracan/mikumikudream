@@ -348,8 +348,12 @@ bool apply_field(const FieldRow &row, const Value &value, void *slot, SpecFile &
     switch (row.kind) {
     case FieldKind::kFloat:
         return put_numbers(row, value, slot, why);
-    case FieldKind::kInt32:
-        return put_integers<std::int32_t>(row, value, slot, why, "one 32-bit integer", -2147483648.0, 2147483647.0);
+    case FieldKind::kInt32: {
+        // 一个多格的整数域（tri 的 indices 是这门语言里唯一一个）不能让「一个整数」把三格说成一格。
+        const std::string what =
+            row.count == 1 ? std::string("one 32-bit integer") : json::integer(row.count) + " 32-bit integers";
+        return put_integers<std::int32_t>(row, value, slot, why, what.c_str(), -2147483648.0, 2147483647.0);
+    }
     case FieldKind::kUInt32:
         return put_integers<std::uint32_t>(row, value, slot, why, "one 32-bit unsigned integer", 0.0, 4294967295.0);
     case FieldKind::kUInt16:
@@ -507,6 +511,10 @@ void emit_quad(SpecFile &spec, const QuadParams &params) {
     } else {
         spec.pmx.indices.insert(spec.pmx.indices.end(), {a + 2, a + 1, a + 0, a + 3, a + 2, a + 0});
     }
+}
+
+void emit_tri(SpecFile &spec, const TriParams &params) {
+    spec.pmx.indices.insert(spec.pmx.indices.end(), {params.indices[0], params.indices[1], params.indices[2]});
 }
 
 bool parse_spec_text(const std::string &path, const std::string &text, SpecFile &out, SpecDiagnostic *error) {

@@ -1,5 +1,7 @@
 #include "fixtures/dsl/spec_sections.h"
 
+#include "core/json_writer.h"
+
 namespace mmdm {
 namespace fixtures {
 namespace dsl {
@@ -87,6 +89,10 @@ const FieldRow kQuadFields[] = {
     {"winding", FieldKind::kChoice, slot_of<&QuadParams::winding>, 1, kWinding, 4},
 };
 
+const FieldRow kTriFields[] = {
+    {"indices", FieldKind::kInt32, slot_of<&TriParams::indices>, 3, nullptr},
+};
+
 void *open_pmx(SpecFile &spec, RecordElement &) {
     spec.has_pmx = true;
     return &spec.pmx;
@@ -96,6 +102,7 @@ void *open_material(SpecFile &, RecordElement &element) { return &element.materi
 void *open_bone(SpecFile &, RecordElement &element) { return &element.bone; }
 void *open_ik_link(SpecFile &, RecordElement &element) { return &element.ik_link; }
 void *open_quad(SpecFile &, RecordElement &element) { return &element.quad; }
+void *open_tri(SpecFile &, RecordElement &element) { return &element.tri; }
 
 bool close_nothing(SpecFile &, const RecordLine &, RecordElement &, std::string *) { return true; }
 
@@ -136,6 +143,30 @@ bool close_quad(SpecFile &spec, const RecordLine &, RecordElement &element, std:
     return true;
 }
 
+// 三个下标必须指向已经写过的顶点：这条记录不长生顶点，而 material 的 index_count 是原样写出的、产品不对账，
+// 越界放过去就是一份看起来合法的字节。
+bool close_tri(SpecFile &spec, const RecordLine &line, RecordElement &element, std::string *why) {
+    if (spec.pmx.materials.empty()) {
+        *why = "there is no material above this line for the triangle to belong to";
+        return false;
+    }
+    if (!named_field(line.row, line.named, "indices")) {
+        *why = "needs indices=(a,b,c): three vertex indices of vertices already written above this line";
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        const std::int32_t index = element.tri.indices[i];
+        if (index < 0 || static_cast<std::size_t>(index) >= spec.pmx.vertices.size()) {
+            *why = "indices=(a,b,c) names a vertex this line does not have: the model has " +
+                   json::integer(static_cast<long long>(spec.pmx.vertices.size())) + " vertices above this line, got " +
+                   json::integer(static_cast<long long>(index));
+            return false;
+        }
+    }
+    emit_tri(spec, element.tri);
+    return true;
+}
+
 }
 
 const RecordRow kPmxBodyRecords[] = {
@@ -148,6 +179,7 @@ const RecordRow kPmxBodyRecords[] = {
     {"bone", {kBoneFields, sizeof(kBoneFields) / sizeof(kBoneFields[0])}, open_bone, close_bone, false},
     {"ik_link", {kIkLinkFields, sizeof(kIkLinkFields) / sizeof(kIkLinkFields[0])}, open_ik_link, close_ik_link, false},
     {"quad", {kQuadFields, sizeof(kQuadFields) / sizeof(kQuadFields[0])}, open_quad, close_quad, false},
+    {"tri", {kTriFields, sizeof(kTriFields) / sizeof(kTriFields[0])}, open_tri, close_tri, false},
 };
 
 const std::size_t kPmxBodyRecordCount = sizeof(kPmxBodyRecords) / sizeof(kPmxBodyRecords[0]);
