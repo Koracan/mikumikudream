@@ -83,6 +83,8 @@ import mmdm
 from mmdm_edit import physics_config_dialog as dialog
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
 MARK = __MARK__
 MODELS = __MODELS__
@@ -190,6 +192,47 @@ out['a_cancel']['dropped'] = called[len(out['a_cancel']['during']):]
 out['a_cancel']['cells'] = the_cells()
 out['a_cancel']['widget'] = box._curve.curve()
 out['a_cancel']['same'] = the_cells() == before_a_cancel
+
+box.show()
+QApplication.processEvents()
+
+
+def focus_slot():
+    one = QApplication.focusWidget()
+    for name, widget in (('blend', box._blend), ('hold', box._hold), ('seed', box._seed),
+                         ('reset', box._reset), ('readout', box._readout), ('curve', box._curve)):
+        if one is widget:
+            return name
+    return None if one is None else type(one).__name__
+
+
+the_close = box.findChildren(QDialogButtonBox)[0].button(QDialogButtonBox.Close)
+out['the_buttons'] = {'reset_auto_default': box._reset.autoDefault(),
+                      'reset_is_default': box._reset.isDefault(),
+                      'close_auto_default': the_close.autoDefault(), 'close_is_default': the_close.isDefault()}
+
+
+def a_return_on(widget):
+    del called[:]
+    before = the_cells()
+    QTest.keyClick(widget, Qt.Key_Return)
+    return {'called': names(called), 'same': the_cells() == before, 'cells': the_cells(),
+            'open': box.isVisible(), 'reason': box._reason.text(), 'focus': focus_slot()}
+
+
+out['enter_elsewhere'] = {
+    'arms': dict((name, a_return_on(widget)) for name, widget in
+                 (('dialog', box), ('readout', box._readout), ('curve', box._curve), ('seed', box._seed))),
+    'source': the_cells()[4], 'reset_enabled': box._reset.isEnabled(), 'open': box.isVisible()}
+
+del called[:]
+box._blend.setFocus()
+out['enter_in_a_length'] = {'focused_before': focus_slot(), 'typed': box._blend.value() + 40}
+box._blend.setValue(out['enter_in_a_length']['typed'])
+QTest.keyClick(box._blend, Qt.Key_Return)
+out['enter_in_a_length'].update({'called': names(called), 'cells': the_cells(), 'reason': box._reason.text(),
+                                 'blend_has_focus': box._blend.hasFocus(), 'focus': focus_slot(),
+                                 'open': box.isVisible()})
 
 del called[:]
 box._reset.click()
@@ -420,6 +463,39 @@ class TheBoxTest(unittest.TestCase):
                          % (arm["again"], opened["cells"]))
         print("%s a length: %r -> %r, one step, undone to %r" % (MARK, opened["cells"][1],
                                                                 length["cells"][1], length["undone"][1]))
+
+    def test_a_return_in_a_steps_cell_confirms_once_and_leaves_it_and_nowhere_else_acts(self):
+        arm = the_box_arm()
+        enter = arm["enter_in_a_length"]
+        elsewhere = arm["enter_elsewhere"]
+        self.assertEqual(enter["focused_before"], "blend",
+                         "this arm cannot judge the return: the steps cell never held the focus")
+        self.assertEqual(enter["called"].count("set_preroll"), 1,
+                         "a return in a steps cell asked for %r" % (enter["called"],))
+        self.assertNotIn("reset_preroll", enter["called"],
+                         "a return in a steps cell put the document back on the profile: %r" % (enter["called"],))
+        self.assertEqual(enter["reason"], "",
+                         "the box wrote a second time after the cell lost the focus: %r" % (enter["reason"],))
+        self.assertFalse(enter["blend_has_focus"],
+                         "the steps cell still holds the focus after its return: %r" % (enter["focus"],))
+        self.assertNotEqual(enter["focus"], "blend",
+                            "the focus is back on the steps cell after its return: %r" % (enter["focus"],))
+        self.assertEqual(enter["cells"][1], enter["typed"],
+                         "the session's blend steps are %r after the return confirmed %r"
+                         % (enter["cells"][1], enter["typed"]))
+        for name, one in elsewhere["arms"].items():
+            self.assertEqual(one["called"], [],
+                             "a return on the %s asked for %r" % (name, one["called"]))
+            self.assertTrue(one["same"], "a return on the %s moved the cells to %r" % (name, one["cells"]))
+            self.assertTrue(one["open"], "a return on the %s closed the box" % (name,))
+        self.assertEqual(elsewhere["source"], "document",
+                         "a return somewhere else put the document on the %r profile" % (elsewhere["source"],))
+        self.assertTrue(elsewhere["reset_enabled"],
+                        "a return somewhere else already spent the reset row")
+        print("%s a return: in a steps cell %r, focus %r -> %r; elsewhere %r; the box %r"
+              % (MARK, enter["called"], enter["focused_before"], enter["focus"],
+                 dict((name, one["called"]) for name, one in elsewhere["arms"].items()),
+                 arm["the_buttons"]))
 
     def test_the_picture_follows_the_drag_and_the_release_lands_one_write(self):
         arm = the_box_arm()

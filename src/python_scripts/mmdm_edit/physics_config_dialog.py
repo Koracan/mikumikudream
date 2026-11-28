@@ -256,6 +256,18 @@ class CurvePage(QWidget):
         painter.end()
 
 
+class LengthBox(QSpinBox):
+    """A steps cell where a return means leaving the cell: leaving is what confirms it, so this is the one place a
+    steps cell is written, and the dialog above never sees the key."""
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            event.accept()
+            self.clearFocus()
+            return
+        super().keyPressEvent(event)
+
+
 class PhysicsConfigDialog(QDialog):
     """The four cells of this document's pre-roll and this run's reading. It keeps no value of its own: every change
     is one operator call, and closing it leaves nothing behind."""
@@ -298,7 +310,7 @@ class PhysicsConfigDialog(QDialog):
 
     def _a_length(self, group, rows, row, key):
         rows.addWidget(QLabel(a_sentence(key), group), row, 0)
-        box = QSpinBox(group)
+        box = LengthBox(group)
         box.setRange(0, STEPS_MOST)
         rows.addWidget(box, row, 1)
         return box
@@ -324,10 +336,13 @@ class PhysicsConfigDialog(QDialog):
     def _the_buttons(self):
         row = QGridLayout()
         self._reset = QPushButton(a_sentence('reset'))
+        self._reset.setAutoDefault(False)
         self._reset.clicked.connect(lambda: self._commit(RESET))
         row.addWidget(self._reset, 0, 0)
         closing = QDialogButtonBox(QDialogButtonBox.Close)
-        closing.button(QDialogButtonBox.Close).setText(a_sentence('close'))
+        shutting = closing.button(QDialogButtonBox.Close)
+        shutting.setText(a_sentence('close'))
+        shutting.setAutoDefault(False)
         closing.rejected.connect(self.reject)
         row.addWidget(closing, 0, 1)
         row.setColumnStretch(0, 1)
