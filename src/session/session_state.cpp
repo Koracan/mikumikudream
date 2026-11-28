@@ -84,6 +84,8 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
             out.text(model.identity);
             out.key("name");
             out.text(model.name);
+            out.key("master_bone");
+            out.text(model.master_bone);
             out.end_object();
         }
         out.end_array();
@@ -120,6 +122,9 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
         return;
     case SessionCell::ProfileOrigin:
         out.text(cells.profile_origin);
+        return;
+    case SessionCell::PrerollSeed:
+        out.text(cells.preroll_seed);
         return;
     case SessionCell::PrerollCurve:
         out.begin_array();
@@ -207,6 +212,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::ProjectPath, "project_path", SessionCellWhen::Always},
         {SessionCell::Profile, "profile", SessionCellWhen::Always},
         {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::Always},
+        {SessionCell::PrerollSeed, "preroll_seed", SessionCellWhen::Always},
         {SessionCell::PrerollCurve, "preroll_curve", SessionCellWhen::Always},
         {SessionCell::Substeps, "substeps", SessionCellWhen::Always},
         {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::Always},

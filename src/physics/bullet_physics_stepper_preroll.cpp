@@ -2,6 +2,7 @@
 
 #include "core/curve_eval.h"
 #include "core/log_line.h"
+#include "physics/master_bone.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
@@ -25,7 +26,7 @@ namespace mmdm {
 
 void BulletPhysicsStepper::Impl::preroll(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
                                          PhysicsRunReport &report) {
-    const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
+    const bool preroll_on = profile.preroll.is_on();
     if (preroll_on) {
         run_preroll(models, profile, report);
         return;
@@ -116,7 +117,7 @@ void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
 
 void BulletPhysicsStepper::Impl::run_preroll(const std::vector<PhysicsModelSource> &models,
                                              const PhysicsProfile &profile, PhysicsRunReport &report) {
-    const int blend_steps = profile.preroll.blend_steps;
+    const int blend_steps = profile.preroll.blend_steps_in_effect();
     const int hold_steps = profile.preroll.hold_steps;
     const double dt = profile.step_seconds(substeps > 0 ? substeps : 1);
 
@@ -257,15 +258,44 @@ btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const std::ve
     if (posed)
         return bullet_stepper_detail::channel_bone_world(poses.at(model), bone);
     btTransform pose = bone_pose[model][bone];
+    const btTransform &rest = rest_pose[model][bone];
     if (!driven_position[model][bone])
-        pose.setOrigin(to_bt(models[model].asset->skeleton.bones[bone].origin));
+        pose.setOrigin(rest.getOrigin());
     if (!driven_rotation[model][bone])
-        pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
+        pose.setRotation(rest.getRotation());
     return pose;
 }
 
 void BulletPhysicsStepper::Impl::seed_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
     walk_bone_poses(models, poses, true);
+}
+
+//   The stance of one model: the bone that carries it, at the pose the channel has it on the seed frame, over the same
+//   bone at rest. Every bone of that model's rest pose is moved by it, so the model starts the pre-roll standing where it
+//   will be seen - and the bodies built after this still take their offsets from the rest pose, which is what they are
+//   relative to.
+void BulletPhysicsStepper::Impl::seed_by_preroll_start(const std::vector<PhysicsModelSource> &models,
+                                                       const PoseSet &poses, PrerollSeed start) {
+    if (start == PrerollSeed::RestPose)
+        return;
+    if (start == PrerollSeed::StartFramePose) {
+        seed_bone_poses(models, poses);
+        return;
+    }
+    for (std::size_t model = 0; model < models.size() && model < bone_pose.size(); ++model) {
+        const DeformSkeleton &skeleton = models[model].asset->skeleton;
+        const BoneIndex master = master_bone_of(skeleton);
+        if (master < 0 || !channel_poses_model(models, poses, model))
+            continue;
+        const PoseChannel &channel = poses.at(model);
+        const std::size_t bone = static_cast<std::size_t>(master);
+        if (bone >= channel.bones.size() || bone >= skeleton.bones.size())
+            continue;
+        const btTransform stance = bullet_stepper_detail::channel_bone_world(channel, bone) *
+                                   translation_transform(skeleton.bones[bone].origin).inverse();
+        for (btTransform &pose : bone_pose[model])
+            pose = stance * pose;
+    }
 }
 
 void BulletPhysicsStepper::Impl::refresh_bone_poses(const std::vector<PhysicsModelSource> &models,

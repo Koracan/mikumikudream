@@ -55,6 +55,7 @@ struct AppState {
     std::string project_path;
     std::string profile;
     std::string profile_origin;
+    std::string preroll_seed;
     InterpolationCurve preroll_curve;
     int substeps = 0;
     double step_seconds = 0.0;

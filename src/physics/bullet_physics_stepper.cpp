@@ -35,6 +35,7 @@ BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile &profile, Vec3 g
     seed_preroll_blend_ = profile_.preroll.blend_steps;
     seed_preroll_hold_ = profile_.preroll.hold_steps;
     seed_preroll_curve_ = profile_.preroll.curve;
+    seed_preroll_start_ = profile_.preroll.seed;
 }
 
 BulletPhysicsStepper::~BulletPhysicsStepper() = default;
@@ -57,8 +58,11 @@ void BulletPhysicsStepper::set_seed_preroll(int blend_steps, int hold_steps) {
 
 void BulletPhysicsStepper::set_seed_preroll_curve(const InterpolationCurve &curve) { seed_preroll_curve_ = curve; }
 
+void BulletPhysicsStepper::set_seed_preroll_start(PrerollSeed start) { seed_preroll_start_ = start; }
+
 PhysicsProfile BulletPhysicsStepper::seeded_profile() const {
     PhysicsProfile seeded = profile_;
+    seeded.preroll.seed = seed_preroll_start_;
     seeded.preroll.blend_steps = seed_preroll_blend_;
     seeded.preroll.hold_steps = seed_preroll_hold_;
     seeded.preroll.curve = seed_preroll_curve_;

@@ -16,6 +16,7 @@
 #include "io/text_spelling.h"
 #include "io/vmd_file.h"
 #include "mmdm_version.h"
+#include "physics/master_bone.h"
 #include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/digest.h"
@@ -706,12 +707,14 @@ BakedBatch bake_models(const BakeRequest &request) {
              .literal(" rigid bodies: every one of them collides with every other, and each product still carries "
                       "only the bones and shapes of the one model this call writes for it")
              .take());
-    if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
+    if (profile.preroll.is_on()) {
         info(TextBuilder()
                  .literal("bake: seed frame ")
                  .integer(seed)
-                 .literal(" -- the physics world is seeded at the modeling rest pose, eases over ")
-                 .integer(profile.preroll.blend_steps)
+                 .literal(" -- the physics world is seeded at the '")
+                 .literal(preroll_seed_name(profile.preroll.seed))
+                 .literal("' start, eases over ")
+                 .integer(profile.preroll.blend_steps_in_effect())
                  .literal(" physics step(s) along the curve ")
                  .integer(static_cast<int>(profile.preroll.curve.x1))
                  .literal(",")
@@ -1095,7 +1098,8 @@ BakedBatch bake_models(const BakeRequest &request) {
         manifest.physics_inputs.gravity_source = gravity_source;
         manifest.physics_inputs.start_frame = seed;
         manifest.physics_inputs.start_frame_source = "session_start_frame";
-        manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;
+        manifest.physics_inputs.preroll_seed = preroll_seed_name(profile.preroll.seed);
+        manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps_in_effect();
         manifest.physics_inputs.preroll_hold_steps = profile.preroll.hold_steps;
         manifest.physics_inputs.preroll_curve_x1 = static_cast<int>(profile.preroll.curve.x1);
         manifest.physics_inputs.preroll_curve_y1 = static_cast<int>(profile.preroll.curve.y1);
@@ -1110,6 +1114,7 @@ BakedBatch bake_models(const BakeRequest &request) {
             ManifestWorldModel one;
             one.model = each.model_identity;
             one.name = each.asset->name;
+            one.master_bone = master_bone_name_of(each.asset->skeleton);
             one.bones = static_cast<long long>(each.asset->skeleton.bones.size());
             one.rigid_bodies = static_cast<long long>(each.asset->rigid_bodies.size());
             one.joints = static_cast<long long>(each.asset->joints.size());

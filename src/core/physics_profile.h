@@ -33,10 +33,24 @@ struct PhysicsJointSettings {
 //   预滚曲线默认那一组：两端速度为零、缓入缓出。四个数只写在这里，其余都是它的读者。
 inline constexpr InterpolationCurve kPrerollCurve = {53, 0, 74, 127};
 
+//   预滚的起点：世界从哪一份姿态起跑。三个名字只写在这里，profile、读数与清单都是它的读者。
+enum class PrerollSeed { RestPose, Stance, StartFramePose };
+
+const char *preroll_seed_name(PrerollSeed seed);
+
+std::string preroll_seed_names_text();
+
+bool preroll_seed_named(const std::string &name, PrerollSeed *out);
+
 struct PhysicsPrerollSettings {
+    PrerollSeed seed = PrerollSeed::RestPose;
     int blend_steps = 20;
     int hold_steps = 200;
     InterpolationCurve curve = kPrerollCurve;
+
+    //   起点=起始帧姿态时没有可扫的东西：混合步数按零读。生效值只在这里归一化，摘要是它的读者。
+    int blend_steps_in_effect() const { return seed == PrerollSeed::StartFramePose ? 0 : blend_steps; }
+    bool is_on() const { return blend_steps_in_effect() > 0 || hold_steps > 0; }
 };
 
 struct PhysicsProfile {

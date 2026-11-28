@@ -3,6 +3,7 @@
 #include "core/edit_values.h"
 #include "core/external_parent.h"
 #include "core/model_asset.h"
+#include "physics/master_bone.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -199,6 +200,9 @@ PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models
         bool grew = true;
         for (const RigidBody &body : asset->rigid_bodies)
             add_ancestors(asset->skeleton, body.bone, &reach[model].in, &grew);
+        //   The bone a standing start moves is a bone the world reads, even when no body sits on it: a key on it that the
+        //   world cannot reach leaves the world standing on the last stance it computed.
+        add_ancestors(asset->skeleton, master_bone_of(asset->skeleton), &reach[model].in, &grew);
         reach[model].writes = bones_named(asset->skeleton, the_graph_of(graphs, model).writes);
         reach[model].reads = bones_named(asset->skeleton, the_graph_of(graphs, model).reads);
         close_the_graph(*asset, &reach[model]);

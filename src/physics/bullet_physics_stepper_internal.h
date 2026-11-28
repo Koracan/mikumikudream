@@ -356,6 +356,7 @@ struct BulletPhysicsStepper::Impl {
     btTransform pose_a_refresh_would_write(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                            std::size_t model, std::size_t bone, bool posed) const;
     void seed_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
+    void seed_by_preroll_start(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, PrerollSeed start);
     void refresh_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
     void walk_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, bool whole_storage);
     void place_kinematic_bodies();

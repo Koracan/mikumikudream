@@ -76,7 +76,7 @@ inline long long bytes_of_texts(const std::vector<std::string> &texts) {
 inline long long bytes_of_model_rows(const std::vector<session::ModelRow> &rows) {
     long long bytes = static_cast<long long>(rows.size() * sizeof(session::ModelRow));
     for (const session::ModelRow &row : rows)
-        bytes += static_cast<long long>(row.identity.size() + row.name.size());
+        bytes += static_cast<long long>(row.identity.size() + row.name.size() + row.master_bone.size());
     return bytes;
 }
 
@@ -412,8 +412,8 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
     for (const std::string *text :
          {&value.model_path, &value.model_name, &value.model_identity, &value.model_reference, &value.edit_identity,
           &value.history_cell_identity, &value.selected_bone_name, &value.selected_morph, &value.selected_controller,
-          &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256, &value.preview,
-          &value.render_device})
+          &value.project_path, &value.profile, &value.profile_origin, &value.preroll_seed, &value.pose_sha256,
+          &value.preview, &value.render_device})
         bytes += static_cast<long long>(text->size());
     bytes += bytes_of_model_rows(value.models) + bytes_of_texts(value.selected_bones) +
              bytes_of_texts(value.selected_morphs) + bytes_of_texts(value.gesture_bones) +

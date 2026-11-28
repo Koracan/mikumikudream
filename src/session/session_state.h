@@ -56,6 +56,7 @@ enum class SessionCell {
     ProjectPath,
     Profile,
     ProfileOrigin,
+    PrerollSeed,
     PrerollCurve,
     Substeps,
     StepSeconds,
@@ -95,6 +96,8 @@ struct ModelRow {
     long long position = 0;
     std::string identity;
     std::string name;
+    //   承载这份模型整体站位的那根骨：空就是这份模型没有骨。
+    std::string master_bone;
 };
 
 struct SessionStateCells {
@@ -128,6 +131,7 @@ struct SessionStateCells {
     std::string project_path;
     std::string profile;
     std::string profile_origin;
+    std::string preroll_seed;
     InterpolationCurve preroll_curve;
     long long substeps = 0;
     double step_seconds = 0.0;

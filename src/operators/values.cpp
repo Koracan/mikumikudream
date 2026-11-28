@@ -7,6 +7,7 @@
 #include "session/edit_data_write.h"
 #include "core/editor_camera.h"
 #include "eval/ik_chains.h"
+#include "physics/master_bone.h"
 
 #include "session/undo.h"
 #include "session/view_write.h"
@@ -113,6 +114,7 @@ std::vector<session::ModelRow> model_rows(const EditData &edit) {
         row.identity = model_identity_cell(edit, index);
         const ModelAsset *asset = asset_of(edit, index);
         row.name = asset == nullptr ? std::string() : asset->name;
+        row.master_bone = asset == nullptr ? std::string() : master_bone_name_of(asset->skeleton);
         rows.push_back(std::move(row));
     }
     return rows;
