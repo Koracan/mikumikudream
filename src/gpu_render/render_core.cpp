@@ -1,5 +1,6 @@
 #include "gpu_render/render_core.h"
 
+#include "cpu_render/part_colours.h"
 #include "gpu_render/clip_space.h"
 #include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
@@ -40,8 +41,9 @@ static_assert(cpu_render::kSkinAttributeWeightCountCell == cpu_render::kSkinAttr
               " have to be next to each other for that to be one attribute");
 
 //   每段材质的 uniform：漫反射四格（rgb 是材质色、a 是不透明度）+ 阈值与标记两格 + 标记色三格 +
-//   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格 + 球面两格（模式与 y 符号），一条 256 字节的边界里放
-//   两段（常量缓冲视图的偏移要对齐到这个数）。
+//   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格 + 球面四格（模式与 y 符号）+ 按部位染色四格，
+//   128 字节正好放满；一条 256 字节的边界里放两段（常量缓冲视图的偏移要对齐到这个数）。再加第五个字段就得
+//   连这个边界与 shaders/model.frag 的 Material 块一起动。
 constexpr quint32 kMaterialUniformBytes = 128;
 constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
@@ -764,10 +766,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     //   材质段那一族：身份（每一份实例的资产几何）没变就留着上一拍那一份 uniform 缓冲与逐段的着色资源。
     //   逐段的着色资源里还接着这一份实例的骨矩阵流与形态权重，那两条缓冲新建过就一并重建。
     //   上一拍画过品红的也算没命中：那一格是"这一次没读到"，这一拍要再问一遍，读到了就画回贴图。
+    //   上一拍染不染色也是这一族的身份：颜色就装在这一族 uniform 里，两种写法是两份字节。
     const bool last_batch_drew_a_marker = markers_in_last_batch_ > 0;
     const bool materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
                                asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created &&
-                               !last_batch_drew_a_marker;
+                               !last_batch_drew_a_marker && part_colours_in_last_batch_ == frame.part_colours;
     if (!materials_hit) {
         for (QRhiShaderResourceBindings *resources : material_resources_)
             delete resources;
@@ -825,6 +828,13 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 //   toon 那一格占 20..23（四个 float），球面从 24 起：x = 模式，y = y 符号。
                 uniform[24] = 0.0f;
                 uniform[25] = kSphereUvYSign;
+                //   按部位染色那一格占 28..31：rgb 是这一段所在组的颜色，w = 1 说这一帧染色（着色器据此既不采
+                //   贴图也不打光）。染色关着时四格全 0，于是两种写法在这一格上分得开，缓冲因此不能混用。
+                const cpu_render::PartColour part = cpu_render::part_colour_of(slot);
+                uniform[28] = frame.part_colours ? static_cast<float>(part.red) / 255.0f : 0.0f;
+                uniform[29] = frame.part_colours ? static_cast<float>(part.green) / 255.0f : 0.0f;
+                uniform[30] = frame.part_colours ? static_cast<float>(part.blue) / 255.0f : 0.0f;
+                uniform[31] = frame.part_colours ? 1.0f : 0.0f;
                 //   这张材质挂的那一格贴图：没挂 = 1x1 白，挂了解不开 = 1x1 品红 + 一句点名理由。
                 const auto declared_of = [&instance](int slot_index) {
                     return slot_index >= 0 && static_cast<std::size_t>(slot_index) < instance.texture_count &&
@@ -992,6 +1002,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             .literal("the material segments hit (the asset geometry did not change)");
     asset_geometry_ids_ = current_asset_geometry_ids;
     markers_in_last_batch_ = tally.marker_segments;
+    part_colours_in_last_batch_ = frame.part_colours;
 
     const std::vector<float> wires = wire_stream(frame.in_world);
     //   世界线那一族：显示声明（网格与坐标轴那两个开关）没变就留着上一拍那一份。
@@ -1097,9 +1108,11 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
         const RenderCoreInstance &instance = frame.instances[i];
         const std::size_t segments = segment_count_of(instance);
         const InstanceBuffers &resident = skinned_[i];
+        //   形态偏移表不在这张单子里：一个资产没有形态偏移就没有那张贴图（着色资源换的是占位的那一张，而
+        //   这种资产的每个顶点那一段都是 0 条，着色器一次也不取它）。把它算作"画不了"，没有形态的模型就整份
+        //   都不画了。
         if (resident.vertices == nullptr || resident.attributes == nullptr || resident.bone_stream_texture == nullptr ||
-            resident.morph_weights == nullptr || resident.morph_hits_texture == nullptr ||
-            index_buffers_[i] == nullptr || index_counts_[i] == 0) {
+            resident.morph_weights == nullptr || index_buffers_[i] == nullptr || index_counts_[i] == 0) {
             segment += segments;
             continue;
         }
@@ -1110,7 +1123,8 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
             const cpu_render::MaterialSegment &material = instance.materials[slot];
             if (material.index_count == 0)
                 continue;
-            const bool translucent = material.diffuse[3] < 1.0f;
+            //   染色的那一帧每一段都按不透明画：着色器交出的是不透明的整份颜色，它要与答案里那一行对上。
+            const bool translucent = !frame.part_colours && material.diffuse[3] < 1.0f;
             QRhiGraphicsPipeline *wanted = model_pipeline(material.culling_disabled, translucent);
             if (wanted != bound) {
                 cb->setGraphicsPipeline(wanted);

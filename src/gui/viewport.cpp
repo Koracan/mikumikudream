@@ -195,6 +195,9 @@ RenderCoreFrame Viewport::frame_of(const ViewportBatch &batch, const QSize &pixe
         frame.on_screen.push_back(handle_wire_of(handle, ratio));
     frame.bone_overlay = scene.bone_overlay;
     frame.bone_overlay_scale = ratio;
+    //   窗口这一路没有那张对照表：染色是 render_frame 这一次调用的参数，这里明写"没有"，而不是把这一格留给
+    //   上一次调用留下的值（那一格进每段材质 uniform 的身份，含糊一次，两个调用方就互相作废一次缓冲）。
+    frame.part_colours = false;
     return frame;
 }
 

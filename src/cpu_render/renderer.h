@@ -85,6 +85,9 @@ struct RenderRequest {
     //   这一帧的骨骼叠加层事实（骨标记、控制器、相机图形）：装配交出来的那一份，gpu 按它画，cpu 一个字段都不读。
     //   空 = 这一帧没有那一层。它是借来的，调用期间有效。
     const mmdm::values::BoneOverlayFacts *bone_overlay = nullptr;
+    //   这一次按部位染色：每一段材质画成它的组自己的颜色（cpu_render/part_colours.h 那唯一一份调色板），
+    //   不采贴图、不打光。它是调用方的选择，不是显示声明的一格，所以窗口那一路每一位都明写 false。
+    bool part_colours = false;
 };
 
 //   这一版为这些图建过几次东西：整台宿主的一生，不是这一张的。建不起设备的渲染器把它们留在 0 上
@@ -125,6 +128,9 @@ struct Renderer {
     std::string backend;
     std::string adapter;
     std::function<RenderImage(const RenderRequest &)> render;
+    //   这一个渲染器画不画得出按部位染色的那一份：cpu 只画中性灰，gpu 读那一份调色板。问这一格而不是问名字，
+    //   "这一版有没有这个渲染器"与"它认不认这一格"于是各说各的。
+    bool draws_part_colours = false;
     //   空 = 此刻兑现得了；非空 = 一句具名理由。空函数 = 只由"这一版有没有它"回答（cpu 就是这样）。
     std::function<std::string()> why_it_cannot_draw_now;
 };

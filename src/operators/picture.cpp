@@ -2,6 +2,7 @@
 
 #include "core/camera.h"
 #include "core/path_text.h"
+#include "cpu_render/part_colours.h"
 #include "cpu_render/png_writer.h"
 #include "cpu_render/renderer_registry.h"
 #include "cpu_render/vertex_format.h"
@@ -216,13 +217,40 @@ cpu_render::RenderRequest request_of(const session::ViewportScene &scene, int wi
     return request;
 }
 
+//   One row of the colours a part-coloured picture is drawn in: the vertex-side group a material segment stands for, the
+//   name the asset gives that material, and the colour the picture paints it with.
+struct PartColourRow {
+    long long group = 0;
+    std::string material;
+    cpu_render::PartColour colour;
+};
+
+//   The table a part-coloured picture is drawn by, one row per material segment of the batch in the order the renderer
+//   draws them. The colour comes out of the one palette the shader reads too, so a patch and the row naming it cannot be
+//   coloured from two places, and a segment index is all it takes to move a colour to another group.
+std::vector<PartColourRow> part_colours_of(const session::ViewportScene &scene) {
+    std::vector<PartColourRow> rows;
+    for (const session::ViewportInstanceData &instance : scene.instances) {
+        const std::size_t segments = instance.still.materials.size();
+        for (std::size_t slot = 0; slot < segments; slot++) {
+            PartColourRow row;
+            row.group = static_cast<long long>(slot);
+            row.material = instance.still.materials[slot].name;
+            row.colour = cpu_render::part_colour_of(slot);
+            rows.push_back(row);
+        }
+    }
+    return rows;
+}
+
 //   What one drawn frame left: the file on disk, the pixels it holds, the frame and the batch it was drawn from, which
-//   renderer drew it and what that run built. The lines the renderer itself says go to notes, because they are its words
-//   and not this value's numbers.
+//   renderer drew it and what that run built, and the colour table when this call asked for one (nothing at all when it
+//   did not, because a picture drawn without it has no group to name). The lines the renderer itself says go to notes,
+//   because they are its words and not this value's numbers.
 void write_rendered_frame_data(OperatorData data, const session::ViewportScene &scene,
                                const cpu_render::RenderRequest &request, const cpu_render::RenderImage &image,
                                const cpu_render::Renderer &renderer, const std::string &path, std::uintmax_t bytes,
-                               const std::string &sha256) {
+                               const std::string &sha256, const std::vector<PartColourRow> *part_colours) {
     const cpu_render::RenderFacts &facts = image.facts;
     data.key("outputs").begin_array().begin_object();
     data.key("role").text("png");
@@ -247,6 +275,21 @@ void write_rendered_frame_data(OperatorData data, const session::ViewportScene &
     data.key("bone_overlay_beats").integer(static_cast<long long>(facts.bone_overlay_beats));
     data.key("bone_overlay_rebuilds").integer(static_cast<long long>(facts.bone_overlay_rebuilds));
     data.key("bone_overlay_capacity_bytes").integer(static_cast<long long>(facts.bone_overlay_capacity_bytes));
+    if (part_colours != nullptr) {
+        data.key("part_colours").begin_array();
+        for (const PartColourRow &row : *part_colours) {
+            data.begin_object();
+            data.key("group").integer(row.group);
+            data.key("material").text(row.material);
+            data.key("colour").begin_object();
+            data.key("red").integer(row.colour.red);
+            data.key("green").integer(row.colour.green);
+            data.key("blue").integer(row.colour.blue);
+            data.end_object();
+            data.end_object();
+        }
+        data.end_array();
+    }
     data.key("notes").begin_array();
     for (const std::string &note : image.log)
         data.text(note);
@@ -368,6 +411,17 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
         return answer;
     }
     const cpu_render::Renderer *renderer = table.find(device);
+    //   染色是这一次调用的选择，而画不画得出它由渲染器自己说：问名字就会在加第三个渲染器时悄悄撒谎。
+    const bool coloured = param_switch(params, "part_colours");
+    if (coloured && !renderer->draws_part_colours) {
+        answer.refuse(TextBuilder()
+                          .literal("render_frame: refusing: this renderer ('")
+                          .literal(device)
+                          .literal("') draws no part colours: --part_colours is one cell only the gpu renderer reads,"
+                                   " while the cpu raster paints every material in one neutral grey, so a picture drawn"
+                                   " here would show no group at all; nothing was drawn"));
+        return answer;
+    }
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "render_frame", &no_canvas);
     if (!no_canvas.empty()) {
@@ -393,7 +447,9 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
         return answer;
     }
     std::vector<std::vector<const char *>> texture_tables;
-    const cpu_render::RenderRequest request = request_of(scene, width, height, view.display(), &texture_tables);
+    cpu_render::RenderRequest request = request_of(scene, width, height, view.display(), &texture_tables);
+    request.part_colours = coloured;
+    const std::vector<PartColourRow> part_colours = coloured ? part_colours_of(scene) : std::vector<PartColourRow>();
     const cpu_render::RenderImage image = renderer->render(request);
     if (!image.ok) {
         TextBuilder why;
@@ -425,7 +481,8 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
                           .literal(")"));
         return answer;
     }
-    write_rendered_frame_data(data, scene, request, image, *renderer, path, bytes, sha256);
+    write_rendered_frame_data(data, scene, request, image, *renderer, path, bytes, sha256,
+                              coloured ? &part_colours : nullptr);
     return answer;
 }
 
@@ -535,7 +592,10 @@ void register_picture_family() {
     frame.summary =
         "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the"
         " display switches are the ones this view already holds, nothing moves, and the answer names the file it wrote"
-        " and the renderer that drew it: render_frame(output, width, height, device). Both renderers draw the batch"
+        " and the renderer that drew it: render_frame(output, width, height, device, part_colours). With part_colours"
+        " on, every material segment is painted in the colour of the group its surface belongs to and the answer"
+        " carries the table that colour came from; the cpu raster is refused by name for that cell. Both renderers"
+        " draw the batch"
         " this session's assembly hands over - one geometry, one material section, one overlay fact set - and the cpu"
         " raster reads no material field while the gpu one draws the whole material and the bone overlay. The picture"
         " is drawn at the size of the canvas this call stands on, and its bones are the store's own evaluation of that"
@@ -549,12 +609,21 @@ void register_picture_family() {
                       "the renderer this run draws with, one of the values cell (the renderer table this build"
                       " carries); without it this call draws with the renderer the view holds, which is the one the"
                       " run was born with, and an override changes nothing outside this one run",
-                      renderers_this_build_carries(), ParamType::Text}};
+                      renderers_this_build_carries(), ParamType::Text},
+        OperatorParam{"part_colours", false,
+                      "true = paint every material segment in the colour of its vertex-side group (the material whose"
+                      " triangles own that surface), and answer the table of group, material name and colour the"
+                      " picture was drawn in - the same colour also stands in every run of this build. Only the gpu"
+                      " renderer draws it: the cpu raster draws one neutral grey and refuses this cell by name",
+                      kSwitchValues, ParamType::Switch}};
     frame.rules_of_call = frame_call_names;
+    //   声明要说出那一栏的键，所以它带着一行：一次没有表的调用写不出这一栏，而没有表正是"关着"。
     frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
+        const std::vector<PartColourRow> colours(1);
         write_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{},
-                                  cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0, std::string());
+                                  cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0, std::string(),
+                                  &colours);
     };
     add_operator(frame);
 }

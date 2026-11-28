@@ -28,6 +28,8 @@ layout(binding = 1) uniform Material {
     vec4 toon_axis;
     //   球面：x = 这一段的球面模式（0 关 / 1 乘算 / 2 加算），y = 球面 uv 的 y 符号
     vec4 sphere;
+    //   按部位染色：rgb 是这一段所在组的颜色，a > 0.5 表示这一帧染色
+    vec4 part_colour;
 };
 
 layout(binding = 2) uniform sampler2D diffuse_texture;
@@ -35,6 +37,12 @@ layout(binding = 3) uniform sampler2D toon_texture;
 layout(binding = 4) uniform sampler2D sphere_texture;
 
 void main() {
+    //   染色的那一帧交出的就是这一段自己的颜色：不采贴图、不过 alpha test、不打光，于是图上每一块颜色都只说
+    //   "这片表面属于哪一组"，与答案里那张对照表逐行对得上。
+    if (part_colour.a > 0.5) {
+        fragment_colour = vec4(part_colour.rgb, 1.0);
+        return;
+    }
     const vec3 normal = normalize(world_normal);
     const vec3 unit_view_normal = normalize(view_normal);
     const vec3 light = normalize(vec3(0.35, 0.80, -0.45));
