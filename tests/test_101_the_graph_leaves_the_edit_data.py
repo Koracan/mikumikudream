@@ -287,7 +287,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
 
     def test_the_ledger_keeps_the_chain_plan_and_no_graph_cell(self):
         reading = self.read()
-        self.assertEqual(reading["c_version"], 11, "逐格账的版本号跟着格子走")
+        self.assertEqual(reading["c_version"], 12, "逐格账的版本号跟着格子走")
         self.assertIn("chain_plans", reading["c_held"])
         for gone in ("parsed_graphs", "derived_graphs", "controller_graph"):
             self.assertNotIn(gone, reading["c_held"], gone)
