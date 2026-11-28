@@ -152,12 +152,12 @@ action_tip.view_preview_export	en	View: turn on / off the export preview
 action_tip.view_preview_export	zh	View：开关导出预览
 action_tip.view_preview_real_time	en	View: turn on / off the real-time preview
 action_tip.view_preview_real_time	zh	View：开关实时预览
-action_tip.view_properties	en	View: show/hide the properties dock on the right
-action_tip.view_properties	zh	View：右边属性 dock 的显隐
+action_tip.view_properties	en	View: show/hide the properties dock
+action_tip.view_properties	zh	View：属性视图的显隐
 action_tip.view_reset_physics	en	View: reset physics
 action_tip.view_reset_physics	zh	View：重置物理
-action_tip.view_structure	en	View: show/hide the structure dock on the left
-action_tip.view_structure	zh	View：左边结构 dock 的显隐
+action_tip.view_structure	en	View: show/hide the structure dock
+action_tip.view_structure	zh	View：结构视图的显隐
 action_tip.view_timeline	en	View: show/hide the time view
 action_tip.view_timeline	zh	View：时间视图的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
@@ -285,7 +285,7 @@ dialog.external-parent.bone	zh	骨骼
 dialog.external-parent.caption	en	External parent
 dialog.external-parent.caption	zh	外部親
 dialog.external-parent.close	en	Close
-dialog.external-parent.close	zh	关掉
+dialog.external-parent.close	zh	关闭
 dialog.external-parent.delete	en	Delete this frame's record
 dialog.external-parent.delete	zh	删除这一帧的记录
 dialog.external-parent.model	en	Model
@@ -337,21 +337,21 @@ dialog.physics-config.caption	zh	物理配置
 dialog.physics-config.cells	en	Start and lengths
 dialog.physics-config.cells	zh	起点与步数
 dialog.physics-config.close	en	Close
-dialog.physics-config.close	zh	关掉
+dialog.physics-config.close	zh	关闭
 dialog.physics-config.curve	en	Blend curve
 dialog.physics-config.curve	zh	混合段曲线
 dialog.physics-config.hold-steps	en	Hold steps
 dialog.physics-config.hold-steps	zh	保持步数
 dialog.physics-config.problem.curve	en	The four numbers %s are not a curve (each is one whole number from 0 to 127)
 dialog.physics-config.problem.curve	zh	这四个数 %s 不是一条曲线（每个都是 0..127 的整数）
-dialog.physics-config.problem.profile	en	This document already reads the profile's own pre-roll: there is no override to drop
-dialog.physics-config.problem.profile	zh	这份工程读的已经是 profile 自己的预滚：没有可删的覆写
+dialog.physics-config.problem.profile	en	This document already reads the profile's own pre-roll
+dialog.physics-config.problem.profile	zh	这份工程读的已经是 profile 自己的预滚
 dialog.physics-config.problem.seed	en	%s is not one of the three starts
 dialog.physics-config.problem.seed	zh	%s 不是那三种起点之一
 dialog.physics-config.problem.steps	en	%s=%s is not a whole number of physics steps
 dialog.physics-config.problem.steps	zh	%s=%s 不是整数个物理步
-dialog.physics-config.problem.unchanged	en	These four cells are already the ones in effect, so there is nothing to write
-dialog.physics-config.problem.unchanged	zh	这四格就是现在生效的那四格，因此没有可写的东西
+dialog.physics-config.problem.unchanged	en	Four cells are not changed
+dialog.physics-config.problem.unchanged	zh	四格无变化
 dialog.physics-config.reading	en	This pre-roll
 dialog.physics-config.reading	zh	这一次预滚
 dialog.physics-config.reading.master-bone	en	%s: master bone %s
