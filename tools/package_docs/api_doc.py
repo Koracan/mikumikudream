@@ -35,15 +35,20 @@ API_DOC_ANSWERS_HEADING = "### Answers and failures"
 #  by their first cell, so one heading locates both and no third heading is needed for them.
 API_DOC_CODES_HEADING = API_DOC_ANSWERS_HEADING
 API_DOC_REFUSALS_HEADING = API_DOC_ANSWERS_HEADING
-API_DOC_FRONT_END_HEADING = "## The front end"
+API_DOC_SCRIPTS_HEADING = "## Scripts and plugins"
+API_DOC_SYS_PATH_HEADING = "### sys.path"
+API_DOC_BUILTIN_SCRIPTS_HEADING = "### Built-in scripts"
+API_DOC_PLUGINS_HEADING = "### Plugins"
+API_DOC_FRONT_END_HEADING = "## The window"
+API_DOC_PYSIDE6_HEADING = "### Qt scripts"
 API_DOC_AVAILABILITY_HEADING = "### Availability and previews"
 API_DOC_OPERATORS_HEADING = "## Operators"
-API_DOC_PYSIDE6_HEADING = "### Qt scripts"
 API_DOC_MODULE_KEY = "python_module"
 API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),)
 API_DOC_MODULE_GROUPS = tuple(group for _key, group in API_DOC_ENTRY_NOTE_GROUPS)
 API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_ANSWERS_HEADING,)
-API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_FRONT_END_HEADING, API_DOC_OPERATORS_HEADING)
+API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_SCRIPTS_HEADING, API_DOC_FRONT_END_HEADING,
+                    API_DOC_OPERATORS_HEADING)
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 #  One section may introduce more than one module entry: the heading, the entries it covers.
@@ -74,6 +79,9 @@ API_DOC_CODE_RULE = "|---|---|---|---|"
 API_DOC_REFUSAL_HEADER = "| exception | raised when | exit code |"
 API_DOC_REFUSAL_RULE = "|---|---|---|"
 API_DOC_NO_PARAMETERS = "(no parameters)"
+#  The prose is the part a person reads in one sitting: everything one operator does is rendered under the
+#  operators heading, so the hand-written half stays short enough to be read whole.
+API_DOC_PROSE_MAX_LINES = 120
 API_DOC_CODE_FENCE = "```"
 API_DOC_CODE_FENCE_LANG = API_DOC_CODE_FENCE + "python"
 
@@ -662,6 +670,11 @@ def _prose_problems(prose, payload):
     problems += prose_forms.prose_table_problems(prose, "api-doc", TABLE_HEADERS)
     problems += prose_forms.prose_name_problems(prose, payload, "api-doc")
     problems += prose_forms.inline_problems(prose, payload, "api-doc")
+    if len(prose) > API_DOC_PROSE_MAX_LINES:
+        problems.append("api-doc-prose-length: the prose source carries %d lines and the hand-written"
+                        " half is meant to be read in one sitting, so it stays within %d: what one"
+                        " operator does belongs in its own rendered section"
+                        % (len(prose), API_DOC_PROSE_MAX_LINES))
     return problems
 
 
