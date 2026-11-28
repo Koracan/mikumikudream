@@ -623,6 +623,21 @@ std::wstring this_executable() {
         buffer.resize(buffer.size() * 2);
     }
 }
+//   Two spellings of one path name one file: a shell that hands this program over with a dot segment in its path
+//   leaves both this process and its child recording that spelling, and a later start of the same file may not.
+std::wstring canonical_path(const std::wstring &path) {
+    if (path.empty())
+        return std::wstring();
+    std::vector<wchar_t> buffer(1024);
+    for (;;) {
+        const DWORD got = ::GetFullPathNameW(path.c_str(), static_cast<DWORD>(buffer.size()), buffer.data(), nullptr);
+        if (got == 0)
+            return std::wstring();
+        if (got < buffer.size())
+            return std::wstring(buffer.data(), got);
+        buffer.resize(got + 1);
+    }
+}
 #else
 std::string target_of(const std::string &link) {
     std::vector<char> buffer(1024);
@@ -969,10 +984,12 @@ int stop_host() {
     //   one this gesture ends is the one whose image is this program and nobody else.
     std::vector<wchar_t> image(1024);
     DWORD image_size = static_cast<DWORD>(image.size());
-    const std::wstring self = this_executable();
-    if (self.empty() || !::QueryFullProcessImageNameW(process, 0, image.data(), &image_size) ||
-        ::CompareStringOrdinal(std::wstring(image.data(), image_size).c_str(), -1, self.c_str(), -1, TRUE) !=
-            CSTR_EQUAL) {
+    const std::wstring self = canonical_path(this_executable());
+    const std::wstring there = ::QueryFullProcessImageNameW(process, 0, image.data(), &image_size)
+                                   ? canonical_path(std::wstring(image.data(), image_size))
+                                   : std::wstring();
+    if (self.empty() || there.empty() ||
+        ::CompareStringOrdinal(there.c_str(), -1, self.c_str(), -1, TRUE) != CSTR_EQUAL) {
         ::CloseHandle(process);
         refuse(TextBuilder()
                    .literal("--session stop: the port file ")
