@@ -24,6 +24,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -77,6 +78,12 @@ class ThePortsErrands final : public PortErrands {
     host::SessionHost &host_;
 };
 
+//   The one way into the foreground service: a parent that puts a port here runs this process as the host. Nothing a
+//   person can type enters it.
+const char *const kServedPortVariable = "MMDM_SESSION_SERVE_PORT";
+#ifdef _WIN32
+const wchar_t *const kServedPortVariableW = L"MMDM_SESSION_SERVE_PORT";
+#endif
 const char *const kHostLineTag = "[SESSION] host ";
 const char *const kStartLineTag = "[SESSION] start ";
 const char *const kStopLineTag = "[SESSION] stop ";
@@ -517,7 +524,7 @@ void let_go_of_stop_signals() {
 //   queues what came in.
 int run_host(int wanted_port) {
     if (!socket_library_is_up()) {
-        refuse("--session host: the socket library did not start (WSAStartup failed), so no port can be published;"
+        refuse("the session host: the socket library did not start (WSAStartup failed), so no port can be published;"
                " nothing was done");
         return operators::kRefused;
     }
@@ -526,7 +533,7 @@ int run_host(int wanted_port) {
         std::string problem;
         if (a_host_of_this_version_answers(published.port, &problem)) {
             refuse(TextBuilder()
-                       .literal("--session host: a host is already serving this data root: port=")
+                       .literal("the session host: a host is already serving this data root: port=")
                        .integer(published.port)
                        .literal(" pid=")
                        .integer(published.pid)
@@ -569,7 +576,7 @@ int run_host(int wanted_port) {
         Claimed::Mine) {
         port.stop();
         refuse(TextBuilder()
-                   .literal("--session host: this host cannot claim ")
+                   .literal("the session host: this host cannot claim ")
                    .literal(path)
                    .literal(" (")
                    .literal(claim_problem)
@@ -688,6 +695,13 @@ int start_host(int wanted_port) {
         let_go_of_socket_library();
         return operators::kRefused;
     }
+    //   The child inherits this process's environment, so the port handed over here is its whole instruction.
+    const std::wstring handed_port = std::to_wstring(wanted_port);
+    if (!::SetEnvironmentVariableW(kServedPortVariableW, handed_port.c_str())) {
+        refuse("--session start: the variable the host process is started with could not be set; nothing was done");
+        let_go_of_socket_library();
+        return operators::kRefused;
+    }
 
     SECURITY_ATTRIBUTES inheritable{};
     inheritable.nLength = sizeof(inheritable);
@@ -725,12 +739,11 @@ int start_host(int wanted_port) {
     const BOOL list_ready = ::InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &attribute_size) &&
                             ::UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                                         inherited, sizeof(inherited), nullptr, nullptr);
-    //   CreateProcessW takes UTF-16 and the builder holds bytes, so the child's command line is assembled here.
+    //   CreateProcessW takes UTF-16 and the builder holds bytes, so the child's command line is assembled here: it
+    //   names this program and nothing else.
     std::wstring command(1, L'"');
     command.append(exe);
     command.append(1, L'"');
-    command.append(L" --session host --port ");
-    command.append(std::to_wstring(wanted_port));
     PROCESS_INFORMATION child{};
     const BOOL started =
         list_ready && ::CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
@@ -791,6 +804,13 @@ int start_host(int wanted_port) {
         let_go_of_socket_library();
         return operators::kRefused;
     }
+    //   The child inherits this process's environment, so the port handed over here is its whole instruction.
+    const std::string port_text = std::to_string(wanted_port);
+    if (::setenv(kServedPortVariable, port_text.c_str(), 1) != 0) {
+        refuse("--session start: the variable the host process is started with could not be set; nothing was done");
+        let_go_of_socket_library();
+        return operators::kRefused;
+    }
 
     int pipe_ends[2] = {-1, -1};
     if (::pipe(pipe_ends) != 0) {
@@ -809,7 +829,6 @@ int start_host(int wanted_port) {
     }
     //   The child's own streams are this end's pipe and the null device, so the only thing it says is the line the
     //   gesture is waiting for.
-    const std::string port_text = std::to_string(wanted_port);
     std::fflush(nullptr);
     const pid_t child = ::fork();
     if (child == 0) {
@@ -824,8 +843,7 @@ int start_host(int wanted_port) {
             ::close(nothing);
         //   A reader that goes away is a failed write on this end, not the end of the host process.
         ::signal(SIGPIPE, SIG_IGN);
-        ::execl(exe.c_str(), exe.c_str(), "--session", "host", "--port", port_text.c_str(),
-                static_cast<char *>(nullptr));
+        ::execl(exe.c_str(), exe.c_str(), static_cast<char *>(nullptr));
         ::_exit(127);
     }
     if (child < 0) {
@@ -1059,8 +1077,8 @@ int stop_host() {
 
 int run_session_gesture(const std::vector<std::string> &args) {
     if (args.empty()) {
-        refuse("--session needs one of these values: host / start / stop (--session on its own would be silently"
-               " ignored, so it is refused); nothing was done");
+        refuse("--session needs one of these values: start / stop (--session on its own would be silently ignored,"
+               " so it is refused); nothing was done");
         return operators::kRefused;
     }
     const std::string name = args.front();
@@ -1105,8 +1123,6 @@ int run_session_gesture(const std::vector<std::string> &args) {
         port = static_cast<int>(number);
         port_given = true;
     }
-    if (name == "host")
-        return run_host(port);
     if (name == "start")
         return start_host(port);
     if (name == "stop") {
@@ -1120,9 +1136,25 @@ int run_session_gesture(const std::vector<std::string> &args) {
     refuse(TextBuilder()
                .literal("--session got '")
                .literal(name)
-               .literal("', which is not one of host / start / stop; nothing was done")
+               .literal("', which is not one of start / stop; nothing was done")
                .value());
     return operators::kRefused;
+}
+
+std::optional<int> serve_the_port_the_environment_hands_over() {
+    const char *const handed = mmdm::environment(kServedPortVariable);
+    if (handed == nullptr)
+        return std::nullopt;
+    char *end = nullptr;
+    const long number = std::strtol(handed, &end, 10);
+    if (handed[0] == '\0' || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
+        refuse(TextBuilder()
+                   .literal(kServedPortVariable)
+                   .literal(" is not a port number (0 to 65535); nothing was done, and no host was started")
+                   .value());
+        return operators::kRefused;
+    }
+    return run_host(static_cast<int>(number));
 }
 
 }

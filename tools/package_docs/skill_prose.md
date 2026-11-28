@@ -17,7 +17,7 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 `<mikumikudream>/%cli` is the command-line program and `<mikumikudream>/%gui` the GUI; both take `-h`. Starting the GUI with no arguments opens a window with a session in it.
 
-`run` is the verb you will use almost always: `mmdm-mcp run <code>` takes inline code, `mmdm-mcp run -` reads stdin (a shell that eats a bare `-` wants `--`), and `mmdm-mcp run --script <file>` reads a file. Import `{{module:mmdm}}` yourself. The script's stdout and stderr are the call's; a `{{field:result}}` global is printed as JSON. Print what you need, or put it in `{{field:result}}`.
+`run` is the verb you will use almost always: `mmdm-mcp run <script.py|-> [-- args...]` runs one script, a file or, when the word is `-`, the script on stdin, and the words after `--` are the script's own and arrive as `sys.argv`. Import `{{module:mmdm}}` yourself. The script's stdout and stderr are the call's; a `{{field:result}}` global is printed as JSON. Print what you need, or put it in `{{field:result}}`.
 
 `mmdm-mcp shot` writes that session's window to a PNG, `mmdm-mcp shot <path>` to the path you give; an older file there is replaced. A session with no real window has none.
 

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,6 @@ void print_usage(std::ostream &os) {
         {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
         {"--project-schema", "the project document's JSON Schema, as JSON on stdout (reads nothing)"},
         {"--data-dir", "where portable data goes (creates it), and why"},
-        {"--session host [--port <n>]", "publish a control port here and serve it until this process ends"},
         {"--session start [--port <n>]", "start a background host; it prints the port and the pid"},
         {"--session stop", "end the background host this data root published, and its file"},
     };
@@ -193,6 +193,8 @@ int run_command_line(const std::vector<std::string> &args) {
 
 int main(int argc, char **argv) {
     mmdm::operators::register_every_family();
+    if (const std::optional<int> served = mmdm::cli::serve_the_port_the_environment_hands_over(); served.has_value())
+        return *served;
     const std::vector<std::string> args(argv + 1, argv + argc);
     return run_command_line(args);
 }

@@ -363,7 +363,7 @@ def run_cli(*argv, env=None):
     environ = None if env is None else dict(env)
     if environ is not None:
         for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_SESSION_HOST_PUBLISH",
-                     "MMDM_CONTROL_PORT_SEND_FAULT"):
+                     "MMDM_SESSION_SERVE_PORT", "MMDM_CONTROL_PORT_SEND_FAULT"):
             environ.pop(name, None)
         environ.update(env)
     # 这一跑不设界：跑不完由 runner 的停滞检测收，不在这里写秒数

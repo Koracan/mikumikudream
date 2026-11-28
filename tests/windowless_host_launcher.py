@@ -33,7 +33,7 @@ PORT_FILE_NAME = "control-port.json"
 
 def environment(**overrides):
     env = dict(os.environ)
-    for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_CONTROL_PORT_SEND_FAULT",
+    for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_SESSION_SERVE_PORT", "MMDM_CONTROL_PORT_SEND_FAULT",
                  "MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_UI_LANG"):
         env.pop(name, None)
     for name, value in overrides.items():

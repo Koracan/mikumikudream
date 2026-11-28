@@ -323,8 +323,8 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
         # 脚本要把结果写进全局 result；只算 ['data'] 会留下空读数。
         code = "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
-        # 带 Windows 路径的代码走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
-        return self.call_ok(["run", "--"], stdin=code.encode("utf-8"))
+        # 带 Windows 路径的脚本走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
+        return self.call_ok(["run", "-"], stdin=code.encode("utf-8"))
 
     def drive(self):
         steps = []
@@ -359,7 +359,8 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                                "the window reading's %s is %r: a real window has pixels, and this criterion"
                                " drives one (offscreen answers no such reading at all)"
                                % (cell, window.get(cell)))
-        proc, result = self.call_ok(["run", "import mmdm\nresult = mmdm.invoke_operator('state')['data']['frame']\n"])
+        proc, result = self.call_ok(["run", "-"],
+                                    stdin=b"import mmdm\nresult = mmdm.invoke_operator('state')['data']['frame']\n")
         self.assertFalse(proc.stderr.decode("utf-8", "replace").strip(),
                          "the shim reached no window (it said: %s)"
                          % proc.stderr.decode("utf-8", "replace")[-300:])
@@ -413,7 +414,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
             self.assertEqual(start_rc, 0, "the packaged command line program did not hold a session (%s):"
                              " without one there is nothing for the shim to drive"
                              % (start_err or start_out)[-300:])
-            proc = run_bash_shim(self.stage, ["run", "--"], self.work, data_dir=data,
+            proc = run_bash_shim(self.stage, ["run", "-"], self.work, data_dir=data,
                                  stdin=b"result = {'restored': True}\n")
             self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
                              % proc.stderr.decode("utf-8", "replace")[-300:])
