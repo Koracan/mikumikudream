@@ -4,8 +4,12 @@
 # material.holder's patch is a diamond whose two triangles share its long diagonal, and material.sharer's patch
 # is a square whose diagonal passes through the same origin: every corner that ends up behind the other patch
 # has its foot on that shared diagonal, so the depth is one number either way it is measured.
-# neither bone is rotated and both rest at the origin: a bone key's position is then the displacement of its
-# quad however that field is read.
+# the square is lifted one unit along its own +y at frame 10 and put back at frame 20: the diamond stays where it
+# is, so the corner the two materials share is three units inside the square there against the two it already
+# sits at in the rest pose, and the reading is one vertex one unit deep instead of nothing at all.
+# the diamond never moves and the square is translated, never rotated: a bone key's position is the displacement
+# of its quad however that field is read.
+
 fixture shared-corner-across-parts
 
 pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="shared-corner-across-parts"
@@ -24,3 +28,5 @@ vmd version=2 model_name="model.shared-corner-across-parts" kind=model_motion me
 
 bone_key bone_name="bone.holder" frame=0
 bone_key bone_name="bone.sharer" frame=0
+bone_key bone_name="bone.sharer" frame=10 position=(0,1,0)
+bone_key bone_name="bone.sharer" frame=20

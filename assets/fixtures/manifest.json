@@ -833,13 +833,13 @@
       "path": "assets/fixtures/shared-corner-across-parts.vmd",
       "kind": "vmd",
       "serves": "03,04",
-      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
-      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "counts": {"bone_keys": 4, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 10, 20], "morph": [], "camera": [], "ik": []},
       "vmd_kind": "model_motion",
       "tracks": ["bone"],
       "measures": "bone",
       "pollution": "",
-      "sha256": "7166f363cac90797f5db6fc002fc094ffd910eb8206ddcc4eaa1d22aa9fa2428"
+      "sha256": "b2407931369872bf2d51f737343816667f7b07017a1d312d761dcd5a96ec7294"
     }
   ],
   "malformed": [
