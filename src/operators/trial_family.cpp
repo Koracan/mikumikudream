@@ -121,14 +121,30 @@ const std::string &part_name(const ModelAsset &asset, std::size_t part) {
     return part < asset.materials.size() ? asset.materials[part].name : nothing;
 }
 
-//   What one candidate of one frame came to: the three tiers kept apart, and the deepest crossing of all of them.
+//   One tier's three numbers, out of that tier's crossings: a vertex that crosses into two parts of the same tier is one
+//   vertex at its deepest, because the number the reading calls vertices counts vertices and not the places they cross.
+TierReading one_tier(std::vector<PenetrationCrossing> &crossings) {
+    TierReading reading;
+    std::sort(crossings.begin(), crossings.end(), [](const PenetrationCrossing &one, const PenetrationCrossing &other) {
+        return one.vertex != other.vertex ? one.vertex < other.vertex : one.depth > other.depth;
+    });
+    for (std::size_t at = 0; at < crossings.size(); at++) {
+        if (at != 0 && crossings[at].vertex == crossings[at - 1].vertex)
+            continue;
+        reading.vertices += 1;
+        reading.deepest = std::max(reading.deepest, crossings[at].depth);
+        reading.depth_squared_sum += crossings[at].depth * crossings[at].depth;
+    }
+    return reading;
+}
+
+//   What one candidate of one frame came to: the three tiers kept apart, and the deepest crossing of all of them, which is
+//   one crossing and not one vertex.
 CandidateReading one_candidate(const ModelAsset &asset, const std::vector<PenetrationCrossing> &crossings) {
     CandidateReading candidate;
+    std::array<std::vector<PenetrationCrossing>, kTierCount> by_tier;
     for (const PenetrationCrossing &one : crossings) {
-        TierReading &tier = candidate.tiers[static_cast<std::size_t>(one.tier)];
-        tier.vertices += 1;
-        tier.deepest = std::max(tier.deepest, one.depth);
-        tier.depth_squared_sum += one.depth * one.depth;
+        by_tier[static_cast<std::size_t>(one.tier)].push_back(one);
         if (candidate.worst.holds && one.depth <= candidate.worst.depth)
             continue;
         candidate.worst.holds = true;
@@ -137,6 +153,8 @@ CandidateReading one_candidate(const ModelAsset &asset, const std::vector<Penetr
         candidate.worst.vertex = one.vertex;
         candidate.worst.depth = one.depth;
     }
+    for (std::size_t tier = 0; tier < kTierCount; tier++)
+        candidate.tiers[tier] = one_tier(by_tier[tier]);
     return candidate;
 }
 
@@ -178,30 +196,17 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
                 .literal(" group(s)); nothing was done"));
         return answer;
     }
-    if (edit.models() == 0) {
-        answer.refuse(TextBuilder().literal("try_poses: refusing: this scene holds no model, so there is no surface to"
-                                            " judge; nothing was done"));
-        return answer;
-    }
-    const std::size_t model = current_model(edit, view).index;
-    const ModelValue *held = model < edit.models() ? edit.model_at(model) : nullptr;
-    const std::string standing = held == nullptr ? std::string() : held->record().source_path();
-    const std::string pin{param_text(params, "model")};
-    if (!pin.empty() && pin != standing) {
-        answer.refuse(TextBuilder()
-                          .literal("try_poses: refusing: --model names '")
-                          .literal(pin)
-                          .literal("', which is not the model this session stands on ('")
-                          .literal(standing)
-                          .literal("'); a trial answers the surface this session stands on, and another model would be"
-                                   " another surface; nothing was done"));
+    std::size_t model = 0;
+    std::string refusal;
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+        answer.refuse(TextBuilder().literal("try_poses: refusing: ").literal(refusal).literal("; nothing was done"));
         return answer;
     }
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
-        answer.refuse(TextBuilder().literal("try_poses: refusing: the model this session stands on names no file this"
-                                            " session parsed, so there is no surface to judge; nothing was done"));
+        answer.refuse(TextBuilder().literal("try_poses: refusing: the model this call names names no file this session"
+                                            " parsed, so there is no surface to judge; nothing was done"));
         return answer;
     }
     //   The base pose is the one the export preview has already simulated at this frame, read through the world the export
@@ -225,7 +230,7 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     const std::vector<Vec3> &positions = derived_store().skinned_positions_of(model, *asset);
     TryPosesReading reading;
     reading.frame = static_cast<int>(frame);
-    reading.model = standing;
+    reading.model = model_identity_cell(edit, model);
     reading.preview = view.preview();
     reading.bone_groups = facts.parts.bone_groups;
     reading.vertex_groups = facts.parts.vertex_groups;
@@ -257,8 +262,8 @@ void register_trial_family() {
                       " builds no frame of its own",
                       "", ParamType::Integer},
         OperatorParam{"model", false,
-                      "the model this session stands on, as a pin: it only accepts a value that is that model, and a"
-                      " value that is not is refused by name",
+                      "which model this call is about, by the identity the readings report (#3); left out (or None)"
+                      " means the model this session is on",
                       "", ParamType::Text},
         OperatorParam{"candidates", false,
                       "the turns each candidate applies, as a list of groups: one turn is a list of a bone name, an"

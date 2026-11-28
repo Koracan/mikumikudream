@@ -230,6 +230,90 @@ counts: cases=667 passed=667 failed=0 errored=0 skipped=0 unknown=0 => green
 
 - `DerivedStore::PenetrationSlot` 现在是一次一算、按资产身份住一格；一个资产的 build 只在 cell 不命中时发生（`builds` 数得到）。派生量的字节进 `account()` 的 `penetration` 那一行，单独报。
 - `place_the_boxes` 每个部位每次判定都重摆一遍盒子（`O(节点数)`，不是 `O(三角形数)`）。票 06/08 的"未受影响部位的几何索引"要摊掉的就是这一趟；这一票按"保持一份、简单、可测量"没有提前摊。
+
+## 返工（验收后按 tech lead 的两条裁决改）
+
+### 一、`model` 是**身份**，不是文件路径
+
+改前：参数拿 `source_path()` 做字符串比较，答案也报 `source_path()`——那是这层"这次调用点的是哪个模型"的第二处。改后：参数照既有的那条门 `values::model_a_call_names(edit, view, param_named(...), param_text(...), &model, &refusal)` 解析（"没点名就站在选中的那个"与"点名了但不是身份就按名拒绝"都在门里，连拒绝的句子），答案报 `model_identity_cell(edit, model)`。
+
+```diff
+-    const std::size_t model = current_model(edit, view).index;
+-    const ModelValue *held = model < edit.models() ? edit.model_at(model) : nullptr;
+-    const std::string standing = held == nullptr ? std::string() : held->record().source_path();
+-    const std::string pin{param_text(params, "model")};
+-    if (!pin.empty() && pin != standing) { ... "is not the model this session stands on ('" ... }
++    std::size_t model = 0;
++    std::string refusal;
++    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
++        answer.refuse(TextBuilder().literal("try_poses: refusing: ").literal(refusal).literal("; nothing was done"));
++        return answer;
++    }
+@@ reading.model
+-    reading.model = standing;
++    reading.model = model_identity_cell(edit, model);
+```
+
+实测（同一个样机、同一个场景）：
+
+```
+model left out     -> ok, data.model='#1'
+model = #1         -> ok, data.model='#1'
+model = a file path -> '...\leg-through-skirt.pmx' is not a model identity: a model is named the way the readings write it down (#3), and a position is not an identity (this scene holds 1 model instance(s): #1); nothing was done
+model = #2         -> no model of this scene carries the identity #2 (the scene holds 1 model instance(s): #1); nothing was done
+model = 0          -> '0' is not a model identity: ... (this scene holds 1 model instance(s): #1); nothing was done
+```
+
+（`model_cell` 不是我新写的，是 `values` 里既有的，那份"姿态与骨架对不上"的拒绝照旧用它。）
+
+### 二、`vertices` 是**顶点数**，不是穿透次数
+
+改前每一条 crossing 都 `vertices += 1`；一个顶点穿进**同一档的两个部位**时会被数两次。改后 `one_tier` 先按（顶点升序、深度降序）排，每个顶点只取它在这一档里最深的那一条：`vertices` = 去重后的个数、`deepest` = 那些数的最大、`depth_squared_sum` = 那些数的平方和。`worst` 仍是**所有 crossing 里最深的那一条**（不分档、不分顶点），没动；同一个顶点落在不同档里仍然各算一次（不同的部位对），也没动。
+
+对照（同一个输入：临时让第 12 帧里顶点 4 多出一条同档的 crossing = 一个顶点穿进同一档的两个部位）：
+
+```
+改前 try_poses 12 ... "hard_to_hard": {"deepest": 0.75, "depth_squared_sum": 2.8125, "vertices": 5} ...
+改后 try_poses 12 ... "hard_to_hard": {"deepest": 0.75, "depth_squared_sum": 2.25,   "vertices": 4} ...
+```
+
+（2.8125 = 5 × 0.75²、2.25 = 4 × 0.75²：差的正是被数了两次的那个顶点。样机本身只有一对部位，所以不带这个一次性改动时两次都是 (4, 0.75, 2.25)。）
+
+### 三、真判据：`tests/test_170_the_trial_answers_the_frame_we_stand_on.py`
+
+7 个用例，只走 Python API 这一条接缝：一次脚本跑（开空工程、加样机、点名它、装动作、0/12/24 三帧各答一次、三条具名拒绝各一次）加一次 `--api-json`。这条判据不依赖还没落地的那两份样机。
+
+- `test_the_still_frame_reads_the_depth_less_the_rest_pose`：第 12 帧三档九个数（硬对硬 4 / 0.75 / 2.25，另两档全零）、`worst` 的三个格（顶点 4、深度 0.75、两个不同且非空的部位名）、`parts` 的两格（4 / 2）、答案的 `model` 以 `#` 开头；第 0 / 24 帧三档全零且 `worst` 是 null。
+- `test_each_of_the_three_refusals_names_itself`：帧不是当前帧、非空候选、不在导出预览各被拒一次，并且那句话里点得出是哪一条（`--frame` 与那两个帧号 / `--candidates` / `preview` 与 `real-time`）——判的是参数名与那两个预览的名字（契约），不是整句散文。
+- `test_the_table_promises_the_trial_and_its_turn_groups`：`--api-json` 里 `try_poses` 可见、参数名正好那三条、`frame` 必填、`candidates` 的 type 是 `turn groups` 且不声明闭集。
+- 另四个用例是反证：只改这一侧手里的读数（第 12 帧换成扣基线之前的 1.00 / 4.00、第 0 帧的顶点数改成 4、`visible` 改成 false、一条拒绝换成一句点不出名字的失败），那一族各红一次并点出是哪一条。
+
+**它拦的是哪件真实会出错的事。** 判定给的是"顶点到三角形的最近距离、用那个面自己的法线定正负、再减掉同一对在静置姿态下已有的深度"：正负搞反（第 12 帧读到零或负）、把几何量当成答案（1.00 而不是 0.75）、不扣基线（静置那一帧从 0 变成 4 个顶点 0.25）、部位分组读错（组数变）、答案里的模型不是身份、三条拒绝退化成一句笼统的失败或静默成功——每一样都会让写求解器的人拿到一把读错的尺子，而这一条把每一样都判到。
+
+**产品换一种同样正确的写法时它为什么仍然绿。** 它只读算子表的声明与答案里的那些数，不读源码、不钉实现：换均匀网格或另一种 BVH、换一处蒙皮的调用、把派生量换成别的容器、把 `one_tier` 换成另一种去重写法——只要那九个数、`worst`、`parts`、三条拒绝与表的形状不变就仍然绿。它也不钉读数的格数（三档按名字读，多一档少一档它不管）、不钉散文（只认参数名、答案键与拒绝里点得出是哪一条的那几个词）、不读时钟、不设时长上界。
+
+### 验收（返工后）
+
+- `mise run test --tier fast -j 6`：
+
+```
+[RESULT] passed 674, failed 0, errored 0, skipped 0, unknown 0
+counts: cases=674 passed=674 failed=0 errored=0 skipped=0 unknown=0 => green
+```
+
+  （667 = 原来的整档，+7 = 这一条新判据。）
+- 单跑新判据：`passed 7, failed 0`；它自己印的三行读数：
+
+```
+[T170] frame 12: {'hard_to_hard': (4, 0.75, 2.25), 'hard_to_soft': (0, 0.0, 0.0), 'soft_to_soft': (0, 0.0, 0.0)} worst={'a': '脚', 'b': 'スカート地', 'depth': 0.75, 'vertex': 4} parts={'bone_groups': 4, 'vertex_groups': 2}
+[T170] refused_frame: try_poses: refusing: this call answers the frame the session stands on, so --frame has to name it (this session stands on 12, the call named 13); nothing was done
+[T170] table: visible=True params=[('frame', 'integer'), ('model', 'text'), ('candidates', 'turn groups')]
+```
+- `--api-json` 仍是 GUI 116 / 73、CLI 80 / 64，schema `mmdm.api/46`；包内文档两条自检仍空、散文 117 行。
+- 单次调用耗时（返工后重测）：min 0.014 / p50 0.036 / p90 0.044 / max 0.189 ms。
+
+### 附：一处想改的（没有动）
+
 - `Params` 从 536 字节长到约 4.7 KB（`TurnGroups` 的 96 条 turn 是定长字段，这是票尾钉的形状）。调用链上没有任何一处按值传 `Params`，所以它只压栈不拷贝；如果将来有一处按值传，先看这里。
 
 
