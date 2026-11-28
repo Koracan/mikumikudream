@@ -1,15 +1,13 @@
 # mcp 的 PowerShell shim：与 bash 那一份同一条规矩 —— **自己找路**，不要求任何配置。
 #
 # 用法：把这个文件夹放进 PATH，然后就
-#     mmdm-mcp run <代码> | - | -- [--script <文件>] [--json]
+#     mmdm-mcp run <脚本文件|-> [-- 脚本自己的参数...] [--json]
 #     mmdm-mcp shot [路径] [--json]
 #     mmdm-mcp kill [--json]
 #
-# 参数里带双引号的代码在交互式 PowerShell 里要用单引号包住那一格（PowerShell 自己的解析规矩）。
-#   从非 PowerShell 的父进程用 -File 传进来时，外层引号会被那个父进程的命令行规则吃掉 —— 那不是这一份
-#   能修的（脚本里读的是 PowerShell 交过来的 $args）。
-# 从 stdin 读用的是 '--' 而不是 '-'：PowerShell 自己的参数解析不接受一个光秃秃的 '-'
-#   （-File 那条路会在脚本跑起来之前就报 "the value of argument "name" is not valid"）。
+# 从 stdin 读脚本时，那一格 '-' 在 PowerShell 里要自己引起来：光秃秃的 '-' 会被它的参数解析当成参数名，
+#   -File 那条路甚至会在脚本跑起来之前就报 "the value of argument "name" is not valid"。
+# 从别的父进程传进来的那一格带着空格或双引号时，同样要由它自己引用好 —— 这一份读的是 $args。
 $ErrorActionPreference = 'Stop'
 
 $here = $PSScriptRoot

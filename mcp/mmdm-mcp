@@ -5,7 +5,7 @@
 #   dirname / readlink / sed / uname 一个都不用：取自己的目录、取父目录都靠参数展开与 cd/pwd 内建。
 #
 # 用法：把这个文件夹放进 PATH，然后就
-#     mmdm-mcp run <代码> | - | -- [--script <文件>] [--json]
+#     mmdm-mcp run <脚本文件|-> [-- 脚本自己的参数...] [--json]
 #     mmdm-mcp shot [路径] [--json]
 #     mmdm-mcp kill [--json]
 #

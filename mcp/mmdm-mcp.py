@@ -11,7 +11,7 @@ streams; message is one human line, empty when the status is ok.
 
 Three verbs, each of them one request on that wire:
 
-    run   Python: inline code, code on stdin, or code from a file
+    run   one script on the session: a file, or the script on stdin
     shot  the window written into a PNG, checked here before the path is printed
     kill  whatever is running on the host's thread right now; takes no argument
 
@@ -104,12 +104,12 @@ def usage_text():
         "It is a client of the control port; it is not an MCP client and not an MCP server.\n"
         "\n"
         "usage:\n"
-        "  mmdm-mcp run <code> | - | -- [--json]\n"
-        "                             run Python on the live session: inline code, code on stdin\n"
-        "                             ('-' or '--'), or a file with --script <file>. stdout is what\n"
-        "                             the run printed and then its result as one JSON line; stderr is\n"
-        "                             what the run wrote to stderr. A failed run leaves that one\n"
-        "                             message line on stderr and exits 1\n"
+        "  mmdm-mcp run <script.py|-> [-- args...] [--json]\n"
+        "                             run one script on the live session: a file, or '-' for the\n"
+        "                             script on stdin. A script's own arguments go after '--' and\n"
+        "                             arrive as sys.argv. stdout is what the run printed and then its\n"
+        "                             result as one JSON line; stderr is what the run wrote to stderr.\n"
+        "                             A failed run leaves that one message line on stderr and exits 1\n"
         "  mmdm-mcp shot [path] [--json]\n"
         "                             write the window into a PNG (default mmdm-shot.png, an older\n"
         "                             file there is deleted first), check the first bytes of the\n"
@@ -325,33 +325,44 @@ def read_text(path):
         return None, refuse("that file is not UTF-8 text (%s)" % exc, tried=[path])
 
 
-def cmd_run(root, rest, whole):
-    """一段 Python：run <代码> / run - 或 run --（从 stdin 读）/ run --script <文件>。
+#: run 只有一种形状；任何别的形状都只说这一句，不认它写的是什么。
+RUN_USAGE = ("run takes one script: a script file, or '-' for the script on stdin"
+             " (mmdm-mcp run <script.py|-> [-- args...])")
 
-    三条路最后都是同一条请求的一个 code 格：读文件是这一份的事，线上只有代码。
+
+def with_argv(code, argv):
+    """脚本自己的参数：一行 sys.argv 赋值，插在开头那段 future 导入之后（那一段之前不许有别的话）。"""
+    lines = code.splitlines(True)
+    at = 0
+    while at < len(lines) and (not lines[at].strip() or lines[at].lstrip().startswith("#")):
+        at += 1
+    while at < len(lines) and lines[at].lstrip().startswith("from __future__"):
+        at += 1
+    return "".join(lines[:at] + ["import sys; sys.argv = %r\n" % (argv,)] + lines[at:])
+
+
+def cmd_run(root, rest, whole):
+    """一个脚本：run <脚本文件|-> [-- 脚本自己的参数...]。
+
+    这一份自己读文件或标准输入，线上只有那条 run_script 请求的 code 格。
     """
     if not rest:
-        return refuse("run takes inline code, '-' or '--' to read the code from stdin, or --script <file>")
-    first = rest[0]
-    if first in ("-", "--"):
-        if len(rest) != 1:
-            return refuse("run reads the code from stdin; nothing may follow %r" % first)
+        return refuse(RUN_USAGE)
+    word, tail = rest[0], rest[1:]
+    if (tail and tail[0] != "--") or (word != "-" and not os.path.isfile(word)):
+        return refuse(RUN_USAGE)
+    if word == "-":
         payload = sys.stdin.buffer.read()
         try:
             code = payload.decode("utf-8")
         except UnicodeDecodeError as exc:
-            return refuse("the code on stdin is not UTF-8 text (%s)" % exc)
-    elif first == "--script":
-        if len(rest) != 2:
-            return refuse("run --script takes exactly one file path; got %d arguments" % (len(rest) - 1))
-        code, problem = read_text(rest[1])
+            return refuse("the script on stdin is not UTF-8 text (%s)" % exc)
+    else:
+        code, problem = read_text(word)
         if code is None:
             return problem
-    else:
-        if len(rest) != 1:
-            return refuse("run takes one piece of inline code, or --script <file>; got %d arguments"
-                          % len(rest))
-        code = first
+    if tail:
+        code = with_argv(code, [word] + tail[1:])
     answer, body, code_or_refusal = send_to_port(root, json_request({"type": REQUEST_RUN_SCRIPT, "code": code}))
     if answer is None:
         return code_or_refusal
