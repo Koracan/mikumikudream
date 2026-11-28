@@ -2,6 +2,7 @@
 
 #include "core/text_builder.h"
 #include "eval/penetration_depth.h"
+#include "eval/trial_candidates.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
@@ -157,6 +158,36 @@ CandidateReading one_candidate(const ModelAsset &asset, const std::vector<Penetr
     return candidate;
 }
 
+//   One candidate's turns, resolved against this model's skeleton: the bone each one names and the rotation it asks for.
+//   A turn of no angle, and a turn about an axis of no length, ask for no rotation at all and are dropped here, so a
+//   candidate that asks for nothing leaves the frame's own pose standing bit for bit.
+std::vector<TrialTurn> the_turns_of_one_candidate(const ModelAsset &asset, const TurnGroups &candidates,
+                                                  std::size_t group, std::string *refusal) {
+    std::vector<TrialTurn> turns;
+    for (std::size_t at = candidates.begin_of(group); at < candidates.end_of(group); at++) {
+        const Turn &turn = candidates.turns[at];
+        const BoneIndex bone = asset.skeleton.find(std::string(turn.bone));
+        if (bone < 0 || static_cast<std::size_t>(bone) >= asset.skeleton.bones.size()) {
+            *refusal = TextBuilder()
+                           .literal("candidate ")
+                           .integer(static_cast<long long>(group))
+                           .literal(" names a bone this model's skeleton does not carry (")
+                           .literal(turn.bone)
+                           .literal(")")
+                           .take();
+            return turns;
+        }
+        const Vec3 axis{static_cast<float>(turn.axis_x), static_cast<float>(turn.axis_y),
+                        static_cast<float>(turn.axis_z)};
+        const float axis_length = length(axis);
+        if (!(axis_length > 0.0f) || !(turn.angle != 0.0))
+            continue;
+        turns.push_back(TrialTurn{static_cast<std::size_t>(bone),
+                                  quat_from_axis_angle(axis * (1.0f / axis_length), static_cast<float>(turn.angle))});
+    }
+    return turns;
+}
+
 }
 
 Answer trial_of_one_frame(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
@@ -175,15 +206,6 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     }
     const long long asked = param_integer(params, "frame");
     const TurnGroups *candidates = param_turn_groups(params, "candidates");
-    if (candidates != nullptr && candidates->groups > 0) {
-        answer.refuse(
-            TextBuilder()
-                .literal("try_poses: refusing: this build answers the empty candidate set only, so --candidates"
-                         " has to be left out or left empty (it named ")
-                .integer(static_cast<long long>(candidates->groups))
-                .literal(" group(s)); nothing was done"));
-        return answer;
-    }
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
@@ -221,19 +243,51 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     }
     const PenetrationFacts &facts = penetration_facts_of(*asset);
     const SkeletonEvaluator::SkinnedModel skin = derived_store().skinned_of(model, *asset);
-    const std::vector<Vec3> positions = skin.positions == nullptr ? std::vector<Vec3>() : *skin.positions;
-    const std::vector<Vec3> normals = skin.normals == nullptr ? std::vector<Vec3>() : *skin.normals;
+    static const std::vector<Vec3> nothing;
+    const std::vector<Vec3> &positions = skin.positions == nullptr ? nothing : *skin.positions;
+    const std::vector<Vec3> &normals = skin.normals == nullptr ? nothing : *skin.normals;
+    //   Which bones hang on a bone of another model at this frame, read off the plan the pose was laid out by: a turned
+    //   bone's parent world is not in this model's skeleton when it does, and the pass that lays it out again is told so.
+    const std::vector<int> no_hanging;
+    const SkeletonEvaluator *machine = derived_store().rig_machine();
+    const std::vector<int> &hanging =
+        machine == nullptr ? no_hanging : machine->external_parent_plan().hanging_of_bone(model);
+    std::vector<std::uint8_t> hangs(asset->skeleton.bones.size(), 0);
+    for (std::size_t bone = 0; bone < hangs.size() && bone < hanging.size(); bone++)
+        hangs[bone] = hanging[bone] >= 0 ? 1 : 0;
+    std::vector<std::vector<TrialTurn>> turns;
+    turns.reserve(candidates == nullptr ? 0 : candidates->groups);
+    for (std::size_t group = 0; candidates != nullptr && group < candidates->groups; group++) {
+        std::string refusal;
+        turns.push_back(the_turns_of_one_candidate(*asset, *candidates, group, &refusal));
+        if (!refusal.empty()) {
+            answer.refuse(
+                TextBuilder().literal("try_poses: refusing: ").literal(refusal).literal("; nothing was done"));
+            return answer;
+        }
+    }
+    //   One call, every candidate of it: the frame's pose, its skin and the index over its parts are taken once here and
+    //   each candidate is one turn of its own bones away from them.
+    TrialOfCandidates trial;
+    trial.open(*asset, facts, poses[model].bones, positions, normals, poses[model].morph_weights, hangs, turns);
     TryPosesReading reading;
     reading.frame = static_cast<int>(frame);
     reading.model = model_identity_cell(edit, model);
     reading.preview = view.preview();
     reading.bone_groups = facts.parts.bone_groups;
     reading.vertex_groups = facts.parts.vertex_groups;
-    //   No turn is applied in this build, so every bone stays at the value the export preview already simulated and no
-    //   bone is carried rigidly by another.
+    //   A trial carries no bone rigidly and steps no physics: every bone no candidate turns stays at the value the export
+    //   preview already simulated, and that is the number this line says.
     reading.rigidly_followed_bones = 0;
-    reading.bones_kept_at_truth = asset->skeleton.bones.size();
-    reading.candidates.push_back(one_candidate(*asset, penetration_crossings_of(facts, positions, normals)));
+    reading.bones_kept_at_truth = asset->skeleton.bones.size() - trial.bones_reached();
+    //   A call that names no candidate answers one candidate: the frame as it stands, which is the zero point every other
+    //   answer of that call is read against.
+    const std::size_t answers = turns.empty() ? 1 : turns.size();
+    for (std::size_t group = 0; group < answers; group++) {
+        CandidateReading candidate = one_candidate(*asset, trial.ask(group));
+        candidate.index = group;
+        reading.candidates.push_back(std::move(candidate));
+    }
     write_try_poses_data(data, reading);
     return answer;
 }
@@ -245,11 +299,15 @@ void register_trial_family() {
     Operator try_poses{"try_poses", OperatorVisibility::Visible};
     try_poses.set_implementation(trial_of_one_frame);
     try_poses.summary =
-        "the trial: one frame of the export preview, judged against itself - every vertex that stays inside another"
-        " part's surface once the depth its own rest pose already had there is taken off, kept apart by the three tiers"
-        " its two ends add up to, with the deepest single crossing named. It reads the pose the export preview has"
-        " already simulated at that frame - any frame of the range this value's keys cover - and steps no physics, and it"
-        " writes nothing; try_poses(frame, model, candidates)";
+        "the trial: one frame of the export preview, judged against itself and against every candidate pose the call"
+        " names - every vertex that stays inside another part's surface once the depth its own rest pose already had"
+        " there is taken off, kept apart by the three tiers its two ends add up to, with the deepest single crossing"
+        " named, once per candidate. A candidate is a list of turns, and a turn is a bone name, an axis and an angle laid"
+        " onto that bone's own rotation in its parent's space, so the angle a candidate is chosen at is the angle a bone"
+        " key is written at. The bones of a call - every bone its candidates name and every bone below each of them - are"
+        " the only bones it moves, and the frame's own skin and the index over its parts are read once for all of them. It"
+        " reads the pose the export preview has already simulated at that frame - any frame of the range this value's keys"
+        " cover - and steps no physics, and it writes nothing; try_poses(frame, model, candidates)";
     try_poses.params = {
         OperatorParam{"frame", true,
                       "the frame this call answers: any frame from the one this value's timeline starts on to the last"
@@ -262,10 +320,12 @@ void register_trial_family() {
                       " means the model this session is on",
                       "", ParamType::Text},
         OperatorParam{"candidates", false,
-                      "the turns each candidate applies, as a list of groups: one turn is a list of a bone name, an"
-                      " axis of three numbers and an angle, and one group is a list of turns. This build answers the"
-                      " empty candidate set - the pose this frame already holds - so leaving it out and giving an empty"
-                      " list are the same call, and a group is refused by name",
+                      "the poses to judge beside the frame, as a list of groups: one group is one candidate and holds"
+                      " its turns, and one turn is a list of a bone name, an axis of three numbers and an angle in"
+                      " radians. A group of no turns and a turn of no angle both ask for the frame as it stands, so"
+                      " leaving this out is the one candidate that is the frame itself. A bone name this model's"
+                      " skeleton does not carry is refused by name: the bones a call names are what says which vertices"
+                      " and which part pairs it has to read again",
                       "", ParamType::TurnGroups}};
     //   The declaration is the answer's own writer run over a reading that names one candidate and one skipped pair,
     //   because an empty list declares no entry and an entry is what a reader has to be told about.

@@ -48,8 +48,11 @@ struct SkinScratch {
 };
 
 //   worlds 是这一拍的骨矩阵流（每骨一行 world × inverse(bind world)）；蒙皮读的就是它。
+//   only 给出时只写它列出来的那几个顶点（空表就不写一个；两个容器原样留着，长度是调用方的事）：一个顶点挨不着
+//   别人，于是这与"整份蒙一遍"逐位相同，省下的只是没动的那几万个顶点。
 void skin_vertices(const ModelAsset &asset, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
-                   std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch = nullptr);
+                   std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch = nullptr,
+                   const std::vector<std::uint32_t> *only = nullptr);
 
 // 两次舍入不互为逆运算（single-leg-ik 实测 1.49011612e-08）。
 

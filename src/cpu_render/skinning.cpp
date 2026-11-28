@@ -70,15 +70,24 @@ Vec3 sdef_point(const float *cells, const Vec3 &position, const Mat4 &m0, const 
 
 }
 
-void skin_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals) {
-    const std::size_t count = source.vertex_count;
-    positions->assign(count, Vec3{});
-    normals->assign(count, Vec3{});
+void skin_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals,
+                   const std::uint32_t *which, std::size_t count) {
+    const bool every_vertex = which == nullptr;
+    if (every_vertex) {
+        count = source.vertex_count;
+        positions->assign(count, Vec3{});
+        normals->assign(count, Vec3{});
+    } else if (positions->size() < source.vertex_count || normals->size() < source.vertex_count) {
+        return;
+    }
     if (source.rest == nullptr || source.attributes == nullptr || count == 0)
         return;
     Vec3 *out_positions = positions->data();
     Vec3 *out_normals = normals->data();
-    for (std::size_t i = 0; i < count; i++) {
+    for (std::size_t step = 0; step < count; step++) {
+        const std::size_t i = every_vertex ? step : which[step];
+        if (i >= source.vertex_count)
+            continue;
         const float *rest = source.rest + i * kViewportVertexFloats;
         const float *cells = source.attributes + i * kSkinAttributeFloats;
         //   形态先叠在位置上（法线不吃形态）：偏移按顶点聚成的那一段，先后就是资产声明它们的先后。

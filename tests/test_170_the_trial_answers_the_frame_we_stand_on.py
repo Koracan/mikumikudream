@@ -241,13 +241,13 @@ def answer_problems(report):
 
 
 def the_refusals(name, report):
-    """三条具名拒绝各判一次：它拒绝了，而且那句话里点得出是哪一条（参数名、那一对帧号、那两个预览的名字是契约，
-    不是散文）。帧号按这份样机自己读出来的那两个端点算，所以判据不钉一个数字。"""
+    """三条具名拒绝各判一次：它拒绝了，而且那句话里点得出是哪一条（第几个候选与哪根骨、那一对帧号、那两个预览
+    的名字是契约，不是散文）。帧号按这份样机自己读出来的那两个端点算，所以判据不钉一个数字。"""
     timeline = (report.get("timeline") or {}).get("data") or {}
     first, last = timeline.get("start_frame"), timeline.get("max_key_frame")
     return {
         "refused_frame": ("frame", (str(last), str(last + 1), str(first))),
-        "refused_candidates": ("--candidates", ()),
+        "refused_candidates": ("candidate 0", ("bone.holder",)),
         "refused_preview": ("preview", ("real-time",)),
     }
 
@@ -395,8 +395,8 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
                                                                         "text": "it failed"}
 
         problems = refusal_problems(doctored(quiet)["report"])
-        self.assertTrue(problems, "一句点不出是哪一条的失败被当成了具名拒绝")
-        self.assertIn("--candidates", " ".join(problems))
+        self.assertTrue(problems, "一句点不出第几个候选、哪根骨的失败被当成了具名拒绝")
+        self.assertIn("candidate 0", " ".join(problems))
         print("[T170] counter-proof (a nameless refusal): %s" % problems[0][:220])
 
 

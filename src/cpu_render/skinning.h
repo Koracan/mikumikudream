@@ -4,6 +4,7 @@
 #include "core/math.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace mmdm {
@@ -28,7 +29,11 @@ struct SkinSource {
 
 //   把一个实例的静置网格蒙成世界坐标的位置与法线（uv 不参与蒙皮）。算式与加法顺序是唯一的：
 //   CPU 这一条路逐顶点跑，GPU 那条路在顶点着色器里跑同一份算式。
-void skin_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals);
+//
+//   which / count 非空时只蒙列出来的那几个顶点，而且两个容器原样留着（调用方自己定好长）：一个顶点挨不着别人，
+//   所以"蒙一部分"与"蒙全部再挑出来"逐位相同，省下的只是没动的那几万个顶点。
+void skin_vertices(const SkinSource &source, std::vector<Vec3> *positions, std::vector<Vec3> *normals,
+                   const std::uint32_t *which = nullptr, std::size_t count = 0);
 
 }
 }
