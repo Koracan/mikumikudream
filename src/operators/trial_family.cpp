@@ -158,6 +158,32 @@ CandidateReading one_candidate(const ModelAsset &asset, const std::vector<Penetr
     return candidate;
 }
 
+//   Whether this frame presents the asset's own rest pose: nothing of the pose is animated, no morph weight is anything
+//   but zero, and no rigid body wrote a row back here. The judgement's baseline is that same pose, so this is the frame
+//   the two ends of the subtraction read one geometry on, and it reads zero however far the engine's own rest pose
+//   (the IK solve's residual on it) carried the model off the bind pose.
+bool the_frame_is_the_rest_pose(const ModelEvaluation &pose, const PoseTableRow *row) {
+    if (row != nullptr && !row->written_back.empty())
+        return false;
+    for (const BonePose &bone : pose.bones) {
+        const Quat &animated = bone.anim_rotate;
+        const Quat &appended = bone.append_rotate;
+        if (animated.x != 0.0f || animated.y != 0.0f || animated.z != 0.0f || animated.w != 1.0f)
+            return false;
+        if (appended.x != 0.0f || appended.y != 0.0f || appended.z != 0.0f || appended.w != 1.0f)
+            return false;
+        if (bone.anim_translate.x != 0.0f || bone.anim_translate.y != 0.0f || bone.anim_translate.z != 0.0f)
+            return false;
+        if (bone.append_translate.x != 0.0f || bone.append_translate.y != 0.0f || bone.append_translate.z != 0.0f)
+            return false;
+    }
+    for (const float weight : pose.morph_weights) {
+        if (weight != 0.0f)
+            return false;
+    }
+    return true;
+}
+
 //   One candidate's turns, resolved against this model's skeleton: the bone each one names and the rotation it asks for.
 //   A turn of no angle, and a turn about an axis of no length, ask for no rotation at all and are dropped here, so a
 //   candidate that asks for nothing leaves the frame's own pose standing bit for bit.
@@ -268,8 +294,10 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     }
     //   One call, every candidate of it: the frame's pose, its skin and the index over its parts are taken once here and
     //   each candidate is one turn of its own bones away from them.
+    const PoseTableRow *settled_row = derived_store().pose_table.row_at(frame);
     TrialOfCandidates trial;
-    trial.open(*asset, facts, poses[model].bones, positions, normals, poses[model].morph_weights, hangs, turns);
+    trial.open(*asset, facts, poses[model].bones, positions, normals, poses[model].morph_weights, hangs, turns,
+               the_frame_is_the_rest_pose(poses[model], settled_row));
     TryPosesReading reading;
     reading.frame = static_cast<int>(frame);
     reading.model = model_identity_cell(edit, model);

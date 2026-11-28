@@ -272,13 +272,14 @@ void note_the_rest_depths(const ModelAsset &asset, PenetrationFacts *out) {
     if (vertices == 0)
         return;
     //   At the bind pose every bone's world is its bind world, so every skinning matrix is the identity and the two
-    //   streams the renderer's one formula reads are the identity rows plus a zero weight for each morph.
+    //   streams the renderer's one formula reads are the identity rows plus a zero weight for each morph. That pose turns
+    //   no normal, so the vectors this judgement sides a triangle by there are the asset's own declared ones, and they
+    //   are what the rest pose is judged on from the other end as well.
     std::vector<Mat4> worlds(asset.skeleton.bones.size() + 1);
     std::vector<float> no_weights(asset.morphs.size(), 0.0f);
     std::vector<Vec3> rest;
     skin_vertices(asset, worlds, no_weights, rest, nullptr);
     std::vector<Vec3> rest_normals;
-    rest_normals.reserve(vertices);
     for (const Vertex &vertex : asset.vertices)
         rest_normals.push_back(vertex.normal);
     const std::vector<PenetrationCrossing> crossings = crossings_of_one_pose(*out, rest, rest_normals, nullptr);

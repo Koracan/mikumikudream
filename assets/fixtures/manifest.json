@@ -242,6 +242,26 @@
       "sha256": "39c1739b32c77cc5badfdc8ce56a0fd1461139db5e98eb7fda040ab66ee3a308"
     },
     {
+      "path": "assets/fixtures/rest-ik-pull.pmx",
+      "kind": "pmx",
+      "serves": "04",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "eb4a87b186c9e947f1111925ff5981f99a3b87cb7d04a8f42d98e675618d17b2"
+    },
+    {
+      "path": "assets/fixtures/rest-ik-pull.vmd",
+      "kind": "vmd",
+      "serves": "04",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 1},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": [0]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "ik"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "61f310135187e4e1a704c2ee19f49ac1ba1d9505d7a9bc0e2a858a34075bf7b5"
+    },
+    {
       "path": "assets/fixtures/sdef-skin.pmx",
       "kind": "pmx",
       "serves": "14",
