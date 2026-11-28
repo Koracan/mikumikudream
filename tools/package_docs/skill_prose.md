@@ -29,7 +29,7 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 MikuMikuDream uses persistent data structures, so an operator call is cheap: a typical operator like writing a key, undo or redo costs microseconds regardless of size. What a batch costs instead sits in the file io, and in the trip that carries a script to the host and its answer back. So bulk work goes into one script.
 
-## The undo stack predictability
+## The undo stack is predictable
 
 {{operator:push_checkpoint}} is the only operator that pushes a checkpoint, and it does nothing when the document is still the value the stack holds: it appends no cell and answers no_op. Closing an outermost scope calls it once, and a script is one outermost scope, so a script that wrote and returns has already had its checkpoint pushed for it.
 
