@@ -34,9 +34,8 @@ class TrialOfCandidates {
     //   The bones every candidate of the call can move together, and the vertices those bones carry most of.
     std::size_t bones_reached() const { return reach_.count(); }
     std::size_t vertices_reached() const { return vertices_reached_; }
-    //   The bones of that set the call turns, and the ones it carries instead: a bone a rigid body drives and no candidate
-    //   of the call turns. Both are counted over the whole call, so they answer the same for every candidate of it.
-    std::size_t bones_turned() const { return reach_.turned_count(); }
+    //   The bones of that set the call carries instead of turning: a bone a rigid body drives and no candidate of the call
+    //   turns. Counted over the whole call, so it answers the same for every candidate of it.
     std::size_t bones_carried() const { return reach_.carried_count(); }
 
   private:

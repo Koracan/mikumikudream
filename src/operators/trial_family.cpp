@@ -277,11 +277,10 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     reading.bone_groups = facts.parts.bone_groups;
     reading.vertex_groups = facts.parts.vertex_groups;
     //   The bones a rigid body drives and no candidate of this call turns are carried with the turned bone above them.
-    //   What is left over is the bones the call names and the bones that follow one of those through their own local;
-    //   bones_kept_at_truth counts every bone that is neither, so a plain bone below a turned one is in it, and no
-    //   physics was stepped for any of them.
+    //   bones_kept_at_truth is the bones no candidate reaches at all - a bone below a turned one moves with it whether or
+    //   not this layer carries anything, so it is not one of them - and no physics was stepped for any of them.
     reading.rigidly_followed_bones = trial.bones_carried();
-    reading.bones_kept_at_truth = asset->skeleton.bones.size() - trial.bones_turned() - trial.bones_carried();
+    reading.bones_kept_at_truth = asset->skeleton.bones.size() - trial.bones_reached();
     //   A call that names no candidate answers one candidate: the frame as it stands, which is the zero point every other
     //   answer of that call is read against.
     const std::size_t answers = turns.empty() ? 1 : turns.size();

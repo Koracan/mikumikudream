@@ -82,8 +82,8 @@
   `worlds_[root] · frame[root].world⁻¹ · frame[bone].world`。这就是求值器自己在"同一帧的姿态又算了一遍"
   时对物理写回的骨做的那一件事（`pose_travelled` 的 `is · inverse(was)`），所以是同一个机制的第二处使用，
   不是第二套语义。
-* 两个计数直接来自这个集合：`rigidly_followed_bones` = 被带走的骨数，`bones_kept_at_truth` =
-  骨数 − 被点名的 − 被带走的。
+* 计数直接来自这个集合：`rigidly_followed_bones` = 被带走的骨数；`bones_kept_at_truth` 仍是票 06 的
+  "骨数 − |M|"（一次调用够不到的骨），因为那个键的名字必须对它数进去的每一根骨都成立（见"做偏了的地方"第 3 条）。
 * 一处数字上的后果要说清：**这次改动在数上不改变任何已经提交的读数**（下面判据 6 的改前/改后两段逐字节相同）。
   它改的是"这个跟随写在哪里、答案怎么数它"。这一点是我量出来的，不是猜的。
 
@@ -91,9 +91,9 @@
 
 | 文件 | 改动 |
 |---|---|
-| `src/eval/trial_pose.h` / `.cpp` | `TrialReach::open` 多收一格 `driven`，记下每根骨的子树根与"被带走"标记，数出 `turned_count` / `carried_count`；`TrialTurnedPose` 多一条 `carried_world_of` 与一格 `asked_`（这个候选点过名的骨），`apply` 对被带走且没被点名的骨走那条式子 |
-| `src/eval/trial_candidates.h` / `.cpp` | 按调用读一次 `bone_is_driven_by_physics` 成一张表交给 `TrialReach`，并把 `bones_turned` / `bones_carried` 交出去 |
-| `src/operators/trial_family.cpp` | 两个计数按新语义写进 `approximation`（键没动、没加键）；算子摘要补一句"被刚体驱动而没被点名的骨跟着上面那根骨走，答案说得出那是几根" |
+| `src/eval/trial_pose.h` / `.cpp` | `TrialReach::open` 多收一格 `driven`，记下每根骨的子树根与"被带走"标记，数出 `carried_count`；`TrialTurnedPose` 多一条 `carried_world_of` 与一格 `asked_`（这个候选点过名的骨），`apply` 对被带走且没被点名的骨走那条式子 |
+| `src/eval/trial_candidates.h` / `.cpp` | 按调用读一次 `bone_is_driven_by_physics` 成一张表交给 `TrialReach`，并把 `bones_carried` 交出去 |
+| `src/operators/trial_family.cpp` | `rigidly_followed_bones` 换成被带走的骨数（键没动、没加键）；`bones_kept_at_truth` 一个字没改，仍是"骨数 − |M|"；算子摘要补一句"被刚体驱动而没被点名的骨跟着上面那根骨走，答案说得出那是几根" |
 | `src/mmd/names.h`、`src/fixtures/dsl/spec_tables.cpp` | 新样机要的五个符号名（模型 1、材质 2、刚体 1），CJK 仍只住 `names.h` |
 | `fixtures/specs/sleeve-carried-by-the-wrist.spec` + `assets/fixtures/sleeve-carried-by-the-wrist.{pmx,vmd}` | 新样机，见下一节 |
 | `assets/fixtures/manifest.json` | 两条登记（pmx/vmd），`serves: "07"`，既有条目一个字节没动 |
@@ -169,6 +169,31 @@
 按它的角度落，不算作被带走。`physics_stepped` 永远是 false，`skipped_part_pairs` 永远是空表。
 `アンカー` 就是"关节相连而宿主骨没动"的那一根（吊球与布那块静置薄板用铰链连着），它在那 2 里面。
 
+同一条判据在**两种数法分道**的那份样机上（`deform-after-physics` 第 10 帧、绕 x 转根骨 `全ての親` 20 度；
+五根骨：`全ての親` 是根，`物理親あり` 与 `物理親なし` 挂 mode 1 的刚体，`下游あり`/`下游なし` 是它们下面
+没有刚体的普通骨）：
+
+    [T07B] {"approximation": {"bones_kept_at_truth": 5, "physics_stepped": false, "rigidly_followed_bones": 0, "skipped_part_pairs": []}, ..., "what": "deform:zero"}
+    [T07B] {"approximation": {"bones_kept_at_truth": 0, "physics_stepped": false, "rigidly_followed_bones": 2, "skipped_part_pairs": []}, ..., "what": "deform:root+20"}
+
+`kept = 0` 的理由是这根根骨够得到全部五根：一根被点名（`全ての親`，按调用方给的角度落）、两根被带走
+（`物理親あり`/`物理親なし`），剩下两根 `下游あり`/`下游なし` 虽然既没被点名也没被带走，但它们挂在被转的
+骨下面、靠自己的 local 跟着走了，**世界矩阵变了**——"停在真值上"这句话对它们不成立，所以一根都不数。
+回退前那两行是 `kept=2 / followed=2`：那 2 数的正是这两根，读的人拿它去问"这根骨动没动"会得到反的答案。
+这一条现在也是 `test_174` 的一个 case（含反证：把 `kept` 改回 2 必须红）。
+
+那一行改动的前后对照（同一份脚本、只改 `bones_kept_at_truth` 那一行、重编前后各跑一次，十行里只差一行）：
+
+    $ diff .tmp/t07b.before.log .tmp/t07b.after.log
+    10c10
+    < [T07B] {"approximation": {"bones_kept_at_truth": 2, ..., "rigidly_followed_bones": 2, ...}, ..., "what": "deform:root+20"}
+    ---
+    > [T07B] {"approximation": {"bones_kept_at_truth": 0, ..., "rigidly_followed_bones": 2, ...}, ..., "what": "deform:root+20"}
+    --- diff exit: 1
+
+也就是：这一份样机的五个读数（空候选、转宿主骨 15/30/−30 度、转被驱动骨自己）与裙腿三帧零点，三档六个数
+**一个都没变**。
+
 判据 4（反证：把刚性跟随关掉，分数必须变）。把 `apply` 里那一句 `carried_world_of(bone)` 换成
 `(*frame_)[bone].world`（被带走的骨留在当帧原地，一行），重编，跑同一份读数：
 
@@ -228,25 +253,27 @@
 
 判据 7（快档整档；自检档因为改了两份 `.spec` 登记与 `manifest.json` 也跑了一遍）：
 
-    [INFO] tier=fast jobs=8 pattern=test_*.py elapsed=35.4s perf=0
-    counts: cases=708 passed=708 failed=0 errored=0 skipped=0 unknown=0 => green
-    [INFO] tier=self-test jobs=8 pattern=test_*.py elapsed=86.6s perf=0
+    [INFO] tier=fast jobs=8 pattern=test_*.py elapsed=34.4s perf=0
+    counts: cases=710 passed=710 failed=0 errored=0 skipped=0 unknown=0 => green
+    [INFO] tier=self-test jobs=8 pattern=test_*.py elapsed=87.6s perf=0
     counts: cases=413 passed=413 failed=0 errored=0 skipped=0 unknown=0 => green
 
-（708 = 票 06 合并之后的 700 + 这一票新模块的 8 个 case。中间红过一次：`test_45` 按名字登记仓里每一份
+（710 = 票 06 合并之后的 700 + 这一票新模块的 10 个 case。中间红过一次：`test_45` 按名字登记仓里每一份
 `.spec`，多一份就多一行，已按它的体例补上。）
 
 判据 8：这一节。
 
 ### 判据落在哪
 
-新模块 `tests/test_174_the_sleeve_follows_the_wrist.py`（8 个 case）：只走 `mmdm.exe python <脚本> -- <参数>`
+新模块 `tests/test_174_the_sleeve_follows_the_wrist.py`（10 个 case）：只走 `mmdm.exe python <脚本> -- <参数>`
 一条缝，一段脚本读齐全套——第 30 帧的零点、绕 y 转 15/30/−30 度各一次、转被驱动的那根骨自己一次、
-两个候选混一次。它判四件事，各有一条反证（把这一侧手里的读数改坏，判据必须红并点名）：转宿主骨时被驱动的骨
+两个候选混一次，再换一份样机（`deform-after-physics` 第 10 帧、转根骨 20 度）读一次。它判五件事，
+各有一条反证（把这一侧手里的读数改坏，判据必须红并点名）：转宿主骨时被驱动的骨
 按手算的那个数跟着走（`0.5cosθ + |sinθ| − 0.5` 与 `2·d²`，以及最深那一次的顶点随 θ 的符号换一对）；
-不转时三个数是零、转得越多越深、最深那一次的顶点随方向翻；近似自陈三个计数与这份样机的四根骨对得上；
-两个候选各答自己的角度。四条反证：被驱动的骨留在原地 / 偏移不是手算的那个 / 说成零根被带走而把被转的算成
-停在真值 / 正反两向落在同一个顶点。
+不转时三个数是零、转得越多越深、最深那一次的顶点随方向翻；近似自陈的计数与这份样机的四根骨对得上；
+**跟着被转的骨走掉的普通骨不算在停在真值上**（`deform:root+20` 的 `kept=0 / followed=2`，两种数法
+分道的那一处）；两个候选各答自己的角度。五条反证：被驱动的骨留在原地 / 偏移不是手算的那个 / 说成零根被带走
+而把被转的算成停在真值 / 正反两向落在同一个顶点 / 把走掉的普通骨数成停在真值上。
 
 ### 每处新注释为什么必须写在那里
 
@@ -260,9 +287,10 @@
 - `TrialTurnedPose` 成员 `asked_` 那一行：为什么要有这一格（每个候选只为自己点过名的骨付一次代价，而不是
   为每根铺开的骨搜一遍它的 turns）。
 - `TrialOfCandidates::open` 里那一处：被世界驱动的骨为什么按调用读一次（它是一份资产的事实，不是候选的事实）。
-- `TrialOfCandidates::bones_turned/bones_carried`：两个计数按整个调用算，所以每个候选读到同一个数。
-- `trial_family.cpp` 里那一处：`bones_kept_at_truth` 到底减掉了什么、以及"被转的骨下面那根普通骨也算在这里"
-  这一条（它与键名读起来的味道不一样，不写就是让人读错）。
+- `TrialOfCandidates::bones_carried`：这个计数按整个调用算，所以每个候选读到同一个数。
+- `trial_family.cpp` 里那一处：`bones_kept_at_truth` 减的是"一次调用够不到的骨"——被转的骨下面那根普通骨
+  跟着它走了、因此不在其中，而这一格与 `rigidly_followed_bones` 是两个不同的问题（"没动"与"动得对"），
+  不写就会有人把它改回"骨数 − 被点名的 − 被带走的"。
 
 ### 每句新英文串面
 
@@ -281,12 +309,15 @@
    当帧姿态里的 local 恰好就是"父世界⁻¹ × 世界"，所以 `父世界 × local` 与 `A_new·A_frame⁻¹·D_frame`
    算出来的是同一个东西。这一票把它写成一条分明的式子、并按它数骨数；它没有修一个算错的数，它是把一个
    恰好成立的副产品变成一处写了下来的机制（也因此它是防回归的：local 哪天不再等于那个关系，跟随仍然成立）。
-3. **`bones_kept_at_truth` 按票面的定义实现（骨数 − 被点名的 − 被带走的），它与票 06 的"骨数 − |M|"在
-   有的样机上不同。** 不同的地方是"被转的骨下面那根既没被点名、也没被带走的骨"：它会跟着父骨通过自己的
-   local 走，而新语义把它算在"停在真值上"。量到的例子是 `deform-after-physics` 第 10 帧转根骨
-   `全ての親`：答案现在给 `kept=2 / followed=2`，而 |M| 是 5（票 06 的算法会给 0）。这一票的样机上两种算法
-   给同一个数（被转的骨下面只有那根被带走的骨），所以判据 3 不受影响。若你要的是"答案等于当帧世界矩阵的骨"，
-   把那一行换回 `asset->skeleton.bones.size() - trial.bones_reached()` 就是，一个词。
+3. **`bones_kept_at_truth` 我先按票面的字面（骨数 − 被点名的 − 被带走的）实现，量出它与票 06 的
+   "骨数 − |M|"在 `deform-after-physics` 上分道（转根骨给 2，而 |M| 给 0），把这件事摊在票面上等裁定；
+   裁定是回退，已经退回去了。** 退回去的理由只有一条：这个键的名字必须对它数进去的每一根骨都成立。
+   那两根差出来的骨（`下游あり`/`下游なし`）既没被点名也没被带走，但它们挂在被转的骨下面、靠自己的 local
+   跟着走了，**世界矩阵变了**；把它们数进"停在真值上"，读的人拿这个数去问"这根骨动没动"会得到反的答案。
+   "动得对"（FK 精确、不是近似）与"没动"是两件事，这个键只答后一件。所以现在是
+   `bones.size() - trial.bones_reached()`，与票 06 逐字相同；`rigidly_followed_bones` 仍是新数出来的那一格。
+   这一票的样机上两种算法本来就同数（空 4 / 转手腕 2 / 转袖 3），所以判据 1/2/4 的读数一条都没动，
+   变的只有 `deform-after-physics` 那一行：`kept 2 → 0`。
 4. **样机里那块"布"没有挂在被转的骨上。** 被驱动的骨要有一片能判定的表面，而那片表面的对侧必须不动，深度才
    是"袖面的 z 减掉静置基线"这一个量；把它挂在 `左手首` 上的话，转轴同时把两片都转动，手算就没有一个干净的
    式子。代价是这份样机不演示"手腕自己的表面转过去压住什么"，那不属于这一票。

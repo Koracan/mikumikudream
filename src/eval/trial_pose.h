@@ -39,7 +39,6 @@ class TrialReach {
     //   increment a carried bone moves by is read.
     std::size_t root_of(std::size_t bone) const { return bone < root_of_.size() ? root_of_[bone] : 0; }
     std::size_t count() const { return count_; }
-    std::size_t turned_count() const { return turned_count_; }
     std::size_t carried_count() const { return carried_count_; }
     const std::vector<std::size_t> &parent_first() const { return parent_first_; }
 
@@ -49,7 +48,6 @@ class TrialReach {
     std::vector<std::size_t> root_of_;
     std::vector<std::size_t> parent_first_;
     std::size_t count_ = 0;
-    std::size_t turned_count_ = 0;
     std::size_t carried_count_ = 0;
 };
 

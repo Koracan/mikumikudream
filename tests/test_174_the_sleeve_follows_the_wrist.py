@@ -38,6 +38,10 @@ DEEPEST_VERTEX = {15.0: 4, 30.0: 4, -30.0: 5}
 BONES = 4
 FOLLOWED_WHEN_TURNED = 1
 KEPT_WHEN_TURNED = 2
+#: 第二份样机的根骨与它的骨数：转它的时候，它下面既没被点名、也没被带走的那两根普通骨也跟着走了。
+ROOT_BONE = "\u5168\u3066\u306e\u89aa"
+ROOT_BONES = 5
+ROOT_FOLLOWED = 2
 
 SCRIPT = """
 import json
@@ -45,8 +49,9 @@ import sys
 
 import mmdm
 
-MODEL, MOTION, MARK, HOST, DRIVEN, TURNS = (
-    sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], json.loads(sys.argv[6]))
+MODEL, MOTION, MARK, HOST, DRIVEN, TURNS, ROOT_MODEL, ROOT_MOTION, ROOT = (
+    sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], json.loads(sys.argv[6]), sys.argv[7],
+    sys.argv[8], sys.argv[9])
 
 
 def call(_operator, **params):
@@ -75,6 +80,15 @@ for degrees in TURNS:
     report["turn:%r" % (degrees,)] = call("try_poses", frame=30, candidates=[a_group(HOST, degrees)])
 report["driven_turned"] = call("try_poses", frame=30, candidates=[a_group(DRIVEN, 30.0)])
 report["two"] = call("try_poses", frame=30, candidates=[a_group(HOST, 30.0), a_group(HOST, 15.0)])
+# the second scene: a root whose subtree is two driven bones and two plain bones below them.
+call("new_project")
+call("add_model", path=ROOT_MODEL)
+call("select_row", row="model:0")
+call("open_motion", path=ROOT_MOTION)
+call("set_start_frame", frame=0)
+call("set_preview", name="export")
+report["root_zero"] = call("try_poses", frame=10)
+report["root_turn"] = call("try_poses", frame=10, candidates=[a_group(ROOT, 20.0)])
 print(MARK + json.dumps(report, ensure_ascii=False, sort_keys=True))
 """
 
@@ -96,7 +110,10 @@ def the_run():
         handle.write(SCRIPT)
     model = os.path.join(ROOT, "assets", "fixtures", "sleeve-carried-by-the-wrist.pmx")
     motion = os.path.join(ROOT, "assets", "fixtures", "sleeve-carried-by-the-wrist.vmd")
-    done = subprocess.run([MMDM, "python", path, "--", model, motion, MARK, HOST, DRIVEN, json.dumps(list(TURNS))],
+    root_model = os.path.join(ROOT, "assets", "fixtures", "deform-after-physics.pmx")
+    root_motion = os.path.join(ROOT, "assets", "fixtures", "deform-after-physics.vmd")
+    done = subprocess.run([MMDM, "python", path, "--", model, motion, MARK, HOST, DRIVEN, json.dumps(list(TURNS)),
+                           root_model, root_motion, ROOT_BONE],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         raise AssertionError("the reading did not run (rc=%d): %s"
@@ -242,6 +259,27 @@ def approximation_problems(report):
     return problems
 
 
+def kept_at_truth_problems(report):
+    """停在真值上的那一个数只答"没动"：转一根骨，它下面靠自己的 local 跟着走的普通骨不算在里头。
+
+    这是两种算法分道的地方——按"骨数 − 被点名的 − 被带走的"数，这两根会被算成停在真值上，而它们的世界矩阵
+    明明变了；答案里那个键的名字说的是后者。"""
+    problems = []
+    zero = the_approximation(report, "root_zero")
+    if zero.get("bones_kept_at_truth") != ROOT_BONES:
+        problems.append("第二份样机不转的时候 bones_kept_at_truth 是 %r，期望 %r"
+                        % (zero.get("bones_kept_at_truth"), ROOT_BONES))
+    turned = the_approximation(report, "root_turn")
+    if turned.get("rigidly_followed_bones") != ROOT_FOLLOWED:
+        problems.append("转根骨时 rigidly_followed_bones 是 %r，期望 %r"
+                        % (turned.get("rigidly_followed_bones"), ROOT_FOLLOWED))
+    if turned.get("bones_kept_at_truth") != 0:
+        problems.append("转根骨时 bones_kept_at_truth 是 %r：它下面 %d 根骨里没有一根停在原处（拔起来的两根"
+                        "是物理骨、另外两根跟着它们走），所以是 0"
+                        % (turned.get("bones_kept_at_truth"), ROOT_BONES))
+    return problems
+
+
 def list_problems(report):
     """一次调用答的是一组：两个候选各一面，序号是它在列表里的位置。"""
     candidates = the_candidates(report, "two")
@@ -263,7 +301,7 @@ def list_problems(report):
 
 def all_problems(report):
     return (follow_problems(report) + direction_problems(report) + approximation_problems(report)
-            + list_problems(report))
+            + kept_at_truth_problems(report) + list_problems(report))
 
 
 def doctored(changes):
@@ -305,6 +343,13 @@ class TheSleeveFollowsTheWristTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T174] two: %r" % ([soft(one).get("deepest") for one in the_candidates(self.report, "two")],))
 
+    def test_a_bone_that_moved_with_its_parent_is_not_counted_at_truth(self):
+        problems = kept_at_truth_problems(self.report)
+        self.assertEqual(problems, [], "\n".join(problems))
+        for key in ("root_zero", "root_turn"):
+            print("[T174] %s approximation: %s"
+                  % (key, json.dumps(the_approximation(self.report, key), ensure_ascii=False, sort_keys=True)))
+
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     """只改这一侧手里的读数：判据要拦的那几件事各红一次。"""
@@ -339,6 +384,14 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = approximation_problems(doctored(quiet))
         self.assertTrue(problems, "一根刚性跟随的骨被说成零，而被转的骨又被算成停在真值上")
         print("[T174] counter-proof (an answer that names no followed bone): %s" % problems[0][:220])
+
+    def test_a_count_that_calls_a_moved_bone_at_truth_is_red(self):
+        def quiet(report):
+            report["root_turn"]["data"]["approximation"]["bones_kept_at_truth"] = ROOT_BONES - ROOT_FOLLOWED - 1
+
+        problems = kept_at_truth_problems(doctored(quiet))
+        self.assertTrue(problems, "跟着被转的骨走掉的普通骨被算成了停在真值上")
+        print("[T174] counter-proof (a moved bone counted at truth): %s" % problems[0][:220])
 
     def test_a_depth_that_does_not_flip_with_the_sign_of_the_turn_is_red(self):
         def same(report):

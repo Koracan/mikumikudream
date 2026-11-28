@@ -32,10 +32,7 @@ void TrialReach::open(const DeformSkeleton &skeleton, const std::vector<std::uin
     root_of_.assign(skeleton.bones.size(), 0);
     parent_first_.clear();
     count_ = 0;
-    turned_count_ = 0;
     carried_count_ = 0;
-    for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++)
-        turned_count_ += bone < turned.size() && turned[bone] != 0 ? 1 : 0;
     const std::vector<std::vector<std::size_t>> children = children_of(skeleton);
     std::vector<std::size_t> subtree;
     for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++) {
