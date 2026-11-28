@@ -25,75 +25,52 @@ double box_distance(const Vec3 &lo, const Vec3 &hi, const Vec3 &point) {
     return std::sqrt(x * x + y * y + z * z);
 }
 
-//   The point of the triangle nearest to p, whether that is the plane foot or a point of an edge or a corner.
-Vec3 closest_point_on_triangle(const Vec3 &a, const Vec3 &b, const Vec3 &c, const Vec3 &p) {
-    const Vec3 ab = b - a;
-    const Vec3 ac = c - a;
-    const Vec3 ap = p - a;
-    const double d1 = dot(ab, ap);
-    const double d2 = dot(ac, ap);
-    if (d1 <= 0.0 && d2 <= 0.0)
-        return a;
-    const Vec3 bp = p - b;
-    const double d3 = dot(ab, bp);
-    const double d4 = dot(ac, bp);
-    if (d3 >= 0.0 && d4 <= d3)
-        return b;
-    const double vc = d1 * d4 - d3 * d2;
-    if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
-        const double v = d1 / (d1 - d3);
-        return a + ab * static_cast<float>(v);
-    }
-    const Vec3 cp = p - c;
-    const double d5 = dot(ab, cp);
-    const double d6 = dot(ac, cp);
-    if (d6 >= 0.0 && d5 <= d6)
-        return c;
-    const double vb = d5 * d2 - d1 * d6;
-    if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
-        const double w = d2 / (d2 - d6);
-        return a + ac * static_cast<float>(w);
-    }
-    const double va = d3 * d6 - d5 * d4;
-    if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
-        const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return b + (c - b) * static_cast<float>(w);
-    }
-    const double denominator = va + vb + vc;
-    if (denominator == 0.0)
-        return a;
-    const double v = vb / denominator;
-    const double w = vc / denominator;
-    return a + ab * static_cast<float>(v) + ac * static_cast<float>(w);
-}
-
 PenetrationTier tier_of(bool vertex_soft, bool face_soft) {
     if (vertex_soft)
         return PenetrationTier::SoftToSoft;
     return face_soft ? PenetrationTier::HardToSoft : PenetrationTier::HardToHard;
 }
 
-//   The nearest triangle of one part and the side of its face the point stands on, which is the whole of the signed
-//   distance: the distance to the nearest point of the surface, positive when the point is behind the face it is nearest.
-struct NearestTriangle {
+//   The shallowest crossing one point has into one part: the smallest positive distance to a triangle whose own side the
+//   point stands behind and whose inside the point's foot falls in.
+struct CrossingOfPart {
     bool found = false;
-    double distance = 0.0;
-    bool behind = false;
+    double depth = 0.0;
     std::uint32_t slot = 0;
 };
 
-NearestTriangle nearest_triangle_of(const PartMesh &mesh, const std::vector<PartMesh::Node> &boxes,
-                                    const std::vector<Vec3> &positions, const Vec3 &point) {
-    NearestTriangle best;
+//   Whether the foot of p on the triangle's plane falls inside the triangle: a foot on an edge or a corner is inside it,
+//   because an edge two triangles share must not become a hole in the surface.
+bool a_foot_falls_inside(const Vec3 &a, const Vec3 &b, const Vec3 &c, const Vec3 &foot) {
+    const Vec3 along_ab = b - a;
+    const Vec3 along_ac = c - a;
+    const Vec3 to_foot = foot - a;
+    const double ab_ab = dot(along_ab, along_ab);
+    const double ab_ac = dot(along_ab, along_ac);
+    const double ac_ac = dot(along_ac, along_ac);
+    const double foot_ab = dot(to_foot, along_ab);
+    const double foot_ac = dot(to_foot, along_ac);
+    const double area = ab_ab * ac_ac - ab_ac * ab_ac;
+    if (!(area != 0.0))
+        return false;
+    const double along_b = (ac_ac * foot_ab - ab_ac * foot_ac) / area;
+    const double along_c = (ab_ab * foot_ac - ab_ac * foot_ab) / area;
+    return along_b >= 0.0 && along_c >= 0.0 && along_b + along_c <= 1.0;
+}
+
+CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const std::vector<PartMesh::Node> &boxes,
+                                      const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
+                                      const Vec3 &point) {
+    CrossingOfPart best;
     if (mesh.nodes.empty())
         return best;
-    double nearest = std::numeric_limits<double>::infinity();
+    double shallowest = std::numeric_limits<double>::infinity();
     std::array<std::uint32_t, kStackDepth> stack{};
     std::size_t used = 0;
     stack[used++] = 0;
     while (used > 0) {
         const PartMesh::Node &node = boxes[stack[--used]];
-        if (box_distance(node.lo, node.hi, point) >= nearest)
+        if (box_distance(node.lo, node.hi, point) >= shallowest)
             continue;
         if (node.count == 0) {
             if (used + 2 <= kStackDepth) {
@@ -107,25 +84,24 @@ NearestTriangle nearest_triangle_of(const PartMesh &mesh, const std::vector<Part
             const std::uint32_t a = mesh.triangles[static_cast<std::size_t>(slot) * 3];
             const std::uint32_t b = mesh.triangles[static_cast<std::size_t>(slot) * 3 + 1];
             const std::uint32_t c = mesh.triangles[static_cast<std::size_t>(slot) * 3 + 2];
-            const Vec3 corner_a = positions[a];
-            const Vec3 corner_b = positions[b];
-            const Vec3 corner_c = positions[c];
-            //   MMD's front face is clockwise, so the normal a triangle's own winding gives points away from the side
-            //   the model is drawn from: the two cross products are this file's one place that convention is written.
-            const Vec3 across = cross(corner_c - corner_a, corner_b - corner_a);
-            const float across_length = length(across);
-            if (!(across_length > 0.0f))
+            //   A triangle's own normal is the one the asset declares at its three corners: the side a model is drawn
+            //   from is the artist's, and a winding that disagrees with it is the winding that is wrong.
+            const Vec3 facing = normals[a] + normals[b] + normals[c];
+            const float facing_length = length(facing);
+            if (!(facing_length > 0.0f))
                 continue;
-            const Vec3 nearest_point = closest_point_on_triangle(corner_a, corner_b, corner_c, point);
-            const Vec3 offset = point - nearest_point;
-            const double distance = std::sqrt(static_cast<double>(dot(offset, offset)));
-            if (distance >= nearest)
+            const Vec3 side = facing * (1.0f / facing_length);
+            const double towards_face = dot(point - positions[a], side);
+            const double depth = -towards_face;
+            if (!(depth > 0.0) || depth >= shallowest)
                 continue;
-            nearest = distance;
+            const Vec3 foot = point - side * static_cast<float>(towards_face);
+            if (!a_foot_falls_inside(positions[a], positions[b], positions[c], foot))
+                continue;
+            shallowest = depth;
             best.found = true;
-            best.distance = distance;
+            best.depth = depth;
             best.slot = slot;
-            best.behind = dot(point - corner_a, across) < 0.0f;
         }
     }
     return best;
@@ -171,11 +147,12 @@ void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, s
     }
 }
 
-//   Every (vertex, part) the given positions press into, in part order and then in vertex order.
-std::vector<PenetrationCrossing> crossings_of_positions(const PenetrationFacts &facts,
-                                                        const std::vector<Vec3> &positions) {
+//   Every (vertex, part) the given pose presses into, in part order and then in vertex order.
+std::vector<PenetrationCrossing> crossings_of_one_pose(const PenetrationFacts &facts,
+                                                       const std::vector<Vec3> &positions,
+                                                       const std::vector<Vec3> &normals) {
     std::vector<PenetrationCrossing> out;
-    if (positions.size() != facts.parts.vertex_part.size())
+    if (positions.size() != facts.parts.vertex_part.size() || normals.size() != positions.size())
         return out;
     std::vector<PartMesh::Node> boxes;
     for (std::uint32_t part = 0; part < facts.meshes.size(); part++) {
@@ -186,13 +163,13 @@ std::vector<PenetrationCrossing> crossings_of_positions(const PenetrationFacts &
         for (std::uint32_t vertex = 0; vertex < positions.size(); vertex++) {
             if (facts.parts.vertex_part[vertex] == part)
                 continue;
-            const NearestTriangle nearest = nearest_triangle_of(mesh, boxes, positions, positions[vertex]);
-            if (!nearest.found || !nearest.behind || !(nearest.distance > 0.0))
+            const CrossingOfPart crossing = shallowest_crossing_of(mesh, boxes, positions, normals, positions[vertex]);
+            if (!crossing.found)
                 continue;
             const bool vertex_soft = facts.parts.vertex_is_soft[vertex] != 0;
-            const bool face_soft = mesh.soft[nearest.slot] != 0;
+            const bool face_soft = mesh.soft[crossing.slot] != 0;
             out.push_back(PenetrationCrossing{vertex, facts.parts.vertex_part[vertex], part,
-                                              tier_of(vertex_soft, face_soft), nearest.distance});
+                                              tier_of(vertex_soft, face_soft), crossing.depth});
         }
     }
     return out;
@@ -295,7 +272,11 @@ void note_the_rest_depths(const ModelAsset &asset, PenetrationFacts *out) {
     std::vector<float> no_weights(asset.morphs.size(), 0.0f);
     std::vector<Vec3> rest;
     skin_vertices(asset, worlds, no_weights, rest, nullptr);
-    const std::vector<PenetrationCrossing> crossings = crossings_of_positions(*out, rest);
+    std::vector<Vec3> rest_normals;
+    rest_normals.reserve(vertices);
+    for (const Vertex &vertex : asset.vertices)
+        rest_normals.push_back(vertex.normal);
+    const std::vector<PenetrationCrossing> crossings = crossings_of_one_pose(*out, rest, rest_normals);
     for (const PenetrationCrossing &one : crossings)
         out->rest_start[one.vertex + 1] += 1;
     for (std::size_t vertex = 0; vertex < vertices; vertex++)
@@ -348,9 +329,10 @@ long long bytes_of_penetration_facts(const PenetrationFacts &facts) {
 }
 
 std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts &facts,
-                                                          const std::vector<Vec3> &positions) {
+                                                          const std::vector<Vec3> &positions,
+                                                          const std::vector<Vec3> &normals) {
     std::vector<PenetrationCrossing> out;
-    for (PenetrationCrossing one : crossings_of_positions(facts, positions)) {
+    for (PenetrationCrossing one : crossings_of_one_pose(facts, positions, normals)) {
         one.depth -= rest_depth_on(facts, one.vertex, one.triangle_part);
         if (one.depth > 0.0)
             out.push_back(one);

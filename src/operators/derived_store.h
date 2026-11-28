@@ -352,8 +352,8 @@ struct DerivedStore {
     void note_penetration(const std::string &asset_key, std::shared_ptr<const PenetrationFacts> facts);
     //   The skin one model of the resident pose carries, made by the renderer's own formula when that pose is another one
     //   than the skin already holds: a reader that named the pose the store holds asks for its skin here, so the
-    //   evaluation itself is never asked to skin.
-    const std::vector<Vec3> &skinned_positions_of(std::size_t model, const ModelAsset &asset);
+    //   evaluation itself is never asked to skin. Both streams come out of that one pass.
+    SkeletonEvaluator::SkinnedModel skinned_of(std::size_t model, const ModelAsset &asset);
 
     //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
     //   put a computed step in or count a replay of one.

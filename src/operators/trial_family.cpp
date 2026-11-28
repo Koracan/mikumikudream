@@ -227,7 +227,9 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
         return answer;
     }
     const PenetrationFacts &facts = penetration_facts_of(*asset);
-    const std::vector<Vec3> &positions = derived_store().skinned_positions_of(model, *asset);
+    const SkeletonEvaluator::SkinnedModel skin = derived_store().skinned_of(model, *asset);
+    const std::vector<Vec3> positions = skin.positions == nullptr ? std::vector<Vec3>() : *skin.positions;
+    const std::vector<Vec3> normals = skin.normals == nullptr ? std::vector<Vec3>() : *skin.normals;
     TryPosesReading reading;
     reading.frame = static_cast<int>(frame);
     reading.model = model_identity_cell(edit, model);
@@ -238,7 +240,7 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     //   bone is carried rigidly by another.
     reading.rigidly_followed_bones = 0;
     reading.bones_kept_at_truth = asset->skeleton.bones.size();
-    reading.candidates.push_back(one_candidate(*asset, penetration_crossings_of(facts, positions)));
+    reading.candidates.push_back(one_candidate(*asset, penetration_crossings_of(facts, positions, normals)));
     write_try_poses_data(data, reading);
     return answer;
 }

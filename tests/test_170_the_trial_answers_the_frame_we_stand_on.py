@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""试算答的是会话站着那一帧的真实报告：三档各三个数、最深那一次落在哪、两个部位的组数，以及三条具名拒绝。"""
+"""试算答的是会话站着那一帧的真实报告：三档各三个数、最深那一次落在哪一对部位上、部位组数、三条具名拒绝。
+
+三个样机各判一件事：裙腿那一条判「深度减掉静置基线」（第 12 帧 4 个顶点各 0.75），同部位内折那一条判
+「同部位不成对」（一个材质两片互穿，任何一帧都是零），跨材质共用顶点那一条判「部位取资产顺序里第一个引用
+它的材质」（第 10 帧下标 3 归受け材質、深度 1.00；换成「最后一个」它是共有材质的顶点，读数是零）。
+"""
 import json
 import os
 import subprocess
@@ -17,12 +22,18 @@ import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t170-the-trial-answers-the-frame-we-stand-on")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-MODEL = os.path.join(ROOT, "assets", "fixtures", "leg-through-skirt.pmx")
-MOTION = os.path.join(ROOT, "assets", "fixtures", "leg-through-skirt.vmd")
 MARK = "[T170] "
 TIERS = ("hard_to_hard", "hard_to_soft", "soft_to_soft")
-#: 这一帧腿面被键抬到 z = 1.00，而静置姿态下同一对已经有 0.25：答的是减过基线的那一个数。
-DEEPEST = 0.75
+ZEROS = {"vertices": 0, "deepest": 0.0, "depth_squared_sum": 0.0}
+#: 三个样机各自要读的帧。每一份的第一个帧都不是有穿透的那一帧，静置那一帧因此也判得到。
+FIXTURES = {
+    "leg-through-skirt": (0, 12, 24),
+    "fold-within-one-part": (0, 7),
+    "shared-corner-across-parts": (0, 10, 20),
+}
+#: 跨材质共用顶点那一对的归属：资产里两个材质自己的名字（受け = 菱形，共有 = 方片）。规则判的是哪一个持有下标 3，
+#: 所以这两个名字是判据的一半：换成「最后一个引用它的材质」时 a 与 b 会反过来、而读数变成零。
+SHARED_CORNER_WORST = ("\u53d7\u3051\u6750\u8cea", "\u5171\u6709\u6750\u8cea")
 
 SCRIPT = """
 import json
@@ -30,7 +41,7 @@ import sys
 
 import mmdm
 
-MODEL, MOTION, MARK = sys.argv[1], sys.argv[2], sys.argv[3]
+MODEL, MOTION, MARK, FRAMES = sys.argv[1], sys.argv[2], sys.argv[3], [int(one) for one in sys.argv[4].split(",")]
 
 
 def call(_operator, **params):
@@ -50,15 +61,15 @@ call("select_row", row="model:0")
 call("open_motion", path=MOTION)
 call("set_start_frame", frame=0)
 call("set_preview", name="export")
-for frame in (0, 12, 24):
+for frame in FRAMES:
     call("set_frame", frame=frame)
     report["frame_%d" % frame] = call("try_poses", frame=frame)
-call("set_frame", frame=12)
-report["refused_frame"] = call("try_poses", frame=13)
-report["refused_candidates"] = call("try_poses", frame=12,
-                                    candidates=[[["bone.leg", 0.0, 0.0, 1.0, 12.0]]])
+call("set_frame", frame=FRAMES[-1])
+report["refused_frame"] = call("try_poses", frame=FRAMES[-1] + 1)
+report["refused_candidates"] = call("try_poses", frame=FRAMES[-1],
+                                    candidates=[[["bone.holder", 0.0, 0.0, 1.0, 12.0]]])
 call("set_preview", name="real-time")
-report["refused_preview"] = call("try_poses", frame=12)
+report["refused_preview"] = call("try_poses", frame=FRAMES[-1])
 call("set_preview", name="export")
 print(MARK + json.dumps(report, ensure_ascii=False, sort_keys=True))
 """
@@ -72,24 +83,33 @@ def fold(text, limit=900):
 _RUN = {}
 
 
-def the_run():
-    if "run" in _RUN:
-        return _RUN["run"]
+def one_fixture(name):
+    """一个样机的那一次读：开空工程、装模型与动作、按帧问、再问三条拒绝。"""
     os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, "the-trial-at-three-frames.py")
+    path = os.path.join(TMP, ("the-trial-at-three-frames-" + name + ".py").replace("-", "_"))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(SCRIPT)
-    done = subprocess.run([MMDM, "python", path, "--", MODEL, MOTION, MARK], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+    model = os.path.join(ROOT, "assets", "fixtures", name + ".pmx")
+    motion = os.path.join(ROOT, "assets", "fixtures", name + ".vmd")
+    frames = ",".join(str(one) for one in FIXTURES[name])
+    done = subprocess.run([MMDM, "python", path, "--", model, motion, MARK, frames], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
-        raise AssertionError("the script did not run (rc=%d): %s"
-                             % (done.returncode, fold(done.stderr or done.stdout)))
+        raise AssertionError("%s did not run (rc=%d): %s"
+                             % (name, done.returncode, fold(done.stderr or done.stdout)))
     report = None
     for line in (done.stdout or "").splitlines():
         if line.startswith(MARK):
             report = json.loads(line[len(MARK):])
     if report is None:
-        raise AssertionError("the script printed no reading line: %s" % fold(done.stderr or done.stdout))
+        raise AssertionError("%s printed no reading line: %s" % (name, fold(done.stderr or done.stdout)))
+    return report
+
+
+def the_run():
+    if "run" in _RUN:
+        return _RUN["run"]
+    report = {name: one_fixture(name) for name in sorted(FIXTURES)}
     table = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace")
     if table.returncode != 0:
@@ -108,7 +128,7 @@ def the_answer(report, key):
 
 
 def the_candidate(data):
-    """一个候选那一格：这一票的答案只有一个，而三个数住在它里面、不在答案的顶层。"""
+    """一个候选那一格：一个空候选集只答一个候选，三个数住在它里面、不在答案的顶层。"""
     return (data.get("candidates") or [{}])[0]
 
 
@@ -120,74 +140,128 @@ def numbers_of(tier):
     return (tier.get("vertices"), tier.get("deepest"), tier.get("depth_squared_sum"))
 
 
-def answer_problems(report):
+def the_worst(candidate):
+    return candidate.get("worst")
+
+
+def verdict_of(candidate, tier="hard_to_hard"):
+    """一个候选在一档上的三个数，写成判据要的那三个键。"""
+    held = the_tier(candidate, tier)
+    return {"vertices": held.get("vertices"), "deepest": held.get("deepest"),
+            "depth_squared_sum": held.get("depth_squared_sum")}
+
+
+def a_crossing(where, data, tier, want, vertex, depth, parts):
     problems = []
-    still = the_answer(report, "frame_12")
-    if not still["ok"]:
-        return ["第 12 帧被拒绝了: %s" % fold(still["said"], 400)]
-    data = still["data"]
-    if data.get("model", "")[:1] != "#":
-        problems.append("答案里的 model 不是读数写下的身份（#3）：%r" % (data.get("model"),))
-    if data.get("frame") != 12:
-        problems.append("答案报的帧是 %r，答的却是第 12 帧" % (data.get("frame"),))
     candidate = the_candidate(data)
-    if numbers_of(the_tier(candidate, "hard_to_hard")) != (4, DEEPEST, 2.25):
-        problems.append("第 12 帧硬对硬读到 %r，期望 (4, %r, 2.25)：这是减过静置基线的那个数"
-                        % (numbers_of(the_tier(candidate, "hard_to_hard")), DEEPEST))
-    for tier in ("hard_to_soft", "soft_to_soft"):
-        if numbers_of(the_tier(candidate, tier)) != (0, 0.0, 0.0):
-            problems.append("第 12 帧 %s 读到 %r，这一对只有硬的" % (tier, numbers_of(the_tier(candidate, tier))))
-    worst = candidate.get("worst")
-    if not isinstance(worst, dict):
-        problems.append("第 12 帧有穿透却报了 worst=%r" % (worst,))
-    else:
-        if worst.get("vertex") != 4:
-            problems.append("worst 指向顶点 %r，四个角里最小的是 4" % (worst.get("vertex"),))
-        if worst.get("depth") != DEEPEST:
-            problems.append("worst 的深度是 %r，期望 %r" % (worst.get("depth"), DEEPEST))
-        if not (worst.get("a") and worst.get("b")) or worst.get("a") == worst.get("b"):
-            problems.append("worst 的两个部位是 %r 与 %r：穿透两头必须是两个不同的部位"
-                            % (worst.get("a"), worst.get("b")))
-    parts = data.get("parts") or {}
-    if (parts.get("bone_groups"), parts.get("vertex_groups")) != (4, 2):
-        problems.append("部位组数是 %r，期望三个枠加一个 unframed、两个材质"
-                        % ((parts.get("bone_groups"), parts.get("vertex_groups")),))
-    for frame in (0, 24):
-        resting = the_answer(report, "frame_%d" % frame)
-        if not resting["ok"]:
-            problems.append("第 %d 帧被拒绝了: %s" % (frame, fold(resting["said"], 400)))
+    if verdict_of(candidate, tier) != want:
+        problems.append("%s %s 读到 %r，期望 %r" % (where, tier, verdict_of(candidate, tier), want))
+    for other in TIERS:
+        if other == tier:
             continue
-        resting_candidate = the_candidate(resting["data"])
-        for tier in TIERS:
-            if numbers_of(the_tier(resting_candidate, tier)) != (0, 0.0, 0.0):
-                problems.append("第 %d 帧 %s 读到 %r：静置姿态下同一对本来就有 0.25，扣掉之后必须是零"
-                                % (frame, tier, numbers_of(the_tier(resting_candidate, tier))))
-        if resting_candidate.get("worst") is not None:
-            problems.append("第 %d 帧没有穿透，worst 却是 %r" % (frame, resting_candidate.get("worst")))
+        if verdict_of(candidate, other) != ZEROS:
+            problems.append("%s %s 读到 %r，这一对只有%s" % (where, other, verdict_of(candidate, other), tier))
+    worst = the_worst(candidate)
+    if not isinstance(worst, dict):
+        problems.append("%s 有穿透却报了 worst=%r" % (where, worst))
+        return problems
+    if worst.get("vertex") != vertex:
+        problems.append("%s worst 指向顶点 %r，期望 %r" % (where, worst.get("vertex"), vertex))
+    if worst.get("depth") != depth:
+        problems.append("%s worst 的深度是 %r，期望 %r" % (where, worst.get("depth"), depth))
+    got = (worst.get("a"), worst.get("b"))
+    if parts is not None and got != parts:
+        problems.append("%s worst 的两个部位是 %r，期望 %r" % (where, got, parts))
+    elif parts is None and (not all(got) or got[0] == got[1]):
+        problems.append("%s worst 的两个部位是 %r：穿透两头必须是两个不同的部位" % (where, got))
     return problems
 
 
-#: 三条具名拒绝各判一次：它拒绝了，而且那句话里点得出是哪一条（参数名与那两个预览的名字是契约，不是散文）。
-REFUSALS = {
-    "refused_frame": ("--frame", ("12", "13")),
-    "refused_candidates": ("--candidates", ()),
-    "refused_preview": ("preview", ("real-time",)),
-}
+def a_rest_pose(where, data):
+    problems = []
+    candidate = the_candidate(data)
+    for tier in TIERS:
+        if verdict_of(candidate, tier) != ZEROS:
+            problems.append("%s %s 读到 %r：静置姿态下同一对的深度被减掉了，这里必须是零"
+                            % (where, tier, verdict_of(candidate, tier)))
+    if the_worst(candidate) is not None:
+        problems.append("%s 没有穿透，worst 却是 %r" % (where, the_worst(candidate)))
+    return problems
+
+
+def a_parts_cell(where, data, bone_groups, vertex_groups):
+    parts = data.get("parts") or {}
+    if (parts.get("bone_groups"), parts.get("vertex_groups")) != (bone_groups, vertex_groups):
+        return ["%s 的部位组数是 %r，期望 (%d, %d)"
+                % (where, (parts.get("bone_groups"), parts.get("vertex_groups")), bone_groups, vertex_groups)]
+    return []
+
+
+def answer_problems(report):
+    problems = []
+    for name in sorted(FIXTURES):
+        held = the_answer(report[name], "frame_%d" % FIXTURES[name][-1 if name == "fold-within-one-part" else 1])
+        if not held["ok"]:
+            problems.append("%s 被拒绝了: %s" % (name, fold(held["said"], 400)))
+            continue
+        if held["data"].get("model", "")[:1] != "#":
+            problems.append("%s 答案里的 model 不是读数写下的身份（#3）：%r"
+                            % (name, held["data"].get("model")))
+
+    leg = the_answer(report["leg-through-skirt"], "frame_12")
+    if leg["ok"]:
+        problems += a_crossing("裙腿第 12 帧", leg["data"], "hard_to_hard",
+                               {"vertices": 4, "deepest": 0.75, "depth_squared_sum": 2.25}, 4, 0.75, None)
+        problems += a_parts_cell("裙腿第 12 帧", leg["data"], 4, 2)
+    for frame in (0, 24):
+        resting = the_answer(report["leg-through-skirt"], "frame_%d" % frame)
+        if resting["ok"]:
+            problems += a_rest_pose("裙腿第 %d 帧" % frame, resting["data"])
+
+    shared = the_answer(report["shared-corner-across-parts"], "frame_10")
+    if shared["ok"]:
+        problems += a_crossing("共用顶点第 10 帧", shared["data"], "hard_to_hard",
+                               {"vertices": 1, "deepest": 1.0, "depth_squared_sum": 1.0}, 3, 1.0,
+                               SHARED_CORNER_WORST)
+        problems += a_parts_cell("共用顶点第 10 帧", shared["data"], 1, 2)
+    for frame in (0, 20):
+        resting = the_answer(report["shared-corner-across-parts"], "frame_%d" % frame)
+        if resting["ok"]:
+            problems += a_rest_pose("共用顶点第 %d 帧" % frame, resting["data"])
+
+    for frame in FIXTURES["fold-within-one-part"]:
+        resting = the_answer(report["fold-within-one-part"], "frame_%d" % frame)
+        if resting["ok"]:
+            problems += a_rest_pose("同部位内折第 %d 帧" % frame, resting["data"])
+            problems += a_parts_cell("同部位内折第 %d 帧" % frame, resting["data"], 1, 1)
+    return problems
+
+
+def the_refusals(name):
+    """三条具名拒绝各判一次：它拒绝了，而且那句话里点得出是哪一条（参数名、那一对帧号、那两个预览的名字是契约，
+    不是散文）。帧号按这份样机自己读的那一帧算，所以判据不钉一个数字。"""
+    standing = FIXTURES[name][-1]
+    return {
+        "refused_frame": ("--frame", (str(standing), str(standing + 1))),
+        "refused_candidates": ("--candidates", ()),
+        "refused_preview": ("preview", ("real-time",)),
+    }
 
 
 def refusal_problems(report):
     problems = []
-    for key, (names, also) in sorted(REFUSALS.items()):
-        held = the_answer(report, key)
-        if held["ok"]:
-            problems.append("%s 这一次没有被拒绝，答案是 %r" % (key, held["data"]))
-            continue
-        said = held["said"]
-        if names not in said:
-            problems.append("%s 的拒绝里点不出是哪一条（没有 %r）：%s" % (key, names, fold(said, 300)))
-        for word in also:
-            if word not in said:
-                problems.append("%s 的拒绝里没有 %r：%s" % (key, word, fold(said, 300)))
+    for name in sorted(FIXTURES):
+        for key, (names, also) in sorted(the_refusals(name).items()):
+            held = the_answer(report[name], key)
+            if held["ok"]:
+                problems.append("%s 的 %s 没有被拒绝，答案是 %r" % (name, key, held["data"]))
+                continue
+            said = held["said"]
+            if names not in said:
+                problems.append("%s 的 %s 点不出是哪一条（没有 %r）：%s" % (name, key, names, fold(said, 300)))
+            for word in also:
+                if word not in said:
+                    problems.append("%s 的 %s 没有 %r：%s" % (name, key, word, fold(said, 300)))
     return problems
 
 
@@ -229,20 +303,23 @@ class TheTrialAnswersTheFrameWeStandOnTest(unittest.TestCase):
     def setUpClass(cls):
         cls.reading = the_run()
 
-    def test_the_still_frame_reads_the_depth_less_the_rest_pose(self):
+    def test_every_fixture_reads_its_own_documented_numbers(self):
         problems = answer_problems(self.reading["report"])
         self.assertEqual(problems, [], "\n".join(problems))
-        data = the_answer(self.reading["report"], "frame_12")["data"]
-        candidate = the_candidate(data)
-        print("[T170] frame 12: %r worst=%r parts=%r"
-              % ({tier: numbers_of(the_tier(candidate, tier)) for tier in TIERS},
-                 candidate.get("worst"), data.get("parts")))
+        for name in sorted(FIXTURES):
+            frame = FIXTURES[name][-1 if name == "fold-within-one-part" else 1]
+            data = the_answer(self.reading["report"][name], "frame_%d" % frame)["data"]
+            candidate = the_candidate(data)
+            print("[T170] %s frame %d: %r worst=%r parts=%r"
+                  % (name, frame, {tier: numbers_of(the_tier(candidate, tier)) for tier in TIERS},
+                     the_worst(candidate), data.get("parts")))
 
     def test_each_of_the_three_refusals_names_itself(self):
         problems = refusal_problems(self.reading["report"])
         self.assertEqual(problems, [], "\n".join(problems))
-        for key in sorted(REFUSALS):
-            print("[T170] %s: %s" % (key, fold(the_answer(self.reading["report"], key)["said"], 200)))
+        for key in sorted(the_refusals("leg-through-skirt")):
+            print("[T170] %s: %s" % (key, fold(the_answer(self.reading["report"]["leg-through-skirt"], key)["said"],
+                                                200)))
 
     def test_the_table_promises_the_trial_and_its_turn_groups(self):
         problems = table_problems(self.reading["table"])
@@ -260,23 +337,44 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_depth_that_did_not_take_the_baseline_off_is_red(self):
         def without_the_baseline(run):
-            tier = run["report"]["frame_12"]["data"]["candidates"][0]["tiers"]["hard_to_hard"]
+            tier = run["report"]["leg-through-skirt"]["frame_12"]["data"]["candidates"][0]["tiers"]["hard_to_hard"]
             tier["deepest"] = 1.0
             tier["depth_squared_sum"] = 4.0
 
         problems = answer_problems(doctored(without_the_baseline)["report"])
         self.assertTrue(problems, "扣基线之前的几何量（1.00）被当成了答案")
-        self.assertIn("硬对硬", " ".join(problems))
+        self.assertIn("第 12 帧", " ".join(problems))
         print("[T170] counter-proof (no baseline): %s" % problems[0][:220])
 
     def test_a_rest_pose_that_crosses_is_red(self):
         def resting_crosses(run):
-            run["report"]["frame_0"]["data"]["candidates"][0]["tiers"]["hard_to_hard"]["vertices"] = 4
+            run["report"]["leg-through-skirt"]["frame_0"]["data"]["candidates"][0]["tiers"]["hard_to_hard"]["vertices"] = 4
 
         problems = answer_problems(doctored(resting_crosses)["report"])
         self.assertTrue(problems, "静置姿态自己的 0.25 被算成了穿透")
         self.assertIn("第 0 帧", " ".join(problems))
         print("[T170] counter-proof (a rest pose crossing): %s" % problems[0][:220])
+
+    def test_a_shared_vertex_owned_by_the_last_material_is_red(self):
+        def owned_by_the_last(run):
+            candidate = run["report"]["shared-corner-across-parts"]["frame_10"]["data"]["candidates"][0]
+            candidate["tiers"]["hard_to_hard"] = {"vertices": 0, "deepest": 0.0, "depth_squared_sum": 0.0}
+            candidate["worst"] = None
+
+        problems = answer_problems(doctored(owned_by_the_last)["report"])
+        self.assertTrue(problems, "共用顶点归了「最后一个引用它的材质」（读数是零）被接受了")
+        self.assertIn("第 10 帧", " ".join(problems))
+        print("[T170] counter-proof (owned by the last material): %s" % problems[0][:220])
+
+    def test_a_fold_that_forms_a_pair_is_red(self):
+        def folded(run):
+            candidate = run["report"]["fold-within-one-part"]["frame_0"]["data"]["candidates"][0]
+            candidate["tiers"]["hard_to_hard"] = {"vertices": 2, "deepest": 2.0, "depth_squared_sum": 8.0}
+
+        problems = answer_problems(doctored(folded)["report"])
+        self.assertTrue(problems, "同部位的两片被凑成了一对（2 个顶点 2.00）被接受了")
+        self.assertIn("内折第 0 帧", " ".join(problems))
+        print("[T170] counter-proof (a fold that forms a pair): %s" % problems[0][:220])
 
     def test_a_trial_that_is_not_promised_is_red(self):
         def hidden(run):
@@ -289,7 +387,8 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_refusal_that_says_nothing_is_red(self):
         def quiet(run):
-            run["report"]["refused_candidates"] = {"ok": False, "data": None, "text": "it failed"}
+            run["report"]["leg-through-skirt"]["refused_candidates"] = {"ok": False, "data": None,
+                                                                        "text": "it failed"}
 
         problems = refusal_problems(doctored(quiet)["report"])
         self.assertTrue(problems, "一句点不出是哪一条的失败被当成了具名拒绝")

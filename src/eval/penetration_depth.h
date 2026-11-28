@@ -65,10 +65,21 @@ struct PenetrationCrossing {
 };
 
 //   Every crossing one posed model has with itself, in part order and then in vertex order: for each vertex and each part
-//   that is not its own, the signed distance to that part's nearest triangle, positive when the vertex stands behind the
-//   face, less the depth the rest pose already had on that same pair and cut at zero. A pair that does not stay strictly
-//   above zero is no crossing. Positions that do not line up with the asset answer no crossing at all.
+//   that is not its own, the shallowest depth the vertex has into that part, less the depth the rest pose already had on
+//   that same pair and cut at zero. A pair that does not stay strictly above zero is no crossing.
+//
+//   One vertex's depth into one part is the SMALLEST positive plane distance over that part's triangles, not the nearest
+//   triangle's distance and not the deepest one. A triangle holds a crossing only when both halves agree: the vertex
+//   stands behind the side the triangle's own normals face, and the vertex's foot on that triangle's plane falls inside
+//   it. A foot outside is a vertex beside that patch and not inside it, which is the ordinary case on a real model where
+//   one part's triangles cover one patch and no more. A distance of zero is no depth either: the vertex sits on that
+//   triangle. Taking the shallowest and not the deepest is what makes the number mean how far the vertex is inside the
+//   surface: a deep hollow would otherwise report its far wall.
+//
+//   Both streams are per vertex and are the asset's own: the positions of the pose and the normals that side a triangle.
+//   Streams that do not line up with the asset answer no crossing at all.
 std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts &facts,
-                                                          const std::vector<Vec3> &positions);
+                                                          const std::vector<Vec3> &positions,
+                                                          const std::vector<Vec3> &normals);
 
 }
