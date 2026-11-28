@@ -1,10 +1,13 @@
 #pragma once
 
 #include "core/physics_report.h"
+#include "eval/world_walk.h"
 #include "session/edit_data.h"
 #include "session/view.h"
 
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -62,6 +65,25 @@ WorldBeat world_advances_one_beat(const EditData &edit, const session::View &vie
 //   is built. The frame is in the value's own [start, end] segment: the calls that move the cursor refuse the ones that
 //   are not, so this door never has to clamp one.
 WorldRead world_stands_on_frame(const EditData &edit, const session::View &view, FrameIndex frame);
+
+//   What a walk hands over per settled frame: whether the world took a step there, and the rows that step's write-back
+//   wrote. A frame it took no step on keeps the animated pose, and the rows are then the frame before it.
+using FrameSettlement = std::function<void(FrameIndex, bool, const std::vector<WorldWrittenRow> &)>;
+
+//   A run of frames walked by the read above, with every settled frame of the run handed to the caller: the world is
+//   carried to the first frame and settled there, and then walked on to the last, so a caller that needs a thousand
+//   frames pays one walk and not one per frame. The walk is the export rule's own - it continues where the world stands,
+//   and only a world it cannot carry starts over from the start frame - because what this hands over has to be the pose
+//   each of those reads hands out, byte for byte. The world it leaves stands on the last frame of the run.
+WorldRead world_walked_over_a_run(const EditData &edit, const session::View &view, FrameIndex first, FrameIndex last,
+                                  const FrameSettlement &settled);
+
+//   The rows one frame's write-back wrote, folded into the pose this store hands out for that frame: the rows go into the
+//   channel, the trip that runs after a write-back derives the pose from them, and the frame's own rows come back
+//   afterwards. True when the fold ran; the pose it leaves is not solved, so the caller's next read of the pose runs the
+//   controller half on it exactly as a reader of a walked frame does.
+bool write_back_folded_into_the_pose(const EditData &edit, const session::View &view, FrameIndex frame,
+                                     const std::vector<WorldWrittenRow> &rows);
 
 //   The world the store holds, thrown away: every body, every snapshot and the key it was built on. False when the
 //   store holds no world to throw away. The next read builds one again.
