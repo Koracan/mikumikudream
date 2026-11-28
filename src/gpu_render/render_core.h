@@ -121,6 +121,9 @@ struct RenderCoreFrame {
     //   （离屏那一帧是 1，窗口那一侧是渲染目标 / 控件那一对）。
     mmdm::values::BoneOverlayFacts bone_overlay;
     float bone_overlay_scale = 1.0f;
+    //   这一批按部位染色：每一段材质画成它自己那个组号的颜色。它是这一批的输入，不是显示声明的一格，所以
+    //   两个调用方都明写它（窗口那一路写 false，见 gui/viewport.cpp），每段材质的 uniform 才有东西可比。
+    bool part_colours = false;
 };
 
 struct RenderCoreDisplay {
@@ -247,6 +250,10 @@ class RenderCore {
     std::size_t world_line_identity_ = 0;
     //   上一拍画过的品红有几段：不为零，这一拍就再去问一遍那几个文件，逐段的着色资源不命中。
     std::size_t markers_in_last_batch_ = 0;
+    //   上一拍按部位染色了没有：这一段材质的 uniform 里装着颜色，换一种说法就是另一批 uniform。调色板是这一份
+    //   可执行文件里钉死的一张表、组号来自资产几何（已经在上一行那个身份里），所以这一格加上资产几何的身份就是
+    //   整份 uniform 的全部输入——少这一格，同一次运行里第二次调用会拿到第一次的颜色。
+    bool part_colours_in_last_batch_ = false;
     bool ready_ = false;
 };
 

@@ -72,6 +72,7 @@ RenderCoreFrame frame_of(const cpu_render::RenderRequest &request, const mmdm::v
         frame.instances.push_back(instance);
     }
     frame.bone_overlay = bones;
+    frame.part_colours = request.part_colours;
     //   离屏这一帧按 dpr = 1 画（逻辑 px 就是设备 px）；窗口那一侧按渲染目标 / 控件的那一对换算。
     //   两条路之间只差这一个比例。
     frame.bone_overlay_scale = 1.0f;

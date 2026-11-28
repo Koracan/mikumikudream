@@ -16,6 +16,12 @@ WINDOW_COLD_START_BUDGETS = {
         " picture the call draws belong to one view: a second launch would be another view and another device. The"
         " windowless arm runs beside it and opens no window. One launch in one run (measured 2026-11-28); the number"
         " is the bound"),
+    "test_171_the_part_colours_ride_with_the_picture": (1, "ONE launch carries the whole string (a session with the"
+        " fixture's model and motion, the camera the two patches are seen from, the display switches that leave the model"
+        " alone, the same call twice, the same call without the parameter, and the two renderers the cell is judged"
+        " against) because the pictures, the table the answer carries and the renderer that refuses it belong to one"
+        " view: a second launch would be another window, another device and another table. The windowless arm runs"
+        " beside it and opens no window. One launch in one run (measured 2026-11-28); the number is the bound"),
     "test_168_the_physics_configuration_box_is_one_call_per_change": (4, "three of the four arms are the same row"
         " answered three ways, and a fake that answers the dialog cannot be taken back out in one process: the row with"
         " the box's answer installed, the row with a box already up (a second box cannot be made, and the box stands on"
@@ -270,6 +276,11 @@ WINDOW_HOST_REASONS = {
         " the thing that makes one renderer draw a material where the other draws a grey model. A host with no window"
         " carries no gpu cell at all, so the arm that writes one and reads the picture back can only stand on the"
         " window host; the windowless arm runs beside it in the same module",
+    "test_171_the_part_colours_ride_with_the_picture": "[window-run] what it judges is a picture the gpu renderer"
+        " draws with a colour per material segment, read back pixel by pixel against the table the same answer carries:"
+        " the gpu renderer exists only in the build that links the interface layer, and its offscreen device belongs to"
+        " a window's process, so the arm that asks for a coloured picture and reads its pixels can only stand on the"
+        " window host. The arms that judge the refusals run beside it on a host with no window",
     "test_168_the_physics_configuration_box_is_one_call_per_change": "[window-run] what it judges is a window's own"
         " box: the row it is opened from is that scene's Action, found by its object name and triggered as a click"
         " does; the document it writes is that window's session, and the picture the drag moves is that session's world,"
