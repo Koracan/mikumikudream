@@ -129,11 +129,11 @@ std::string frame_call_names(const Params &params) {
     return {};
 }
 
-//   The device this call names: without one this run draws with the cpu raster. A name is not checked here - the table
-//   below is the one place that answers whether this build carries it.
-std::string device_this_call_names(const Params &params) {
+//   The device this call names: without one this run draws with the renderer the view holds. A name is not checked
+//   here - the table below is the one place that answers whether this build carries it.
+std::string device_this_call_names(const Params &params, const session::View &view) {
     const std::string named{param_text(params, "device")};
-    return named.empty() ? std::string(cpu_render::kCpuRendererName) : named;
+    return named.empty() ? view.render_device() : named;
 }
 
 //   The names that may be written in a call's device cell: the renderer table this build carries, in the order a caller
@@ -355,7 +355,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
                              const session::EditStack &) {
     Answer answer;
     const std::string path{param_text(params, "output")};
-    const std::string device = device_this_call_names(params);
+    const std::string device = device_this_call_names(params, view);
     //   表里没有那一格就是具名拒绝：这一版没有它，就说没有它，不悄悄退回 cpu。
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
     if (const std::string why = table.why_not_available(device); !why.empty()) {
@@ -547,8 +547,8 @@ void register_picture_family() {
         OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
         OperatorParam{"device", false,
                       "the renderer this run draws with, one of the values cell (the renderer table this build"
-                      " carries); without it this run draws with the cpu raster, and an override changes nothing"
-                      " outside this one run",
+                      " carries); without it this call draws with the renderer the view holds, which is the one the"
+                      " run was born with, and an override changes nothing outside this one run",
                       renderers_this_build_carries(), ParamType::Text}};
     frame.rules_of_call = frame_call_names;
     frame.declares_data = [](io::DataSink &sink) {

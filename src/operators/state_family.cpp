@@ -1,6 +1,5 @@
 #include "operators/state_family.h"
 
-#include "cpu_render/renderer_registry.h"
 #include "eval/vmd_draft.h"
 #include "io/vmd_file.h"
 #include "operators/answer.h"
@@ -64,6 +63,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.selected_camera = view.selection().on_scene_camera;
             state.view_attached = view.attached();
             state.preview = view.preview();
+            state.render_device = view.render_device();
             state.current_model = standing;
 
             state.instances = edit.models();
@@ -384,40 +384,16 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
     return answer;
 }
 
-//   The renderer this run draws its frames with: the cell belongs to the front end, so the answer carries the name
-//   and this layer keeps none. What is checked here is the fact only the renderer table can answer - whether this build
-//   can bring that name up right now.
-Answer render_device_this_run_asks_for(const Params &params, OperatorData data, const EditData &, const session::View &,
-                                       const session::EditStack &) {
-    const std::string device{param_text(params, "device")};
-    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
-    Answer answer;
-    if (!why.empty()) {
-        answer.refuse(TextBuilder()
-                          .literal("set_render_device: refusing: choosing '")
-                          .literal(device)
-                          .literal("' would not be honoured - ")
-                          .literal(why)
-                          .literal(" - nothing was done, and this layer holds no cell for the device to keep"));
-        return answer;
-    }
-    data.key("device").text(device);
-    return answer;
-}
-
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_implementation<decltype(&state_of_session)>.empty());
 static_assert(writes_of_implementation<decltype(&phase_ledger)>.empty());
 static_assert(writes_of_implementation<decltype(&picture)>.empty());
 static_assert(writes_of_implementation<decltype(&product_of_one_model)>.empty());
-static_assert(writes_of_implementation<decltype(&render_device_this_run_asks_for)>.empty());
 //   And which form a call takes is a type fact and never a field: the appearance reading is the self-proof of the
 //   pure form, the state reading (it answers the save point, the project path and the dirty bit) of the impure one.
 static_assert(!touches_state_of_implementation<decltype(&picture)>);
 static_assert(touches_state_of_implementation<decltype(&state_of_session)>);
-//   And the render device is pure: it holds no cell of its own, so the four-parameter form is its honest signature.
-static_assert(!touches_state_of_implementation<decltype(&render_device_this_run_asks_for)>);
 
 template <class Implementation>
 Operator a_state_reading(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -482,26 +458,6 @@ void register_state_family() {
         write_evidence_data(data, EvidenceCells{});
     };
     add_operator(evidence);
-
-    Operator device =
-        a_state_reading("set_render_device", OperatorVisibility::Visible, render_device_this_run_asks_for);
-    device.summary = "choose the renderer this run draws its frames with: set_render_device(device). It is not an edit"
-                     " (no dirty flag) and it does not travel with the project file; the device"
-                     " itself is the front end's cell, so this call answers which one is asked for";
-    device.params = {OperatorParam{
-        "device", true,
-        TextBuilder()
-            .literal("the renderer this run draws its frames with, one of ")
-            .literal(session::render_device_names_text(", "))
-            .literal("; a name this build of the program does not carry, or cannot bring up right now, is refused by"
-                     " name")
-            .take(),
-        session::render_device_names_text(","), ParamType::Text, false}};
-    device.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        data.key("device").text(std::string());
-    };
-    add_operator(device);
 }
 
 }

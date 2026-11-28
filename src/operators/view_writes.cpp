@@ -4,6 +4,7 @@
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/switch.h"
+#include "cpu_render/renderer_registry.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
@@ -715,6 +716,30 @@ AnswerWith<View> preview_this_call_names(const Params &params, OperatorData data
     return view_this_call_wrote(std::move(answer), session::write_preview(view, name));
 }
 
+//   The renderer the frames of this run are drawn with: one cell of the view, so a call that chooses another one
+//   writes the view and nothing else. Which names exist and which of them can be brought up right now is the renderer
+//   table's answer, and it is asked once, here.
+AnswerWith<View> render_device_this_call_names(const Params &params, OperatorData data, const EditData &,
+                                               const View &view, const session::EditStack &) {
+    AnswerWith<View> answer;
+    const std::string device{param_text(params, "device")};
+    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
+    if (!why.empty())
+        return keep_view(std::move(answer), view,
+                         TextBuilder()
+                             .literal("set_render_device: refusing: choosing '")
+                             .literal(device)
+                             .literal("' would not be honoured - ")
+                             .literal(why)
+                             .literal(" - nothing was done, and the cell is STILL '")
+                             .literal(view.render_device())
+                             .literal("'"));
+    const View written = session::write_render_device(view, device);
+    data.key("device").text(written.render_device());
+    write_view_change(data, written.identity() != view.identity());
+    return view_this_call_wrote(std::move(answer), written);
+}
+
 //   One panel shown or hidden: the target is the target, so asking for the state a panel already has changes nothing
 //   and is not an error, and a name outside the closed set is refused by name instead of guessed.
 AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorData data, const EditData &,
@@ -785,6 +810,7 @@ using SelectKeyWrite = decltype(&key_this_call_names);
 using SelectModelWrite = decltype(&model_selection_stands_on);
 using SelectRowWrite = decltype(&row_this_call_names);
 using SetPreviewWrite = decltype(&preview_this_call_names);
+using SetRenderDeviceWrite = decltype(&render_device_this_call_names);
 using SwitchPanelWrite = decltype(&panel_this_call_puts_in_place);
 using RenderDisplayWrite = decltype(&display_this_call_shows);
 
@@ -800,6 +826,7 @@ static_assert(writes_of_implementation<SelectKeyWrite> == Writes{false, true, fa
 static_assert(writes_of_implementation<SelectModelWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SelectRowWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SetPreviewWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SetRenderDeviceWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SwitchPanelWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<RenderDisplayWrite> == Writes{false, true, false});
 
@@ -813,6 +840,7 @@ static_assert(!touches_state_of_implementation<SelectKeyWrite>);
 static_assert(!touches_state_of_implementation<SelectModelWrite>);
 static_assert(!touches_state_of_implementation<SelectRowWrite>);
 static_assert(!touches_state_of_implementation<SetPreviewWrite>);
+static_assert(!touches_state_of_implementation<SetRenderDeviceWrite>);
 static_assert(!touches_state_of_implementation<SwitchPanelWrite>);
 static_assert(!touches_state_of_implementation<RenderDisplayWrite>);
 
@@ -846,6 +874,30 @@ void register_view_writes() {
         write_preview_data(data, std::string(), false);
     };
     add_operator(preview);
+
+    Operator device = a_view_write("set_render_device", OperatorVisibility::Visible, render_device_this_call_names);
+    device.summary =
+        "choose the renderer this run draws its frames with: set_render_device(device). It is one cell of the view and"
+        " not an edit: no dirty flag, and the cell does not travel with a project file. The cell is born with the run -"
+        " a front end with a real window draws with the gpu renderer, one with no window with the cpu raster - and what"
+        " it decides is which renderer render_frame draws with when that call names none. Its data is the device the"
+        " cell holds now and whether this call moved it (written / no_op)";
+    device.params = {OperatorParam{
+        "device", true,
+        TextBuilder()
+            .literal("the renderer this run draws its frames with, one of ")
+            .literal(session::render_device_names_text(", "))
+            .literal("; a name this build of the program does not carry, or cannot bring up right now, is refused by"
+                     " name")
+            .take(),
+        session::render_device_names_text(","), ParamType::Text, false}};
+    device.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        data.key("device").text(std::string());
+        write_view_change(data, true);
+        write_view_change(data, false);
+    };
+    add_operator(device);
 
     Operator attach = a_view_write("attach_view", OperatorVisibility::Visible, view_attachment_this_call_names);
     attach.summary =

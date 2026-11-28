@@ -206,10 +206,10 @@ View::View() {
 
 View::View(FrameIndex cursor, Selection selection, GestureOverride candidate, std::string preview, bool attached,
            EditorCamera editor_camera, AppViewFlags panels, cpu_render::DisplayOptions display, bool overlay,
-           bool playing, GizmoGesture gesture)
+           bool playing, std::string render_device, GizmoGesture gesture)
     : cursor_(cursor), selection_(std::move(selection)), candidate_(std::move(candidate)), preview_(std::move(preview)),
       attached_(attached), editor_camera_(editor_camera), panels_(panels), display_(display), overlay_(overlay),
-      playing_(playing), gesture_(std::move(gesture)) {
+      playing_(playing), render_device_(std::move(render_device)), gesture_(std::move(gesture)) {
     identity_ = compute();
     frame_key_ = compute_frame_key();
     picture_key_ = compute_picture_key();
@@ -226,6 +226,7 @@ Identity View::compute() const {
     write_panels(payload, panels_);
     write_display(payload, display_, overlay_);
     write_playback(payload, playing_);
+    payload.text(render_device_);
     return merkle_identity("view.root", nullptr, 0, payload.value());
 }
 
@@ -244,6 +245,8 @@ Identity View::compute_picture_key() const {
     write_gesture(payload, gesture_);
     //   The preview cell says how the world walks to this frame, so two previews are two pictures.
     payload.text(preview_);
+    //   Two renderers draw two pictures of one batch, so a picture drawn by another one is another picture.
+    payload.text(render_device_);
     payload.flag(attached_);
     write_editor_camera(payload, editor_camera_);
     write_display(payload, display_, overlay_);

@@ -11,9 +11,10 @@ namespace session {
 //   The view's write doors: pure functions from the old view and one edit to the new view. A view write has no
 //   delta: nothing here enters an undo history and nothing here enters a project file.
 
-//   The view a session is born with: a front end with a real window stands on the real-time preview and on the frame
-//   the document starts at; a front end with no window is the export rule. The two defaults are here and nowhere else,
-//   so the window and the command line are born the same way.
+//   The view a session is born with: a front end with a real window stands on the real-time preview, draws its frames
+//   with the gpu renderer and starts at the frame the document starts on; a front end with no window is the export rule
+//   and the cpu raster. The three defaults are here and nowhere else, so the window and the command line are born the
+//   same way.
 View birth_view(FrameIndex start_frame, bool a_real_window);
 
 View write_cursor(const View &old, FrameIndex frame);
@@ -32,6 +33,9 @@ View write_display(const View &old, const cpu_render::DisplayOptions &display, b
 //   The play switch: whether the beat walks the timeline. It changes what this session does next, not the bytes of
 //   any frame, so it is a cell of the view and of nothing else.
 View write_playback(const View &old, bool playing);
+//   The renderer the frames of this run are drawn with. The viewport keeps drawing with its own device; what this cell
+//   decides is the renderer render_frame draws with when the call names none.
+View write_render_device(const View &old, const std::string &device);
 //   The framing handed back to the editor camera: the camera candidate is dropped and the camera that takes over
 //   is the one the caller sampled, in one value.
 View write_framing_handed_back(const View &old, const EditorCamera &camera);

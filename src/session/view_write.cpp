@@ -7,68 +7,77 @@ namespace session {
 
 View birth_view(FrameIndex start_frame, bool a_real_window) {
     return View(start_frame, Selection(), GestureOverride(),
-                std::string(a_real_window ? kPreviewRealTime : kPreviewExport), false, EditorCamera());
+                std::string(a_real_window ? kPreviewRealTime : kPreviewExport), false, EditorCamera(), AppViewFlags(),
+                cpu_render::DisplayOptions(), false, false,
+                std::string(a_real_window ? cpu_render::kGpuRendererName : cpu_render::kCpuRendererName));
 }
 
 View write_cursor(const View &old, FrameIndex frame) {
     if (old.cursor() == frame)
         return old;
     return View(frame, old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
+                old.panels(), old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_selection(const View &old, const Selection &selection) {
     return View(old.cursor(), selection, old.candidate(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
+                old.panels(), old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_candidate(const View &old, const GestureOverride &candidate) {
     return View(old.cursor(), old.selection(), candidate, old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
+                old.panels(), old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_gesture(const View &old, const GizmoGesture &gesture) {
     return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing(), gesture);
+                old.panels(), old.display(), old.overlay(), old.playing(), old.render_device(), gesture);
 }
 
 View write_preview(const View &old, const std::string &preview) {
     return View(old.cursor(), old.selection(), old.candidate(), preview, old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
+                old.panels(), old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_view_attachment(const View &old, bool attached) {
     return View(old.cursor(), old.selection(), old.candidate(), old.preview(), attached, old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
+                old.panels(), old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_editor_camera(const View &old, const EditorCamera &camera) {
     return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), camera, old.panels(),
-                old.display(), old.overlay(), old.playing(), old.gesture());
+                old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_panels(const View &old, const AppViewFlags &panels) {
     return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
-                panels, old.display(), old.overlay(), old.playing(), old.gesture());
+                panels, old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 View write_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay) {
     return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), display, overlay, old.playing(), old.gesture());
+                old.panels(), display, overlay, old.playing(), old.render_device(), old.gesture());
+}
+
+View write_render_device(const View &old, const std::string &device) {
+    if (old.render_device() == device)
+        return old;
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), device, old.gesture());
 }
 
 View write_playback(const View &old, bool playing) {
     if (old.playing() == playing)
         return old;
     return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), playing, old.gesture());
+                old.panels(), old.display(), old.overlay(), playing, old.render_device(), old.gesture());
 }
 
 View write_framing_handed_back(const View &old, const EditorCamera &camera) {
     GestureOverride candidate = old.candidate();
     candidate.camera = GestureOverrideCamera{};
     return View(old.cursor(), old.selection(), candidate, old.preview(), old.attached(), camera, old.panels(),
-                old.display(), old.overlay(), old.playing(), old.gesture());
+                old.display(), old.overlay(), old.playing(), old.render_device(), old.gesture());
 }
 
 namespace {

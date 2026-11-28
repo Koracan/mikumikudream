@@ -10,6 +10,12 @@ from tools.package_docs import package_names  # noqa: E402
 
 # 一次窗口调用算一次进程启动；worker 在 spawn 处数真实 launch，超预算即作废该模块的结论。
 WINDOW_COLD_START_BUDGETS = {
+    "test_169_the_render_device_is_a_cell": (1, "ONE launch carries the whole string (a session with the fixture's"
+        " model, the renderer the run is born drawing with, one choice written, the three pictures drawn from that"
+        " session and one name the build does not carry) because the cell, the state that reads it back and the"
+        " picture the call draws belong to one view: a second launch would be another view and another device. The"
+        " windowless arm runs beside it and opens no window. One launch in one run (measured 2026-11-28); the number"
+        " is the bound"),
     "test_168_the_physics_configuration_box_is_one_call_per_change": (4, "three of the four arms are the same row"
         " answered three ways, and a fake that answers the dialog cannot be taken back out in one process: the row with"
         " the box's answer installed, the row with a box already up (a second box cannot be made, and the box stands on"
@@ -258,6 +264,12 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
+    "test_169_the_render_device_is_a_cell": "[window-run] what it judges is the renderer a window's own run is born"
+        " drawing with and the picture that window's session draws on request: the gpu renderer exists only in the"
+        " build that links the interface layer, and its offscreen device belongs to that window's process, which is"
+        " the thing that makes one renderer draw a material where the other draws a grey model. A host with no window"
+        " carries no gpu cell at all, so the arm that writes one and reads the picture back can only stand on the"
+        " window host; the windowless arm runs beside it in the same module",
     "test_168_the_physics_configuration_box_is_one_call_per_change": "[window-run] what it judges is a window's own"
         " box: the row it is opened from is that scene's Action, found by its object name and triggered as a click"
         " does; the document it writes is that window's session, and the picture the drag moves is that session's world,"

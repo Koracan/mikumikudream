@@ -2,6 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/display_options.h"
+#include "cpu_render/renderer.h"
 #include "core/gesture_override.h"
 #include "core/editor_camera.h"
 #include "core/merkle.h"
@@ -81,15 +82,15 @@ bool *panel_cell(AppViewFlags *views, AppPanel panel);
 
 //   The view: where the cursor stands, what is selected, which candidate pose is in hand, the gesture the pointer
 //   is in the middle of, where the preview starts, whether the viewport looks through the scene camera, the editor
-//   camera, the panels that are shown, whether the timeline is playing and the display switches. Every field is a
-//   value; the only way to another view is a write door that builds one.
+//   camera, the panels that are shown, whether the timeline is playing, the renderer the frames are drawn with and
+//   the display switches. Every field is a value; the only way to another view is a write door that builds one.
 class View {
   public:
     View();
     View(FrameIndex cursor, Selection selection, GestureOverride candidate, std::string preview, bool attached,
          EditorCamera editor_camera, AppViewFlags panels = AppViewFlags(),
          cpu_render::DisplayOptions display = cpu_render::DisplayOptions(), bool overlay = false, bool playing = false,
-         GizmoGesture gesture = GizmoGesture());
+         std::string render_device = cpu_render::kCpuRendererName, GizmoGesture gesture = GizmoGesture());
 
     const Identity &identity() const { return identity_; }
     FrameIndex cursor() const { return cursor_; }
@@ -107,6 +108,9 @@ class View {
     //   Whether the timeline is playing. It is a cell of this value because the call that flips it writes the view
     //   and nothing else: a session whose cell lived on the host would be written around the operator door.
     bool playing() const { return playing_; }
+    //   The renderer this run draws its frames with, for the same reason the play switch is here: the call that
+    //   chooses another one writes the view and nothing else.
+    const std::string &render_device() const { return render_device_; }
     //   The projection a reader of one frame's bytes declares: the cells that change what that frame evaluates to.
     //   The cursor is not one of them -- the frame is already the key, so scrubbing back to a frame it has been on
     //   reads the answer that frame already has. The gesture is not one of them either: it moves handles, it does
@@ -132,6 +136,7 @@ class View {
     cpu_render::DisplayOptions display_;
     bool overlay_ = false;
     bool playing_ = false;
+    std::string render_device_ = cpu_render::kCpuRendererName;
     GizmoGesture gesture_;
     Identity identity_;
     Identity frame_key_;
