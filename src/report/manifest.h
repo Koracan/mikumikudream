@@ -71,6 +71,7 @@ struct ManifestPhysicsInputs {
     std::string gravity_source;
     long long start_frame = 0;
     std::string start_frame_source;
+    std::string preroll_seed;
     int preroll_blend_steps = 0;
     int preroll_hold_steps = 0;
     int preroll_curve_x1 = 0;
@@ -86,6 +87,8 @@ struct ManifestPhysicsInputs {
 struct ManifestWorldModel {
     long long model = 0;
     std::string name;
+    //   The bone that carries this model's whole stance, empty for a model without bones.
+    std::string master_bone;
     long long bones = 0;
     long long rigid_bodies = 0;
     long long joints = 0;

@@ -210,6 +210,36 @@ bool read_curve(const json::Value &object, const std::string &path, Interpolatio
     return read;
 }
 
+//   The start is one name out of the closed set the profile layer spells: a name outside it, and a name that is not a
+//   string, are both refused by the whole set rather than read as a fourth start.
+bool read_seed(const json::Value &object, const std::string &path, PrerollSeed &out, std::vector<std::string> &errors) {
+    const json::Value *value = require_member(object, path, "seed", errors);
+    if (value == nullptr)
+        return false;
+    if (!value->is_string()) {
+        TextBuilder why;
+        a_field_path(why, path, "seed")
+            .literal(": expected one of ")
+            .literal(preroll_seed_names_text())
+            .literal(", got ")
+            .literal(kind_name(*value));
+        errors.push_back(why.take());
+        return false;
+    }
+    if (!preroll_seed_named(value->text, &out)) {
+        TextBuilder why;
+        a_field_path(why, path, "seed")
+            .literal(": expected one of ")
+            .literal(preroll_seed_names_text())
+            .literal(", got '")
+            .literal(value->text)
+            .literal("'");
+        errors.push_back(why.take());
+        return false;
+    }
+    return true;
+}
+
 const json::Value *require_object(const json::Value &object, const std::string &path, const char *key,
                                   std::vector<std::string> &errors) {
     const json::Value *value = require_member(object, path, key, errors);
@@ -418,10 +448,11 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     }
 
     if (const json::Value *preroll = require_object(root, "profile", "preroll", result.errors)) {
+        read_seed(*preroll, "profile.preroll", p.preroll.seed, result.errors);
         read_int(*preroll, "profile.preroll", "blend_steps", p.preroll.blend_steps, result.errors);
         read_int(*preroll, "profile.preroll", "hold_steps", p.preroll.hold_steps, result.errors);
         read_curve(*preroll, "profile.preroll", p.preroll.curve, result.errors);
-        std::vector<std::string> known = {"blend_steps", "hold_steps"};
+        std::vector<std::string> known = {"seed", "blend_steps", "hold_steps"};
         for (const CurveField &field : kPrerollCurveFields)
             known.push_back(field.name);
         report_unknown_keys(*preroll, "profile.preroll", known, result.log);

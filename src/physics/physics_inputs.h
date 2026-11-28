@@ -94,7 +94,8 @@ inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, con
     hash = digest_mix_float(hash, profile.additional_damping.linear_threshold_sqr);
     hash = digest_mix_float(hash, profile.additional_damping.angular_threshold_sqr);
     hash = digest_mix_u64(hash, profile.joints.disable_collisions_between_linked_bodies ? 1u : 0u);
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.blend_steps));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.seed));
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.blend_steps_in_effect()));
     hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.hold_steps));
     hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.curve.x1));
     hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.curve.y1));

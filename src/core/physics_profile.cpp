@@ -4,6 +4,51 @@
 
 namespace mmdm {
 
+namespace {
+
+//   The three names a start is written under: the profile field, the reading cell and the manifest all spell it here.
+struct SeedName {
+    const char *name;
+    PrerollSeed seed;
+};
+
+constexpr SeedName kPrerollSeedNames[3] = {
+    {"rest", PrerollSeed::RestPose},
+    {"stance", PrerollSeed::Stance},
+    {"start_frame_pose", PrerollSeed::StartFramePose},
+};
+
+}
+
+const char *preroll_seed_name(PrerollSeed seed) {
+    for (const SeedName &known : kPrerollSeedNames) {
+        if (known.seed == seed)
+            return known.name;
+    }
+    return "?";
+}
+
+std::string preroll_seed_names_text() {
+    TextBuilder out;
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (i != 0)
+            out.literal(", ");
+        out.literal(kPrerollSeedNames[i].name);
+    }
+    return out.take();
+}
+
+bool preroll_seed_named(const std::string &name, PrerollSeed *out) {
+    for (const SeedName &known : kPrerollSeedNames) {
+        if (name == known.name) {
+            if (out != nullptr)
+                *out = known.seed;
+            return true;
+        }
+    }
+    return false;
+}
+
 const char *PhysicsProfile::origin_name() const {
     switch (origin) {
     case Origin::BuiltinDefault:
@@ -87,6 +132,8 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
         .number(static_cast<double>(profile.additional_damping.angular_threshold_sqr))
         .literal("\njoints.disable_collisions_between_linked_bodies=")
         .integer(profile.joints.disable_collisions_between_linked_bodies ? 1 : 0)
+        .literal("\npreroll.seed=")
+        .literal(preroll_seed_name(profile.preroll.seed))
         .literal("\npreroll.blend_steps=")
         .integer(profile.preroll.blend_steps)
         .literal("\npreroll.hold_steps=")

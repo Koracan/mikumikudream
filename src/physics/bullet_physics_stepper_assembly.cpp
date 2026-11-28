@@ -114,9 +114,15 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
         }
     }
 
+    //   The pose every bone rests at, moved by the start this world was given: a standing start moves the whole rest
+    //   pose by that model's own reference frame, a start-frame start publishes the channel's poses, and a rest start
+    //   keeps the pose it already has. What a write-back then reads as "what pose should this bone be" is this copy and
+    //   never the asset again.
     rest_pose = bone_pose;
-    const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
+    const bool preroll_on = profile.preroll.is_on();
     if (preroll_on) {
+        seed_by_preroll_start(models, poses, profile.preroll.seed);
+        rest_pose = bone_pose;
         capture_blend_target(models, poses);
     } else {
         // Seeded whole: what this world drives is not known until its bodies are built.

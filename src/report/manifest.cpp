@@ -84,8 +84,8 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
                                    .literal(inputs.profile_sha256)
                                    .literal("'"));
         }
-        if (inputs.substeps < 1 || inputs.start_frame < 0 || inputs.preroll_blend_steps < 0 ||
-            inputs.preroll_hold_steps < 0 || inputs.preroll_curve_x1 < 0 ||
+        if (inputs.substeps < 1 || inputs.start_frame < 0 || !preroll_seed_named(inputs.preroll_seed, nullptr) ||
+            inputs.preroll_blend_steps < 0 || inputs.preroll_hold_steps < 0 || inputs.preroll_curve_x1 < 0 ||
             inputs.preroll_curve_x1 > kCurveByteMaximum || inputs.preroll_curve_y1 < 0 ||
             inputs.preroll_curve_y1 > kCurveByteMaximum || inputs.preroll_curve_x2 < 0 ||
             inputs.preroll_curve_x2 > kCurveByteMaximum || inputs.preroll_curve_y2 < 0 ||
@@ -99,6 +99,9 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
         for (const ManifestWorldModel &model : manifest.world.models) {
             if (model.model < 0 || model.bones < 0 || model.rigid_bodies < 0 || model.joints < 0) {
                 return refuse(err, TextBuilder().literal("world.models carries a negative count or model number"));
+            }
+            if (model.bones > 0 && model.master_bone.empty()) {
+                return refuse(err, TextBuilder().literal("world.models carries a model with bones and no master bone"));
             }
         }
     }
@@ -180,6 +183,7 @@ void write_physics_inputs(TextBuilder &out, const ManifestPhysicsInputs &inputs)
     out.literal(",\"gravity_source\":").text(inputs.gravity_source);
     out.literal(",\"start_frame\":").integer(inputs.start_frame);
     out.literal(",\"start_frame_source\":").text(inputs.start_frame_source);
+    out.literal(",\"preroll_seed\":").text(inputs.preroll_seed);
     out.literal(",\"preroll_blend_steps\":").integer(inputs.preroll_blend_steps);
     out.literal(",\"preroll_hold_steps\":").integer(inputs.preroll_hold_steps);
     out.literal(",\"preroll_curve_x1\":").integer(inputs.preroll_curve_x1);
@@ -193,6 +197,7 @@ void write_physics_inputs(TextBuilder &out, const ManifestPhysicsInputs &inputs)
 void write_world_model(TextBuilder &out, const ManifestWorldModel &model) {
     out.literal("{\"model\":").integer(model.model);
     out.literal(",\"name\":").text(model.name);
+    out.literal(",\"master_bone\":").text(model.master_bone);
     out.literal(",\"bones\":").integer(model.bones);
     out.literal(",\"rigid_bodies\":").integer(model.rigid_bodies);
     out.literal(",\"joints\":").integer(model.joints);
