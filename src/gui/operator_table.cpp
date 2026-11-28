@@ -18,6 +18,7 @@ void install_renderers() {
     for (const cpu_render::Renderer &renderer : interface_layer_renderers())
         (void)cpu_render::RendererRegistry::instance().add(renderer);
     cpu_render::set_host_image_decoder(image_decoder());
+    adopt_image_allocation_limit();
 }
 
 void install_operators() {

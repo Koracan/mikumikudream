@@ -4,9 +4,14 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace mmdm {
+namespace cpu_render {
+struct TexturePixels;
+}
 namespace gui {
 
 //   挂着但解不开的那一格画成这个颜色：1x1 贴图上的字节与着色取的那三格是这一份常量的两个读者。
@@ -21,7 +26,8 @@ constexpr int kGeneratedRampRows = 64;
 constexpr std::uint8_t kGeneratedRampFloor = 200;
 
 //   一台设备一张贴图表：解析后的绝对路径 -> 一张 RGBA8 纹理，采样器只有一份（线性过滤、wrap 寻址、
-//   不生成 mipmap）。设备释放时整张一起删。
+//   不生成 mipmap）。整张表按"这一轮材质段问过谁"活着：一轮问完，没被问到的那些格子连同它们的设备贴图一起
+//   走（模型关掉了，它那几张就不该还在显存里），设备释放时整张一起删。
 class TextureTable {
   public:
     struct Lookup {
@@ -41,6 +47,13 @@ class TextureTable {
     //   解不开的一格画成 1x1 品红，并带着那一句为什么；它不进这张表，下一次问的是同一份文件。
     Lookup acquire(QRhiResourceUpdateBatch *batch, const std::string &model_path, const std::string &texture_path,
                    std::string *failure);
+    //   一轮材质段的边界：逐段建着色资源之前开一轮，建完关一轮。这一轮一次也没被问到的格子在这一轮走掉。
+    void begin_round();
+    void end_round();
+    //   这一帧没有一段材质要画（模型都关掉了）：表里一格也留不住。
+    void release_entries();
+    //   上一拍铺进更新批的那几份像素可以让它们走了：那一批已经交给了设备，暂存里的是它自己的一份。
+    void drop_uploaded_pixels();
     void release();
 
     QRhiTexture *white() const { return white_; }
@@ -65,7 +78,15 @@ class TextureTable {
     QRhiTexture *magenta_ = nullptr;
     QRhiTexture *ramp_ = nullptr;
     bool built_ins_uploaded_ = false;
-    std::map<std::string, QRhiTexture *> entries_;
+    //   一格记着它最后一次是在第几轮被问到的：轮次变了就是这一轮没人读它。
+    struct Entry {
+        QRhiTexture *texture = nullptr;
+        unsigned long long round = 0;
+    };
+    std::map<std::string, Entry> entries_;
+    unsigned long long round_ = 0;
+    //   这一拍交给设备的像素：更新批交出去之前它们还在批里（批拿的是这几份字节的指针，不是副本）。
+    std::vector<std::shared_ptr<const cpu_render::TexturePixels>> uploaded_pixels_;
 };
 
 } // namespace gui

@@ -6,6 +6,7 @@
 #include "core/text_builder.h"
 
 #include <filesystem>
+#include <utility>
 
 namespace mmdm {
 namespace cpu_render {
@@ -49,7 +50,7 @@ TextureCache &TextureCache::instance() {
     return cache;
 }
 
-const TexturePixels &TextureCache::load(const std::string &absolute_path) {
+std::shared_ptr<const TexturePixels> TextureCache::load(const std::string &absolute_path) {
     std::error_code error;
     const std::filesystem::path on_disk = from_utf8(absolute_path);
     long long size = -1;
@@ -65,42 +66,60 @@ const TexturePixels &TextureCache::load(const std::string &absolute_path) {
 
     std::lock_guard<std::mutex> held(mutex_);
     Entry &entry = entries_[absolute_path];
+    entry.asked = ++clock_;
     //   解不开是这一次尝试的结论，不是这个文件的事实：同一份文件下一次再问一遍。留下的只有像素。
-    if (entry.size == size && entry.modified == modified && entry.pixels.ok)
-        return entry.pixels;
-
-    entry.size = size;
-    entry.modified = modified;
-    entry.pixels = TexturePixels();
-    DecodedImage image;
-    std::string why;
-    if (size < 0) {
-        entry.pixels.problem =
-            TextBuilder().literal("the file '").literal(absolute_path).literal("' is not there").take();
-        return entry.pixels;
+    const bool same = entry.size == size && entry.modified == modified && entry.pixels != nullptr && entry.pixels->ok;
+    if (!same) {
+        auto pixels = std::make_shared<TexturePixels>();
+        entry.size = size;
+        entry.modified = modified;
+        bytes_ -= entry.bytes;
+        entry.bytes = 0;
+        if (size < 0) {
+            pixels->problem =
+                TextBuilder().literal("the file '").literal(absolute_path).literal("' is not there").take();
+        } else {
+            DecodedImage image;
+            std::string why;
+            if (!decode_image_file(absolute_path, &image, &why)) {
+                pixels->problem = why.empty() ? TextBuilder()
+                                                    .literal("the file '")
+                                                    .literal(absolute_path)
+                                                    .literal("' cannot be decoded")
+                                                    .take()
+                                              : why;
+            } else {
+                pixels->ok = true;
+                pixels->width = image.width;
+                pixels->height = image.height;
+                pixels->rgba8 = std::move(image.rgba8);
+                entry.bytes = pixels->rgba8.size();
+            }
+        }
+        bytes_ += entry.bytes;
+        entry.pixels = std::move(pixels);
     }
-    if (!decode_image_file(absolute_path, &image, &why)) {
-        entry.pixels.problem =
-            why.empty()
-                ? TextBuilder().literal("the file '").literal(absolute_path).literal("' cannot be decoded").take()
-                : why;
-        return entry.pixels;
-    }
-    entry.pixels.ok = true;
-    entry.pixels.width = image.width;
-    entry.pixels.height = image.height;
-    entry.pixels.rgba8 = std::move(image.rgba8);
-    return entry.pixels;
+    //   拿走这一份之后表里那几格可以走人：这一份像素的寿命归拿到它的人。
+    const std::shared_ptr<const TexturePixels> handed = entry.pixels;
+    forget_beyond_budget();
+    return handed;
 }
 
-std::size_t TextureCache::size() const {
-    std::lock_guard<std::mutex> held(mutex_);
-    return entries_.size();
-}
-
-void TextureCache::clear() {
-    std::lock_guard<std::mutex> held(mutex_);
-    entries_.clear();
+void TextureCache::forget_beyond_budget() {
+    while (bytes_ > kPixelBudgetBytes) {
+        auto oldest = entries_.end();
+        for (auto at = entries_.begin(); at != entries_.end(); at++) {
+            //   借出去的那一份不在候选里：它现在正被读着。
+            if (at->second.pixels != nullptr && at->second.pixels.use_count() > 1)
+                continue;
+            if (oldest == entries_.end() || at->second.asked < oldest->second.asked)
+                oldest = at;
+        }
+        if (oldest == entries_.end())
+            return;
+        bytes_ -= oldest->second.bytes;
+        entries_.erase(oldest);
+    }
 }
 
 } // namespace cpu_render

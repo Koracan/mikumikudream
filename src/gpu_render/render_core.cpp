@@ -775,9 +775,13 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         delete material_buffer_;
         material_buffer_ = nullptr;
     }
-    if (segments == 0)
+    if (segments == 0) {
         skipped.literal(skipped_lines++ == 0 ? "" : "; ").literal("this batch carries no material segment");
+        //   没有一段材质要画：这一帧的着色资源已经不在了（上面那一族刚删完），于是显存里那几张也都不必留。
+        textures_.release_entries();
+    }
     if (segments > 0 && !materials_hit) {
+        textures_.begin_round();
         const std::size_t bytes = segments * kMaterialUniformStride;
         material_buffer_ =
             graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, static_cast<quint32>(bytes));
@@ -960,6 +964,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 material_resources_.push_back(resources);
             }
         }
+        //   这一轮建完了：材质段这一轮一次也没问到的格子连同它们的设备贴图在这一行走掉。
+        textures_.end_round();
         //   共享 toon 的那一格是内建编号，资产里没有对应的文件：这一帧有几个材质落到那条渐变上说一句，
         //   一句就够（同一个材质重复出现时不重复报），条数是这一帧的材质个数。
         if (built_in_toons > 0 && log != nullptr) {
@@ -1025,6 +1031,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         //   把这一批排队的更新交给设备：提交是交接那一段的另一半，字节在这里才真的往设备走。
         const CostClock committing(&RenderCoreCost::hand_over_us, cost);
         hand_over.now();
+        //   批交了，铺进去的那几份像素到这里就不再有人读（设备那边拿的是它自己的一份）。
+        textures_.drop_uploaded_pixels();
     }
     if (uploaded != nullptr)
         *uploaded = tally;

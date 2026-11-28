@@ -41,10 +41,30 @@ QImage rendered_ramp() {
 
 TextureTable::~TextureTable() { release(); }
 
-void TextureTable::release_textures() {
+void TextureTable::release_entries() {
     for (auto &entry : entries_)
-        delete entry.second;
+        delete entry.second.texture;
     entries_.clear();
+}
+
+void TextureTable::drop_uploaded_pixels() { uploaded_pixels_.clear(); }
+
+void TextureTable::begin_round() { round_ += 1; }
+
+void TextureTable::end_round() {
+    for (auto at = entries_.begin(); at != entries_.end();) {
+        if (at->second.round == round_) {
+            at++;
+            continue;
+        }
+        delete at->second.texture;
+        at = entries_.erase(at);
+    }
+}
+
+void TextureTable::release_textures() {
+    release_entries();
+    uploaded_pixels_.clear();
     delete white_;
     white_ = nullptr;
     delete magenta_;
@@ -149,36 +169,39 @@ TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const
     const std::string absolute = cpu_render::resolve_texture_path(model_path, texture_path);
     const auto known = entries_.find(absolute);
     if (known != entries_.end()) {
-        lookup.texture = known->second;
+        known->second.round = round_;
+        lookup.texture = known->second.texture;
         return lookup;
     }
-    const cpu_render::TexturePixels &pixels = cpu_render::TextureCache::instance().load(absolute);
-    if (!pixels.ok) {
+    const std::shared_ptr<const cpu_render::TexturePixels> pixels = cpu_render::TextureCache::instance().load(absolute);
+    if (!pixels->ok) {
         //   解不开的那一格不进表：下一个文件要是能读了，这一格就该画回贴图。表里只有解开的贴图。
         lookup.texture = magenta_;
-        lookup.problem = pixels.problem;
+        lookup.problem = pixels->problem;
         lookup.marker = true;
         return lookup;
     }
-    QRhiTexture *texture = graphics_->newTexture(QRhiTexture::RGBA8, QSize(pixels.width, pixels.height));
+    QRhiTexture *texture = graphics_->newTexture(QRhiTexture::RGBA8, QSize(pixels->width, pixels->height));
     if (texture == nullptr || !texture->create()) {
         delete texture;
         refuse(failure, TextBuilder()
                             .literal("[FAIL] viewport: cannot create a ")
-                            .integer(pixels.width)
+                            .integer(pixels->width)
                             .literal("x")
-                            .integer(pixels.height)
+                            .integer(pixels->height)
                             .literal(" texture for '")
                             .literal(absolute)
                             .literal("'"));
         return lookup;
     }
     if (batch != nullptr) {
-        const QImage picture = picture_of(pixels);
+        const QImage picture = picture_of(*pixels);
         batch->uploadTexture(texture, picture);
+        //   这一批拿的是这几份字节的指针（不是副本）：它交出去之前这几份像素得活着，哪怕缓存已经放手了。
+        uploaded_pixels_.push_back(pixels);
     }
     lookup.texture = texture;
-    entries_.emplace(absolute, texture);
+    entries_.emplace(absolute, Entry{texture, round_});
     return lookup;
 }
 
