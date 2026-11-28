@@ -25,6 +25,14 @@ ResolvedPreroll resolved_preroll(const EditData &edit) {
     return ResolvedPreroll{resolved_profile(edit).preroll, PrerollSource::Profile};
 }
 
+PhysicsPrerollSettings preroll_in_effect(const EditData &edit, const session::View &view) {
+    PhysicsPrerollSettings settings = resolved_preroll(edit).settings;
+    const GestureOverridePrerollCurve &draft = view.candidate().preroll_curve;
+    if (draft.holds())
+        settings.curve = draft.curve;
+    return settings;
+}
+
 std::size_t camera_keys(const EditData &edit) { return edit.camera_keys().size(); }
 
 FrameIndex camera_track_end(const EditData &edit) {

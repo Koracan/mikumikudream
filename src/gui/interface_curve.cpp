@@ -50,6 +50,26 @@ void write_curve_held_data(OperatorData &data, const CurveHeld &held) {
     data.end_array();
 }
 
+//   The facts of one candidate pre-roll curve: whether the view holds one now, the phase that was asked, and the four
+//   numbers the world is seeded with after this call - the candidate's while one is in hand, the resolved curve's
+//   otherwise.
+struct PrerollCurveHeld {
+    bool held = false;
+    CurvePhase phase = CurvePhase::Hold;
+    InterpolationCurve curve;
+};
+
+void write_preroll_curve_held_data(OperatorData &data, const PrerollCurveHeld &held) {
+    data.key("held").truth(held.held);
+    data.key("phase").text(curve_phase_name(held.phase));
+    data.key("curve").begin_array();
+    data.integer(held.curve.x1);
+    data.integer(held.curve.y1);
+    data.integer(held.curve.x2);
+    data.integer(held.curve.y2);
+    data.end_array();
+}
+
 //   The phase one of the two curve calls was driven in: the refusal is the answer itself, and it names every value the
 //   set has.
 bool a_curve_phase(const Params &params, const std::string &op, const View &view, CurvePhase *phase,
@@ -208,15 +228,66 @@ AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, cons
     return a_view_write(session::write_candidate(view, candidate));
 }
 
+//   The pre-roll's blend curve, held as one cell of the view: the four numbers a drag is moving, which the world is
+//   seeded with while they are in hand. Holding writes nothing of the document and lands no key - the numbers travel with
+//   the document only through set_preroll, so a drag that never lets go leaves the pre-roll where it was. Dropping clears
+//   this cell and leaves the pose, the framing, the weights and the key's curve where they are.
+AnswerWith<View> preroll_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
+                                    const session::EditStack &) {
+    const std::string op = "hold_preroll_curve";
+    CurveHeld held;
+    CurvePhase phase = CurvePhase::Hold;
+    AnswerWith<View> refused;
+    if (!a_curve_phase(params, op, view, &phase, &refused))
+        return refused;
+    held.phase = phase;
+    GestureOverride candidate = view.candidate();
+    if (phase == CurvePhase::Drop) {
+        candidate.preroll_curve = GestureOverridePrerollCurve{};
+        write_preroll_curve_held_data(data,
+                                      PrerollCurveHeld{false, phase, operators::preroll_in_effect(edit, view).curve});
+        if (!candidate.holds())
+            candidate = GestureOverride{};
+        return a_view_write(session::write_candidate(view, candidate));
+    }
+    if (!operators::param_named(params, "curve"))
+        return a_view_refusal(view, TextBuilder()
+                                        .literal(op)
+                                        .literal(": refusing: this call gave no curve of the blend segment, so the"
+                                                 " candidate would hold nothing: nothing was held")
+                                        .take());
+    std::array<double, operators::kCurveNumbers> numbers{};
+    const operators::NumbersView given = operators::param_numbers(params, "curve");
+    for (std::size_t at = 0; at < numbers.size(); at++)
+        numbers[at] = given[at];
+    const std::string problem = operators::curve_problem("the pre-roll curve", numbers);
+    if (!problem.empty())
+        return a_view_refusal(
+            view,
+            TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was held").take());
+    candidate.preroll_curve.held = true;
+    candidate.preroll_curve.curve =
+        InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
+                           static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])};
+    const View held_view = session::write_candidate(view, candidate);
+    held.held = true;
+    write_preroll_curve_held_data(data,
+                                  PrerollCurveHeld{true, phase, operators::preroll_in_effect(edit, held_view).curve});
+    return a_view_write(held_view);
+}
+
 using BoneCurveHold = decltype(&bone_curve_held);
 using CameraCurveHold = decltype(&camera_curve_held);
+using PrerollCurveHold = decltype(&preroll_curve_held);
 
 static_assert(kBoneCurveChannelCount <= operators::kChannelCurvesAtMost);
 static_assert(kCameraCurveChannelCount <= operators::kChannelCurvesAtMost);
 static_assert(operators::writes_of_implementation<BoneCurveHold> == operators::Writes{false, true, false});
 static_assert(operators::writes_of_implementation<CameraCurveHold> == operators::Writes{false, true, false});
+static_assert(operators::writes_of_implementation<PrerollCurveHold> == operators::Writes{false, true, false});
 static_assert(!operators::touches_state_of_implementation<BoneCurveHold>);
 static_assert(!operators::touches_state_of_implementation<CameraCurveHold>);
+static_assert(!operators::touches_state_of_implementation<PrerollCurveHold>);
 
 std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
     std::vector<operators::OperatorParam> face = {
@@ -250,8 +321,9 @@ std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
 
 }
 
-//   Two internal calls, one per subject. They write the view and nothing else: the curve a caller sees while the draft
-//   moves is a candidate, and the key's own numbers are written by the one door that owns them.
+//   The three curve gestures of this layer. They write the view and nothing else: the curve a caller sees while the draft
+//   moves is a candidate, and the numbers themselves are written by the one door that owns them - the key's by the key's
+//   write, the pre-roll's by set_preroll.
 void register_curve_calls() {
     add_operator(a_call_with_data(
         "hold_bone_curve",
@@ -276,6 +348,31 @@ void register_curve_calls() {
             write_curve_held_data(data, CurveHeld{});
         },
         camera_curve_held));
+
+    std::vector<operators::OperatorParam> preroll_face;
+    preroll_face.push_back(operators::OperatorParam{
+        "phase", true,
+        "hold puts this curve into the view, drop takes it out again and leaves every other candidate where it is",
+        curve_phase_values(","), operators::ParamType::Text});
+    preroll_face.push_back(operators::OperatorParam{
+        "curve", false,
+        TextBuilder()
+            .literal("the four whole numbers of the blend segment's curve, in the VMD order x1,y1,x2,y2, each in ")
+            .literal(operators::curve_range_text())
+            .literal("; the numbers the world is seeded with are answered back")
+            .take(),
+        std::string(), operators::ParamType::Numbers, static_cast<std::uint8_t>(operators::kCurveNumbers)});
+    add_operator(a_call_with_data(
+        "hold_preroll_curve",
+        "hold or drop the candidate curve of the pre-roll's blend segment: hold_preroll_curve(phase, curve). The world the"
+        " picture reads is seeded with the four numbers while they are in hand, so a drag moves the picture and not one"
+        " byte of the document; set_preroll is what lands them, and drop clears this candidate and nothing else",
+        preroll_face,
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            write_preroll_curve_held_data(data, PrerollCurveHeld{});
+        },
+        preroll_curve_held));
 }
 
 }

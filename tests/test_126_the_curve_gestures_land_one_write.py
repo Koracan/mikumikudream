@@ -434,17 +434,18 @@ def all_problems(reading):
 
 
 def table_problems(reading):
-    """表里没有只改曲线的编辑数据入口：带 curve 的名字只有两条候选（它们只写视图）。"""
+    """表里没有只改曲线的编辑数据入口：带 curve 的名字是三条候选（只写视图）与一条读（什么都不写）。"""
     problems = []
     calls = (reading.get("table") or {}).get("calls") or []
     if not calls:
         return ["窗口没有报出它注册的名字：%r" % ((reading.get("table") or {}),)]
-    for name in ("motion_set_key", "camera_set_key", "hold_bone_curve", "hold_camera_curve"):
+    for name in ("motion_set_key", "camera_set_key", "hold_bone_curve", "hold_camera_curve", "hold_preroll_curve",
+                 "curve_plot"):
         if name not in calls:
             problems.append("这一版窗口的表里没有 %r" % (name,))
     curve_names = sorted(name for name in calls if "curve" in name)
-    if curve_names != ["hold_bone_curve", "hold_camera_curve"]:
-        problems.append("表里带 curve 的名字是 %r，而只有两条候选（它们只写视图）" % (curve_names,))
+    if curve_names != ["curve_plot", "hold_bone_curve", "hold_camera_curve", "hold_preroll_curve"]:
+        problems.append("表里带 curve 的名字是 %r，而只有三条候选（只写视图）与一条读（什么都不写）" % (curve_names,))
     return problems
 
 

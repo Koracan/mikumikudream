@@ -3,6 +3,7 @@
 #include "gui/language.h"
 
 #include "core/curve_eval.h"
+#include "core/curve_geometry.h"
 #include "core/text_builder.h"
 #include "eval/motion_sampler.h"
 
@@ -10,6 +11,7 @@
 #include <QtCore/QVariantMap>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -17,10 +19,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   The most samples the polyline is cut into: the curve is drawn from these points and the Canvas evaluates nothing.
-constexpr int kThePolylineSamples = 64;
-//   The room the drawing rectangle keeps inside its square, so a handle on either end still stands on the plot.
-constexpr double kThePlotMargin = 10.0;
+//   A point of the core geometry in the coordinates the scene draws its plot in.
+QPointF a_point_of(const CurvePoint &point) { return QPointF(point.x, point.y); }
+
 //   MMD's own linear curve: the four numbers a channel carries when it moves at one speed.
 constexpr InterpolationCurve kTheLinearCurve{};
 
@@ -44,14 +45,6 @@ bool a_curve_number(const std::string &text, int *value) {
         return false;
     *value = read;
     return true;
-}
-
-int a_byte(int value) { return std::clamp(value, 0, kCurveByteMaximum); }
-
-//   A byte's place along an axis: the evaluator reads the curve at v/127, so the handles are drawn at that same
-//   fraction, and a byte past 127 that only a malformed file carries stands on the edge instead of off the plot.
-double a_fraction(int value) {
-    return static_cast<double>(std::clamp(value, 0, kCurveByteMaximum)) / static_cast<double>(kCurveByteMaximum);
 }
 
 }
@@ -210,23 +203,7 @@ bool CurveSection::a_slot_of(const std::string &component, int *slot) const {
 }
 
 InterpolationCurve CurveSection::numbers_with(int slot, int value) const {
-    InterpolationCurve next = shown_curve();
-    const std::uint8_t byte = static_cast<std::uint8_t>(a_byte(value));
-    switch (slot) {
-    case 0:
-        next.x1 = byte;
-        break;
-    case 1:
-        next.y1 = byte;
-        break;
-    case 2:
-        next.x2 = byte;
-        break;
-    default:
-        next.y2 = byte;
-        break;
-    }
-    return next;
+    return curve_with_its_number(shown_curve(), slot, value);
 }
 
 //   A typed number is a draft like a dragged one: the candidate carries it, so the picture moves while the cell is
@@ -297,14 +274,12 @@ bool CurveSection::step_a_number(const std::string &component, double notches, s
         return true;
     const InterpolationCurve now = shown_curve();
     const int at[] = {now.x1, now.y1, now.x2, now.y2};
-    const int moved = a_byte(at[slot] + step);
+    const int moved = curve_byte(at[slot] + step);
     if (moved == at[slot])
         return true;
     InterpolationCurve next = numbers_with(slot, moved);
-    if (slot == 0)
-        next.x1 = static_cast<std::uint8_t>(std::min(static_cast<int>(next.x1), static_cast<int>(next.x2)));
-    if (slot == 2)
-        next.x2 = static_cast<std::uint8_t>(std::max(static_cast<int>(next.x2), static_cast<int>(next.x1)));
+    if (slot == 0 || slot == 2)
+        next = curve_time_number_moved(next, slot, moved);
     draft_curve_ = next;
     draft_shown_ = true;
     emit changed();
@@ -452,15 +427,14 @@ std::string CurveSection::reading_line() const {
 }
 
 QRectF CurveSection::a_plot_rect() const {
-    const double side = static_cast<double>(side_);
-    return QRectF(kThePlotMargin, kThePlotMargin, std::max(0.0, side - 2 * kThePlotMargin),
-                  std::max(0.0, side - 2 * kThePlotMargin));
+    const CurveRect rect = curve_plot_rect(side_);
+    return QRectF(rect.left, rect.top, rect.width, rect.height);
 }
 
 QRectF CurveSection::plot_rect() const { return a_plot_rect(); }
 
 void CurveSection::set_plot_extent(int width, int height) {
-    const int side = std::max(0, std::min(std::min(width, height), kLargestSide));
+    const int side = curve_plot_side(width, height);
     if (side_ == side)
         return;
     side_ = side;
@@ -470,10 +444,7 @@ void CurveSection::set_plot_extent(int width, int height) {
 //   One handle of the channel: its own two numbers read as the fraction of the way from the low end of the value axis
 //   to the high one, with the value axis pointing up and the time axis pointing right.
 QPointF CurveSection::a_handle(int handle) const {
-    const QRectF rect = a_plot_rect();
-    const int x = handle == 1 ? x1() : x2();
-    const int y = handle == 1 ? y1() : y2();
-    return QPointF(rect.x() + a_fraction(x) * rect.width(), rect.bottom() - a_fraction(y) * rect.height());
+    return a_point_of(curve_handle_point(curve_plot_rect(side_), shown_curve(), handle));
 }
 
 QPointF CurveSection::cursor_point() const {
@@ -482,10 +453,7 @@ QPointF CurveSection::cursor_point() const {
         return QPointF();
     const double span = static_cast<double>(reading_.key_frame - reading_.previous_key_frame);
     const double time = static_cast<double>(frame_ - reading_.previous_key_frame) / span;
-    const double value = vmd_bezier_eval(shown_curve(), static_cast<float>(time));
-    const QRectF rect = a_plot_rect();
-    return QPointF(rect.x() + std::clamp(time, 0.0, 1.0) * rect.width(),
-                   rect.bottom() - std::clamp(value, 0.0, 1.0) * rect.height());
+    return a_point_of(curve_time_point(curve_plot_rect(side_), shown_curve(), time));
 }
 
 bool CurveSection::cursor_shown() const {
@@ -501,14 +469,11 @@ QVariantList CurveSection::curve_points() const {
     const CurveChannel *channel = active();
     if (channel == nullptr || !plot_shown())
         return out;
-    const QRectF rect = a_plot_rect();
-    const InterpolationCurve curve = shown_curve();
-    for (int at = 0; at <= kThePolylineSamples; ++at) {
-        const float t = static_cast<float>(at) / static_cast<float>(kThePolylineSamples);
-        const double across = std::clamp(static_cast<double>(vmd_bezier_eval_x(curve, t)), 0.0, 1.0);
-        const double up = std::clamp(static_cast<double>(vmd_bezier_eval_y(curve, t)), 0.0, 1.0);
-        out.push_back(QPointF(rect.x() + across * rect.width(), rect.bottom() - up * rect.height()));
-    }
+    std::array<CurvePoint, curve_polyline_size()> points{};
+    curve_polyline(curve_plot_rect(side_), shown_curve(), points.data());
+    out.reserve(static_cast<int>(points.size()));
+    for (const CurvePoint &point : points)
+        out.push_back(a_point_of(point));
     return out;
 }
 
@@ -516,13 +481,7 @@ QVariantList CurveSection::curve_points() const {
 int CurveSection::hovered_handle() const { return held_handle_ != 0 ? held_handle_ : hovered_; }
 
 int CurveSection::handle_at(double x, double y) const {
-    const QPointF point(x, y);
-    for (int handle = 1; handle <= 2; ++handle) {
-        const QPointF at = a_handle(handle);
-        if (std::hypot(at.x() - point.x(), at.y() - point.y()) <= kHitRadius)
-            return handle;
-    }
-    return 0;
+    return curve_handle_at(curve_plot_rect(side_), shown_curve(), CurvePoint{x, y});
 }
 
 void CurveSection::hover_at(double x, double y) {
@@ -553,11 +512,10 @@ void CurveSection::drag_at(double x, double y) {
     }
     if (!can_edit())
         return;
-    const QRectF rect = a_plot_rect();
-    if (rect.width() <= 0.0 || rect.height() <= 0.0)
+    const CurveRect rect = curve_plot_rect(side_);
+    if (rect.width <= 0.0 || rect.height <= 0.0)
         return;
-    const bool inside = rect.adjusted(-kHitRadius, -kHitRadius, kHitRadius, kHitRadius).contains(QPointF(x, y));
-    if (!inside) {
+    if (!curve_reaches_plot(rect, CurvePoint{x, y})) {
         if (drag_outside_)
             return;
         drag_outside_ = true;
@@ -568,19 +526,7 @@ void CurveSection::drag_at(double x, double y) {
         return;
     }
     drag_outside_ = false;
-    const int across =
-        static_cast<int>(std::lround(std::clamp((x - rect.x()) / rect.width(), 0.0, 1.0) * kCurveByteMaximum));
-    const int up =
-        static_cast<int>(std::lround(std::clamp((rect.bottom() - y) / rect.height(), 0.0, 1.0) * kCurveByteMaximum));
-    const InterpolationCurve at = shown_curve();
-    InterpolationCurve next = at;
-    if (held_handle_ == 1) {
-        next.x1 = static_cast<std::uint8_t>(std::min(across, static_cast<int>(at.x2)));
-        next.y1 = static_cast<std::uint8_t>(a_byte(up));
-    } else {
-        next.x2 = static_cast<std::uint8_t>(std::max(across, static_cast<int>(at.x1)));
-        next.y2 = static_cast<std::uint8_t>(a_byte(up));
-    }
+    const InterpolationCurve next = curve_dragged_to(rect, shown_curve(), held_handle_, CurvePoint{x, y});
     dragging_ = true;
     if (draft_shown_ && same_curve(next, draft_curve_))
         return;

@@ -27,6 +27,10 @@ namespace operators {
 //   otherwise. The resolution happens here and nowhere else; the source it answers with is what the readings and the
 //   manifest record.
 ResolvedPreroll resolved_preroll(const EditData &edit);
+//   The pre-roll the world is seeded with: the resolved value, with the curve a gesture holds in the place of the one it
+//   resolved. A draft curve changes what the seed is and nothing else, so the digest and the key are taken from this
+//   same value - a candidate that slipped past them would leave a world addressed as the one without it.
+PhysicsPrerollSettings preroll_in_effect(const EditData &edit, const session::View &view);
 FrameIndex max_key_frame(const EditData &edit);
 //   The camera track's span: how many keys it holds, and the frame its last one stands on (0 for a track that holds
 //   none).

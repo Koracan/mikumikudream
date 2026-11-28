@@ -80,6 +80,11 @@ void write_candidate(CanonicalBytes &out, const GestureOverride &candidate) {
         out.i64(curve.x2);
         out.i64(curve.y2);
     }
+    out.flag(candidate.preroll_curve.held);
+    out.i64(candidate.preroll_curve.curve.x1);
+    out.i64(candidate.preroll_curve.curve.y1);
+    out.i64(candidate.preroll_curve.curve.x2);
+    out.i64(candidate.preroll_curve.curve.y2);
     out.flag(candidate.camera.held);
     out.i64(candidate.camera.camera.frame);
     out.vec3(candidate.camera.camera.look_at);
