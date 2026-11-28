@@ -33,9 +33,13 @@ if [ ! -f "$program" ]; then
     exit 2
 fi
 
-# 包内那份 python3XX.dll 在**包根**）：python.exe 的导入表只在自己那一层找，PATH 排在
-# 默认搜索顺序的最后 —— 所以把包根放到最前面，别的机器上那份同名 DLL 就抢不走它。
+# 包内那份 python3XX.dll 在包根，不在 python/ 那一层：python.exe 先找自己那一层，PATH 排在默认
+# 搜索顺序的最后 —— 所以把包根放到最前面，别的机器上那份同名 DLL 就抢不走它。
 PATH="$pkg${PATH:+:$PATH}"
 export PATH
 
-exec "$py" "$program" "$@"
+# 不用 exec：exec 换掉这个 shell 时不过它把 PATH 翻回原生拼法、交给子进程的那一步，子进程拿到的
+# 就是这份 POSIX 拼法的 PATH；加载器只按 ';' 切 PATH，那个包根在它眼里不是一个目录，解释器在找到
+# 那个 DLL 之前就死了（0xC0000135，一句话都没有）。起子进程走的是转换过的环境。
+"$py" "$program" "$@"
+exit $?
