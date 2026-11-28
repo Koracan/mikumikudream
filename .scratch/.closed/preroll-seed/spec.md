@@ -1,6 +1,6 @@
 # 规格：预滚的起点、长度与曲线
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
