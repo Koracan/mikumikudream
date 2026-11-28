@@ -69,6 +69,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     double step_seconds_ = 0.0;
     //   The pre-roll this world is seeded with: the profile's segment until the read that walks it puts its own on.
     PhysicsPrerollSettings seed_preroll_;
+
     bool rebuild_pending_ = false;
     FrameIndex rebuild_seed_frame_ = -1;
     PhysicsWorldRebuildNote rebuild_note_;
