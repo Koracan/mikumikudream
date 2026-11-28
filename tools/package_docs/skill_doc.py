@@ -32,7 +32,7 @@ PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME
 
 SKILL_REFERENCE = "./" + api_doc.API_DOC_NAME
 
-SKILL_SECTIONS = ("## How to call it", "## Performance",
+SKILL_SECTIONS = ("## How to call it", "## Performance", "## The undo stack is predictable",
                    "## The picture and the window stand on their own beat",
                    "## Where the interfaces are written down")
 

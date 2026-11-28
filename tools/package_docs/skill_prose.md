@@ -29,6 +29,12 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 MikuMikuDream uses persistent data structures, so an operator call is cheap: a typical operator like writing a key, undo or redo costs microseconds regardless of size. What a batch costs instead sits in the file io, and in the trip that carries a script to the host and its answer back. So bulk work goes into one script.
 
+## The undo stack predictability
+
+{{operator:push_checkpoint}} is the only operator that pushes a checkpoint, and it does nothing when the document is still the value the stack holds: it appends no cell and answers no_op. Closing an outermost scope calls it once, and a script is one outermost scope, so a script that wrote and returns has already had its checkpoint pushed for it.
+
+That is what lets a script experiment without moving the history: change something, push a checkpoint, measure, undo, round after round. The push of one round takes the place of the cell the undo before it stepped off, so the stack stops where it started, and the checkpoint the close pushes is a no_op for the same reason. The person is left with the history they had.
+
 ## The picture and the window stand on their own beat
 
 The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat_viewport}}` walks that beat and answers with the picture after it - one call, one beat, the same beat the window's own clock makes.
