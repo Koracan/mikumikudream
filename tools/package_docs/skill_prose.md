@@ -27,7 +27,7 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 ## Performance
 
-An operator call is cheap: a typical operator, reading or writing a key, costs microseconds. What a batch costs instead sits in the file io, and in the trip that carries a script to the host and its answer back. So bulk work goes into one script.
+MikuMikuDream uses persistent data structures, so an operator call is cheap: a typical operator like writing a key, undo or redo costs microseconds regardless of size. What a batch costs instead sits in the file io, and in the trip that carries a script to the host and its answer back. So bulk work goes into one script.
 
 ## The picture and the window stand on their own beat
 
