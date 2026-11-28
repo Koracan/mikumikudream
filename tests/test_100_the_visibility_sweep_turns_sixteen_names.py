@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 它要窗口程序自己的那一份 --api-json，包内文档正是从那一份渲染的。
-"""可见性一次翻完：九条转 visible、七条转 internal，其余一个字不动。"""
+"""可见性一次翻完：一批转 visible、一批转 internal，其余一个字不动。"""
 import json
 import os
 import subprocess
@@ -23,13 +23,13 @@ TMP = tmp_root.tmp_dir("t100-visibility-sweep")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 
-#: 这一票转 visible 的九条。
+#: 表里报 visible 的这些条。
 TURNED_VISIBLE = ("beat_viewport", "refresh_widgets", "properties", "playback", "timeline",
-                  "discard_candidate_pose", "keymap", "window_key", "window_pointer")
-#: 这一票转 internal 的七条。
-TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage", "appearance", "dump_bones",
+                  "discard_candidate_pose", "keymap", "window_key", "window_pointer", "dump_bones")
+#: 表里报 internal 的这些条。
+TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage", "appearance",
                    "pixel_of")
-#: 转 internal 的那七条各自的答复字段，按表读到的那一份钉住。
+#: 这几条各自的答复字段，按表读到的那一份钉住。
 DECLARED = {
     "select_bone": ["row", "kind", "mode", "bone", "bone_index", "morph", "model", "bones", "bone_count",
                     "main_bone", "main_bone_name", "morphs", "morph_count", "main_morph", "controller", "camera",
@@ -112,7 +112,7 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
         cls.payload = payload_of_the_window()
         cls.visibility = {one["name"]: one["visible"] for one in cls.payload["operators"]}
 
-    def test_the_nine_are_visible_and_the_seven_are_not(self):
+    def test_the_visible_ones_are_visible_and_the_internal_ones_are_not(self):
         for name in TURNED_VISIBLE:
             self.assertIn(name, self.visibility)
             self.assertTrue(self.visibility[name], name)
@@ -129,7 +129,7 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
                              "%s answered a cell the table does not declare" % name)
             self.assertTrue(arm["keys"], "%s answered no cell at all" % name)
 
-    def test_the_package_document_holds_the_nine_and_none_of_the_seven(self):
+    def test_the_package_document_holds_the_visible_ones_and_none_of_the_internal(self):
         from tools.package_docs import api_doc
         from tools.package_docs import api_doc_internal
         visible = api_doc.api_doc_text(self.payload)

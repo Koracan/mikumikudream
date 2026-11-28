@@ -91,11 +91,15 @@ def _read_the_mark(answer, what):
     raise AssertionError("%s printed no reading line: %s" % (what, json.dumps(answer)[-1500:]))
 
 
+def the_scratch():
+    if not os.path.isdir(TMP):
+        os.makedirs(TMP)
+
+
 def the_window_arm():
     if "window" in _ARM:
         return _ARM["window"]
-    if not os.path.isdir(TMP):
-        os.makedirs(TMP)
+    the_scratch()
     window = Port(label="t169-the-render-device-is-a-cell")
     if window.port is None:
         raise AssertionError("the window opened no control port at all: %s" % " / ".join(window.lines[-20:]))
@@ -110,6 +114,7 @@ def the_window_arm():
 def the_windowless_arm():
     if "host" in _ARM:
         return _ARM["host"]
+    the_scratch()
     with PortOnAHostWithNoWindow(label="t169-a-host-with-no-window") as host:
         answer = run_code(host.port, FILLED)
     _ARM["host"] = _read_the_mark(answer, "the windowless script")
