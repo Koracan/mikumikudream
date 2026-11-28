@@ -73,6 +73,10 @@ struct ManifestPhysicsInputs {
     std::string start_frame_source;
     int preroll_blend_steps = 0;
     int preroll_hold_steps = 0;
+    int preroll_curve_x1 = 0;
+    int preroll_curve_y1 = 0;
+    int preroll_curve_x2 = 0;
+    int preroll_curve_y2 = 0;
     std::string preroll_source;
 };
 

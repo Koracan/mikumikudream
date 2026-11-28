@@ -85,7 +85,11 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
                                    .literal("'"));
         }
         if (inputs.substeps < 1 || inputs.start_frame < 0 || inputs.preroll_blend_steps < 0 ||
-            inputs.preroll_hold_steps < 0) {
+            inputs.preroll_hold_steps < 0 || inputs.preroll_curve_x1 < 0 ||
+            inputs.preroll_curve_x1 > kCurveByteMaximum || inputs.preroll_curve_y1 < 0 ||
+            inputs.preroll_curve_y1 > kCurveByteMaximum || inputs.preroll_curve_x2 < 0 ||
+            inputs.preroll_curve_x2 > kCurveByteMaximum || inputs.preroll_curve_y2 < 0 ||
+            inputs.preroll_curve_y2 > kCurveByteMaximum) {
             return refuse(err, TextBuilder().literal("physics_inputs carries an out-of-range value"));
         }
     }
@@ -178,6 +182,10 @@ void write_physics_inputs(TextBuilder &out, const ManifestPhysicsInputs &inputs)
     out.literal(",\"start_frame_source\":").text(inputs.start_frame_source);
     out.literal(",\"preroll_blend_steps\":").integer(inputs.preroll_blend_steps);
     out.literal(",\"preroll_hold_steps\":").integer(inputs.preroll_hold_steps);
+    out.literal(",\"preroll_curve_x1\":").integer(inputs.preroll_curve_x1);
+    out.literal(",\"preroll_curve_y1\":").integer(inputs.preroll_curve_y1);
+    out.literal(",\"preroll_curve_x2\":").integer(inputs.preroll_curve_x2);
+    out.literal(",\"preroll_curve_y2\":").integer(inputs.preroll_curve_y2);
     out.literal(",\"preroll_source\":").text(inputs.preroll_source);
     out.literal("}");
 }

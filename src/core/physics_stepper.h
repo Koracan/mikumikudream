@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "core/key_types.h"
 #include "core/physics_report.h"
 #include "core/physics_snapshot.h"
 #include "core/pose_set.h"
@@ -130,6 +131,10 @@ class PhysicsStepper {
         (void)blend_steps;
         (void)hold_steps;
     }
+
+    //   The curve the blend steps walk is part of the same seed the two lengths are: it is put on the world by the
+    //   read that walks it, so a profile picked while the world stands still reaches the blend.
+    virtual void set_seed_preroll_curve(const InterpolationCurve &curve) { (void)curve; }
 
     virtual long long steps() const { return 0; }
     virtual bool last_frame_advanced() const { return false; }

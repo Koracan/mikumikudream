@@ -121,6 +121,14 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
     case SessionCell::ProfileOrigin:
         out.text(cells.profile_origin);
         return;
+    case SessionCell::PrerollCurve:
+        out.begin_array();
+        out.integer(cells.preroll_curve.x1);
+        out.integer(cells.preroll_curve.y1);
+        out.integer(cells.preroll_curve.x2);
+        out.integer(cells.preroll_curve.y2);
+        out.end_array();
+        return;
     case SessionCell::Substeps:
         out.integer(cells.substeps);
         return;
@@ -199,6 +207,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::ProjectPath, "project_path", SessionCellWhen::Always},
         {SessionCell::Profile, "profile", SessionCellWhen::Always},
         {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::Always},
+        {SessionCell::PrerollCurve, "preroll_curve", SessionCellWhen::Always},
         {SessionCell::Substeps, "substeps", SessionCellWhen::Always},
         {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::Always},
         {SessionCell::Gravity, "gravity", SessionCellWhen::Always},

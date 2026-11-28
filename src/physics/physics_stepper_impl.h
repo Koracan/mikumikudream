@@ -34,6 +34,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
 
     void set_substeps(int substeps) override;
     void set_seed_preroll(int blend_steps, int hold_steps) override;
+    void set_seed_preroll_curve(const InterpolationCurve &curve) override;
 
     int substeps() const;
     long long steps() const override;
@@ -68,6 +69,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     double step_seconds_ = 0.0;
     int seed_preroll_blend_ = 0;
     int seed_preroll_hold_ = 0;
+    InterpolationCurve seed_preroll_curve_ = kPrerollCurve;
     bool rebuild_pending_ = false;
     FrameIndex rebuild_seed_frame_ = -1;
     PhysicsWorldRebuildNote rebuild_note_;

@@ -37,6 +37,10 @@
   },
   "preroll": {
     "blend_steps": 20,
-    "hold_steps": 200
+    "hold_steps": 200,
+    "curve_x1": 53,
+    "curve_y1": 0,
+    "curve_x2": 74,
+    "curve_y2": 127
   }
 }
