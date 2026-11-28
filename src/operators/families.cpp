@@ -1,6 +1,7 @@
 #include "operators/families.h"
 
 #include "operators/camera_family.h"
+#include "operators/curve_plot_family.h"
 #include "operators/digest_family.h"
 #include "operators/edit_writes.h"
 #include "operators/external_parents.h"
@@ -41,6 +42,7 @@ void register_every_family() {
     register_scene_family();
     register_edit_writes_family();
     register_key_reads_family();
+    register_curve_plot_family();
     register_camera_family();
     register_frame_family();
     register_view_writes();

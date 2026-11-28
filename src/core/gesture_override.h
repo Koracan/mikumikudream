@@ -70,6 +70,15 @@ struct GestureOverrideCurve {
     }
 };
 
+//   一条手势在预滚曲线上的一格候选：混合段那条曲线的四个数。它改的是世界种子的那一格，不是任何一条键，
+//   所以和姿态、键的曲线一样只是一格视图：不进撤销栈、不进工程文件、导出里看不见。
+struct GestureOverridePrerollCurve {
+    bool held = false;
+    InterpolationCurve curve;
+
+    bool holds() const { return held; }
+};
+
 //   一条手势在场景相机上的候选取景：整台 MMD 相机（注视点、角度、距离、视场角、透视），与键同义。
 //   装配、拾取与叠加层读的是它盖在镜头轨上的那一份，所以画面上没有第二处相机。
 struct GestureOverrideCamera {
@@ -91,6 +100,7 @@ struct GestureOverride {
     std::vector<GestureOverrideMorph> morphs;
     GestureOverrideCamera camera;
     GestureOverrideCurve curve;
+    GestureOverridePrerollCurve preroll_curve;
 
     //   The one place that answers "is this candidate this model's": the evaluator and every reading ask here.
     bool belongs_to(int identity) const { return identity == model_identity; }
@@ -106,7 +116,7 @@ struct GestureOverride {
     bool belongs_to_frame(FrameIndex at) const { return frame == at; }
 
     bool holds() const {
-        if (camera.holds() || curve.holds())
+        if (camera.holds() || curve.holds() || preroll_curve.holds())
             return true;
         for (const GestureOverrideBone &entry : bones) {
             if (entry.holds())

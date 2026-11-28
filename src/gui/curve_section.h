@@ -4,6 +4,8 @@
 #include "gui/language.h"
 #include "gui/panel_fields.h"
 
+#include "core/curve_geometry.h"
+
 #include <QtCore/QObject>
 #include <QtCore/QPointF>
 #include <QtCore/QRectF>
@@ -58,8 +60,8 @@ class CurveSection : public QObject {
 
   public:
     //   The side the plot is drawn at, at most: the scene hands its own width, and the square is the smaller of the two.
-    static constexpr int kLargestSide = 240;
-    static constexpr double kHitRadius = 8.0;
+    static constexpr int kLargestSide = kCurvePlotLargestSide;
+    static constexpr double kHitRadius = kCurveHitRadius;
 
     explicit CurveSection(QObject *parent = nullptr);
 
