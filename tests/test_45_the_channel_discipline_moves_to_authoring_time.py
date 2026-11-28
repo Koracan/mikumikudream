@@ -40,6 +40,8 @@ DECLARED = {
     "append-child-first": {"bone": 7, "morph": 0, "camera": 0, "light": 0, "ik": 0},
     "key-reads-camera": {"bone": 0, "morph": 0, "camera": 4, "light": 0, "ik": 0},
     "leg-through-skirt": {"bone": 3, "morph": 0, "camera": 0, "light": 0, "ik": 0},
+    "fold-within-one-part": {"bone": 2, "morph": 0, "camera": 0, "light": 0, "ik": 0},
+    "shared-corner-across-parts": {"bone": 2, "morph": 0, "camera": 0, "light": 0, "ik": 0},
 }
 
 

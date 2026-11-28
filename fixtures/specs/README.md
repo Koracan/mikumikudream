@@ -9,10 +9,13 @@ themselves keep the order of the file format (materials, bones, morphs, display 
 soft bodies; bone, morph, camera, light, self shadow, ik) whatever order the lines were declared in: a record
 only sees what is declared above it, so a reference that points forward is refused, not resolved later. A
 child row belongs to the record above it (ik_link to the bone, morph_* to the morph, frame_element to the
-display frame, soft_body_anchor and pinned_vertex to the soft body, ik_enable to the ik_key).
+display frame, soft_body_anchor and pinned_vertex to the soft body, ik_enable to the ik_key, tri to the
+material).
 
 A field name is the field of the io struct it lands in (`src/io/pmx_file.h`, `src/io/vmd_file.h`), one
-table row per field. A name is a quoted symbol; an index field is a quoted symbol too, or the word `none`
+table row per field. The two surface rows are the exception: `quad` takes the corners and the skinning of
+the four vertices it grows, `tri` takes three vertex indices of vertices already written and grows none.
+A name is a quoted symbol; an index field is a quoted symbol too, or the word `none`
 for -1; an enum is one of the words of its table; flags are those words in a tuple; a field a record does
 not name keeps the POD default. `camera_key` is the one record that must name every field of its table.
 
