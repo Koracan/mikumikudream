@@ -212,12 +212,10 @@ void DerivedStore::note_penetration(const std::string &asset_key, std::shared_pt
     penetration.push_back(std::move(fresh));
 }
 
-const std::vector<Vec3> &DerivedStore::skinned_positions_of(std::size_t model, const ModelAsset &asset) {
-    static const std::vector<Vec3> nothing;
+SkeletonEvaluator::SkinnedModel DerivedStore::skinned_of(std::size_t model, const ModelAsset &asset) {
     if (rig.machine == nullptr || model >= rig.machine->results().size())
-        return nothing;
-    const SkeletonEvaluator::SkinnedModel skin = rig.machine->skin_of(model, rig.machine->results()[model], asset);
-    return skin.positions == nullptr ? nothing : *skin.positions;
+        return SkeletonEvaluator::SkinnedModel{};
+    return rig.machine->skin_of(model, rig.machine->results()[model], asset);
 }
 
 const PenetrationFacts &penetration_facts_of(const ModelAsset &asset) {

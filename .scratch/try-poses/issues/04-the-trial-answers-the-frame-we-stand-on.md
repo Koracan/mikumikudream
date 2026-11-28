@@ -10,7 +10,7 @@
 
 - [x] 空候选答出三档各三个数与归属，归属指向那一对部位、那个顶点与深度；数字与样机说明里手算的深度一致到小数点后两位。
 - [x] 同部位内部的穿插不计——一样机场景判得出来。（「与被测顶点共用顶点的三角形不计」这半条按 tech lead 的裁决作废：换成顶点到三角形的有符号距离之后它恒为空，实现里不留这条条件。）
-- [ ] 顶点侧部位取**资产顺序里第一个引用该顶点的材质**——跨材质共用顶点的那份样机判得出来（见票尾「共用顶点那条规则为什么撤掉」）。**还没判到**：那份样机的动作就是静置姿态，判定扣掉基线之后整份答案全是 0，归属没有可观察面；样机要改（见票尾「样机要改的那一处」）。
+- [x] 顶点侧部位取**资产顺序里第一个引用该顶点的材质**——跨材质共用顶点的那份样机判出来了：帧 10 读到 1 个顶点、最深 1.00、平方和 1.00，`worst` 的两个部位是 (受け材質, 共有材質)、顶点 3。反证：把「先到先得」临时改成「后来者覆盖」，同一帧变成 0 个顶点、`worst` 是 null，几何一个数没变。落在 `tests/test_170` 里。
 - [x] 扣基线：静置那一帧的答案里，天生交叠的那一对超阈顶点数为零。
 - [x] 帧不是当前帧、会话不在导出预览，各是一次具名拒绝，名字说得出是哪一条。
 - [x] 反证：把基线那一格换成零，判据必须红并点名是哪个数变了。
@@ -82,9 +82,9 @@
 因此那份样机的两个可观察面是分开的：几何数（顶点数、最大深度、深度平方和）照常由深度那套算；**部位归属**（它落在哪一对部位里、`worst` 指向哪一对）由这条规则算。反证落在后者上——把「第一个引用它的材质说了算」临时改成「最后一个说了算」，归属必须变而几何数不变。
 
 
-### 样机要改的那一处
+### 样机要改的那一处（已由 02b 落地）
 
-`shared-corner-across-parts` 现在判不到那条规则，原因是**它的动作就是静置姿态**（一条 `bone_key` 在帧 0，位置原点、无父、无旋转）。判定扣掉静置基线之后，那份样机在任何帧都答全零——而「第一个引用它的材质说了算」这条规则的可观察面正是**归属**，没有非零的穿透就没有归属可看。
+`shared-corner-across-parts` 原来判不到那条规则，原因是**它的动作就是静置姿态**（一条 `bone_key` 在帧 0，位置原点、无父、无旋转）。判定扣掉静置基线之后，那份样机在任何帧都答全零——而「第一个引用它的材质说了算」这条规则的可观察面正是**归属**，没有非零的穿透就没有归属可看。
 
 这不是判定的毛病，是样机的毛病：它要有一个**把两个面分开某一段**的帧。改法（我自己改）：在 `bone.sharer` 上加三个键，帧 0 与 20 在原点、帧 10 在 `(0,1,0)`。于是帧 10 上：
 
@@ -341,6 +341,200 @@ counts: cases=674 passed=674 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 - `--api-json` 仍是 GUI 116 / 73、CLI 80 / 64，schema `mmdm.api/46`；包内文档两条自检仍空、散文 117 行。
 - 单次调用耗时（返工后重测）：min 0.014 / p50 0.036 / p90 0.044 / max 0.189 ms。
+
+
+## 返工二（tech lead 接样机时撞出的两个判定语义错误）
+
+现场：`shared-corner-across-parts` 在帧 0 / 10 / 20 三个数全是 0。两个错都不是样机的，是判定自己的。
+
+### 错误一：垂足落在三角形外面的点，被当成穿进去了
+
+旧查询取的是「到三角形最近点」的欧氏距离，最近点落在边上也算——于是任何「站在某个部位平面的法线一侧、但投影落在该部位边界之外」的顶点都被编出一个正深度。真实模型上一个部位的三角形只覆盖它自己那一小块，所以这一条会把大片没穿模的顶点报成穿过。
+
+改法：一个三角形算一次穿透，必须两半同时成立——点站在这个三角形自己法线的那一侧，**并且**它在三角形平面上的垂足落在这个三角形之内（重心坐标三个都非负）。垂足落在三角形外面就不是这个三角形的穿透。
+
+```diff
+-            const Vec3 across = cross(corner_c - corner_a, corner_b - corner_a);
+-            const float across_length = length(across);
+-            if (!(across_length > 0.0f))
+-                continue;
+-            const Vec3 nearest_point = closest_point_on_triangle(corner_a, corner_b, corner_c, point);
+-            const Vec3 offset = point - nearest_point;
+-            const double distance = std::sqrt(static_cast<double>(dot(offset, offset)));
+-            if (distance >= nearest)
+-                continue;
+-            nearest = distance;
+-            best.found = true;
+-            best.distance = distance;
+-            best.slot = slot;
+-            best.behind = dot(point - corner_a, across) < 0.0f;
++            const Vec3 side = facing * (1.0f / facing_length);
++            const double towards_face = dot(point - positions[a], side);
++            const double depth = -towards_face;
++            if (!(depth > 0.0) || depth >= shallowest)
++                continue;
++            const Vec3 foot = point - side * static_cast<float>(towards_face);
++            if (!a_foot_falls_inside(positions[a], positions[b], positions[c], foot))
++                continue;
++            shallowest = depth;
++            best.found = true;
++            best.depth = depth;
++            best.slot = slot;
+```
+
+`closest_point_on_triangle` 整个删掉了（垂足在三角形之内时，平面距离**就是**最近的欧氏距离，最近点不再需要算）。
+
+### 错误二：取「最近的那个三角形」，而不是取「最小的那个正深度」
+
+样机里那条 `tri indices=(0,2,3)` 抖出了它：那条三角形属于 `sharer`，三个角就是 `holder` 的三个角，于是下标 3 到 `sharer` 那个部位的最近三角形是**它自己**（距离 0），把这个顶点在方片里穿进去的 3.00 遮住了。
+
+改法：一个部位对一个顶点的深度取**该部位所有「垂足在三角形之内、平面距离严格大于零」的三角形里最小的那个**。距离为零的三角形（顶点自己所在的那几个）不参与——它们本来就不是穿进去。
+
+```diff
+-struct NearestTriangle {
+-    bool found = false;
+-    double distance = 0.0;
+-    bool behind = false;
+-    std::uint32_t slot = 0;
+-};
++struct CrossingOfPart {
++    bool found = false;
++    double depth = 0.0;
++    std::uint32_t slot = 0;
++};
+@@ 剪枝的下界不变，找的是最小正深度
+-        if (box_distance(node.lo, node.hi, point) >= nearest)
++        if (box_distance(node.lo, node.hi, point) >= shallowest)
+@@ 调用点
+-            const NearestTriangle nearest = nearest_triangle_of(mesh, boxes, positions, positions[vertex]);
+-            if (!nearest.found || !nearest.behind || !(nearest.distance > 0.0))
++            const CrossingOfPart crossing = shallowest_crossing_of(mesh, boxes, positions, normals, positions[vertex]);
++            if (!crossing.found)
+                 continue;
+@@ 有符号的深度就是「离表面最近的那一处有多远」，所以是最小正深度，不是最深那个
+-            out.push_back(PenetrationCrossing{..., nearest.distance});
++            out.push_back(PenetrationCrossing{..., crossing.depth});
+```
+
+### 第三件：三角形的法线取资产自己声明的那一个，不从环绕方向算
+
+改这两条的时候撞上一件事，必须一起交代：**「三角形的几何法线」不能从环绕方向算**。
+
+字节实测（两份都是 `quad … winding=forward`，两条三角形的下标都是 `(0,1,2)`，投影到 xy 都是逆时针）：
+
+| 样机 | `(0,1,2)` 的三个角 | 环绕方向算出来的 | 资产声明的法线 |
+|---|---|---|---|
+| `leg-through-skirt` 的裙 | (-2,6,0) (2,6,0) (2,10,0) | (0,0,-1) | **-z** |
+| `shared-corner` 的菱形 | (2,0,0) (0,2,0) (-2,0,0) | (0,0,-1) | **+z** |
+
+同一个环绕方向，两份样机的法线相反。`disciplines.md` 的表格写的是「每条 `quad` 的 `normal=` 与它自己的几何法线同向」，而两份样机要的数（裙腿 +1.00、共用顶点 +3.00）只有在取**顶点声明的那条法线**时同时成立。所以判定现在取三角形三个顶点声明法线之和（归一化）；三个角落的方向不一致时取它们的和，和为零时这个三角形不参与（资产没说哪一侧是外面）。
+
+这一条也让「MMD 正面朝 CW」那个约定从这份文件里退场了：这里不再有第二处写环绕方向的地方。
+
+### 改完的读数（三个样机）
+
+```
+shared-corner-across-parts 0  {'hard_to_hard': (0, 0.0, 0.0), ...} worst= None
+shared-corner-across-parts 10 {'hard_to_hard': (1, 1.0, 1.0), ...} worst= {'a': '受け材質', 'b': '共有材質', 'vertex': 3, 'depth': 1.0} parts= {'bone_groups': 1, 'vertex_groups': 2}
+shared-corner-across-parts 20 {'hard_to_hard': (0, 0.0, 0.0), ...} worst= None
+fold-within-one-part 0        {'hard_to_hard': (0, 0.0, 0.0), ...} worst= None parts= {'bone_groups': 1, 'vertex_groups': 1}
+fold-within-one-part 7        {'hard_to_hard': (0, 0.0, 0.0), ...} worst= None
+leg-through-skirt 0          全零 worst=null
+leg-through-skirt 12         {'hard_to_hard': (4, 0.75, 2.25), ...} worst= {'a': '脚', 'b': 'スカート地', 'vertex': 4, 'depth': 0.75} parts= {'bone_groups': 4, 'vertex_groups': 2}
+leg-through-skirt 24         全零 worst=null
+```
+
+改前（同一个二进制、同一个场景，只有那两条查询规则还旧）：
+
+```
+shared-corner-across-parts 10 {'hard_to_hard': (0, 0.0, 0.0), ...} worst= None
+```
+
+`leg-through-skirt` 的三个数一个都没变（4 / 0.75 / 2.25，两帧全零）。
+
+### 反证一：归属那条规则（第一个引用它的材质 vs 最后一个）
+
+把 `name_the_vertex_parts` 里「先到先得」那半条临时改成「后来者覆盖」，别的一个字不动：
+
+```diff
+-                if (vertex < vertices && out->vertex_part[vertex] == kNoPart)
+-                    out->vertex_part[vertex] = static_cast<std::uint32_t>(material);
++                if (vertex < vertices)
++                    out->vertex_part[vertex] = static_cast<std::uint32_t>(material);
+```
+
+```
+改前（第一个引用它的材质）
+shared-corner-across-parts 10 {'hard_to_hard': (1, 1.0, 1.0), ...} worst= {'a': '受け材質', 'b': '共有材質', 'vertex': 3, 'depth': 1.0}
+改后（最后一个引用它的材质）
+shared-corner-across-parts 10 {'hard_to_hard': (0, 0.0, 0.0), ...} worst= None
+shared-corner-across-parts 0 / 20 与 fold、leg 两份样机：一个数都没变
+```
+
+几何一点没动，只是归属换了持有人，那份「1 个顶点 1.00」就没有了——归属这条规则的可观察面在这里。
+
+### 反证二：同部位不成对
+
+把 `crossings_of_one_pose` 里「`vertex_part[vertex] == part` 就跳过」整条拿掉：
+
+```diff
+         for (std::uint32_t vertex = 0; vertex < positions.size(); vertex++) {
+-            if (facts.parts.vertex_part[vertex] == part)
+-                continue;
+             const CrossingOfPart crossing
+```
+
+```
+改前（同部位不成对）：fold-within-one-part 0   (0, 0.0, 0.0)   worst= None
+改后（拿掉那条规则）：fold-within-one-part 0   (2, 2.0, 8.0)   worst= {'a': '折り面', 'b': '折り面', 'vertex': 2, 'depth': 2.0}
+```
+
+**这里有一处必须交代**：只拿掉那条规则还不够，因为静置基线是**同一个判定**在同一对上的取值——这份样机的动作就是静置姿态，所以基线正好把那个 2.00 全部扣掉，读数仍然是零。要看见 2 / 2.00 / 8.00，得同时把基线那一格也换成零（把 `rest_depth_on` 直接返回 0.0）。也就是说：这份样机在「同部位不成对」这条规则下恒为零，是两件事叠出来的——规则本身，加上「基线是同一个判定」这条代数关系。`disciplines.md` 那一段写的 2 / 2.00 / 8.00 是**几何量**，答案要把它报出来必须是规则不在**并且**基线不在。
+
+### 判定里改了哪几条（`penetration_depth` 逐条）
+
+1. `penetration_crossings_of` 多收一条 `normals`（逐顶点的世界法线，和位置同一次蒙皮出来的）；两条流与资产对不上就一个穿透都不答。
+2. 查询从「最近三角形 + 它所在那一侧」换成「**最小正深度**」：三个条件同时成立才算——点在三角形法线的背面（`depth = -dot(point - a, side)` 严格大于零）、垂足在三角形之内、并且这个 `depth` 比这个部位已经找到的更小。
+3. 裁剪的下界仍然是盒距（`box_distance >= shallowest` 就跳过），只是量换成了「已找到的最小正深度」——一个三角形要到这个点的距离至少是盒距，而垂足在三角形之内时平面距离就是最近距离，所以这个下界仍然成立。
+4. `closest_point_on_triangle` 删除；新增 `a_foot_falls_inside`（重心坐标，边与角算在内）。
+5. 法线来源：三角形三个顶点声明法线之和；和为零的三角形不参与。
+6. 静置基线：`rest_normals` 取资产自己的逐顶点法线（静置姿态不旋转法线，所以那就是同一次判定的法线）。
+7. 分区树、盒子的摆放时机、档位、部位侧一条没动。`bytes_of_penetration_facts` 与派生的账没变（没有新增驻留数据）。
+8. `penetration_depth.h` 那段说口径的注释按新口径重写了（这是必须写的注释：它记的是这条判据的正负与取舍，也是这一票唯一写取舍的地方）。
+
+`skinned_positions_of` 换成 `skinned_of`，返回 `SkeletonEvaluator::SkinnedModel`（位置与法线两条流，同一次 `skin_of`）。
+
+### 判据：`test_170` 扩到三个样机
+
+9 个用例，三个样机各跑一次脚本（开空工程、装模型与动作、按帧问、再问三条具名拒绝）加一次 `--api-json`。判到的数：
+
+- `leg-through-skirt` 帧 12 = (4, 0.75, 2.25)、`worst` 顶点 4 深度 0.75 两个不同部位、`parts` (4, 2)；帧 0 / 24 全零且 `worst` 是 null。
+- `fold-within-one-part` 帧 0 / 7 全零、`worst` null、`parts` (1, 1)。
+- `shared-corner-across-parts` 帧 10 = (1, 1.0, 1.0)、`worst` 顶点 3 深度 1.00 且两个部位**按名字**是 (受け材質, 共有材質)——这条规则判的就是「谁持有下标 3」，所以这两个名字是判据的一半；帧 0 / 20 全零且 null、`parts` (1, 2)。
+- 三条具名拒绝在三个样机上各判一次（帧号按那份样机自己读的那一帧算，不钉数字）。
+- 六个反证：扣基线之前的 1.00、静置帧的 4 个顶点、归属换成「最后一个」（读数零）、同部位凑成对（2 个顶点）、`visible` 改成 false、一句点不出名字的拒绝。
+
+**它拦的是哪件真实会出错的事**：判定给的是「顶点到三角形的最近距离、用那个面自己的法线定正负、再减掉同一对在静置姿态下已有的深度」。正负搞反；**垂足落在部位外面却被当成穿进去**（真实模型上大片没穿模的顶点会被报成穿过）；**取最近三角形而不是最小正深度**（顶点自己所在的那个三角形把它在别处的穿透遮住）；不扣基线；部位归属取错材质；三条拒绝退化成一句笼统的失败——每一样都会让写求解器的人拿到一把读错的尺子。
+
+**产品换一种同样正确的写法时它为什么仍然绿**：只读算子表的声明与答案里的数，不读源码、不钉实现（换均匀网格或另一种 BVH、换一处蒙皮的调用、换一种区间判定写法都行）；不钉读数格数（三档按名字读）、不钉散文（只认参数名、答案键、与拒绝里点得出是哪一条的那几个词）、不读时钟、不设时长上界。三个样机各自判的是一件**可以分开换掉的规则**：基线、同部位不成对、归属——反证各自只动一条，其余读数不动。
+
+### 验收（返工二之后）
+
+- `mise run test --tier fast -j 6`：
+
+```
+[RESULT] passed 676, failed 0, errored 0, skipped 0, unknown 0
+counts: cases=676 passed=676 failed=0 errored=0 skipped=0 unknown=0 => green
+```
+
+  （674 = 合并主线之后的整档，+2 = `test_170` 从 7 个用例长到 9 个。）
+- 单跑 `test_170`：`passed 9, failed 0`。
+- `mise run lint` 通过；`--api-json` 未变（`try_poses` 仍可见、三条参数、`candidates` 是 `turn groups`）。
+
+### 留给 tech lead 的两处（我不动）
+
+- ADR-0062 正文那句「量的是它到那个三角形的距离」现在需要一个从句：垂足必须落在这个三角形之内、距离严格大于零，一个部位取这些里面**最小的**那个。这是你的文件。
+- `assets/fixtures/disciplines.md` 的 `fold-within-one-part` 那一段说「拿掉规则之后给出 2 / 2.00 / 8.00」，严格说还要说明这是**几何量**：答案里要看见它，基线那一格也得不在（见反证二）。
 
 ### 附：一处想改的（没有动）
 
