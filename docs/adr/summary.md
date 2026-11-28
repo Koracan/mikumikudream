@@ -62,3 +62,7 @@
 - [0058](0058-the-physics-configuration-is-a-script-dialog.md)：物理配置是一段脚本弹窗，读一次写一次都经算子
 - [0059](0059-the-bone-stream-is-a-texture.md)：骨矩阵流铺成一张 RGBA32F 贴图，骨架没有根数上限
 - [0060](0060-a-batch-crosses-as-a-snapshot.md)：一批字节以不可变快照跨到绘制线程，绘制一轮读的那份不会被下一拍换掉
+- [0061](0061-a-trial-is-not-a-gesture-override.md)：试算不进会话，基准是导出预览已模拟好的姿态，答案自陈它有多假
+- [0062](0062-penetration-is-a-signed-depth-over-part-pairs.md)：穿模是部位对上的三角面有符号深度，扣静置基线，档位落在顶点上
+- [0063](0063-a-part-comes-from-two-asset-groupings.md)：部位骨侧取表示枠、顶点侧取材质，两侧不要求一致，也不猜名字
+- [0064](0064-the-repair-of-penetration-is-not-an-operator.md)：只交判定与试算，永不交出一个"修好"
