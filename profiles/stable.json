@@ -36,7 +36,7 @@
     "disable_collisions_between_linked_bodies": true
   },
   "preroll": {
-    "seed": "rest",
+    "seed": "stance",
     "blend_steps": 20,
     "hold_steps": 200,
     "curve_x1": 53,
