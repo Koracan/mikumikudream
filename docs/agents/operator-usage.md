@@ -57,4 +57,4 @@ exitCode = {"name":string, "code":number, "outcomes":string, "meaning":string}
 field    = {"name":string, "type":string, "optional":bool, "help":string, "fields":[field]}
 ```
 
-`data` 那一格是声明：包内文档 `writes:` 之后那行 `data:` 由它渲染，字段名一个都不手写。自检路径（`MMDM_DATA_CHECK`）会把答复真写出来的键路径与它逐层对一遍，多一个没声明的、少一个声明过的、类型不对，都以 `data-drift` 点名。
+`data` 那一格是声明：包内文档 `writes:` 之后那行 `data:` 由它渲染，字段名一个都不手写。这份声明就是答案自己的 writer，门把同一个函数对着真的 sink 跑一遍得到答案，所以声明与答案之间没有第二份事实可对；渲染出来的文档与声明是否一致由 `api_doc_problems` 对账，偏了报 `data-drift`。
