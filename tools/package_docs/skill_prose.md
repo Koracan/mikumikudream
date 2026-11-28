@@ -25,6 +25,10 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 `--json` makes any verb write the whole answer (status, result, stdout, stderr, message) as one JSON line; on success that is what `run` prints anyway.
 
+## Performance
+
+An operator call is cheap: a typical operator, reading or writing a key, costs microseconds. What a batch costs instead sits in the file io, and in the trip that carries a script to the host and its answer back. So bulk work goes into one script.
+
 ## The picture and the window stand on their own beat
 
 The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat_viewport}}` walks that beat and answers with the picture after it - one call, one beat, the same beat the window's own clock makes.
