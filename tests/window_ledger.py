@@ -10,6 +10,15 @@ from tools.package_docs import package_names  # noqa: E402
 
 # 一次窗口调用算一次进程启动；worker 在 spawn 处数真实 launch，超预算即作废该模块的结论。
 WINDOW_COLD_START_BUDGETS = {
+    "test_168_the_physics_configuration_box_is_one_call_per_change": (4, "three of the four arms are the same row"
+        " answered three ways, and a fake that answers the dialog cannot be taken back out in one process: the row with"
+        " the box's answer installed, the row with a box already up (a second box cannot be made, and the box stands on"
+        " that process's own widgets), and the row on the offscreen platform, whose guard can only speak where no fake"
+        " is installed. The fourth is the box itself: one launch carries the whole string it is asked about (opened on"
+        " the session's cells, a length landed with a checkpoint and an undo, a drag held and landed, a drag cancelled,"
+        " the reset row, and the words in both languages) because every one of them is about one session and one"
+        " history, and a second launch would stand on another session. 4 launches in one run of this module (measured"
+        " 2026-11-28); the number is the bound"),
     "test_11_portable_package": (37, "the whole-package acceptance drives the packaged window program"
         " (MikuMikuDream.exe, the package's name for the same program) through five blocks, and every arm starts its"
         " own process: its own data root, its own stdout and its own control port are the evidence, so one process"
@@ -249,6 +258,12 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
+    "test_168_the_physics_configuration_box_is_one_call_per_change": "[window-run] what it judges is a window's own"
+        " box: the row it is opened from is that scene's Action, found by its object name and triggered as a click"
+        " does; the document it writes is that window's session, and the picture the drag moves is that session's world,"
+        " rebuilt under the candidate the drag holds; and the box itself stands on the QApplication that window made,"
+        " which is the only one a host with no window does not have. A host with no window has no scene, no row, no"
+        " session and no QApplication, so this row stays on the window host and pays for its four launches",
     "test_144_the_ik_switch_is_a_cell": "[window-run] what it judges is a row of cells of a window's own properties"
         " panel: their pixels come from that window's publish, the click is a press and a release into its item tree, and"
         " the fill it is compared against is that scene's own binding of the panel's state. The write is the window's own"

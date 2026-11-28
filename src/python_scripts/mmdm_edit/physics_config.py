@@ -1,0 +1,9 @@
+from mmdm_edit import physics_config_dialog
+
+
+def main():
+    if not physics_config_dialog.ask():
+        print('nothing was changed: the physics configuration box was not answered')
+
+
+main()

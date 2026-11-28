@@ -47,6 +47,11 @@ class Commands(QObject):
 
     @Slot()
     @mmdm.command
+    def physics_config(self):
+        _the_script('mmdm_edit.physics_config')
+
+    @Slot()
+    @mmdm.command
     def external_parent(self):
         _the_script('mmdm_edit.external_parent')
 
