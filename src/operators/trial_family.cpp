@@ -121,30 +121,52 @@ const std::string &part_name(const ModelAsset &asset, std::size_t part) {
     return part < asset.materials.size() ? asset.materials[part].name : nothing;
 }
 
-//   One tier's three numbers, out of that tier's crossings: a vertex that crosses into two parts of the same tier is one
-//   vertex at its deepest, because the number the reading calls vertices counts vertices and not the places they cross.
-TierReading one_tier(std::vector<PenetrationCrossing> &crossings) {
-    TierReading reading;
-    std::sort(crossings.begin(), crossings.end(), [](const PenetrationCrossing &one, const PenetrationCrossing &other) {
-        return one.vertex != other.vertex ? one.vertex < other.vertex : one.depth > other.depth;
-    });
-    for (std::size_t at = 0; at < crossings.size(); at++) {
-        if (at != 0 && crossings[at].vertex == crossings[at - 1].vertex)
-            continue;
-        reading.vertices += 1;
-        reading.deepest = std::max(reading.deepest, crossings[at].depth);
-        reading.depth_squared_sum += crossings[at].depth * crossings[at].depth;
+//   The deepest crossing each vertex has in each tier. A vertex that crosses into two parts of the same tier is one
+//   vertex at its deepest, so a tier's numbers are read off these cells and not off the crossings: the count is the
+//   vertices that have one, the deepest is the largest of them, and the sum of squares is added up in vertex order -
+//   the order that sum was added up in when it was read off a sort by vertex, so its last bit is the same bit.
+class TierTotals {
+  public:
+    void open(std::size_t vertices) {
+        if (deepest_.size() != vertices * kTierCount)
+            deepest_.assign(vertices * kTierCount, -1.0);
+        vertices_ = vertices;
     }
-    return reading;
-}
+    void note(const PenetrationCrossing &one) {
+        const std::size_t at = static_cast<std::size_t>(one.tier) * vertices_ + one.vertex;
+        if (one.depth > deepest_[at])
+            deepest_[at] = one.depth;
+    }
+    void read(std::array<TierReading, kTierCount> *out) {
+        for (std::size_t tier = 0; tier < kTierCount; tier++)
+            (*out)[tier] = TierReading{};
+        for (std::size_t vertex = 0; vertex < vertices_; vertex++) {
+            for (std::size_t tier = 0; tier < kTierCount; tier++) {
+                const std::size_t at = tier * vertices_ + vertex;
+                const double depth = deepest_[at];
+                if (!(depth > 0.0))
+                    continue;
+                TierReading &reading = (*out)[tier];
+                reading.vertices += 1;
+                reading.deepest = std::max(reading.deepest, depth);
+                reading.depth_squared_sum += depth * depth;
+                deepest_[at] = -1.0;
+            }
+        }
+    }
+
+  private:
+    std::vector<double> deepest_;
+    std::size_t vertices_ = 0;
+};
 
 //   What one candidate of one frame came to: the three tiers kept apart, and the deepest crossing of all of them, which is
 //   one crossing and not one vertex.
-CandidateReading one_candidate(const ModelAsset &asset, const std::vector<PenetrationCrossing> &crossings) {
+CandidateReading one_candidate(const ModelAsset &asset, const std::vector<PenetrationCrossing> &crossings,
+                               TierTotals *totals) {
     CandidateReading candidate;
-    std::array<std::vector<PenetrationCrossing>, kTierCount> by_tier;
     for (const PenetrationCrossing &one : crossings) {
-        by_tier[static_cast<std::size_t>(one.tier)].push_back(one);
+        totals->note(one);
         if (candidate.worst.holds && one.depth <= candidate.worst.depth)
             continue;
         candidate.worst.holds = true;
@@ -153,11 +175,9 @@ CandidateReading one_candidate(const ModelAsset &asset, const std::vector<Penetr
         candidate.worst.vertex = one.vertex;
         candidate.worst.depth = one.depth;
     }
-    for (std::size_t tier = 0; tier < kTierCount; tier++)
-        candidate.tiers[tier] = one_tier(by_tier[tier]);
+    totals->read(&candidate.tiers);
     return candidate;
 }
-
 //   Whether this frame presents the asset's own rest pose: nothing of the pose is animated, no morph weight is anything
 //   but zero, and no rigid body wrote a row back here. The judgement's baseline is that same pose, so this is the frame
 //   the two ends of the subtraction read one geometry on, and it reads zero however far the engine's own rest pose
@@ -312,8 +332,11 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     //   A call that names no candidate answers one candidate: the frame as it stands, which is the zero point every other
     //   answer of that call is read against.
     const std::size_t answers = turns.empty() ? 1 : turns.size();
+    TierTotals totals;
+    totals.open(asset->vertices.size());
     for (std::size_t group = 0; group < answers; group++) {
-        CandidateReading candidate = one_candidate(*asset, trial.ask(group));
+        CandidateReading candidate;
+        candidate = one_candidate(*asset, trial.ask(group), &totals);
         candidate.index = group;
         reading.candidates.push_back(std::move(candidate));
     }
@@ -333,6 +356,8 @@ void register_trial_family() {
         " there is taken off, kept apart by the three tiers its two ends add up to, with the deepest single crossing"
         " named, once per candidate. A depth is reported at no more than two model units, and a vertex further inside a"
         " part than that reads as exactly two: the number says how far in a vertex is, not how large the part it is in."
+        " A crossing has to stay more than a millionth of a model unit below that rest depth to count at all: a hair"
+        " that thin is no pose, and a count that turned on the last bit of it would not be a measurement of one."
         " A candidate is a list of turns, and a turn is a bone name, an axis and an angle laid"
         " onto that bone's own rotation in its parent's space, so the angle a candidate is chosen at is the angle a bone"
         " key is written at. The bones of a call - every bone its candidates name and every bone below each of them - are"

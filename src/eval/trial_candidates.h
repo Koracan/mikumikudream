@@ -2,6 +2,7 @@
 
 #include "core/math.h"
 #include "core/model_asset.h"
+#include "eval/penetration_cells.h"
 #include "eval/penetration_depth.h"
 #include "eval/skinning.h"
 #include "eval/trial_pose.h"
@@ -12,17 +13,22 @@
 
 namespace mmdm {
 
-//   One call about a set of candidates. The frame's pose, the skin it already has, the bone matrix stream it skins by and
-//   the geometry index over each of its parts are taken once; a candidate then turns its own bones, skins the vertices
-//   those bones carry most of, and judges the part pairs it moved. Everything a candidate does not reach keeps the
-//   frame's answer, and that is the whole of the budget: the reverse index from a bone to the vertices it carries most
-//   of says which vertices are whose work, and the index from a vertex to the parts it is a corner of says which part
-//   pairs are whose.
+//   One call about a set of candidates. The frame's pose, the skin it already has, the bone matrix stream it skins by
+//   and the cut of its parts into cells are taken once; a candidate then turns its own bones, skins the vertices
+//   those bones carry most of, lays the handful of triangles it moved over that pose, and judges the pairs of
+//   (vertex, part) those triangles can still be the shallowest crossing of.
+//
+//   Everything a candidate does not reach keeps the frame's answer, and that is the whole of the budget twice over:
+//   the reverse index from a bone to the vertices it carries most of says which vertices are whose work, and a
+//   triangle whose own corners did not move is at the geometry the frame was judged on - so the pairs its prism
+//   reaches are the pairs whose answer cannot have changed, and the frame's crossing there is not recomputed but
+//   kept. Keeping it is not an approximation: it is the same triangle, the same vertex and the same arithmetic, so
+//   the number that comes out is the number a full walk would have taken.
 class TrialOfCandidates {
   public:
-    //   Open the call on one frame of one model: the pose it settled on, the two streams its skin already has, the morph
-    //   weights that skin reads, and the facts every crossing is read from. candidates is one run of turns per candidate,
-    //   already resolved against the skeleton.
+    //   Open the call on one frame of one model: the pose it settled on, the two streams its skin already has, the
+    //   morph weights that skin reads, and the facts every crossing is read from. candidates is one run of turns per
+    //   candidate, already resolved against the skeleton.
     //   hangs is one row per bone, non-zero for a bone whose parent is a bone of another model at this frame.
     //   at_rest says this frame presents the asset's own rest pose: the two streams handed in are then the ones the
     //   baseline was read from, so the frame is judged on them and not on whatever the engine's own rest pose made of
@@ -46,6 +52,10 @@ class TrialOfCandidates {
     void name_the_vertex_parts();
     void name_the_vertices_of_this_candidate();
     void name_the_parts_of_this_candidate();
+    void name_the_moved_slots();
+    void file_the_moved_slots();
+    void name_the_affected_pairs();
+    bool one_pair(std::uint32_t vertex, std::uint32_t part, PenetrationCrossing *out);
     void judge();
 
     const ModelAsset *asset_ = nullptr;
@@ -57,9 +67,11 @@ class TrialOfCandidates {
     TrialTurnedPose pose_;
     SkinScratch scratch_;
     PenetrationIndex index_;
+    PenetrationCells cells_;
 
     std::vector<PenetrationCrossing> frame_crossings_;
     std::vector<PenetrationCrossing> crossings_;
+    std::vector<PenetrationCrossing> fresh_;
 
     //   The frame's skin, which no candidate writes, and this candidate's, which is the frame's everywhere it did not
     //   reach. The frame's skin is the renderer's own answer for this frame and is read, never made again here.
@@ -78,10 +90,32 @@ class TrialOfCandidates {
     std::size_t vertices_reached_ = 0;
     std::vector<std::uint32_t> vertex_part_start_;
     std::vector<std::uint32_t> vertex_parts_;
-    //   This candidate's: the vertices it moves, in vertex order, and the parts whose corners those vertices are.
+    //   This candidate's: the vertices it moves, in vertex order, the parts whose corners those vertices are, and
+    //   which vertices it moved at all (a stamp over every vertex, cleared through the list beside it).
     std::vector<std::uint32_t> vertices_;
     std::vector<std::uint32_t> parts_;
-    std::vector<std::uint8_t> part_moved_;
+    std::vector<std::uint8_t> vertex_moved_;
+
+    //   The triangles this candidate moved, as part and slot, in the order the part's tree visits them: the ones
+    //   whose own three corners are not at the geometry the frame was judged on.
+    std::vector<std::uint64_t> moved_slots_;
+    //   Their constants at the frame's pose, kept beside them: a triangle a candidate moved has left that geometry, and
+    //   the cells it pressed into there are still cells whose pairs the frame's answer was read from.
+    std::vector<PlacedSlot> frame_slots_;
+    std::vector<std::uint32_t> cells_of_slot_;
+    std::vector<std::uint32_t> entry_cell_;
+    std::vector<std::uint32_t> cell_counts_;
+    //   This candidate's own filing of those triangles, cell by cell: the cells they press into at the pose it asks
+    //   for, laid beside the frame's own filing and walked with it, which is how a triangle that moved into a cell
+    //   is still found and one that moved out of it is still looked at.
+    std::vector<std::uint32_t> overlay_cells_;
+    std::vector<std::uint32_t> overlay_start_;
+    std::vector<std::uint32_t> overlay_slots_;
+    //   The (vertex, part) pairs the moved triangles can have changed, as a stamp and the list it is cleared
+    //   through, so a candidate pays for the pairs it reached and not for every pair the model has.
+    std::vector<std::uint8_t> affected_;
+    std::vector<std::uint64_t> affected_pairs_;
+    std::vector<std::vector<std::uint32_t>> affected_vertices_;
 };
 
 }
