@@ -29,7 +29,6 @@ enum class ParamType {
     Integers,
     Numbers,
     ChannelCurves,
-    TurnGroups,
 };
 
 const char *param_type_name(ParamType type);
@@ -64,39 +63,6 @@ struct ChannelCurves {
 
 static_assert(std::is_trivially_copyable_v<ChannelCurves>);
 
-//   One turn of a candidate: the bone it turns, the axis it turns about, and the angle. The name is a view into what the
-//   caller handed the boundary and lives exactly as long as a text parameter's view does.
-struct Turn {
-    std::string_view bone;
-    double axis_x = 0.0;
-    double axis_y = 0.0;
-    double axis_z = 0.0;
-    double angle = 0.0;
-};
-
-//   A turn-group parameter's value: the turns of every candidate laid out end to end, one boundary per group, so a
-//   copied call allocates nothing. 32 groups and 96 turns over all of them are the most one call may carry, and a call
-//   over either is refused by name rather than cut short.
-constexpr std::size_t kTurnGroupsAtMost = 32;
-constexpr std::size_t kTurnsAtMost = 96;
-
-struct TurnGroups {
-    std::array<Turn, kTurnsAtMost> turns{};
-    //   One per group: one past that group's last turn in turns, so a group's turns are the run its own two bounds name.
-    std::array<std::uint8_t, kTurnGroupsAtMost> ends{};
-    std::uint8_t groups = 0;
-    std::uint8_t count = 0;
-
-    std::size_t begin_of(std::size_t group) const { return group == 0 || group >= groups ? 0 : ends[group - 1]; }
-    std::size_t end_of(std::size_t group) const {
-        if (group >= groups)
-            return count;
-        return ends[group];
-    }
-};
-
-static_assert(std::is_trivially_copyable_v<TurnGroups>);
-
 //   A text list's value: one view per entry the call gave, and how many it gave. 32 is the widest list a parameter
 //   declares, so the value is a fixed field and a copied call still allocates nothing.
 constexpr std::size_t kTextsAtMost = 32;
@@ -112,7 +78,7 @@ static_assert(std::is_trivially_copyable_v<Texts>);
 //   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
 //   door says inside that call; a reader that keeps it past the call copies it into a std::string.
 using ParamValue =
-    std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves, Texts, TurnGroups>;
+    std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves, Texts>;
 
 //   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
 //   lives for the process) and the value the declaration says it is.
@@ -167,25 +133,11 @@ NumbersView param_numbers(const Params &params, std::string_view param_name);
 //   The channel map a call gave, or nullptr when it named no such parameter. What one slot's channel is lives in the
 //   declaration's values cell, which names the whole closed set in slot order.
 const ChannelCurves *param_curves(const Params &params, std::string_view param_name);
-//   The turn groups a call gave, or nullptr when it named no such parameter: leaving the parameter out and naming an
-//   empty list are one value, so both read as no turns at all.
-const TurnGroups *param_turn_groups(const Params &params, std::string_view param_name);
 bool param_named(const Params &params, std::string_view param_name);
 
 //   The kind of value a caller has in hand before the boundary converts it (a script's value, say): only the kind the
 //   declared type takes is carried, and any other is refused by name instead of being stringified into the parameter.
-enum class NativeValueKind {
-    Text,
-    ReservedNone,
-    WholeNumber,
-    Number,
-    Switch,
-    NumberList,
-    TextList,
-    ChannelMap,
-    TurnLists,
-    Other
-};
+enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, TextList, ChannelMap, Other };
 
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what);
@@ -213,7 +165,6 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const TurnGroups &value);
 
 //   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table
 //   does not carry fills nothing, so the door refuses the unknown call it always refused.

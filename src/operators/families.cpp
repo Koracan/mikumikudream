@@ -22,7 +22,6 @@
 #include "operators/row_model.h"
 #include "operators/scene_family.h"
 #include "operators/state_family.h"
-#include "operators/trial_family.h"
 #include "operators/view_writes.h"
 #include "operators/writing_family.h"
 
@@ -33,7 +32,6 @@ void register_every_family() {
     register_state_family();
     register_rows_family();
     register_rig_family();
-    register_trial_family();
     register_digest_family();
     register_ledger_family();
     register_history_family();

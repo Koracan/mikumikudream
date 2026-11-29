@@ -6,7 +6,6 @@
 #include "core/pose_set.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
-#include "eval/penetration_depth.h"
 #include "eval/skeleton_evaluator.h"
 #include "eval/world_walk.h"
 #include "session/app_state.h"
@@ -62,7 +61,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
-constexpr std::size_t kDroppableCellCount = 11;
+constexpr std::size_t kDroppableCellCount = 10;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -192,19 +191,6 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
-    //   What one asset answers about penetration: the two labels, the geometry index over each part's own triangles, and
-    //   the depth its own rest pose already has. Its key is the asset's file identity, because every one of those is a
-    //   function of that asset and of nothing else.
-    struct PenetrationSlot {
-        std::string asset_key;
-        std::shared_ptr<const PenetrationFacts> facts;
-        bool holds = false;
-        //   How many times this slot derived those facts: a hit does not move it.
-        long long builds = 0;
-
-        long long bytes() const;
-        bool let_it_go();
-    };
     //   Where one leaf's keys reach: the last frame of a motion's four track lists, or of the camera track, memoised
     //   by the identity of that leaf. A key written into another model leaves this cell alone, and the cell is a
     //   last-frame query per track rather than a walk over the keys.
@@ -300,7 +286,6 @@ struct DerivedStore {
     session::ViewportAssembly assembly;
     GestureSlot gesture;
     std::vector<ChainPlanSlot> chain_plans;
-    std::vector<PenetrationSlot> penetration;
 
     long long bytes_of_frames() const;
     bool let_a_frame_go();
@@ -308,8 +293,6 @@ struct DerivedStore {
     bool let_an_evidence_go();
     long long bytes_of_chain_plans() const;
     bool let_a_chain_plan_go();
-    long long bytes_of_penetration() const;
-    bool let_a_penetration_go();
 
     bool state_still_answers(const StateStamp &now) const;
     void hold_state(const StateStamp &now, values::AppState snapshot);
@@ -351,14 +334,6 @@ struct DerivedStore {
     const ChainPlanSlot *chain_plan_for(const std::string &asset_key) const;
     void note_chain_plan(const std::string &asset_key, std::shared_ptr<const IkChainPlan> plan);
 
-    //   The penetration facts this store holds for one asset, and the one door that puts a freshly derived set in.
-    const PenetrationSlot *penetration_for(const std::string &asset_key) const;
-    void note_penetration(const std::string &asset_key, std::shared_ptr<const PenetrationFacts> facts);
-    //   The skin one model of the resident pose carries, made by the renderer's own formula when that pose is another one
-    //   than the skin already holds: a reader that named the pose the store holds asks for its skin here, so the
-    //   evaluation itself is never asked to skin. Both streams come out of that one pass.
-    SkeletonEvaluator::SkinnedModel skinned_of(std::size_t model, const ModelAsset &asset);
-
     //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
     //   put a computed step in or count a replay of one.
     bool gesture_step_answers(const Identity &edit_version, const Identity &drag, FrameIndex frame) const;
@@ -380,7 +355,6 @@ struct DerivedStore {
         long long profile = 0;
         long long max_key_frame = 0;
         long long chain_plans = 0;
-        long long penetration = 0;
         long long row_model = 0;
         long long frames = 0;
         long long product_evidence = 0;
@@ -417,9 +391,8 @@ struct DerivedStore {
     //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
     //   written: a gesture step is one drag and one candidate, a name resolves in one lookup, a leaf's last key
     //   frame is one last-frame query per track, the chains of one asset are one derive pass plus one arm plan over
-    //   the same skeleton, the penetration facts of one asset are one walk over its triangles plus one skin of its rest
-    //   pose, a row model is one pass over the value and the files its records name, a frame notebook entry and the pose
-    //   of one frame are one evaluation each, and a product is an encode of a motion. The assembly goes before that pose
+    //   the same skeleton, a row model is one pass over the value and the files its records name, a frame notebook entry
+    //   and the pose of one frame are one evaluation each, and a product is an encode of a motion. The assembly goes before that pose
     //   because letting it go costs one write of each instance's vertex stream and the hash of this beat's bone rows -
     //   the pose it is spelled from is a cell of its own and outlives it - and after the evidence because the widget in
     //   hand holds the batch it took until the next beat replaces it. The pose of one frame goes next because letting it
@@ -540,34 +513,6 @@ inline bool DerivedStore::ChainPlanSlot::let_it_go() {
     return true;
 }
 
-inline long long DerivedStore::PenetrationSlot::bytes() const {
-    if (!holds)
-        return 0;
-    return static_cast<long long>(sizeof(*this) + asset_key.size()) +
-           (facts == nullptr ? 0 : bytes_of_penetration_facts(*facts));
-}
-
-inline bool DerivedStore::PenetrationSlot::let_it_go() {
-    if (!holds)
-        return false;
-    *this = PenetrationSlot{};
-    return true;
-}
-
-inline long long DerivedStore::bytes_of_penetration() const {
-    long long bytes = 0;
-    for (const PenetrationSlot &slot : penetration)
-        bytes += slot.bytes();
-    return bytes;
-}
-
-inline bool DerivedStore::let_a_penetration_go() {
-    if (penetration.empty())
-        return false;
-    penetration.erase(penetration.begin());
-    return true;
-}
-
 inline long long DerivedStore::MaxKeyFrameSlot::bytes() const {
     return holds ? static_cast<long long>(sizeof(*this)) : 0;
 }
@@ -679,7 +624,6 @@ inline DerivedStore::Account DerivedStore::account() const {
              CellAccount{"profile", profile.bytes(), dropped.profile},
              CellAccount{"max_key_frame", bytes_of_max_key_frames(), dropped.max_key_frame},
              CellAccount{"chain_plans", bytes_of_chain_plans(), dropped.chain_plans},
-             CellAccount{"penetration", bytes_of_penetration(), dropped.penetration},
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
              CellAccount{"frames", bytes_of_frames(), dropped.frames},
              CellAccount{"product_evidence", bytes_of_product_evidence(), dropped.product_evidence},
@@ -694,7 +638,6 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
         {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
         {[](DerivedStore &store) { return store.let_a_max_key_frame_go(); }, &DroppedCells::max_key_frame},
         {[](DerivedStore &store) { return store.let_a_chain_plan_go(); }, &DroppedCells::chain_plans},
-        {[](DerivedStore &store) { return store.let_a_penetration_go(); }, &DroppedCells::penetration},
         {[](DerivedStore &store) { return store.row_model.let_it_go(); }, &DroppedCells::row_model},
         {[](DerivedStore &store) { return store.let_a_frame_go(); }, &DroppedCells::frames},
         {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},
@@ -723,11 +666,6 @@ struct ChainPlanLookup {
     std::string problem;
 };
 ChainPlanLookup chains_planned_for(const ModelAsset &asset);
-
-//   What one asset answers about penetration, read through the store's own cell: derived now when that cell does not
-//   answer yet. Every part, tier, reverse index and rest depth of that asset is one computation, so a second reader of
-//   the same file pays one comparison.
-const PenetrationFacts &penetration_facts_of(const ModelAsset &asset);
 
 //   The non-bone controllers that asset's plan names, as the one list every reading of them consults: rows, markers,
 //   pick candidates and the two doors that answer where a controller stands. Empty when its plan cannot be read at all.
