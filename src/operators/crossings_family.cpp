@@ -248,52 +248,38 @@ void register_crossings_family() {
     Operator crossings{"crossings", OperatorVisibility::Visible};
     crossings.set_implementation(crossings_of_one_frame);
     crossings.summary =
-        "the crossing: how far the surface of one bone's vertices pokes into another bone's surface at one frame of the"
-        " export preview, once per candidate pose the call names. A vertex belongs to the bone its largest skin weight"
-        " names, and a pair is directional - A's vertices against B's surface and B's against A's are two pairs - so a"
-        " bone never pairs with itself and two sides of one bone never pair at all. A depth is read only to the reach:"
-        " past it a vertex reads as zero and is not counted. The answer is one record per candidate in call order - its"
-        " index, how many of its vertices stand inside some other bone's surface (each vertex once, however many bones"
-        " hold it) and the deepest of those in centimetres, then at most k bone-pair records, deepest first, each with"
-        " the two bones, its own hits, its deepest and its mean - and a candidate that crosses nothing still answers its"
-        " record. A candidate is a group of turns, a turn a bone name, the axis to turn about in the bone's parent space"
-        " and an angle toward the same number a bone key is written at; several turns of one group apply together, and"
-        " a group of no turns or a turn of no angle asks for the frame as it stands. Reach and depths are centimetres,"
-        " one model unit being 8 of them. It reads the pose the export preview has already simulated at that frame - any"
-        " frame the poses of this value cover - steps no world, writes nothing and keeps no answer of its own between"
-        " calls. That pose comes out of this layer's table of the preview's settled frames: the first call on this"
-        " value in a session walks the whole range it covers once, which is seconds of work on a real project because"
-        " that preview's physics is path-dependent, and that walk is the preview's and not this reading's; every later"
-        " call on the same value is answered out of the table, and any edit to this value drops the table, so the next"
-        " call walks it again; crossings(frame, candidates, reach_cm, k)";
+        "the crossing: per candidate pose, how far the surface of one bone's vertices pokes into another bone's surface"
+        " at one frame of the export preview. A vertex belongs to the bone its largest skin weight names, and a pair is"
+        " directional - A's vertices against B's surface and B's against A's are two pairs - so a bone never pairs with"
+        " itself. A depth is read only to the reach: deeper than that reads as zero and is not counted. One record per"
+        " candidate, in call order: its index, how many of its vertices stand inside some other bone's surface (each"
+        " vertex once), the deepest of those in centimetres, then at most k bone-pair records, deepest first, each with"
+        " the two bones, its hits, its deepest and its mean. Reach and depths are centimetres, one model unit being 8."
+        " It steps no world and writes nothing; the first call on a value in a session walks the export preview's world"
+        " once over the whole range (seconds on a real project - that preview's physics is path-dependent), every later"
+        " call on that value is answered out of the table, and any edit drops it."
+        " crossings(frame, candidates, reach_cm, k)";
     crossings.params = {
         OperatorParam{
             "frame", false,
-            "the frame this call answers: any frame from the one this value's timeline starts on to the last"
-            " frame a key of it stands on, and a frame outside that range is refused by name. Left out (or"
-            " None), it is the frame this session stands on. The pose answered is the one the export preview"
-            " has already simulated there, out of this layer's table of that preview's settled frames: the"
-            " first call on this value in a session walks the whole range once (seconds on a real project) and"
-            " every edit to this value makes the next call walk it again",
+            "the frame to answer: any frame the value's keys cover, else refused by name; left out, the frame this"
+            " session stands on. The first call on a value pays the preview's world walk over the whole range"
+            " (seconds), and every edit makes the next call pay it again",
             "", ParamType::Integer},
         OperatorParam{"candidates", false,
-                      "the poses to judge beside the frame, as a list of groups: one group is one candidate and holds"
-                      " its turns, and one turn is a list of a bone name, an axis of three numbers and an angle in"
-                      " radians. Several turns of one group apply together; a group of no turns and a turn of no angle"
-                      " both ask for the frame as it stands, so one call can give its own zero point. A bone name this"
-                      " model's skeleton does not carry is refused by name, and so is an axis of no length. A call"
-                      " carries at most 32 groups and 96 turns over all of them, and a call over either is refused"
-                      " rather than cut short",
+                      "one entry per candidate, each a list of turns, each turn [bone name, x, y, z, angle in rad],"
+                      " the axis in the bone's parent space: [[['bone', 1, 0, 0, 0.14]], []] is a 0.14 rad turn beside"
+                      " the frame itself. Turns of one entry apply together; [] is the frame's zero point. At most 32"
+                      " entries, 96 turns",
                       "", ParamType::TurnGroups},
         OperatorParam{"reach_cm", true,
-                      "how far a crossing is read, in centimetres: a vertex standing deeper than this inside another"
-                      " bone's surface is not counted, and reads as zero rather than as a very deep crossing. It has to"
-                      " be given: one model unit is 8 cm, and this reading does not guess the scale",
+                      "how deep a crossing is read, in centimetres: a vertex standing deeper than this inside another"
+                      " bone's surface is not counted and reads as zero. Required, because one model unit is 8 cm and"
+                      " this reading does not guess the scale",
                       "", ParamType::Number},
         OperatorParam{"k", false,
-                      "how many bone-pair records each candidate carries, deepest first; 0 asks for the per-candidate"
-                      " aggregates alone. At most 16: a call that names more is refused rather than given a shorter"
-                      " answer than it asked for",
+                      "how many bone-pair records each candidate carries, deepest first; 0, the default, keeps the"
+                      " per-candidate totals alone. At most 16, refused rather than given a shorter answer",
                       "", ParamType::Integer}};
     crossings.rules_of_call = the_call_this_names;
     crossings.declares_data = [](io::DataSink &sink) {
