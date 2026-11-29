@@ -68,6 +68,13 @@ void derive_penetration_facts(const ModelAsset &asset, PenetrationFacts *out);
 //   The bytes these facts hold, counted the way every cell of the derived store counts itself.
 long long bytes_of_penetration_facts(const PenetrationFacts &facts);
 
+//   How far a crossing reaches, in model units: a pose is asked only about the surface within this distance of a
+//   vertex, measured against the depth the triangle itself is at and before the rest pose's own depth on that pair
+//   is taken off. A crossing further out is not counted - it costs neither a depth nor a vertex - so the search for
+//   one never has to look further than this. A constant of this judgement and not a knob: no caller supplies it and
+//   no answer states it.
+inline constexpr double kPenetrationSearchRadius = 2.0;
+
 enum class PenetrationTier { HardToHard = 0, HardToSoft = 1, SoftToSoft = 2, kCount };
 
 const char *penetration_tier_name(PenetrationTier tier);
@@ -97,12 +104,19 @@ struct PenetrationCrossing {
 //   Both streams are per vertex and are the asset's own: the positions of the pose and the normals that side a triangle.
 //   Streams that do not line up with the asset answer no crossing at all.
 //
-//   A caller that judges many poses of one asset hands its own index in and gets it back placed over this pose, because
-//   the placement of one part is what a set of poses shares: the split of the tree never moves, only the boxes over it.
+//   A caller that judges many poses of one asset hands its own index in and gets it back placed over this pose: the
+//   placement of one part is what a set of poses shares, and the cells are cut again for each pose.
 std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts &facts,
                                                           const std::vector<Vec3> &positions,
                                                           const std::vector<Vec3> &normals,
                                                           class PenetrationIndex *index = nullptr);
+
+//   The same crossings, read through a cut of the pose the caller already holds: a caller that judges more than one
+//   pose of the frame - every candidate of a call - cuts the frame once and reads its crossings through that cut.
+std::vector<PenetrationCrossing> penetration_crossings_with_cells(const PenetrationFacts &facts,
+                                                                  const PenetrationIndex &placed,
+                                                                  class PenetrationCells &cells,
+                                                                  const std::vector<Vec3> &positions, double radius);
 
 //   The geometry index of one pose: every part's own tree placed over the positions being judged, one run of rows per
 //   part in part order, and beside each tree the triangles of that part read through the same pose. The split of each
@@ -116,23 +130,39 @@ class PenetrationIndex {
     void place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions,
                const std::vector<Vec3> &normals);
     void place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions, const std::vector<Vec3> &normals);
-    const PartMesh::Node *rows_of(std::uint32_t part) const { return nodes_.data() + start_[part]; }
     const PlacedSlot *slots_of(std::uint32_t part) const { return slots_.data() + placed_start_[part]; }
-    std::size_t rows() const { return nodes_.size(); }
+    PlacedSlot *slots_to_place(std::uint32_t part) { return slots_.data() + placed_start_[part]; }
 
   private:
-    std::vector<std::size_t> start_;
     std::vector<std::size_t> placed_start_;
-    std::vector<PartMesh::Node> nodes_;
     std::vector<PlacedSlot> slots_;
 };
 
-//   The crossing one vertex has into one part under one pose: the shallowest depth of the two, less the depth the rest
-//   pose already had on that same pair and cut at zero. False when nothing of it stays strictly above zero, and false
-//   between a vertex and its own part, because a part pair is two parts. The index has to hold that part placed over
-//   these positions.
-bool penetration_crossing_between(const PenetrationFacts &facts, const PenetrationIndex &index, std::uint32_t vertex,
-                                  std::uint32_t part, const std::vector<Vec3> &positions,
-                                  const std::vector<Vec3> &normals, PenetrationCrossing *out);
+//   One triangle's judgement of one point: the point stands behind the side the triangle is drawn from, its foot on
+//   the triangle's plane falls inside it, and the depth that comes out is positive and under the bound. A true answer
+//   writes the depth and the caller reads the slot's own soft flag to tier it.
+bool penetration_depth_of_slot(const PlacedSlot &one, const Vec3 &point, double bound, double *depth);
+
+//   The shallowest depth one cell's run of a part's slots holds a point at, and which slot it was. The run is in the
+//   order the part's tree visited its slots, so two equally shallow triangles are told apart the way the tree told
+//   them apart: the first of them wins. Nothing here is approximated - a slot the run does not hold cannot hold the
+//   point either, which is what the prism a run is filed by says.
+struct ShallowestCrossing {
+    bool found = false;
+    double depth = 0.0;
+    std::uint32_t slot = 0;
+};
+
+ShallowestCrossing shallowest_crossing_of_cell(const PartMesh &mesh, const PlacedSlot *slots, const std::uint32_t *ats,
+                                               std::uint32_t count, const Vec3 &point, double ceiling);
+
+//   The depth the rest pose already has on this pair: the part, and how deep the vertex already is there. Zero for a
+//   pair the rest pose does not cross, which is what a search over this pair is then bounded by.
+double rest_depth_on(const PenetrationFacts &facts, std::uint32_t vertex, std::uint32_t part);
+
+//   Lay one slot of one part over this pose: the constants a query of that slot reads. A caller that moved a handful
+//   of a part's corners pays for those slots and not for the part.
+void place_one_slot(const PenetrationFacts &facts, PenetrationIndex *index, std::uint32_t part, std::uint32_t at,
+                    const std::vector<Vec3> &positions, const std::vector<Vec3> &normals);
 
 }
