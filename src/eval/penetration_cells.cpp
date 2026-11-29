@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 namespace mmdm {
@@ -56,7 +56,7 @@ std::uint32_t PenetrationGrid::cell_of(const Vec3 &point) const {
 }
 
 void prism_cells(const PenetrationGrid &grid, const Vec3 &corner, const Vec3 &along_ab, const Vec3 &along_ac,
-                 const Vec3 &side, float reach, std::vector<std::uint32_t> *out) {
+                 const Vec3 &side, float reach, const float *caps, std::vector<std::uint32_t> *out) {
     if (grid.cells == 0 || !(reach > 0.0f))
         return;
     const Vec3 corners[3] = {corner, corner + along_ab, corner + along_ac};
@@ -101,10 +101,14 @@ void prism_cells(const PenetrationGrid &grid, const Vec3 &corner, const Vec3 &al
     for (std::int32_t slab = slab_from; slab <= slab_to; slab++) {
         const float slab_lo = origin + static_cast<float>(slab) * grid.side;
         const float slab_hi = slab_lo + grid.side;
+        //   The depths that land in this slab: a point of the triangle at parameter t stands at its own coordinate
+        //   less t times the side's, so the slab is reached from the whole extent of the triangle and the two ends of
+        //   the range pair the slab's near edge with the far corner and its far edge with the near one - either way
+        //   round, the side decides which of the two is the shallower.
         const float low_depth =
-            direction[axis] > 0.0f ? (lo[axis] - slab_hi) / direction[axis] : (hi[axis] - slab_hi) / direction[axis];
+            direction[axis] > 0.0f ? (lo[axis] - slab_hi) / direction[axis] : (hi[axis] - slab_lo) / direction[axis];
         const float high_depth =
-            direction[axis] > 0.0f ? (hi[axis] - slab_lo) / direction[axis] : (lo[axis] - slab_lo) / direction[axis];
+            direction[axis] > 0.0f ? (hi[axis] - slab_lo) / direction[axis] : (lo[axis] - slab_hi) / direction[axis];
         const float from = std::max(0.0f, std::min(low_depth, high_depth));
         const float to = std::min(reach, std::max(low_depth, high_depth));
         if (!(from <= to))
@@ -130,6 +134,11 @@ void prism_cells(const PenetrationGrid &grid, const Vec3 &corner, const Vec3 &al
                     static_cast<std::uint32_t>((at[0] * grid.count[1] + at[1]) * grid.count[2] + at[2]);
                 if (cell == last)
                     continue;
+                //   The slab's shallowest depth is the shallowest this cell is reached at, so a cell whose cap is under
+                //   it holds no vertex that could be judged this deep. Filing it would be an entry every query of the
+                //   cell walks and the judgement rejects.
+                if (caps != nullptr && !(from <= caps[cell]))
+                    continue;
                 out->push_back(cell);
                 last = cell;
             }
@@ -137,7 +146,8 @@ void prism_cells(const PenetrationGrid &grid, const Vec3 &corner, const Vec3 &al
     }
 }
 void PenetrationCells::build(const PenetrationFacts &facts, const PenetrationIndex &placed,
-                             const std::vector<Vec3> &positions, const double radius) {
+                             const std::vector<Vec3> &positions, const double radius,
+                             const std::vector<std::uint8_t> *may_move) {
     parts_ = static_cast<std::uint32_t>(facts.meshes.size());
     //   How far one part's triangles reach: the radius over the deepest rest depth that part already has on a vertex,
     //   which is the furthest any crossing of it is ever counted from. A reading with no radius over it reaches as
@@ -205,6 +215,48 @@ void PenetrationCells::build(const PenetrationFacts &facts, const PenetrationInd
     //   Every part's slots filed into the cells their prisms meet. The entries are gathered part by part, so the
     //   slot each of them belongs to is the order they were gathered in, and then counted into one run per cell.
     const std::size_t stride = static_cast<std::size_t>(grid_.cells) + 1;
+    //   How deep each cell is worth filing at all: a crossing is counted against a vertex standing in the cell and
+    //   under that pair's own bound, so a part's triangles are filed into a cell no deeper than the radius over the
+    //   deepest rest depth that part has on a vertex the cell can be judged through - the ones standing in it at this
+    //   pose, and the ones the call can carry into it.
+    cap_.assign(static_cast<std::size_t>(parts_) * stride, 0.0f);
+    {
+        std::vector<std::uint8_t> holds(static_cast<std::size_t>(grid_.cells), 0);
+        for (const Vec3 &point : positions)
+            holds[grid_.cell_of(point)] = 1;
+        //   Each bound is rounded up one bit because the bound a query reads is this same sum in double: filing a
+        //   crossing exactly at its own bound costs one test the judgement rejects, and not filing it loses a crossing.
+        std::vector<float> carried(parts_, 0.0f);
+        const auto asked = [reach_base](double depth) {
+            return std::nextafter(reach_base + static_cast<float>(depth), std::numeric_limits<float>::infinity());
+        };
+        for (std::size_t vertex = 0;
+             may_move != nullptr && vertex < may_move->size() && vertex + 1 < facts.rest_start.size(); vertex++) {
+            if ((*may_move)[vertex] == 0)
+                continue;
+            for (std::uint32_t at = facts.rest_start[vertex]; at < facts.rest_start[vertex + 1]; at++) {
+                const RestDepth &one = facts.rest[at];
+                if (one.part < parts_)
+                    carried[one.part] = std::max(carried[one.part], asked(one.depth));
+            }
+        }
+        for (std::uint32_t part = 0; part < parts_; part++) {
+            float *row = cap_.data() + static_cast<std::size_t>(part) * stride;
+            const float floor_here = may_move != nullptr ? reach_base : 0.0f;
+            for (std::size_t cell = 0; cell < grid_.cells; cell++)
+                row[cell] = std::max(carried[part], holds[cell] != 0 ? reach_base : floor_here);
+        }
+        for (std::size_t vertex = 0; vertex + 1 < facts.rest_start.size() && vertex < positions.size(); vertex++) {
+            const std::size_t cell = grid_.cell_of(positions[vertex]);
+            for (std::uint32_t at = facts.rest_start[vertex]; at < facts.rest_start[vertex + 1]; at++) {
+                const RestDepth &one = facts.rest[at];
+                if (one.part >= parts_)
+                    continue;
+                float &held = cap_[static_cast<std::size_t>(one.part) * stride + cell];
+                held = std::max(held, asked(one.depth));
+            }
+        }
+    }
     std::vector<std::uint32_t> entry_cell;
     std::vector<std::uint32_t> entry_at;
     std::vector<std::uint32_t> entry_start(parts_ + 1, 0);
@@ -218,7 +270,8 @@ void PenetrationCells::build(const PenetrationFacts &facts, const PenetrationInd
             const std::uint32_t at = order_[step];
             const PlacedSlot &one = placed_slots[at];
             cells_of_slot.clear();
-            prism_cells(grid_, one.corner, one.along_ab, one.along_ac, one.side, reach_[part], &cells_of_slot);
+            prism_cells(grid_, one.corner, one.along_ab, one.along_ac, one.side, reach_[part],
+                        cap_.data() + static_cast<std::size_t>(part) * stride, &cells_of_slot);
             for (const std::uint32_t cell : cells_of_slot) {
                 entry_cell.push_back(cell);
                 entry_at.push_back(at);

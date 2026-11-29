@@ -124,7 +124,8 @@ std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts
 std::vector<PenetrationCrossing> penetration_crossings_with_cells(const PenetrationFacts &facts,
                                                                   const PenetrationIndex &placed,
                                                                   class PenetrationCells &cells,
-                                                                  const std::vector<Vec3> &positions, double radius);
+                                                                  const std::vector<Vec3> &positions, double radius,
+                                                                  const std::vector<std::uint8_t> *may_move = nullptr);
 
 //   The geometry index of one pose: every part's own tree placed over the positions being judged, one run of rows per
 //   part in part order, and beside each tree the triangles of that part read through the same pose. The split of each

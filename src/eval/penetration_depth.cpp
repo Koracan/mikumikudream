@@ -68,11 +68,12 @@ void place_the_part(const PartMesh &mesh, const std::vector<Vec3> &positions, co
 //   caller keeps.
 std::vector<PenetrationCrossing>
 penetration_crossings_with_cells(const PenetrationFacts &facts, const PenetrationIndex &placed, PenetrationCells &cells,
-                                 const std::vector<Vec3> &positions, const double radius) {
+                                 const std::vector<Vec3> &positions, const double radius,
+                                 const std::vector<std::uint8_t> *may_move) {
     std::vector<PenetrationCrossing> out;
     if (positions.size() != facts.parts.vertex_part.size())
         return out;
-    cells.build(facts, placed, positions, radius);
+    cells.build(facts, placed, positions, radius, may_move);
     const PenetrationGrid &grid = cells.grid();
     for (std::uint32_t cell = 0; cell < grid.cells; cell++) {
         std::uint32_t parts = 0;
