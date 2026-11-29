@@ -109,6 +109,11 @@ void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vecto
     out->bones = bones;
     out->points = points;
     out->bone_matrix = bone_matrix;
+    out->still.delta.assign(bones, Mat4{});
+    out->still.moved.assign(bones, 0);
+    out->still.displacement_of_bone.assign(bones, 0.0f);
+    out->still.displacement = 0.0f;
+    out->still.changed_bones = 0;
     out->box_lo.assign(bones, Vec3{});
     out->box_hi.assign(bones, Vec3{});
     out->has_box.assign(bones, 0);
@@ -192,18 +197,13 @@ void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vecto
     }
 }
 
-void build_crossings_pairs(const CrossingsGeometry &geometry, float reach, float shell, CrossingsFixture *out) {
+void build_crossings_pairs(float reach, float shell, CrossingsFixture *out) {
     const std::size_t bones = out->bones;
     const float reach_squared = reach * reach;
     const float shell_squared = shell * shell;
-    CrossingsDelta none;
-    none.delta.assign(bones, Mat4{});
-    none.moved.assign(bones, 0);
     out->near_pairs.clear();
     out->pair_row.assign(bones * bones, -1);
     out->prune.clear();
-    out->total = CrossingsReading{};
-    std::vector<std::uint32_t> hits;
     for (std::size_t a = 0; a < bones; a++) {
         if (out->has_box[a] == 0)
             continue;
@@ -224,13 +224,7 @@ void build_crossings_pairs(const CrossingsGeometry &geometry, float reach, float
             pair.a = static_cast<std::uint32_t>(a);
             pair.b = static_cast<std::uint32_t>(b);
             pair.squared_distance = squared;
-            hits.clear();
-            read_pair(*out, geometry, none, static_cast<int>(a), static_cast<int>(b), reach, &hits, &pair.a_to_b,
-                      &pair.b_to_a);
-            pair.hits = hits;
             out->pair_row[b * bones + a] = static_cast<std::int32_t>(out->near_pairs.size());
-            out->total.depth += pair.a_to_b.depth + pair.b_to_a.depth;
-            out->total.inside_points += pair.a_to_b.inside_points + pair.b_to_a.inside_points;
             out->near_pairs.push_back(std::move(pair));
         }
     }
@@ -247,6 +241,56 @@ void build_crossings_pairs(const CrossingsGeometry &geometry, float reach, float
         out->prune_start[i + 1] += out->prune_start[i];
     out->prune_shell = shell;
     out->reading_reach = reach;
+}
+
+namespace {
+
+//   The slot the settled frame keeps for one unordered pair, or -1 when its boxes stood farther apart than the reach.
+std::int32_t the_settled_slot(const CrossingsFixture &fixture, std::uint32_t from, std::uint32_t to) {
+    const std::size_t bones = fixture.bones;
+    if (from == to || from >= bones || to >= bones)
+        return -1;
+    const std::size_t high = std::max(from, to), low = std::min(from, to);
+    if (high * bones + low >= fixture.pair_row.size())
+        return -1;
+    const std::int32_t row = fixture.pair_row[high * bones + low];
+    if (row < 0 || static_cast<std::size_t>(row) >= fixture.near_pairs.size())
+        return -1;
+    return row;
+}
+
+}
+
+CrossingsReading settled_reading_of(CrossingsFixture &fixture, const CrossingsGeometry &geometry, std::uint32_t from,
+                                    std::uint32_t to) {
+    const std::int32_t slot = the_settled_slot(fixture, from, to);
+    if (slot < 0)
+        return CrossingsReading{};
+    CrossingsNearPair &pair = fixture.near_pairs[static_cast<std::size_t>(slot)];
+    if (!pair.read) {
+        pair.read = true;
+        read_pair(fixture, geometry, fixture.still, static_cast<int>(pair.a), static_cast<int>(pair.b),
+                  fixture.reading_reach, &pair.hits, &pair.a_to_b, &pair.b_to_a);
+    }
+    return from == pair.a ? pair.a_to_b : pair.b_to_a;
+}
+
+CrossingsFrameReading read_the_frame(CrossingsFixture &fixture, const CrossingsGeometry &geometry) {
+    CrossingsFrameReading out;
+    std::vector<std::uint8_t> crossed(fixture.points.size(), 0);
+    for (std::size_t at = 0; at < fixture.near_pairs.size(); at++) {
+        const CrossingsNearPair &pair = fixture.near_pairs[at];
+        const CrossingsReading a_to_b = settled_reading_of(fixture, geometry, pair.a, pair.b);
+        const CrossingsReading b_to_a = settled_reading_of(fixture, geometry, pair.b, pair.a);
+        out.deepest = std::max(out.deepest, std::max(a_to_b.deepest, b_to_a.deepest));
+        for (const std::uint32_t vertex : fixture.near_pairs[at].hits) {
+            if (vertex < crossed.size())
+                crossed[vertex] = 1;
+        }
+    }
+    for (const std::uint8_t mark : crossed)
+        out.hits += mark == 0 ? 0 : 1;
+    return out;
 }
 
 }

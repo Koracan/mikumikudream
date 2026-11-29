@@ -121,18 +121,19 @@ struct CrossingsPairRecord {
     CrossingsReading reading;
 };
 
-//   One candidate's answer: the frame's own reading with every pair the candidate moves read again, and how many of the
-//   model's vertices stand inside some other bone's surface, each counted once.
+//   One candidate's answer: the bone pairs it touched, each with the reading it now has and the reading this frame had
+//   for it, so both the sums and the signed difference against the frame are this pair or that one, added up.
 struct CrossingsCandidateReading {
-    CrossingsReading total;
     std::vector<CrossingsPairRecord> pairs;
-    std::uint32_t hits = 0;
-    std::uint32_t pairs_tested = 0;
-    std::uint32_t pairs_queried = 0;
+    std::uint32_t pairs_touched = 0;
+    std::uint32_t touched_hits = 0;
+    float touched_deepest = 0.0f;
+    long long delta_hits = 0;
+    float delta_depth = 0.0f;
 };
 
 void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-                       float reach, std::vector<std::uint8_t> &crossed, CrossingsCandidateReading *out);
+                       float reach, CrossingsCandidateReading *out);
 
 }
 }

@@ -3,13 +3,15 @@
 """整份模型一起转，读数还是同一份：转场景根骨，成对的深度不许跟着被转走。
 
 一根骨转起来，它子树里的每一根骨都被同一个刚体运动带走，于是「这一对骨彼此怎么摆」一点没变：一根骨的顶点相对另一根骨
-的曲面还是原来那个位置，深度读出来就该是原来那个数。所以整份模型绕根骨转几度，答案里每一条骨对记录、每一格深度都该留
-在原处，命中数也该只差几个百分点（物理写回的骨与外挂的骨不跟着它走，那一点差就是这几格）。
+的曲面还是原来那个位置，深度读出来就该是原来那个数。所以整份模型绕根骨转几度，这一帧自己的读数里每一条骨对记录、每一
+格深度都该留在原处，转过弯的候选碰到的那批对的命中之和也只该差几个百分点（物理写回的骨与外挂的骨不跟着它走，那一点
+差就是这几格）。
 
-判据一：转场景根骨（这份 miku 父索引为负一的骨里子树最大的那一根）3 度与 8 度，零转角那一组里看得见的每一条记录都还
-在、深度差不超过 5 毫米，命中数差不超过 5%。
-判据二：转一根父骨就是场景根骨的骨（从零转角那一组看得见的记录里挑子树内成对最多的那个孩子）3 度，它子树内部的那几条
-记录同样一条不少、深度差不超过 5 毫米——子树之外的对本来就会跟着变，这一条只判子树里的。
+判据一：转场景根骨（这份 miku 父索引为负一的骨里子树最大的那一根）3 度与 8 度，转过弯的候选自己列出的每一条记录都还在
+这一帧自己的读数里、深度差不超过 5 毫米；它的 `delta_hits` 除以「它的 `touched_hits` 减它自己」不超过 5%——那个分母
+就是这一帧在同一批对上的命中之和。
+判据二：转一根父骨就是场景根骨的骨（从这一帧自己的读数里挑子树内成对最多的那个孩子）3 度，它子树内部自己列出的那几条
+记录深度差不超过 5 毫米——子树之外的对本来就会跟着变，这一条只判子树里的。
 
 两条都走在真工程上（.local 的 miku + lamb），因为样机上转的都是肢体骨，抓不到这一类：样机里没有一根骨是所有骨的祖先。
 """
@@ -78,7 +80,7 @@ for case in PLAN["root_cases"]:
 #   孩子那一条：看得见的记录里子树内成对最多的那个孩子，由答案自己说。
 scored = []
 if out["zero"].get("ok") is True:
-    visible = [(pair["a"], pair["b"]) for pair in out["zero"]["data"]["candidates"][0]["pairs"]]
+    visible = [(pair["a"], pair["b"]) for pair in out["zero"]["data"]["candidates"][0]["frame_pairs"]]
     for child in PLAN["children"]:
         inside = set(child["inside"])
         scored.append((sum(1 for a, b in visible if a in inside and b in inside), str(-child["index"]),
@@ -182,6 +184,11 @@ def the_zero():
     return a_reading(the_run()["zero"], "zero")["candidates"][0]
 
 
+def the_frame_of():
+    """零转角那一组答的是这一帧自己的读数：命中、最深与它自己那一串骨对都在同一条记录里。"""
+    return the_zero()["frame_pairs"] or []
+
+
 def the_turned(name):
     held = the_run()["cases"].get(name)
     if held is None:
@@ -193,6 +200,10 @@ def by_pair(candidate):
     return {(pair["a"], pair["b"]): pair for pair in (candidate.get("pairs") or [])}
 
 
+def frame_by_pair():
+    return {(pair["a"], pair["b"]): pair for pair in the_frame_of()}
+
+
 def shown(held, limit=8):
     rows = sorted("%s>%s %.2f" % (a, b, pair["deepest_cm"]) for (a, b), pair in held.items())
     return " / ".join(rows[:limit])
@@ -201,22 +212,23 @@ def shown(held, limit=8):
 class ATurnOfTheRootLeavesTheReadingWhereItWasTest(unittest.TestCase):
 
     def test_a_turn_of_the_scene_root_leaves_the_records_and_the_hit_count_where_they_were(self):
-        zero = the_zero()
-        self.assertGreater(len(zero["pairs"]), 0, "the frame's own reading named no pair at all")
+        before = frame_by_pair()
+        self.assertGreater(len(before), 0, "the frame's own reading named no pair at all")
         centre = the_run()["plan"]["centre_name"]
-        before = by_pair(zero)
         for name in ("root%d" % round(degrees) for degrees in ROOT_DEGREES):
             turned = the_turned(name)
-            share = abs(turned["hits"] - zero["hits"]) / float(zero["hits"])
+            baseline = turned["touched_hits"] - turned["delta_hits"]
+            self.assertGreater(baseline, 0, "turning %s under %s touched nothing that reads" % (centre, name))
+            share = abs(turned["delta_hits"]) / float(baseline)
             self.assertLessEqual(share, HITS_TOLERANCE,
-                                 "turning %s under %s moved the hit count by %.1f%% (%d against %d): a rigid turn of "
-                                 "the whole model moves nothing" % (centre, name, share * 100.0, turned["hits"],
-                                                                   zero["hits"]))
+                                 "turning %s under %s moved the hit count of the pairs it touched by %.1f%% (%d "
+                                 "against %d): a rigid turn of the whole model moves nothing"
+                                 % (centre, name, share * 100.0, turned["touched_hits"], baseline))
             after = by_pair(turned)
-            self.assertEqual(set(), set(before) - set(after),
-                             "turning %s under %s dropped record(s) the zero turn answered: %s (it answered %s)"
-                             % (centre, name, sorted(set(before) - set(after)), shown(after)))
-            for key in sorted(before):
+            self.assertTrue(after, "turning %s under %s answered no pair at all" % (centre, name))
+            for key in sorted(after):
+                self.assertIn(key, before, "turning %s under %s named %s>%s, a pair the whole model's turn cannot "
+                                           "have brought about" % (centre, name, key[0], key[1]))
                 delta = abs(after[key]["deepest_cm"] - before[key]["deepest_cm"])
                 self.assertLessEqual(delta, DEPTH_TOLERANCE_CM,
                                      "turning %s under %s moved %s>%s from %.4f to %.4f cm: the pair's own "
@@ -232,19 +244,19 @@ class ATurnOfTheRootLeavesTheReadingWhereItWasTest(unittest.TestCase):
         for row in held["plan"]["children"]:
             if row["name"] == child:
                 inside = set(row["inside"])
-        zero = the_zero()
-        own = {key: pair for key, pair in by_pair(zero).items() if key[0] in inside and key[1] in inside}
-        self.assertGreaterEqual(len(own), 2,
-                                "the child %r carries %d visible pair(s) inside its own subtree: %s"
-                                % (child, len(own), shown(by_pair(zero))))
+        before = frame_by_pair()
         after = by_pair(the_turned("child"))
+        own = {key: pair for key, pair in after.items() if key[0] in inside and key[1] in inside}
+        self.assertGreaterEqual(len(own), 2,
+                                "turning the child %r answered %d pair(s) inside its own subtree: %s"
+                                % (child, len(own), shown(after)))
         for key in sorted(own):
-            self.assertIn(key, after, "turning the child %r dropped %s>%s from its own subtree (it answered %s)"
-                          % (child, key[0], key[1], shown(after)))
-            delta = abs(after[key]["deepest_cm"] - own[key]["deepest_cm"])
+            self.assertIn(key, before, "turning the child %r named %s>%s, a pair the frame itself never read"
+                          % (child, key[0], key[1]))
+            delta = abs(own[key]["deepest_cm"] - before[key]["deepest_cm"])
             self.assertLessEqual(delta, DEPTH_TOLERANCE_CM,
                                  "turning the child %r moved %s>%s from %.4f to %.4f cm"
-                                 % (child, key[0], key[1], own[key]["deepest_cm"], after[key]["deepest_cm"]))
+                                 % (child, key[0], key[1], before[key]["deepest_cm"], own[key]["deepest_cm"]))
 
 
 if __name__ == "__main__":

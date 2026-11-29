@@ -47,13 +47,23 @@ struct PairCrossings {
     double total = 0.0;
 };
 
-//   One candidate's answer: the index the call gave it, how many of its vertices stand inside another bone's surface,
-//   its deepest crossing, and the pairs it names, deepest first.
+//   One candidate's answer: the index the call gave it, the bone pairs its own turn touched with their hits and their
+//   deepest summed one pair at a time - a vertex two pairs both stand inside counts once for each of them, because a
+//   pair's own reading is what a later candidate's reading of that pair is laid against - the signed difference of each
+//   sum against what this frame reads for the same pairs, and the pairs, deepest first. A candidate carrying no turn is
+//   this frame as it stands, and it alone also answers this frame's own counts, where such a vertex is counted once.
 struct CandidateCrossings {
     std::size_t index = 0;
-    std::size_t hits = 0;
-    double deepest = 0.0;
+    std::size_t pairs_touched = 0;
+    std::size_t touched_hits = 0;
+    double touched_deepest = 0.0;
+    long long delta_hits = 0;
+    double delta_depth = 0.0;
     std::vector<PairCrossings> pairs;
+    bool answers_the_frame = false;
+    std::size_t frame_hits = 0;
+    double frame_deepest = 0.0;
+    std::vector<PairCrossings> frame_pairs;
 };
 
 //   One call's answer about one frame of one model.
@@ -66,6 +76,55 @@ struct CrossingsReading {
     std::vector<CandidateCrossings> candidates;
 };
 
+//   One pair record as the answer spells it: the two bone names and the three numbers one direction of one pair reads.
+PairCrossings pair_crossings_of(const ModelAsset &asset, const CrossingsPairRecord &record) {
+    PairCrossings pair;
+    pair.a = asset.skeleton.bones[record.a].name;
+    pair.b = asset.skeleton.bones[record.b].name;
+    pair.hits = record.reading.inside_points;
+    pair.deepest = record.reading.deepest;
+    pair.total = record.reading.depth;
+    return pair;
+}
+
+void deepest_first(std::vector<PairCrossings> *pairs) {
+    std::stable_sort(pairs->begin(), pairs->end(), [](const PairCrossings &left, const PairCrossings &right) {
+        return left.deepest > right.deepest;
+    });
+}
+
+void keep_the_deepest(std::vector<PairCrossings> *pairs, long long at_most) {
+    deepest_first(pairs);
+    if (static_cast<long long>(pairs->size()) > at_most)
+        pairs->resize(static_cast<std::size_t>(at_most));
+}
+
+//   This frame's own pairs: every direction that reads a crossing in the frame as it stands, the deepest first.
+std::vector<PairCrossings> the_frames_pairs(const ModelAsset &asset, const CrossingsFixture &fixture) {
+    std::vector<PairCrossings> pairs;
+    for (const CrossingsNearPair &near : fixture.near_pairs) {
+        if (near.a_to_b.inside_points != 0)
+            pairs.push_back(pair_crossings_of(asset, CrossingsPairRecord{near.a, near.b, near.a_to_b}));
+        if (near.b_to_a.inside_points != 0)
+            pairs.push_back(pair_crossings_of(asset, CrossingsPairRecord{near.b, near.a, near.b_to_a}));
+    }
+    return pairs;
+}
+
+void write_pairs(OperatorData data, const char *name, const std::vector<PairCrossings> &pairs) {
+    data.key(name).begin_array();
+    for (const PairCrossings &pair : pairs) {
+        data.begin_object();
+        data.key("a").text(pair.a);
+        data.key("b").text(pair.b);
+        data.key("hits").integer(static_cast<long long>(pair.hits));
+        data.key("deepest_cm").number(centimetres_of(pair.deepest));
+        data.key("mean_cm").number(centimetres_of(pair.hits == 0 ? 0.0 : pair.total / static_cast<double>(pair.hits)));
+        data.end_object();
+    }
+    data.end_array();
+}
+
 void write_crossings_data(OperatorData data, const CrossingsReading &reading) {
     data.key("frame").integer(static_cast<long long>(reading.frame));
     data.key("model").text(reading.model);
@@ -76,20 +135,17 @@ void write_crossings_data(OperatorData data, const CrossingsReading &reading) {
     for (const CandidateCrossings &candidate : reading.candidates) {
         data.begin_object();
         data.key("index").integer(static_cast<long long>(candidate.index));
-        data.key("hits").integer(static_cast<long long>(candidate.hits));
-        data.key("deepest_cm").number(centimetres_of(candidate.deepest));
-        data.key("pairs").begin_array();
-        for (const PairCrossings &pair : candidate.pairs) {
-            data.begin_object();
-            data.key("a").text(pair.a);
-            data.key("b").text(pair.b);
-            data.key("hits").integer(static_cast<long long>(pair.hits));
-            data.key("deepest_cm").number(centimetres_of(pair.deepest));
-            data.key("mean_cm").number(
-                centimetres_of(pair.hits == 0 ? 0.0 : pair.total / static_cast<double>(pair.hits)));
-            data.end_object();
+        data.key("pairs_touched").integer(static_cast<long long>(candidate.pairs_touched));
+        data.key("touched_hits").integer(static_cast<long long>(candidate.touched_hits));
+        data.key("touched_deepest_cm").number(centimetres_of(candidate.touched_deepest));
+        data.key("delta_hits").integer(candidate.delta_hits);
+        data.key("delta_depth").number(centimetres_of(candidate.delta_depth));
+        write_pairs(data, "pairs", candidate.pairs);
+        if (candidate.answers_the_frame) {
+            data.key("frame_hits").integer(static_cast<long long>(candidate.frame_hits));
+            data.key("frame_deepest_cm").number(centimetres_of(candidate.frame_deepest));
+            write_pairs(data, "frame_pairs", candidate.frame_pairs);
         }
-        data.end_array();
         data.end_object();
     }
     data.end_array();
@@ -195,7 +251,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
             return answer;
         }
         //   The frame's skin is laid once per call: every candidate is a rigid move of these points, and the frame's own
-        //   reading is read off them as they stand.
+        //   reading is read off them as they stand, whenever a candidate asks for it.
         std::vector<Vec3> points;
         SkinScratch scratch;
         skin_vertices(*asset, poses.settled().bone_matrix, poses.settled().morph_weights, points, nullptr, &scratch);
@@ -216,30 +272,37 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
             prepare_candidate(fixture, poses.settled(), posed, &deltas[group]);
             widest = std::max(widest, deltas[group].displacement);
         }
-        build_crossings_pairs(geometry, static_cast<float>(reach), static_cast<float>(reach) + 2.0f * widest, &fixture);
-        std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
+        build_crossings_pairs(static_cast<float>(reach), static_cast<float>(reach) + 2.0f * widest, &fixture);
+        //   This frame's own reading is only laid when a candidate asks for it, and laid once for the call.
+        CrossingsFrameReading frames_own;
+        bool the_frame_was_asked = false;
         for (std::size_t group = 0; group < groups; group++) {
             CrossingsCandidateReading outcome;
-            measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach), crossed, &outcome);
+            measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach), &outcome);
             CandidateCrossings candidate;
             candidate.index = group;
-            candidate.hits = outcome.hits;
+            candidate.pairs_touched = outcome.pairs_touched;
+            candidate.touched_hits = outcome.touched_hits;
+            candidate.touched_deepest = outcome.touched_deepest;
+            candidate.delta_hits = outcome.delta_hits;
+            candidate.delta_depth = outcome.delta_depth;
             candidate.pairs.reserve(outcome.pairs.size());
-            for (const CrossingsPairRecord &record : outcome.pairs) {
-                PairCrossings pair;
-                pair.a = asset->skeleton.bones[record.a].name;
-                pair.b = asset->skeleton.bones[record.b].name;
-                pair.hits = record.reading.inside_points;
-                pair.deepest = record.reading.deepest;
-                pair.total = record.reading.depth;
-                candidate.deepest = std::max(candidate.deepest, pair.deepest);
-                candidate.pairs.push_back(std::move(pair));
+            for (const CrossingsPairRecord &record : outcome.pairs)
+                candidate.pairs.push_back(pair_crossings_of(*asset, record));
+            keep_the_deepest(&candidate.pairs, pairs_at_most);
+            //   A candidate of no turns is the frame as it stands, and asking it is how the frame's own reading is asked
+            //   for; an empty list of candidates is no candidates at all and asks nothing.
+            if (turns[group].empty()) {
+                if (!the_frame_was_asked) {
+                    frames_own = read_the_frame(fixture, geometry);
+                    the_frame_was_asked = true;
+                }
+                candidate.answers_the_frame = true;
+                candidate.frame_hits = frames_own.hits;
+                candidate.frame_deepest = frames_own.deepest;
+                candidate.frame_pairs = the_frames_pairs(*asset, fixture);
+                deepest_first(&candidate.frame_pairs);
             }
-            std::stable_sort(
-                candidate.pairs.begin(), candidate.pairs.end(),
-                [](const PairCrossings &left, const PairCrossings &right) { return left.deepest > right.deepest; });
-            if (static_cast<long long>(candidate.pairs.size()) > pairs_at_most)
-                candidate.pairs.resize(static_cast<std::size_t>(pairs_at_most));
             reading.candidates.push_back(std::move(candidate));
         }
     }
@@ -260,16 +323,17 @@ void register_crossings_family() {
     Operator crossings{"crossings", OperatorVisibility::Visible};
     crossings.set_implementation(crossings_of_one_frame);
     crossings.summary =
-        "the crossing, per candidate pose, how far the surface of one bone's vertices pokes into another bone's surface"
-        " at one frame of the export preview. A vertex belongs to the bone its largest skin weight names, and a pair is"
-        " directional - A's vertices against B's surface and B's against A's are two pairs - so a bone never pairs with"
-        " itself. A depth is read only to the reach: deeper than that reads as zero and is not counted. One record per"
-        " candidate, in call order: its index, how many of its vertices stand inside some other bone's surface (each"
-        " vertex once), the deepest of those in centimetres, then at most k bone-pair records, deepest first, each with"
-        " the two bones, its hits, its deepest and its mean. Reach and depths are centimetres, one model unit being 8."
-        " It steps no world and writes nothing; the first call on a value in a session walks the export preview's world"
-        " once over the whole range (seconds on a real project - that preview's physics is path-dependent), every later"
-        " call on that value is answered out of the table, and any edit drops it."
+        "the crossing one turn of a bone causes at one frame of the export preview, answered per candidate pose: the"
+        " bone pairs that turn touched, their hits and their deepest summed pair by pair (a vertex inside two pairs"
+        " counts twice), and its signed difference from this frame's reading of them. A vertex belongs"
+        " to the bone its largest weight names; a pair is directional (A's vertices against B's surface, and the"
+        " reverse, are two), so a bone never pairs with itself; a depth reads only to the reach, deeper reading as"
+        " zero. One record per candidate in call order: index, pairs touched, the two sums in centimetres, each"
+        " difference, then at most k pair records deepest first (two bones, hits, deepest, mean). A candidate carrying"
+        " no turn is the frame as it stands, and it alone also answers frame_hits (each vertex once), frame_deepest_cm"
+        " and frame_pairs, every pair the frame reads; only that call walks every pair. Reach and depths are"
+        " centimetres, a model unit being 8. It writes nothing; a value's first call walks the preview's world"
+        " over the whole range (seconds on a real project), later calls read the table, any edit drops it."
         " crossings(frame, candidates, reach_cm, k)";
     crossings.params = {
         OperatorParam{
@@ -279,27 +343,33 @@ void register_crossings_family() {
             " (seconds), and every edit makes the next call pay it again",
             "", ParamType::Integer},
         OperatorParam{"candidates", false,
-                      "one entry per candidate, each a list of turns, each turn [bone name, x, y, z, angle in rad],"
-                      " the axis in the bone's parent space: [[['bone', 1, 0, 0, 0.14]], []] is a 0.14 rad turn beside"
-                      " the frame itself. Turns of one entry apply together; [] is the frame's zero point. At most 32"
-                      " entries, 96 turns",
+                      "one entry per candidate, each a list of turns [bone name, x, y, z, angle in rad], the axis in"
+                      " the bone's parent space; turns of one entry apply together; [] is the frame as it stands and"
+                      " alone answers that frame's own reading. At most 32 entries, 96 turns",
                       "", ParamType::TurnGroups},
         OperatorParam{"reach_cm", true,
                       "how deep a crossing is read, in centimetres: a vertex standing deeper than this inside another"
                       " bone's surface is not counted and reads as zero. Required, because one model unit is 8 cm and"
                       " this reading does not guess the scale",
                       "", ParamType::Number},
-        OperatorParam{"k", false,
-                      "how many bone-pair records each candidate carries, deepest first; 0, the default, keeps the"
-                      " per-candidate totals alone. At most 16, refused rather than given a shorter answer",
-                      "", ParamType::Integer}};
+        OperatorParam{
+            "k", false,
+            "how many bone-pair records one candidate carries, deepest first; 0, the default, keeps the sums"
+            " alone. The frame's own reading is never cut: it lists every pair it reads a crossing in. At most"
+            " 16, refused rather than given a shorter answer",
+            "", ParamType::Integer}};
     crossings.rules_of_call = the_call_this_names;
     crossings.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         CrossingsReading shape;
-        CandidateCrossings candidate;
-        candidate.pairs.push_back(PairCrossings{});
-        shape.candidates.push_back(std::move(candidate));
+        CandidateCrossings turning;
+        turning.pairs.push_back(PairCrossings{});
+        shape.candidates.push_back(std::move(turning));
+        CandidateCrossings asking;
+        asking.pairs.push_back(PairCrossings{});
+        asking.answers_the_frame = true;
+        asking.frame_pairs.push_back(PairCrossings{});
+        shape.candidates.push_back(std::move(asking));
         write_crossings_data(data, shape);
     };
     add_operator(crossings);

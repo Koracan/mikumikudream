@@ -30,8 +30,9 @@ struct CrossingsDelta {
     std::uint32_t changed_bones = 0;
 };
 
-//   One bone pair whose boxes stand within the reach of the settled frame, read in both directions, with the vertices
-//   that stand inside and the squared distance the two boxes stand apart at.
+//   One bone pair whose boxes stand within the reach of the settled frame, with the squared distance the two boxes
+//   stand apart at and the readings of both directions. The readings are laid the first time something asks for them, so
+//   a call whose candidates never ask about this frame never pays for its pairs.
 struct CrossingsNearPair {
     std::uint32_t a = 0;
     std::uint32_t b = 0;
@@ -39,6 +40,7 @@ struct CrossingsNearPair {
     CrossingsReading a_to_b;
     CrossingsReading b_to_a;
     std::vector<std::uint32_t> hits;
+    bool read = false;
 };
 
 //   One row of the prune table: the owner, the partner that stands within the table's shell of it, and the squared
@@ -71,8 +73,6 @@ struct CrossingsFixture {
     //   One row per unordered pair, holding the near pair that stands for it or -1: the pair table of the settled
     //   configuration, read by the pairs a candidate moves.
     std::vector<std::int32_t> pair_row;
-    //   The prune table: one row per direction of every near pair, sorted by owner, with one bound per owner, and the
-    //   shell the rows were built at.
     //   One row per direction of every pair the frame found within the table's shell, sorted by owner and, inside one
     //   owner, by distance, so a candidate's walk can stop at the first row its own move cannot reach.
     std::vector<CrossingsPruneEntry> prune;
@@ -80,14 +80,24 @@ struct CrossingsFixture {
     float prune_shell = 0.0f;
     //   The reach the readings above were read at; the shell is the wider radius the table's rows were recorded at.
     float reading_reach = 0.0f;
-    CrossingsReading total;
+    //   The move of the settled pose onto itself: the delta a pair is read with when it is this frame's own reading that
+    //   is being laid.
+    CrossingsDelta still;
+};
+
+//   This frame's own reading, summed over every pair it found within the reach, with the vertices that stand inside
+//   some other bone's surface counted once each: the one shape that needs the de-duplicated count and the one that walks
+//   the whole pair table.
+struct CrossingsFrameReading {
+    std::uint32_t hits = 0;
+    float deepest = 0.0f;
 };
 
 //   The frame in two steps, because the table's shell is read off the candidates' own moves: the boxes of this frame
-//   first, then, once the candidates are posed, the pair table and with it the frame's own reading.
+//   first, then, once the candidates are posed, the pair table of this frame's neighbourhood.
 void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
                              const std::vector<Mat4> &bone_matrix, CrossingsFixture *out);
-void build_crossings_pairs(const CrossingsGeometry &geometry, float reach, float shell, CrossingsFixture *out);
+void build_crossings_pairs(float reach, float shell, CrossingsFixture *out);
 
 //   The box one tree node stands in over the settled frame, laid the first time something asks for it so a node no
 //   query comes near costs nothing.
@@ -110,5 +120,13 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
 void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                int bone_a, int bone_b, float reach, std::vector<std::uint32_t> *hits, CrossingsReading *a_to_b,
                CrossingsReading *b_to_a);
+
+//   This frame's own reading of one direction of one pair, laid the first time a candidate asks for it. A pair the
+//   settled frame found farther apart than the reach reads zero in both directions, and nothing is laid for it.
+CrossingsReading settled_reading_of(CrossingsFixture &fixture, const CrossingsGeometry &geometry, std::uint32_t from,
+                                    std::uint32_t to);
+
+//   This frame's own reading, over every pair it found within the reach. Asking for it is what lays all of them.
+CrossingsFrameReading read_the_frame(CrossingsFixture &fixture, const CrossingsGeometry &geometry);
 
 }
