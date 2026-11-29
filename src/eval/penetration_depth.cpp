@@ -20,6 +20,25 @@ PenetrationTier tier_of(bool vertex_soft, bool face_soft) {
     return face_soft ? PenetrationTier::HardToSoft : PenetrationTier::HardToHard;
 }
 
+//   Which side of a triangle is its inside: the depth is the distance to the triangle's own plane, and the three
+//   declared normals say which of the two sides of that plane the artist draws the surface from. A sum that leans
+//   against the plane's normal reverses the side and nothing else - a sum that cancels leaves the triangle with no
+//   inside at all, and a triangle with no plane (its two edges parallel) has none either.
+Vec3 the_side_of_a_triangle(const Vec3 &along_ab, const Vec3 &along_ac, const Vec3 &normal_a, const Vec3 &normal_b,
+                            const Vec3 &normal_c) {
+    const Vec3 facing = normal_a + normal_b + normal_c;
+    if (!(length(facing) > 0.0f))
+        return Vec3{0.0f, 0.0f, 0.0f};
+    const Vec3 flat = cross(along_ab, along_ac);
+    const float flat_length = length(flat);
+    if (!(flat_length > 0.0f))
+        return Vec3{0.0f, 0.0f, 0.0f};
+    const Vec3 side = flat * (1.0f / flat_length);
+    if (dot(facing, side) < 0.0f)
+        return Vec3{-side.x, -side.y, -side.z};
+    return side;
+}
+
 //   The boxes of one part's tree over one pose, and its triangles read through that pose: the split stays the asset's,
 //   the bounds and the sides are the pose's.
 void place_the_part(const PartMesh &mesh, const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
@@ -39,9 +58,7 @@ void place_the_part(const PartMesh &mesh, const std::vector<Vec3> &positions, co
         one.area = static_cast<double>(one.ab_ab) * static_cast<double>(one.ac_ac) -
                    static_cast<double>(one.ab_ac) * static_cast<double>(one.ab_ac);
         one.area_scale = static_cast<float>(one.area);
-        const Vec3 facing = normals[a] + normals[b] + normals[c];
-        const float facing_length = length(facing);
-        one.side = facing_length > 0.0f ? facing * (1.0f / facing_length) : Vec3{0.0f, 0.0f, 0.0f};
+        one.side = the_side_of_a_triangle(one.along_ab, one.along_ac, normals[a], normals[b], normals[c]);
     }
 }
 
@@ -315,9 +332,7 @@ void place_one_slot(const PenetrationFacts &facts, PenetrationIndex *index, std:
     one.area = static_cast<double>(one.ab_ab) * static_cast<double>(one.ac_ac) -
                static_cast<double>(one.ab_ac) * static_cast<double>(one.ab_ac);
     one.area_scale = static_cast<float>(one.area);
-    const Vec3 facing = normals[a] + normals[b] + normals[c];
-    const float facing_length = length(facing);
-    one.side = facing_length > 0.0f ? facing * (1.0f / facing_length) : Vec3{0.0f, 0.0f, 0.0f};
+    one.side = the_side_of_a_triangle(one.along_ab, one.along_ac, normals[a], normals[b], normals[c]);
 }
 
 double rest_depth_on(const PenetrationFacts &facts, std::uint32_t vertex, std::uint32_t part) {
