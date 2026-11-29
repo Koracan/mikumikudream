@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+import json
+import os
+
+from tools.session import door
+
+NAME = "crossings_call_cost"
+SURFACE = "cli"
+WHY = ("the price of one crossings call on the real miku.pmx + lamb-long.vmd session, told in the two bills a sweep"
+       " pays: the four kinds of candidate a solver asks about - a wrist, a foot, the root, a zero turn - each carried"
+       " as the coarse scan of one bone and one axis inside a single call, and then once more at one candidate per"
+       " call, the per-call fixed work as a call that names no candidate beside a call carrying a single zero turn,"
+       " and the first call's walk of the export preview's world over the whole range timed once and kept out of the"
+       " samples. A call that names no candidate is the frame's settle through the pose table and nothing else; a call"
+       " carrying one zero turn is that settle plus the frame's skin, the preparation of its points and the query over"
+       " every pair, so the difference between those two arms is the skin and the preparation. The frames are sampled,"
+       " not extrapolated from one.")
+PARAMS = {"rounds": 2, "calls": 1, "frames": "0,300,1200,2400,3600,6000,7191",
+          "angles-degrees": "8,16,24,32,40", "single-degrees": 24.0, "axis": "1,0,0",
+          "reach-cm": 2.0, "k": 0, "wrist-bone": 85, "foot-bone": 150, "root-bone": 2}
+
+RESULT_MARK = "RESULT "
+PAIRS_AT_MOST = 16
+
+MEASURE_SCRIPT = '''import json
+import sys
+import time
+
+import mmdm
+
+(model, motion, bones_path, frames_text, angles_text, axis_text, wrist_bone, foot_bone, root_bone,
+ reach_cm, pairs_at_most, single_degrees, rounds, calls) = sys.argv[1:15]
+frames = [int(part) for part in frames_text.split(',')]
+angles = [float(part) for part in angles_text.split(',')]
+axis = [float(part) for part in axis_text.split(',')]
+wrist_bone, foot_bone, root_bone = int(wrist_bone), int(foot_bone), int(root_bone)
+reach_cm, pairs_at_most = float(reach_cm), int(pairs_at_most)
+single_degrees = float(single_degrees)
+rounds, calls = int(rounds), int(calls)
+@OPENING@
+NAMES = {}
+for line in open(bones_path, encoding='utf-8'):
+    if line.strip():
+        row = json.loads(line)
+        NAMES[row['idx']] = row['bone']
+
+
+def turn(bone, degrees):
+    return [NAMES[bone], axis[0], axis[1], axis[2], degrees * 0.017453292519943295]
+
+
+def a_scan_of(bone, degrees_list):
+    return [[turn(bone, degrees)] for degrees in degrees_list]
+
+
+ARMS = (('wrist_scan_one_call', a_scan_of(wrist_bone, angles)),
+        ('foot_scan_one_call', a_scan_of(foot_bone, angles)),
+        ('root_scan_one_call', a_scan_of(root_bone, angles)),
+        ('zero_turn_scan_one_call', a_scan_of(wrist_bone, [0.0] * len(angles))),
+        ('wrist_single_one_call', [[turn(wrist_bone, single_degrees)]]),
+        ('foot_single_one_call', [[turn(foot_bone, single_degrees)]]),
+        ('root_single_one_call', [[turn(root_bone, single_degrees)]]),
+        ('zero_turn_single_one_call', [[turn(wrist_bone, 0.0)]]),
+        ('settle_only', None))
+
+
+def a_call(frame, candidates):
+    if candidates is None:
+        return mmdm.invoke_operator('crossings', frame=frame, reach_cm=reach_cm, k=pairs_at_most)
+    return mmdm.invoke_operator('crossings', frame=frame, candidates=candidates, reach_cm=reach_cm,
+                                k=pairs_at_most)
+
+
+def spent_on(frame, candidates):
+    began = time.perf_counter()
+    answer = a_call(frame, candidates)
+    return (time.perf_counter() - began) * 1000000.0, answer
+
+
+cold = mmdm.invoke_operator('derived_store')['data']
+#   The one call every later one reads for free: the export preview's world walked over the whole range, and the first
+#   placement of this asset's surface. It is timed here, it is reported on its own line, and it is in no sample below.
+one_time, _answer = spent_on(frames[0], None)
+warm = mmdm.invoke_operator('derived_store')['data']
+samples = {name: [] for name, _candidates in ARMS}
+answers = {}
+for _round in range(rounds):
+    per_frame = {name: [] for name, _candidates in ARMS}
+    for frame in frames:
+        #   One untimed call per frame: the frame's pose is read through the table once before its samples, so every
+        #   sample below is the same warm call and no arm pays for the first read of a frame the others do not.
+        a_call(frame, None)
+        for name, candidates in ARMS:
+            for _call in range(calls):
+                spent, answer = spent_on(frame, candidates)
+                per_frame[name].append(spent)
+                answers[name] = answer['data'].get('candidates')
+    for name in samples:
+        samples[name].append(per_frame[name])
+state = mmdm.invoke_operator('state')['data']
+result = {'samples': samples,
+          'candidates_per_call': {name: len(candidates) if candidates else 0 for name, candidates in ARMS},
+          'one_time_us': one_time,
+          'store': {'cold': {'builds': cold.get('crossings_geometry_builds'),
+                             'pose_table': (cold.get('held') or {}).get('pose_table'),
+                             'geometry': (cold.get('held') or {}).get('crossings_geometry')},
+                    'warm': {'builds': warm.get('crossings_geometry_builds'),
+                             'pose_table': (warm.get('held') or {}).get('pose_table'),
+                             'geometry': (warm.get('held') or {}).get('crossings_geometry')}},
+          'names': {str(index): NAMES.get(index) for index in (wrist_bone, foot_bone, root_bone)},
+          'state': {key: state.get(key) for key in ('model_name', 'bones', 'frame', 'start_frame',
+                                                    'max_key_frame', 'physics', 'preview')},
+          'answers': answers}
+print('@RESULT@' + json.dumps(result, ensure_ascii=False))
+'''
+
+OPENING_TAIL = ("mmdm.invoke_operator('switch_physics', on=True)\n"
+                "mmdm.invoke_operator('set_preview', name='export')\n"
+                "mmdm.invoke_operator('set_frame', frame=frames[0])\n"
+                "mmdm.invoke_operator('dump_bones', output=bones_path)\n")
+
+NOTES = {
+    "wrist_scan_one_call": "one call carrying the coarse turns of this skeleton's wrist bone about one axis: a sample is"
+                           " that call's cost over the candidates it carried, so it reads as the per-candidate price of"
+                           " a scan written the way a solver writes it",
+    "foot_scan_one_call": "the same one call for the foot bone, whose turn carries a shorter chain than the wrist",
+    "root_scan_one_call": "the same one call for the root bone, whose turn moves the whole skeleton below it",
+    "zero_turn_scan_one_call": "the same one call where every candidate turns the wrist bone by zero: the reading"
+                               " composes that into no turn at all, so this is the frame's own crossing asked as many"
+                               " times as the scan has candidates, the floor the three turning arms stand on",
+    "wrist_single_one_call": "one call carrying a single turn of the wrist bone: the same kind of candidate as the scan"
+                             " arm, with the call's fixed work spread over one candidate instead of over the scan",
+    "foot_single_one_call": "the same one-candidate call for the foot bone",
+    "root_single_one_call": "the same one-candidate call for the root bone",
+    "zero_turn_single_one_call": "one call carrying a single zero turn: the frame's settle, then the frame's skin, the"
+                                 " preparation of its points and the query over every pair",
+    "settle_only": "one call that names no candidate at all: the frame's settle through the pose table and nothing"
+                   " else, with no candidate to skin, prepare or query",
+}
+
+UNIT_OF_A_CANDIDATE = "us/candidate"
+UNIT_OF_A_CALL = "us"
+
+
+def measure_script(model, motion):
+    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_script(model, motion) + OPENING_TAIL)
+            .replace("@RESULT@", RESULT_MARK))
+
+
+def write_script(env, model, motion):
+    path = os.path.join(env.tmp("scripts"), "crossings-call-cost.py")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(measure_script(model, motion))
+    return path
+
+
+def payload_of(code, stdout, stderr):
+    if code != 0:
+        raise RuntimeError("the measuring process exited %d: %s"
+                           % (code, (stdout + stderr).strip()[-800:]))
+    for line in (stdout or "").splitlines():
+        if line.startswith(RESULT_MARK):
+            payload = json.loads(line[len(RESULT_MARK):])
+            samples = payload.get("samples") or {}
+            carried = payload.get("candidates_per_call") or {}
+            missing = [name for name in NOTES if name not in samples or name not in carried]
+            if missing:
+                raise RuntimeError("the measuring process handed back no arm %s"
+                                   % ", ".join(sorted(missing)))
+            empty = [name for name in NOTES if not any(samples[name])]
+            if empty:
+                raise RuntimeError("the measuring process handed back no sample for the arm %s"
+                                   % ", ".join(sorted(empty)))
+            return payload
+    raise RuntimeError("the measuring process printed no %s line: %s"
+                       % (RESULT_MARK.strip(), (stdout + stderr).strip()[-800:]))
+
+
+def _parts(env, key):
+    return [part.strip() for part in str(env.params[key]).split(",") if part.strip()]
+
+
+def _number(env, key):
+    try:
+        return float(env.params[key])
+    except (TypeError, ValueError):
+        raise ValueError("%s is a number" % key)
+
+
+def _whole(env, key, least):
+    try:
+        value = int(env.params[key])
+    except (TypeError, ValueError):
+        raise ValueError("%s is a whole number" % key)
+    if value < least:
+        raise ValueError("%s is at least %d" % (key, least))
+    return value
+
+
+def parameters(env):
+    rounds = _whole(env, "rounds", 1)
+    calls = _whole(env, "calls", 1)
+    pairs_at_most = _whole(env, "k", 0)
+    if pairs_at_most > PAIRS_AT_MOST:
+        raise ValueError("k is at most %d, the most one candidate's answer carries" % PAIRS_AT_MOST)
+    try:
+        frames = [int(part) for part in _parts(env, "frames")]
+    except ValueError:
+        raise ValueError("frames is a comma separated list of whole frames")
+    if not frames or any(frame < 0 for frame in frames):
+        raise ValueError("frames names at least one frame and none of them is negative")
+    try:
+        angles = [float(part) for part in _parts(env, "angles-degrees")]
+        axis = [float(part) for part in _parts(env, "axis")]
+    except ValueError:
+        raise ValueError("angles-degrees and axis are comma separated lists of numbers")
+    if not angles:
+        raise ValueError("angles-degrees names at least one angle")
+    if len(axis) != 3 or not any(axis):
+        raise ValueError("axis is three numbers, not all zero")
+    reach_cm = _number(env, "reach-cm")
+    if not reach_cm > 0.0:
+        raise ValueError("reach-cm is greater than zero: it is the distance past which a depth reads as zero")
+    single_degrees = _number(env, "single-degrees")
+    bones = (_whole(env, "wrist-bone", 0), _whole(env, "foot-bone", 0), _whole(env, "root-bone", 0))
+    return rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones
+
+
+def text_of(values):
+    return ",".join(str(value) for value in values)
+
+
+def measure(env):
+    rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones = parameters(env)
+    model = env.asset("model")
+    motion = env.asset("motion")
+    bones_path = os.path.join(env.tmp("bones"), "bones.jsonl")
+    script = write_script(env, model, motion)
+    code, stdout, stderr = env.run_product(
+        ["python", script, "--", model, motion, bones_path, text_of(frames), text_of(angles),
+         text_of(axis), bones[0], bones[1], bones[2], reach_cm, pairs_at_most, single_degrees,
+         rounds, calls])
+    payload = payload_of(code, stdout, stderr)
+    carried = payload["candidates_per_call"]
+    arms = {}
+    for name, note in NOTES.items():
+        per_call = int(carried[name])
+        arms[name] = {"unit": UNIT_OF_A_CANDIDATE if per_call else UNIT_OF_A_CALL, "note": note,
+                      "rounds": [{"round": index + 1, "calls": len(values),
+                                  "values": [spent / per_call if per_call else spent for spent in values]}
+                                 for index, values in enumerate(payload["samples"][name])]}
+    state = payload.get("state") or {}
+    cold = (payload.get("store") or {}).get("cold") or {}
+    warm = (payload.get("store") or {}).get("warm") or {}
+    names = payload.get("names") or {}
+    readings = {"one_time.us": payload.get("one_time_us"),
+                "one_time.builds_after": warm.get("builds"),
+                "one_time.builds_before": cold.get("builds"),
+                "store.pose_table_bytes": warm.get("pose_table"),
+                "store.crossings_geometry_bytes": warm.get("geometry"),
+                "params.rounds": rounds, "params.calls": calls, "params.frames": frames,
+                "params.angles_degrees": angles, "params.single_degrees": single_degrees,
+                "params.axis": axis, "params.reach_cm": reach_cm, "params.k": pairs_at_most,
+                "params.wrist_bone": bones[0], "params.foot_bone": bones[1], "params.root_bone": bones[2],
+                "bones.wrist": names.get(str(bones[0])), "bones.foot": names.get(str(bones[1])),
+                "bones.root": names.get(str(bones[2])),
+                "samples.order": "one round visits params.frames in order, params.calls samples per frame"}
+    for name in NOTES:
+        readings["candidates_per_call." + name] = int(carried[name])
+        answered = (payload.get("answers") or {}).get(name) or []
+        readings["hits." + name] = [candidate.get("hits") for candidate in answered]
+    for key in ("model_name", "bones", "frame", "start_frame", "max_key_frame", "physics", "preview"):
+        readings["session." + key] = state.get(key)
+    return {"arms": arms, "readings": readings}
