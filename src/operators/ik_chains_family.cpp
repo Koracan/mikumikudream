@@ -260,19 +260,16 @@ template <class Implementation> Operator a_chain_reading(const char *name, Imple
 void register_ik_chains_family() {
     Operator chains = a_chain_reading("ik_chains", chains_of_one_model);
     chains.summary =
-        "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it, whether"
-        " it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal (an IK bone or"
-        " a controller name) and where that value lives (the bone's own key or the controller's own track), its pole"
-        " controller, the space the controllers are captured in with both captured positions, the bones it drives, the"
-        " twists beside them, the bone whose motion IK switch says whether this frame drives it - the switch cell stands"
-        " on the chain's goal, which is that bone only for a chain the model derives - the point the goal and"
-        " the pole stand on in the world now (the zero point for a chain with no pole), the frames that carry the goal's"
-        " keys and the switch's keys, whether this frame drives the chain (its value stands here and its switch is on),"
-        " and what the controller half made of it this frame - solved, the solver's outcome, the residual, the authored"
-        " goal with the distance the end stands short of it, and the reason a solve was refused; plus how many chains"
-        " each kind"
-        " has, the sides the arm plan could not recognize, and whether this call was answered by the store's cell (hit)"
-        " or planned those chains now (builds). Nothing is written: ik_chains(model)";
+        "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it,"
+        " whether it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal and"
+        " where that value lives, its pole controller, the space the controllers are captured in with both captured"
+        " positions, the bones it drives and the twists beside them, the bone whose motion IK switch says whether this"
+        " frame drives it - the switch cell stands on the chain's goal - the frames that carry the goal's keys and the"
+        " switch's keys, where the goal and the pole stand in the world now, and what the controller half made of it"
+        " this frame: solved, the solver's outcome, the residual, the authored goal with the distance the end stands"
+        " short of it, and the reason a solve was refused; plus how many chains each kind has, the sides the arm plan"
+        " could not recognize, and whether this call was answered by the store's cell (hit) or planned those chains now"
+        " (builds). Nothing is written: ik_chains(model)";
     chains.params = {
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"

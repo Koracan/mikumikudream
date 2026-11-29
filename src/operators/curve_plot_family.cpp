@@ -157,8 +157,8 @@ void register_curve_plot_family() {
             " the two, at most 240",
             std::string(), ParamType::Numbers, 2},
         OperatorParam{"point", false,
-                      "where the pointer is, in the plot's own pixels; left out means nobody is pointing at it and no"
-                      " handle is being dragged",
+                      "x, y: where the pointer is, in the plot's own pixels; left out means nobody is pointing at it"
+                      " and no handle is being dragged",
                       std::string(), ParamType::Numbers, 2},
         OperatorParam{"handle", false,
                       "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight",

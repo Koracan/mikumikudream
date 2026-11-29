@@ -59,10 +59,11 @@ void register_camera_family() {
                       kSwitchValues, ParamType::Switch},
         OperatorParam{"interpolation", false,
                       TextBuilder()
-                          .literal("the curves this call writes, one per channel it names: four whole numbers in ")
+                          .literal("the curves this call writes, as a dict of channel name to its four numbers,"
+                                   " each in ")
                           .literal(curve_range_text())
-                          .literal(", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own"
-                                   " curve")
+                          .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
+                                   " channel. A channel it does not name keeps the key's own curve")
                           .take(),
                       camera_curve_channel_names(), ParamType::ChannelCurves}};
     camera_set_key.declares_data = [](io::DataSink &sink) {

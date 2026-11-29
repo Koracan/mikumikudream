@@ -31,18 +31,9 @@ struct ADigestScope {
 
 const std::vector<ADigestScope> &scopes_of_digest() {
     static const std::vector<ADigestScope> table = {
-        {"edit_data",
-         "the whole edit data of this session: every model's source bytes, vertices, indices, morphs, bones and"
-         " motion keys, and the scene camera track",
-         ScopeReport::EditData},
-        {"viewport_batch",
-         "the batch of bytes the viewport would upload: the still mesh of every instance, followed by this beat's"
-         " bone matrix stream and morph weights",
-         ScopeReport::ViewportBatch},
-        {"frame",
-         "one frame: the bones, the vertices and the normals skinned from that frame's bone stream, the pose channel,"
-         " and the digest those six are combined into",
-         ScopeReport::Frame},
+        {"edit_data", "the whole edit data; its digest is this version's identity, not sha256", ScopeReport::EditData},
+        {"viewport_batch", "the bytes the viewport would upload this beat; sha256", ScopeReport::ViewportBatch},
+        {"frame", "one frame skinned; sha256", ScopeReport::Frame},
     };
     return table;
 }
@@ -93,14 +84,10 @@ std::string preview_pins(std::string_view separator) {
 
 std::string help_of_scopes() {
     TextBuilder out;
-    out.literal("which bytes of this session to digest (a content digest is sha256, 64 hex digits, and the edit_data"
-                " scope answers this version's identity instead - 64 hex digits that are not sha256; the values are a"
-                " closed set: ")
-        .literal(names_of_scopes(" / "))
-        .literal("). ");
+    out.literal("which bytes of this session to digest (one of ").literal(names_of_scopes(" / ")).literal("). ");
     for (const ADigestScope &scope : scopes_of_digest())
         out.literal(scope.name).literal(" = ").literal(scope.help).literal(". ");
-    out.literal("A name outside that set is refused by name rather than guessed");
+    out.literal("A name outside that set is refused by name");
     return out.take();
 }
 
