@@ -44,20 +44,21 @@ CrossingsCandidate the_turns_of_one_candidate(const ModelAsset &asset, const Tur
 class TheCandidatePoses {
   public:
     //   Open the call on one frame of one model: the table row of that frame, which is the write-back the frame settled
-    //   on, and the asset and model the crossings are about.
+    //   on, and the asset and model the crossings are about. The weights are read here too, once for the whole call,
+    //   because which points a candidate moves is asked per candidate and the answer is the same list every time.
     TheCandidatePoses(const EditData &edit, const session::View &view, FrameIndex frame, std::size_t model,
                       const ModelAsset &asset, const PoseTableRow *row);
 
-    //   Step one of three: the points this candidate can possibly touch, given the reach, one run per bone in vertex
-    //   order. A turn moves the whole subtree under the bone it names, and this layer clamps nothing about how far a
-    //   subtree reaches, so the honest set is every point of the model: each bone's run is the mesh's own. The runs are
-    //   what the next step skins and what the geometry is asked about, so a point is never read unskinned.
+    //   Step one of three: the points each bone carries as its own, one run per bone in vertex order, and the turns of
+    //   this candidate. The runs are what the geometry is asked about, so a point is never read unskinned.
     void prepare(const CrossingsMesh &mesh, const std::vector<CrossingsTurn> &turns, double reach);
     //   The points of one bone prepare named, in vertex order.
     std::span<const std::uint32_t> points_of(std::size_t bone) const;
 
-    //   Step two of three: the pose those turns ask for, and the skin of the points prepare named. False means the pose
-    //   this frame answers does not line up with the skeleton of the asset and refusal says so; nothing is posed then.
+    //   Step two of three: the pose those turns ask for, and the skin of the points it moves. The frame's own skin is laid
+    //   once per call, and a candidate only skins again the points that hang on a bone its closure moves: a point weighted
+    //   to no such bone stands where the frame left it, bit for bit. False means the pose this frame answers does not line
+    //   up with the skeleton of the asset and refusal says so; nothing is posed then.
     bool skin(std::string *refusal);
 
     const std::vector<Vec3> &positions() const { return positions_; }
@@ -67,6 +68,13 @@ class TheCandidatePoses {
     //   The frame's own pose, read once per call and kept here: the door below derives another pose into the row it
     //   stands in, so this layer owns its copy from the moment it asks for it.
     bool settle_the_frame(std::string *refusal);
+    //   Which points any weight of theirs ties to each bone. A point whose largest weight is elsewhere still travels on a
+    //   smaller one, so this is read off every weight and not off the geometric ownership the mesh files points by.
+    void read_the_weights();
+    //   The frame's own skin, laid once per call and kept as the standing answer every candidate starts from.
+    bool lay_the_frame_skin(std::string *refusal);
+    //   The points this candidate's closure moves, each once, in the order the weight runs give them.
+    void collect_the_moved_points();
     //   The pose of one candidate derived through the evaluation door, for the candidates this layer cannot compose.
     bool pose_through_the_door(std::string *refusal);
     std::string the_pose_is_not_this_skeleton(std::size_t bones_answered) const;
@@ -87,7 +95,19 @@ class TheCandidatePoses {
     std::vector<Mat4> worlds_;
     SkinScratch scratch_;
 
+    //   One row per bone plus one: the points that carry a weight of their own on bone b are [weighted_start_[b],
+    //   weighted_start_[b + 1]) of the run below, in vertex order.
+    std::vector<std::uint32_t> weighted_start_;
+    std::vector<std::uint32_t> weighted_;
+    std::vector<Vec3> frame_positions_;
+    std::vector<Vec3> frame_normals_;
+    std::vector<std::uint32_t> moved_points_;
+    std::vector<std::uint32_t> moved_round_of_point_;
+    std::uint32_t moved_round_ = 0;
+
     bool settled_ = false;
+    bool frame_skin_laid_ = false;
+    bool the_skin_stands_as_the_frame_left_it_ = false;
     std::vector<BonePose> settled_bones_;
     std::vector<float> settled_morph_weights_;
     std::vector<BonePose> composed_bones_;

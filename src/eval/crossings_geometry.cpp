@@ -1,6 +1,7 @@
 #include "eval/crossings_geometry.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace mmdm {
@@ -316,12 +317,122 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
 ThePosedSurface::ThePosedSurface(const CrossingsGeometry &geometry)
     : geometry_(&geometry), surface_boxes_(geometry.bones()), surface_box_pose_(geometry.bones(), 0),
       node_boxes_(geometry.nodes.size()), node_box_pose_(geometry.nodes.size(), 0), placed_(geometry.order.size()),
-      placed_pose_(geometry.order.size(), 0) {}
+      placed_pose_(geometry.order.size(), 0), bone_marks_(geometry.bones(), 0) {}
 
 void ThePosedSurface::lay_the_pose(const std::vector<Vec3> &positions, const std::vector<Vec3> &normals) {
     positions_ = &positions;
     normals_ = &normals;
     pose_ += 1;
+}
+
+//   The cell one coordinate falls in, held inside the grid: a coordinate below it or past it reads as the first or the
+//   last cell, and one that is not a number reads as the first, since no box holding it can be within reach of anything.
+std::uint32_t ThePosedSurface::cell_of(double coordinate, int axis) const {
+    const std::size_t which = static_cast<std::size_t>(axis);
+    const double offset = (coordinate - buckets_.lo[which]) / buckets_.cell[which];
+    if (!(offset >= 0.0))
+        return 0;
+    const std::uint32_t last = buckets_.count[which] - 1;
+    if (offset >= static_cast<double>(last))
+        return last;
+    return static_cast<std::uint32_t>(offset);
+}
+
+void ThePosedSurface::cells_of(const Vec3 &lo, const Vec3 &hi, double grow, std::array<std::uint32_t, 3> *low,
+                               std::array<std::uint32_t, 3> *high) const {
+    const double corners[3][2] = {{static_cast<double>(lo.x), static_cast<double>(hi.x)},
+                                  {static_cast<double>(lo.y), static_cast<double>(hi.y)},
+                                  {static_cast<double>(lo.z), static_cast<double>(hi.z)}};
+    for (int axis = 0; axis < 3; axis++) {
+        (*low)[static_cast<std::size_t>(axis)] = cell_of(corners[axis][0] - grow, axis);
+        (*high)[static_cast<std::size_t>(axis)] = cell_of(corners[axis][1] + grow, axis);
+    }
+}
+
+//   The grid one pose's surface boxes are filed into: as many cells along one axis as the cube root of the bones carrying
+//   a surface, so a cell holds about one bone and the boxes that straddle cells stay few. A cell is never the reason a
+//   pair survives, only the reason a pair is asked: the box question each pair used to be asked still decides.
+void ThePosedSurface::file_the_boxes() {
+    if (buckets_.pose == pose_)
+        return;
+    buckets_.pose = pose_;
+    const std::size_t bones = geometry_->bones();
+    CrossingsBox all;
+    std::size_t carried = 0;
+    for (std::size_t bone = 0; bone < bones; bone++) {
+        const CrossingsBox &box = surface_box(bone);
+        all.grow(box);
+        carried += box.holds ? 1 : 0;
+    }
+    std::uint32_t per_axis = 1;
+    if (carried > 1) {
+        per_axis = static_cast<std::uint32_t>(std::cbrt(static_cast<double>(carried)));
+        per_axis = std::max<std::uint32_t>(per_axis, 1);
+    }
+    const double corner[3][2] = {{static_cast<double>(all.lo.x), static_cast<double>(all.hi.x)},
+                                 {static_cast<double>(all.lo.y), static_cast<double>(all.hi.y)},
+                                 {static_cast<double>(all.lo.z), static_cast<double>(all.hi.z)}};
+    for (std::size_t axis = 0; axis < 3; axis++) {
+        const double extent = corner[axis][1] - corner[axis][0];
+        buckets_.count[axis] = per_axis;
+        buckets_.lo[axis] = corner[axis][0];
+        buckets_.cell[axis] = extent > 0.0 ? extent / static_cast<double>(per_axis) : 1.0;
+    }
+    const std::size_t cells = static_cast<std::size_t>(buckets_.count[0]) * buckets_.count[1] * buckets_.count[2];
+    buckets_.cell_start.assign(cells + 1, 0);
+    std::array<std::uint32_t, 3> low{};
+    std::array<std::uint32_t, 3> high{};
+    for (std::size_t bone = 0; bone < bones; bone++) {
+        const CrossingsBox &box = surface_box(bone);
+        if (!box.holds)
+            continue;
+        cells_of(box.lo, box.hi, 0.0, &low, &high);
+        for (std::uint32_t x = low[0]; x <= high[0]; x++)
+            for (std::uint32_t y = low[1]; y <= high[1]; y++)
+                for (std::uint32_t z = low[2]; z <= high[2]; z++)
+                    buckets_.cell_start[cell_at(x, y, z) + 1] += 1;
+    }
+    for (std::size_t cell = 0; cell < cells; cell++)
+        buckets_.cell_start[cell + 1] += buckets_.cell_start[cell];
+    buckets_.cell_bones.assign(buckets_.cell_start[cells], 0);
+    std::vector<std::uint32_t> cursor(buckets_.cell_start.begin(), buckets_.cell_start.begin() + cells);
+    for (std::size_t bone = 0; bone < bones; bone++) {
+        const CrossingsBox &box = surface_box(bone);
+        if (!box.holds)
+            continue;
+        cells_of(box.lo, box.hi, 0.0, &low, &high);
+        for (std::uint32_t x = low[0]; x <= high[0]; x++)
+            for (std::uint32_t y = low[1]; y <= high[1]; y++)
+                for (std::uint32_t z = low[2]; z <= high[2]; z++)
+                    buckets_.cell_bones[cursor[cell_at(x, y, z)]++] = static_cast<std::uint32_t>(bone);
+    }
+}
+
+void ThePosedSurface::bones_within(const CrossingsBox &box, double reach, std::vector<std::uint32_t> *out) {
+    out->clear();
+    if (!box.holds)
+        return;
+    file_the_boxes();
+    query_round_ += 1;
+    std::array<std::uint32_t, 3> low{};
+    std::array<std::uint32_t, 3> high{};
+    cells_of(box.lo, box.hi, reach, &low, &high);
+    for (std::uint32_t x = low[0]; x <= high[0]; x++) {
+        for (std::uint32_t y = low[1]; y <= high[1]; y++) {
+            for (std::uint32_t z = low[2]; z <= high[2]; z++) {
+                const std::size_t cell = cell_at(x, y, z);
+                for (std::uint32_t at = buckets_.cell_start[cell]; at < buckets_.cell_start[cell + 1]; at++) {
+                    const std::uint32_t bone = buckets_.cell_bones[at];
+                    if (bone_marks_[bone] == query_round_)
+                        continue;
+                    bone_marks_[bone] = query_round_;
+                    if (boxes_are_within(box, surface_boxes_[bone], reach))
+                        out->push_back(bone);
+                }
+            }
+        }
+    }
+    std::sort(out->begin(), out->end());
 }
 
 const CrossingsBox &ThePosedSurface::surface_box(std::size_t bone) {
