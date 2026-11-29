@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""每一份资产只有一份曲面结构，答案不随调用次数、候选组数或探距的写法变化。
+
+这一条判的是 03 那份暴力几何换成一棵可剪枝的树之后，答案与结构两件事还站得住：同一份 PMX 的两个模型实例共用派生存储
+里的一格（字节只计一次、建一次），第二次调用同一帧与换一帧都不重建；一次调用里的多组候选与逐组调用逐条相同；探距减半
+只去掉比新探距更深的那些点；同一根骨的两侧永不成对——用两份自造的样机判，几何相同，一份把三片面挂在三根骨上（读得到
+穿插），一份把三片面挂在同一根骨上（一片都不成对），于是「不成对」不是几何没折，而是分组说的。
+
+样机由 generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
+"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import tmp_root  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t174-the-crossing-keeps-one-surface-per-asset")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "leg-through-skirt.pmx")
+MOTION = os.path.join(FIXTURES, "leg-through-skirt.vmd")
+SPECS = os.path.join(TMP, "specs")
+GENERATED = os.path.join(TMP, "generated")
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+
+LEG = "左足"
+SKIRT = "スカート"
+#: 自造样机里的三根骨：一片当「面」，一片斜着扎进去，一片浅浅地立在中间。
+HOLDER = "受け骨"
+SHARER = "共有骨"
+
+#: 三片面挂在三根骨上：斜的那一片在它自己的两端分别深 3.6 与 0.4 厘米，浅的那一片离面 0.8 厘米。
+THREE_PARTS = """fixture fold-of-three-parts
+
+pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="fold-of-three-parts"
+
+bone name="bone.holder" name_en="hold" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+bone name="bone.sharer" name_en="fold" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+bone name="bone.skirt" name_en="near" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+
+material name="material.holder" name_en="hold" diffuse=(0.2,0.4,0.9,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+material name="material.sharer" name_en="fold" diffuse=(0.9,0.4,0.2,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+material name="material.skirt" name_en="near" diffuse=(0.4,0.7,0.3,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+
+quad bone="bone.holder" center=(0,0,0) right=(1,0,0) up=(0,1,0) half=(1,1) normal=(0,0,-1) winding=forward
+quad bone="bone.sharer" center=(0,0,0.25) right=(1,0,0) up=(0,1,0.4) half=(1,0.5) normal=(0,0,-1) winding=forward
+quad bone="bone.skirt" center=(0,0,0.1) right=(1,0,0) up=(0,1,0) half=(0.5,0.5) normal=(0,0,-1) winding=forward
+
+vmd version=2 model_name="model.shared-corner-across-parts" kind=model_motion measures=bone
+
+bone_key bone_name="bone.holder" frame=0
+bone_key bone_name="bone.holder" frame=12
+"""
+
+#: 同一份几何，三片面都挂在同一根骨上：没有第二根骨可以和它成对。
+ONE_PART = THREE_PARTS.replace("fold-of-three-parts", "fold-of-one-part").replace(
+    '''bone name="bone.sharer" name_en="fold" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+bone name="bone.skirt" name_en="near" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+''', "").replace('bone="bone.sharer"', 'bone="bone.holder"').replace('bone="bone.skirt"', 'bone="bone.holder"')
+
+SCRIPT = """
+import json
+import os
+import sys
+
+import mmdm
+
+MODEL, MOTION, SPECS, OUT, DUMP = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+
+
+def call(_operator, **params):
+    try:
+        answer = mmdm.invoke_operator(_operator, **params)
+        return {"ok": True, "data": answer.get("data"), "error": ""}
+    except BaseException as exc:
+        return {"ok": False, "data": None, "error": str(exc)}
+
+
+def crossings(**params):
+    return call("crossings", **params)
+
+
+out = {}
+out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": OUT})
+FOLD = os.path.join(OUT, "fold-of-three-parts.pmx")
+FOLD_MOTION = os.path.join(OUT, "fold-of-three-parts.vmd")
+ONE = os.path.join(OUT, "fold-of-one-part.pmx")
+ONE_MOTION = os.path.join(OUT, "fold-of-one-part.vmd")
+
+# 一、同一份资产的两个模型实例、同一帧的两次调用、另一个实例、另一帧：一格、建一次。
+call("new_project")
+call("add_model", path=MODEL)
+call("add_model", path=MODEL)
+call("open_motion", path=MOTION)
+call("set_frame", frame=0)
+call("set_preview", name="export")
+out["ledger_before"] = call("derived_store")
+call("select_row", row="model:0")
+out["first"] = crossings(frame=0, reach_cm=8, k=16, candidates=[[]])
+out["ledger_first"] = call("derived_store")
+out["again"] = crossings(frame=0, reach_cm=8, k=16, candidates=[[]])
+out["ledger_again"] = call("derived_store")
+call("select_row", row="model:1")
+out["other_instance"] = crossings(frame=0, reach_cm=8, k=16, candidates=[[]])
+out["ledger_other_instance"] = call("derived_store")
+call("set_frame", frame=12)
+out["elsewhere"] = crossings(frame=12, reach_cm=8, k=16, candidates=[[]])
+out["ledger_other_frame"] = call("derived_store")
+
+# 二、一次调用里的多组候选与逐组调用。
+call("select_row", row="model:0")
+call("set_frame", frame=0)
+GROUPS = [[], [["__LEG__", 1, 0, 0, 0.2]], [["__SKIRT__", 1, 0, 0, 0.2]],
+          [["__LEG__", 1, 0, 0, 0.2], ["__SKIRT__", 1, 0, 0, 0.2]]]
+out["together"] = crossings(frame=0, reach_cm=40, k=16, candidates=GROUPS)
+for at, group in enumerate(GROUPS):
+    out["alone_%d" % at] = crossings(frame=0, reach_cm=40, k=16, candidates=[group])
+
+# 三、探距减半，以及同一根骨的两侧永不成对。
+call("new_project")
+call("add_model", path=FOLD)
+call("select_row", row="model:0")
+call("open_motion", path=FOLD_MOTION)
+call("set_frame", frame=0)
+out["wide"] = crossings(frame=0, reach_cm=4, k=16, candidates=[[]])
+out["narrow"] = crossings(frame=0, reach_cm=2, k=16, candidates=[[]])
+call("new_project")
+call("add_model", path=ONE)
+call("select_row", row="model:0")
+call("open_motion", path=ONE_MOTION)
+call("set_frame", frame=0)
+out["one_part"] = crossings(frame=0, reach_cm=4, k=16, candidates=[[]])
+
+with open(DUMP, "w", encoding="utf-8") as handle:
+    json.dump(out, handle, ensure_ascii=False, indent=1)
+"""
+
+
+def script_text():
+    return SCRIPT.replace("__LEG__", LEG).replace("__SKIRT__", SKIRT)
+
+
+def fold(text, limit=900):
+    joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
+    return joined[:limit]
+
+
+def write_the_specs():
+    os.makedirs(SPECS, exist_ok=True)
+    for name, text in (("fold-of-three-parts", THREE_PARTS), ("fold-of-one-part", ONE_PART)):
+        with open(os.path.join(SPECS, name + ".spec"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+
+def run_the_script():
+    write_the_specs()
+    os.makedirs(GENERATED, exist_ok=True)
+    path = os.path.join(TMP, "the-surface-of-one-asset.py")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(script_text())
+    out = os.path.join(TMP, "the-surface.json")
+    done = subprocess.run([MMDM, "python", path, "--", MODEL, MOTION, SPECS, GENERATED, out],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if done.returncode != 0:
+        raise AssertionError("the crossings reading did not run (rc=%d): %s"
+                             % (done.returncode, fold((done.stderr or "") + (done.stdout or ""))))
+    if not os.path.isfile(out):
+        raise AssertionError("the crossings reading wrote no dump: %s" % fold(done.stdout or ""))
+    with open(out, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+_RUN = {}
+
+
+def the_run():
+    if "run" not in _RUN:
+        _RUN["run"] = run_the_script()
+    return _RUN["run"]
+
+
+def a_reading(name):
+    held = the_run()[name]
+    if held.get("ok") is not True:
+        raise AssertionError("%s was refused: %s" % (name, fold(str(held.get("error")), 400)))
+    return held.get("data") or {}
+
+
+def the_candidate(data, index=0):
+    candidates = data.get("candidates") or []
+    if len(candidates) <= index:
+        raise AssertionError("the answer carries %d candidate record(s), not %d: %r"
+                             % (len(candidates), index + 1, data))
+    return candidates[index]
+
+
+def the_pairs(data, index=0):
+    return the_candidate(data, index).get("pairs") or []
+
+
+def the_pairs_by_bone(data, index=0):
+    return {(pair["a"], pair["b"]): pair for pair in the_pairs(data, index)}
+
+
+class TheCrossingKeepsOneSurfacePerAssetTest(unittest.TestCase):
+
+    def test_two_models_of_one_asset_share_one_surface(self):
+        before = a_reading("ledger_before")
+        self.assertEqual(0, before["held"]["crossings_geometry"], "the surface was built before anything asked for it")
+        first = a_reading("ledger_first")
+        self.assertGreater(first["held"]["crossings_geometry"], 0, "the surface the call built is not in the account")
+        self.assertEqual(1, first["crossings_geometry_builds"])
+        for name in ("ledger_again", "ledger_other_instance", "ledger_other_frame"):
+            later = a_reading(name)
+            self.assertEqual(first["held"]["crossings_geometry"], later["held"]["crossings_geometry"],
+                             "%s counted the surface a second time" % name)
+            self.assertEqual(1, later["crossings_geometry_builds"],
+                             "%s built the surface of one asset again" % name)
+            self.assertEqual(0, later["dropped"]["crossings_geometry"], "%s dropped the surface" % name)
+
+    def test_the_surface_is_built_once_and_stays_across_calls_and_frames(self):
+        first = the_candidate(a_reading("first"))
+        self.assertEqual(first, the_candidate(a_reading("again")), "the same frame answered two different records")
+        self.assertEqual(first, the_candidate(a_reading("other_instance")),
+                         "the second model of one asset answered another record")
+        self.assertEqual(1, a_reading("ledger_other_frame")["crossings_geometry_builds"],
+                         "a call on another frame built the surface again")
+        self.assertNotEqual(first, the_candidate(a_reading("elsewhere")),
+                            "two frames of one motion answered the same record")
+
+    def test_one_call_with_several_candidates_answers_what_separate_calls_answer(self):
+        together = a_reading("together")["candidates"]
+        self.assertEqual(4, len(together))
+        for at in range(len(together)):
+            alone = a_reading("alone_%d" % at)["candidates"]
+            self.assertEqual(1, len(alone))
+            self.assertEqual(together[at]["hits"], alone[0]["hits"], "candidate %d counted other points" % at)
+            self.assertEqual(together[at]["deepest_cm"], alone[0]["deepest_cm"], "candidate %d read another depth" % at)
+            self.assertEqual(together[at]["pairs"], alone[0]["pairs"], "candidate %d named other pairs" % at)
+
+    def test_a_narrower_reach_only_drops_the_points_deeper_than_it(self):
+        wide = a_reading("wide")
+        narrow = a_reading("narrow")
+        wide_pairs = the_pairs_by_bone(wide)
+        narrow_pairs = the_pairs_by_bone(narrow)
+        self.assertTrue(narrow_pairs, "halving the reach left nothing to judge")
+        self.assertLessEqual(set(narrow_pairs), set(wide_pairs), "a pair no wider reach knew appeared")
+        deeper = []
+        for bones, record in narrow_pairs.items():
+            self.assertLessEqual(record["hits"], wide_pairs[bones]["hits"], "a pair of %r gained points" % (bones,))
+            self.assertLessEqual(record["deepest_cm"], 2.0, "%r held a point deeper than the new reach" % (bones,))
+            if wide_pairs[bones]["deepest_cm"] <= 2.0:
+                self.assertEqual(wide_pairs[bones], record, "%r changed though no point of it was past the new reach"
+                                 % (bones,))
+            else:
+                deeper.append(bones)
+        self.assertTrue(deeper, "halving the reach dropped nothing at all")
+        for bones in deeper:
+            self.assertLess(narrow_pairs[bones]["hits"], wide_pairs[bones]["hits"],
+                            "%r kept a point the new reach does not reach" % (bones,))
+        self.assertLessEqual(the_candidate(narrow)["hits"], the_candidate(wide)["hits"])
+
+    def test_the_surface_of_one_bone_pairs_with_nothing(self):
+        held = the_run()["generated"]
+        if held.get("ok") is not True:
+            raise AssertionError("the two specs did not generate: %s" % fold(str(held.get("error"))))
+        one = a_reading("one_part")
+        self.assertEqual(0, the_candidate(one)["hits"], "one bone's surface crossed itself")
+        self.assertEqual([], the_pairs(one))
+        three = a_reading("wide")
+        self.assertTrue(the_pairs(three), "the same geometry on three bones crossed nothing")
+        for data in (one, three):
+            for pair in the_pairs(data):
+                self.assertNotEqual(pair["a"], pair["b"])
+        self.assertIn((SHARER, HOLDER), the_pairs_by_bone(three))
+
+
+if __name__ == "__main__":
+    unittest.main()

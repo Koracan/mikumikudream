@@ -4,6 +4,7 @@
 #include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
+#include "eval/crossings_geometry.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/skeleton_evaluator.h"
@@ -61,7 +62,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
-constexpr std::size_t kDroppableCellCount = 10;
+constexpr std::size_t kDroppableCellCount = 11;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -79,6 +80,15 @@ inline long long bytes_of_model_rows(const std::vector<session::ModelRow> &rows)
     for (const session::ModelRow &row : rows)
         bytes += static_cast<long long>(row.identity.size() + row.name.size() + row.master_bone.size());
     return bytes;
+}
+
+//   One asset's surface: the two runs of indices each bone owns and the slots of the triangle tree over it.
+inline long long bytes_of_a_crossings_geometry(const CrossingsGeometry &geometry) {
+    return static_cast<long long>(geometry.mesh.vertex_start.size() + geometry.mesh.vertices.size() +
+                                  geometry.mesh.triangle_start.size() + geometry.mesh.triangles.size() +
+                                  geometry.order.size() + geometry.node_start.size()) *
+               static_cast<long long>(sizeof(std::uint32_t)) +
+           static_cast<long long>(geometry.nodes.size() * sizeof(CrossingsNode));
 }
 
 //   A chain plan: per derived constraint the texts it names, per generated chain the names it recognized and the two
@@ -191,6 +201,19 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
+    //   One asset's surface, as the crossing reads it: which bone owns which vertex and which triangle, and one tree of
+    //   triangles per bone. Its key is the asset's file identity, because every part of it is read off that asset and
+    //   nothing else, so two models of one file share one surface and no pose or candidate is part of the key.
+    struct CrossingsSlot {
+        std::string asset_key;
+        std::shared_ptr<const CrossingsGeometry> geometry;
+        bool holds = false;
+        //   How many times this slot built that surface: a hit does not move it.
+        long long builds = 0;
+
+        long long bytes() const;
+        bool let_it_go();
+    };
     //   Where one leaf's keys reach: the last frame of a motion's four track lists, or of the camera track, memoised
     //   by the identity of that leaf. A key written into another model leaves this cell alone, and the cell is a
     //   last-frame query per track rather than a walk over the keys.
@@ -286,6 +309,7 @@ struct DerivedStore {
     session::ViewportAssembly assembly;
     GestureSlot gesture;
     std::vector<ChainPlanSlot> chain_plans;
+    std::vector<CrossingsSlot> crossings_geometry;
 
     long long bytes_of_frames() const;
     bool let_a_frame_go();
@@ -293,6 +317,9 @@ struct DerivedStore {
     bool let_an_evidence_go();
     long long bytes_of_chain_plans() const;
     bool let_a_chain_plan_go();
+    long long bytes_of_crossings_geometry() const;
+    long long builds_of_crossings_geometry() const;
+    bool let_a_crossings_geometry_go();
 
     bool state_still_answers(const StateStamp &now) const;
     void hold_state(const StateStamp &now, values::AppState snapshot);
@@ -334,6 +361,10 @@ struct DerivedStore {
     const ChainPlanSlot *chain_plan_for(const std::string &asset_key) const;
     void note_chain_plan(const std::string &asset_key, std::shared_ptr<const IkChainPlan> plan);
 
+    //   The surface this store holds for one asset, and the one door that puts a freshly built one in.
+    const CrossingsSlot *crossings_for(const std::string &asset_key) const;
+    void note_crossings_geometry(const std::string &asset_key, std::shared_ptr<const CrossingsGeometry> geometry);
+
     //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
     //   put a computed step in or count a replay of one.
     bool gesture_step_answers(const Identity &edit_version, const Identity &drag, FrameIndex frame) const;
@@ -355,6 +386,7 @@ struct DerivedStore {
         long long profile = 0;
         long long max_key_frame = 0;
         long long chain_plans = 0;
+        long long crossings_geometry = 0;
         long long row_model = 0;
         long long frames = 0;
         long long product_evidence = 0;
@@ -396,8 +428,10 @@ struct DerivedStore {
     //   because letting it go costs one write of each instance's vertex stream and the hash of this beat's bone rows -
     //   the pose it is spelled from is a cell of its own and outlives it - and after the evidence because the widget in
     //   hand holds the batch it took until the next beat replaces it. The pose of one frame goes next because letting it
-    //   go lets go of the answer and not of the machine that gave it. The pose table goes last because walking it again
-    //   is one walk of the world, and every cell before it is cheaper to rebuild than that. Two cells are not in this
+    //   go lets go of the answer and not of the machine that gave it. One asset's surface goes before the pose table
+    //   because rebuilding it is one pass over that asset's triangles: cheaper than a walk of the world, and not free.
+    //   The pose table goes last because walking it again is one walk of the world, and every cell before it is cheaper to
+    //   rebuild than that. Two cells are not in this
     //   table at all. The state snapshot is what a later call asks for. The world is not either: rebuilding it is the
     //   most expensive thing this store holds - every body, every snapshot and every frame between the seed and where
     //   the session stands - so a cap never takes it away. The parsed assets are not here for a third reason: they have
@@ -513,6 +547,20 @@ inline bool DerivedStore::ChainPlanSlot::let_it_go() {
     return true;
 }
 
+inline long long DerivedStore::CrossingsSlot::bytes() const {
+    if (!holds)
+        return 0;
+    return static_cast<long long>(sizeof(*this) + asset_key.size()) +
+           (geometry == nullptr ? 0 : bytes_of_a_crossings_geometry(*geometry));
+}
+
+inline bool DerivedStore::CrossingsSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = CrossingsSlot{};
+    return true;
+}
+
 inline long long DerivedStore::MaxKeyFrameSlot::bytes() const {
     return holds ? static_cast<long long>(sizeof(*this)) : 0;
 }
@@ -612,6 +660,27 @@ inline bool DerivedStore::let_a_chain_plan_go() {
     return true;
 }
 
+inline long long DerivedStore::bytes_of_crossings_geometry() const {
+    long long bytes = 0;
+    for (const CrossingsSlot &slot : crossings_geometry)
+        bytes += slot.bytes();
+    return bytes;
+}
+
+inline long long DerivedStore::builds_of_crossings_geometry() const {
+    long long builds = 0;
+    for (const CrossingsSlot &slot : crossings_geometry)
+        builds += slot.builds;
+    return builds;
+}
+
+inline bool DerivedStore::let_a_crossings_geometry_go() {
+    if (crossings_geometry.empty())
+        return false;
+    crossings_geometry.erase(crossings_geometry.begin());
+    return true;
+}
+
 inline long long DerivedStore::Account::total() const {
     long long bytes = 0;
     for (const CellAccount &cell : cells)
@@ -628,6 +697,7 @@ inline DerivedStore::Account DerivedStore::account() const {
              CellAccount{"frames", bytes_of_frames(), dropped.frames},
              CellAccount{"product_evidence", bytes_of_product_evidence(), dropped.product_evidence},
              CellAccount{"assembly", assembly.bytes(), dropped.assembly}, CellAccount{"rig", rig.bytes(), dropped.rig},
+             CellAccount{"crossings_geometry", bytes_of_crossings_geometry(), dropped.crossings_geometry},
              CellAccount{"pose_table", pose_table.bytes(), dropped.pose_table}, CellAccount{"state", state.bytes(), 0},
              CellAccount{"world", world.bytes(), dropped.world}}};
 }
@@ -643,6 +713,7 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
         {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},
         {[](DerivedStore &store) { return store.assembly.let_it_go(); }, &DroppedCells::assembly},
         {[](DerivedStore &store) { return store.rig.let_it_go(); }, &DroppedCells::rig},
+        {[](DerivedStore &store) { return store.let_a_crossings_geometry_go(); }, &DroppedCells::crossings_geometry},
         {[](DerivedStore &store) { return store.pose_table.let_it_go(); }, &DroppedCells::pose_table},
     }};
     return table;
@@ -666,6 +737,10 @@ struct ChainPlanLookup {
     std::string problem;
 };
 ChainPlanLookup chains_planned_for(const ModelAsset &asset);
+
+//   The surface one asset carries, read through the store's own cell: built now when that cell does not answer yet, so a
+//   second model of the same file and a second call pay one comparison. Empty when the store could not hold it.
+const CrossingsGeometry &crossings_geometry_of(const ModelAsset &asset);
 
 //   The non-bone controllers that asset's plan names, as the one list every reading of them consults: rows, markers,
 //   pick candidates and the two doors that answer where a controller stands. Empty when its plan cannot be read at all.

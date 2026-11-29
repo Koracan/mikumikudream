@@ -208,6 +208,49 @@ ChainPlanLookup chains_planned_for(const ModelAsset &asset) {
     return out;
 }
 
+const DerivedStore::CrossingsSlot *DerivedStore::crossings_for(const std::string &asset_key) const {
+    for (const CrossingsSlot &slot : crossings_geometry) {
+        if (slot.holds && slot.asset_key == asset_key)
+            return &slot;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_crossings_geometry(const std::string &asset_key,
+                                           std::shared_ptr<const CrossingsGeometry> geometry) {
+    for (CrossingsSlot &slot : crossings_geometry) {
+        if (!slot.holds || slot.asset_key == asset_key) {
+            slot.asset_key = asset_key;
+            slot.geometry = std::move(geometry);
+            slot.holds = true;
+            slot.builds++;
+            return;
+        }
+    }
+    CrossingsSlot fresh;
+    fresh.asset_key = asset_key;
+    fresh.geometry = std::move(geometry);
+    fresh.holds = true;
+    fresh.builds = 1;
+    crossings_geometry.push_back(std::move(fresh));
+}
+
+const CrossingsGeometry &crossings_geometry_of(const ModelAsset &asset) {
+    static const CrossingsGeometry nothing;
+    DerivedStore &store = derived_store();
+    const std::string key = asset.key.text();
+    const DerivedStore::CrossingsSlot *cell = store.crossings_for(key);
+    if (cell == nullptr) {
+        auto geometry = std::make_shared<CrossingsGeometry>();
+        build_crossings_geometry(asset, geometry.get());
+        store.note_crossings_geometry(key, std::move(geometry));
+        cell = store.crossings_for(key);
+        if (cell == nullptr || cell->geometry == nullptr)
+            return nothing;
+    }
+    return *cell->geometry;
+}
+
 PlannedControllers planned_controllers_of(const ModelAsset &asset) {
     PlannedControllers out;
     const ChainPlanLookup planned = chains_planned_for(asset);
