@@ -943,10 +943,11 @@ void register_export_family() {
     Operator export_now = an_export_operator("export_baked_vmd", OperatorVisibility::Visible, export_baked_vmd);
     export_now.summary =
         "bake the models this call names, each with the motion it has in this scene, and write one VMD per model with"
-        " the manifest that says what it was baked from beside it (each path's own name with .manifest.json): the"
+        " the manifest that says what it was baked from beside it: the"
         " world the bake walks is the whole scene's and it is walked ONCE, so the other models' rigid bodies collide"
         " with every written one, and each product carries its own model's bones and shapes and no camera key at"
-        " all (the scene's camera track has its own door, export_camera). A model with no motion of its own still"
+        " all (the scene's camera track has its own door, export_camera). A manifest lands beside its product under"
+        " that product's own name with .manifest.json. A model with no motion of its own still"
         " bakes: the world can move it. The products carry the frames first_frame..last_frame, which default to this"
         " session's start frame and the largest frame any key reaches; the world is always seeded at the start frame"
         " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
