@@ -260,15 +260,22 @@ void register_crossings_family() {
         " and an angle toward the same number a bone key is written at; several turns of one group apply together, and"
         " a group of no turns or a turn of no angle asks for the frame as it stands. Reach and depths are centimetres,"
         " one model unit being 8 of them. It reads the pose the export preview has already simulated at that frame - any"
-        " frame the poses of this value cover - steps no world, writes nothing and keeps no answer between calls;"
-        " crossings(frame, candidates, reach_cm, k)";
+        " frame the poses of this value cover - steps no world, writes nothing and keeps no answer of its own between"
+        " calls. That pose comes out of this layer's table of the preview's settled frames: the first call on this"
+        " value in a session walks the whole range it covers once, which is seconds of work on a real project because"
+        " that preview's physics is path-dependent, and that walk is the preview's and not this reading's; every later"
+        " call on the same value is answered out of the table, and any edit to this value drops the table, so the next"
+        " call walks it again; crossings(frame, candidates, reach_cm, k)";
     crossings.params = {
-        OperatorParam{"frame", false,
-                      "the frame this call answers: any frame from the one this value's timeline starts on to the last"
-                      " frame a key of it stands on, and a frame outside that range is refused by name. Left out (or"
-                      " None), it is the frame this session stands on. The pose answered is the one the export preview"
-                      " has already simulated there",
-                      "", ParamType::Integer},
+        OperatorParam{
+            "frame", false,
+            "the frame this call answers: any frame from the one this value's timeline starts on to the last"
+            " frame a key of it stands on, and a frame outside that range is refused by name. Left out (or"
+            " None), it is the frame this session stands on. The pose answered is the one the export preview"
+            " has already simulated there, out of this layer's table of that preview's settled frames: the"
+            " first call on this value in a session walks the whole range once (seconds on a real project) and"
+            " every edit to this value makes the next call walk it again",
+            "", ParamType::Integer},
         OperatorParam{"candidates", false,
                       "the poses to judge beside the frame, as a list of groups: one group is one candidate and holds"
                       " its turns, and one turn is a list of a bone name, an axis of three numbers and an angle in"
