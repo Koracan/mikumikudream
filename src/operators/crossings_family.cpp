@@ -170,6 +170,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     const CrossingsGeometry &geometry = crossings_geometry_of(*asset);
     const CrossingsMesh &mesh = geometry.mesh;
     std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
+    std::vector<std::uint32_t> neighbours;
     const double reach = model_units_of(reach_cm);
     TheCandidatePoses poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
     ThePosedSurface placed(geometry);
@@ -201,8 +202,9 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
             if (points.empty())
                 continue;
             const CrossingsBox points_box = box_of_the_points(poses.positions(), points);
-            for (std::size_t b = 0; b < mesh.bones(); b++) {
-                if (b == a || !boxes_are_within(points_box, placed.surface_box(b), reach))
+            placed.bones_within(points_box, reach, &neighbours);
+            for (const std::uint32_t b : neighbours) {
+                if (static_cast<std::size_t>(b) == a)
                     continue;
                 const std::vector<CrossingPoint> one_way = placed.crossings_of_one_side(b, points, reach);
                 if (one_way.empty())

@@ -3,6 +3,7 @@
 #include "core/math.h"
 #include "core/model_asset.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -108,10 +109,11 @@ struct CrossingPoint {
     double depth = 0.0;
 };
 
-//   One pose of one asset, read through the geometry: the box each bone's surface stands in and the box of each tree node
-//   a query descends to. Both are laid from the posed points the first time something asks for that bone, so a bone no
-//   pair comes near costs nothing, and a node is laid once per pose however many points read it. It is scratch of one
-//   call: the geometry it reads belongs to the store and outlives it.
+//   One pose of one asset, read through the geometry: the box each bone's surface stands in, the box of each tree node
+//   a query descends to, and the coarse grid those surface boxes are filed into so a pair is asked only where it can be
+//   within the reach. All of it is laid from the posed points the first time something asks, so a bone no query comes near
+//   costs nothing, and a node is laid once per pose however many points read it. It is scratch of one call: the geometry
+//   it reads belongs to the store and outlives it.
 class ThePosedSurface {
   public:
     explicit ThePosedSurface(const CrossingsGeometry &geometry);
@@ -122,6 +124,11 @@ class ThePosedSurface {
     //   The box one bone's own surface stands in over this pose, laid now when this pose is the first to ask for it.
     const CrossingsBox &surface_box(std::size_t bone);
 
+    //   The bones whose surface can stand within the reach of that box over this pose, in bone order, each already asked
+    //   the box question every bone used to be asked: the same predicate over the same pairs, reached cell by cell instead
+    //   of by walking the bones, so a pair too far apart to be within the reach is never tested.
+    void bones_within(const CrossingsBox &box, double reach, std::vector<std::uint32_t> *out);
+
     //   The points of one side that stand behind another bone's surface in this pose, in the order the points come in. A
     //   point's depth is the shallowest one the surface holds it at, and a point the surface holds no deeper than the
     //   reach adds nothing: a depth past the reach reads as zero there as much as it does in the answer.
@@ -129,13 +136,36 @@ class ThePosedSurface {
                                                      double reach);
 
   private:
+    //   The cells one pose's surface boxes are filed into: a coarse grid over the box they all stand in, and one run of
+    //   the bones overlapping each cell. A bone is filed in every cell its box touches, so a query grown by the reach
+    //   reads every bone that could be within it.
+    struct Buckets {
+        std::array<double, 3> lo{0.0, 0.0, 0.0};
+        std::array<double, 3> cell{1.0, 1.0, 1.0};
+        std::array<std::uint32_t, 3> count{1, 1, 1};
+        //   One row per cell plus one: the bones in cell c are [cell_start[c], cell_start[c + 1]), in bone order.
+        std::vector<std::uint32_t> cell_start;
+        std::vector<std::uint32_t> cell_bones;
+        //   The pose it was filed for; zero is no pose, since the first one is numbered one.
+        std::uint32_t pose = 0;
+    };
+
     void lay_the_node(std::uint32_t node);
     void search_a_node(std::uint32_t node, const Vec3 &point, double *shallowest, bool *held);
+    void file_the_boxes();
+    std::uint32_t cell_of(double coordinate, int axis) const;
+    void cells_of(const Vec3 &lo, const Vec3 &hi, double grow, std::array<std::uint32_t, 3> *low,
+                  std::array<std::uint32_t, 3> *high) const;
+    //   The slot a triple of cell coordinates stands in, which is also how the runs are laid: x slowest, z fastest.
+    std::size_t cell_at(std::uint32_t x, std::uint32_t y, std::uint32_t z) const {
+        return (static_cast<std::size_t>(x) * buckets_.count[1] + y) * buckets_.count[2] + z;
+    }
 
     const CrossingsGeometry *geometry_ = nullptr;
     const std::vector<Vec3> *positions_ = nullptr;
     const std::vector<Vec3> *normals_ = nullptr;
-    std::uint32_t pose_ = 0;
+    //   The first pose is numbered one, so a figure laid at zero bytes answers no pose and nothing is stale.
+    std::uint32_t pose_ = 1;
 
     std::vector<CrossingsBox> surface_boxes_;
     std::vector<std::uint32_t> surface_box_pose_;
@@ -143,6 +173,11 @@ class ThePosedSurface {
     std::vector<std::uint32_t> node_box_pose_;
     std::vector<CrossingsTriangle> placed_;
     std::vector<std::uint32_t> placed_pose_;
+
+    Buckets buckets_;
+    //   One mark per bone: the round of queries that last read it, so a bone filed in several cells is answered once.
+    std::vector<std::uint32_t> bone_marks_;
+    std::uint32_t query_round_ = 0;
 };
 
 }
