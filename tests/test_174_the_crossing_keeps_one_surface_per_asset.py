@@ -8,10 +8,10 @@
 穿插），一份把三片面挂在同一根骨上（一片都不成对），于是「不成对」不是几何没折，而是分组说的。
 
 第三份自造样机 corner-not-under-the-foot 判深度取的是哪一个三角形：一片 2×2 的地板面朝下，一枚 0.1×0.1 的小片浮在
-它的一角斜上方 0.5 单位处，于是小片的四个顶点在平面上都投影到地板之外（没有一片三角形接得住它们的垂足），而最近
-的三角形（地板的那个角）离它们 4.9 到 5.6 厘米。答案跟的是最近的那个三角形：探距 6 厘米下四个点都读作里面、深度
-4.0 厘米；探距收到 5.5 厘米时最远的那一个（5.6 厘米）掉出去而其余三个留着——于是探距是到三角形的欧氏距离，不是
-到平面的垂直距离（4.0 厘米两个探距都够）。
+它的一角斜上方 0.5 单位处，于是小片的四个顶点在平面上都投影到地板之外（没有一片三角形接得住它们的垂足）。深度是
+到最近那个三角形的最近一点的欧氏距离，也就是到地板那个角的距离：四格是 4.90 / 5.28 / 5.28 / 5.63 厘米。探距 6 厘米
+下四个点都读作里面、最深 5.63；探距收到 5.5 厘米时最远的那一个掉出去而其余三个留着——它们到平面的垂直距离都是
+4.0 厘米，两个探距都够，于是探距量的是到三角形的距离，不是到平面的距离。
 
 样机由 generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
 """
@@ -45,8 +45,10 @@ HOLDER = "受け骨"
 SHARER = "共有骨"
 #: 第四份样机：地板与浮在它一角斜上方的小片。
 PIN = "スカート"
-#: 小片在地板平面上方 0.5 单位，所以每个点的深度都是 4.0 厘米；最近的那个三角形（地板的角）离它们 4.9 / 5.3 / 5.3 / 5.6 厘米。
-PIN_DEPTH_CM = 4.0
+#: 小片的四个点离地板的最近一点（地板的那个角）4.90 / 5.28 / 5.28 / 5.63 厘米，深度就是这四个距离。
+PIN_DEEPEST_CM = 5.63
+PIN_MEAN_CM = 5.27
+PIN_KEPT_DEEPEST_CM = 5.28
 
 #: 三片面挂在三根骨上：斜的那一片在它自己的两端分别深 3.6 与 0.4 厘米，浅的那一片离面 0.8 厘米。
 THREE_PARTS = """fixture fold-of-three-parts
@@ -332,14 +334,17 @@ class TheCrossingKeepsOneSurfacePerAssetTest(unittest.TestCase):
         if held.get("ok") is not True:
             raise AssertionError("the three specs did not generate: %s" % fold(str(held.get("error"))))
         wide = a_reading("corner_wide")
-        self.assertEqual([{"a": PIN, "b": HOLDER, "hits": 4, "deepest_cm": PIN_DEPTH_CM, "mean_cm": PIN_DEPTH_CM}],
-                         the_pairs(wide),
+        pairs = the_pairs(wide)
+        self.assertEqual(1, len(pairs))
+        self.assertEqual((PIN, HOLDER, 4), (pairs[0]["a"], pairs[0]["b"], pairs[0]["hits"]),
                          "the pin's four feet land beside the floor and the floor still holds all four points")
+        self.assertEqual(PIN_DEEPEST_CM, round(pairs[0]["deepest_cm"], 2))
+        self.assertEqual(PIN_MEAN_CM, round(pairs[0]["mean_cm"], 2))
         narrow = a_reading("corner_narrow")
         self.assertEqual(3, the_candidate(narrow)["hits"],
-                         "the point whose nearest triangle is 5.1 cm away was kept at a 5 cm reach, though its "
-                         "depth is 3.2 cm")
-        self.assertEqual(PIN_DEPTH_CM, the_candidate(narrow)["deepest_cm"])
+                         "the point 5.63 cm from the nearest triangle was kept at a 5.5 cm reach, though the plane "
+                         "it stands 4.0 cm from is nearer than that")
+        self.assertEqual(PIN_KEPT_DEEPEST_CM, round(the_candidate(narrow)["deepest_cm"], 2))
 
 
 if __name__ == "__main__":

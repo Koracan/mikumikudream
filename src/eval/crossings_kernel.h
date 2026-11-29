@@ -67,11 +67,10 @@ struct CrossingsGeometry {
 
 void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out);
 
-//   What one point reads at its nearest triangle within the reach: the Euclidean distance to that triangle, the
-//   perpendicular distance to that triangle's plane, and which side of the plane the point stands on.
+//   What one point reads at its nearest triangle within the reach: the Euclidean distance to that triangle's nearest
+//   point - which is the depth - and which side of its plane the point stands on.
 struct CrossingsHit {
     float distance = 0.0f;
-    float perpendicular = 0.0f;
     bool inside = false;
 };
 

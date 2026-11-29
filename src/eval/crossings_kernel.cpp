@@ -328,7 +328,8 @@ void transform_box(const Mat4 &matrix, const Vec3 &lo, const Vec3 &hi, Vec3 *out
 }
 
 //   The nearest surface within the reach, not the nearest surface: best starts at the reach and only shrinks, so a
-//   triangle at or past it is a miss, and a leaf past it is not walked at all.
+//   triangle at or past it is a miss, and a leaf past it is not walked at all. What comes out is the Euclidean distance
+//   to the nearest point of that triangle, and the side of its plane the point stands on decides inside from outside.
 bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, float reach, CrossingsHit *hit) {
     if (solid.triangles.empty())
         return false;
@@ -358,7 +359,6 @@ bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, flo
                     const float signed_distance = dot(offset, triangle.normal);
                     found = true;
                     hit->distance = best;
-                    hit->perpendicular = std::fabs(signed_distance);
                     hit->inside = signed_distance < 0.0f;
                 }
             }

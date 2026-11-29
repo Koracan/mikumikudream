@@ -83,8 +83,8 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
         if (!nearest_crossing_within(surface, point, reach, &hit) || !hit.inside)
             continue;
         out->inside_points += 1;
-        out->depth += hit.perpendicular;
-        out->deepest = std::max(out->deepest, hit.perpendicular);
+        out->depth += hit.distance;
+        out->deepest = std::max(out->deepest, hit.distance);
         if (hits != nullptr)
             hits->push_back(vertex);
     }

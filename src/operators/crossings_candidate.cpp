@@ -23,10 +23,14 @@ namespace {
 //   component by up to 2.3e-5, while a turn of one degree moves the same components by about 0.017.
 constexpr float kMovedEpsilon = 1e-3f;
 
-bool near_identity(const Mat4 &matrix) {
+//   Tighter than the moved test above, because a pair this close to standing still has its settled reading taken over
+//   whole instead of read again: 1e-4 on a ten-unit lever is about a millimetre of depth, still four times the noise.
+constexpr float kUnmovedEpsilon = 1e-4f;
+
+bool near_identity(const Mat4 &matrix, float epsilon = kMovedEpsilon) {
     const Mat4 identity;
     for (int i = 0; i < 16; i++) {
-        if (std::fabs(matrix.m[i] - identity.m[i]) > kMovedEpsilon)
+        if (std::fabs(matrix.m[i] - identity.m[i]) > epsilon)
             return false;
     }
     return true;
@@ -459,17 +463,24 @@ const CrossingsReading &nothing_read() {
     return none;
 }
 
-//   The reading of one direction of one pair in the settled configuration: the row the frame's own reading keeps for
-//   it, or nothing when the pair stood apart in that frame.
-const CrossingsReading &the_settled_reading(const CrossingsFixture &fixture, std::uint32_t from, std::uint32_t to) {
+//   The row the frame's own reading keeps for one ordered pair, or -1 when the pair stood apart in that frame.
+std::int32_t the_settled_row(const CrossingsFixture &fixture, std::uint32_t from, std::uint32_t to) {
     const std::size_t bones = fixture.bones;
     if (from == to || from >= bones || to >= bones)
-        return nothing_read();
+        return -1;
     const std::size_t high = std::max(from, to), low = std::min(from, to);
     if (high * bones + low >= fixture.pair_row.size())
-        return nothing_read();
+        return -1;
     const std::int32_t row = fixture.pair_row[high * bones + low];
     if (row < 0 || static_cast<std::size_t>(row) >= fixture.near_pairs.size())
+        return -1;
+    return row;
+}
+
+//   The reading of one direction of one pair in the settled configuration.
+const CrossingsReading &the_settled_reading(const CrossingsFixture &fixture, std::uint32_t from, std::uint32_t to) {
+    const std::int32_t row = the_settled_row(fixture, from, to);
+    if (row < 0)
         return nothing_read();
     const CrossingsNearPair &pair = fixture.near_pairs[static_cast<std::size_t>(row)];
     return pair.a == from ? pair.a_to_b : pair.b_to_a;
@@ -480,6 +491,21 @@ void mark_the_hits(const std::vector<std::uint32_t> &hits, std::vector<std::uint
         if (vertex < crossed.size())
             crossed[vertex] = 1;
     }
+}
+
+//   One settled pair's reading taken into a candidate as it stands, record and vertices both. A pair the candidate left
+//   where the frame had it answers this way, and so does a pair whose two sides moved by the same rigid motion - the
+//   prototype could skip both silently because its answer was one aggregate it had already seeded with the frame's
+//   reading; this answer names a record per pair and counts each vertex once, so the reading has to be carried across.
+void inherit_the_settled_pair(const CrossingsNearPair &pair, std::vector<std::uint8_t> &crossed,
+                              CrossingsCandidateReading *out) {
+    if (pair.a_to_b.inside_points == 0 && pair.b_to_a.inside_points == 0)
+        return;
+    mark_the_hits(pair.hits, crossed);
+    if (pair.a_to_b.inside_points != 0)
+        out->pairs.push_back(CrossingsPairRecord{pair.a, pair.b, pair.a_to_b});
+    if (pair.b_to_a.inside_points != 0)
+        out->pairs.push_back(CrossingsPairRecord{pair.b, pair.a, pair.b_to_a});
 }
 
 }
@@ -500,13 +526,7 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
             continue;
         if (pair.b < candidate.moved.size() && candidate.moved[pair.b] != 0)
             continue;
-        if (pair.a_to_b.inside_points == 0 && pair.b_to_a.inside_points == 0)
-            continue;
-        mark_the_hits(pair.hits, crossed);
-        if (pair.a_to_b.inside_points != 0)
-            out->pairs.push_back(CrossingsPairRecord{pair.a, pair.b, pair.a_to_b});
-        if (pair.b_to_a.inside_points != 0)
-            out->pairs.push_back(CrossingsPairRecord{pair.b, pair.a, pair.b_to_a});
+        inherit_the_settled_pair(pair, crossed, out);
     }
     if (candidate.changed_bones != 0) {
         forget_the_moved_point_boxes(&fixture, candidate);
@@ -536,26 +556,38 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
                 const float bound = near_enough + (s_moved ? candidate.displacement_of_bone[s] : 0.0f);
                 if (row.squared_distance > bound * bound)
                     continue;
+                //   The settled reading of this pair, which the frame's total already carries: whatever this candidate
+                //   turns out to read for it replaces exactly that much of the aggregate.
+                const CrossingsReading &before_forward =
+                    the_settled_reading(fixture, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
+                const CrossingsReading &before_backward =
+                    the_settled_reading(fixture, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b));
                 Vec3 lo = moved_lo[b], hi = moved_hi[b];
                 if (s_moved) {
                     const Mat4 relative = mat4_mul(mat4_inverse_rigid(candidate.delta[s]), candidate.delta[b]);
-                    if (near_identity(relative))
+                    if (near_identity(relative, kUnmovedEpsilon)) {
+                        //   Both sides moved by the same rigid motion, so the pair stands where the frame left it and
+                        //   its reading is the frame's own.
+                        const std::int32_t row =
+                            the_settled_row(fixture, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
+                        if (row >= 0)
+                            inherit_the_settled_pair(fixture.near_pairs[static_cast<std::size_t>(row)], crossed, out);
                         continue;
+                    }
                     transform_box(relative, fixture.box_lo[b], fixture.box_hi[b], &lo, &hi);
                 }
                 out->pairs_tested += 1;
-                if (squared_distance_between_boxes(lo, hi, fixture.box_lo[s], fixture.box_hi[s]) > reach_squared)
+                if (squared_distance_between_boxes(lo, hi, fixture.box_lo[s], fixture.box_hi[s]) > reach_squared) {
+                    out->total.depth -= before_forward.depth + before_backward.depth;
+                    out->total.inside_points -= before_forward.inside_points + before_backward.inside_points;
                     continue;
+                }
                 CrossingsReading fresh_forward;
                 CrossingsReading fresh_backward;
                 hits.clear();
                 read_pair(fixture, geometry, candidate, static_cast<int>(b), static_cast<int>(s), reach, &hits,
                           &fresh_forward, &fresh_backward);
                 out->pairs_queried += 1;
-                const CrossingsReading &before_forward =
-                    the_settled_reading(fixture, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
-                const CrossingsReading &before_backward =
-                    the_settled_reading(fixture, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b));
                 out->total.depth +=
                     (fresh_forward.depth - before_forward.depth) + (fresh_backward.depth - before_backward.depth);
                 out->total.inside_points += (fresh_forward.inside_points - before_forward.inside_points) +
