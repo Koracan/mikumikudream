@@ -8,6 +8,57 @@ namespace mmdm {
 
 namespace {
 
+//   The judgement taken the slow way: one pair at a time, every triangle of the part, in the order the part's tree
+//   visits them and with no bound tighter than the ceiling. Nothing here reads the grid, so a difference between this
+//   and the grid is the grid's.
+bool brute_crossing_of(const PenetrationFacts &facts, const PenetrationIndex &index, const PenetrationCells &cells,
+                       const std::vector<Vec3> &positions, std::uint32_t part, std::uint32_t vertex,
+                       PenetrationCrossing *out) {
+    if (facts.parts.vertex_part[vertex] == part)
+        return false;
+    const PartMesh &mesh = facts.meshes[part];
+    const PlacedSlot *slots = index.slots_of(part);
+    const std::uint32_t *visit = cells.visit_order(part);
+    double shallowest = std::nextafter(kPenetrationSearchRadius + rest_depth_on(facts, vertex, part),
+                                       std::numeric_limits<double>::infinity());
+    bool found = false;
+    double depth = 0.0;
+    std::uint32_t winner = 0;
+    for (std::uint32_t step = 0; step < mesh.order.size(); step++) {
+        double got = 0.0;
+        if (!penetration_depth_of_slot(slots[visit[step]], positions[vertex], shallowest, &got))
+            continue;
+        shallowest = got;
+        found = true;
+        depth = got;
+        winner = visit[step];
+    }
+    if (!found)
+        return false;
+    depth -= rest_depth_on(facts, vertex, part);
+    if (!(depth > kPenetrationDepthFloor))
+        return false;
+    const bool vertex_soft = facts.parts.vertex_is_soft[vertex] != 0;
+    const bool face_soft = mesh.soft[mesh.order[winner]] != 0;
+    const PenetrationTier tier = vertex_soft ? PenetrationTier::SoftToSoft
+                                             : (face_soft ? PenetrationTier::HardToSoft : PenetrationTier::HardToHard);
+    *out = PenetrationCrossing{vertex, facts.parts.vertex_part[vertex], part, tier, depth};
+    return true;
+}
+
+//   Which pairs the grid answered with a crossing, keyed by part and vertex.
+std::vector<PenetrationCrossing> sorted_by_part_and_vertex(std::vector<PenetrationCrossing> one) {
+    std::sort(one.begin(), one.end(), [](const PenetrationCrossing &left, const PenetrationCrossing &right) {
+        return left.triangle_part != right.triangle_part ? left.triangle_part < right.triangle_part
+                                                         : left.vertex < right.vertex;
+    });
+    return one;
+}
+
+}
+
+namespace {
+
 std::uint64_t packed(std::uint32_t part, std::uint32_t at) { return (static_cast<std::uint64_t>(part) << 32) | at; }
 
 std::uint32_t slot_of(std::uint64_t entry) { return static_cast<std::uint32_t>(entry); }
@@ -129,6 +180,36 @@ void TrialOfCandidates::open(const ModelAsset &asset, const PenetrationFacts &fa
         frame_crossings_[standing++] = frame_crossings_[at];
     }
     frame_crossings_.resize(standing);
+    if (std::getenv("MMDM_BRUTE_CHECK") != nullptr) {
+        std::vector<PenetrationCrossing> brute;
+        for (std::uint32_t part = 0; part < facts.meshes.size(); part++) {
+            for (std::uint32_t vertex = 0; vertex < frame_positions_.size(); vertex++) {
+                PenetrationCrossing one;
+                if (brute_crossing_of(facts, index_, cells_, frame_positions_, part, vertex, &one))
+                    brute.push_back(one);
+            }
+        }
+        brute = sorted_by_part_and_vertex(brute);
+        std::size_t differ = 0;
+        for (std::size_t at = 0; at < std::max(brute.size(), frame_crossings_.size()); at++) {
+            const bool here = at < brute.size();
+            const bool there = at < frame_crossings_.size();
+            if (!here || !there || brute[at].vertex != frame_crossings_[at].vertex ||
+                brute[at].triangle_part != frame_crossings_[at].triangle_part ||
+                brute[at].depth != frame_crossings_[at].depth || brute[at].tier != frame_crossings_[at].tier) {
+                if (differ < 6)
+                    std::fprintf(stderr, "[BRUTE] frame at=%zu grid=(%u,%u,%.17g,%d) brute=(%u,%u,%.17g,%d)\n", at,
+                                 there ? frame_crossings_[at].vertex : 0,
+                                 there ? frame_crossings_[at].triangle_part : 0,
+                                 there ? frame_crossings_[at].depth : 0.0, there ? (int)frame_crossings_[at].tier : -1,
+                                 here ? brute[at].vertex : 0, here ? brute[at].triangle_part : 0,
+                                 here ? brute[at].depth : 0.0, here ? (int)brute[at].tier : -1);
+                differ += 1;
+                break;
+            }
+        }
+        std::fprintf(stderr, "[BRUTE] frame pairs=%zu differ=%zu\n", brute.size(), differ);
+    }
     crossings_.clear();
 }
 void TrialOfCandidates::name_the_vertex_parts() {
@@ -429,6 +510,42 @@ void TrialOfCandidates::judge() {
                 continue;
             crossings_.push_back(one);
         }
+    }
+    if (std::getenv("MMDM_BRUTE_CHECK") != nullptr) {
+        //   Every pair this candidate judged, and every twenty-fifth pair of the model beside them, answered again by the
+        //   slow walk: a sample of the pairs the grid kept the frame's answer for is the only way to catch a pair it kept
+        //   that it should have judged.
+        const std::size_t part_count = facts_->meshes.size();
+        const std::size_t model_vertices = frame_positions_.size();
+        std::size_t checked = 0;
+        std::size_t differ = 0;
+        std::size_t cursor = 0;
+        for (std::uint32_t part = 0; part < part_count; part++) {
+            for (std::uint32_t vertex = 0; vertex < model_vertices; vertex++) {
+                const bool affected = affected_[static_cast<std::size_t>(part) * vertices + vertex] != 0;
+                if (!affected && (static_cast<std::size_t>(part) * model_vertices + vertex) % 25 != 0)
+                    continue;
+                while (cursor < crossings_.size() &&
+                       (crossings_[cursor].triangle_part < part ||
+                        (crossings_[cursor].triangle_part == part && crossings_[cursor].vertex < vertex)))
+                    cursor += 1;
+                const bool there = cursor < crossings_.size() && crossings_[cursor].triangle_part == part &&
+                                   crossings_[cursor].vertex == vertex;
+                PenetrationCrossing brute;
+                const bool here = brute_crossing_of(*facts_, index_, cells_, positions_, part, vertex, &brute);
+                checked += 1;
+                if (here != there ||
+                    (here && (brute.depth != crossings_[cursor].depth || brute.tier != crossings_[cursor].tier))) {
+                    if (differ < 6)
+                        std::fprintf(stderr, "[BRUTE] cand v=%u part=%u grid=%d(%.17g,%d) brute=%d(%.17g,%d)\n", vertex,
+                                     part, there ? 1 : 0, there ? crossings_[cursor].depth : 0.0,
+                                     there ? (int)crossings_[cursor].tier : -1, here ? 1 : 0, here ? brute.depth : 0.0,
+                                     here ? (int)brute.tier : -1);
+                    differ += 1;
+                }
+            }
+        }
+        std::fprintf(stderr, "[BRUTE] cand checked=%zu differ=%zu\n", checked, differ);
     }
 }
 
