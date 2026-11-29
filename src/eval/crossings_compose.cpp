@@ -91,6 +91,7 @@ void compose_the_candidate_pose(const DeformSkeleton &skeleton, std::span<const 
                                 ComposedWorlds *out) {
     out->world.clear();
     out->from_the_door = 0;
+    out->moved.clear();
     const std::size_t count = skeleton.bones.size();
     if (settled.size() != count) {
         out->from_the_door = count;
@@ -172,6 +173,7 @@ void compose_the_candidate_pose(const DeformSkeleton &skeleton, std::span<const 
         if (!flipped)
             break;
     }
+    out->moved = moved;
 
     //   Which bones this layer cannot answer for: the ones an IK solve answers by reading bones that moved, the ones a
     //   write-back placed, the ones that hang on another model, whatever appends one of those, and every bone below one.

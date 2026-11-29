@@ -77,7 +77,36 @@ CrossingsCandidate the_turns_of_one_candidate(const ModelAsset &asset, const Tur
 
 TheCandidatePoses::TheCandidatePoses(const EditData &edit, const session::View &view, FrameIndex frame,
                                      std::size_t model, const ModelAsset &asset, const PoseTableRow *row)
-    : edit_(&edit), view_(&view), frame_(frame), model_(model), asset_(&asset), row_(row) {}
+    : edit_(&edit), view_(&view), frame_(frame), model_(model), asset_(&asset), row_(row) {
+    read_the_weights();
+}
+
+void TheCandidatePoses::read_the_weights() {
+    const std::size_t bones = asset_->skeleton.bones.size();
+    weighted_start_.assign(bones + 1, 0);
+    for (const Vertex &vertex : asset_->vertices) {
+        for (int at = 0; at < vertex.num_bone_weights && at < kMaxVertexBoneWeights; at++) {
+            const VertexBoneWeight &weight = vertex.bone_weights[at];
+            if (weight.bone < 0 || static_cast<std::size_t>(weight.bone) >= bones || !(weight.weight > 0.0f))
+                continue;
+            weighted_start_[static_cast<std::size_t>(weight.bone) + 1] += 1;
+        }
+    }
+    for (std::size_t bone = 0; bone < bones; bone++)
+        weighted_start_[bone + 1] += weighted_start_[bone];
+    weighted_.assign(weighted_start_[bones], 0);
+    std::vector<std::uint32_t> cursor(weighted_start_.begin(), weighted_start_.begin() + bones);
+    for (std::size_t point = 0; point < asset_->vertices.size(); point++) {
+        const Vertex &vertex = asset_->vertices[point];
+        for (int index = 0; index < vertex.num_bone_weights && index < kMaxVertexBoneWeights; index++) {
+            const VertexBoneWeight &weight = vertex.bone_weights[index];
+            if (weight.bone < 0 || static_cast<std::size_t>(weight.bone) >= bones || !(weight.weight > 0.0f))
+                continue;
+            weighted_[cursor[static_cast<std::size_t>(weight.bone)]++] = static_cast<std::uint32_t>(point);
+        }
+    }
+    moved_round_of_point_.assign(asset_->vertices.size(), 0);
+}
 
 void TheCandidatePoses::prepare(const CrossingsMesh &mesh, const std::vector<CrossingsTurn> &turns, double reach) {
     turns_ = turns;
@@ -85,8 +114,8 @@ void TheCandidatePoses::prepare(const CrossingsMesh &mesh, const std::vector<Cro
     composed_turns_.reserve(turns_.size());
     for (const CrossingsTurn &turn : turns_)
         composed_turns_.push_back(ComposedTurn{turn.bone, turn.rotation});
-    //   The reach is what narrows this set once a candidate is read off the bones it turns alone; a judgement over the
-    //   whole model has no smaller set that is still exact.
+    //   The reach narrows nothing here: a turn moves the whole subtree under the bone it names, so the points a candidate
+    //   can move are the ones its closure names, and what the reach leaves out it leaves out after the skin.
     (void)reach;
     point_start_.assign(mesh.bones() + 1, 0);
     points_.clear();
@@ -175,11 +204,48 @@ bool TheCandidatePoses::pose_through_the_door(std::string *refusal) {
     if (normals_.size() != asset_->vertices.size())
         normals_.resize(asset_->vertices.size());
     skin_vertices(*asset_, worlds_, settled.morph_weights, positions_, &normals_, &scratch_, &points_);
+    the_skin_stands_as_the_frame_left_it_ = false;
     return true;
 }
 
-bool TheCandidatePoses::skin(std::string *refusal) {
+//   The same points the frame's own pose skins: the ones the mesh files under a bone, which is what every later skin of
+//   this call starts from. A point no bone carries is left where it stands, as the frame leaves it.
+bool TheCandidatePoses::lay_the_frame_skin(std::string *refusal) {
+    if (frame_skin_laid_)
+        return true;
     if (!settle_the_frame(refusal))
+        return false;
+    bone_matrix_stream(*asset_, settled_bones_, &worlds_);
+    if (positions_.size() != asset_->vertices.size())
+        positions_.resize(asset_->vertices.size());
+    if (normals_.size() != asset_->vertices.size())
+        normals_.resize(asset_->vertices.size());
+    skin_vertices(*asset_, worlds_, settled_morph_weights_, positions_, &normals_, &scratch_, &points_);
+    frame_positions_ = positions_;
+    frame_normals_ = normals_;
+    frame_skin_laid_ = true;
+    the_skin_stands_as_the_frame_left_it_ = true;
+    return true;
+}
+
+void TheCandidatePoses::collect_the_moved_points() {
+    moved_points_.clear();
+    moved_round_ += 1;
+    for (std::size_t bone = 0; bone < composed_.moved.size() && bone + 1 < weighted_start_.size(); bone++) {
+        if (composed_.moved[bone] == 0)
+            continue;
+        for (std::uint32_t at = weighted_start_[bone]; at < weighted_start_[bone + 1]; at++) {
+            const std::uint32_t point = weighted_[at];
+            if (moved_round_of_point_[point] == moved_round_)
+                continue;
+            moved_round_of_point_[point] = moved_round_;
+            moved_points_.push_back(point);
+        }
+    }
+}
+
+bool TheCandidatePoses::skin(std::string *refusal) {
+    if (!lay_the_frame_skin(refusal))
         return false;
     compose_the_candidate_pose(asset_->skeleton, settled_bones_, composed_turns_, reverse_, &composed_);
     if (composed_.from_the_door != 0)
@@ -188,11 +254,16 @@ bool TheCandidatePoses::skin(std::string *refusal) {
     for (std::size_t bone = 0; bone < composed_bones_.size() && bone < composed_.world.size(); bone++)
         composed_bones_[bone].world = composed_.world[bone];
     bone_matrix_stream(*asset_, composed_bones_, &worlds_);
-    if (positions_.size() != asset_->vertices.size())
-        positions_.resize(asset_->vertices.size());
-    if (normals_.size() != asset_->vertices.size())
-        normals_.resize(asset_->vertices.size());
-    skin_vertices(*asset_, worlds_, settled_morph_weights_, positions_, &normals_, &scratch_, &points_);
+    if (!the_skin_stands_as_the_frame_left_it_) {
+        positions_ = frame_positions_;
+        normals_ = frame_normals_;
+        the_skin_stands_as_the_frame_left_it_ = true;
+    }
+    collect_the_moved_points();
+    if (moved_points_.empty())
+        return true;
+    skin_vertices(*asset_, worlds_, settled_morph_weights_, positions_, &normals_, &scratch_, &moved_points_);
+    the_skin_stands_as_the_frame_left_it_ = false;
     return true;
 }
 

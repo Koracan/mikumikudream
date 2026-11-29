@@ -52,6 +52,10 @@ ComposedReverse the_reverse_dependencies_of(const DeformSkeleton &skeleton,
 struct ComposedWorlds {
     std::vector<Mat4> world;
     std::size_t from_the_door = 0;
+    //   One flag per bone, and the fact the lazy skin is read off: the bones a turn, an append or an IK solve touches,
+    //   together with everything below them. A bone this leaves clear carries the settled world matrix bit for bit, so a
+    //   vertex weighted to no flagged bone stands where the frame already left it.
+    std::vector<char> moved;
 };
 
 void compose_the_candidate_pose(const DeformSkeleton &skeleton, std::span<const BonePose> settled,
