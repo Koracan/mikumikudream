@@ -323,20 +323,17 @@ void register_crossings_family() {
     Operator crossings{"crossings", OperatorVisibility::Visible};
     crossings.set_implementation(crossings_of_one_frame);
     crossings.summary =
-        "the crossings one turn of a bone causes at one frame of the export preview, answered per candidate pose: the"
-        " bone pairs that turn touched, their hits and their deepest summed pair by pair (a vertex two pairs both stand"
-        " inside counts for each), and the signed difference of each sum from this frame's reading of those same pairs."
-        " A vertex belongs to the bone its largest skin weight names, and a pair is directional - A's vertices against"
-        " B's surface and B's against A's are two pairs - so a bone never pairs with itself, and a depth is read only to"
-        " the reach: deeper than that reads as zero and is not counted. One record per candidate, in call order: its"
-        " index, its pairs touched, its two sums in centimetres, the difference of each from the frame, then at most k"
-        " bone-pair records, deepest first, each with the two bones, its hits, its deepest and its mean. A candidate"
-        " carrying no turn is the frame as it stands, and it alone also answers frame_hits - how many vertices stand"
-        " inside some other bone's surface, each vertex once - frame_deepest_cm and frame_pairs, every pair the frame"
-        " itself reads a crossing in; that reading walks every pair, and a call that asks for none pays none of it."
-        " Reach and depths are centimetres, one model unit being 8. It steps no world and writes nothing; the first call"
-        " on a value in a session walks the export preview's world once over the whole range (seconds on a real"
-        " project), every later call on that value is answered out of the table, and any edit drops it."
+        "the crossing one turn of a bone causes at one frame of the export preview, answered per candidate pose: the"
+        " bone pairs that turn touched, their hits and their deepest summed pair by pair (a vertex inside two pairs"
+        " counts twice), and its signed difference from this frame's reading of them. A vertex belongs"
+        " to the bone its largest weight names; a pair is directional (A's vertices against B's surface, and the"
+        " reverse, are two), so a bone never pairs with itself; a depth reads only to the reach, deeper reading as"
+        " zero. One record per candidate in call order: index, pairs touched, the two sums in centimetres, each"
+        " difference, then at most k pair records deepest first (two bones, hits, deepest, mean). A candidate carrying"
+        " no turn is the frame as it stands, and it alone also answers frame_hits (each vertex once), frame_deepest_cm"
+        " and frame_pairs, every pair the frame reads; only that call walks every pair. Reach and depths are"
+        " centimetres, a model unit being 8. It writes nothing; a value's first call walks the preview's world"
+        " over the whole range (seconds on a real project), later calls read the table, any edit drops it."
         " crossings(frame, candidates, reach_cm, k)";
     crossings.params = {
         OperatorParam{
@@ -346,10 +343,9 @@ void register_crossings_family() {
             " (seconds), and every edit makes the next call pay it again",
             "", ParamType::Integer},
         OperatorParam{"candidates", false,
-                      "one entry per candidate, each a list of turns, each turn [bone name, x, y, z, angle in rad],"
-                      " the axis in the bone's parent space: [[['bone', 1, 0, 0, 0.14]], []] is a 0.14 rad turn beside"
-                      " the frame itself. Turns of one entry apply together; [] is the frame as it stands, and it alone"
-                      " also answers that frame's own reading. At most 32 entries, 96 turns",
+                      "one entry per candidate, each a list of turns [bone name, x, y, z, angle in rad], the axis in"
+                      " the bone's parent space; turns of one entry apply together; [] is the frame as it stands and"
+                      " alone answers that frame's own reading. At most 32 entries, 96 turns",
                       "", ParamType::TurnGroups},
         OperatorParam{"reach_cm", true,
                       "how deep a crossing is read, in centimetres: a vertex standing deeper than this inside another"
