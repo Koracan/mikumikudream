@@ -242,46 +242,6 @@
       "sha256": "39c1739b32c77cc5badfdc8ce56a0fd1461139db5e98eb7fda040ab66ee3a308"
     },
     {
-      "path": "assets/fixtures/depth-within-a-radius.pmx",
-      "kind": "pmx",
-      "serves": "09",
-      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 2, "morphs": 0, "frames": 0, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
-      "key_frames": {},
-      "sha256": "dea9ffb0c5694df72e796dce356a6e0fd7d27635dc99dcc84ed6aa3dc7fe745e"
-    },
-    {
-      "path": "assets/fixtures/depth-within-a-radius.vmd",
-      "kind": "vmd",
-      "serves": "09",
-      "counts": {"bone_keys": 4, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
-      "key_frames": {"bone": [0, 10, 20], "morph": [], "camera": [], "ik": []},
-      "vmd_kind": "model_motion",
-      "tracks": ["bone"],
-      "measures": "bone",
-      "pollution": "",
-      "sha256": "b11e8a750d532edda4302abb1d454af1a7942787f097c1d39b70b7c5a911c88f"
-    },
-    {
-      "path": "assets/fixtures/rest-ik-pull.pmx",
-      "kind": "pmx",
-      "serves": "04",
-      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
-      "key_frames": {},
-      "sha256": "eb4a87b186c9e947f1111925ff5981f99a3b87cb7d04a8f42d98e675618d17b2"
-    },
-    {
-      "path": "assets/fixtures/rest-ik-pull.vmd",
-      "kind": "vmd",
-      "serves": "04",
-      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 1},
-      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": [0]},
-      "vmd_kind": "model_motion",
-      "tracks": ["bone", "ik"],
-      "measures": "bone",
-      "pollution": "",
-      "sha256": "61f310135187e4e1a704c2ee19f49ac1ba1d9505d7a9bc0e2a858a34075bf7b5"
-    },
-    {
       "path": "assets/fixtures/sdef-skin.pmx",
       "kind": "pmx",
       "serves": "14",
@@ -840,46 +800,6 @@
       "measures": "bone",
       "pollution": "",
       "sha256": "88a8c1e3df3b2f2804bb08333f0af68eee831e09ff94debc8b005645c32bd023"
-    },
-    {
-      "path": "assets/fixtures/sleeve-carried-by-the-wrist.pmx",
-      "kind": "pmx",
-      "serves": "07",
-      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 4, "morphs": 0, "frames": 2, "rigid_bodies": 3, "joints": 1, "soft_bodies": 0},
-      "key_frames": {},
-      "sha256": "26df46d0d3107bb8729b067b116c16a35c4b3a7dcf5fe2717577aba8c24a7263"
-    },
-    {
-      "path": "assets/fixtures/sleeve-carried-by-the-wrist.vmd",
-      "kind": "vmd",
-      "serves": "07",
-      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
-      "key_frames": {"bone": [0, 30], "morph": [], "camera": [], "ik": []},
-      "vmd_kind": "model_motion",
-      "tracks": ["bone"],
-      "measures": "bone",
-      "pollution": "",
-      "sha256": "c51bd5766f3a4935f75ec6ee0e4984e787a05c30eb250e7f384a0c8786a0458c"
-    },
-    {
-      "path": "assets/fixtures/fold-within-one-part.pmx",
-      "kind": "pmx",
-      "serves": "04",
-      "counts": {"vertices": 8, "indices": 12, "materials": 1, "bones": 2, "morphs": 0, "frames": 0, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
-      "key_frames": {},
-      "sha256": "a6168f0a2a5b43b4c1cce656f0a5ac39a1945652fca8b1e34556efe30c90d321"
-    },
-    {
-      "path": "assets/fixtures/fold-within-one-part.vmd",
-      "kind": "vmd",
-      "serves": "04",
-      "counts": {"bone_keys": 4, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
-      "key_frames": {"bone": [0, 10, 20], "morph": [], "camera": [], "ik": []},
-      "vmd_kind": "model_motion",
-      "tracks": ["bone"],
-      "measures": "bone",
-      "pollution": "",
-      "sha256": "c41d9066c73ec81ed6da031b1f8c98229961c23b87b1a86e49918cf38920c2db"
     },
     {
       "path": "assets/fixtures/shared-corner-across-parts.pmx",
