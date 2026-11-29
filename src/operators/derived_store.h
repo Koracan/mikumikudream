@@ -4,7 +4,7 @@
 #include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
-#include "eval/crossings_geometry.h"
+#include "eval/crossings_kernel.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/skeleton_evaluator.h"
@@ -82,14 +82,9 @@ inline long long bytes_of_model_rows(const std::vector<session::ModelRow> &rows)
     return bytes;
 }
 
-//   One asset's surface: the two runs of indices each bone owns and the slots of the triangle tree over it.
-inline long long bytes_of_a_crossings_geometry(const CrossingsGeometry &geometry) {
-    return static_cast<long long>(geometry.mesh.vertex_start.size() + geometry.mesh.vertices.size() +
-                                  geometry.mesh.triangle_start.size() + geometry.mesh.triangles.size() +
-                                  geometry.order.size() + geometry.node_start.size()) *
-               static_cast<long long>(sizeof(std::uint32_t)) +
-           static_cast<long long>(geometry.nodes.size() * sizeof(CrossingsNode));
-}
+//   One asset's surface: the per-bone triangles and the two trees over them, the vertices they file, and the
+//   hierarchy they hang in.
+inline long long bytes_of_a_crossings_geometry(const CrossingsGeometry &geometry) { return geometry.bytes; }
 
 //   A chain plan: per derived constraint the texts it names, per generated chain the names it recognized and the two
 //   controllers it plans, and the tracks and constraints that came with them.

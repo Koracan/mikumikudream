@@ -1,0 +1,114 @@
+#pragma once
+
+#include "eval/crossings_kernel.h"
+#include "eval/skeleton_evaluator.h"
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace mmdm {
+
+//   One frame of one model as a call reads it: the settled pose's numbers, the per-bone transforms that skin it, and the
+//   skin itself. Every candidate of the call is a rigid move of this frame.
+struct CrossingsPose {
+    std::vector<Mat4> bone_matrix;
+    std::vector<Mat4> world;
+    std::vector<Quat> anim_rotate;
+    std::vector<BonePose> bones;
+    std::vector<float> morph_weights;
+};
+
+//   One candidate's rigid motion of every bone against the settled frame, the bones it actually moves, and how far
+//   each of their boxes can have travelled: the widest of those is the candidate's displacement, the per-bone number is
+//   what one row of the prune table is judged by.
+struct CrossingsDelta {
+    std::vector<Mat4> delta;
+    std::vector<char> moved;
+    std::vector<float> displacement_of_bone;
+    float displacement = 0.0f;
+    std::uint32_t changed_bones = 0;
+};
+
+//   One bone pair whose boxes stand within the reach of the settled frame, read in both directions, with the vertices
+//   that stand inside and the squared distance the two boxes stand apart at.
+struct CrossingsNearPair {
+    std::uint32_t a = 0;
+    std::uint32_t b = 0;
+    float squared_distance = 0.0f;
+    CrossingsReading a_to_b;
+    CrossingsReading b_to_a;
+    std::vector<std::uint32_t> hits;
+};
+
+//   One row of the prune table: the owner, the partner that stands within the table's shell of it, and the squared
+//   distance their boxes stood apart at.
+struct CrossingsPruneEntry {
+    std::uint32_t owner = 0;
+    std::uint32_t partner = 0;
+    float squared_distance = 0.0f;
+};
+
+//   One call's per-frame scratch: this frame's skin laid out bone by bone, the boxes it stands in, the trees' boxes over
+//   it, and the pair table of the settled configuration. The geometry it is laid over is the store's and outlives the
+//   call; nothing here does.
+struct CrossingsFixture {
+    std::size_t bones = 0;
+    std::vector<Vec3> points;
+    std::vector<Mat4> bone_matrix;
+    std::vector<Vec3> box_lo;
+    std::vector<Vec3> box_hi;
+    std::vector<char> has_box;
+    std::vector<std::vector<Vec3>> point_settled_lo;
+    std::vector<std::vector<Vec3>> point_settled_hi;
+    std::vector<std::vector<Vec3>> point_moved_lo;
+    std::vector<std::vector<Vec3>> point_moved_hi;
+    std::vector<std::vector<char>> point_moved_ready;
+    std::vector<std::vector<Vec3>> tri_settled_lo;
+    std::vector<std::vector<Vec3>> tri_settled_hi;
+    std::vector<std::vector<char>> tri_settled_ready;
+    std::vector<CrossingsNearPair> near_pairs;
+    //   One row per unordered pair, holding the near pair that stands for it or -1: the pair table of the settled
+    //   configuration, read by the pairs a candidate moves.
+    std::vector<std::int32_t> pair_row;
+    //   The prune table: one row per direction of every near pair, sorted by owner, with one bound per owner, and the
+    //   shell the rows were built at.
+    //   One row per direction of every pair the frame found within the table's shell, sorted by owner and, inside one
+    //   owner, by distance, so a candidate's walk can stop at the first row its own move cannot reach.
+    std::vector<CrossingsPruneEntry> prune;
+    std::vector<std::uint32_t> prune_start;
+    float prune_shell = 0.0f;
+    //   The reach the readings above were read at; the shell is the wider radius the table's rows were recorded at.
+    float reading_reach = 0.0f;
+    CrossingsReading total;
+};
+
+//   The frame in two steps, because the table's shell is read off the candidates' own moves: the boxes of this frame
+//   first, then, once the candidates are posed, the pair table and with it the frame's own reading.
+void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
+                             const std::vector<Mat4> &bone_matrix, CrossingsFixture *out);
+void build_crossings_pairs(const CrossingsGeometry &geometry, float reach, float shell, CrossingsFixture *out);
+
+//   The box one tree node stands in over the settled frame, laid the first time something asks for it so a node no
+//   query comes near costs nothing.
+Vec3 settled_tri_lo(CrossingsFixture &fixture, const CrossingsGeometry &geometry, int bone, std::uint32_t node);
+Vec3 settled_tri_hi(CrossingsFixture &fixture, const CrossingsGeometry &geometry, int bone, std::uint32_t node);
+
+//   The bones whose point boxes this candidate moved get their laid boxes dropped, so the descent lays them from the
+//   candidate's own motion the first time it asks.
+void forget_the_moved_point_boxes(CrossingsFixture *fixture, const CrossingsDelta &candidate);
+
+//   One direction of a pair: the point bone's dominant vertices against the triangle bone's surface. The point tree is
+//   descended against the other side's box, so only the points that could stand within the reach are ever touched, and
+//   each of those asks the triangle tree for its nearest surface. The pair pays for its near set, not for both point
+//   sets.
+void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
+                  int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach,
+                  std::vector<std::uint32_t> *hits, CrossingsReading *out);
+
+//   Both directions of one pair: the two matrices that carry one side into the other's frame, then the two readings.
+void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
+               int bone_a, int bone_b, float reach, std::vector<std::uint32_t> *hits, CrossingsReading *a_to_b,
+               CrossingsReading *b_to_a);
+
+}

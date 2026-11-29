@@ -1,9 +1,11 @@
 #include "operators/crossings_family.h"
 
 #include "core/text_builder.h"
-#include "eval/crossings_geometry.h"
+#include "eval/crossings_frame.h"
+#include "eval/crossings_kernel.h"
+#include "eval/skinning.h"
 #include "operators/answer.h"
-#include "operators/crossings_pose.h"
+#include "operators/crossings_candidate.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/pose_table.h"
@@ -168,16 +170,12 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     reading.reach_cm = reach_cm;
     reading.pairs_at_most = pairs_at_most;
     const CrossingsGeometry &geometry = crossings_geometry_of(*asset);
-    const CrossingsMesh &mesh = geometry.mesh;
-    std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
-    std::vector<std::uint32_t> neighbours;
     const double reach = model_units_of(reach_cm);
-    TheCandidatePoses poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
-    ThePosedSurface placed(geometry);
     const TurnGroups *candidates = param_turn_groups(params, "candidates");
     const std::size_t groups = candidates == nullptr ? 0 : candidates->groups;
+    std::vector<std::vector<CrossingsTurn>> turns(groups);
     for (std::size_t group = 0; group < groups; group++) {
-        const CrossingsCandidate wanted = the_turns_of_one_candidate(*asset, *candidates, group);
+        CrossingsCandidate wanted = the_turns_of_one_candidate(*asset, *candidates, group);
         if (!wanted.refusal.empty()) {
             answer.refuse(TextBuilder()
                               .literal(op)
@@ -186,51 +184,64 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                               .literal("; nothing was done"));
             return answer;
         }
-        poses.prepare(mesh, wanted.turns, reach);
+        turns[group] = std::move(wanted.turns);
+    }
+    if (groups != 0) {
+        TheCandidatesOfOneFrame poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
         std::string refusal;
-        if (!poses.skin(&refusal)) {
+        if (!poses.settle(&refusal)) {
             answer.refuse(
                 TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
             return answer;
         }
-        placed.lay_the_pose(poses.positions(), poses.normals());
-        CandidateCrossings candidate;
-        candidate.index = group;
-        std::fill(crossed.begin(), crossed.end(), 0);
-        for (std::size_t a = 0; a < mesh.bones(); a++) {
-            const std::span<const std::uint32_t> points = poses.points_of(a);
-            if (points.empty())
-                continue;
-            const CrossingsBox points_box = box_of_the_points(poses.positions(), points);
-            placed.bones_within(points_box, reach, &neighbours);
-            for (const std::uint32_t b : neighbours) {
-                if (static_cast<std::size_t>(b) == a)
-                    continue;
-                const std::vector<CrossingPoint> one_way = placed.crossings_of_one_side(b, points, reach);
-                if (one_way.empty())
-                    continue;
+        //   The frame's skin is laid once per call: every candidate is a rigid move of these points, and the frame's own
+        //   reading is read off them as they stand.
+        std::vector<Vec3> points;
+        SkinScratch scratch;
+        skin_vertices(*asset, poses.settled().bone_matrix, poses.settled().morph_weights, points, nullptr, &scratch);
+        CrossingsFixture fixture;
+        prepare_crossings_frame(geometry, points, poses.settled().bone_matrix, &fixture);
+        //   Every candidate is posed before the pair table is built, because the table's shell is read off their own
+        //   moves: the widest box travel of the call decides how far apart a pair may stand and still come within the
+        //   reach of some candidate. The frame's own reading is read at the reach itself and is not touched by this.
+        std::vector<CrossingsDelta> deltas(groups);
+        float widest = 0.0f;
+        for (std::size_t group = 0; group < groups; group++) {
+            CrossingsPose posed;
+            if (!poses.pose_of(geometry, turns[group], &posed, &refusal)) {
+                answer.refuse(
+                    TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
+                return answer;
+            }
+            prepare_candidate(fixture, poses.settled(), posed, &deltas[group]);
+            widest = std::max(widest, deltas[group].displacement);
+        }
+        build_crossings_pairs(geometry, static_cast<float>(reach), static_cast<float>(reach) + 2.0f * widest, &fixture);
+        std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
+        for (std::size_t group = 0; group < groups; group++) {
+            CrossingsCandidateReading outcome;
+            measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach), crossed, &outcome);
+            CandidateCrossings candidate;
+            candidate.index = group;
+            candidate.hits = outcome.hits;
+            candidate.pairs.reserve(outcome.pairs.size());
+            for (const CrossingsPairRecord &record : outcome.pairs) {
                 PairCrossings pair;
-                pair.a = asset->skeleton.bones[a].name;
-                pair.b = asset->skeleton.bones[b].name;
-                pair.hits = one_way.size();
-                for (const CrossingPoint &one : one_way) {
-                    pair.deepest = std::max(pair.deepest, one.depth);
-                    pair.total += one.depth;
-                    if (one.point < crossed.size() && crossed[one.point] == 0) {
-                        crossed[one.point] = 1;
-                        candidate.hits += 1;
-                    }
-                }
+                pair.a = asset->skeleton.bones[record.a].name;
+                pair.b = asset->skeleton.bones[record.b].name;
+                pair.hits = record.reading.inside_points;
+                pair.deepest = record.reading.deepest;
+                pair.total = record.reading.depth;
                 candidate.deepest = std::max(candidate.deepest, pair.deepest);
                 candidate.pairs.push_back(std::move(pair));
             }
+            std::stable_sort(
+                candidate.pairs.begin(), candidate.pairs.end(),
+                [](const PairCrossings &left, const PairCrossings &right) { return left.deepest > right.deepest; });
+            if (static_cast<long long>(candidate.pairs.size()) > pairs_at_most)
+                candidate.pairs.resize(static_cast<std::size_t>(pairs_at_most));
+            reading.candidates.push_back(std::move(candidate));
         }
-        std::stable_sort(
-            candidate.pairs.begin(), candidate.pairs.end(),
-            [](const PairCrossings &left, const PairCrossings &right) { return left.deepest > right.deepest; });
-        if (static_cast<long long>(candidate.pairs.size()) > pairs_at_most)
-            candidate.pairs.resize(static_cast<std::size_t>(pairs_at_most));
-        reading.candidates.push_back(std::move(candidate));
     }
     write_crossings_data(data, reading);
     return answer;

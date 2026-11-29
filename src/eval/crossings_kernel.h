@@ -1,0 +1,94 @@
+#pragma once
+
+#include "core/math.h"
+#include "core/model_asset.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace mmdm {
+
+//   One triangle of one bone's surface, kept in the rest coordinates that bone carries: the skin path places a vertex at
+//   world times inverse(bind) times rest, so this bone's own matrix carries the triangle into the posed world.
+struct CrossingsTriangle {
+    Vec3 a, b, c;
+    Vec3 normal;
+    Vec3 lo, hi;
+};
+
+//   One slot of a tree over one bone's triangles or points: a leaf holds the run [start, start + count) of that bone's
+//   order, an inner node holds nothing and names the two slots its children stand in. Slots are in pre-order, so a child
+//   always stands behind its parent.
+struct CrossingsNode {
+    Vec3 lo, hi;
+    std::uint32_t start = 0;
+    std::uint32_t count = 0;
+    std::uint32_t left = 0;
+    std::uint32_t right = 0;
+    bool leaf = true;
+};
+
+//   The tree over one bone's dominant vertices. Its splits are read off the rest positions once per asset: a split only
+//   decides the order the points are visited in, never which points a query sees.
+struct CrossingsPointTree {
+    std::vector<CrossingsNode> nodes;
+    std::vector<std::uint32_t> order;
+    std::uint32_t root = 0;
+};
+
+//   One bone's surface: its triangles in the order its tree keeps them, that tree, and the vertices it owns - the ones
+//   whose largest skin weight is this bone's, each vertex filed under exactly one bone - beside the ones it touches.
+struct CrossingsSolid {
+    std::vector<CrossingsTriangle> triangles;
+    std::vector<CrossingsNode> nodes;
+    std::uint32_t root = 0;
+    Vec3 lo, hi;
+    std::vector<std::uint32_t> dominant_vertices;
+    std::vector<std::uint32_t> touched_vertices;
+    CrossingsPointTree points;
+};
+
+//   One asset as a crossing reads it: the per-bone surfaces above, the tree they hang in, and the inverse bind each
+//   bone's world is carried by. Every part of it is read off the asset and nothing else, so two models of one file share
+//   it and no pose and no candidate is part of it.
+struct CrossingsGeometry {
+    std::vector<CrossingsSolid> solids;
+    std::vector<Mat4> bind_inverse;
+    std::vector<int> parent;
+    std::vector<std::vector<int>> children;
+    std::vector<int> roots;
+    std::size_t triangle_count = 0;
+    std::size_t node_count = 0;
+    long long bytes = 0;
+
+    std::size_t bones() const { return solids.size(); }
+};
+
+void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out);
+
+//   What one point reads at its nearest triangle within the reach: the Euclidean distance to that triangle's nearest
+//   point - which is the depth - and which side of its plane the point stands on.
+struct CrossingsHit {
+    float distance = 0.0f;
+    bool inside = false;
+};
+
+bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, float reach, CrossingsHit *hit);
+
+//   One direction of one bone pair: one bone's points against the other bone's surface, in the frame the move left them.
+struct CrossingsReading {
+    float depth = 0.0f;
+    float deepest = 0.0f;
+    std::uint32_t inside_points = 0;
+};
+
+Vec3 box_low(const Vec3 &a, const Vec3 &b);
+Vec3 box_high(const Vec3 &a, const Vec3 &b);
+//   The two box distances, squared: every caller only compares them against a squared reach or a squared best, and a
+//   square root decides nothing a comparison does not.
+float squared_distance_to_box(const Vec3 &lo, const Vec3 &hi, const Vec3 &point);
+float squared_distance_between_boxes(const Vec3 &a_lo, const Vec3 &a_hi, const Vec3 &b_lo, const Vec3 &b_hi);
+void transform_box(const Mat4 &matrix, const Vec3 &lo, const Vec3 &hi, Vec3 *out_lo, Vec3 *out_hi);
+
+}
