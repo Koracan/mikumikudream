@@ -382,9 +382,13 @@ bool TheCandidatesOfOneFrame::pose_through_the_door(const std::vector<CrossingsT
     const session::View under =
         session::write_candidate(session::write_preview(*view_, session::kPreviewExport), candidate);
     DerivedStore &store = derived_store();
-    const bool pose_was_already_here = store.pose_stands_at(edit_->identity(), under.frame_key(), frame_);
+    //   The pose in hand goes first, exactly as the settled read does it: a pose the previous candidate left may already
+    //   carry that candidate's write-back, and deriving this one on top of it would fold another candidate's rows into
+    //   this answer. Deriving it again from the motion makes every candidate a function of the frame and its own turns
+    //   alone, and then the fold lands on it once.
+    store.the_pose_no_longer_stands();
     store.pose_at(*edit_, under, frame_);
-    if (!pose_was_already_here && row_ != nullptr && !row_->written_back.empty())
+    if (row_ != nullptr && !row_->written_back.empty())
         write_back_folded_into_the_pose(*edit_, under, frame_, row_->written_back);
     const std::vector<ModelEvaluation> &poses = store.pose_at(*edit_, under, frame_);
     if (model_ >= poses.size() || poses[model_].bones.size() != asset_->skeleton.bones.size()) {
