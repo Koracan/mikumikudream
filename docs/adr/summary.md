@@ -64,3 +64,5 @@
 - [0060](0060-a-batch-crosses-as-a-snapshot.md)：一批字节以不可变快照跨到绘制线程，绘制一轮读的那份不会被下一拍换掉
 - [0063](0063-a-part-comes-from-two-asset-groupings.md)：部位骨侧取表示枠、顶点侧取材质，两侧不要求一致，也不猜名字
 - [0064](0064-the-repair-of-penetration-is-not-an-operator.md)：启发式的穿模修复不进算子层，求解器住在写脚本的人那里
+- [0065](0065-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，同一骨子树内部的自穿不成对
+- [0066](0066-a-candidate-pose-is-composed-not-re-evaluated.md)：候选姿态由算子就地合成，反依赖三类闭包，等价归判据
