@@ -8,10 +8,11 @@
 键集合相同、零转角的那一组就是同一帧的零点、五处具名拒绝（骨名、零长轴、帧、三处上限）、以及这一层不写会话
 （编辑数据摘要不变、不是撤销的一步、世界不再走一步）。
 
-第二份样机 sandwich 由同一支用例写下的 .spec 造到 .tmp：一块 4×4 的地板面朝下、一块 4×4 的天花面朝上、中间
-一枚 0.2×0.2 的小片，于是四格读数都是手算的——小片的四个顶点同时落在地板与天花的面里（候选 12 格命中而分对
-命中之和是 16）、地板与天花各自落进对方的面里（一对骨的两个方向都出现在答案里）、深度从深到浅是
-5.0 / 5.0 / 4.0 / 1.0 厘米。
+这一帧自己的读数只由零转角的那一组答，所以上面每一格都问 `[[]]` 这一个候选：它答 frame_hits、frame_deepest_cm
+与 frame_pairs，转过弯的候选只答自己碰到的对。第二份样机 sandwich 由同一支用例写下的 .spec 造到 .tmp：一块
+4×4 的地板面朝下、一块 4×4 的天花面朝上、中间一枚 0.2×0.2 的小片，于是四格读数都是手算的——小片的四个顶点同时
+落在地板与天花的面里（frame_hits 12 格而分对命中之和是 16：去重只在这一形状里）、地板与天花各自落进对方的面里
+（一对骨的两个方向都出现在答案里）、深度从深到浅是 5.0 / 5.0 / 4.0 / 1.0 厘米。
 """
 import json
 import os
@@ -65,9 +66,10 @@ vmd version=2 model_name="model.shared-corner-across-parts" kind=model_motion me
 bone_key bone_name="bone.holder" frame=0
 bone_key bone_name="bone.skirt" frame=0
 """
-#: sandwich 上地板与天花两根骨的名字。
+#: sandwich 上地板、天花与小片三根骨的名字。
 FLOOR = "受け骨"
 CEILING = "共有骨"
+PIN = "スカート"
 #: 小片离地板 0.125 单位、离天花 0.5 单位，地板与天相隔 0.625 单位：三档都正好落在厘米的整数上。
 PIN_TO_FLOOR_CM = 1.0
 PIN_TO_CEILING_CM = 4.0
@@ -107,7 +109,7 @@ out["world_after_first"] = call("world_diagnostics")
 out["zero_angle"] = call("crossings", frame=0, reach_cm=4, k=8, candidates=[[["__LEG__", 0, 1, 0, 0.0]]])
 out["same_frame_again"] = call("crossings", frame=0, reach_cm=4, k=8, candidates=[[]])
 out["world_after_second"] = call("world_diagnostics")
-out["k_zero"] = call("crossings", frame=0, reach_cm=4, k=0, candidates=[[]])
+out["k_zero"] = call("crossings", frame=0, reach_cm=4, k=0, candidates=[[["__LEG__", 1, 0, 0, 0.2]]])
 out["no_candidates"] = call("crossings", frame=0, reach_cm=4)
 out["two_groups"] = call("crossings", frame=0, reach_cm=4, k=8,
                          candidates=[[], [["__LEG__", 1, 0, 0, 0.2]]])
@@ -144,14 +146,17 @@ call("add_model", path=os.path.join(GENERATED, "sandwich.pmx"))
 call("select_row", row="model:0")
 call("open_motion", path=os.path.join(GENERATED, "sandwich.vmd"))
 out["sandwich"] = call("crossings", frame=0, reach_cm=8, k=16, candidates=[[]])
-out["sandwich_k1"] = call("crossings", frame=0, reach_cm=8, k=1, candidates=[[]])
+out["sandwich_turned"] = call("crossings", frame=0, reach_cm=8, k=16,
+                              candidates=[[["__PIN__", 1, 0, 0, 0.05]]])
+out["sandwich_turned_k1"] = call("crossings", frame=0, reach_cm=8, k=1,
+                                 candidates=[[["__PIN__", 1, 0, 0, 0.05]]])
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
 
 
 def script_text():
-    return SCRIPT.replace("__LEG__", LEG).replace("__SKIRT__", SKIRT)
+    return SCRIPT.replace("__LEG__", LEG).replace("__SKIRT__", SKIRT).replace("__PIN__", PIN)
 
 
 def fold(text, limit=900):
@@ -228,6 +233,24 @@ def the_pairs(data, index=0):
     return the_candidate(data, index).get("pairs") or []
 
 
+def the_frame_pairs(data):
+    return the_candidate(data).get("frame_pairs") or []
+
+
+def the_frame_pair(data, a, b):
+    for pair in the_frame_pairs(data):
+        if (pair["a"], pair["b"]) == (a, b):
+            return pair
+    return None
+
+
+def the_pair(candidate, a, b):
+    for pair in candidate.get("pairs") or []:
+        if (pair["a"], pair["b"]) == (a, b):
+            return pair
+    return None
+
+
 def flattened(value, prefix=""):
     """一次答案的键按路径摊平：一个列表只读它第一格，与 --api-json 的声明同一种路径拼法。"""
     if isinstance(value, dict):
@@ -290,7 +313,7 @@ def the_bone_names():
 class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_api_json_carries_the_crossing_and_its_version(self):
-        self.assertEqual("mmdm.api/49", api_json()["schema"])
+        self.assertEqual("mmdm.api/50", api_json()["schema"])
         declaration = the_declaration()
         self.assertTrue(declaration["visible"])
         self.assertEqual([], declaration["writes"])
@@ -301,7 +324,10 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_the_declaration_and_a_call_answer_the_same_keys(self):
         declared = declared_paths(the_declaration()["data"]["fields"])
-        answered = flattened(a_reading("zero_point"))
+        #   一条记录要么答自己碰到的对，要么答这一帧自己的读数：两份记录拼起来才是答案的全部键。
+        answered = flattened(dict(a_reading("zero_point"),
+                                  candidates=[dict(the_candidate(a_reading("zero_point")),
+                                                   **the_candidate(a_reading("leg_turned")))]))
         self.assertEqual(sorted(declared), sorted(answered))
 
     def test_the_leg_is_behind_the_skirt_at_the_rest_frame(self):
@@ -312,33 +338,39 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertEqual(4.0, data["reach_cm"])
         candidate = the_candidate(data)
         self.assertEqual(0, candidate["index"])
-        self.assertEqual(4, candidate["hits"])
-        self.assertEqual(NEAR_CM, candidate["deepest_cm"])
+        self.assertEqual(0, candidate["pairs_touched"])
+        self.assertEqual(0, candidate["touched_hits"])
+        self.assertEqual(0.0, candidate["touched_deepest_cm"])
+        self.assertEqual(0, candidate["delta_hits"])
+        self.assertEqual(0.0, candidate["delta_depth"])
+        self.assertEqual([], candidate["pairs"])
+        self.assertEqual(4, candidate["frame_hits"])
+        self.assertEqual(NEAR_CM, candidate["frame_deepest_cm"])
         self.assertEqual([{"a": LEG, "b": SKIRT, "hits": 4, "deepest_cm": NEAR_CM, "mean_cm": NEAR_CM}],
-                         the_pairs(data))
+                         the_frame_pairs(data))
 
     def test_the_skirt_is_not_behind_the_leg(self):
         for name in ("zero_point", "frame12_wide"):
-            self.assertEqual([LEG], [pair["a"] for pair in the_pairs(a_reading(name))],
+            self.assertEqual([LEG], [pair["a"] for pair in the_frame_pairs(a_reading(name))],
                              "%s answered a pair that starts at the skirt" % name)
 
     def test_a_crossing_deeper_than_the_reach_reads_as_nothing(self):
         narrow = a_reading("frame12_narrow")
         self.assertEqual(12, narrow["frame"])
-        self.assertEqual(0, the_candidate(narrow)["hits"])
-        self.assertEqual(0.0, the_candidate(narrow)["deepest_cm"])
-        self.assertEqual([], the_pairs(narrow))
+        self.assertEqual(0, the_candidate(narrow)["frame_hits"])
+        self.assertEqual(0.0, the_candidate(narrow)["frame_deepest_cm"])
+        self.assertEqual([], the_frame_pairs(narrow))
         wide = a_reading("frame12_wide")
-        self.assertEqual(4, the_candidate(wide)["hits"])
-        self.assertEqual(FAR_CM, the_candidate(wide)["deepest_cm"])
+        self.assertEqual(4, the_candidate(wide)["frame_hits"])
+        self.assertEqual(FAR_CM, the_candidate(wide)["frame_deepest_cm"])
         self.assertEqual([{"a": LEG, "b": SKIRT, "hits": 4, "deepest_cm": FAR_CM, "mean_cm": FAR_CM}],
-                         the_pairs(wide))
+                         the_frame_pairs(wide))
 
     def test_a_call_that_names_no_frame_answers_the_one_the_session_stands_on(self):
         self.assertTrue(a_reading("cursor_set")["frame"] == 12)
         data = a_reading("cursor_frame")
         self.assertEqual(12, data["frame"])
-        self.assertEqual(FAR_CM, the_candidate(data)["deepest_cm"])
+        self.assertEqual(FAR_CM, the_candidate(data)["frame_deepest_cm"])
 
     def test_a_group_of_no_turns_is_the_zero_point_of_that_frame(self):
         zero = a_reading("zero_point")
@@ -348,58 +380,71 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_a_candidate_that_crosses_nothing_still_answers_its_record(self):
         data = a_reading("two_groups")
         self.assertEqual([0, 1], [record["index"] for record in data["candidates"]])
-        self.assertEqual(4, data["candidates"][0]["hits"])
-        self.assertEqual(0, data["candidates"][1]["hits"])
-        self.assertEqual([], data["candidates"][1]["pairs"])
+        self.assertEqual(4, data["candidates"][0]["frame_hits"])
+        turned = data["candidates"][1]
+        self.assertEqual(0, turned["touched_hits"])
+        self.assertEqual(0.0, turned["touched_deepest_cm"])
+        self.assertEqual(-4, turned["delta_hits"],
+                         "the turn left the skirt behind and the pair it stopped crossing is not in its difference")
+        self.assertEqual([0], [pair["hits"] for pair in turned["pairs"]],
+                         "the pair the turn stopped crossing answered no record of its own")
+        self.assertEqual([SKIRT], [pair["b"] for pair in turned["pairs"]])
 
     def test_the_turns_of_one_candidate_all_apply_together(self):
-        leg = the_candidate(a_reading("leg_turned"))["deepest_cm"]
-        skirt = the_candidate(a_reading("skirt_turned"))["deepest_cm"]
-        both = the_candidate(a_reading("both_turned"))["deepest_cm"]
-        self.assertNotEqual(leg, skirt)
-        self.assertNotEqual(both, leg, "the second turn of the group did not reach the pose")
-        self.assertNotEqual(both, skirt, "the first turn of the group did not reach the pose")
-        twice = the_candidate(a_reading("leg_turned_twice"))["deepest_cm"]
-        once = the_candidate(a_reading("leg_turned_once"))["deepest_cm"]
-        self.assertLess(abs(twice - leg), 1.0e-3,
-                        "two turns of half the angle read %r, one turn of the angle reads %r" % (twice, leg))
-        self.assertGreater(abs(twice - once), 1.0,
-                           "two turns of half the angle read as one of them, not as the sum")
+        leg = the_pair(the_candidate(a_reading("leg_turned")), LEG, SKIRT)
+        skirt = the_pair(the_candidate(a_reading("skirt_turned")), LEG, SKIRT)
+        both = the_pair(the_candidate(a_reading("both_turned")), LEG, SKIRT)
+        self.assertIsNotNone(leg, "the leg's own turn answered no record for the pair it rotates")
+        self.assertIsNotNone(skirt, "the skirt's own turn answered no record for the pair it rotates")
+        self.assertIsNotNone(both)
+        self.assertNotEqual(leg["deepest_cm"], skirt["deepest_cm"])
+        self.assertNotEqual(both["deepest_cm"], leg["deepest_cm"], "the second turn of the group did not reach the pose")
+        self.assertNotEqual(both["deepest_cm"], skirt["deepest_cm"],
+                            "the first turn of the group did not reach the pose")
+        twice = the_pair(the_candidate(a_reading("leg_turned_twice")), LEG, SKIRT)["deepest_cm"]
+        once = the_pair(the_candidate(a_reading("leg_turned_once")), LEG, SKIRT)["deepest_cm"]
+        self.assertLess(abs(twice - leg["deepest_cm"]), 1.0e-3,
+                        "two turns of half the angle read %r, one turn of the angle reads %r"
+                        % (twice, leg["deepest_cm"]))
+        self.assertGreater(abs(twice - once), 1.0, "two turns of half the angle read as one of them, not as the sum")
 
-    def test_a_vertex_inside_two_bones_is_counted_once(self):
+    def test_a_vertex_inside_two_bones_is_counted_once_in_the_frames_own_reading(self):
         the_generated()
         data = a_reading("sandwich")
-        pairs = the_pairs(data)
+        pairs = the_frame_pairs(data)
         self.assertEqual(4, len(pairs))
-        self.assertEqual(12, the_candidate(data)["hits"])
+        self.assertEqual(12, the_candidate(data)["frame_hits"])
         self.assertEqual(16, sum(pair["hits"] for pair in pairs),
                          "the pin's four vertices stand in two surfaces and were counted once each")
-
-    def test_no_pair_starts_and_ends_on_one_bone(self):
-        for pair in the_pairs(a_reading("sandwich")):
+        for pair in pairs:
             self.assertNotEqual(pair["a"], pair["b"])
 
     def test_a_pair_is_directional(self):
-        pairs = {(pair["a"], pair["b"]): pair for pair in the_pairs(a_reading("sandwich"))}
+        pairs = {(pair["a"], pair["b"]): pair for pair in the_frame_pairs(a_reading("sandwich"))}
         self.assertIn((FLOOR, CEILING), pairs)
         self.assertIn((CEILING, FLOOR), pairs)
         forward = {key: pairs[(FLOOR, CEILING)][key] for key in ("hits", "deepest_cm", "mean_cm")}
         backward = {key: pairs[(CEILING, FLOOR)][key] for key in ("hits", "deepest_cm", "mean_cm")}
         self.assertEqual(forward, backward, "the two directions of one pair answered different readings")
 
-    def test_the_pairs_are_deepest_first_and_k_names_the_head_of_that_order(self):
-        whole = a_reading("sandwich")
-        depths = [pair["deepest_cm"] for pair in the_pairs(whole)]
+    def test_the_frames_pairs_are_deepest_first(self):
+        depths = [pair["deepest_cm"] for pair in the_frame_pairs(a_reading("sandwich"))]
         self.assertEqual([FLOOR_TO_CEILING_CM, FLOOR_TO_CEILING_CM, PIN_TO_CEILING_CM, PIN_TO_FLOOR_CM], depths)
-        cut = a_reading("sandwich_k1")
-        self.assertEqual([the_pairs(whole)[0]], the_pairs(cut))
 
-    def test_k_zero_keeps_the_aggregates_and_names_no_pair(self):
+    def test_k_names_the_head_of_one_candidates_pairs(self):
+        whole = the_candidate(a_reading("sandwich_turned"))
+        self.assertGreater(len(whole["pairs"]), 1, "the turned pin answered %d pair(s)" % len(whole["pairs"]))
+        depths = [pair["deepest_cm"] for pair in whole["pairs"]]
+        self.assertEqual(sorted(depths, reverse=True), depths)
+        self.assertEqual(whole["pairs"][0], the_candidate(a_reading("sandwich_turned_k1"))["pairs"][0],
+                         "k=1 did not name the deepest pair of the same call")
+
+    def test_k_zero_keeps_the_sums_and_names_no_pair(self):
         data = a_reading("k_zero")
         self.assertEqual(0, data["k"])
-        self.assertEqual(4, the_candidate(data)["hits"])
-        self.assertEqual(NEAR_CM, the_candidate(data)["deepest_cm"])
-        self.assertEqual([], the_pairs(data))
+        turned = the_candidate(data)
+        self.assertGreater(turned["pairs_touched"], 0, "the turned leg touched no pair at all")
+        self.assertEqual([], turned["pairs"])
         self.assertEqual([], a_reading("no_candidates")["candidates"])
 
     def test_a_frame_outside_the_table_is_refused_by_name(self):
@@ -427,7 +472,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertIn("at most 96 turns over all its groups (got 100)", a_refusal("turns_over"))
         self.assertIn("at most 16 bone-pair records per candidate (got 17)", a_refusal("pairs_over"))
         self.assertEqual(32, len(a_reading("groups_at_most")["candidates"]))
-        self.assertEqual(4, the_candidate(a_reading("turns_at_most"))["hits"])
+        self.assertEqual(4, the_candidate(a_reading("turns_at_most"))["frame_hits"])
 
     def test_a_reach_that_is_no_distance_is_refused(self):
         self.assertIn("reach_cm", a_refusal("reach_zero"))

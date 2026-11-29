@@ -6,15 +6,14 @@ from tools.session import door
 
 NAME = "crossings_call_cost"
 SURFACE = "cli"
-WHY = ("the price of one crossings call on the real miku.pmx + lamb-long.vmd session, told in the two bills a sweep"
-       " pays: the four kinds of candidate a solver asks about - a wrist, a foot, the root, a zero turn - each carried"
-       " as the coarse scan of one bone and one axis inside a single call, and then once more at one candidate per"
-       " call, the per-call fixed work as a call that names no candidate beside a call carrying a single zero turn,"
-       " and the first call's walk of the export preview's world over the whole range timed once and kept out of the"
-       " samples. A call that names no candidate is the frame's settle through the pose table and nothing else; a call"
-       " carrying one zero turn is that settle plus the frame's skin, the preparation of its points and the query over"
-       " every pair, so the difference between those two arms is the skin and the preparation. The frames are sampled,"
-       " not extrapolated from one.")
+WHY = ("the price of one crossings call on the real miku.pmx + lamb-long.vmd session, told in the two call shapes a"
+       " solver writes: a scan carrying eighteen candidates and asking for no reading of the frame itself, and one call"
+       " carrying a single zero turn, which is that frame's own reading and the only shape that walks every pair. The"
+       " scan is carried for the three kinds of turn a solver searches over - a wrist, a foot, the root - beside a call"
+       " carrying one of each, and the per-call fixed work is a call that names no candidate beside the zero turn's, so"
+       " the difference between those two arms is the skin, the preparation of its points and the walk of every pair."
+       " The first call's walk of the export preview's world over the whole range is timed once and kept out of the"
+       " samples. The frames are sampled, not extrapolated from one.")
 PARAMS = {"rounds": 2, "calls": 1, "frames": "0,300,1200,2400,3600,6000,7191",
           "angles-degrees": "8,16,24,32,40", "single-degrees": 24.0, "axis": "1,0,0",
           "reach-cm": 2.0, "k": 0, "wrist-bone": 85, "foot-bone": 150, "root-bone": 2}
@@ -56,11 +55,10 @@ def a_scan_of(bone, degrees_list):
 ARMS = (('wrist_scan_one_call', a_scan_of(wrist_bone, angles)),
         ('foot_scan_one_call', a_scan_of(foot_bone, angles)),
         ('root_scan_one_call', a_scan_of(root_bone, angles)),
-        ('zero_turn_scan_one_call', a_scan_of(wrist_bone, [0.0] * len(angles))),
+        ('zero_turn_one_call', [[turn(wrist_bone, 0.0)]]),
         ('wrist_single_one_call', [[turn(wrist_bone, single_degrees)]]),
         ('foot_single_one_call', [[turn(foot_bone, single_degrees)]]),
         ('root_single_one_call', [[turn(root_bone, single_degrees)]]),
-        ('zero_turn_single_one_call', [[turn(wrist_bone, 0.0)]]),
         ('settle_only', None))
 
 
@@ -120,20 +118,19 @@ OPENING_TAIL = ("mmdm.invoke_operator('switch_physics', on=True)\n"
                 "mmdm.invoke_operator('dump_bones', output=bones_path)\n")
 
 NOTES = {
-    "wrist_scan_one_call": "one call carrying the coarse turns of this skeleton's wrist bone about one axis: a sample is"
-                           " that call's cost over the candidates it carried, so it reads as the per-candidate price of"
-                           " a scan written the way a solver writes it",
+    "wrist_scan_one_call": "one call carrying the coarse turns of this skeleton's wrist bone about one axis and asking"
+                           " for no reading of the frame itself: a sample is that call's cost over the candidates it"
+                           " carried, so it reads as the per-candidate price of a scan written the way a solver writes"
+                           " it",
     "foot_scan_one_call": "the same one call for the foot bone, whose turn carries a shorter chain than the wrist",
     "root_scan_one_call": "the same one call for the root bone, whose turn moves the whole skeleton below it",
-    "zero_turn_scan_one_call": "the same one call where every candidate turns the wrist bone by zero: the reading"
-                               " composes that into no turn at all, so this is the frame's own crossing asked as many"
-                               " times as the scan has candidates, the floor the three turning arms stand on",
+    "zero_turn_one_call": "one call carrying a single zero turn, which is this frame's own reading: the frame's settle,"
+                          " then the frame's skin, the preparation of its points and the walk of every pair - the one"
+                          " call shape that pays that walk",
     "wrist_single_one_call": "one call carrying a single turn of the wrist bone: the same kind of candidate as the scan"
                              " arm, with the call's fixed work spread over one candidate instead of over the scan",
     "foot_single_one_call": "the same one-candidate call for the foot bone",
     "root_single_one_call": "the same one-candidate call for the root bone",
-    "zero_turn_single_one_call": "one call carrying a single zero turn: the frame's settle, then the frame's skin, the"
-                                 " preparation of its points and the query over every pair",
     "settle_only": "one call that names no candidate at all: the frame's settle through the pose table and nothing"
                    " else, with no candidate to skin, prepare or query",
 }
@@ -268,7 +265,9 @@ def measure(env):
     for name in NOTES:
         readings["candidates_per_call." + name] = int(carried[name])
         answered = (payload.get("answers") or {}).get(name) or []
-        readings["hits." + name] = [candidate.get("hits") for candidate in answered]
+        readings["delta_hits." + name] = [candidate.get("delta_hits") for candidate in answered]
+        readings["touched_hits." + name] = [candidate.get("touched_hits") for candidate in answered]
+        readings["frame_hits." + name] = [candidate.get("frame_hits") for candidate in answered]
     for key in ("model_name", "bones", "frame", "start_frame", "max_key_frame", "physics", "preview"):
         readings["session." + key] = state.get(key)
     return {"arms": arms, "readings": readings}
