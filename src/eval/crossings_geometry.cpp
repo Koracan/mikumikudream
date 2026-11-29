@@ -1,8 +1,14 @@
 #include "eval/crossings_geometry.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace mmdm {
 
 namespace {
+
+//   One leaf holds at most this many triangles: the median split only pays while a leaf stays a handful of them.
+constexpr std::uint32_t kTrianglesPerLeaf = 8;
 
 //   The bone a vertex belongs to: the one its largest weight names. A weight that names no bone of this skeleton carries
 //   nothing, and a vertex that carries none belongs to no bone at all (-1), so no surface is judged against it.
@@ -75,6 +81,136 @@ void place_one_triangle(std::uint32_t a, std::uint32_t b, std::uint32_t c, const
     out->side = the_side_of_a_triangle(out->along_ab, out->along_ac, normals[a], normals[b], normals[c]);
 }
 
+double gap_of(double lo_a, double hi_a, double lo_b, double hi_b) {
+    if (lo_a > hi_b)
+        return lo_a - hi_b;
+    if (lo_b > hi_a)
+        return lo_b - hi_a;
+    return 0.0;
+}
+
+double distance_between_boxes(const CrossingsBox &one, const CrossingsBox &other) {
+    const double x = gap_of(one.lo.x, one.hi.x, other.lo.x, other.hi.x);
+    const double y = gap_of(one.lo.y, one.hi.y, other.lo.y, other.hi.y);
+    const double z = gap_of(one.lo.z, one.hi.z, other.lo.z, other.hi.z);
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+//   How far a point stands outside a box: zero when it is inside one, the length of the three gaps otherwise.
+double distance_to_the_box(const CrossingsBox &box, const Vec3 &point) {
+    if (!box.holds)
+        return std::numeric_limits<double>::infinity();
+    const double x = gap_of(box.lo.x, box.hi.x, point.x, point.x);
+    const double y = gap_of(box.lo.y, box.hi.y, point.y, point.y);
+    const double z = gap_of(box.lo.z, box.hi.z, point.z, point.z);
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+float coordinate_of(const Vec3 &point, int axis) {
+    if (axis == 0)
+        return point.x;
+    return axis == 1 ? point.y : point.z;
+}
+
+//   The axis a box is longest on, or zero for a box of no extent at all: a set that collapsed on every axis splits
+//   however it is cut, and the median keeps the tree balanced either way.
+int longest_axis(const CrossingsBox &box) {
+    const Vec3 extent = box.hi - box.lo;
+    if (extent.y > extent.x && extent.y >= extent.z)
+        return 1;
+    return extent.z > extent.x ? 2 : 0;
+}
+
+//   What the split of one bone's triangles reads of one of them in the frame the asset rests in: the box its three corners
+//   stand in and the point their average lands on.
+struct RestTriangle {
+    Vec3 lo;
+    Vec3 hi;
+    Vec3 centre;
+};
+
+RestTriangle read_a_rest_triangle(const ModelAsset &asset, std::uint32_t triangle) {
+    const Vec3 &a = asset.vertices[asset.indices[triangle * 3]].origin;
+    const Vec3 &b = asset.vertices[asset.indices[triangle * 3 + 1]].origin;
+    const Vec3 &c = asset.vertices[asset.indices[triangle * 3 + 2]].origin;
+    RestTriangle out;
+    out.lo =
+        Vec3{std::min(a.x, std::min(b.x, c.x)), std::min(a.y, std::min(b.y, c.y)), std::min(a.z, std::min(b.z, c.z))};
+    out.hi =
+        Vec3{std::max(a.x, std::max(b.x, c.x)), std::max(a.y, std::max(b.y, c.y)), std::max(a.z, std::max(b.z, c.z))};
+    out.centre = (a + b + c) * (1.0f / 3.0f);
+    return out;
+}
+
+//   One bone's tree, built in the frame the asset rests in: the median of the longest axis of the triangles' own centres,
+//   a leaf at eight of them, and the slots in pre-order.
+struct TheTreeBuild {
+    const std::vector<RestTriangle> &rest;
+    CrossingsGeometry *out;
+
+    std::uint32_t build(std::uint32_t begin, std::uint32_t end) {
+        const std::uint32_t slot = static_cast<std::uint32_t>(out->nodes.size());
+        out->nodes.push_back(CrossingsNode{});
+        CrossingsNode node;
+        if (end - begin <= kTrianglesPerLeaf) {
+            node.start = begin;
+            node.count = end - begin;
+        } else {
+            CrossingsBox centres;
+            for (std::uint32_t at = begin; at < end; at++)
+                centres.grow(rest[out->order[at]].centre);
+            const int axis = longest_axis(centres);
+            const std::uint32_t middle = begin + (end - begin) / 2;
+            std::nth_element(out->order.begin() + begin, out->order.begin() + middle, out->order.begin() + end,
+                             [this, axis](std::uint32_t left, std::uint32_t right) {
+                                 return coordinate_of(rest[left].centre, axis) <
+                                        coordinate_of(rest[right].centre, axis);
+                             });
+            node.left = build(begin, middle);
+            node.right = build(middle, end);
+        }
+        out->nodes[slot] = node;
+        return slot;
+    }
+};
+
+}
+
+void CrossingsBox::grow(const Vec3 &point) {
+    if (!holds) {
+        lo = point;
+        hi = point;
+        holds = true;
+        return;
+    }
+    lo.x = std::min(lo.x, point.x);
+    lo.y = std::min(lo.y, point.y);
+    lo.z = std::min(lo.z, point.z);
+    hi.x = std::max(hi.x, point.x);
+    hi.y = std::max(hi.y, point.y);
+    hi.z = std::max(hi.z, point.z);
+}
+
+void CrossingsBox::grow(const CrossingsBox &other) {
+    if (!other.holds)
+        return;
+    grow(other.lo);
+    grow(other.hi);
+}
+
+CrossingsBox box_of_the_points(const std::vector<Vec3> &positions, std::span<const std::uint32_t> points) {
+    CrossingsBox box;
+    for (const std::uint32_t point : points) {
+        if (point < positions.size())
+            box.grow(positions[point]);
+    }
+    return box;
+}
+
+bool boxes_are_within(const CrossingsBox &one, const CrossingsBox &other, double reach) {
+    if (!one.holds || !other.holds)
+        return false;
+    return distance_between_boxes(one, other) <= reach;
 }
 
 void build_crossings_mesh(const ModelAsset &asset, CrossingsMesh *out) {
@@ -154,47 +290,115 @@ void build_crossings_mesh(const ModelAsset &asset, CrossingsMesh *out) {
     }
 }
 
-void place_the_surface(const CrossingsMesh &mesh, std::size_t bone, const std::vector<Vec3> &positions,
-                       const std::vector<Vec3> &normals, CrossingsSurface *out) {
-    const std::span<const std::uint32_t> run = mesh.triangles_of(bone);
-    const std::size_t count = run.size() / 3;
-    out->triangles.clear();
-    out->triangles.reserve(count);
-    //   A triangle of this surface whose corners are not points of the pose in hand is a mesh of another asset: the whole
-    //   surface is unreadable then, and a prefix of it would be an answer about a surface nobody asked about.
-    for (std::size_t at = 0; at < count; at++) {
-        const std::uint32_t a = run[at * 3];
-        const std::uint32_t b = run[at * 3 + 1];
-        const std::uint32_t c = run[at * 3 + 2];
-        if (a >= positions.size() || b >= positions.size() || c >= positions.size() || a >= normals.size() ||
-            b >= normals.size() || c >= normals.size()) {
-            out->triangles.clear();
-            return;
+void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
+    build_crossings_mesh(asset, &out->mesh);
+    const std::size_t bones = out->mesh.bones();
+    const std::size_t triangles = asset.indices.size() / 3;
+    out->order.assign(triangles, 0);
+    out->node_start.assign(bones + 1, 0);
+    out->nodes.clear();
+    std::vector<RestTriangle> rest(triangles);
+    TheTreeBuild tree{rest, out};
+    for (std::size_t bone = 0; bone < bones; bone++) {
+        const std::uint32_t base = out->mesh.triangle_start[bone] / 3;
+        const std::uint32_t count = (out->mesh.triangle_start[bone + 1] - out->mesh.triangle_start[bone]) / 3;
+        out->node_start[bone] = static_cast<std::uint32_t>(out->nodes.size());
+        for (std::uint32_t at = 0; at < count; at++) {
+            out->order[base + at] = base + at;
+            rest[base + at] = read_a_rest_triangle(asset, base + at);
         }
-        CrossingsTriangle placed;
-        place_one_triangle(a, b, c, positions, normals, &placed);
-        out->triangles.push_back(placed);
+        if (count > 0)
+            tree.build(base, base + count);
+    }
+    out->node_start[bones] = static_cast<std::uint32_t>(out->nodes.size());
+}
+
+ThePosedSurface::ThePosedSurface(const CrossingsGeometry &geometry)
+    : geometry_(&geometry), surface_boxes_(geometry.bones()), surface_box_pose_(geometry.bones(), 0),
+      node_boxes_(geometry.nodes.size()), node_box_pose_(geometry.nodes.size(), 0), placed_(geometry.order.size()),
+      placed_pose_(geometry.order.size(), 0) {}
+
+void ThePosedSurface::lay_the_pose(const std::vector<Vec3> &positions, const std::vector<Vec3> &normals) {
+    positions_ = &positions;
+    normals_ = &normals;
+    pose_ += 1;
+}
+
+const CrossingsBox &ThePosedSurface::surface_box(std::size_t bone) {
+    if (surface_box_pose_[bone] != pose_) {
+        surface_boxes_[bone] = CrossingsBox{};
+        if (geometry_->carries(bone)) {
+            lay_the_node(geometry_->root_of(bone));
+            surface_boxes_[bone] = node_boxes_[geometry_->root_of(bone)];
+        }
+        surface_box_pose_[bone] = pose_;
+    }
+    return surface_boxes_[bone];
+}
+
+void ThePosedSurface::lay_the_node(std::uint32_t node) {
+    if (node_box_pose_[node] == pose_)
+        return;
+    const CrossingsNode &held = geometry_->nodes[node];
+    CrossingsBox box;
+    if (held.count == 0) {
+        lay_the_node(held.left);
+        lay_the_node(held.right);
+        box.grow(node_boxes_[held.left]);
+        box.grow(node_boxes_[held.right]);
+    } else {
+        const std::vector<std::uint32_t> &corners = geometry_->mesh.triangles;
+        for (std::uint32_t slot = held.start; slot < held.start + held.count; slot++) {
+            const std::uint32_t triangle = geometry_->order[slot];
+            box.grow((*positions_)[corners[triangle * 3]]);
+            box.grow((*positions_)[corners[triangle * 3 + 1]]);
+            box.grow((*positions_)[corners[triangle * 3 + 2]]);
+        }
+    }
+    node_boxes_[node] = box;
+    node_box_pose_[node] = pose_;
+}
+
+void ThePosedSurface::search_a_node(std::uint32_t node, const Vec3 &point, double *shallowest, bool *held) {
+    lay_the_node(node);
+    if (distance_to_the_box(node_boxes_[node], point) > *shallowest)
+        return;
+    const CrossingsNode &at = geometry_->nodes[node];
+    if (at.count == 0) {
+        search_a_node(at.left, point, shallowest, held);
+        search_a_node(at.right, point, shallowest, held);
+        return;
+    }
+    const std::vector<std::uint32_t> &corners = geometry_->mesh.triangles;
+    for (std::uint32_t slot = at.start; slot < at.start + at.count; slot++) {
+        const std::uint32_t triangle = geometry_->order[slot];
+        if (placed_pose_[triangle] != pose_) {
+            place_one_triangle(corners[triangle * 3], corners[triangle * 3 + 1], corners[triangle * 3 + 2], *positions_,
+                               *normals_, &placed_[triangle]);
+            placed_pose_[triangle] = pose_;
+        }
+        double depth = 0.0;
+        if (!depth_of_one_triangle(placed_[triangle], point, *shallowest, &depth))
+            continue;
+        *shallowest = depth;
+        *held = true;
     }
 }
 
-std::vector<CrossingPoint> crossings_of_one_side(const CrossingsSurface &surface, const std::vector<Vec3> &positions,
-                                                 std::span<const std::uint32_t> points, double reach) {
+std::vector<CrossingPoint> ThePosedSurface::crossings_of_one_side(std::size_t bone,
+                                                                  std::span<const std::uint32_t> points, double reach) {
     std::vector<CrossingPoint> out;
+    if (!geometry_->carries(bone))
+        return out;
+    const std::uint32_t root = geometry_->root_of(bone);
     for (const std::uint32_t point : points) {
-        if (point >= positions.size())
+        if (point >= positions_->size())
             continue;
-        const Vec3 &at = positions[point];
         //   The shallowest triangle that holds the point, not the deepest one: the number a crossing is read as is how far
         //   in the point stands, and a deep hollow's far wall is not that.
         double shallowest = reach;
         bool held = false;
-        for (const CrossingsTriangle &one : surface.triangles) {
-            double depth = 0.0;
-            if (!depth_of_one_triangle(one, at, shallowest, &depth))
-                continue;
-            shallowest = depth;
-            held = true;
-        }
+        search_a_node(root, (*positions_)[point], &shallowest, &held);
         if (held)
             out.push_back(CrossingPoint{point, shallowest});
     }

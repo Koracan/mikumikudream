@@ -167,12 +167,12 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     reading.preview = view.preview();
     reading.reach_cm = reach_cm;
     reading.pairs_at_most = pairs_at_most;
-    CrossingsMesh mesh;
-    build_crossings_mesh(*asset, &mesh);
-    std::vector<CrossingsSurface> surfaces(mesh.bones());
+    const CrossingsGeometry &geometry = crossings_geometry_of(*asset);
+    const CrossingsMesh &mesh = geometry.mesh;
     std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
     const double reach = model_units_of(reach_cm);
     TheCandidatePoses poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
+    ThePosedSurface placed(geometry);
     const TurnGroups *candidates = param_turn_groups(params, "candidates");
     const std::size_t groups = candidates == nullptr ? 0 : candidates->groups;
     for (std::size_t group = 0; group < groups; group++) {
@@ -192,8 +192,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                 TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
             return answer;
         }
-        for (std::size_t bone = 0; bone < mesh.bones(); bone++)
-            place_the_surface(mesh, bone, poses.positions(), poses.normals(), &surfaces[bone]);
+        placed.lay_the_pose(poses.positions(), poses.normals());
         CandidateCrossings candidate;
         candidate.index = group;
         std::fill(crossed.begin(), crossed.end(), 0);
@@ -201,11 +200,11 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
             const std::span<const std::uint32_t> points = poses.points_of(a);
             if (points.empty())
                 continue;
+            const CrossingsBox points_box = box_of_the_points(poses.positions(), points);
             for (std::size_t b = 0; b < mesh.bones(); b++) {
-                if (b == a || surfaces[b].triangles.empty())
+                if (b == a || !boxes_are_within(points_box, placed.surface_box(b), reach))
                     continue;
-                const std::vector<CrossingPoint> one_way =
-                    crossings_of_one_side(surfaces[b], poses.positions(), points, reach);
+                const std::vector<CrossingPoint> one_way = placed.crossings_of_one_side(b, points, reach);
                 if (one_way.empty())
                     continue;
                 PairCrossings pair;

@@ -17,10 +17,10 @@ namespace {
 
 //   Which edition of this reading a reader is looking at: the cells it names and what each of them holds. A number that
 //   never moves would leave two runs of the program comparing two different accounts as if they were one.
-constexpr long long kTheLedgerVersion = 14;
+constexpr long long kTheLedgerVersion = 15;
 
 //   The store's own account: the cells it holds, what each of them costs now, what a cap has dropped of it, the cap
-//   itself, the total, the three counts a byte figure cannot say, and the controller half of the IK read on the frame in
+//   itself, the total, the four counts a byte figure cannot say, and the controller half of the IK read on the frame in
 //   hand. A call that moved the cap says so as written.
 void write_ledger_data(OperatorData &data, const DerivedStore &store, bool written) {
     const DerivedStore::Account account = store.account();
@@ -37,6 +37,7 @@ void write_ledger_data(OperatorData &data, const DerivedStore &store, bool writt
     data.end_object();
     data.key("frames_held").integer(static_cast<long long>(store.frames.size()));
     data.key("evidence_slots").integer(static_cast<long long>(store.product_evidence.size()));
+    data.key("crossings_geometry_builds").integer(store.builds_of_crossings_geometry());
     data.key("states_computed").integer(store.state.changes);
     const IkApplyReadings &ik = store.ik_half();
     data.key("ik_half").begin_object();
@@ -209,9 +210,9 @@ void register_ledger_family() {
     Operator derived_store_op = a_ledger_reading("derived_store", OperatorVisibility::Internal, account_of_store);
     derived_store_op.summary =
         "this layer's store, read now: the cells it holds, the bytes each of them stands for, the cap"
-        " it settles to, and how many cells a cap has dropped so far. The parsed assets are the"
-        " asset cache's own account and are not in this one. It is a reading: no cell is filled or"
-        " dropped by it";
+        " it settles to, how many cells a cap has dropped so far, and how many times the surface of one"
+        " asset was built. The parsed assets are the asset cache's own account and are not in this one."
+        " It is a reading: no cell is filled or dropped by it";
     derived_store_op.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_ledger_data(data, derived_store(), false);
