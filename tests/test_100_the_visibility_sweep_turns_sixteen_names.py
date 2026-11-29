@@ -28,7 +28,7 @@ TURNED_VISIBLE = ("beat_viewport", "refresh_widgets", "properties", "playback", 
                   "discard_candidate_pose", "keymap", "window_key", "window_pointer", "dump_bones")
 #: 表里报 internal 的这些条。
 TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage", "appearance",
-                   "pixel_of")
+                   "pixel_of", "edit_pose", "edit_camera", "edit_morph")
 #: 这几条各自的答复字段，按表读到的那一份钉住。
 DECLARED = {
     "select_bone": ["row", "kind", "mode", "bone", "bone_index", "morph", "model", "bones", "bone_count",
