@@ -2,7 +2,6 @@
 
 #include "core/gesture_override.h"
 #include "core/text_builder.h"
-#include "eval/skeleton_evaluator.h"
 #include "eval/skinning.h"
 #include "operators/derived_store.h"
 #include "operators/world.h"
@@ -82,6 +81,10 @@ TheCandidatePoses::TheCandidatePoses(const EditData &edit, const session::View &
 
 void TheCandidatePoses::prepare(const CrossingsMesh &mesh, const std::vector<CrossingsTurn> &turns, double reach) {
     turns_ = turns;
+    composed_turns_.clear();
+    composed_turns_.reserve(turns_.size());
+    for (const CrossingsTurn &turn : turns_)
+        composed_turns_.push_back(ComposedTurn{turn.bone, turn.rotation});
     //   The reach is what narrows this set once a candidate is read off the bones it turns alone; a judgement over the
     //   whole model has no smaller set that is still exact.
     (void)reach;
@@ -102,7 +105,50 @@ std::span<const std::uint32_t> TheCandidatePoses::points_of(std::size_t bone) co
                                           point_start_[bone + 1] - point_start_[bone]);
 }
 
-bool TheCandidatePoses::skin(std::string *refusal) {
+std::string TheCandidatePoses::the_pose_is_not_this_skeleton(std::size_t bones_answered) const {
+    const ModelValue *held = edit_->model_at(model_);
+    return TextBuilder()
+        .literal("the pose this frame answers does not line up with the skeleton of model #")
+        .integer(held == nullptr ? 0 : held->model_identity())
+        .literal(" (")
+        .integer(static_cast<long long>(bones_answered))
+        .literal(" bone(s) against ")
+        .integer(static_cast<long long>(asset_->skeleton.bones.size()))
+        .literal("): a misaligned pose is worse than no answer at all")
+        .take();
+}
+
+//   The frame's own pose and the three reverse dependencies read off this skeleton and this frame's write-back. Both are
+//   properties of the call and not of a candidate, so a call about twenty candidates reads them once.
+bool TheCandidatePoses::settle_the_frame(std::string *refusal) {
+    if (settled_)
+        return true;
+    const SettledFramePose settled = the_settled_pose_of_a_frame(*edit_, *view_, frame_);
+    if (settled.poses == nullptr) {
+        *refusal = settled.refusal;
+        return false;
+    }
+    if (model_ >= settled.poses->size() || settled.poses->at(model_).bones.size() != asset_->skeleton.bones.size()) {
+        *refusal =
+            the_pose_is_not_this_skeleton(model_ < settled.poses->size() ? settled.poses->at(model_).bones.size() : 0);
+        return false;
+    }
+    const ModelEvaluation &row = settled.poses->at(model_);
+    settled_bones_ = row.bones;
+    settled_morph_weights_ = row.morph_weights;
+    std::span<const WorldWrittenRow> written_back;
+    if (row_ != nullptr)
+        written_back = row_->written_back;
+    std::span<const int> hanging;
+    const SkeletonEvaluator *machine = derived_store().rig.machine.get();
+    if (machine != nullptr && machine->external_parent_plan().hangs_anything())
+        hanging = machine->external_parent_plan().hanging_of_bone(model_);
+    reverse_ = the_reverse_dependencies_of(asset_->skeleton, written_back, model_, hanging);
+    settled_ = true;
+    return true;
+}
+
+bool TheCandidatePoses::pose_through_the_door(std::string *refusal) {
     const ModelValue *held = edit_->model_at(model_);
     GestureOverride candidate;
     candidate.frame = frame_;
@@ -116,17 +162,8 @@ bool TheCandidatePoses::skin(std::string *refusal) {
     DerivedStore &store = derived_store();
     store.the_pose_no_longer_stands();
     const std::vector<ModelEvaluation> &posed = store.pose_at(*edit_, under, frame_);
-    const std::size_t bones = asset_->skeleton.bones.size();
-    if (model_ >= posed.size() || posed[model_].bones.size() != bones) {
-        *refusal = TextBuilder()
-                       .literal("the pose this frame answers does not line up with the skeleton of model #")
-                       .integer(held == nullptr ? 0 : held->model_identity())
-                       .literal(" (")
-                       .integer(static_cast<long long>(model_ < posed.size() ? posed[model_].bones.size() : 0))
-                       .literal(" bone(s) against ")
-                       .integer(static_cast<long long>(bones))
-                       .literal("): a misaligned pose is worse than no answer at all")
-                       .take();
+    if (model_ >= posed.size() || posed[model_].bones.size() != asset_->skeleton.bones.size()) {
+        *refusal = the_pose_is_not_this_skeleton(model_ < posed.size() ? posed[model_].bones.size() : 0);
         return false;
     }
     if (row_ != nullptr && !row_->written_back.empty())
@@ -138,6 +175,24 @@ bool TheCandidatePoses::skin(std::string *refusal) {
     if (normals_.size() != asset_->vertices.size())
         normals_.resize(asset_->vertices.size());
     skin_vertices(*asset_, worlds_, settled.morph_weights, positions_, &normals_, &scratch_, &points_);
+    return true;
+}
+
+bool TheCandidatePoses::skin(std::string *refusal) {
+    if (!settle_the_frame(refusal))
+        return false;
+    compose_the_candidate_pose(asset_->skeleton, settled_bones_, composed_turns_, reverse_, &composed_);
+    if (composed_.from_the_door != 0)
+        return pose_through_the_door(refusal);
+    composed_bones_ = settled_bones_;
+    for (std::size_t bone = 0; bone < composed_bones_.size() && bone < composed_.world.size(); bone++)
+        composed_bones_[bone].world = composed_.world[bone];
+    bone_matrix_stream(*asset_, composed_bones_, &worlds_);
+    if (positions_.size() != asset_->vertices.size())
+        positions_.resize(asset_->vertices.size());
+    if (normals_.size() != asset_->vertices.size())
+        normals_.resize(asset_->vertices.size());
+    skin_vertices(*asset_, worlds_, settled_morph_weights_, positions_, &normals_, &scratch_, &points_);
     return true;
 }
 
