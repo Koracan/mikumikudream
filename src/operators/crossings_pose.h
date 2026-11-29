@@ -2,7 +2,9 @@
 
 #include "core/math.h"
 #include "core/model_asset.h"
+#include "eval/crossings_compose.h"
 #include "eval/crossings_geometry.h"
+#include "eval/skeleton_evaluator.h"
 #include "eval/skinning.h"
 #include "operators/operator.h"
 #include "operators/pose_table.h"
@@ -54,15 +56,21 @@ class TheCandidatePoses {
     //   The points of one bone prepare named, in vertex order.
     std::span<const std::uint32_t> points_of(std::size_t bone) const;
 
-    //   Step two of three: the pose those turns ask for, read through this layer's table of frames, and the skin of the
-    //   points prepare named. False means the pose this frame answers does not line up with the skeleton of the asset and
-    //   refusal says so; nothing is posed then.
+    //   Step two of three: the pose those turns ask for, and the skin of the points prepare named. False means the pose
+    //   this frame answers does not line up with the skeleton of the asset and refusal says so; nothing is posed then.
     bool skin(std::string *refusal);
 
     const std::vector<Vec3> &positions() const { return positions_; }
     const std::vector<Vec3> &normals() const { return normals_; }
 
   private:
+    //   The frame's own pose, read once per call and kept here: the door below derives another pose into the row it
+    //   stands in, so this layer owns its copy from the moment it asks for it.
+    bool settle_the_frame(std::string *refusal);
+    //   The pose of one candidate derived through the evaluation door, for the candidates this layer cannot compose.
+    bool pose_through_the_door(std::string *refusal);
+    std::string the_pose_is_not_this_skeleton(std::size_t bones_answered) const;
+
     const EditData *edit_ = nullptr;
     const session::View *view_ = nullptr;
     FrameIndex frame_ = 0;
@@ -71,12 +79,20 @@ class TheCandidatePoses {
     const PoseTableRow *row_ = nullptr;
 
     std::vector<CrossingsTurn> turns_;
+    std::vector<ComposedTurn> composed_turns_;
     std::vector<std::uint32_t> point_start_;
     std::vector<std::uint32_t> points_;
     std::vector<Vec3> positions_;
     std::vector<Vec3> normals_;
     std::vector<Mat4> worlds_;
     SkinScratch scratch_;
+
+    bool settled_ = false;
+    std::vector<BonePose> settled_bones_;
+    std::vector<float> settled_morph_weights_;
+    std::vector<BonePose> composed_bones_;
+    ComposedReverse reverse_;
+    ComposedWorlds composed_;
 };
 
 }
