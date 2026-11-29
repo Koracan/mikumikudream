@@ -356,6 +356,8 @@ void register_trial_family() {
         " there is taken off, kept apart by the three tiers its two ends add up to, with the deepest single crossing"
         " named, once per candidate. A depth is reported at no more than two model units, and a vertex further inside a"
         " part than that reads as exactly two: the number says how far in a vertex is, not how large the part it is in."
+        " A crossing has to stay more than a millionth of a model unit below that rest depth to count at all: a hair"
+        " that thin is no pose, and a count that turned on the last bit of it would not be a measurement of one."
         " A candidate is a list of turns, and a turn is a bone name, an axis and an angle laid"
         " onto that bone's own rotation in its parent's space, so the angle a candidate is chosen at is the angle a bone"
         " key is written at. The bones of a call - every bone its candidates name and every bone below each of them - are"

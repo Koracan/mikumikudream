@@ -75,6 +75,14 @@ long long bytes_of_penetration_facts(const PenetrationFacts &facts);
 //   no answer states it.
 inline constexpr double kPenetrationSearchRadius = 2.0;
 
+//   How deep a crossing has to stay once the rest pose's own depth is taken off, in model units: below this the answer
+//   is not a crossing at all. The floor is there so that the count is a number and not a coin: a pair whose corrected
+//   depth is within the last bits of zero reads as a crossing or not depending on which of two equally shallow
+//   triangles an implementation happened to reach first, and a count that flips on that is no measurement of the pose.
+//   It sits six orders of magnitude below anything a model shows, and it is a constant of this judgement like the
+//   radius: no caller supplies it and no answer states it.
+inline constexpr double kPenetrationDepthFloor = 1.0e-6;
+
 enum class PenetrationTier { HardToHard = 0, HardToSoft = 1, SoftToSoft = 2, kCount };
 
 const char *penetration_tier_name(PenetrationTier tier);

@@ -282,7 +282,7 @@ std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts
     std::vector<PenetrationCrossing> out;
     for (PenetrationCrossing one : crossings_of_one_pose(facts, positions, normals, index, kPenetrationSearchRadius)) {
         one.depth -= rest_depth_on(facts, one.vertex, one.triangle_part);
-        if (one.depth > 0.0)
+        if (one.depth > kPenetrationDepthFloor)
             out.push_back(one);
     }
     return out;

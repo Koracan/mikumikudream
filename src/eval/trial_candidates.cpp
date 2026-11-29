@@ -124,7 +124,7 @@ void TrialOfCandidates::open(const ModelAsset &asset, const PenetrationFacts &fa
     for (std::size_t at = 0; at < frame_crossings_.size(); at++) {
         frame_crossings_[at].depth -=
             rest_depth_on(facts, frame_crossings_[at].vertex, frame_crossings_[at].triangle_part);
-        if (!(frame_crossings_[at].depth > 0.0))
+        if (!(frame_crossings_[at].depth > kPenetrationDepthFloor))
             continue;
         frame_crossings_[standing++] = frame_crossings_[at];
     }
@@ -384,7 +384,7 @@ bool TrialOfCandidates::one_pair(std::uint32_t vertex, std::uint32_t part, Penet
     if (!found)
         return false;
     depth -= rest;
-    if (!(depth > 0.0))
+    if (!(depth > kPenetrationDepthFloor))
         return false;
     const bool vertex_soft = facts_->parts.vertex_is_soft[vertex] != 0;
     const bool face_soft = mesh.soft[winner] != 0;
