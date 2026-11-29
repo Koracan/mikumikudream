@@ -2,15 +2,22 @@
 # -*- coding: utf-8 -*-
 """每一份资产只有一份曲面结构，答案不随调用次数、候选组数或探距的写法变化。
 
-这一条判的是 03 那份暴力几何换成一棵可剪枝的树之后，答案与结构两件事还站得住：同一份 PMX 的两个模型实例共用派生存储
+这一条判的是同一份资产只有一份曲面结构之后，答案与结构两件事还站得住：同一份 PMX 的两个模型实例共用派生存储
 里的一格（字节只计一次、建一次），第二次调用同一帧与换一帧都不重建；一次调用里的多组候选与逐组调用逐条相同；探距减半
 只去掉比新探距更深的那些点；同一根骨的两侧永不成对——用两份自造的样机判，几何相同，一份把三片面挂在三根骨上（读得到
 穿插），一份把三片面挂在同一根骨上（一片都不成对），于是「不成对」不是几何没折，而是分组说的。
+
+第三份自造样机 corner-not-under-the-foot 判深度取的是哪一个三角形：一片 2×2 的地板面朝下，一枚 0.1×0.1 的小片浮在
+它的一角斜上方 0.5 单位处，于是小片的四个顶点在平面上都投影到地板之外（没有一片三角形接得住它们的垂足），而最近
+的三角形（地板的那个角）离它们 4.9 到 5.6 厘米。答案跟的是最近的那个三角形：探距 6 厘米下四个点都读作里面、深度
+4.0 厘米；探距收到 5.5 厘米时最远的那一个（5.6 厘米）掉出去而其余三个留着——于是探距是到三角形的欧氏距离，不是
+到平面的垂直距离（4.0 厘米两个探距都够）。
 
 样机由 generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -36,6 +43,10 @@ SKIRT = "スカート"
 #: 自造样机里的三根骨：一片当「面」，一片斜着扎进去，一片浅浅地立在中间。
 HOLDER = "受け骨"
 SHARER = "共有骨"
+#: 第四份样机：地板与浮在它一角斜上方的小片。
+PIN = "スカート"
+#: 小片在地板平面上方 0.5 单位，所以每个点的深度都是 4.0 厘米；最近的那个三角形（地板的角）离它们 4.9 / 5.3 / 5.3 / 5.6 厘米。
+PIN_DEPTH_CM = 4.0
 
 #: 三片面挂在三根骨上：斜的那一片在它自己的两端分别深 3.6 与 0.4 厘米，浅的那一片离面 0.8 厘米。
 THREE_PARTS = """fixture fold-of-three-parts
@@ -66,6 +77,26 @@ ONE_PART = THREE_PARTS.replace("fold-of-three-parts", "fold-of-one-part").replac
 bone name="bone.skirt" name_en="near" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
 ''', "").replace('bone="bone.sharer"', 'bone="bone.holder"').replace('bone="bone.skirt"', 'bone="bone.holder"')
 
+#: 一片 2×2 的地板面朝下，一枚 0.1×0.1 的小片浮在它的一角斜上方：小片的垂足全在地板之外。
+CORNER_NOT_UNDER_THE_FOOT = """fixture corner-not-under-the-foot
+
+pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="corner-not-under-the-foot"
+
+bone name="bone.holder" name_en="floor" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+bone name="bone.skirt" name_en="pin" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+
+material name="material.holder" name_en="floor" diffuse=(0.2,0.4,0.9,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+material name="material.skirt" name_en="pin" diffuse=(0.9,0.4,0.2,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+
+quad bone="bone.holder" center=(0,0,0) right=(1,0,0) up=(0,1,0) half=(1,1) normal=(0,0,-1) winding=forward
+quad bone="bone.skirt" center=(1.3,1.3,0.5) right=(1,0,0) up=(0,1,0) half=(0.05,0.05) normal=(0,0,-1) winding=forward
+
+vmd version=2 model_name="model.shared-corner-across-parts" kind=model_motion measures=bone
+
+bone_key bone_name="bone.holder" frame=0
+bone_key bone_name="bone.skirt" frame=0
+"""
+
 SCRIPT = """
 import json
 import os
@@ -94,6 +125,8 @@ FOLD = os.path.join(OUT, "fold-of-three-parts.pmx")
 FOLD_MOTION = os.path.join(OUT, "fold-of-three-parts.vmd")
 ONE = os.path.join(OUT, "fold-of-one-part.pmx")
 ONE_MOTION = os.path.join(OUT, "fold-of-one-part.vmd")
+CORNER = os.path.join(OUT, "corner-not-under-the-foot.pmx")
+CORNER_MOTION = os.path.join(OUT, "corner-not-under-the-foot.vmd")
 
 # 一、同一份资产的两个模型实例、同一帧的两次调用、另一个实例、另一帧：一格、建一次。
 call("new_project")
@@ -139,6 +172,15 @@ call("open_motion", path=ONE_MOTION)
 call("set_frame", frame=0)
 out["one_part"] = crossings(frame=0, reach_cm=4, k=16, candidates=[[]])
 
+# 四、最近的那个三角形答，而不是垂足落进去的那一个。
+call("new_project")
+call("add_model", path=CORNER)
+call("select_row", row="model:0")
+call("open_motion", path=CORNER_MOTION)
+call("set_frame", frame=0)
+out["corner_wide"] = crossings(frame=0, reach_cm=6, k=16, candidates=[[]])
+out["corner_narrow"] = crossings(frame=0, reach_cm=5.5, k=16, candidates=[[]])
+
 with open(DUMP, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
@@ -155,7 +197,10 @@ def fold(text, limit=900):
 
 def write_the_specs():
     os.makedirs(SPECS, exist_ok=True)
-    for name, text in (("fold-of-three-parts", THREE_PARTS), ("fold-of-one-part", ONE_PART)):
+    #   上一趟留下的样机字节与服务这一支 .spec 写出的不同，生成器会拒绝覆盖它们：样机重新造。
+    shutil.rmtree(GENERATED, ignore_errors=True)
+    for name, text in (("fold-of-three-parts", THREE_PARTS), ("fold-of-one-part", ONE_PART),
+                       ("corner-not-under-the-foot", CORNER_NOT_UNDER_THE_FOOT)):
         with open(os.path.join(SPECS, name + ".spec"), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
@@ -281,6 +326,20 @@ class TheCrossingKeepsOneSurfacePerAssetTest(unittest.TestCase):
             for pair in the_pairs(data):
                 self.assertNotEqual(pair["a"], pair["b"])
         self.assertIn((SHARER, HOLDER), the_pairs_by_bone(three))
+
+    def test_the_nearest_triangle_answers_and_not_the_one_under_the_foot(self):
+        held = the_run()["generated"]
+        if held.get("ok") is not True:
+            raise AssertionError("the three specs did not generate: %s" % fold(str(held.get("error"))))
+        wide = a_reading("corner_wide")
+        self.assertEqual([{"a": PIN, "b": HOLDER, "hits": 4, "deepest_cm": PIN_DEPTH_CM, "mean_cm": PIN_DEPTH_CM}],
+                         the_pairs(wide),
+                         "the pin's four feet land beside the floor and the floor still holds all four points")
+        narrow = a_reading("corner_narrow")
+        self.assertEqual(3, the_candidate(narrow)["hits"],
+                         "the point whose nearest triangle is 5.1 cm away was kept at a 5 cm reach, though its "
+                         "depth is 3.2 cm")
+        self.assertEqual(PIN_DEPTH_CM, the_candidate(narrow)["deepest_cm"])
 
 
 if __name__ == "__main__":

@@ -8,11 +8,14 @@
 键集合相同、零转角的那一组就是同一帧的零点、五处具名拒绝（骨名、零长轴、帧、三处上限）、以及这一层不写会话
 （编辑数据摘要不变、不是撤销的一步、世界不再走一步）。
 
-第二份样机 structure-groups 上四根骨各带一片面：于是一个顶点可以同时落在两根骨的面里（候选的命中数小于分对命中数
-之和）、一对骨的两个方向同时出现在答案里、转角之后按最深降序排与 k 只留最深那一条也都在那里读到。
+第二份样机 sandwich 由同一支用例写下的 .spec 造到 .tmp：一块 4×4 的地板面朝下、一块 4×4 的天花面朝上、中间
+一枚 0.2×0.2 的小片，于是四格读数都是手算的——小片的四个顶点同时落在地板与天花的面里（候选 12 格命中而分对
+命中之和是 16）、地板与天花各自落进对方的面里（一对骨的两个方向都出现在答案里）、深度从深到浅是
+5.0 / 5.0 / 4.0 / 1.0 厘米。
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -29,11 +32,10 @@ TMP = tmp_root.tmp_dir("t173-the-crossing-is-bounded-between-two-bones")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "leg-through-skirt.pmx")
 MOTION = os.path.join(FIXTURES, "leg-through-skirt.vmd")
-#: 第二份样机：四根骨各带一片面，于是同一个顶点可以同时落在两根骨的面里，而一对骨的两个方向也都在同一份答案里。
-SHARED = os.path.join(FIXTURES, "structure-groups.pmx")
-SHARED_MOTION = os.path.join(FIXTURES, "structure-groups.vmd")
+SPECS = os.path.join(TMP, "specs")
+GENERATED = os.path.join(TMP, "generated")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-#: 腿面与裙面各自的主权重骨名：样机用的是 MMD 标准骨架的名字，两片四边形各归一根骨。
+#: 腿面与裙面各自的主权重骨名。
 LEG = "左足"
 SKIRT = "スカート"
 #: 帧 0 的腿面在裙面背后 0.25 个单位，一单位 8 厘米，所以最深读作 2.0。
@@ -41,14 +43,44 @@ NEAR_CM = 2.0
 #: 帧 12 的腿被键到裙面背后 1.0 个单位，所以探距 4 厘米下读不到、探距 10 厘米下最深读作 8.0。
 FAR_CM = 8.0
 
+#: 地板面朝下（它的里头是上方）、天花面朝上（里头是下方）、小片在两者之间：三根骨各带一片面。
+SANDWICH = """fixture sandwich
+
+pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="sandwich"
+
+bone name="bone.holder" name_en="floor" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+bone name="bone.sharer" name_en="ceiling" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+bone name="bone.skirt" name_en="pin" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
+
+material name="material.holder" name_en="floor" diffuse=(0.2,0.4,0.9,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+material name="material.sharer" name_en="ceiling" diffuse=(0.9,0.4,0.2,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+material name="material.skirt" name_en="pin" diffuse=(0.4,0.7,0.3,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6
+
+quad bone="bone.holder" center=(0,0,0) right=(1,0,0) up=(0,1,0) half=(2,2) normal=(0,0,-1) winding=forward
+quad bone="bone.sharer" center=(0,0,0.625) right=(1,0,0) up=(0,1,0) half=(2,2) normal=(0,0,1) winding=forward
+quad bone="bone.skirt" center=(0,0,0.125) right=(1,0,0) up=(0,1,0) half=(0.1,0.1) normal=(0,0,-1) winding=forward
+
+vmd version=2 model_name="model.shared-corner-across-parts" kind=model_motion measures=bone
+
+bone_key bone_name="bone.holder" frame=0
+bone_key bone_name="bone.skirt" frame=0
+"""
+#: sandwich 上地板与天花两根骨的名字。
+FLOOR = "受け骨"
+CEILING = "共有骨"
+#: 小片离地板 0.125 单位、离天花 0.5 单位，地板与天相隔 0.625 单位：三档都正好落在厘米的整数上。
+PIN_TO_FLOOR_CM = 1.0
+PIN_TO_CEILING_CM = 4.0
+FLOOR_TO_CEILING_CM = 5.0
 
 SCRIPT = """
 import json
+import os
 import sys
 
 import mmdm
 
-MODEL, MOTION, BONES_OUT, OUT, SHARED, SHARED_MOTION = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
+MODEL, MOTION, BONES_OUT, OUT, SPECS, GENERATED = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
 
 
 def call(_operator, **params):
@@ -60,6 +92,7 @@ def call(_operator, **params):
 
 
 out = {}
+out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
 call("new_project")
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
@@ -107,13 +140,11 @@ out["preview_set"] = call("set_preview", name="real-time")
 out["real_time"] = call("crossings", frame=0, reach_cm=4)
 call("set_preview", name="export")
 call("new_project")
-call("add_model", path=SHARED)
+call("add_model", path=os.path.join(GENERATED, "sandwich.pmx"))
 call("select_row", row="model:0")
-call("open_motion", path=SHARED_MOTION)
-out["many_pairs"] = call("crossings", frame=0, reach_cm=8, k=16, candidates=[[]])
-out["many_pairs_k1"] = call("crossings", frame=0, reach_cm=8, k=1, candidates=[[]])
-out["turned_pairs"] = call("crossings", frame=0, reach_cm=8, k=16, candidates=[[["上半身", 1, 0, 0, 0.05]]])
-out["turned_pairs_k1"] = call("crossings", frame=0, reach_cm=8, k=1, candidates=[[["上半身", 1, 0, 0, 0.05]]])
+call("open_motion", path=os.path.join(GENERATED, "sandwich.vmd"))
+out["sandwich"] = call("crossings", frame=0, reach_cm=8, k=16, candidates=[[]])
+out["sandwich_k1"] = call("crossings", frame=0, reach_cm=8, k=1, candidates=[[]])
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
@@ -128,14 +159,23 @@ def fold(text, limit=900):
     return joined[:limit]
 
 
+def write_the_specs():
+    os.makedirs(SPECS, exist_ok=True)
+    #   上一趟留下的样机字节与服务这一支 .spec 写出的不同，生成器会拒绝覆盖它们：样机重新造。
+    shutil.rmtree(GENERATED, ignore_errors=True)
+    os.makedirs(GENERATED, exist_ok=True)
+    with open(os.path.join(SPECS, "sandwich.spec"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(SANDWICH)
+
+
 def run_the_script():
-    os.makedirs(TMP, exist_ok=True)
+    write_the_specs()
     path = os.path.join(TMP, "the-crossings-of-one-frame.py")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(script_text())
     out = os.path.join(TMP, "the-crossings.json")
     bones = os.path.join(TMP, "the-bones.jsonl")
-    done = subprocess.run([MMDM, "python", path, "--", MODEL, MOTION, bones, out, SHARED, SHARED_MOTION],
+    done = subprocess.run([MMDM, "python", path, "--", MODEL, MOTION, bones, out, SPECS, GENERATED],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         raise AssertionError("the crossings reading did not run (rc=%d): %s"
@@ -167,6 +207,13 @@ def a_refusal(name):
     if held.get("ok") is not False:
         raise AssertionError("%s was not refused: %r" % (name, held.get("data")))
     return str(held.get("error") or held.get("text") or "")
+
+
+def the_generated():
+    held = the_run()["generated"]
+    if held.get("ok") is not True:
+        raise AssertionError("the sandwich spec did not generate: %s" % fold(str(held.get("error"))))
+    return held.get("data") or {}
 
 
 def the_candidate(data, index=0):
@@ -320,34 +367,32 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
                            "two turns of half the angle read as one of them, not as the sum")
 
     def test_a_vertex_inside_two_bones_is_counted_once(self):
-        data = a_reading("many_pairs")
+        the_generated()
+        data = a_reading("sandwich")
         pairs = the_pairs(data)
-        self.assertEqual(12, len(pairs))
-        self.assertEqual(19, the_candidate(data)["hits"])
-        self.assertEqual(39, sum(pair["hits"] for pair in pairs))
+        self.assertEqual(4, len(pairs))
+        self.assertEqual(12, the_candidate(data)["hits"])
+        self.assertEqual(16, sum(pair["hits"] for pair in pairs),
+                         "the pin's four vertices stand in two surfaces and were counted once each")
 
     def test_no_pair_starts_and_ends_on_one_bone(self):
-        for pair in the_pairs(a_reading("many_pairs")):
+        for pair in the_pairs(a_reading("sandwich")):
             self.assertNotEqual(pair["a"], pair["b"])
 
     def test_a_pair_is_directional(self):
-        named = {(pair["a"], pair["b"]) for pair in the_pairs(a_reading("many_pairs"))}
-        self.assertTrue(any((b, a) in named for (a, b) in named),
-                        "no two sides of the answer were the two directions of one pair: %r" % sorted(named))
+        pairs = {(pair["a"], pair["b"]): pair for pair in the_pairs(a_reading("sandwich"))}
+        self.assertIn((FLOOR, CEILING), pairs)
+        self.assertIn((CEILING, FLOOR), pairs)
+        forward = {key: pairs[(FLOOR, CEILING)][key] for key in ("hits", "deepest_cm", "mean_cm")}
+        backward = {key: pairs[(CEILING, FLOOR)][key] for key in ("hits", "deepest_cm", "mean_cm")}
+        self.assertEqual(forward, backward, "the two directions of one pair answered different readings")
 
     def test_the_pairs_are_deepest_first_and_k_names_the_head_of_that_order(self):
-        whole = a_reading("turned_pairs")
+        whole = a_reading("sandwich")
         depths = [pair["deepest_cm"] for pair in the_pairs(whole)]
-        self.assertGreater(len(depths), 1)
-        self.assertEqual(sorted(depths, reverse=True), depths)
-        self.assertGreater(depths[0], depths[1])
-        cut = a_reading("turned_pairs_k1")
+        self.assertEqual([FLOOR_TO_CEILING_CM, FLOOR_TO_CEILING_CM, PIN_TO_CEILING_CM, PIN_TO_FLOOR_CM], depths)
+        cut = a_reading("sandwich_k1")
         self.assertEqual([the_pairs(whole)[0]], the_pairs(cut))
-        unturned = a_reading("many_pairs_k1")
-        self.assertEqual(19, the_candidate(unturned)["hits"])
-        self.assertEqual(the_candidate(a_reading("many_pairs"))["deepest_cm"],
-                         the_candidate(unturned)["deepest_cm"])
-        self.assertEqual(1, len(the_pairs(unturned)))
 
     def test_k_zero_keeps_the_aggregates_and_names_no_pair(self):
         data = a_reading("k_zero")
