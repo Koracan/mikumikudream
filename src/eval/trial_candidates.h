@@ -40,6 +40,7 @@ class TrialOfCandidates {
     //   What one candidate comes to, in part order and then vertex order, which is the order the frame's own crossings
     //   are in. The list belongs to the call and not to the candidate: it answers the candidate last asked for.
     const std::vector<PenetrationCrossing> &ask(std::size_t candidate);
+    void brute_crossings_of_this_pose(std::vector<PenetrationCrossing> *out) const;
     //   The bones every candidate of the call can move together, and the vertices those bones carry most of.
     std::size_t bones_reached() const { return reach_.count(); }
     std::size_t vertices_reached() const { return vertices_reached_; }

@@ -189,26 +189,49 @@ void TrialOfCandidates::open(const ModelAsset &asset, const PenetrationFacts &fa
                     brute.push_back(one);
             }
         }
-        brute = sorted_by_part_and_vertex(brute);
+        //   Layer two: the two tables as multisets keyed by (part, vertex), so the order of either list says nothing.
+        const auto key_of = [](const PenetrationCrossing &one) {
+            return (static_cast<std::uint64_t>(one.triangle_part) << 32) | one.vertex;
+        };
+        std::vector<std::pair<std::uint64_t, std::size_t>> grid_at;
+        grid_at.reserve(frame_crossings_.size());
+        for (std::size_t at = 0; at < frame_crossings_.size(); at++)
+            grid_at.emplace_back(key_of(frame_crossings_[at]), at);
+        std::sort(grid_at.begin(), grid_at.end());
+        std::size_t only_grid = 0;
+        std::size_t only_brute = 0;
         std::size_t differ = 0;
-        for (std::size_t at = 0; at < std::max(brute.size(), frame_crossings_.size()); at++) {
-            const bool here = at < brute.size();
-            const bool there = at < frame_crossings_.size();
-            if (!here || !there || brute[at].vertex != frame_crossings_[at].vertex ||
-                brute[at].triangle_part != frame_crossings_[at].triangle_part ||
-                brute[at].depth != frame_crossings_[at].depth || brute[at].tier != frame_crossings_[at].tier) {
-                if (differ < 6)
-                    std::fprintf(stderr, "[BRUTE] frame at=%zu grid=(%u,%u,%.17g,%d) brute=(%u,%u,%.17g,%d)\n", at,
-                                 there ? frame_crossings_[at].vertex : 0,
-                                 there ? frame_crossings_[at].triangle_part : 0,
-                                 there ? frame_crossings_[at].depth : 0.0, there ? (int)frame_crossings_[at].tier : -1,
-                                 here ? brute[at].vertex : 0, here ? brute[at].triangle_part : 0,
-                                 here ? brute[at].depth : 0.0, here ? (int)brute[at].tier : -1);
-                differ += 1;
-                break;
+        std::vector<std::pair<std::uint64_t, std::size_t>> marked = grid_at;
+        for (const PenetrationCrossing &one : brute) {
+            const std::uint64_t key = key_of(one);
+            const auto found = std::lower_bound(marked.begin(), marked.end(), std::make_pair(key, std::size_t{0}));
+            if (found != marked.end() && found->first == key) {
+                const PenetrationCrossing &mine = frame_crossings_[found->second];
+                if (mine.depth != one.depth || mine.tier != one.tier) {
+                    differ += 1;
+                    if (differ < 6)
+                        std::fprintf(stderr, "[SET] same pair v=%u part=%u grid=(%.17g,%d) brute=(%.17g,%d)\n",
+                                     one.vertex, one.triangle_part, mine.depth, (int)mine.tier, one.depth,
+                                     (int)one.tier);
+                }
+                found->second = static_cast<std::size_t>(-1);
+                continue;
             }
+            only_brute += 1;
+            if (only_brute < 6)
+                std::fprintf(stderr, "[SET] only brute v=%u part=%u depth=%.17g tier=%d\n", one.vertex,
+                             one.triangle_part, one.depth, (int)one.tier);
         }
-        std::fprintf(stderr, "[BRUTE] frame pairs=%zu differ=%zu\n", brute.size(), differ);
+        for (const auto &one : marked)
+            if (one.second != static_cast<std::size_t>(-1)) {
+                only_grid += 1;
+                if (only_grid < 6)
+                    std::fprintf(stderr, "[SET] only grid v=%u part=%u depth=%.17g tier=%d\n",
+                                 frame_crossings_[one.second].vertex, frame_crossings_[one.second].triangle_part,
+                                 frame_crossings_[one.second].depth, (int)frame_crossings_[one.second].tier);
+            }
+        std::fprintf(stderr, "[SET] frame grid=%zu brute=%zu only_grid=%zu only_brute=%zu value_differ=%zu\n",
+                     frame_crossings_.size(), brute.size(), only_grid, only_brute, differ);
     }
     crossings_.clear();
 }
@@ -574,6 +597,19 @@ void TrialOfCandidates::forget_the_last_candidate() {
     overlay_start_.clear();
     overlay_slots_.clear();
     affected_pairs_.clear();
+}
+
+//   The crossings of the pose this candidate left behind, read one pair at a time with no index and no pruning: the
+//   definition the grid has to answer with, and nothing it can be checked against on its own terms.
+void TrialOfCandidates::brute_crossings_of_this_pose(std::vector<PenetrationCrossing> *out) const {
+    out->clear();
+    for (std::uint32_t part = 0; part < facts_->meshes.size(); part++) {
+        for (std::uint32_t vertex = 0; vertex < positions_.size(); vertex++) {
+            PenetrationCrossing one;
+            if (brute_crossing_of(*facts_, index_, cells_, positions_, part, vertex, &one))
+                out->push_back(one);
+        }
+    }
 }
 
 const std::vector<PenetrationCrossing> &TrialOfCandidates::ask(std::size_t candidate) {

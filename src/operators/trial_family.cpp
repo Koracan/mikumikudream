@@ -12,6 +12,7 @@
 #include "session/model_assets.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -337,6 +338,37 @@ Answer trial_of_one_frame(const Params &params, OperatorData data, const EditDat
     for (std::size_t group = 0; group < answers; group++) {
         CandidateReading candidate;
         candidate = one_candidate(*asset, trial.ask(group), &totals);
+        if (std::getenv("MMDM_BRUTE_CHECK") != nullptr) {
+            std::vector<PenetrationCrossing> brute;
+            trial.brute_crossings_of_this_pose(&brute);
+            TierTotals brute_totals;
+            brute_totals.open(asset->vertices.size());
+            const CandidateReading wanted = one_candidate(*asset, brute, &brute_totals);
+            std::size_t differ = 0;
+            for (std::size_t tier = 0; tier < kTierCount; tier++) {
+                if (candidate.tiers[tier].vertices != wanted.tiers[tier].vertices ||
+                    candidate.tiers[tier].deepest != wanted.tiers[tier].deepest ||
+                    candidate.tiers[tier].depth_squared_sum != wanted.tiers[tier].depth_squared_sum) {
+                    differ += 1;
+                    std::fprintf(stderr, "[LAYER1] group=%zu tier=%zu grid=(%d,%.17g,%.17g) brute=(%d,%.17g,%.17g)\n",
+                                 group, tier, candidate.tiers[tier].vertices, candidate.tiers[tier].deepest,
+                                 candidate.tiers[tier].depth_squared_sum, wanted.tiers[tier].vertices,
+                                 wanted.tiers[tier].deepest, wanted.tiers[tier].depth_squared_sum);
+                }
+            }
+            if (candidate.worst.holds != wanted.worst.holds || candidate.worst.vertex != wanted.worst.vertex ||
+                candidate.worst.depth != wanted.worst.depth || candidate.worst.a != wanted.worst.a ||
+                candidate.worst.b != wanted.worst.b) {
+                differ += 1;
+                std::fprintf(stderr, "[LAYER1] group=%zu worst grid=(%d,%d,%d,%.17g) brute=(%d,%d,%d,%.17g)\n", group,
+                             candidate.worst.holds ? 1 : 0, static_cast<int>(candidate.worst.vertex),
+                             static_cast<int>(candidate.worst.depth != 0.0), candidate.worst.depth,
+                             wanted.worst.holds ? 1 : 0, static_cast<int>(wanted.worst.vertex),
+                             static_cast<int>(wanted.worst.depth != 0.0), wanted.worst.depth);
+            }
+            std::fprintf(stderr, "[LAYER1] group=%zu differ=%zu crossings grid=%zu brute=%zu\n", group, differ,
+                         trial.ask(group).size(), brute.size());
+        }
         candidate.index = group;
         reading.candidates.push_back(std::move(candidate));
     }
