@@ -1,6 +1,7 @@
 #include "operators/families.h"
 
 #include "operators/camera_family.h"
+#include "operators/crossings_family.h"
 #include "operators/curve_plot_family.h"
 #include "operators/digest_family.h"
 #include "operators/edit_writes.h"
@@ -52,6 +53,7 @@ void register_every_family() {
     register_external_parents();
     register_ik_snapshot();
     register_export_family();
+    register_crossings_family();
     register_json_echo();
 }
 
