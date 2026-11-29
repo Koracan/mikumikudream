@@ -611,10 +611,9 @@ void register_picture_family() {
                       " run was born with, and an override changes nothing outside this one run",
                       renderers_this_build_carries(), ParamType::Text},
         OperatorParam{"part_colours", false,
-                      "true = paint every material segment in the colour of its vertex-side group (the material whose"
-                      " triangles own that surface), and answer the table of group, material name and colour the"
-                      " picture was drawn in - the same colour also stands in every run of this build. Only the gpu"
-                      " renderer draws it: the cpu raster draws one neutral grey and refuses this cell by name",
+                      "true = paint every material segment in the colour of its vertex-side group, and answer the"
+                      " table of group, material name and colour the picture was drawn in; only the gpu renderer draws"
+                      " it, the cpu raster draws one neutral grey and refuses this cell by name",
                       kSwitchValues, ParamType::Switch}};
     frame.rules_of_call = frame_call_names;
     //   声明要说出那一栏的键，所以它带着一行：一次没有表的调用写不出这一栏，而没有表正是"关着"。

@@ -894,10 +894,11 @@ void register_edit_writes_family() {
         a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4),
         OperatorParam{"interpolation", false,
                       TextBuilder()
-                          .literal("the curves this call writes, one per channel it names: four whole numbers in ")
+                          .literal("the curves this call writes, as a dict of channel name to its four numbers,"
+                                   " each in ")
                           .literal(curve_range_text())
-                          .literal(", in the VMD order x1,y1,x2,y2. A channel it does not name keeps the key's own"
-                                   " curve")
+                          .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
+                                   " channel. A channel it does not name keeps the key's own curve")
                           .take(),
                       bone_curve_channel_names(), ParamType::ChannelCurves},
         a_param("model", false, "which model this call writes into, by the identity the readings report (#3)",

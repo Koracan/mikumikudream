@@ -424,17 +424,14 @@ void register_external_parents() {
     write.summary =
         "bind one node of one model to a bone of another model from one frame on, end that binding there, or take this"
         " frame's record of that node away: a node is a bone of its model or a controller its chain plan names, and the"
-        " target is named by the model's identity (#3) and the bone's name. The record holds until the node's next"
-        " record, and a frame before the first record is not bound. Leaving both target cells out writes the record that"
-        " says the node hangs on nothing from this frame on; naming only one of them is refused. --delete takes this"
-        " frame's record out whole, which hands the frame back to the record before it, and names no target: a call that"
-        " carries both is refused. A binding is refused by name when the node is the target itself, when the target"
-        " stands in the node's own model (that is an append parent's job), when the target model or the bone is not"
-        " there, when the edge would close a ring between two models, and when the node is a bone an IK chain solves or a"
-        " physics bone - the two whose local is written by something else. A record the frame already carries writes"
-        " nothing (no_op), and a delete at a frame that carries no record is refused. Its data is the node, the frame,"
-        " where it hangs on after the call, whether this call wrote and whether it took a record away:"
-        " external_parent(node, frame, target_model, target_bone, model, delete)";
+        " target is a model identity (#3) and a bone name. A record holds until the node's next record; nothing is"
+        " bound before the first. Both target cells out writes the record saying the node hangs on nothing from here"
+        " on; naming only one is refused. --delete takes this frame's record out whole, so the record before it holds"
+        " again, and names no target; a call carrying both is refused. Refused by name: the node is the target itself,"
+        " the target stands in the node's own model, the target model or bone is missing, the edge would close a ring,"
+        " or the node is an IK-solved or physics bone. A record already there writes nothing (no_op); a delete at a"
+        " frame with no record is refused. Its data is the node, the frame, where it hangs on afterwards, and whether"
+        " this call wrote or took one away: external_parent(node, frame, target_model, target_bone, model, delete)";
     write.params = {
         OperatorParam{"node", true,
                       "the name of the node that hangs: a bone of that model, or a controller its chain plan names", "",

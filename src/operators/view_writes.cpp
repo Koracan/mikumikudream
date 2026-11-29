@@ -1013,13 +1013,11 @@ void register_view_writes() {
     Operator key = a_view_write("select_key", OperatorVisibility::Visible, key_this_call_names);
     key.summary =
         "select the key that row holds at that frame and leave the cursor where it stands: select_key(row, frame,"
-        " mode). A pick is one rule whichever door asks for it - what a gesture answers is what it saw, a script"
-        " decides which keys that makes selected, and this is the one call that writes the decision: a click on a"
-        " diamond in the time view ends here, and none of them moves the playhead, because the frame moves on the calls"
-        " that name a frame. The selected keys are the view's own (not a byte of a project file), and"
-        " they are what the key-writing calls act on. The mode says how this one key changes the set: replace clears"
-        " it and selects this key, add puts it in (an existing copy moves to the main place and is not doubled), remove"
-        " takes it out. One key a call, and no block: a range of keys is the caller's own set to work out and add key"
+        " mode). A click on a diamond in the time view ends here, and none of these calls moves the playhead, because"
+        " the frame moves on the calls that name a frame. The selected keys are the view's own (not a byte of a project"
+        " file), and they are what the key-writing calls act on. The mode says how this one key changes the set:"
+        " replace clears it and selects this key, add puts it in (an existing copy moves to the main place and is not"
+        " doubled), remove takes it out. One key a call, no block: a range of keys is the caller's own set to add key"
         " by key, so a hundred keys are a hundred calls. Its data is the row, the frame, the mode, how many keys the"
         " key selection holds afterwards, and whether the view moved, written when the pick left a set that is not the"
         " one it came in with, no_op when the set already stood that way";
@@ -1152,12 +1150,9 @@ void register_view_writes() {
             kSwitchValues, ParamType::Switch},
         OperatorParam{
             "overlay", false,
-            "true = draw the overlay layer of the selected model (one bone marker per bone - a circle for a bone"
-            " that cannot translate, a square for one that can, both facing the camera - a line to each child"
-            " and the IK bone's gap filled - together with the scene camera's gizmo, the frustum at its eye"
-            " and the gaze dot at its look-at), false = leave both out (it is false unless somebody names it),"
-            " and not naming it leaves the switch as it is; the gpu renderer draws it, the cpu renderer does"
-            " not; name at least one of the four",
+            "true = draw the overlay layer: a marker per bone of the selected model and the scene camera's gizmo;"
+            " false = leave it out (it is false unless named), and not naming it leaves the switch as it is; the gpu"
+            " renderer draws it, the cpu renderer refuses it by name",
             kSwitchValues, ParamType::Switch}};
     display.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
