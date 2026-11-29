@@ -205,7 +205,7 @@ void TrialOfCandidates::forget_the_last_candidate() {
         normals_[vertex] = frame_normals_[vertex];
     }
     for (const std::uint32_t part : parts_) {
-        index_.place(*facts_, part, frame_positions_);
+        index_.place(*facts_, part, frame_positions_, frame_normals_);
         part_moved_[part] = 0;
     }
     for (const std::size_t bone : pose_.reached_bones()) {
@@ -232,7 +232,7 @@ const std::vector<PenetrationCrossing> &TrialOfCandidates::ask(std::size_t candi
     if (!vertices_.empty())
         skin_vertices(*asset_, stream_, *morph_weights_, positions_, &normals_, &scratch_, &vertices_);
     for (const std::uint32_t part : parts_)
-        index_.place(*facts_, part, positions_);
+        index_.place(*facts_, part, positions_, normals_);
     judge();
     return crossings_;
 }

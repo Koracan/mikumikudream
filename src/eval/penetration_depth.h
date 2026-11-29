@@ -29,6 +29,24 @@ struct PartMesh {
     std::vector<std::uint8_t> soft;
 };
 
+//   One triangle read through one pose, laid out in the order the tree visits it and carrying everything a query needs
+//   that the pose alone decides: the side the asset's own normals give it, its first corner, and the two edges and three
+//   products a foot-inside test is written in. They are what a placement pass costs once and every query of that pose
+//   reads back, which is where the per-triangle work of a query goes.
+struct PlacedSlot {
+    Vec3 side;
+    Vec3 corner;
+    Vec3 along_ab;
+    Vec3 along_ac;
+    float ab_ab = 0.0f;
+    float ab_ac = 0.0f;
+    float ac_ac = 0.0f;
+    //   The area the foot-inside test divides by, and the same number as a float for the cheap test that rules a foot
+    //   out before the exact one is reached.
+    double area = 0.0;
+    float area_scale = 0.0f;
+};
+
 //   The depth the rest pose already has on one part pair: the part, and how deep the vertex already is there.
 struct RestDepth {
     std::uint32_t part = 0;
@@ -87,21 +105,26 @@ std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts
                                                           class PenetrationIndex *index = nullptr);
 
 //   The geometry index of one pose: every part's own tree placed over the positions being judged, one run of rows per
-//   part in part order. The split of each tree is the asset's and the bounds are the pose's, so one index serves every
-//   pose of that asset and a pose that moved one part's corners costs the placement of that part alone.
+//   part in part order, and beside each tree the triangles of that part read through the same pose. The split of each
+//   tree is the asset's and the bounds are the pose's, so one index serves every pose of that asset and a pose that moved
+//   one part's corners costs the placement of that part alone.
 class PenetrationIndex {
   public:
     //   Lay the index out for this asset's parts. It is a no-op when the index already has that shape, so a caller that
     //   keeps one index over many poses pays for the rows once.
     void open(const PenetrationFacts &facts);
-    void place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions);
-    void place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions);
+    void place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions,
+               const std::vector<Vec3> &normals);
+    void place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions, const std::vector<Vec3> &normals);
     const PartMesh::Node *rows_of(std::uint32_t part) const { return nodes_.data() + start_[part]; }
+    const PlacedSlot *slots_of(std::uint32_t part) const { return slots_.data() + placed_start_[part]; }
     std::size_t rows() const { return nodes_.size(); }
 
   private:
     std::vector<std::size_t> start_;
+    std::vector<std::size_t> placed_start_;
     std::vector<PartMesh::Node> nodes_;
+    std::vector<PlacedSlot> slots_;
 };
 
 //   The crossing one vertex has into one part under one pose: the shallowest depth of the two, less the depth the rest

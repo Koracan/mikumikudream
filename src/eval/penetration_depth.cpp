@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace mmdm {
 
@@ -14,15 +15,17 @@ namespace {
 constexpr std::size_t kSlotsPerLeaf = 4;
 constexpr std::size_t kStackDepth = 128;
 
-//   How far the point is from a box: the lower bound a query prunes with, so a box the point is inside costs nothing.
-double box_distance(const Vec3 &lo, const Vec3 &hi, const Vec3 &point) {
+//   How far the point is from a box, squared: the lower bound a query prunes with, so a box the point is inside costs
+//   nothing. The comparison it is used in is against the square of the depth already found, because the order of two
+//   non-negative numbers survives squaring and the square root does not have to be taken per node visited.
+double box_distance_squared(const Vec3 &lo, const Vec3 &hi, const Vec3 &point) {
     const double x = point.x < lo.x ? static_cast<double>(lo.x) - point.x
                                     : (point.x > hi.x ? static_cast<double>(point.x) - hi.x : 0.0);
     const double y = point.y < lo.y ? static_cast<double>(lo.y) - point.y
                                     : (point.y > hi.y ? static_cast<double>(point.y) - hi.y : 0.0);
     const double z = point.z < lo.z ? static_cast<double>(lo.z) - point.z
                                     : (point.z > hi.z ? static_cast<double>(point.z) - hi.z : 0.0);
-    return std::sqrt(x * x + y * y + z * z);
+    return x * x + y * y + z * z;
 }
 
 PenetrationTier tier_of(bool vertex_soft, bool face_soft) {
@@ -39,38 +42,22 @@ struct CrossingOfPart {
     std::uint32_t slot = 0;
 };
 
-//   Whether the foot of p on the triangle's plane falls inside the triangle: a foot on an edge or a corner is inside it,
-//   because an edge two triangles share must not become a hole in the surface.
-bool a_foot_falls_inside(const Vec3 &a, const Vec3 &b, const Vec3 &c, const Vec3 &foot) {
-    const Vec3 along_ab = b - a;
-    const Vec3 along_ac = c - a;
-    const Vec3 to_foot = foot - a;
-    const double ab_ab = dot(along_ab, along_ab);
-    const double ab_ac = dot(along_ab, along_ac);
-    const double ac_ac = dot(along_ac, along_ac);
-    const double foot_ab = dot(to_foot, along_ab);
-    const double foot_ac = dot(to_foot, along_ac);
-    const double area = ab_ab * ac_ac - ab_ac * ab_ac;
-    if (!(area != 0.0))
-        return false;
-    const double along_b = (ac_ac * foot_ab - ab_ac * foot_ac) / area;
-    const double along_c = (ab_ab * foot_ac - ab_ac * foot_ab) / area;
-    return along_b >= 0.0 && along_c >= 0.0 && along_b + along_c <= 1.0;
-}
-
-CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const PartMesh::Node *boxes,
-                                      const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
-                                      const Vec3 &point) {
+CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const PartMesh::Node *boxes, const PlacedSlot *slots,
+                                      const std::vector<Vec3> &positions, const Vec3 &point, const double ceiling) {
     CrossingOfPart best;
     if (mesh.nodes.empty())
         return best;
-    double shallowest = std::numeric_limits<double>::infinity();
+    //   The shallowest crossing, searched for only as far out as this pair reaches: a depth at or past the ceiling is no
+    //   crossing here, so the smallest double past the ceiling is the bound the search starts from and every node is
+    //   tested against it before its triangles are.
+    double shallowest = std::nextafter(ceiling, std::numeric_limits<double>::infinity());
+    double shallowest_squared = shallowest * shallowest;
     std::array<std::uint32_t, kStackDepth> stack{};
     std::size_t used = 0;
     stack[used++] = 0;
     while (used > 0) {
         const PartMesh::Node &node = boxes[stack[--used]];
-        if (box_distance(node.lo, node.hi, point) >= shallowest)
+        if (box_distance_squared(node.lo, node.hi, point) > shallowest_squared)
             continue;
         if (node.count == 0) {
             if (used + 2 <= kStackDepth) {
@@ -80,35 +67,56 @@ CrossingOfPart shallowest_crossing_of(const PartMesh &mesh, const PartMesh::Node
             continue;
         }
         for (std::uint32_t at = node.first; at < node.first + node.count; at++) {
-            const std::uint32_t slot = mesh.order[at];
-            const std::uint32_t a = mesh.triangles[static_cast<std::size_t>(slot) * 3];
-            const std::uint32_t b = mesh.triangles[static_cast<std::size_t>(slot) * 3 + 1];
-            const std::uint32_t c = mesh.triangles[static_cast<std::size_t>(slot) * 3 + 2];
-            //   A triangle's own normal is the one the asset declares at its three corners: the side a model is drawn
-            //   from is the artist's, and a winding that disagrees with it is the winding that is wrong.
-            const Vec3 facing = normals[a] + normals[b] + normals[c];
-            const float facing_length = length(facing);
-            if (!(facing_length > 0.0f))
-                continue;
-            const Vec3 side = facing * (1.0f / facing_length);
-            const double towards_face = dot(point - positions[a], side);
+            const PlacedSlot &one = slots[at];
+            const Vec3 to_corner = point - one.corner;
+            const double towards_face = static_cast<double>(dot(to_corner, one.side));
             const double depth = -towards_face;
             if (!(depth > 0.0) || depth >= shallowest)
                 continue;
-            const Vec3 foot = point - side * static_cast<float>(towards_face);
-            if (!a_foot_falls_inside(positions[a], positions[b], positions[c], foot))
+            const Vec3 foot = point - one.side * static_cast<float>(towards_face);
+            const Vec3 to_foot = foot - one.corner;
+            const float foot_ab = dot(to_foot, one.along_ab);
+            const float foot_ac = dot(to_foot, one.along_ac);
+            //   A triangle's own normal is the one the asset declares at its three corners: the side a model is drawn
+            //   from is the artist's, and a winding that disagrees with it is the winding that is wrong. A triangle whose
+            //   three normals cancel carries no side at all, and the depth above came out negative zero for it, so it
+            //   never reaches this line.
+            //
+            //   The foot-inside test is exact and pays two divisions, so the four products it is a quotient of are first
+            //   read in float against a slack: a foot this far outside is outside however the arithmetic rounds, and only
+            //   a foot near an edge is handed to the exact test. The slack is a thousand times the float error of these
+            //   products, and the exact test is what decides, so no answer moves.
+            const float term_b1 = one.ac_ac * foot_ab;
+            const float term_b2 = one.ab_ac * foot_ac;
+            const float term_c1 = one.ab_ab * foot_ac;
+            const float term_c2 = one.ab_ac * foot_ab;
+            const float slack = 1.0e-4f * (std::fabs(term_b1) + std::fabs(term_b2) + std::fabs(term_c1) +
+                                           std::fabs(term_c2) + std::fabs(one.area_scale));
+            const float along_b_float = term_b1 - term_b2;
+            const float along_c_float = term_c1 - term_c2;
+            if (along_b_float < -slack || along_c_float < -slack ||
+                along_b_float + along_c_float > one.area_scale + slack)
+                continue;
+            const double along_b =
+                (static_cast<double>(one.ac_ac) * foot_ab - static_cast<double>(one.ab_ac) * foot_ac) / one.area;
+            const double along_c =
+                (static_cast<double>(one.ab_ab) * foot_ac - static_cast<double>(one.ab_ac) * foot_ab) / one.area;
+            if (!(along_b >= 0.0 && along_c >= 0.0 && along_b + along_c <= 1.0))
                 continue;
             shallowest = depth;
+            shallowest_squared = depth * depth;
             best.found = true;
             best.depth = depth;
-            best.slot = slot;
+            best.slot = mesh.order[at];
         }
     }
     return best;
 }
 
-//   The boxes of one part's tree over one pose: the split stays the asset's, the bounds are the pose's.
-void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, PartMesh::Node *boxes) {
+//   The boxes of one part's tree over one pose, and its triangles read through that pose: the split stays the asset's,
+//   the bounds and the sides are the pose's.
+void place_the_part(const PartMesh &mesh, const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
+                    PartMesh::Node *boxes, PlacedSlot *slots) {
     if (mesh.nodes.empty())
         return;
     std::copy(mesh.nodes.begin(), mesh.nodes.end(), boxes);
@@ -128,6 +136,22 @@ void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, P
         bool first_corner = true;
         for (std::uint32_t at_slot = node.first; at_slot < node.first + node.count; at_slot++) {
             const std::uint32_t slot = mesh.order[at_slot];
+            PlacedSlot &one = slots[at_slot];
+            const std::uint32_t a = mesh.triangles[static_cast<std::size_t>(slot) * 3];
+            const std::uint32_t b = mesh.triangles[static_cast<std::size_t>(slot) * 3 + 1];
+            const std::uint32_t c = mesh.triangles[static_cast<std::size_t>(slot) * 3 + 2];
+            one.corner = positions[a];
+            one.along_ab = positions[b] - positions[a];
+            one.along_ac = positions[c] - positions[a];
+            one.ab_ab = dot(one.along_ab, one.along_ab);
+            one.ab_ac = dot(one.along_ab, one.along_ac);
+            one.ac_ac = dot(one.along_ac, one.along_ac);
+            one.area = static_cast<double>(one.ab_ab) * static_cast<double>(one.ac_ac) -
+                       static_cast<double>(one.ab_ac) * static_cast<double>(one.ab_ac);
+            one.area_scale = static_cast<float>(one.area);
+            const Vec3 facing = normals[a] + normals[b] + normals[c];
+            const float facing_length = length(facing);
+            one.side = facing_length > 0.0f ? facing * (1.0f / facing_length) : Vec3{0.0f, 0.0f, 0.0f};
             for (std::size_t corner = 0; corner < 3; corner++) {
                 const Vec3 &position = positions[mesh.triangles[static_cast<std::size_t>(slot) * 3 + corner]];
                 if (first_corner) {
@@ -150,9 +174,12 @@ void place_the_boxes(const PartMesh &mesh, const std::vector<Vec3> &positions, P
 }
 
 //   Every (vertex, part) the given pose presses into, in part order and then in vertex order.
+double rest_depth_on(const PenetrationFacts &facts, std::uint32_t vertex, std::uint32_t part);
+
 std::vector<PenetrationCrossing> crossings_of_one_pose(const PenetrationFacts &facts,
                                                        const std::vector<Vec3> &positions,
-                                                       const std::vector<Vec3> &normals, PenetrationIndex *index) {
+                                                       const std::vector<Vec3> &normals, PenetrationIndex *index,
+                                                       const double radius) {
     std::vector<PenetrationCrossing> out;
     if (positions.size() != facts.parts.vertex_part.size() || normals.size() != positions.size())
         return out;
@@ -163,12 +190,13 @@ std::vector<PenetrationCrossing> crossings_of_one_pose(const PenetrationFacts &f
         const PartMesh &mesh = facts.meshes[part];
         if (mesh.nodes.empty())
             continue;
-        boxes.place(facts, part, positions);
+        boxes.place(facts, part, positions, normals);
         for (std::uint32_t vertex = 0; vertex < positions.size(); vertex++) {
             if (facts.parts.vertex_part[vertex] == part)
                 continue;
-            const CrossingOfPart crossing =
-                shallowest_crossing_of(mesh, boxes.rows_of(part), positions, normals, positions[vertex]);
+            const double ceiling = radius + rest_depth_on(facts, vertex, part);
+            const CrossingOfPart crossing = shallowest_crossing_of(mesh, boxes.rows_of(part), boxes.slots_of(part),
+                                                                   positions, positions[vertex], ceiling);
             if (!crossing.found)
                 continue;
             const bool vertex_soft = facts.parts.vertex_is_soft[vertex] != 0;
@@ -282,7 +310,10 @@ void note_the_rest_depths(const ModelAsset &asset, PenetrationFacts *out) {
     std::vector<Vec3> rest_normals;
     for (const Vertex &vertex : asset.vertices)
         rest_normals.push_back(vertex.normal);
-    const std::vector<PenetrationCrossing> crossings = crossings_of_one_pose(*out, rest, rest_normals, nullptr);
+    //   The baseline is the depth the rest pose itself has, with no radius over it: it is what a radius is added to, so it
+    //   has to be read without one or the pair that needs the radius most would be the pair that lost its baseline.
+    const std::vector<PenetrationCrossing> crossings =
+        crossings_of_one_pose(*out, rest, rest_normals, nullptr, std::numeric_limits<double>::infinity());
     for (const PenetrationCrossing &one : crossings)
         out->rest_start[one.vertex + 1] += 1;
     for (std::size_t vertex = 0; vertex < vertices; vertex++)
@@ -302,6 +333,13 @@ double rest_depth_on(const PenetrationFacts &facts, std::uint32_t vertex, std::u
     }
     return 0.0;
 }
+
+//   How far a crossing reaches, in model units: a pose is asked only about the surface within this distance of a vertex,
+//   measured against the depth the triangle itself is at and before the rest pose's own depth on that pair is taken off.
+//   A crossing further out is not counted - it costs neither a depth nor a vertex - so the search for one never has to
+//   look further than this, and a part outside it costs one box test instead of its whole tree. A constant of this
+//   judgement and not a knob: no caller supplies it and no answer states it.
+constexpr double kSearchRadius = 2.0;
 
 const char *const kTierNames[] = {"hard_to_hard", "hard_to_soft", "soft_to_soft"};
 
@@ -338,7 +376,7 @@ std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts
                                                           const std::vector<Vec3> &positions,
                                                           const std::vector<Vec3> &normals, PenetrationIndex *index) {
     std::vector<PenetrationCrossing> out;
-    for (PenetrationCrossing one : crossings_of_one_pose(facts, positions, normals, index)) {
+    for (PenetrationCrossing one : crossings_of_one_pose(facts, positions, normals, index, kSearchRadius)) {
         one.depth -= rest_depth_on(facts, one.vertex, one.triangle_part);
         if (one.depth > 0.0)
             out.push_back(one);
@@ -348,25 +386,35 @@ std::vector<PenetrationCrossing> penetration_crossings_of(const PenetrationFacts
 
 void PenetrationIndex::open(const PenetrationFacts &facts) {
     std::size_t rows = 0;
-    for (const PartMesh &mesh : facts.meshes)
+    std::size_t placed = 0;
+    for (const PartMesh &mesh : facts.meshes) {
         rows += mesh.nodes.size();
-    if (start_.size() == facts.meshes.size() + 1 && nodes_.size() == rows)
+        placed += mesh.order.size();
+    }
+    if (start_.size() == facts.meshes.size() + 1 && nodes_.size() == rows && slots_.size() == placed)
         return;
     start_.assign(facts.meshes.size() + 1, 0);
-    for (std::size_t part = 0; part < facts.meshes.size(); part++)
+    placed_start_.assign(facts.meshes.size() + 1, 0);
+    for (std::size_t part = 0; part < facts.meshes.size(); part++) {
         start_[part + 1] = start_[part] + facts.meshes[part].nodes.size();
+        placed_start_[part + 1] = placed_start_[part] + facts.meshes[part].order.size();
+    }
     nodes_.assign(rows, PartMesh::Node{});
+    slots_.assign(placed, PlacedSlot{});
 }
 
-void PenetrationIndex::place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions) {
+void PenetrationIndex::place(const PenetrationFacts &facts, std::uint32_t part, const std::vector<Vec3> &positions,
+                             const std::vector<Vec3> &normals) {
     if (part >= facts.meshes.size() || start_.size() != facts.meshes.size() + 1)
         return;
-    place_the_boxes(facts.meshes[part], positions, nodes_.data() + start_[part]);
+    place_the_part(facts.meshes[part], positions, normals, nodes_.data() + start_[part],
+                   slots_.data() + placed_start_[part]);
 }
 
-void PenetrationIndex::place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions) {
+void PenetrationIndex::place_all(const PenetrationFacts &facts, const std::vector<Vec3> &positions,
+                                 const std::vector<Vec3> &normals) {
     for (std::uint32_t part = 0; part < facts.meshes.size(); part++)
-        place(facts, part, positions);
+        place(facts, part, positions, normals);
 }
 
 bool penetration_crossing_between(const PenetrationFacts &facts, const PenetrationIndex &index, std::uint32_t vertex,
@@ -381,8 +429,9 @@ bool penetration_crossing_between(const PenetrationFacts &facts, const Penetrati
     const PartMesh &mesh = facts.meshes[part];
     if (mesh.nodes.empty())
         return false;
+    const double ceiling = kSearchRadius + rest_depth_on(facts, vertex, part);
     const CrossingOfPart crossing =
-        shallowest_crossing_of(mesh, index.rows_of(part), positions, normals, positions[vertex]);
+        shallowest_crossing_of(mesh, index.rows_of(part), index.slots_of(part), positions, positions[vertex], ceiling);
     if (!crossing.found)
         return false;
     const double depth = crossing.depth - rest_depth_on(facts, vertex, part);
