@@ -35,6 +35,7 @@ inline constexpr const char *kSampleModelFoldWithinOnePart = "部位内折り";
 inline constexpr const char *kSampleModelSharedCorner = "材質間共有頂点";
 inline constexpr const char *kSampleModelSleeveCarried = "手首が運ぶ袖";
 inline constexpr const char *kSampleModelRestIkPull = "静止ＩＫ引き";
+inline constexpr const char *kSampleModelDepthWithinARadius = "半径内の深さ";
 
 // MMD 标准骨架自带的那一套：骨、IK 骨与形变。
 inline constexpr const char *kMmdBoneAllParent = "全ての親";
@@ -86,6 +87,8 @@ inline constexpr const char *kSampleBoneFold = "折り";
 inline constexpr const char *kSampleBoneCross = "交差";
 inline constexpr const char *kSampleBoneHolder = "受け骨";
 inline constexpr const char *kSampleBoneSharer = "共有骨";
+inline constexpr const char *kSampleBoneHeld = "受ける面の骨";
+inline constexpr const char *kSampleBonePress = "押す面の骨";
 inline constexpr const char *kSampleBoneRestRoot = "据わり根";
 inline constexpr const char *kSampleBoneRestUpper = "据わり上";
 inline constexpr const char *kSampleBoneRestLower = "据わり下";
@@ -128,6 +131,8 @@ inline constexpr const char *kSampleMaterialLeg = "脚";
 inline constexpr const char *kSampleMaterialFold = "折り面";
 inline constexpr const char *kSampleMaterialHolder = "受け材質";
 inline constexpr const char *kSampleMaterialSharer = "共有材質";
+inline constexpr const char *kSampleMaterialHeld = "受ける面";
+inline constexpr const char *kSampleMaterialPress = "押す面";
 inline constexpr const char *kSampleMaterialCloth = "布地";
 inline constexpr const char *kSampleMaterialSleeve = "袖地";
 inline constexpr const char *kSampleMaterialRestHeld = "据わり面";

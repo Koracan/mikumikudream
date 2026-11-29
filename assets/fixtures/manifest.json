@@ -242,6 +242,26 @@
       "sha256": "39c1739b32c77cc5badfdc8ce56a0fd1461139db5e98eb7fda040ab66ee3a308"
     },
     {
+      "path": "assets/fixtures/depth-within-a-radius.pmx",
+      "kind": "pmx",
+      "serves": "09",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 2, "morphs": 0, "frames": 0, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "dea9ffb0c5694df72e796dce356a6e0fd7d27635dc99dcc84ed6aa3dc7fe745e"
+    },
+    {
+      "path": "assets/fixtures/depth-within-a-radius.vmd",
+      "kind": "vmd",
+      "serves": "09",
+      "counts": {"bone_keys": 4, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 10, 20], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "b11e8a750d532edda4302abb1d454af1a7942787f097c1d39b70b7c5a911c88f"
+    },
+    {
       "path": "assets/fixtures/rest-ik-pull.pmx",
       "kind": "pmx",
       "serves": "04",
