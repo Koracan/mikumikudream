@@ -86,8 +86,10 @@ struct CrossingsReading {
 
 Vec3 box_low(const Vec3 &a, const Vec3 &b);
 Vec3 box_high(const Vec3 &a, const Vec3 &b);
-float distance_to_box(const Vec3 &lo, const Vec3 &hi, const Vec3 &point);
-float distance_between_boxes(const Vec3 &a_lo, const Vec3 &a_hi, const Vec3 &b_lo, const Vec3 &b_hi);
+//   The two box distances, squared: every caller only compares them against a squared reach or a squared best, and a
+//   square root decides nothing a comparison does not.
+float squared_distance_to_box(const Vec3 &lo, const Vec3 &hi, const Vec3 &point);
+float squared_distance_between_boxes(const Vec3 &a_lo, const Vec3 &a_hi, const Vec3 &b_lo, const Vec3 &b_hi);
 void transform_box(const Mat4 &matrix, const Vec3 &lo, const Vec3 &hi, Vec3 *out_lo, Vec3 *out_hi);
 
 }

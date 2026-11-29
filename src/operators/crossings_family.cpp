@@ -200,8 +200,12 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
         SkinScratch scratch;
         skin_vertices(*asset, poses.settled().bone_matrix, poses.settled().morph_weights, points, nullptr, &scratch);
         CrossingsFixture fixture;
-        build_crossings_fixture(geometry, points, poses.settled().bone_matrix, static_cast<float>(reach), &fixture);
-        std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
+        prepare_crossings_frame(geometry, points, poses.settled().bone_matrix, &fixture);
+        //   Every candidate is posed before the pair table is built, because the table's shell is read off their own
+        //   moves: the widest box travel of the call decides how far apart a pair may stand and still come within the
+        //   reach of some candidate. The frame's own reading is read at the reach itself and is not touched by this.
+        std::vector<CrossingsDelta> deltas(groups);
+        float widest = 0.0f;
         for (std::size_t group = 0; group < groups; group++) {
             CrossingsPose posed;
             if (!poses.pose_of(geometry, turns[group], &posed, &refusal)) {
@@ -209,10 +213,14 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                     TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
                 return answer;
             }
-            CrossingsDelta delta;
-            prepare_candidate(fixture, poses.settled(), posed, &delta);
+            prepare_candidate(fixture, poses.settled(), posed, &deltas[group]);
+            widest = std::max(widest, deltas[group].displacement);
+        }
+        build_crossings_pairs(geometry, static_cast<float>(reach), static_cast<float>(reach) + 2.0f * widest, &fixture);
+        std::vector<std::uint8_t> crossed(asset->vertices.size(), 0);
+        for (std::size_t group = 0; group < groups; group++) {
             CrossingsCandidateReading outcome;
-            measure_candidate(fixture, geometry, delta, static_cast<float>(reach), crossed, &outcome);
+            measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach), crossed, &outcome);
             CandidateCrossings candidate;
             candidate.index = group;
             candidate.hits = outcome.hits;

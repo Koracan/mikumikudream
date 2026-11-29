@@ -426,6 +426,7 @@ void prepare_candidate(const CrossingsFixture &fixture, const CrossingsPose &set
     out->moved.assign(bones, 0);
     out->displacement = 0.0f;
     out->changed_bones = 0;
+    out->displacement_of_bone.assign(bones, 0.0f);
     for (std::size_t b = 0; b < bones; b++) {
         out->delta[b] = mat4_mul(candidate.bone_matrix[b], mat4_inverse_rigid(settled.bone_matrix[b]));
         if (near_identity(out->delta[b]))
@@ -434,15 +435,20 @@ void prepare_candidate(const CrossingsFixture &fixture, const CrossingsPose &set
         out->changed_bones += 1;
         if (b >= fixture.has_box.size() || fixture.has_box[b] == 0)
             continue;
+        //   How far this bone's own box can have moved: the corners bound it, because the displacement of a rigid
+        //   motion over a box is convex and so takes its largest value at a corner.
         const Vec3 &lo = fixture.box_lo[b];
         const Vec3 &hi = fixture.box_hi[b];
         const Vec3 corners[8] = {vec3(lo.x, lo.y, lo.z), vec3(hi.x, lo.y, lo.z), vec3(lo.x, hi.y, lo.z),
                                  vec3(hi.x, hi.y, lo.z), vec3(lo.x, lo.y, hi.z), vec3(hi.x, lo.y, hi.z),
                                  vec3(lo.x, hi.y, hi.z), vec3(hi.x, hi.y, hi.z)};
+        float moved_far = 0.0f;
         for (const Vec3 &corner : corners) {
             const Vec3 moved = mat4_transform_point(out->delta[b], corner);
-            out->displacement = std::max(out->displacement, length(moved - corner));
+            moved_far = std::max(moved_far, length(moved - corner));
         }
+        out->displacement_of_bone[b] = moved_far;
+        out->displacement = std::max(out->displacement, moved_far);
     }
 }
 
@@ -504,10 +510,7 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
     }
     if (candidate.changed_bones != 0) {
         forget_the_moved_point_boxes(&fixture, candidate);
-        //   The prune table is the settled near set at the shell it was built at, which is this call's reach: the rows
-        //   answer a candidate whose every box stands where the frame left it, and any other candidate is read against
-        //   every bone. That is the same fallback the shell's guard takes at a fixed shell.
-        const bool entries_hold = candidate.displacement <= fixture.prune_shell - reach;
+        const float reach_squared = reach * reach;
         std::vector<Vec3> moved_lo(bones), moved_hi(bones);
         for (std::size_t b = 0; b < bones; b++) {
             if (candidate.moved[b] == 0 || fixture.has_box[b] == 0)
@@ -518,21 +521,21 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
         for (std::size_t b = 0; b < bones; b++) {
             if (candidate.moved[b] == 0 || fixture.has_box[b] == 0)
                 continue;
-            std::uint32_t from = 0, to = 0;
-            if (entries_hold) {
-                from = fixture.prune_start[b];
-                to = fixture.prune_start[b + 1];
-            } else {
-                from = 0;
-                to = static_cast<std::uint32_t>(bones);
-            }
-            for (std::uint32_t at = from; at < to; at++) {
-                const std::size_t s = entries_hold ? fixture.prune[at].partner : at;
-                if (s == b || fixture.has_box[s] == 0)
-                    continue;
+            //   How far a pair can be closed: the two boxes have moved by at most these, so a pair the settled frame
+            //   found farther apart than the reach plus both moves cannot be within the reach now.
+            const float near_enough = reach + candidate.displacement_of_bone[b];
+            const float loose_squared = (near_enough + candidate.displacement) * (near_enough + candidate.displacement);
+            for (std::uint32_t at = fixture.prune_start[b]; at < fixture.prune_start[b + 1]; at++) {
+                const CrossingsPruneEntry &row = fixture.prune[at];
+                if (row.squared_distance > loose_squared)
+                    break;
+                const std::size_t s = row.partner;
                 if (candidate.moved[s] != 0 && s < b)
                     continue;
                 const bool s_moved = candidate.moved[s] != 0;
+                const float bound = near_enough + (s_moved ? candidate.displacement_of_bone[s] : 0.0f);
+                if (row.squared_distance > bound * bound)
+                    continue;
                 Vec3 lo = moved_lo[b], hi = moved_hi[b];
                 if (s_moved) {
                     const Mat4 relative = mat4_mul(mat4_inverse_rigid(candidate.delta[s]), candidate.delta[b]);
@@ -541,7 +544,7 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
                     transform_box(relative, fixture.box_lo[b], fixture.box_hi[b], &lo, &hi);
                 }
                 out->pairs_tested += 1;
-                if (distance_between_boxes(lo, hi, fixture.box_lo[s], fixture.box_hi[s]) > reach)
+                if (squared_distance_between_boxes(lo, hi, fixture.box_lo[s], fixture.box_hi[s]) > reach_squared)
                     continue;
                 CrossingsReading fresh_forward;
                 CrossingsReading fresh_backward;

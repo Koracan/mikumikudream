@@ -64,7 +64,7 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
             lo = settled_lo[node];
             hi = settled_hi[node];
         }
-        if (distance_between_boxes(lo, hi, surface_lo, surface_hi) > reach)
+        if (squared_distance_between_boxes(lo, hi, surface_lo, surface_hi) > reach * reach)
             continue;
         const CrossingsNode &point_node = tree.nodes[node];
         if (point_node.leaf) {
@@ -103,8 +103,8 @@ void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, con
     read_one_way(fixture, geometry, candidate, bone_b, bone_a, into_a_local, reach, hits, b_to_a);
 }
 
-void build_crossings_fixture(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
-                             const std::vector<Mat4> &bone_matrix, float reach, CrossingsFixture *out) {
+void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
+                             const std::vector<Mat4> &bone_matrix, CrossingsFixture *out) {
     const std::size_t bones = geometry.bones();
     out->bones = bones;
     out->points = points;
@@ -190,6 +190,12 @@ void build_crossings_fixture(const CrossingsGeometry &geometry, const std::vecto
             }
         }
     }
+}
+
+void build_crossings_pairs(const CrossingsGeometry &geometry, float reach, float shell, CrossingsFixture *out) {
+    const std::size_t bones = out->bones;
+    const float reach_squared = reach * reach;
+    const float shell_squared = shell * shell;
     CrossingsDelta none;
     none.delta.assign(bones, Mat4{});
     none.moved.assign(bones, 0);
@@ -204,14 +210,20 @@ void build_crossings_fixture(const CrossingsGeometry &geometry, const std::vecto
         for (std::size_t b = a + 1; b < bones; b++) {
             if (out->has_box[b] == 0)
                 continue;
-            const float distance =
-                distance_between_boxes(out->box_lo[a], out->box_hi[a], out->box_lo[b], out->box_hi[b]);
-            if (distance > reach)
+            const float squared =
+                squared_distance_between_boxes(out->box_lo[a], out->box_hi[a], out->box_lo[b], out->box_hi[b]);
+            if (squared > shell_squared)
+                continue;
+            out->prune.push_back(
+                CrossingsPruneEntry{static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b), squared});
+            out->prune.push_back(
+                CrossingsPruneEntry{static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(a), squared});
+            if (squared > reach_squared)
                 continue;
             CrossingsNearPair pair;
             pair.a = static_cast<std::uint32_t>(a);
             pair.b = static_cast<std::uint32_t>(b);
-            pair.distance = distance;
+            pair.squared_distance = squared;
             hits.clear();
             read_pair(*out, geometry, none, static_cast<int>(a), static_cast<int>(b), reach, &hits, &pair.a_to_b,
                       &pair.b_to_a);
@@ -220,21 +232,21 @@ void build_crossings_fixture(const CrossingsGeometry &geometry, const std::vecto
             out->total.depth += pair.a_to_b.depth + pair.b_to_a.depth;
             out->total.inside_points += pair.a_to_b.inside_points + pair.b_to_a.inside_points;
             out->near_pairs.push_back(std::move(pair));
-            out->prune.push_back(
-                CrossingsPruneEntry{static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b), distance});
-            out->prune.push_back(
-                CrossingsPruneEntry{static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(a), distance});
         }
     }
-    std::sort(
-        out->prune.begin(), out->prune.end(),
-        [](const CrossingsPruneEntry &left, const CrossingsPruneEntry &right) { return left.owner < right.owner; });
+    std::sort(out->prune.begin(), out->prune.end(),
+              [](const CrossingsPruneEntry &left, const CrossingsPruneEntry &right) {
+                  if (left.owner != right.owner)
+                      return left.owner < right.owner;
+                  return left.squared_distance < right.squared_distance;
+              });
     out->prune_start.assign(bones + 1, 0);
     for (const CrossingsPruneEntry &entry : out->prune)
         out->prune_start[entry.owner + 1] += 1;
     for (std::size_t i = 0; i < bones; i++)
         out->prune_start[i + 1] += out->prune_start[i];
-    out->prune_shell = reach;
+    out->prune_shell = shell;
+    out->reading_reach = reach;
 }
 
 }

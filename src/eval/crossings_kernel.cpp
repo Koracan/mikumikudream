@@ -298,18 +298,18 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
                                out->children.size() * sizeof(std::vector<int>));
 }
 
-float distance_to_box(const Vec3 &lo, const Vec3 &hi, const Vec3 &point) {
+float squared_distance_to_box(const Vec3 &lo, const Vec3 &hi, const Vec3 &point) {
     const float dx = std::max(std::max(lo.x - point.x, point.x - hi.x), 0.0f);
     const float dy = std::max(std::max(lo.y - point.y, point.y - hi.y), 0.0f);
     const float dz = std::max(std::max(lo.z - point.z, point.z - hi.z), 0.0f);
-    return std::sqrt(dx * dx + dy * dy + dz * dz);
+    return dx * dx + dy * dy + dz * dz;
 }
 
-float distance_between_boxes(const Vec3 &a_lo, const Vec3 &a_hi, const Vec3 &b_lo, const Vec3 &b_hi) {
+float squared_distance_between_boxes(const Vec3 &a_lo, const Vec3 &a_hi, const Vec3 &b_lo, const Vec3 &b_hi) {
     const float dx = std::max(std::max(b_lo.x - a_hi.x, a_lo.x - b_hi.x), 0.0f);
     const float dy = std::max(std::max(b_lo.y - a_hi.y, a_lo.y - b_hi.y), 0.0f);
     const float dz = std::max(std::max(b_lo.z - a_hi.z, a_lo.z - b_hi.z), 0.0f);
-    return std::sqrt(dx * dx + dy * dy + dz * dz);
+    return dx * dx + dy * dy + dz * dz;
 }
 
 void transform_box(const Mat4 &matrix, const Vec3 &lo, const Vec3 &hi, Vec3 *out_lo, Vec3 *out_hi) {
@@ -333,13 +333,14 @@ bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, flo
     if (solid.triangles.empty())
         return false;
     float best = reach;
+    float best_squared = reach * reach;
     bool found = false;
     std::uint32_t stack[64];
     int top = 0;
     stack[top++] = solid.root;
     while (top > 0) {
         const CrossingsNode &node = solid.nodes[stack[--top]];
-        if (distance_to_box(node.lo, node.hi, point) >= best)
+        if (squared_distance_to_box(node.lo, node.hi, point) >= best_squared)
             continue;
         if (node.leaf) {
             for (std::uint32_t i = 0; i < node.count; i++) {
@@ -353,6 +354,7 @@ bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, flo
                 const float distance = length(offset);
                 if (distance < best) {
                     best = distance;
+                    best_squared = distance * distance;
                     const float signed_distance = dot(offset, triangle.normal);
                     found = true;
                     hit->distance = best;
