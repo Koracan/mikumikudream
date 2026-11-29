@@ -247,7 +247,7 @@ void register_crossings_family() {
     Operator crossings{"crossings", OperatorVisibility::Visible};
     crossings.set_implementation(crossings_of_one_frame);
     crossings.summary =
-        "the crossing: per candidate pose, how far the surface of one bone's vertices pokes into another bone's surface"
+        "the crossing, per candidate pose, how far the surface of one bone's vertices pokes into another bone's surface"
         " at one frame of the export preview. A vertex belongs to the bone its largest skin weight names, and a pair is"
         " directional - A's vertices against B's surface and B's against A's are two pairs - so a bone never pairs with"
         " itself. A depth is read only to the reach: deeper than that reads as zero and is not counted. One record per"
