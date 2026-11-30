@@ -58,7 +58,7 @@ struct StateStamp {
 //   The ceiling the store settles to once a scope closes: not a promise about how fast anything is, only a bound on
 //   what one long edit may keep alive. It is this layer's cell; the reading that moves it arrives with the store's own
 //   account.
-constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
+constexpr long long kDefaultDerivedBudgetBytes = 1024LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
