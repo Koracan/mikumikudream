@@ -47,29 +47,6 @@ Mat4 capture_world_of(const ModelAsset &asset, const ModelEvaluation &pose, cons
     return pose.bones[static_cast<std::size_t>(bone)].world;
 }
 
-//   The constraint one chain is solved by: a name the plan spells once, in the half its own PMX IK derives or in the
-//   half this tool plans.
-const IkConstraint *constraint_named(const IkChainPlan &plan, const std::string &name) {
-    for (const IkConstraint &derived : plan.derived) {
-        if (derived.name == name)
-            return &derived;
-    }
-    for (const IkConstraint &generated : plan.generated.constraints) {
-        if (generated.name == name)
-            return &generated;
-    }
-    return nullptr;
-}
-
-//   Whether this frame is one the chain answers on: a bone's value stands on every frame, a controller's only while its
-//   own track carries a key, and the chain's switch has to say on - the two facts ik_chains reports as driven.
-bool the_chain_answers_here(const ModelAsset &asset, const MotionValue &motion, const IkChain &chain,
-                            FrameIndex frame) {
-    if (!read_ik_switch(asset, motion, chain.switch_bone, frame).enabled)
-        return false;
-    return chain.goal_home == IkGoalKind::kBone || find_controller_track(motion, chain.goal) != nullptr;
-}
-
 //   What one call wrote: the chain it named, the cell it landed the value in and the two halves of that value. A goal
 //   whose home carries an orientation keeps the turn the cell already says when this frame is one the chain answers on,
 //   and receives the turn the shown pose asks for otherwise.
@@ -233,10 +210,10 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
     //   and leaves the target bone's own rotation alone, so the orientation the solve keeps is the one the picture shows.
     //   A controller's cell carries one too, and it is the turn the position solve does not already do.
     const bool answers_here =
-        chain.goal_home == IkGoalKind::kController && the_chain_answers_here(*asset, held->motion(), chain, frame);
+        chain.goal_home == IkGoalKind::kController && ik_chain_driven_at(chain, held->motion(), frame);
     reading.kept_rotation = answers_here;
     if (chain.goal_home == IkGoalKind::kController && !answers_here) {
-        const IkConstraint *constraint = constraint_named(*planned.plan, chain.constraint);
+        const IkConstraint *constraint = ik_constraint_named(*planned.plan, chain.constraint);
         if (constraint == nullptr)
             return a_refusal(edit, TextBuilder()
                                        .literal(op)

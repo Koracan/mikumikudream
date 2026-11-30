@@ -36,11 +36,10 @@ constexpr std::size_t kHierarchyEntries = 8;
 constexpr float kDirectionEpsilon = 1.0e-7f;
 constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
-constexpr float kConvergedDistance = 1.0e-5f;
 constexpr float kBoxEpsilon = 1.0e-6f;
 //  可达环带的内圈要离边界一个收敛容差量级：夹到内边界本身会退化，两节骨共线反向，
 //  转向那一步按角容限直接返回，末端留在离目标两个前臂长的地方，折叠的重放守卫照样拒。
-constexpr float kReachableBandMargin = kConvergedDistance;
+constexpr float kReachableBandMargin = kIkSolvedDistance;
 
 float clampf(float v, float lo, float hi);
 
@@ -286,7 +285,7 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
     if (upper < kDirectionEpsilon || lower < kDirectionEpsilon)
         return TwoBoneAnswer::kNotApplicable;
     const float shortest = std::fabs(upper - lower);
-    if (reach > upper + lower + kConvergedDistance || reach < shortest - kConvergedDistance) {
+    if (reach > upper + lower + kIkSolvedDistance || reach < shortest - kIkSolvedDistance) {
         result.outcome = IkSolveOutcome::kUnreachable;
         TextBuilder why;
         why.literal("the goal is outside the reachable annulus of this two link chain: chain root to goal ")
@@ -318,7 +317,7 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
         return TwoBoneAnswer::kSingular;
     }
     // 静置：目标就是此刻的末端时，答案就是此刻的姿态，一根骨都不动。极向量在场时仍然按它翻肘。
-    if (!pole.has && distance_between(world[end_index].position, goal) <= kConvergedDistance) {
+    if (!pole.has && distance_between(world[end_index].position, goal) <= kIkSolvedDistance) {
         result.outcome = IkSolveOutcome::kConverged;
         return TwoBoneAnswer::kSolved;
     }
@@ -328,7 +327,7 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
     const float height = height_sq > 0.0f ? std::sqrt(height_sq) : 0.0f;
     // 弯量小到毫米以下没有可定平面的必要：直腿那一点落在容差里（残差是 height^2 量级）。
     Vec3 target_mid = root + axis * upper;
-    if (height > kConvergedDistance) {
+    if (height > kIkSolvedDistance) {
         const Vec3 side = pole.has ? pole.position - root : mid - root;
         const Vec3 perpendicular = side - axis * dot(side, axis);
         const float perpendicular_length = length(perpendicular);
@@ -655,7 +654,7 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
             for (std::size_t i = 0; i < footprint.size(); i++)
                 best[i] = world[static_cast<std::size_t>(footprint[i])];
         }
-        if (best_distance <= kConvergedDistance)
+        if (best_distance <= kIkSolvedDistance)
             break;
         if (!any_rotation)
             break;
@@ -695,7 +694,7 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
 
     if (result.analytic) {
         // 闭式解报「解出来了」却留下残差时不许叫收敛：那一格是判据要读的。
-        if (result.outcome == IkSolveOutcome::kConverged && result.residual > kConvergedDistance) {
+        if (result.outcome == IkSolveOutcome::kConverged && result.residual > kIkSolvedDistance) {
             result.outcome = IkSolveOutcome::kStalled;
             result.warnings.push_back(IkSolveWarning{
                 "internal_ik.stalled",
@@ -719,9 +718,9 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
 
     // 「共线」判定必须排在「可达」之后：笔直朝下、目标正下方 0.90 时两者都成立，那个残差是够不到。
 
-    if (result.residual <= kConvergedDistance) {
+    if (result.residual <= kIkSolvedDistance) {
         result.outcome = IkSolveOutcome::kConverged;
-    } else if (result.root_to_goal > result.chain_length + kConvergedDistance) {
+    } else if (result.root_to_goal > result.chain_length + kIkSolvedDistance) {
         result.outcome = IkSolveOutcome::kUnreachable;
         result.warnings.push_back(IkSolveWarning{
             "internal_ik.unreachable",

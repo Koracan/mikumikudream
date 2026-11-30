@@ -180,5 +180,9 @@ struct CrossingsPoseCost {
 
 CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const CrossingsPose &candidate);
 
+//   How far one bone's own position travelled between two poses, and whether it travelled at all: the pipeline's own
+//   noise is the line, so every pose cost in this layer counts the same bones as moved.
+bool a_bone_travelled(const Vec3 &settled, const Vec3 &now, float *travel);
+
 }
 }

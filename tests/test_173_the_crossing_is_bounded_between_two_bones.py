@@ -353,7 +353,7 @@ def the_bone_names():
 class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_api_json_carries_the_crossing_and_its_version(self):
-        self.assertEqual("mmdm.api/52", api_json()["schema"])
+        self.assertEqual("mmdm.api/53", api_json()["schema"])
         declaration = the_declaration()
         self.assertTrue(declaration["visible"])
         self.assertEqual([], declaration["writes"])

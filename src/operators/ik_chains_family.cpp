@@ -60,9 +60,7 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
     std::vector<FrameIndex> switch_keys;
     if (switches != nullptr)
         note_key_frames(switches->keyframes, switch_keys);
-    const bool switch_says_on = switches == nullptr || ik_switch_at(*switches, frame);
-    const bool has_a_value = chain.goal_home == IkGoalKind::kBone || (solved != nullptr && solved->has_value);
-    const bool driven = switch_says_on && has_a_value;
+    const bool driven = ik_chain_driven_at(chain, motion, frame);
     const bool was_solved = solved != nullptr ? solved->applied : driven;
 
     data.begin_object();

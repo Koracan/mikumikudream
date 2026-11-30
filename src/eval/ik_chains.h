@@ -9,6 +9,13 @@
 
 namespace mmdm {
 
+//   One chain's subtree: the constraint it belongs to, and every bone that constraint moves, each bone before its own
+//   children.
+struct IkChainCovered {
+    std::string constraint;
+    std::vector<BoneIndex> bones;
+};
+
 //   What one model's chains are, as the two halves that make them: the constraints its own PMX IK derives, and the arm
 //   chains this tool plans for it. Both halves are a function of the skeleton alone, which is what lets one cell answer
 //   every call about that asset.
@@ -19,6 +26,10 @@ struct IkChainPlan {
     //   end stands where another one moves it. Each line names the chains by the name a caller passes and the bone they
     //   meet on, because the reader of a plan is the one who has to choose which of them to switch off.
     std::vector<std::string> overlaps;
+    //   The bones each constraint moves when it solves, in the order a pose below its links is walked in. It is the same
+    //   kind of fact as the rest of this plan - a function of the skeleton alone - so a reader that has to walk those bones
+    //   asks here instead of building a hierarchy of its own.
+    std::vector<IkChainCovered> covered;
 };
 
 //   One chain as a caller names it: the model's own IK bone, or the goal controller of an arm chain this tool planned.
@@ -109,8 +120,19 @@ bool ik_resolve_chain(const IkChainList &chains, const std::string &token, std::
 //   哪个控制器属于哪条链，以及它站在那条链的哪一格：目标是 false、极向量是 true。一个计划之外的控制器没有链。
 const IkChain *chain_naming_controller(const IkChainList &chains, const std::string &name, bool *pole);
 
+//   The subtree one constraint of this plan moves, walked root first; null when the plan names no such constraint.
+const std::vector<BoneIndex> *ik_covered_bones(const IkChainPlan &plan, const std::string &constraint);
+
+//   The constraint one name of this plan carries, in the half its own PMX IK derives or in the half this tool plans.
+const IkConstraint *ik_constraint_named(const IkChainPlan &plan, const std::string &name);
+
 //   一次调用点名一条链时说的那个名字：链自己的名字，两条链同名时说约束的名字。
 std::string ik_chain_token(const IkChainList &chains, const IkChain &chain);
+
+//   Whether this frame drives one chain: its switch says on and its goal stands here. The switch is the motion's own IK
+//   track for the bone the chain reports, so a track with no key at all says on, and a goal that lives on a bone stands
+//   on every frame. Every reader of "is this chain driven here" asks this one question.
+bool ik_chain_driven_at(const IkChain &chain, const MotionValue &motion, FrameIndex frame);
 
 //   The bone whose IK track carries one constraint's switch: the IK bone of a chain the model derives, the end bone of a
 //   chain this tool planned. A chain's write and its solve read this one name, and a track with no key at all says on.

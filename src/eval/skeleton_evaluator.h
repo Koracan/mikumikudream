@@ -8,6 +8,7 @@
 #include "core/math.h"
 #include "eval/external_parent_plan.h"
 #include "eval/ik_readings.h"
+#include "eval/ik_trial.h"
 #include "eval/model_workers.h"
 #include "eval/motion_sampler.h"
 #include "eval/skinning.h"
@@ -189,6 +190,12 @@ class SkeletonEvaluator {
     //   一步，所以每一扇给出姿态的门交出来的都是同一个答案，实时预览与烘焙读的也是同一段。
     const IkApplyReadings &ik_half() const { return ik_half_; }
     long long ik_half_runs() const { return ik_half_runs_; }
+    //   One chain of this model's own PMX IK solved again on the pose this evaluator holds, towards a world point of the
+    //   caller's own instead of the one the action puts there. The chain is solved whether or not this frame's switch
+    //   turns it on, its links start from the pose their own keys give them - the start this evaluator's own solve takes -
+    //   and the state is put back the way the frame left it, so the pose this evaluator hands out is the one it handed
+    //   out before the call. A model whose state this evaluator does not hold answers nothing.
+    IkTrialSolve trial_solve_chain(std::size_t model_index, BoneIndex ik_bone, const Vec3 &goal);
     //   The half itself, on the state the last evaluation left: every door that derives a pose ends with it, and a
     //   caller that derived the pose again (the physics write-back) runs it once more instead of paying for the pass.
     void solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,

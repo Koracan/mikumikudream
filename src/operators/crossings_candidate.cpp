@@ -511,9 +511,8 @@ CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const Crossings
                 cost.worst_bone = static_cast<BoneIndex>(bone);
             cost.max_degrees = std::max(cost.max_degrees, degrees);
         }
-        const Vec3 travelled = world_position(candidate.world[bone]) - world_position(settled.world[bone]);
-        const float travel = length(travelled);
-        if (!(travel > kMovedEpsilon))
+        float travel = 0.0f;
+        if (!a_bone_travelled(world_position(settled.world[bone]), world_position(candidate.world[bone]), &travel))
             continue;
         cost.travelled_bones += 1;
         travelled_total += travel;
@@ -526,6 +525,14 @@ CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const Crossings
     if (cost.travelled_bones != 0)
         cost.mean_travel = static_cast<float>(travelled_total / static_cast<double>(cost.travelled_bones));
     return cost;
+}
+
+bool a_bone_travelled(const Vec3 &settled, const Vec3 &now, float *travel) {
+    const float moved = length(now - settled);
+    if (!(moved > kMovedEpsilon))
+        return false;
+    *travel = moved;
+    return true;
 }
 
 namespace {

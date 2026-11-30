@@ -532,28 +532,29 @@ struct Runtime {
         return world_writes;
     }
 
-    void solve_link(const IkChain &chain, std::size_t k) {
+    //   One link's step of a solve: whether this link's own limit box moved the answer it produced, which only a caller
+    //   that reports the solve reads.
+    bool solve_link(const IkChain &chain, std::size_t k, const Vec3 &goal) {
         const BoneIndex link = chain.links[k];
         const std::size_t li = static_cast<std::size_t>(link);
         if (link == chain.effector)
-            return;
+            return false;
         const Vec3 origin = world_position(state[li].world);
         const Vec3 effector = world_position(state[static_cast<std::size_t>(chain.effector)].world);
-        const Vec3 goal = world_position(state[static_cast<std::size_t>(chain.ik_bone)].world);
         const Vec3 v1 = effector - origin;
         const Vec3 v2 = goal - origin;
         if (length(v1) < kAxisEpsilon || length(v2) < kAxisEpsilon)
-            return;
+            return false;
         const Vec3 n1 = normalize(v1);
         const Vec3 n2 = normalize(v2);
         float angle = std::acos(clampf(dot(n1, n2), -1.0f, 1.0f));
         if (angle < kAngleEpsilon)
-            return;
+            return false;
         if (chain.ik->angle_limit > 0.0f)
             angle = std::fmin(angle, chain.ik->angle_limit);
         const Vec3 axis_world = cross(n1, n2);
         if (length(axis_world) < kAxisEpsilon)
-            return;
+            return false;
 
         const BoneIndex p = parent[li];
         const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
@@ -565,14 +566,16 @@ struct Runtime {
 
         const IkJointLimit &limit = chain.ik->joint_limits[chain.link_limit[k]];
         if (!limit.has_angle_limit)
-            return;
+            return false;
 
         const Quat anim = quat_normalize(quat_mul(state[li].anim_rotate, state[li].base_rotate));
         const Quat rest = quat_normalize(quat_mul(anim, state[li].append_rotate));
         const Quat total = quat_normalize(quat_mul(state[li].ik_rotate, rest));
         Vec3 euler = euler_xyz_from_quat(total, state[li].prev_euler);
-        const auto mirror_into_box = [](float value, float lower, float upper) {
+        bool limited = false;
+        const auto mirror_into_box = [&limited](float value, float lower, float upper) {
             if (value < lower || value > upper) {
+                limited = true;
                 const float face = (value > upper) ? upper : lower;
                 value = 2.0f * face - value;
             }
@@ -585,6 +588,85 @@ struct Runtime {
         state[li].ik_rotate = quat_mul(quat_from_euler_xyz(euler), quat_conjugate(rest));
         recompute_local(li);
         update_globals_from(li);
+        return limited;
+    }
+
+    //   The pose a chain stands on with its own IK off: the links keep nothing a solve put there and the world below them
+    //   follows. It is where a solve starts and where a frame that does not solve that chain stands, so a trial and the
+    //   frame itself begin from the same bones.
+    void the_pose_a_chain_starts_from(const IkChain &chain) {
+        for (BoneIndex link : chain.links) {
+            const std::size_t li = static_cast<std::size_t>(link);
+            state[li].ik_rotate = Quat{};
+            state[li].prev_euler = Vec3{};
+            recompute_local(li);
+            update_globals_from(li);
+        }
+    }
+
+    bool solve_one_chain(const IkChain &chain, const Vec3 *goal_override, IkTrialSolve *out) {
+        if (chain.links.empty() || chain.ik == nullptr || chain.ik->iteration_count <= 0)
+            return false;
+        const std::size_t ki = static_cast<std::size_t>(chain.ik_bone);
+        const Vec3 goal = goal_override != nullptr ? *goal_override : world_position(state[ki].world);
+        the_pose_a_chain_starts_from(chain);
+        const std::size_t effector_index = static_cast<std::size_t>(chain.effector);
+        float best_distance = std::numeric_limits<float>::max();
+        std::vector<Quat> best_rotation(chain.links.size());
+        std::vector<char> limited;
+        if (out != nullptr)
+            limited.assign(chain.links.size(), 0);
+        bool settled = false;
+        int loops = 0;
+        for (int iteration = 0; iteration < chain.ik->iteration_count; iteration++) {
+            loops += 1;
+            for (std::size_t k = 0; k < chain.links.size(); k++) {
+                const bool limited_here = solve_link(chain, k, goal);
+                if (out != nullptr && limited_here)
+                    limited[k] = 1;
+            }
+            const float distance = length(goal - world_position(state[effector_index].world));
+            if (distance < best_distance) {
+                best_distance = distance;
+                for (std::size_t k = 0; k < chain.links.size(); k++) {
+                    best_rotation[k] = state[static_cast<std::size_t>(chain.links[k])].ik_rotate;
+                }
+            } else {
+                settled = true;
+                for (std::size_t k = 0; k < chain.links.size(); k++) {
+                    const std::size_t li = static_cast<std::size_t>(chain.links[k]);
+                    state[li].ik_rotate = best_rotation[k];
+                    recompute_local(li);
+                    update_globals_from(li);
+                }
+                break;
+            }
+        }
+        if (out == nullptr)
+            return true;
+        out->ok = true;
+        out->loops = loops;
+        out->links.clear();
+        out->links.reserve(chain.links.size());
+        float chain_length = 0.0f;
+        for (std::size_t k = 0; k < chain.links.size(); k++) {
+            const std::size_t li = static_cast<std::size_t>(chain.links[k]);
+            IkTrialLink link;
+            link.bone = chain.links[k];
+            link.world = state[li].world;
+            link.local = state[li].local;
+            link.limited = limited[k] != 0;
+            out->links.push_back(link);
+            if (k != 0)
+                chain_length += length(world_position(state[li].world) -
+                                       world_position(state[static_cast<std::size_t>(chain.links[k - 1])].world));
+        }
+        chain_length += length(world_position(state[effector_index].world) -
+                               world_position(state[static_cast<std::size_t>(chain.links.back())].world));
+        const Vec3 root = world_position(state[static_cast<std::size_t>(chain.links.front())].world);
+        out->outcome = ik_trial_outcome(length(goal - world_position(state[effector_index].world)), length(goal - root),
+                                        chain_length, settled);
+        return true;
     }
 
     void solve_ik_for(BoneIndex ik_bone) {
@@ -598,40 +680,9 @@ struct Runtime {
                 break;
             }
         }
-        if (chain == nullptr || chain->links.empty() || chain->ik->iteration_count <= 0)
+        if (chain == nullptr)
             return;
-
-        for (BoneIndex link : chain->links) {
-            const std::size_t li = static_cast<std::size_t>(link);
-            state[li].ik_rotate = Quat{};
-            state[li].prev_euler = Vec3{};
-            recompute_local(li);
-            update_globals_from(li);
-        }
-
-        const std::size_t effector_index = static_cast<std::size_t>(chain->effector);
-        float best_distance = std::numeric_limits<float>::max();
-        std::vector<Quat> best_rotation(chain->links.size());
-        for (int iteration = 0; iteration < chain->ik->iteration_count; iteration++) {
-            for (std::size_t k = 0; k < chain->links.size(); k++)
-                solve_link(*chain, k);
-            const float distance =
-                length(world_position(state[ki].world) - world_position(state[effector_index].world));
-            if (distance < best_distance) {
-                best_distance = distance;
-                for (std::size_t k = 0; k < chain->links.size(); k++) {
-                    best_rotation[k] = state[static_cast<std::size_t>(chain->links[k])].ik_rotate;
-                }
-            } else {
-                for (std::size_t k = 0; k < chain->links.size(); k++) {
-                    const std::size_t li = static_cast<std::size_t>(chain->links[k]);
-                    state[li].ik_rotate = best_rotation[k];
-                    recompute_local(li);
-                    update_globals_from(li);
-                }
-                break;
-            }
-        }
+        solve_one_chain(*chain, nullptr, nullptr);
     }
 
     void publish_pose(FrameIndex frame) {
@@ -1215,6 +1266,41 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
 void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
                                               FrameIndex frame, const GestureOverride &candidate) {
     solve_controller_half(models, poses, frame, candidate, every_model_of(models.size()));
+}
+
+IkTrialSolve SkeletonEvaluator::trial_solve_chain(std::size_t model_index, BoneIndex ik_bone, const Vec3 &goal) {
+    IkTrialSolve out;
+    if (model_index >= resident_->slots.size() || resident_->slots[model_index].runtime == nullptr) {
+        out.problem = "this evaluator holds no pose of that model";
+        return out;
+    }
+    Runtime &runtime = *resident_->slots[model_index].runtime;
+    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= runtime.state.size()) {
+        out.problem = "that model carries no such bone";
+        return out;
+    }
+    std::size_t at = runtime.ik_chains.size();
+    for (std::size_t candidate = 0; candidate < runtime.ik_chains.size(); candidate++) {
+        if (runtime.ik_chains[candidate].ik_bone == ik_bone) {
+            at = candidate;
+            break;
+        }
+    }
+    if (at == runtime.ik_chains.size()) {
+        out.problem = "this model's own PMX IK carries no chain on that bone";
+        return out;
+    }
+    const auto &chain = runtime.ik_chains[at];
+    const bool was_on = runtime.sampled.ik.enabled[static_cast<std::size_t>(ik_bone)] != 0;
+    if (!runtime.solve_one_chain(chain, &goal, &out))
+        out.problem = "that chain has no link or no iteration to solve with";
+    //   The chain goes back the way this frame left it: the frame's own solve run again answers the same bytes, and a chain
+    //   this frame does not solve is put back on the pose its own keys give it.
+    if (was_on)
+        runtime.solve_ik_for(ik_bone);
+    else
+        runtime.the_pose_a_chain_starts_from(chain);
+    return out;
 }
 
 void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelSource> &models, PoseSet &poses,

@@ -68,6 +68,11 @@ struct IkValuePlace {
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
                          const Vec3 &world, Vec3 *out, std::string &error, const HangingWorld *hanging = nullptr);
 
+//   Where a value written in that place puts its controller: ik_value_landing_at the other way round, in the same space
+//   and with the same rest term, so a point that is written out and read back lands on the point it started from.
+bool ik_value_world_of(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
+                       const Vec3 &value, Vec3 *out, std::string &error, const HangingWorld *hanging = nullptr);
+
 //   The half of a frame the controller's chains drive: every constraint a controller sources, whose goal carries a
 //   value on this frame (its track extrapolates both ends, so a frame between two keys has one) and whose switch is on,
 //   is solved on the pose. The links it turned get the world matrix the solver answered, the local that decomposes out

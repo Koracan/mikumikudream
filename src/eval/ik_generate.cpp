@@ -25,7 +25,7 @@ constexpr Vec3 kFallbackPoleDirection{0.0f, -0.35f, 1.0f};
 
 //   Every bone the constraints below a link reach: the link's own subtree. A planned chain may not stand on one of
 //   them, because the model's own IK already moves it.
-std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
+std::vector<BoneIndex> ik_subtree_of(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
     const std::size_t count = skeleton.bones.size();
     std::vector<BoneIndex> parent(count, -1);
     std::vector<std::vector<BoneIndex>> children(count);
@@ -36,6 +36,7 @@ std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std:
             children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
     }
     std::vector<char> seen(count, 0);
+    std::vector<BoneIndex> out;
     for (const IkConstraint &constraint : constraints) {
         for (const IkConstraintLink &link : constraint.links) {
             if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= count)
@@ -47,16 +48,18 @@ std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std:
                 if (seen[static_cast<std::size_t>(bone)] != 0)
                     continue;
                 seen[static_cast<std::size_t>(bone)] = 1;
+                out.push_back(bone);
                 for (BoneIndex child : children[static_cast<std::size_t>(bone)])
                     stack.push_back(child);
             }
         }
     }
-    std::vector<BoneIndex> out;
-    for (std::size_t i = 0; i < count; i++) {
-        if (seen[i] != 0)
-            out.push_back(static_cast<BoneIndex>(i));
-    }
+    return out;
+}
+
+std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
+    std::vector<BoneIndex> out = ik_subtree_of(skeleton, constraints);
+    std::sort(out.begin(), out.end());
     return out;
 }
 

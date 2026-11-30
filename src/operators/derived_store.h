@@ -111,6 +111,10 @@ inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
         for (const IkConstraintLink &link : constraint.links)
             bytes += static_cast<long long>(link.bone_name.size());
     }
+    for (const IkChainCovered &row : plan.covered) {
+        bytes += static_cast<long long>(row.constraint.size()) +
+                 static_cast<long long>(row.bones.size() * sizeof(BoneIndex));
+    }
     bytes += bytes_of_texts(plan.overlaps);
     return bytes;
 }
@@ -338,6 +342,11 @@ struct DerivedStore {
     //   The pose of one frame, one row per model: computed when the key moved, handed back otherwise. The controller
     //   half runs on that pose before it is handed back, so what a reader takes is the solved one.
     const std::vector<ModelEvaluation> &pose_at(const EditData &edit, const session::View &view, FrameIndex frame);
+    //   One of this model's own chains solved on the pose this frame hands out, towards a world point of the caller's own:
+    //   the machine that posed the frame runs it and puts the chain back, so the pose this store hands out next is the one
+    //   it handed out before the call and nothing of the frame moves.
+    IkTrialSolve trial_solve_chain(const EditData &edit, const session::View &view, FrameIndex frame, std::size_t model,
+                                   BoneIndex ik_bone, const Vec3 &goal);
     //   The trip after a physics write-back derives the pose of the frame again from the motion it sampled: what the
     //   controller half wrote is not in that pose, so the next read has to run the half again.
     void pose_was_derived_again() { rig.solved = false; }

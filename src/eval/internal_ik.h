@@ -81,6 +81,10 @@ enum class IkSolveOutcome {
 };
 const char *ik_solve_outcome_name(IkSolveOutcome outcome);
 
+//  「解到了」的那一条线，单位与姿态一致（模型单位）：残差在这一格之下算收敛。内部解算器解一条链、试解读一条链、
+//  以及读一份解结局的人，判的是同一个数。
+inline constexpr float kIkSolvedDistance = 1.0e-5f;
+
 struct IkLinkSolution {
     BoneIndex bone = -1;
     float angle_radians = 0.0f;

@@ -195,8 +195,34 @@ bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::strin
     }
     ik_plan_controllers(skeleton, out.derived, out.generated);
     refuse_the_sides_named_like_a_bone(skeleton, out.generated);
+    for (const IkConstraint &constraint : out.derived)
+        out.covered.push_back(
+            IkChainCovered{constraint.name, ik_subtree_of(skeleton, std::vector<IkConstraint>{constraint})});
+    for (const IkConstraint &constraint : out.generated.constraints)
+        out.covered.push_back(
+            IkChainCovered{constraint.name, ik_subtree_of(skeleton, std::vector<IkConstraint>{constraint})});
     name_the_overlaps(skeleton, out);
     return true;
+}
+
+const std::vector<BoneIndex> *ik_covered_bones(const IkChainPlan &plan, const std::string &constraint) {
+    for (const IkChainCovered &row : plan.covered) {
+        if (row.constraint == constraint)
+            return &row.bones;
+    }
+    return nullptr;
+}
+
+const IkConstraint *ik_constraint_named(const IkChainPlan &plan, const std::string &name) {
+    for (const IkConstraint &derived : plan.derived) {
+        if (derived.name == name)
+            return &derived;
+    }
+    for (const IkConstraint &generated : plan.generated.constraints) {
+        if (generated.name == name)
+            return &generated;
+    }
+    return nullptr;
 }
 
 void ik_chains_of(const IkChainPlan &plan, IkChainList &out) {
@@ -425,6 +451,13 @@ bool an_ik_goal_carries_a_value(const MotionValue &motion, const std::string &go
 
 const std::string &ik_switch_bone_name(const IkConstraint &constraint) {
     return constraint.source == IkConstraintSource::kModel ? constraint.goal_bone_name : constraint.end_name;
+}
+
+bool ik_chain_driven_at(const IkChain &chain, const MotionValue &motion, FrameIndex frame) {
+    if (const IkTrackValue *switches = ik_track_named(motion, chain.switch_bone))
+        if (!ik_switch_at(*switches, frame))
+            return false;
+    return an_ik_goal_carries_a_value(motion, chain.goal, chain.goal_home == IkGoalKind::kBone);
 }
 
 }

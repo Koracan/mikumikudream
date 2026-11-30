@@ -274,6 +274,47 @@ bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluat
     return true;
 }
 
+bool ik_value_world_of(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
+                       const Vec3 &value, Vec3 *out, std::string &error, const HangingWorld *hanging) {
+    const DeformSkeleton &skeleton = asset.skeleton;
+    const auto world_of = [&evaluation](BoneIndex bone) {
+        return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
+                   ? evaluation.bones[static_cast<std::size_t>(bone)].world
+                   : Mat4{};
+    };
+    if (place.in_a_bone) {
+        const BoneIndex bone = skeleton.find(place.name);
+        if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
+            static_cast<std::size_t>(bone) >= evaluation.bones.size()) {
+            refuse(&error, TextBuilder()
+                               .literal("the bone '")
+                               .literal(place.name)
+                               .literal("' this chain's goal lives on is not in this model's skeleton"));
+            return false;
+        }
+        const BonePose &pose = evaluation.bones[static_cast<std::size_t>(bone)];
+        const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
+        Mat4 above;
+        Vec3 base = pose.base_translate;
+        if (hanging != nullptr && hanging->world_of_bone(bone, &above)) {
+            base = pose.base_translate - bone_rest_offset(skeleton, bone);
+        } else {
+            above = world_of(one.parent);
+        }
+        *out = mat4_transform_point(above, value + base + pose.append_translate);
+        return true;
+    }
+    Mat4 parent_world;
+    Vec3 rest = place.rest;
+    if (hanging != nullptr && hanging->world_of_controller(place.name, &parent_world)) {
+        rest = Vec3{};
+    } else {
+        parent_world = place.capture_bone.empty() ? Mat4{} : world_of(skeleton.find(place.capture_bone));
+    }
+    *out = mat4_transform_point(parent_world, value + rest);
+    return true;
+}
+
 IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints, int model_identity,
                                     const ModelAsset &asset, const MotionValue &motion,
                                     const PlannedControllers &planned, FrameIndex frame,

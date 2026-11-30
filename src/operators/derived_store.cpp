@@ -124,6 +124,17 @@ const IkApplyReadings &DerivedStore::ik_half() const {
     return rig.machine == nullptr ? nothing_ran : rig.machine->ik_half();
 }
 
+IkTrialSolve DerivedStore::trial_solve_chain(const EditData &edit, const session::View &view, FrameIndex frame,
+                                             std::size_t model, BoneIndex ik_bone, const Vec3 &goal) {
+    pose_at(edit, view, frame);
+    if (rig.machine == nullptr) {
+        IkTrialSolve out;
+        out.problem = "this session holds no machine that posed that frame";
+        return out;
+    }
+    return rig.machine->trial_solve_chain(model, ik_bone, goal);
+}
+
 long long DerivedStore::ik_half_runs() const { return rig.machine == nullptr ? 0 : rig.machine->ik_half_runs(); }
 
 const SkeletonEvaluator *DerivedStore::rig_machine() const { return rig.machine.get(); }
