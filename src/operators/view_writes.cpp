@@ -1038,12 +1038,17 @@ void register_view_writes() {
         " by key, so a hundred keys are a hundred calls. Its data is the row, the frame, the mode, how many keys the"
         " key selection holds afterwards, and whether the view moved, written when the pick left a set that is not the"
         " one it came in with, no_op when the set already stood that way";
+    //   The syntax a row is addressed by is written once, in the session layer: a parameter that reads a row quotes
+    //   that sentence instead of spelling it a second time, so it cannot drift from the refusals that quote it too.
+    const std::string key_row_help =
+        TextBuilder()
+            .literal("the row the key belongs to: ")
+            .literal(values::row_identity_syntax_text())
+            .literal(". The model row and the display-frame groups are an aggregate: a diamond on them says 'this"
+                     " frame has keys' and is refused here")
+            .take();
     key.params = {
-        OperatorParam{"row", true,
-                      "the row the key belongs to, by the identity the row model gives it (bone:<bone index>,"
-                      " ik:<bone index>, morph:<index>, camera:0). The model row and the display-frame groups are"
-                      " aggregates: a diamond on them says 'this frame has keys' and is refused here",
-                      "", ParamType::Text, false},
+        OperatorParam{"row", true, key_row_help, "", ParamType::Text, false},
         OperatorParam{"frame", true,
                       "the frame the key stands on, as a whole number; the row has to have a key on exactly that frame."
                       " The number says which key this is, not where the cursor goes",
@@ -1099,13 +1104,14 @@ void register_view_writes() {
         " identity, its kind, the mode, the name of the bone / morph / controller it selected, and every cell of the"
         " selection it left behind, written when the click left a selection that is not the one it came in with, no_op"
         " when it already stood there";
+    const std::string row_help =
+        TextBuilder()
+            .literal("the row to select: ")
+            .literal(values::row_identity_syntax_text())
+            .literal(". A group row stands for no selection in this session and is refused by name")
+            .take();
     row.params = {
-        OperatorParam{
-            "row", true,
-            "the row to select, by the identity the row model gives it (bone:<bone index>, ik:<bone index>,"
-            " morph:<index>, camera:0, model:<model>). A group row stands for no selection in this session and"
-            " is refused by name",
-            "", ParamType::Text, false},
+        OperatorParam{"row", true, row_help, "", ParamType::Text, false},
         OperatorParam{
             "mode", false,
             "how this click changes the selection: replace clears the set and selects this one, add puts it"

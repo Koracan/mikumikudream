@@ -115,7 +115,8 @@ std::string row_identity_syntax_text() {
     return "a row is addressed as model:0, bone:<index>, group:<display frame index>,"
            " group:ungrouped, group:morph.<category number>, morph:<index>, controller:<index>, camera:0 (the scene's"
            " own camera lane: a top-level row beside the models), and a row of a later model carries that model's"
-           " prefix (model:1/bone:3; model:1 is that model's own row)";
+           " prefix (model:1/bone:3; model:1 is that model's own row); the number after model: is where that model"
+           " stands in the scene's order and never its own number (#3), which state.models pairs with that position";
 }
 
 bool parse_row_identity(const std::string &text, RowIdentity *out) {
