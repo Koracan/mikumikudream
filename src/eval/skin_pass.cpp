@@ -73,7 +73,8 @@ SkeletonEvaluator::SkinnedModel SkeletonEvaluator::skin_of(std::size_t model_ind
     kept.asset = &asset;
     kept.asset_vertices = asset.vertices.size();
     kept.asset_morphs = asset.morphs.size();
-    skin_vertices(asset, kept.bones, kept.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
+    skin_vertices(the_skin_mesh_of(asset, &scratch), kept.bones, kept.morph_weights, out.skinned_positions,
+                  out.skinned_normals);
     ModelUsage &usage = usage_of(model_index);
     usage.skins++;
     usage.skinned_vertices += static_cast<long long>(asset.vertices.size());

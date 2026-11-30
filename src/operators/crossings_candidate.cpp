@@ -329,18 +329,13 @@ std::string TheCandidatesOfOneFrame::the_pose_is_not_this_skeleton(std::size_t b
         .take();
 }
 
-bool TheCandidatesOfOneFrame::settle(std::string *refusal) {
-    const SettledFramePose settled = the_settled_pose_of_a_frame(*edit_, *view_, frame_);
-    if (settled.poses == nullptr) {
-        *refusal = settled.refusal;
-        return false;
-    }
-    if (model_ >= settled.poses->size() || settled.poses->at(model_).bones.size() != asset_->skeleton.bones.size()) {
+bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled_poses, std::string *refusal) {
+    if (model_ >= settled_poses.size() || settled_poses[model_].bones.size() != asset_->skeleton.bones.size()) {
         *refusal =
-            the_pose_is_not_this_skeleton(model_ < settled.poses->size() ? settled.poses->at(model_).bones.size() : 0);
+            the_pose_is_not_this_skeleton(model_ < settled_poses.size() ? settled_poses[model_].bones.size() : 0);
         return false;
     }
-    const ModelEvaluation &row = settled.poses->at(model_);
+    const ModelEvaluation &row = settled_poses[model_];
     settled_.bones = row.bones;
     settled_.morph_weights = row.morph_weights;
     settled_.world.clear();

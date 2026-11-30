@@ -82,8 +82,8 @@ inline long long bytes_of_model_rows(const std::vector<session::ModelRow> &rows)
     return bytes;
 }
 
-//   One asset's surface: the per-bone triangles and the two trees over them, the vertices they file, and the
-//   hierarchy they hang in.
+//   One asset's surface: the per-bone triangles and the two trees over them, the vertices they file, the hierarchy they
+//   hang in, and the still mesh every frame's skin is laid from.
 inline long long bytes_of_a_crossings_geometry(const CrossingsGeometry &geometry) { return geometry.bytes; }
 
 //   A chain plan: per derived constraint the texts it names, per generated chain the names it recognized and the two
