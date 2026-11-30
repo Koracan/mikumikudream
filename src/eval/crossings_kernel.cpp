@@ -300,6 +300,9 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
         static_cast<long long>(out->solids.size() * sizeof(CrossingsSolid) + out->bind_inverse.size() * sizeof(Mat4) +
                                out->parent.size() * sizeof(int) + out->roots.size() * sizeof(int) +
                                out->children.size() * sizeof(std::vector<int>));
+
+    build_skin_mesh(asset, &out->skin);
+    out->bytes += out->skin.bytes();
 }
 
 float squared_distance_to_box(const Vec3 &lo, const Vec3 &hi, const Vec3 &point) {
