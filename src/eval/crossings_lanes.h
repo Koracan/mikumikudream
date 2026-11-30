@@ -20,12 +20,13 @@ struct CrossingsTriangles {
     std::size_t bytes() const { return 12 * a_x.size() * sizeof(float); }
 };
 
-//   What eight lanes of one leaf read against one point: the distance from the point to each triangle's plane, the
-//   distance to its nearest point, and the side the offset to that nearest point stands on.
+constexpr std::size_t kLanesAtOnce = 8;
+
+//   What one leaf's lanes read against one point: the distance to each triangle's nearest point, and the side the
+//   offset to that nearest point stands on.
 struct CrossingsLeafReading {
-    float plane[8];
-    float distance[8];
-    float signed_distance[8];
+    float distance[kLanesAtOnce];
+    float signed_distance[kLanesAtOnce];
 };
 
 //   The eight lanes of a leaf and the scalar lane are the same arithmetic written two ways, so a caller may compare them

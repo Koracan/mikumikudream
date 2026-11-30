@@ -96,11 +96,8 @@ MMDM_CROSSINGS_LANES_KERNEL void read_leaf_lanes_avx2(const CrossingsTriangles &
     const __m256 nz = _mm256_loadu_ps(triangles.n_z.data() + start);
     const __m256 p_x = _mm256_set1_ps(px), p_y = _mm256_set1_ps(py), p_z = _mm256_set1_ps(pz);
     const __m256 zero = _mm256_setzero_ps();
-    const __m256 sign = _mm256_set1_ps(-0.0f);
 
     const __m256 apx = _mm256_sub_ps(p_x, ax), apy = _mm256_sub_ps(p_y, ay), apz = _mm256_sub_ps(p_z, az);
-    _mm256_storeu_ps(out->plane, _mm256_andnot_ps(sign, dot3(apx, nx, apy, ny, apz, nz)));
-
     const __m256 abx = _mm256_sub_ps(bx, ax), aby = _mm256_sub_ps(by, ay), abz = _mm256_sub_ps(bz, az);
     const __m256 acx = _mm256_sub_ps(cx, ax), acy = _mm256_sub_ps(cy, ay), acz = _mm256_sub_ps(cz, az);
     const __m256 bpx = _mm256_sub_ps(p_x, bx), bpy = _mm256_sub_ps(p_y, by), bpz = _mm256_sub_ps(p_z, bz);
@@ -177,7 +174,6 @@ void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t s
         const Vec3 b = vec3(triangles.b_x[at], triangles.b_y[at], triangles.b_z[at]);
         const Vec3 c = vec3(triangles.c_x[at], triangles.c_y[at], triangles.c_z[at]);
         const Vec3 normal = vec3(triangles.n_x[at], triangles.n_y[at], triangles.n_z[at]);
-        out->plane[lane] = std::fabs(dot(p - a, normal));
         const Vec3 offset = p - closest_on_triangle(p, a, b, c);
         out->distance[lane] = length(offset);
         out->signed_distance[lane] = dot(offset, normal);

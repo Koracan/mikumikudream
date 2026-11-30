@@ -350,21 +350,21 @@ bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, flo
         if (node.leaf) {
             CrossingsLeafReading lanes;
             read_leaf_lanes(solid.triangles, node.start, node.count, point.x, point.y, point.z, &lanes);
-            //   The lanes are this leaf's triangles in the order the walk would reach them, so the best is decided lane
-            //   by lane and comes out where the one-triangle-at-a-time walk left it. The distance to a triangle's plane is
-            //   never more than the distance to the triangle, so a lane whose plane already stands at or past the best
-            //   cannot be the nearest and is not looked at.
-            for (std::uint32_t i = 0; i < node.count; i++) {
-                if (lanes.plane[i] >= best)
-                    continue;
-                const float distance = lanes.distance[i];
-                if (distance < best) {
-                    best = distance;
-                    best_squared = distance * distance;
-                    found = true;
-                    hit->distance = best;
-                    hit->inside = lanes.signed_distance[i] < 0.0f;
-                }
+            //   The slots past this leaf's count are the lane arrays' own zero padding, not triangles: the smallest of
+            //   the eight is the smallest of the lanes that are there.
+            float nearest = best;
+            float side = 0.0f;
+            for (std::size_t lane = 0; lane < kLanesAtOnce; lane++) {
+                const bool taken = lane < node.count && lanes.distance[lane] < nearest;
+                nearest = taken ? lanes.distance[lane] : nearest;
+                side = taken ? lanes.signed_distance[lane] : side;
+            }
+            if (nearest < best) {
+                best = nearest;
+                best_squared = nearest * nearest;
+                found = true;
+                hit->distance = best;
+                hit->inside = side < 0.0f;
             }
         } else {
             stack[top++] = node.left;
