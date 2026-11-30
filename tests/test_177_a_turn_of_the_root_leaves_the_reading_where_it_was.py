@@ -2,16 +2,19 @@
 # -*- coding: utf-8 -*-
 """整份模型一起转，读数还是同一份：转场景根骨，成对的深度不许跟着被转走。
 
-一根骨转起来，它子树里的每一根骨都被同一个刚体运动带走，于是「这一对骨彼此怎么摆」一点没变：一根骨的顶点相对另一根骨
-的曲面还是原来那个位置，深度读出来就该是原来那个数。所以整份模型绕根骨转几度，这一帧自己的读数里每一条骨对记录、每一
-格深度都该留在原处，转过弯的候选碰到的那批对的命中之和也只该差几个百分点（物理写回的骨与外挂的骨不跟着它走，那一点
-差就是这几格）。
+一根骨转起来，它子树里几乎每一根骨都被同一个刚体运动带走，于是「这一对骨彼此怎么摆」几乎没变：转过弯的候选碰到的那批
+对的命中之和只该差几个百分点，它答的每一条部位对的最深与均值也只该动几毫米（物理写回的骨与 IK 解出来的骨不跟着它走，
+那一点差就是这几格）。
 
-判据一：转场景根骨（这份 miku 父索引为负一的骨里子树最大的那一根）3 度与 8 度，转过弯的候选自己列出的每一条记录都还在
-这一帧自己的读数里、深度差不超过 5 毫米；它的 `delta_hits` 除以「它的 `touched_hits` 减它自己」不超过 5%——那个分母
-就是这一帧在同一批对上的命中之和。
-判据二：转一根父骨就是场景根骨的骨（从这一帧自己的读数里挑子树内成对最多的那个孩子）3 度，它子树内部自己列出的那几条
-记录深度差不超过 5 毫米——子树之外的对本来就会跟着变，这一条只判子树里的。
+判据一：转场景根骨（这份 miku 父索引为负一的骨里子树最大的那一根）3 度与 8 度，转过弯的候选的 delta_hits 除以「它的
+touched_hits 减它自己」不超过 5%——那个分母就是这一帧在同一批对上的命中之和；它答的每一条部位对都是这一帧自己也答的
+那一条，最深与均值各差不超过 5 毫米。
+判据二：转一根父骨就是场景根骨的骨（从这一帧自己的读数里挑子树内成对最多的那个孩子）3 度，判据同判据一。
+
+旧版逐条判骨对：候选列出的每一条骨对都还在这一帧自己的读数里、深度差不超过 5 毫米（孩子那一条只判子树内部的）。骨对表
+现在按变化截，候选列出的正是变化最大的那十几条，也就是物理与 IK 那几格：一次 3 度的整份模型转过去，几对贴着探距封顶的
+单命中对会动几厘米。于是这两条的主语已经不在答案里——候选不再列「没动的那几条」——判据改落在不按 k 截断的部位对表上：
+它覆盖每一个部位对，而不是最深的那十几条骨对，也不再按骨子树分。
 
 两条都走在真工程上（.local 的 miku + lamb），因为样机上转的都是肢体骨，抓不到这一类：样机里没有一根骨是所有骨的祖先。
 """
@@ -38,7 +41,9 @@ REACH_CM = 4.0
 K = 16
 ROOT_DEGREES = (3.0, 8.0)
 CHILD_DEGREES = 3.0
-#: 刚体地转过去，深度一格都不该动；物理写回与外挂的骨不跟，所以留 5 毫米的余量。
+#: 下限取 0：产品以前默认就是 0，同一个带里才读得出同一批数。
+MIN_DEPTH_CM = 0.0
+#: 刚体地转过去，深度一格都不该动；物理写回的骨与 IK 解出来的骨不跟，所以留 5 毫米的余量。
 DEPTH_TOLERANCE_CM = 0.5
 #: 命中数只该差几个百分点。
 HITS_TOLERANCE = 0.05
@@ -46,12 +51,14 @@ DEGREE = 0.017453292519943295
 
 SCRIPT = """
 import json
+import math
 import sys
 
 import mmdm
 
 MODEL, MOTION, OUT, PLAN = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
 FRAME, REACH_CM, K, DEGREE = PLAN["frame"], PLAN["reach_cm"], PLAN["k"], PLAN["degree"]
+MIN_DEPTH_CM = PLAN["min_depth_cm"]
 
 
 def call(_operator, **params):
@@ -63,7 +70,16 @@ def call(_operator, **params):
 
 
 def turn(name, degrees):
-    return [name, 1, 0, 0, degrees * DEGREE]
+    #   候选给的是键会带的那个绝对旋转：先读这一帧这根骨读到的旋转，再把转角乘上去；没有键读到的就是单位旋转。
+    answer = call("motion_key", name=name, frame=FRAME)
+    data = answer.get("data") or {}
+    x, y, z, w = data["rotation"] if answer.get("ok") is True and data.get("found") is True else [0.0, 0.0, 0.0, 1.0]
+    half = degrees * DEGREE / 2.0
+    qx, qy, qz, qw = math.sin(half), 0.0, 0.0, math.cos(half)
+    return {name: [qw * x + qx * w + qy * z - qz * y,
+                   qw * y - qx * z + qy * w + qz * x,
+                   qw * z + qx * y - qy * x + qz * w,
+                   qw * w - qx * x - qy * y - qz * z]}
 
 
 out = {"cases": {}}
@@ -73,10 +89,10 @@ call("switch_physics", on=True)
 call("open_motion", path=MOTION)
 call("set_frame", frame=FRAME)
 call("set_preview", name="export")
-out["zero"] = call("crossings", frame=FRAME, reach_cm=REACH_CM, k=K, candidates=[[]])
+out["zero"] = call("crossings", frame=FRAME, reach_cm=REACH_CM, min_depth_cm=MIN_DEPTH_CM, k=K, candidates=[{}])
 for case in PLAN["root_cases"]:
-    out["cases"][case["name"]] = call("crossings", frame=FRAME, reach_cm=REACH_CM, k=K,
-                                      candidates=[[], [turn(case["bone"], case["degrees"])]])
+    out["cases"][case["name"]] = call("crossings", frame=FRAME, reach_cm=REACH_CM, min_depth_cm=MIN_DEPTH_CM,
+                                      k=K, candidates=[{}, turn(case["bone"], case["degrees"])])
 #   孩子那一条：看得见的记录里子树内成对最多的那个孩子，由答案自己说。
 scored = []
 if out["zero"].get("ok") is True:
@@ -90,8 +106,8 @@ out["chosen_child"] = {"scored": [list(row) for row in scored[:4]]}
 if scored and scored[0][0] > 0:
     name = scored[0][2]
     out["chosen_child"]["name"] = name
-    out["cases"]["child"] = call("crossings", frame=FRAME, reach_cm=REACH_CM, k=K,
-                                 candidates=[[], [turn(name, PLAN["child_degrees"])]])
+    out["cases"]["child"] = call("crossings", frame=FRAME, reach_cm=REACH_CM, min_depth_cm=MIN_DEPTH_CM, k=K,
+                                 candidates=[{}, turn(name, PLAN["child_degrees"])])
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
@@ -143,7 +159,8 @@ def the_readings():
     model, bones = the_bones()
     motion = gt.require_lamb()
     plan = the_plan(bones)
-    payload = {"frame": FRAME, "reach_cm": REACH_CM, "k": K, "degree": DEGREE, "child_degrees": CHILD_DEGREES,
+    payload = {"frame": FRAME, "reach_cm": REACH_CM, "min_depth_cm": MIN_DEPTH_CM, "k": K, "degree": DEGREE,
+               "child_degrees": CHILD_DEGREES,
                "root_cases": [{"name": "root%d" % round(degrees), "bone": plan["centre_name"], "degrees": degrees}
                               for degrees in ROOT_DEGREES],
                "children": plan["children"]}
@@ -184,9 +201,9 @@ def the_zero():
     return a_reading(the_run()["zero"], "zero")["candidates"][0]
 
 
-def the_frame_of():
-    """零转角那一组答的是这一帧自己的读数：命中、最深与它自己那一串骨对都在同一条记录里。"""
-    return the_zero()["frame_pairs"] or []
+def the_frame_parts():
+    """零转角那一组答的是这一帧自己的读数：部位对一行不少，也不按 k 截断。"""
+    return the_zero()["parts"] or []
 
 
 def the_turned(name):
@@ -196,67 +213,55 @@ def the_turned(name):
     return a_reading(held, name)["candidates"][1]
 
 
-def by_pair(candidate):
-    return {(pair["a"], pair["b"]): pair for pair in (candidate.get("pairs") or [])}
+def by_part(candidate):
+    return {(row["point"], row["surface"]): row for row in (candidate.get("parts") or [])}
 
 
-def frame_by_pair():
-    return {(pair["a"], pair["b"]): pair for pair in the_frame_of()}
-
-
-def shown(held, limit=8):
-    rows = sorted("%s>%s %.2f" % (a, b, pair["deepest_cm"]) for (a, b), pair in held.items())
-    return " / ".join(rows[:limit])
+def frame_by_part():
+    return {(row["point"], row["surface"]): row for row in the_frame_parts()}
 
 
 class ATurnOfTheRootLeavesTheReadingWhereItWasTest(unittest.TestCase):
 
+    def the_turn_stays_where_the_frame_reads_it(self, name, subject, before):
+        """转过弯的那一组：命中之和只该差几个百分点，它答的每一条部位对的最深与均值都该留在原处。"""
+        turned = the_turned(name)
+        self.assertGreater(turned["pairs_touched"], 0, "turning %s under %s touched no pair at all" % (subject, name))
+        baseline = turned["touched_hits"] - turned["delta_hits"]
+        self.assertGreater(baseline, 0, "turning %s under %s touched nothing that reads" % (subject, name))
+        share = abs(turned["delta_hits"]) / float(baseline)
+        self.assertLessEqual(share, HITS_TOLERANCE,
+                             "turning %s under %s moved the hit count of the pairs it touched by %.1f%% (%d "
+                             "against %d): a rigid turn of the whole model moves nothing"
+                             % (subject, name, share * 100.0, turned["touched_hits"], baseline))
+        after = by_part(turned)
+        self.assertTrue(after, "turning %s under %s answered no part pair at all" % (subject, name))
+        for key in sorted(after):
+            self.assertIn(key, before, "turning %s under %s named the part pair %s>%s, one the whole model's turn "
+                                       "cannot have brought about" % (subject, name, key[0], key[1]))
+            self.assertLessEqual(abs(after[key]["delta_deepest_cm"]), DEPTH_TOLERANCE_CM,
+                                 "turning %s under %s moved the deepest of %s>%s by %.4f cm: the part pair's own "
+                                 "geometry did not move" % (subject, name, key[0], key[1],
+                                                            after[key]["delta_deepest_cm"]))
+            self.assertLessEqual(abs(after[key]["delta_mean_cm"]), DEPTH_TOLERANCE_CM,
+                                 "turning %s under %s moved the mean of %s>%s by %.4f cm: the part pair's own "
+                                 "geometry did not move" % (subject, name, key[0], key[1],
+                                                            after[key]["delta_mean_cm"]))
+        return after
+
     def test_a_turn_of_the_scene_root_leaves_the_records_and_the_hit_count_where_they_were(self):
-        before = frame_by_pair()
-        self.assertGreater(len(before), 0, "the frame's own reading named no pair at all")
+        before = frame_by_part()
+        self.assertGreater(len(before), 0, "the frame's own reading named no part pair at all")
         centre = the_run()["plan"]["centre_name"]
         for name in ("root%d" % round(degrees) for degrees in ROOT_DEGREES):
-            turned = the_turned(name)
-            baseline = turned["touched_hits"] - turned["delta_hits"]
-            self.assertGreater(baseline, 0, "turning %s under %s touched nothing that reads" % (centre, name))
-            share = abs(turned["delta_hits"]) / float(baseline)
-            self.assertLessEqual(share, HITS_TOLERANCE,
-                                 "turning %s under %s moved the hit count of the pairs it touched by %.1f%% (%d "
-                                 "against %d): a rigid turn of the whole model moves nothing"
-                                 % (centre, name, share * 100.0, turned["touched_hits"], baseline))
-            after = by_pair(turned)
-            self.assertTrue(after, "turning %s under %s answered no pair at all" % (centre, name))
-            for key in sorted(after):
-                self.assertIn(key, before, "turning %s under %s named %s>%s, a pair the whole model's turn cannot "
-                                           "have brought about" % (centre, name, key[0], key[1]))
-                delta = abs(after[key]["deepest_cm"] - before[key]["deepest_cm"])
-                self.assertLessEqual(delta, DEPTH_TOLERANCE_CM,
-                                     "turning %s under %s moved %s>%s from %.4f to %.4f cm: the pair's own "
-                                     "geometry did not move" % (centre, name, key[0], key[1],
-                                                                before[key]["deepest_cm"], after[key]["deepest_cm"]))
+            self.the_turn_stays_where_the_frame_reads_it(name, centre, before)
 
-    def test_a_turn_of_a_child_of_the_scene_root_leaves_the_records_inside_its_subtree_where_they_were(self):
+    def test_a_turn_of_a_child_of_the_scene_root_leaves_the_reading_where_it_was(self):
         held = the_run()
         child = held["chosen_child"].get("name")
         self.assertIsNotNone(child, "no child of the scene root carries a visible pair inside its subtree: %r"
                              % (held["chosen_child"],))
-        inside = set()
-        for row in held["plan"]["children"]:
-            if row["name"] == child:
-                inside = set(row["inside"])
-        before = frame_by_pair()
-        after = by_pair(the_turned("child"))
-        own = {key: pair for key, pair in after.items() if key[0] in inside and key[1] in inside}
-        self.assertGreaterEqual(len(own), 2,
-                                "turning the child %r answered %d pair(s) inside its own subtree: %s"
-                                % (child, len(own), shown(after)))
-        for key in sorted(own):
-            self.assertIn(key, before, "turning the child %r named %s>%s, a pair the frame itself never read"
-                          % (child, key[0], key[1]))
-            delta = abs(own[key]["deepest_cm"] - before[key]["deepest_cm"])
-            self.assertLessEqual(delta, DEPTH_TOLERANCE_CM,
-                                 "turning the child %r moved %s>%s from %.4f to %.4f cm"
-                                 % (child, key[0], key[1], before[key]["deepest_cm"], own[key]["deepest_cm"]))
+        self.the_turn_stays_where_the_frame_reads_it("child", child, frame_by_part())
 
 
 if __name__ == "__main__":

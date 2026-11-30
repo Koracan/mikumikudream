@@ -29,7 +29,7 @@ enum class ParamType {
     Integers,
     Numbers,
     ChannelCurves,
-    TurnGroups,
+    PoseGroups,
 };
 
 const char *param_type_name(ParamType type);
@@ -64,26 +64,28 @@ struct ChannelCurves {
 
 static_assert(std::is_trivially_copyable_v<ChannelCurves>);
 
-//   One turn of a candidate pose: the bone it turns, the axis it turns about and the angle it turns through. The name is a
-//   view into what the caller handed the boundary, so it lives exactly as long as a text parameter's view does.
-struct Turn {
+//   One bone of a candidate pose: the bone it names and the x,y,z,w quaternion a key on it would carry, in the order the
+//   key-writing operators take it. The name is a view into what the caller handed the boundary, so it lives exactly as
+//   long as a text parameter's view does.
+struct PoseTurn {
     std::string_view bone;
-    double axis_x = 0.0;
-    double axis_y = 0.0;
-    double axis_z = 0.0;
-    double angle = 0.0;
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+    double w = 0.0;
 };
 
-//   A turn-group parameter's value: the turns of every group laid out end to end, one bound per group, so a copied call
-//   allocates nothing. A call may carry 32 groups and 96 turns over all of them and is refused by name over either.
-constexpr std::size_t kTurnGroupsAtMost = 32;
-constexpr std::size_t kTurnsAtMost = 96;
+//   A pose parameter's value: the turns of every candidate laid out end to end, one bound per candidate, so a copied
+//   call allocates nothing. A call may carry 32 candidates and 96 turns over all of them and is refused by name over
+//   either.
+constexpr std::size_t kPoseGroupsAtMost = 32;
+constexpr std::size_t kPoseTurnsAtMost = 96;
 
-struct TurnGroups {
-    std::array<Turn, kTurnsAtMost> turns{};
-    //   One row per group: one past that group's last turn in turns, so a group's turns are the run its own two bounds
-    //   name.
-    std::array<std::uint8_t, kTurnGroupsAtMost> ends{};
+struct PoseGroups {
+    std::array<PoseTurn, kPoseTurnsAtMost> turns{};
+    //   One row per candidate: one past that candidate's last turn in turns, so a candidate's turns are the run its own
+    //   two bounds name.
+    std::array<std::uint8_t, kPoseGroupsAtMost> ends{};
     std::uint8_t groups = 0;
     std::uint8_t count = 0;
 
@@ -95,7 +97,7 @@ struct TurnGroups {
     }
 };
 
-static_assert(std::is_trivially_copyable_v<TurnGroups>);
+static_assert(std::is_trivially_copyable_v<PoseGroups>);
 
 //   A text list's value: one view per entry the call gave, and how many it gave. 32 is the widest list a parameter
 //   declares, so the value is a fixed field and a copied call still allocates nothing.
@@ -112,7 +114,7 @@ static_assert(std::is_trivially_copyable_v<Texts>);
 //   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
 //   door says inside that call; a reader that keeps it past the call copies it into a std::string.
 using ParamValue =
-    std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves, Texts, TurnGroups>;
+    std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves, Texts, PoseGroups>;
 
 //   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
 //   lives for the process) and the value the declaration says it is.
@@ -167,9 +169,9 @@ NumbersView param_numbers(const Params &params, std::string_view param_name);
 //   The channel map a call gave, or nullptr when it named no such parameter. What one slot's channel is lives in the
 //   declaration's values cell, which names the whole closed set in slot order.
 const ChannelCurves *param_curves(const Params &params, std::string_view param_name);
-//   The turn groups a call gave, or nullptr when it named no such parameter: leaving the parameter out and naming an
-//   empty list are one value, so both read as no groups at all.
-const TurnGroups *param_turn_groups(const Params &params, std::string_view param_name);
+//   The candidate poses a call gave, or nullptr when it named no such parameter: leaving the parameter out and naming an
+//   empty list are one value, so both read as no candidates at all.
+const PoseGroups *param_pose_groups(const Params &params, std::string_view param_name);
 bool param_named(const Params &params, std::string_view param_name);
 
 //   The kind of value a caller has in hand before the boundary converts it (a script's value, say): only the kind the
@@ -183,7 +185,7 @@ enum class NativeValueKind {
     NumberList,
     TextList,
     ChannelMap,
-    TurnLists,
+    PoseMaps,
     Other
 };
 
@@ -213,7 +215,7 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const TurnGroups &value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value);
 
 //   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table
 //   does not carry fills nothing, so the door refuses the unknown call it always refused.

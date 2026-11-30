@@ -29,8 +29,8 @@ std::string type_expectation(ParamType type, std::uint8_t count) {
         return TextBuilder().literal("a list of ").integer(count).literal(" numbers").take();
     case ParamType::ChannelCurves:
         return "a map of channel name to four numbers";
-    case ParamType::TurnGroups:
-        return "a list of groups of turns, a turn a bone name, an axis of three numbers and an angle";
+    case ParamType::PoseGroups:
+        return "a list of candidates, a candidate a dict of bone name to the x,y,z,w quaternion a key on it carries";
     }
     return "text";
 }
@@ -112,11 +112,11 @@ void store_channel_curves(Params &params, const Operator &op, std::string_view n
         *slot = value;
 }
 
-void store_turn_groups(Params &params, const Operator &op, std::string_view name, const TurnGroups &value) {
+void store_pose_groups(Params &params, const Operator &op, std::string_view name, const PoseGroups &value) {
     const OperatorParam *spec = declared_param(op, name);
     if (spec == nullptr)
         return;
-    if (spec->type != ParamType::TurnGroups)
+    if (spec->type != ParamType::PoseGroups)
         return;
     if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
         *slot = value;
@@ -143,15 +143,13 @@ Registry &Registry::instance() {
 
 bool Registry::add(const Operator &op) {
     //   A call carries twelve parameters and no more, so a declaration that outgrows that is refused here rather than
-    //   losing a value at the door. A channel map carries as many channels as its closed set names, and a turn-group
-    //   parameter as many groups as its value has room for, so a set wider than the value is refused in the same place.
+    //   losing a value at the door. A channel map carries as many channels as its closed set names, so a set wider than
+    //   the value is refused in the same place.
     if (op.params.size() > kParamsAtMost)
         return false;
     for (const OperatorParam &param : op.params) {
         const std::size_t named = split_csv(param.values).size();
         if (param.type == ParamType::ChannelCurves && named > kChannelCurvesAtMost)
-            return false;
-        if (param.type == ParamType::TurnGroups && named > kTurnGroupsAtMost)
             return false;
     }
     return ops_.emplace(op.name, op).second;
@@ -191,8 +189,8 @@ const char *param_type_name(ParamType type) {
         return "numbers";
     case ParamType::ChannelCurves:
         return "curves";
-    case ParamType::TurnGroups:
-        return "turn groups";
+    case ParamType::PoseGroups:
+        return "poses";
     }
     return "text";
 }
@@ -224,8 +222,8 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
     case ParamType::ChannelCurves:
         fits = kind == NativeValueKind::ChannelMap;
         break;
-    case ParamType::TurnGroups:
-        fits = kind == NativeValueKind::TurnLists;
+    case ParamType::PoseGroups:
+        fits = kind == NativeValueKind::PoseMaps;
         break;
     }
     if (fits)
@@ -333,11 +331,11 @@ const ChannelCurves *param_curves(const Params &params, std::string_view param_n
     return nullptr;
 }
 
-const TurnGroups *param_turn_groups(const Params &params, std::string_view param_name) {
+const PoseGroups *param_pose_groups(const Params &params, std::string_view param_name) {
     for (std::uint8_t at = 0; at < params.count; at++) {
         if (params.entries[at].name != param_name)
             continue;
-        return std::get_if<TurnGroups>(&params.entries[at].value);
+        return std::get_if<PoseGroups>(&params.entries[at].value);
     }
     return nullptr;
 }
@@ -390,8 +388,8 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
     store_texts(params, op, param_name, value);
 }
 
-void put_param(Params &params, const Operator &op, std::string_view param_name, const TurnGroups &value) {
-    store_turn_groups(params, op, param_name, value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value) {
+    store_pose_groups(params, op, param_name, value);
 }
 
 std::vector<std::string> split_csv(const std::string &declared) {

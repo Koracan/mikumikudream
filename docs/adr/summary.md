@@ -64,7 +64,11 @@
 - [0060](0060-a-batch-crosses-as-a-snapshot.md)：一批字节以不可变快照跨到绘制线程，绘制一轮读的那份不会被下一拍换掉
 - [0063](0063-a-part-comes-from-two-asset-groupings.md)：部位骨侧取表示枠、顶点侧取材质，两侧不要求一致，也不猜名字
 - [0064](0064-the-repair-of-penetration-is-not-an-operator.md)：启发式的穿模修复不进算子层，求解器住在写脚本的人那里
-- [0065](0065-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，同一骨子树内部的自穿不成对
+- [0065](0065-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，同一骨子树内部的自穿不成对，下限由调用者点名
 - [0066](0066-a-candidate-pose-is-composed-not-re-evaluated.md)：候选姿态由算子就地合成，反依赖三类闭包，等价归判据
 - [0067](0067-a-candidate-answers-what-its-pose-cost.md)：候选的姿态代价由读数答出，接触与姿态的相减仍是调用者的策略
 - [0068](0068-a-document-write-stands-the-selection-on-a-model.md)：换掉模型的写把选择站到新文档的一份模型上，场景有一份模型时总有一个当前模型
+- [0069](0069-the-crossing-answers-part-pairs.md)：穿插逐部位对答出，点侧取材质、面侧取表示枠，同部位单列，求和不去重
+- [0070](0070-every-row-carries-the-same-row-of-this-frame.md)：每一行带这一帧的同一行，差量是同一行两格之差，k 按变化截
+- [0071](0071-a-candidate-is-the-key-about-to-be-written.md)：候选是即将写入的那个键，绝对四元数，轴角不再收
+- [0072](0072-a-key-that-does-not-hold-is-answered-not-refused.md)：写下去留不住的骨逐帧答出，不拒答

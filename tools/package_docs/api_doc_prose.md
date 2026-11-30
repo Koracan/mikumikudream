@@ -14,7 +14,7 @@ Both programs embed `{{module:mmdm}}`. ./SKILL.md hands a script to either of th
 ### invoke_operator
 <!-- skill/invoke_operator: the one entry that calls an operator, and the Python type each parameter takes -->
 
-`{{module_entry:invoke_operator}}(name, **params)` is the only entry that calls an operator: the name positionally, each parameter by keyword, without the leading dashes its section shows. The type column is the value to pass: text is str, integer int, number int or float, switch bool, integers or numbers a list or tuple of numbers, texts a list or tuple of str, a curve a dict of declared channel name to four numbers, a turn group a list of groups where a group is a list of turns and a turn is a bone name and four numbers; None leaves a parameter out entirely.
+`{{module_entry:invoke_operator}}(name, **params)` is the only entry that calls an operator: the name positionally, each parameter by keyword, without the leading dashes its section shows. The type column is the value to pass: text is str, integer int, number int or float, switch bool, integers or numbers a list or tuple of numbers, texts a list or tuple of str, a curve a dict of declared channel name to four numbers, a pose a list of candidates where a candidate is a dict of bone name to the four numbers x, y, z, w of the rotation a key on that bone carries; None leaves a parameter out entirely.
 
 ```python
 import mmdm

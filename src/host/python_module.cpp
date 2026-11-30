@@ -203,38 +203,13 @@ bool is_a_number_value(PyObject *item) {
     return PyLong_Check(item) || PyFloat_Check(item);
 }
 
-//   A turn is a bone name and the four numbers after it, which is the one width the conversion below reads.
-constexpr Py_ssize_t kATurnCarries = 5;
+//   A quaternion is the four numbers a key's rotation is written and read with, x,y,z,w in that order.
+constexpr Py_ssize_t kAQuaternionCarries = 4;
 
-bool is_a_sequence_of(PyObject *item, bool (*an_element)(PyObject *));
-
-bool an_element_of_a_group(PyObject *item) { return PyList_Check(item) || PyTuple_Check(item); }
-
-//   One group of a candidate as a caller spells it: a list of turns, and a turn is a list too. What a turn carries is
-//   checked where the value is converted, so a turn of the wrong width is refused with a sentence about that width and
-//   not with "this is not a candidate".
-bool is_a_turn_group(PyObject *item) { return is_a_sequence_of(item, an_element_of_a_group); }
-
-//   The candidate set as a caller spells it: a list of groups, which is a list of lists of lists.
-bool is_a_sequence_of(PyObject *item, bool (*an_element)(PyObject *)) {
-    if (!PyList_Check(item) && !PyTuple_Check(item))
-        return false;
-    const Py_ssize_t count = PySequence_Size(item);
-    if (count < 0)
-        return false;
-    for (Py_ssize_t at = 0; at < count; ++at) {
-        PyObject *element = PySequence_GetItem(item, at);
-        if (element == nullptr) {
-            PyErr_Clear();
-            return false;
-        }
-        const bool usable = an_element(element);
-        Py_DECREF(element);
-        if (!usable)
-            return false;
-    }
-    return true;
-}
+//   One candidate as a caller spells it: a dict of bone name to the x,y,z,w quaternion a key on that bone carries. What
+//   a bone carries is checked where the value is converted, so a rotation that is not four numbers is refused with a
+//   sentence about those four numbers and not with "this is not a candidate".
+bool is_a_pose_group(PyObject *item) { return PyDict_Check(item); }
 
 operators::NativeValueKind kind_of(PyObject *value) {
     if (value == Py_None)
@@ -253,7 +228,7 @@ operators::NativeValueKind kind_of(PyObject *value) {
             return operators::NativeValueKind::NumberList;
         bool all_text = true;
         bool all_numbers = true;
-        bool all_groups = true;
+        bool all_pose_groups = true;
         for (Py_ssize_t at = 0; at < count; ++at) {
             PyObject *item = PySequence_GetItem(value, at);
             if (item == nullptr) {
@@ -262,14 +237,14 @@ operators::NativeValueKind kind_of(PyObject *value) {
             }
             all_text = all_text && PyUnicode_Check(item);
             all_numbers = all_numbers && is_a_number_value(item);
-            all_groups = all_groups && is_a_turn_group(item);
+            all_pose_groups = all_pose_groups && is_a_pose_group(item);
             Py_DECREF(item);
         }
         if (all_text)
             return operators::NativeValueKind::TextList;
         if (all_numbers)
             return operators::NativeValueKind::NumberList;
-        return all_groups ? operators::NativeValueKind::TurnLists : operators::NativeValueKind::Other;
+        return all_pose_groups ? operators::NativeValueKind::PoseMaps : operators::NativeValueKind::Other;
     }
     if (PyDict_Check(value))
         return operators::NativeValueKind::ChannelMap;
@@ -297,7 +272,7 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                                  : kind_name(value);
     //   An empty list is the empty candidate set as much as it is an empty number list, and it is the one value whose
     //   kind the declaration alone does not decide.
-    const bool the_empty_candidate_set = spec.type == operators::ParamType::TurnGroups &&
+    const bool the_empty_candidate_set = spec.type == operators::ParamType::PoseGroups &&
                                          kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0;
     if (!the_empty_candidate_set) {
         if (const std::string problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
@@ -509,9 +484,9 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
         operators::put_param(out, op, spec.name, curves);
         return true;
     }
-    case operators::ParamType::TurnGroups: {
+    case operators::ParamType::PoseGroups: {
         const Py_ssize_t groups = PySequence_Size(value);
-        if (groups > static_cast<Py_ssize_t>(operators::kTurnGroupsAtMost)) {
+        if (groups > static_cast<Py_ssize_t>(operators::kPoseGroupsAtMost)) {
             refuse_call(g_invalid_params_error, operator_name,
                         TextBuilder()
                             .literal("operator '")
@@ -519,8 +494,8 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                             .literal("': refusing: --")
                             .literal(spec.name)
                             .literal(" carries at most ")
-                            .integer(static_cast<long long>(operators::kTurnGroupsAtMost))
-                            .literal(" groups (got ")
+                            .integer(static_cast<long long>(operators::kPoseGroupsAtMost))
+                            .literal(" candidates (got ")
                             .integer(static_cast<long long>(groups))
                             .literal("); nothing was done")
                             .take());
@@ -533,13 +508,13 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                 PyErr_Clear();
                 return false;
             }
-            const Py_ssize_t count = PySequence_Size(one);
+            const Py_ssize_t count = PyDict_Size(one);
             Py_DECREF(one);
             if (count < 0)
                 return false;
             wanted_turns += count;
         }
-        if (wanted_turns > static_cast<Py_ssize_t>(operators::kTurnsAtMost)) {
+        if (wanted_turns > static_cast<Py_ssize_t>(operators::kPoseTurnsAtMost)) {
             refuse_call(g_invalid_params_error, operator_name,
                         TextBuilder()
                             .literal("operator '")
@@ -547,14 +522,14 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                             .literal("': refusing: --")
                             .literal(spec.name)
                             .literal(" carries at most ")
-                            .integer(static_cast<long long>(operators::kTurnsAtMost))
-                            .literal(" turns over all its groups (got ")
+                            .integer(static_cast<long long>(operators::kPoseTurnsAtMost))
+                            .literal(" bone turns over all its candidates (got ")
                             .integer(static_cast<long long>(wanted_turns))
                             .literal("); nothing was done")
                             .take());
             return false;
         }
-        operators::TurnGroups turns;
+        operators::PoseGroups poses;
         std::size_t at_turn = 0;
         for (Py_ssize_t group = 0; group < groups; ++group) {
             PyObject *one = PySequence_GetItem(value, group);
@@ -562,64 +537,51 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                 PyErr_Clear();
                 return false;
             }
-            const Py_ssize_t count = PySequence_Size(one);
-            for (Py_ssize_t at = 0; at < count; ++at) {
-                PyObject *turn = PySequence_GetItem(one, at);
-                if (turn == nullptr) {
-                    Py_DECREF(one);
-                    PyErr_Clear();
-                    return false;
-                }
-                const bool a_sequence = PyList_Check(turn) || PyTuple_Check(turn);
-                const Py_ssize_t cells = a_sequence ? PySequence_Size(turn) : -1;
-                if (cells != kATurnCarries) {
-                    TextBuilder why;
-                    why.literal("operator '")
-                        .literal(operator_name)
-                        .literal("': refusing: --")
-                        .literal(spec.name)
-                        .literal(" carries a turn that is not a bone name and four numbers (got ")
-                        .literal(kind_name(turn));
-                    if (a_sequence)
-                        why.literal(" of ").integer(static_cast<long long>(cells));
-                    why.literal("); nothing was done");
-                    refuse_call(g_invalid_params_error, operator_name, why.take());
-                    Py_DECREF(turn);
-                    Py_DECREF(one);
-                    return false;
-                }
-                PyObject *bone = PySequence_GetItem(turn, 0);
-                if (bone == nullptr || !PyUnicode_Check(bone)) {
+            PyObject *bone = nullptr;
+            PyObject *rotation = nullptr;
+            Py_ssize_t budget = 0;
+            while (PyDict_Next(one, &budget, &bone, &rotation)) {
+                if (!PyUnicode_Check(bone)) {
                     refuse_call(g_invalid_params_error, operator_name,
                                 TextBuilder()
                                     .literal("operator '")
                                     .literal(operator_name)
                                     .literal("': refusing: --")
                                     .literal(spec.name)
-                                    .literal(" carries a turn whose bone name is not text (got ")
+                                    .literal(" carries a candidate whose bone name is not text (got ")
                                     .literal(kind_name(bone))
                                     .literal("); nothing was done")
                                     .take());
-                    Py_XDECREF(bone);
-                    Py_DECREF(turn);
                     Py_DECREF(one);
                     return false;
                 }
                 Py_ssize_t name_size = 0;
                 const char *body = PyUnicode_AsUTF8AndSize(bone, &name_size);
                 if (body == nullptr) {
-                    Py_DECREF(bone);
-                    Py_DECREF(turn);
                     Py_DECREF(one);
                     return false;
                 }
-                operators::Turn &written = turns.turns[at_turn];
-                written.bone = std::string_view(body, static_cast<std::size_t>(name_size));
-                Py_DECREF(bone);
-                double numbers[operators::kCurveNumbers] = {0.0, 0.0, 0.0, 0.0};
+                const bool a_sequence = PyList_Check(rotation) || PyTuple_Check(rotation);
+                const Py_ssize_t cells = a_sequence ? PySequence_Size(rotation) : -1;
+                if (cells != kAQuaternionCarries) {
+                    TextBuilder why;
+                    why.literal("operator '")
+                        .literal(operator_name)
+                        .literal("': refusing: --")
+                        .literal(spec.name)
+                        .literal(" carries a bone whose rotation is not four numbers (got ")
+                        .literal(kind_name(rotation));
+                    if (a_sequence)
+                        why.literal(" of ").integer(static_cast<long long>(cells));
+                    why.literal("); nothing was done");
+                    refuse_call(g_invalid_params_error, operator_name, why.take());
+                    Py_DECREF(one);
+                    return false;
+                }
+                double numbers[kAQuaternionCarries] = {0.0, 0.0, 0.0, 0.0};
                 bool all_numbers = true;
-                for (Py_ssize_t cell = 0; cell < kATurnCarries - 1; ++cell) {
-                    PyObject *item = PySequence_GetItem(turn, cell + 1);
+                for (Py_ssize_t cell = 0; cell < kAQuaternionCarries; ++cell) {
+                    PyObject *item = PySequence_GetItem(rotation, cell);
                     if (item == nullptr) {
                         PyErr_Clear();
                         all_numbers = false;
@@ -634,7 +596,6 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                         break;
                     }
                 }
-                Py_DECREF(turn);
                 if (!all_numbers) {
                     refuse_call(g_invalid_params_error, operator_name,
                                 TextBuilder()
@@ -642,25 +603,27 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
                                     .literal(operator_name)
                                     .literal("': refusing: --")
                                     .literal(spec.name)
-                                    .literal(" carries a turn whose axis and angle are not all numbers (got ")
-                                    .literal(kind_name(one))
+                                    .literal(" carries a bone whose rotation is not four numbers (got ")
+                                    .literal(kind_name(rotation))
                                     .literal("); nothing was done")
                                     .take());
                     Py_DECREF(one);
                     return false;
                 }
-                written.axis_x = numbers[0];
-                written.axis_y = numbers[1];
-                written.axis_z = numbers[2];
-                written.angle = numbers[3];
+                operators::PoseTurn &written = poses.turns[at_turn];
+                written.bone = std::string_view(body, static_cast<std::size_t>(name_size));
+                written.x = numbers[0];
+                written.y = numbers[1];
+                written.z = numbers[2];
+                written.w = numbers[3];
                 at_turn += 1;
             }
-            turns.ends[group] = static_cast<std::uint8_t>(at_turn);
-            turns.groups = static_cast<std::uint8_t>(group + 1);
+            poses.ends[group] = static_cast<std::uint8_t>(at_turn);
+            poses.groups = static_cast<std::uint8_t>(group + 1);
             Py_DECREF(one);
         }
-        turns.count = static_cast<std::uint8_t>(at_turn);
-        operators::put_param(out, op, spec.name, turns);
+        poses.count = static_cast<std::uint8_t>(at_turn);
+        operators::put_param(out, op, spec.name, poses);
         return true;
     }
     }

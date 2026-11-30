@@ -5,9 +5,11 @@
 判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。样机 leg-through-skirt 上腿面在帧 0 位于
 裙面背后 0.25 单位（2 厘米）、帧 12 在背后 1.0 单位（8 厘米），两片四边形的法线与绕向都同向，于是「腿→裙命中、
 裙→腿不命中」与「比探距更深的读作零」这两件事在同一份样机上读得到。另外判：--api-json 的声明与一次真调用的
-键集合相同、零转角的那一组就是同一帧的零点、五处具名拒绝（骨名、零长轴、帧、三处上限）、以及这一层不写会话
+键集合相同、读作这一帧自己那份读数的那一组就是同一帧的零点、五处具名拒绝（骨名、零长四元数、帧、三处上限）、
+以及这一层不写会话
 （编辑数据摘要不变、不是撤销的一步、世界不再走一步）。带的下限另判：同一帧上把下限抬到 2.5 厘米，那 2 厘米的
-接触就不在读数里了，而下限 1 厘米时与不点名下限读到的是同一组数；下限为负、以及下限不低于探距，都被具名拒绝。
+接触就不在读数里了，而下限 1 厘米时与下限 0 读到的是同一组数；不点名下限、下限为负、以及下限不低于探距，都被
+具名拒绝。
 每个候选还答这份姿态自己的代价：零转角的那一组是 0 度、没有骨，转 0.2 弧度的那一组是 11.4591559 度、命名的正是
 被转的那一根。
 
@@ -42,6 +44,8 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 #: 腿面与裙面各自的主权重骨名。
 LEG = "左足"
 SKIRT = "スカート"
+#: 物理写回的那根布骨：转它答得出「写下去留不住」的那一行。
+CLOTH = "布"
 #: 帧 0 的腿面在裙面背后 0.25 个单位，一单位 8 厘米，所以最深读作 2.0。
 NEAR_CM = 2.0
 #: 帧 12 的腿被键到裙面背后 1.0 个单位，所以探距 4 厘米下读不到、探距 10 厘米下最深读作 8.0。
@@ -80,6 +84,7 @@ FLOOR_TO_CEILING_CM = 5.0
 
 SCRIPT = """
 import json
+import math
 import os
 import sys
 
@@ -96,6 +101,19 @@ def call(_operator, **params):
         return {"ok": False, "data": None, "error": str(exc), "exit_code": getattr(exc, "exit_code", None)}
 
 
+def a_turn(name, radians):
+    #   一个候选：那根骨的键会带的那份旋转，绕 x 轴转这么多个弧度。
+    half = radians / 2.0
+    return {name: [math.sin(half), 0.0, 0.0, math.cos(half)]}
+
+
+def together(*turns):
+    held = {}
+    for one in turns:
+        held.update(one)
+    return held
+
+
 out = {}
 out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
 call("new_project")
@@ -107,67 +125,72 @@ out["state"] = call("state")
 out["bones"] = call("dump_bones", output=BONES_OUT, format="json")
 out["digest_before"] = call("digest", scope="edit_data")
 out["checkpoint_before"] = call("push_checkpoint", label="before")
-out["zero_point"] = call("crossings", frame=0, reach_cm=4, k=8, candidates=[[]])
+out["zero_point"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
 out["world_after_first"] = call("world_diagnostics")
-out["zero_angle"] = call("crossings", frame=0, reach_cm=4, k=8, candidates=[[["__LEG__", 0, 1, 0, 0.0]]])
-out["same_frame_again"] = call("crossings", frame=0, reach_cm=4, k=8, candidates=[[]])
+out["zero_angle"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8,
+                         candidates=[{"__LEG__": [0.0, 0.0, 0.0, 1.0]}])
+out["same_frame_again"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
 out["world_after_second"] = call("world_diagnostics")
-out["k_zero"] = call("crossings", frame=0, reach_cm=4, k=0, candidates=[[["__LEG__", 1, 0, 0, 0.2]]])
-out["no_candidates"] = call("crossings", frame=0, reach_cm=4)
-out["default_reach"] = call("crossings", frame=0, k=8, candidates=[[]])
-out["explicit_two"] = call("crossings", frame=0, reach_cm=2, k=8, candidates=[[]])
-out["two_groups"] = call("crossings", frame=0, reach_cm=4, k=8,
-                         candidates=[[], [["__LEG__", 1, 0, 0, 0.2]]])
+out["k_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=0, candidates=[a_turn("__LEG__", 0.2)])
+#   不点名下限的调用在这一版里被拒：带子就是读数，尺子由调用方给。
+out["no_floor"] = call("crossings", frame=0, reach_cm=4, candidates=[{}])
+out["no_candidates"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0)
+out["default_reach"] = call("crossings", frame=0, min_depth_cm=0, k=8, candidates=[{}])
+out["explicit_two"] = call("crossings", frame=0, reach_cm=2, min_depth_cm=0, k=8, candidates=[{}])
+out["two_groups"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8,
+                         candidates=[{}, a_turn("__LEG__", 0.2)])
 # 转 0.2 弧度把腿面转出了 4 厘米的探距，所以「几条转角一起生效」这三格在 40 厘米上读。
-out["leg_turned"] = call("crossings", frame=0, reach_cm=40, k=8, candidates=[[["__LEG__", 1, 0, 0, 0.2]]])
-out["skirt_turned"] = call("crossings", frame=0, reach_cm=40, k=8, candidates=[[["__SKIRT__", 1, 0, 0, 0.2]]])
-out["both_turned"] = call("crossings", frame=0, reach_cm=40, k=8,
-                          candidates=[[["__LEG__", 1, 0, 0, 0.2], ["__SKIRT__", 1, 0, 0, 0.2]]])
-out["leg_turned_twice"] = call("crossings", frame=0, reach_cm=40, k=8,
-                               candidates=[[["__LEG__", 1, 0, 0, 0.1], ["__LEG__", 1, 0, 0, 0.1]]])
-out["leg_turned_once"] = call("crossings", frame=0, reach_cm=40, k=8, candidates=[[["__LEG__", 1, 0, 0, 0.1]]])
-out["frame12_narrow"] = call("crossings", frame=12, reach_cm=4, k=8, candidates=[[]])
-out["frame12_wide"] = call("crossings", frame=12, reach_cm=10, k=8, candidates=[[]])
-out["floor_under"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=1.0, k=8, candidates=[[]])
-out["floor_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=2.5, k=8, candidates=[[]])
-out["floor_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[[]])
+out["leg_turned"] = call("crossings", frame=0, reach_cm=40, min_depth_cm=0, k=8, candidates=[a_turn("__LEG__", 0.2)])
+out["skirt_turned"] = call("crossings", frame=0, reach_cm=40, min_depth_cm=0, k=8, candidates=[a_turn("__SKIRT__", 0.2)])
+out["both_turned"] = call("crossings", frame=0, reach_cm=40, min_depth_cm=0, k=8,
+                          candidates=[together(a_turn("__LEG__", 0.2), a_turn("__SKIRT__", 0.2))])
+out["leg_turned_once"] = call("crossings", frame=0, reach_cm=40, min_depth_cm=0, k=8,
+                              candidates=[a_turn("__LEG__", 0.1)])
+out["physics_turned"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8,
+                             candidates=[a_turn("__CLOTH__", 0.2)])
+out["frame12_narrow"] = call("crossings", frame=12, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
+out["frame12_wide"] = call("crossings", frame=12, reach_cm=10, min_depth_cm=0, k=8, candidates=[{}])
+out["floor_under"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=1.0, k=8, candidates=[{}])
+out["floor_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=2.5, k=8, candidates=[{}])
+out["floor_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
 out["world_after_frame12"] = call("world_diagnostics")
 out["cursor_set"] = call("set_frame", frame=12)
-out["cursor_frame"] = call("crossings", reach_cm=10, k=1, candidates=[[]])
+out["cursor_frame"] = call("crossings", reach_cm=10, min_depth_cm=0, k=1, candidates=[{}])
 out["digest_after"] = call("digest", scope="edit_data")
 out["checkpoint_after"] = call("push_checkpoint", label="after")
-out["frame_below"] = call("crossings", frame=-1, reach_cm=4)
-out["frame_above"] = call("crossings", frame=25, reach_cm=4)
-out["unknown_bone"] = call("crossings", frame=0, reach_cm=4, candidates=[[["no.such.bone", 0, 1, 0, 0.5]]])
-out["zero_axis"] = call("crossings", frame=0, reach_cm=4, candidates=[[["__LEG__", 0, 0, 0, 0.5]]])
-out["groups_over"] = call("crossings", frame=0, reach_cm=4, candidates=[[]] * 33)
-out["groups_at_most"] = call("crossings", frame=0, reach_cm=4, k=1, candidates=[[]] * 32)
-out["turns_over"] = call("crossings", frame=0, reach_cm=4, candidates=[[["__LEG__", 0, 1, 0, 0.1]] * 4] * 25)
-out["turns_at_most"] = call("crossings", frame=0, reach_cm=4, k=1, candidates=[[["__LEG__", 0, 1, 0, 0.0]] * 96])
-out["pairs_over"] = call("crossings", frame=0, reach_cm=4, k=17)
-out["reach_zero"] = call("crossings", frame=0, reach_cm=0)
+out["frame_below"] = call("crossings", frame=-1, reach_cm=4, min_depth_cm=0)
+out["frame_above"] = call("crossings", frame=25, reach_cm=4, min_depth_cm=0)
+out["unknown_bone"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0,
+                           candidates=[{"no.such.bone": [0.0, 0.0, 0.0, 1.0]}])
+out["zero_quaternion"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0,
+                              candidates=[{"__LEG__": [0.0, 0.0, 0.0, 0.0]}])
+out["groups_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, candidates=[{}] * 33)
+out["groups_at_most"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=1, candidates=[{}] * 32)
+out["pairs_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=17)
+out["reach_zero"] = call("crossings", frame=0, reach_cm=0, min_depth_cm=0)
 out["floor_negative"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=-0.5)
 out["floor_at_reach"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=4)
 out["floor_past_reach"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=9)
 out["preview_set"] = call("set_preview", name="real-time")
-out["real_time"] = call("crossings", frame=0, reach_cm=4)
+out["real_time"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0)
 call("set_preview", name="export")
 call("new_project")
 call("add_model", path=os.path.join(GENERATED, "sandwich.pmx"))
 call("select_row", row="model:0")
 call("open_motion", path=os.path.join(GENERATED, "sandwich.vmd"))
-out["sandwich"] = call("crossings", frame=0, reach_cm=8, k=16, candidates=[[]])
-out["sandwich_turned"] = call("crossings", frame=0, reach_cm=8, k=16,
-                              candidates=[[["__PIN__", 1, 0, 0, 0.05]]])
-out["sandwich_turned_k1"] = call("crossings", frame=0, reach_cm=8, k=1,
-                                 candidates=[[["__PIN__", 1, 0, 0, 0.05]]])
+out["sandwich"] = call("crossings", frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
+out["sandwich_turned"] = call("crossings", frame=0, reach_cm=8, min_depth_cm=0, k=16,
+                              candidates=[a_turn("__PIN__", 0.05)])
+out["sandwich_turned_k1"] = call("crossings", frame=0, reach_cm=8, min_depth_cm=0, k=1,
+                                 candidates=[a_turn("__PIN__", 0.05)])
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
 
 
 def script_text():
-    return SCRIPT.replace("__LEG__", LEG).replace("__SKIRT__", SKIRT).replace("__PIN__", PIN)
+    return (SCRIPT.replace("__LEG__", LEG).replace("__SKIRT__", SKIRT).replace("__PIN__", PIN)
+            .replace("__CLOTH__", CLOTH))
 
 
 def fold(text, limit=900):
@@ -261,6 +284,11 @@ def the_pair(candidate, a, b):
             return pair
     return None
 
+def a_frame_row(a, b, hits, deepest_cm):
+    """这一帧自己的一条骨对记录：它的变化相对自己为零，于是三格差量都是 0。"""
+    return {"a": a, "b": b, "hits": hits, "deepest_cm": deepest_cm, "mean_cm": deepest_cm,
+            "delta_hits": 0, "delta_deepest_cm": 0.0, "delta_mean_cm": 0.0}
+
 
 def flattened(value, prefix=""):
     """一次答案的键按路径摊平：一个列表只读它第一格，与 --api-json 的声明同一种路径拼法。"""
@@ -275,8 +303,9 @@ def flattened(value, prefix=""):
                 out.add(path)
         return out
     if isinstance(value, list):
+        #   一个空列表自己不带键：它的键只在那些真的写了记录的答案里出现。
         if not value:
-            return {prefix + "[]"}
+            return set()
         return flattened(value[0], prefix + "[]")
     return {prefix}
 
@@ -324,22 +353,27 @@ def the_bone_names():
 class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_api_json_carries_the_crossing_and_its_version(self):
-        self.assertEqual("mmdm.api/51", api_json()["schema"])
+        self.assertEqual("mmdm.api/52", api_json()["schema"])
         declaration = the_declaration()
         self.assertTrue(declaration["visible"])
         self.assertEqual([], declaration["writes"])
-        wanted = {"frame": ("integer", False), "candidates": ("turn groups", False),
-                  "reach_cm": ("number", False), "min_depth_cm": ("number", False),
+        wanted = {"frame": ("integer", False), "candidates": ("poses", False),
+                  "reach_cm": ("number", False), "min_depth_cm": ("number", True),
                   "k": ("integer", False)}
         got = {param["name"]: (param["type"], param["required"]) for param in declaration["params"]}
         self.assertEqual(wanted, got)
 
     def test_the_declaration_and_a_call_answer_the_same_keys(self):
         declared = declared_paths(the_declaration()["data"]["fields"])
-        #   一条记录要么答自己碰到的对，要么答这一帧自己的读数：两份记录拼起来才是答案的全部键。
-        answered = flattened(dict(a_reading("zero_point"),
-                                  candidates=[dict(the_candidate(a_reading("zero_point")),
-                                                   **the_candidate(a_reading("leg_turned")))]))
+        #   一条记录要么答自己碰到的对，要么答这一帧自己的读数，要么答写下去留不住的骨：几份记录拼起来才是答案的全部键。
+        answered = set()
+        answered.add("candidates")
+        for name in ("zero_point", "leg_turned", "physics_turned"):
+            data = dict(a_reading(name))
+            data.pop("candidates", None)
+            answered |= flattened(data)
+            for record in a_reading(name)["candidates"]:
+                answered |= flattened(record, "candidates[]")
         self.assertEqual(sorted(declared), sorted(answered))
 
     def test_the_leg_is_behind_the_skirt_at_the_rest_frame(self):
@@ -358,8 +392,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertEqual([], candidate["pairs"])
         self.assertEqual(4, candidate["frame_hits"])
         self.assertEqual(NEAR_CM, candidate["frame_deepest_cm"])
-        self.assertEqual([{"a": LEG, "b": SKIRT, "hits": 4, "deepest_cm": NEAR_CM, "mean_cm": NEAR_CM}],
-                         the_frame_pairs(data))
+        self.assertEqual([a_frame_row(LEG, SKIRT, 4, NEAR_CM)], the_frame_pairs(data))
 
     def test_the_skirt_is_not_behind_the_leg(self):
         for name in ("zero_point", "frame12_wide"):
@@ -375,8 +408,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         wide = a_reading("frame12_wide")
         self.assertEqual(4, the_candidate(wide)["frame_hits"])
         self.assertEqual(FAR_CM, the_candidate(wide)["frame_deepest_cm"])
-        self.assertEqual([{"a": LEG, "b": SKIRT, "hits": 4, "deepest_cm": FAR_CM, "mean_cm": FAR_CM}],
-                         the_frame_pairs(wide))
+        self.assertEqual([a_frame_row(LEG, SKIRT, 4, FAR_CM)], the_frame_pairs(wide))
 
     def test_a_crossing_shallower_than_the_floor_reads_as_nothing(self):
         #   腿面在裙面背后 2 厘米：下限 1 厘米时它还在带里，下限 2.5 厘米时它已经不在。
@@ -392,6 +424,11 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertEqual(0, the_candidate(over)["frame_hits"])
         self.assertEqual(0.0, the_candidate(over)["frame_deepest_cm"])
         self.assertEqual([], the_frame_pairs(over))
+
+    def test_a_call_that_names_no_floor_is_refused(self):
+        text = a_refusal("no_floor")
+        self.assertIn("min_depth_cm", text)
+        self.assertIn("requires", text)
 
     def test_a_floor_that_leaves_no_band_is_refused(self):
         self.assertIn("min_depth_cm", a_refusal("floor_negative"))
@@ -452,12 +489,9 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertNotEqual(both["deepest_cm"], leg["deepest_cm"], "the second turn of the group did not reach the pose")
         self.assertNotEqual(both["deepest_cm"], skirt["deepest_cm"],
                             "the first turn of the group did not reach the pose")
-        twice = the_pair(the_candidate(a_reading("leg_turned_twice")), LEG, SKIRT)["deepest_cm"]
         once = the_pair(the_candidate(a_reading("leg_turned_once")), LEG, SKIRT)["deepest_cm"]
-        self.assertLess(abs(twice - leg["deepest_cm"]), 1.0e-3,
-                        "two turns of half the angle read %r, one turn of the angle reads %r"
-                        % (twice, leg["deepest_cm"]))
-        self.assertGreater(abs(twice - once), 1.0, "two turns of half the angle read as one of them, not as the sum")
+        self.assertGreater(abs(leg["deepest_cm"] - once), 1.0,
+                           "half the angle read as the whole one, not as half of it")
 
     def test_a_vertex_inside_two_bones_is_counted_once_in_the_frames_own_reading(self):
         the_generated()
@@ -485,10 +519,11 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_k_names_the_head_of_one_candidates_pairs(self):
         whole = the_candidate(a_reading("sandwich_turned"))
         self.assertGreater(len(whole["pairs"]), 1, "the turned pin answered %d pair(s)" % len(whole["pairs"]))
-        depths = [pair["deepest_cm"] for pair in whole["pairs"]]
-        self.assertEqual(sorted(depths, reverse=True), depths)
+        changes = [abs(pair["delta_deepest_cm"]) for pair in whole["pairs"]]
+        self.assertEqual(sorted(changes, reverse=True), changes,
+                         "the pairs are not in the order of what they changed")
         self.assertEqual(whole["pairs"][0], the_candidate(a_reading("sandwich_turned_k1"))["pairs"][0],
-                         "k=1 did not name the deepest pair of the same call")
+                         "k=1 did not name the pair that changed most of the same call")
 
     def test_k_zero_keeps_the_sums_and_names_no_pair(self):
         data = a_reading("k_zero")
@@ -513,17 +548,15 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         for name in the_bone_names():
             self.assertIn(name, text)
 
-    def test_an_axis_of_no_length_is_refused(self):
-        text = a_refusal("zero_axis")
+    def test_a_rotation_of_no_length_is_refused(self):
+        text = a_refusal("zero_quaternion")
         self.assertIn(LEG, text)
-        self.assertIn("axis of no length", text)
+        self.assertIn("rotation of no length", text)
 
-    def test_the_three_caps_are_refused_rather_than_cut_short(self):
-        self.assertIn("at most 32 groups (got 33)", a_refusal("groups_over"))
-        self.assertIn("at most 96 turns over all its groups (got 100)", a_refusal("turns_over"))
+    def test_the_two_caps_are_refused_rather_than_cut_short(self):
+        self.assertIn("at most 32 candidates (got 33)", a_refusal("groups_over"))
         self.assertIn("at most 16 bone-pair records per list (got 17)", a_refusal("pairs_over"))
         self.assertEqual(32, len(a_reading("groups_at_most")["candidates"]))
-        self.assertEqual(4, the_candidate(a_reading("turns_at_most"))["frame_hits"])
 
     def test_a_reach_that_is_no_distance_is_refused(self):
         self.assertIn("reach_cm", a_refusal("reach_zero"))

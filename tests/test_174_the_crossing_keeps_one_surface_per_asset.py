@@ -14,6 +14,10 @@
 4.0 厘米，两个探距都够，于是探距量的是到三角形的距离，不是到平面的距离。
 
 样机由 generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
+
+候选是一份姿态：一张骨名到「这根骨的键会带的那份绝对旋转」（x,y,z,w）的表。这一帧这几根骨自己读的都是单位旋转，
+于是绕 +x 轴转 0.2 弧度写作 [sin(0.1),0,0,cos(0.1)]。下限不再有默认值，每次调用都点名它：这份用例一律点名 0，于是
+读数仍只由探距那一条边截。骨对的每一行还带这一帧自己的那一行（三个差量，帧自己的行全零），两个探距比的是整行。
 """
 import json
 import os
@@ -101,6 +105,7 @@ bone_key bone_name="bone.skirt" frame=0
 
 SCRIPT = """
 import json
+import math
 import os
 import sys
 
@@ -121,6 +126,12 @@ def crossings(**params):
     return call("crossings", **params)
 
 
+def a_turn(name, radians):
+    #   候选给的是那根骨的键会带的那份旋转：绕 x 轴转这么多弧度，这一帧这根骨自己读的是单位旋转，答案就是那一半角。
+    half = radians / 2.0
+    return {name: [math.sin(half), 0.0, 0.0, math.cos(half)]}
+
+
 out = {}
 out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": OUT})
 FOLD = os.path.join(OUT, "fold-of-three-parts.pmx")
@@ -139,25 +150,28 @@ call("set_frame", frame=0)
 call("set_preview", name="export")
 out["ledger_before"] = call("derived_store")
 call("select_row", row="model:0")
-out["first"] = crossings(frame=0, reach_cm=8, k=16, candidates=[[]])
+out["first"] = crossings(frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
 out["ledger_first"] = call("derived_store")
-out["again"] = crossings(frame=0, reach_cm=8, k=16, candidates=[[]])
+out["again"] = crossings(frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
 out["ledger_again"] = call("derived_store")
 call("select_row", row="model:1")
-out["other_instance"] = crossings(frame=0, reach_cm=8, k=16, candidates=[[]])
+out["other_instance"] = crossings(frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
 out["ledger_other_instance"] = call("derived_store")
 call("set_frame", frame=12)
-out["elsewhere"] = crossings(frame=12, reach_cm=8, k=16, candidates=[[]])
+out["elsewhere"] = crossings(frame=12, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
 out["ledger_other_frame"] = call("derived_store")
 
 # 二、一次调用里的多组候选与逐组调用。
 call("select_row", row="model:0")
 call("set_frame", frame=0)
-GROUPS = [[], [["__LEG__", 1, 0, 0, 0.2]], [["__SKIRT__", 1, 0, 0, 0.2]],
-          [["__LEG__", 1, 0, 0, 0.2], ["__SKIRT__", 1, 0, 0, 0.2]]]
-out["together"] = crossings(frame=0, reach_cm=40, k=16, candidates=GROUPS)
+LEG_TURN = a_turn("__LEG__", 0.2)
+SKIRT_TURN = a_turn("__SKIRT__", 0.2)
+BOTH = dict(LEG_TURN)
+BOTH.update(SKIRT_TURN)
+GROUPS = [{}, LEG_TURN, SKIRT_TURN, BOTH]
+out["together"] = crossings(frame=0, reach_cm=40, min_depth_cm=0, k=16, candidates=GROUPS)
 for at, group in enumerate(GROUPS):
-    out["alone_%d" % at] = crossings(frame=0, reach_cm=40, k=16, candidates=[group])
+    out["alone_%d" % at] = crossings(frame=0, reach_cm=40, min_depth_cm=0, k=16, candidates=[group])
 
 # 三、探距减半，以及同一根骨的两侧永不成对。
 call("new_project")
@@ -165,14 +179,14 @@ call("add_model", path=FOLD)
 call("select_row", row="model:0")
 call("open_motion", path=FOLD_MOTION)
 call("set_frame", frame=0)
-out["wide"] = crossings(frame=0, reach_cm=4, k=16, candidates=[[]])
-out["narrow"] = crossings(frame=0, reach_cm=2, k=16, candidates=[[]])
+out["wide"] = crossings(frame=0, reach_cm=4, min_depth_cm=0, k=16, candidates=[{}])
+out["narrow"] = crossings(frame=0, reach_cm=2, min_depth_cm=0, k=16, candidates=[{}])
 call("new_project")
 call("add_model", path=ONE)
 call("select_row", row="model:0")
 call("open_motion", path=ONE_MOTION)
 call("set_frame", frame=0)
-out["one_part"] = crossings(frame=0, reach_cm=4, k=16, candidates=[[]])
+out["one_part"] = crossings(frame=0, reach_cm=4, min_depth_cm=0, k=16, candidates=[{}])
 
 # 四、最近的那个三角形答，而不是垂足落进去的那一个。
 call("new_project")
@@ -180,8 +194,8 @@ call("add_model", path=CORNER)
 call("select_row", row="model:0")
 call("open_motion", path=CORNER_MOTION)
 call("set_frame", frame=0)
-out["corner_wide"] = crossings(frame=0, reach_cm=6, k=16, candidates=[[]])
-out["corner_narrow"] = crossings(frame=0, reach_cm=5.5, k=16, candidates=[[]])
+out["corner_wide"] = crossings(frame=0, reach_cm=6, min_depth_cm=0, k=16, candidates=[{}])
+out["corner_narrow"] = crossings(frame=0, reach_cm=5.5, min_depth_cm=0, k=16, candidates=[{}])
 
 with open(DUMP, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)

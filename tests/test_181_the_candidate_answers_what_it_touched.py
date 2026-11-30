@@ -7,10 +7,9 @@
 一、差量的 before 侧真是这一帧的读数——判在样机 two-crossings-far-apart 上：这个样机一帧只读出两条骨对，两条都
    落在 k 之内，于是「这一帧在某一对上的读数」在答案里真的拿得到（不在帧那一串里的对，就是这一帧在它上面读作
    零，因为那一串没被 k 截过）。逐候选把 `pairs[]` 里每一对的两侧读数相加，hits 与 deepest 两格都得等于那条记录
-   的 `delta_hits` / `delta_depth`，而它的 `touched_{hits,deepest}` 就是同一批对的绝对和。真工程上这一条写不出
-   来：k=16 时帧那一串只是它自己最深的那 16 条，候选碰到的对几乎都排在外面（206 根骨 × 3 帧，没有一根骨碰到的
-   对整串都被帧那一串叫得出名字），而答案里没有逐对的差量，于是「重叠的那几对」上没有任何等式可断言。这一条在
-   真工程上删掉，不在重叠集上退成不等式。
+   的 `delta_hits` / `delta_depth`，而它的 `touched_{hits,deepest}` 就是同一批对的绝对和。每一行自己带的差量让
+   同一件事在真工程的候选上也断言得出来：不截断时，一条记录的 `delta_hits` 就是它自己那几行的和，不必先拿到这一
+   帧的分对读数。
 
 二、sum 型目标可比——同样判在这份样机上，因为这一条的内容就是 `分对和(候选) = 分对和(帧) + 差量`：帧
    那一串完整时，两侧都拼得回来；在真工程上它退成「给每个候选加同一个常数」，那是算术，不是读数。样机上四个候选
@@ -96,6 +95,7 @@ bone_key bone_name="bone.anchor" frame=0
 """
 SCRIPT = """
 import json
+import math
 import sys
 
 import mmdm
@@ -113,8 +113,25 @@ def call(_operator, **params):
         return {"ok": False, "data": None, "error": str(exc)}
 
 
-def turn(name, degrees):
-    return [name, 1, 0, 0, degrees * DEGREE]
+def quat_mul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return [aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz]
+
+
+def the_rotation_at(name, frame):
+    #   这一帧的键带的那份旋转：没有这一帧的键时，采样值就是单位旋转。
+    held = (call("motion_key", name=name, frame=frame).get("data") or {})
+    return held["rotation"] if held.get("found") else [0.0, 0.0, 0.0, 1.0]
+
+
+def a_turn(name, degrees, frame):
+    #   候选给的是那根骨的键会带的那份旋转：现在读到的那个数，乘上绕 x 轴转这么多度。
+    half = degrees * DEGREE / 2.0
+    return {name: quat_mul([math.sin(half), 0.0, 0.0, math.cos(half)], the_rotation_at(name, frame))}
 
 
 out = {}
@@ -126,13 +143,13 @@ call("open_motion", path=MOTION)
 call("set_preview", name="export")
 for frame in PLAN["frames"]:
     call("set_frame", frame=frame)
-    groups = [[turn(name, 8.0)] for name in PLAN["turned"]] + [[]]
-    out["frame%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=K, candidates=groups)
-    out["quiet%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=K,
-                                  candidates=[[turn(PLAN["quiet"], 8.0)]])
-    out["cut16_%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=K, candidates=[[]])
-    out["cut0_%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=0, candidates=[[]])
-out["no_candidates"] = call("crossings", frame=PLAN["frames"][0], reach_cm=REACH_CM)
+    groups = [a_turn(name, 8.0, frame) for name in PLAN["turned"]] + [{}]
+    out["frame%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, min_depth_cm=0, k=K, candidates=groups)
+    out["quiet%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, min_depth_cm=0, k=K,
+                                  candidates=[a_turn(PLAN["quiet"], 8.0, frame)])
+    out["cut16_%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, min_depth_cm=0, k=K, candidates=[{}])
+    out["cut0_%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, min_depth_cm=0, k=0, candidates=[{}])
+out["no_candidates"] = call("crossings", frame=PLAN["frames"][0], reach_cm=REACH_CM, min_depth_cm=0)
 call("new_project")
 call("add_model", path=GENERATED + "/two-crossings-far-apart.pmx")
 call("open_motion", path=GENERATED + "/two-crossings-far-apart.vmd")
@@ -141,9 +158,9 @@ call("dump_bones", output=BONES, format="json")
 bones = [json.loads(line)["bone"] for line in open(BONES, encoding="utf-8") if line.strip()]
 out["far_apart_bones"] = bones
 #   一个样机一帧只读得出两条对，于是 k=16 那一串就是这一帧的全部：某对不在里面就是这一帧在它上面读作零。
-out["far_apart"] = call("crossings", frame=0, reach_cm=4, k=K,
-                        candidates=[[turn(bones[1], 3.0)], [turn(bones[4], 3.0)],
-                                    [turn(bones[1], 180.0)], [turn(bones[2], 90.0)], []])
+out["far_apart"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=K,
+                        candidates=[a_turn(bones[1], 3.0, 0), a_turn(bones[4], 3.0, 0),
+                                    a_turn(bones[1], 180.0, 0), a_turn(bones[2], 90.0, 0), {}])
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
@@ -233,6 +250,22 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
                              % record["index"])
             self.assertLessEqual(abs(record["delta_depth"] - (deepest - was_deepest)), DEPTH_TOLERANCE_CM,
                                  "candidate %d: the two depths do not subtract" % record["index"])
+
+    def test_a_candidates_difference_is_the_sum_of_its_own_rows(self):
+        #   真工程上帧那一串被 k 截过，于是「这一帧在同一对上的读数」拿不到；每一行自己带的差量让同一件事在候选自己那几
+        #   行上成立，不必先要一份基线。
+        for frame in FRAMES:
+            for record in a_reading("frame%d" % frame)["candidates"][:-1]:
+                if len(record["pairs"]) != record["pairs_touched"]:
+                    continue
+                self.assertEqual(record["delta_hits"], sum(pair["delta_hits"] for pair in record["pairs"]),
+                                 "frame %d candidate %d: the difference is not the sum of its own rows"
+                                 % (frame, record["index"]))
+                self.assertLessEqual(
+                    abs(record["delta_depth"] - sum(pair["delta_deepest_cm"] for pair in record["pairs"])),
+                    DEPTH_TOLERANCE_CM,
+                    "frame %d candidate %d: the depth difference is not the sum of its own rows"
+                    % (frame, record["index"]))
 
     def test_adding_this_frames_pair_sum_to_a_difference_reproduces_the_total_on_a_fixture(self):
         data = a_reading("far_apart")

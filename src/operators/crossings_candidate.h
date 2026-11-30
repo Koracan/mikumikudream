@@ -19,23 +19,21 @@
 namespace mmdm {
 namespace operators {
 
-//   One turn a candidate asks for, resolved against this model's skeleton: the bone it turns and the rotation it asks
-//   for, already the axis-angle of the three numbers the caller spelled. The rotation is laid onto the bone's own in its
-//   parent's space, which is the increment a bone key is written in, so a turn's angle and a key's angle are one number.
+//   One turn a candidate asks for, resolved against this model's skeleton: the bone it names and the rotation a key on it
+//   carries. The rotation is the bone's own local rotation, laid as it stands and not as a turn on top of what the frame
+//   already reads, so the quaternion a caller is about to write is the quaternion this call answers.
 struct CrossingsTurn {
     BoneIndex bone = -1;
     Quat rotation;
 };
 
 //   The turns of one candidate, and why there are none when one of them cannot be read: a bone this model's skeleton
-//   does not carry, or an axis of no length to turn about. A turn of no angle asks for no rotation at all and is not a
-//   turn here, so the candidate a group of no turns asks for is the frame as it stands.
+//   does not carry, or four numbers that are no quaternion. A turn that asks for the rotation this frame already reads
+//   is not a turn here, so a candidate asking for the pose the frame stands on is the frame as it stands.
 struct CrossingsCandidate {
     std::vector<CrossingsTurn> turns;
     std::string refusal;
 };
-
-CrossingsCandidate the_turns_of_one_candidate(const ModelAsset &asset, const TurnGroups &candidates, std::size_t group);
 
 //   The relations that turn one bone's numbers into another's, and the three reverse dependencies a turn cannot
 //   reproduce: an enabled IK block's link and its target, a bone a frame's physics wrote back, and a bone another model
@@ -94,6 +92,13 @@ class TheCandidatesOfOneFrame {
     bool pose_of(const CrossingsGeometry &geometry, const std::vector<CrossingsTurn> &turns, CrossingsPose *out,
                  std::string *refusal);
 
+    //   One candidate's turns, resolved against this skeleton and this frame: a bone the skeleton does not carry or a
+    //   quaternion of no length refuses the call, and a turn that reads what the frame already reads is dropped.
+    CrossingsCandidate turns_of(const PoseGroups &candidates, std::size_t group) const;
+
+    //   What each bone of this skeleton cannot be keyed for at this frame, in the order the skeleton lists them.
+    const std::vector<CrossingsDependency> &dependencies() const { return deps_; }
+
   private:
     bool pose_through_the_door(const std::vector<CrossingsTurn> &turns, CrossingsPose *out, std::string *refusal);
     std::string the_pose_is_not_this_skeleton(std::size_t bones_answered) const;
@@ -119,12 +124,24 @@ struct CrossingsPairRecord {
     std::uint32_t a = 0;
     std::uint32_t b = 0;
     CrossingsReading reading;
+    CrossingsReading before;
+};
+
+//   One part pair of one candidate: the part its points stand in, the part its surface stands in, and the two readings
+//   summed over every direction that landed in it. Each side is one grouping's fact: the points are vertices, so their
+//   part is the material's, and the surface is triangles, so its part is the bone's display frame's.
+struct CrossingsPartPair {
+    std::uint32_t point = 0;
+    std::uint32_t surface = 0;
+    CrossingsReading now;
+    CrossingsReading before;
 };
 
 //   One candidate's answer: the bone pairs it touched, each with the reading it now has and the reading this frame had
 //   for it, so both the sums and the signed difference against the frame are this pair or that one, added up.
 struct CrossingsCandidateReading {
     std::vector<CrossingsPairRecord> pairs;
+    std::vector<CrossingsPartPair> parts;
     std::uint32_t pairs_touched = 0;
     std::uint32_t touched_hits = 0;
     float touched_deepest = 0.0f;
@@ -134,6 +151,10 @@ struct CrossingsCandidateReading {
 
 void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                        float reach, float min_depth, CrossingsCandidateReading *out);
+
+//   This frame's own part pairs, summed direction by direction the way a candidate's are. Asking for them is what walks
+//   every pair the frame found within the reach.
+std::vector<CrossingsPartPair> the_frames_parts(CrossingsFixture &fixture, const CrossingsGeometry &geometry);
 
 //   What a candidate pose costs the frame it moves: the angle the joint that turned most went through, the mean over the
 //   bones that turned at all (a caller adds them up by multiplying with the count), and which bone that was. A bone

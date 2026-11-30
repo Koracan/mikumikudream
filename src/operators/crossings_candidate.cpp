@@ -100,15 +100,23 @@ struct NewPose {
     bool has_append = false;
 };
 
+//   The angle between two rotations, in degrees: both are unit quaternions, so the cosine of half the relative turn is
+//   their dot product and the absolute value takes the sign ambiguity out.
+float degrees_between(const Quat &a, const Quat &b) {
+    const double dot = static_cast<double>(a.x) * b.x + static_cast<double>(a.y) * b.y +
+                       static_cast<double>(a.z) * b.z + static_cast<double>(a.w) * b.w;
+    const double along = std::min(1.0, std::fabs(dot));
+    return static_cast<float>(2.0 * std::acos(along) * 180.0 / static_cast<double>(kPi));
 }
 
-CrossingsCandidate the_turns_of_one_candidate(const ModelAsset &asset, const TurnGroups &candidates,
-                                              std::size_t group) {
+}
+
+CrossingsCandidate TheCandidatesOfOneFrame::turns_of(const PoseGroups &candidates, std::size_t group) const {
     CrossingsCandidate out;
     for (std::size_t at = candidates.begin_of(group); at < candidates.end_of(group); at++) {
-        const Turn &turn = candidates.turns[at];
-        const BoneIndex bone = asset.skeleton.find(std::string(turn.bone));
-        if (bone < 0 || static_cast<std::size_t>(bone) >= asset.skeleton.bones.size()) {
+        const PoseTurn &turn = candidates.turns[at];
+        const BoneIndex bone = asset_->skeleton.find(std::string(turn.bone));
+        if (bone < 0 || static_cast<std::size_t>(bone) >= asset_->skeleton.bones.size()) {
             out.turns.clear();
             out.refusal = TextBuilder()
                               .literal("candidate ")
@@ -116,38 +124,30 @@ CrossingsCandidate the_turns_of_one_candidate(const ModelAsset &asset, const Tur
                               .literal(" names a bone this model's skeleton does not carry (")
                               .literal(turn.bone)
                               .literal("); the bones it carries are ")
-                              .literal(the_bones_this_skeleton_carries(asset))
+                              .literal(the_bones_this_skeleton_carries(*asset_))
                               .take();
             return out;
         }
-        const Vec3 axis{static_cast<float>(turn.axis_x), static_cast<float>(turn.axis_y),
-                        static_cast<float>(turn.axis_z)};
-        const float axis_length = length(axis);
-        if (!(axis_length > 0.0f)) {
+        const double squared = turn.x * turn.x + turn.y * turn.y + turn.z * turn.z + turn.w * turn.w;
+        if (!(squared > 0.0)) {
             out.turns.clear();
             out.refusal = TextBuilder()
                               .literal("candidate ")
                               .integer(static_cast<long long>(group))
-                              .literal(" turns ")
+                              .literal(" names a rotation of no length on ")
                               .literal(turn.bone)
-                              .literal(" about an axis of no length")
                               .take();
             return out;
         }
-        if (!(turn.angle != 0.0))
+        const Quat rotation = quat_normalize(Quat{static_cast<float>(turn.x), static_cast<float>(turn.y),
+                                                  static_cast<float>(turn.z), static_cast<float>(turn.w)});
+        const std::size_t slot = static_cast<std::size_t>(bone);
+        //   A caller hands the pose it is about to write, so most of its turns are the numbers this frame already reads.
+        //   A turn the pipeline's own noise could account for is not a turn, and asking the frame for itself has to read
+        //   as the frame instead of as a candidate that happens to move nothing.
+        if (slot < settled_.anim_rotate.size() &&
+            degrees_between(rotation, settled_.anim_rotate[slot]) < kTurnedAtLeast)
             continue;
-        const Quat rotation = quat_from_axis_angle(axis * (1.0f / axis_length), static_cast<float>(turn.angle));
-        //   Two turns of one group on one bone both apply, in the order the group names them: the later one is laid on
-        //   the rotation the earlier one already left.
-        CrossingsTurn *already = nullptr;
-        for (CrossingsTurn &held : out.turns) {
-            if (held.bone == bone)
-                already = &held;
-        }
-        if (already != nullptr) {
-            already->rotation = quat_normalize(quat_mul(rotation, already->rotation));
-            continue;
-        }
         out.turns.push_back(CrossingsTurn{bone, rotation});
     }
     return out;
@@ -314,7 +314,7 @@ void compose_the_turns(const ModelAsset &asset, const CrossingsPose &settled,
             continue;
         }
         if (turned[i] != 0)
-            pose[i].anim_rotate = quat_normalize(quat_mul(turn_of[i], pose[i].anim_rotate));
+            pose[i].anim_rotate = turn_of[i];
         if (pose[i].has_append) {
             const BoneAppend &append = asset.skeleton.bones[i].append;
             const std::size_t pi = static_cast<std::size_t>(append.parent);
@@ -403,8 +403,7 @@ bool TheCandidatesOfOneFrame::pose_through_the_door(const std::vector<CrossingsT
         GestureOverrideBone entry;
         entry.bone = turn.bone;
         entry.has_rotation = true;
-        entry.rotation =
-            quat_normalize(quat_mul(turn.rotation, settled_.anim_rotate[static_cast<std::size_t>(turn.bone)]));
+        entry.rotation = quat_normalize(turn.rotation);
         candidate.put(entry);
     }
     const session::View under =
@@ -520,7 +519,47 @@ void note_one_direction(CrossingsCandidateReading *out, std::uint32_t from, std:
     out->touched_deepest += fresh.deepest;
     out->delta_hits += static_cast<long long>(fresh.inside_points) - static_cast<long long>(before.inside_points);
     out->delta_depth += fresh.deepest - before.deepest;
-    out->pairs.push_back(CrossingsPairRecord{from, to, fresh});
+    out->pairs.push_back(CrossingsPairRecord{from, to, fresh, before});
+}
+
+//   The part one side's surface stands in: the part its bone does.
+std::uint32_t the_part_of_a_bone(const CrossingsGeometry &geometry, std::uint32_t bone) {
+    return bone < geometry.bone_part.size() ? geometry.bone_part[bone] : 0u;
+}
+
+//   One part's slice of one direction, folded into the part pair it lands in: what the candidate reads there now, and
+//   what this frame read there. Both sides are kept, because a slice that read something and reads nothing now is one of
+//   the rows a fixer opens the answer for.
+void note_one_part(CrossingsCandidateReading *out, const CrossingsPartReading &held, std::uint32_t surface, bool now) {
+    if (held.inside_points == 0)
+        return;
+    CrossingsPartPair *row = nullptr;
+    for (CrossingsPartPair &held_row : out->parts) {
+        if (held_row.point == held.part && held_row.surface == surface) {
+            row = &held_row;
+            break;
+        }
+    }
+    if (row == nullptr) {
+        out->parts.push_back(CrossingsPartPair{});
+        row = &out->parts.back();
+        row->point = held.part;
+        row->surface = surface;
+    }
+    CrossingsReading *side = now ? &row->now : &row->before;
+    side->inside_points += held.inside_points;
+    side->depth += held.depth;
+    side->deepest = std::max(side->deepest, held.deepest);
+}
+
+//   One direction's part slices on one side of the answer: the candidate's own and this frame's, both folded into the
+//   same part pairs.
+void note_the_parts(CrossingsCandidateReading *out, const std::vector<CrossingsPartReading> &fresh,
+                    const std::vector<CrossingsPartReading> &before, std::uint32_t surface) {
+    for (const CrossingsPartReading &held : fresh)
+        note_one_part(out, held, surface, true);
+    for (const CrossingsPartReading &held : before)
+        note_one_part(out, held, surface, false);
 }
 
 }
@@ -529,6 +568,7 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
                        float reach, float min_depth, CrossingsCandidateReading *out) {
     const std::size_t bones = geometry.bones();
     out->pairs.clear();
+    out->parts.clear();
     out->pairs_touched = 0;
     out->touched_hits = 0;
     out->touched_deepest = 0.0f;
@@ -539,6 +579,8 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
     forget_the_moved_point_boxes(&fixture, candidate);
     const float reach_squared = reach * reach;
     std::vector<Vec3> moved_lo(bones), moved_hi(bones);
+    std::vector<CrossingsPartReading> fresh_parts;
+    std::vector<CrossingsPartReading> backward_parts;
     for (std::size_t b = 0; b < bones; b++) {
         if (candidate.moved[b] == 0 || fixture.has_box[b] == 0)
             continue;
@@ -580,23 +622,46 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
                 settled_reading_of(fixture, geometry, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
             const CrossingsReading before_backward =
                 settled_reading_of(fixture, geometry, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b));
+            const std::vector<CrossingsPartReading> &before_parts_forward =
+                settled_parts_of(fixture, geometry, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
+            const std::vector<CrossingsPartReading> &before_parts_backward =
+                settled_parts_of(fixture, geometry, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b));
             CrossingsReading fresh_forward;
             CrossingsReading fresh_backward;
+            fresh_parts.clear();
+            backward_parts.clear();
             if (within_the_reach) {
                 if (stands_where_the_frame_left_it) {
                     fresh_forward = before_forward;
                     fresh_backward = before_backward;
+                    fresh_parts = before_parts_forward;
+                    backward_parts = before_parts_backward;
                 } else {
                     read_pair(fixture, geometry, candidate, static_cast<int>(b), static_cast<int>(s), reach, min_depth,
-                              nullptr, &fresh_forward, &fresh_backward);
+                              nullptr, &fresh_parts, &backward_parts, &fresh_forward, &fresh_backward);
                 }
             }
             note_one_direction(out, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s), fresh_forward,
                                before_forward);
             note_one_direction(out, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b), fresh_backward,
                                before_backward);
+            note_the_parts(out, fresh_parts, before_parts_forward,
+                           the_part_of_a_bone(geometry, static_cast<std::uint32_t>(s)));
+            note_the_parts(out, backward_parts, before_parts_backward,
+                           the_part_of_a_bone(geometry, static_cast<std::uint32_t>(b)));
         }
     }
+}
+
+std::vector<CrossingsPartPair> the_frames_parts(CrossingsFixture &fixture, const CrossingsGeometry &geometry) {
+    CrossingsCandidateReading reading;
+    for (const CrossingsNearPair &pair : fixture.near_pairs) {
+        const std::vector<CrossingsPartReading> &forward = settled_parts_of(fixture, geometry, pair.a, pair.b);
+        note_the_parts(&reading, forward, forward, the_part_of_a_bone(geometry, pair.b));
+        const std::vector<CrossingsPartReading> &backward = settled_parts_of(fixture, geometry, pair.b, pair.a);
+        note_the_parts(&reading, backward, backward, the_part_of_a_bone(geometry, pair.a));
+    }
+    return std::move(reading.parts);
 }
 
 }
