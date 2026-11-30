@@ -331,45 +331,64 @@ void transform_box(const Mat4 &matrix, const Vec3 &lo, const Vec3 &hi, Vec3 *out
     *out_hi = high;
 }
 
-//   The nearest surface within the reach, not the nearest surface: best starts at the reach and only shrinks, so a
-//   triangle at or past it is a miss, and a leaf past it is not walked at all. What comes out is the Euclidean distance
-//   to the nearest point of that triangle, and the side of its plane the point stands on decides inside from outside.
-bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, float reach, CrossingsHit *hit) {
-    if (solid.triangles.empty())
-        return false;
-    float best = reach;
-    float best_squared = reach * reach;
-    bool found = false;
-    std::uint32_t stack[64];
+//   The nearest surface within the reach, not the nearest surface: a point's best starts at the reach and only shrinks,
+//   so a triangle at or past it is a miss and a subtree past it is not walked at all. What comes out per point is the
+//   Euclidean distance to the nearest point of that triangle - the depth - and the side of its plane the point stands on.
+std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const CrossingsPoints &points, float reach,
+                                     CrossingsHit *hits) {
+    const std::size_t count = points.count;
+    const std::uint8_t all =
+        static_cast<std::uint8_t>(count >= kLanesAtOnce ? 0xFFu : ((static_cast<std::uint32_t>(1) << count) - 1u));
+    for (std::size_t at = 0; at < count; at++) {
+        hits[at].distance = 0.0f;
+        hits[at].inside = false;
+    }
+    if (solid.triangles.empty() || count == 0)
+        return 0;
+    float best[kLanesAtOnce];
+    float best_squared[kLanesAtOnce];
+    float side[kLanesAtOnce];
+    for (std::size_t at = 0; at < kLanesAtOnce; at++) {
+        best[at] = reach;
+        best_squared[at] = reach * reach;
+        side[at] = 0.0f;
+    }
+    std::uint8_t found = 0;
+    std::uint32_t node_stack[64];
+    std::uint8_t mask_stack[64];
     int top = 0;
-    stack[top++] = solid.root;
+    node_stack[top] = solid.root;
+    mask_stack[top++] = all;
     while (top > 0) {
-        const CrossingsNode &node = solid.nodes[stack[--top]];
-        if (squared_distance_to_box(node.lo, node.hi, point) >= best_squared)
+        --top;
+        const CrossingsNode &node = solid.nodes[node_stack[top]];
+        std::uint8_t mask = mask_stack[top];
+        mask = points_that_can_improve(node.lo.x, node.lo.y, node.lo.z, node.hi.x, node.hi.y, node.hi.z, points,
+                                       best_squared, mask);
+        if (mask == 0)
             continue;
-        if (node.leaf) {
-            CrossingsLeafReading lanes;
-            read_leaf_lanes(solid.triangles, node.start, node.count, point.x, point.y, point.z, &lanes);
-            //   The slots past this leaf's count are the lane arrays' own zero padding, not triangles: the smallest of
-            //   the eight is the smallest of the lanes that are there.
-            float nearest = best;
-            float side = 0.0f;
-            for (std::size_t lane = 0; lane < kLanesAtOnce; lane++) {
-                const bool taken = lane < node.count && lanes.distance[lane] < nearest;
-                nearest = taken ? lanes.distance[lane] : nearest;
-                side = taken ? lanes.signed_distance[lane] : side;
-            }
-            if (nearest < best) {
-                best = nearest;
-                best_squared = nearest * nearest;
-                found = true;
-                hit->distance = best;
-                hit->inside = side < 0.0f;
-            }
-        } else {
-            stack[top++] = node.left;
-            stack[top++] = node.right;
+        if (!node.leaf) {
+            node_stack[top] = node.left;
+            mask_stack[top++] = mask;
+            node_stack[top] = node.right;
+            mask_stack[top++] = mask;
+            continue;
         }
+        CrossingsLeafNearest nearest[kLanesAtOnce] = {};
+        read_leaf_lanes(solid.triangles, node.start, node.count, points, mask, nearest);
+        for (std::size_t at = 0; at < count; at++) {
+            const bool taken = (mask & (1u << at)) != 0 && nearest[at].distance < best[at];
+            best[at] = taken ? nearest[at].distance : best[at];
+            best_squared[at] = taken ? nearest[at].distance * nearest[at].distance : best_squared[at];
+            side[at] = taken ? nearest[at].side : side[at];
+            found |= taken ? static_cast<std::uint8_t>(1u << at) : 0u;
+        }
+    }
+    for (std::size_t at = 0; at < count; at++) {
+        if ((found & (1u << at)) == 0)
+            continue;
+        hits[at].distance = best[at];
+        hits[at].inside = side[at] < 0.0f;
     }
     return found;
 }

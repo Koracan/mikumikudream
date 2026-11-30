@@ -22,19 +22,40 @@ struct CrossingsTriangles {
 
 constexpr std::size_t kLanesAtOnce = 8;
 
-//   What one leaf's lanes read against one point: the distance to each triangle's nearest point, and the side the
-//   offset to that nearest point stands on.
-struct CrossingsLeafReading {
-    float distance[kLanesAtOnce];
-    float signed_distance[kLanesAtOnce];
+//   Up to eight points read against one surface in one descent. The components are laid apart so a box is judged
+//   against the whole window in one vector, each point against its own best; slots a caller leaves past count are never
+//   read and never answered, so a caller fills only what it uses.
+struct CrossingsPoints {
+    float x[kLanesAtOnce] = {};
+    float y[kLanesAtOnce] = {};
+    float z[kLanesAtOnce] = {};
+    std::size_t count = 0;
 };
 
-//   The eight lanes of a leaf and the scalar lane are the same arithmetic written two ways, so a caller may compare them
-//   lane for lane: eight triangles at a time on a machine that has AVX2, one at a time otherwise.
-void read_leaf_lanes(const CrossingsTriangles &triangles, std::uint32_t start, std::uint32_t count, float px, float py,
-                     float pz, CrossingsLeafReading *out);
-void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t start, std::uint32_t count, float px,
-                            float py, float pz, CrossingsLeafReading *out);
+//   What one point reads off one leaf: the distance to the nearest point of the leaf's nearest triangle, and the side
+//   that offset stands on. A leaf whose lanes all stand farther than the point's own best still answers its nearest, and
+//   the caller keeps it only when it beats that best.
+struct CrossingsLeafNearest {
+    float distance;
+    float side;
+};
+
+//   The eight lanes of one leaf against a window of points, and the window's own box test: one pass over the lane
+//   arrays and one compare serve every point whose bit stands in mask. The scalar twin is the same arithmetic written
+//   one point at a time, for a machine without AVX2.
+void read_leaf_lanes(const CrossingsTriangles &triangles, std::uint32_t start, std::uint32_t count,
+                     const CrossingsPoints &points, std::uint8_t mask, CrossingsLeafNearest *out);
+void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t start, std::uint32_t count,
+                            const CrossingsPoints &points, std::uint8_t mask, CrossingsLeafNearest *out);
+
+//   The points of the window whose own squared distance to this box is still below their own squared best, kept from
+//   the mask handed in: a point leaves a subtree only because it can no longer improve itself.
+std::uint8_t points_that_can_improve(float lo_x, float lo_y, float lo_z, float hi_x, float hi_y, float hi_z,
+                                     const CrossingsPoints &points, const float *best_squared, std::uint8_t mask);
+std::uint8_t points_that_can_improve_scalar(float lo_x, float lo_y, float lo_z, float hi_x, float hi_y, float hi_z,
+                                            const CrossingsPoints &points, const float *best_squared,
+                                            std::uint8_t mask);
+
 bool leaf_lanes_accelerated();
 
 }

@@ -69,7 +69,11 @@ struct CrossingsHit {
     bool inside = false;
 };
 
-bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, float reach, CrossingsHit *hit);
+//   The nearest surface within the reach for every point of a window, in one descent: the points are read against the
+//   surface together, each carrying its own best, and a point leaves a subtree only because its own bound has reached
+//   that best. One answer per slot below the window's count; the returned mask marks the points that found a surface.
+std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const CrossingsPoints &points, float reach,
+                                     CrossingsHit *hits);
 
 //   One direction of one bone pair: one bone's points against the other bone's surface, in the frame the move left them.
 struct CrossingsReading {
