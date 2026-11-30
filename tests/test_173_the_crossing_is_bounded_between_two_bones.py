@@ -470,7 +470,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_the_three_caps_are_refused_rather_than_cut_short(self):
         self.assertIn("at most 32 groups (got 33)", a_refusal("groups_over"))
         self.assertIn("at most 96 turns over all its groups (got 100)", a_refusal("turns_over"))
-        self.assertIn("at most 16 bone-pair records per candidate (got 17)", a_refusal("pairs_over"))
+        self.assertIn("at most 16 bone-pair records per list (got 17)", a_refusal("pairs_over"))
         self.assertEqual(32, len(a_reading("groups_at_most")["candidates"]))
         self.assertEqual(4, the_candidate(a_reading("turns_at_most"))["frame_hits"])
 

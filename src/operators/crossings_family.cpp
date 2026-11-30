@@ -165,7 +165,7 @@ std::string the_call_this_names(const Params &params) {
     const long long pairs_at_most = param_integer(params, "k");
     if (pairs_at_most < 0)
         return TextBuilder()
-            .literal("crossings: refusing: --k is how many bone-pair records one candidate carries, so it is not"
+            .literal("crossings: refusing: --k is how many bone-pair records one pair list carries, so it is not"
                      " negative (got ")
             .integer(pairs_at_most)
             .literal("); nothing was done")
@@ -174,7 +174,7 @@ std::string the_call_this_names(const Params &params) {
         return TextBuilder()
             .literal("crossings: refusing: --k carries at most ")
             .integer(kPairsAtMost)
-            .literal(" bone-pair records per candidate (got ")
+            .literal(" bone-pair records per list (got ")
             .integer(pairs_at_most)
             .literal("); nothing was done")
             .take();
@@ -330,8 +330,8 @@ void register_crossings_family() {
         " reverse, are two), so a bone never pairs with itself; a depth reads only to the reach, deeper reading as"
         " zero. One record per candidate in call order: index, pairs touched, the two sums in centimetres, each"
         " difference, then at most k pair records deepest first (two bones, hits, deepest, mean). A candidate carrying"
-        " no turn is the frame as it stands, and it alone also answers frame_hits (each vertex once), frame_deepest_cm"
-        " and frame_pairs, its own list cut at k beside a candidate's; only that call walks every pair. Reach and"
+        " no turn is the frame as it stands, and it alone answers frame_hits (each vertex once), frame_deepest_cm and"
+        " frame_pairs, its list cut at k too; only that call walks every pair. Reach and"
         " depths are centimetres, a model unit being 8. It writes nothing; a value's first call walks the preview's"
         " world over the whole range (seconds on a real project), later calls read the table, any edit drops it."
         " crossings(frame, candidates, reach_cm, k)";
