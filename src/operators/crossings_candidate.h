@@ -3,6 +3,7 @@
 #include "core/model_asset.h"
 #include "eval/crossings_frame.h"
 #include "eval/crossings_kernel.h"
+#include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
 #include "eval/world_walk.h"
 #include "operators/operator.h"
@@ -46,9 +47,11 @@ struct CrossingsDependency {
     bool hangs = false;
 };
 
+//   The same relations for one frame: a chain this frame's own switch turns off does not drive its links, so neither
+//   they nor its target are slow here, and a key written on a link holds.
 std::vector<CrossingsDependency> the_dependencies_of(const DeformSkeleton &skeleton,
                                                      std::span<const WorldWrittenRow> written_back, std::size_t model,
-                                                     std::span<const int> hanging_of_bone);
+                                                     std::span<const int> hanging_of_bone, const SampledIk &switches);
 
 //   One candidate's turns composed onto one frame: the world matrices, the bones the turns reach, and the count of the
 //   ones this layer cannot reproduce. A bone is slow when it is an IK link, an IK target, physics-written, held by
@@ -156,15 +159,23 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
 //   every pair the frame found within the reach.
 std::vector<CrossingsPartPair> the_frames_parts(CrossingsFixture &fixture, const CrossingsGeometry &geometry);
 
-//   What a candidate pose costs the frame it moves: the angle the joint that turned most went through, the mean over the
-//   bones that turned at all (a caller adds them up by multiplying with the count), and which bone that was. A bone
-//   that turned by less than the pipeline's own noise did not turn, so a candidate of no turns costs nothing and names
-//   no bone.
+//   What a candidate pose costs the frame it moves, read two ways: how the joints turned - the angle the one that turned
+//   most went through, the mean over the bones that turned at all (a caller adds them up by multiplying with the count),
+//   how many those were and which turned most - and how far the pose carried the body - the farthest a bone's own
+//   position travelled, the mean over the bones that travelled, how many those were and which one went farthest. The two
+//   read apart: a leaf bone turned in place moves no position at all, while a chain turned at its root and a chain turned
+//   half at the root and half back one joint down carry the body very differently over the same set of angles. A bone
+//   that moved by less than the pipeline's own noise neither turned nor travelled, so a candidate of no turns costs
+//   nothing and names no bone.
 struct CrossingsPoseCost {
     float max_degrees = 0.0f;
     float mean_degrees = 0.0f;
     std::uint32_t turned_bones = 0;
     BoneIndex worst_bone = -1;
+    float farthest = 0.0f;
+    float mean_travel = 0.0f;
+    std::uint32_t travelled_bones = 0;
+    BoneIndex farthest_bone = -1;
 };
 
 CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const CrossingsPose &candidate);

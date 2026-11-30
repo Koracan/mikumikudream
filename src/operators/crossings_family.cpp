@@ -51,8 +51,9 @@ struct NamedCrossings {
 };
 
 //   One bone a candidate turned that a key written on this frame would not leave where the candidate put it, with the
-//   reason this frame gives: an enabled IK chain solves the bone, the chain's target is where the solve ends, physics
-//   wrote the bone back, or another model holds it.
+//   reason this frame gives: a chain this frame's own switch leaves on solves the bone, physics wrote the bone back, or
+//   another model holds it. A chain's target is not one of them: the solve reads where that bone stands and never writes
+//   it, so a key on it holds.
 struct OverwrittenTurn {
     std::string bone;
     const char *why = "";
@@ -75,6 +76,7 @@ struct CandidateCrossings {
     //   against the crossings, so that "undo the overlap" and "throw the arm out" stop reading the same.
     CrossingsPoseCost pose;
     std::string pose_worst_bone;
+    std::string pose_farthest_bone;
     std::vector<NamedCrossings> parts;
     std::vector<OverwrittenTurn> overwritten;
     std::vector<NamedCrossings> pairs;
@@ -200,6 +202,10 @@ void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
         data.key("pose_mean_degrees").number(candidate.pose.mean_degrees);
         data.key("pose_bones_turned").integer(static_cast<long long>(candidate.pose.turned_bones));
         data.key("pose_worst_bone").text(candidate.pose_worst_bone);
+        data.key("pose_farthest_cm").number(centimetres_of(candidate.pose.farthest));
+        data.key("pose_mean_travel_cm").number(centimetres_of(candidate.pose.mean_travel));
+        data.key("pose_travelled_bones").integer(static_cast<long long>(candidate.pose.travelled_bones));
+        data.key("pose_farthest_bone").text(candidate.pose_farthest_bone);
         write_rows(data, "parts", "point", "surface", candidate.parts);
         data.key("overwritten").begin_array();
         for (const OverwrittenTurn &turn : candidate.overwritten) {
@@ -294,8 +300,6 @@ std::vector<OverwrittenTurn> the_turns_that_do_not_hold(const ModelAsset &asset,
         const CrossingsDependency &dep = deps[bone];
         if (dep.ik_link)
             out.push_back(OverwrittenTurn{asset.skeleton.bones[bone].name, "ik_link"});
-        if (dep.ik_target)
-            out.push_back(OverwrittenTurn{asset.skeleton.bones[bone].name, "ik_target"});
         if (dep.physics)
             out.push_back(OverwrittenTurn{asset.skeleton.bones[bone].name, "physics"});
         if (dep.hangs)
@@ -419,6 +423,10 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                 static_cast<std::size_t>(costs[group].worst_bone) < asset->skeleton.bones.size())
                 candidate.pose_worst_bone =
                     asset->skeleton.bones[static_cast<std::size_t>(costs[group].worst_bone)].name;
+            if (costs[group].farthest_bone >= 0 &&
+                static_cast<std::size_t>(costs[group].farthest_bone) < asset->skeleton.bones.size())
+                candidate.pose_farthest_bone =
+                    asset->skeleton.bones[static_cast<std::size_t>(costs[group].farthest_bone)].name;
             candidate.pairs_touched = outcome.pairs_touched;
             candidate.touched_hits = outcome.touched_hits;
             candidate.touched_deepest = outcome.touched_deepest;
@@ -474,8 +482,11 @@ void register_crossings_family() {
         " reach (deeper reading as zero) and has to stand past the floor (shallower reading as no crossing at all)."
         " One record per candidate in call order: index, pairs touched and the two sums in centimetres, each difference"
         " against this frame, the pose it cost - the largest joint angle it turned through in degrees, the mean over the"
-        " joints that turned, how many those were and which one turned most - the same reading summed by part pair, the"
-        " bones a key written on this frame would not hold, then at most k bone pairs in the order they changed, each"
+        " joints that turned, how many those were and which one turned most, then how far it carried the body: the"
+        " farthest a bone's own position travelled in centimetres, the mean over the bones that travelled, how many those"
+        " were and which one went farthest - the same crossing summed by part pair, the bones a key written on this frame"
+        " would not hold (a chain this frame's switch turns off drives none of its links), then at most k bone pairs in the"
+        " order they changed, each"
         " with its hits, its deepest, its mean and its three differences. A part is the asset's own grouping: a vertex's"
         " is its material's, a bone's is the display frame that lists it first, and each that names none stands in"
         " 'unframed'. A row whose two parts are equal is a contact inside one part, listed rather than folded into a"

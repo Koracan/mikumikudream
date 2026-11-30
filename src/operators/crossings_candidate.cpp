@@ -155,7 +155,7 @@ CrossingsCandidate TheCandidatesOfOneFrame::turns_of(const PoseGroups &candidate
 
 std::vector<CrossingsDependency> the_dependencies_of(const DeformSkeleton &skeleton,
                                                      std::span<const WorldWrittenRow> written_back, std::size_t model,
-                                                     std::span<const int> hanging_of_bone) {
+                                                     std::span<const int> hanging_of_bone, const SampledIk &switches) {
     const std::size_t count = skeleton.bones.size();
     std::vector<CrossingsDependency> out(count);
     for (std::size_t i = 0; i < count; i++)
@@ -163,6 +163,8 @@ std::vector<CrossingsDependency> the_dependencies_of(const DeformSkeleton &skele
     for (std::size_t i = 0; i < count; i++) {
         const BoneIk &ik = skeleton.bones[i].ik;
         if (!ik.enabled)
+            continue;
+        if (!ik_switch_on(switches, static_cast<BoneIndex>(i)))
             continue;
         if (ik.target >= 0 && static_cast<std::size_t>(ik.target) < count)
             out[static_cast<std::size_t>(ik.target)].ik_target = true;
@@ -387,7 +389,14 @@ bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled
     const SkeletonEvaluator *machine = derived_store().rig.machine.get();
     if (machine != nullptr && machine->external_parent_plan().hangs_anything())
         hanging = machine->external_parent_plan().hanging_of_bone(model_);
-    deps_ = the_dependencies_of(asset_->skeleton, written_back, model_, hanging);
+    //   A chain's switch is this frame's fact and has one reader: the motion's own IK track, a track with no key saying
+    //   on. A chain it turns off drives nothing here, so its links keep whatever key they carry.
+    SampledIk switches;
+    if (const ModelValue *held = edit_->model_at(model_); held != nullptr)
+        ik_switches_at(*asset_, held->motion(), frame_, switches);
+    else
+        switches.resize(*asset_);
+    deps_ = the_dependencies_of(asset_->skeleton, written_back, model_, hanging, switches);
     return true;
 }
 
@@ -491,18 +500,31 @@ CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const Crossings
     CrossingsPoseCost cost;
     const std::size_t bones = std::min(settled.world.size(), candidate.world.size());
     double total = 0.0;
+    double travelled_total = 0.0;
+    const auto world_position = [](const Mat4 &world) { return mat4_transform_point(world, Vec3{}); };
     for (std::size_t bone = 0; bone < bones; bone++) {
         const float degrees = turned_degrees(settled.world[bone], candidate.world[bone]);
-        if (!(degrees > kTurnedAtLeast))
+        if (degrees > kTurnedAtLeast) {
+            cost.turned_bones += 1;
+            total += degrees;
+            if (degrees > cost.max_degrees + kTurnedAlike)
+                cost.worst_bone = static_cast<BoneIndex>(bone);
+            cost.max_degrees = std::max(cost.max_degrees, degrees);
+        }
+        const Vec3 travelled = world_position(candidate.world[bone]) - world_position(settled.world[bone]);
+        const float travel = length(travelled);
+        if (!(travel > kMovedEpsilon))
             continue;
-        cost.turned_bones += 1;
-        total += degrees;
-        if (degrees > cost.max_degrees + kTurnedAlike)
-            cost.worst_bone = static_cast<BoneIndex>(bone);
-        cost.max_degrees = std::max(cost.max_degrees, degrees);
+        cost.travelled_bones += 1;
+        travelled_total += travel;
+        if (travel > cost.farthest + kTurnedAlike)
+            cost.farthest_bone = static_cast<BoneIndex>(bone);
+        cost.farthest = std::max(cost.farthest, travel);
     }
     if (cost.turned_bones != 0)
         cost.mean_degrees = static_cast<float>(total / static_cast<double>(cost.turned_bones));
+    if (cost.travelled_bones != 0)
+        cost.mean_travel = static_cast<float>(travelled_total / static_cast<double>(cost.travelled_bones));
     return cost;
 }
 
