@@ -2,24 +2,31 @@
 # -*- coding: utf-8 -*-
 """候选只答它这次碰到的对：差量对的是这一帧在同一批对上的读数，帧自己的读数要单独要。
 
-判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。真工程（.local 的 miku + lamb）上判三件：
+判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。
 
-一、差量的 before 侧真是这一帧的读数：同一次调用里放五个候选与一个零转角候选，于是同一个答案里既有每个候选
-   碰到的对，也有这一帧自己在每一对上的读数。逐候选、逐帧把 `pairs[]` 里每一对的两侧读数相加，hits 与 deepest
-   两格都得等于那条记录的 `delta_hits` / `delta_depth`，而它的 `touched_{hits,deepest}` 就是同一批对的绝对和。
+一、差量的 before 侧真是这一帧的读数——判在样机 two-crossings-far-apart 上：这个样机一帧只读出两条骨对，两条都
+   落在 k 之内，于是「这一帧在某一对上的读数」在答案里真的拿得到（不在帧那一串里的对，就是这一帧在它上面读作
+   零，因为那一串没被 k 截过）。逐候选把 `pairs[]` 里每一对的两侧读数相加，hits 与 deepest 两格都得等于那条记录
+   的 `delta_hits` / `delta_depth`，而它的 `touched_{hits,deepest}` 就是同一批对的绝对和。真工程上这一条写不出
+   来：k=16 时帧那一串只是它自己最深的那 16 条，候选碰到的对几乎都排在外面（206 根骨 × 3 帧，没有一根骨碰到的
+   对整串都被帧那一串叫得出名字），而答案里没有逐对的差量，于是「重叠的那几对」上没有任何等式可断言。这一条在
+   真工程上删掉，不在重叠集上退成不等式。
 
-二、sum 型目标可比：把零转角那次调用里同一批对的命中数加起来，再加这个候选自己的差量，得到的次序与按差量排的
-   次序相同——判据里只做加法。
+二、sum 型目标可比——同样判在这份样机上，因为这一条的内容就是 `分对和(候选) = 分对和(帧) + 差量`：帧
+   那一串完整时，两侧都拼得回来；在真工程上它退成「给每个候选加同一个常数」，那是算术，不是读数。样机上四个候选
+   的差量分别是 0 / 0 / 0（+4 与 −4 相互抵掉）/ +2，按差量排与按「帧的分对和加差量」排同一序。
 
 三、动不了任何对的候选（转一根没有几何的骨）答 `pairs_touched` 0、两个差量 0、`pairs[]` 空，而且答案里没有
    `frame_*`：这一形状不付帧自己的那一趟走。空列表仍然什么都不答。
 
-自造样机 two-crossings-far-apart 判「只答碰到的对」：两簇各三根骨（面、扎进面里的小片、离小片 2.4 厘米但一片都不
-相交的安静小片），两簇相距 100 单位。一次调用里两个候选各转一簇的那枚小片，于是两条 `pairs[]` 不相交；而每簇那
-枚安静小片既不进任何 `pairs[]`——碰到与否是三角形三个角的权重与探距说的，不是「这根骨动了，所以它旁边的对都算
-碰到」说的。
+四、k 截断每一条骨对列表，帧那一份也不例外；而帧自己的两个标量是聚合、不是列表，一个都不动：真工程上同一帧
+   k=16 与 k=0 各问一次，`frame_hits` 与 `frame_deepest_cm` 逐格相同，帧那一串的记录数分别是 16 与 0，候选的
+   记录数是 `min(pairs_touched, k)`。
 
-样机由 generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
+样机由 generate_fixtures 从本用例自己写下的 .spec 造到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。两簇各自
+三根骨（面、扎进面里的小片、离小片 2.4 厘米但一片都不相交的安静小片），两簇相距 100 单位：两个候选各转一簇的那
+枚小片，于是两条 `pairs[]` 不相交；而每簇那枚安静小片既不进任何 `pairs[]`——碰到与否是三角形三个角的权重与探距
+说的，不是「这根骨动了，所以它旁边的对都算碰到」说的。
 """
 import json
 import os
@@ -44,7 +51,7 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 REACH_CM = 2.0
 K = 16
 DEGREE = 0.017453292519943295
-#: 这一份模型上转过 8 度仍然只碰到不超过 k 条对的那五根骨：差量的两侧都在答案里，判据才拼得回来。
+#: 这一份模型上转过 8 度仍然只碰到不超过 k 条对的那五根骨：k 没截到它们的名单，名单就是它们碰到的全部对。
 TURNED = ("右もみあげ１", "右胸１", "左胸２", "前髪３_２", "アホ毛２")
 #: 一根没有几何的骨：转它动不了任何一对。
 NO_GEOMETRY = "操作中心"
@@ -123,6 +130,8 @@ for frame in PLAN["frames"]:
     out["frame%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=K, candidates=groups)
     out["quiet%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=K,
                                   candidates=[[turn(PLAN["quiet"], 8.0)]])
+    out["cut16_%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=K, candidates=[[]])
+    out["cut0_%d" % frame] = call("crossings", frame=frame, reach_cm=REACH_CM, k=0, candidates=[[]])
 out["no_candidates"] = call("crossings", frame=PLAN["frames"][0], reach_cm=REACH_CM)
 call("new_project")
 call("add_model", path=GENERATED + "/two-crossings-far-apart.pmx")
@@ -131,8 +140,10 @@ call("set_frame", frame=0)
 call("dump_bones", output=BONES, format="json")
 bones = [json.loads(line)["bone"] for line in open(BONES, encoding="utf-8") if line.strip()]
 out["far_apart_bones"] = bones
+#   一个样机一帧只读得出两条对，于是 k=16 那一串就是这一帧的全部：某对不在里面就是这一帧在它上面读作零。
 out["far_apart"] = call("crossings", frame=0, reach_cm=4, k=K,
-                        candidates=[[turn(bones[1], 3.0)], [turn(bones[4], 3.0)]])
+                        candidates=[[turn(bones[1], 3.0)], [turn(bones[4], 3.0)],
+                                    [turn(bones[1], 180.0)], [turn(bones[2], 90.0)], []])
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, indent=1)
 """
@@ -195,52 +206,58 @@ def the_frame_records(data):
 
 class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
 
-    def test_the_difference_of_a_candidate_is_this_frames_reading_of_the_same_pairs(self):
-        for frame in FRAMES:
-            data = a_reading("frame%d" % frame)
-            before = the_frame_records(data)
-            self.assertTrue(before, "frame %d read no pair at all, so nothing can be told apart" % frame)
-            zero = data["candidates"][-1]
-            self.assertEqual(0, zero["pairs_touched"], "the zero turn touched %d pair(s)" % zero["pairs_touched"])
-            for record in data["candidates"][:-1]:
-                listed = record["pairs"]
-                self.assertEqual(record["pairs_touched"], len(listed),
-                                 "frame %d candidate %d touched %d pair(s) and listed %d: the sums below would not "
-                                 "add up" % (frame, record["index"], record["pairs_touched"], len(listed)))
-                hits = sum(pair["hits"] for pair in listed)
-                deepest = sum(pair["deepest_cm"] for pair in listed)
-                was_hits = sum(before[(pair["a"], pair["b"])]["hits"] for pair in listed if (pair["a"], pair["b"]) in before)
-                was_deepest = sum(before[(pair["a"], pair["b"])]["deepest_cm"] for pair in listed
-                                  if (pair["a"], pair["b"]) in before)
-                self.assertEqual(record["touched_hits"], hits,
-                                 "frame %d candidate %d: touched_hits is not the sum of its own pairs"
-                                 % (frame, record["index"]))
-                self.assertLessEqual(abs(record["touched_deepest_cm"] - deepest), DEPTH_TOLERANCE_CM,
-                                     "frame %d candidate %d: touched_deepest_cm is not the sum of its own pairs"
-                                     % (frame, record["index"]))
-                self.assertEqual(record["delta_hits"], hits - was_hits,
-                                 "frame %d candidate %d: the difference is not this frame's reading of the same "
-                                 "pairs" % (frame, record["index"]))
-                self.assertLessEqual(abs(record["delta_depth"] - (deepest - was_deepest)), DEPTH_TOLERANCE_CM,
-                                     "frame %d candidate %d: the two depths do not subtract" % (frame, record["index"]))
+    def test_the_difference_of_a_candidate_is_this_frames_reading_of_the_same_pairs_on_a_fixture(self):
+        data = a_reading("far_apart")
+        records = data["candidates"]
+        zero = records[-1]
+        before = {(pair["a"], pair["b"]): pair for pair in zero["frame_pairs"]}
+        self.assertLess(len(before), K, "the frame read %d pair(s): the cut may have taken some, so a pair missing "
+                                        "from its list may still read something" % len(before))
+        for record in records[:-1]:
+            listed = record["pairs"]
+            self.assertEqual(record["pairs_touched"], len(listed),
+                             "candidate %d touched %d pair(s) and listed %d" % (record["index"],
+                                                                                 record["pairs_touched"], len(listed)))
+            hits = sum(pair["hits"] for pair in listed)
+            deepest = sum(pair["deepest_cm"] for pair in listed)
+            was_hits = sum(before[(pair["a"], pair["b"])]["hits"] for pair in listed
+                           if (pair["a"], pair["b"]) in before)
+            was_deepest = sum(before[(pair["a"], pair["b"])]["deepest_cm"] for pair in listed
+                              if (pair["a"], pair["b"]) in before)
+            self.assertEqual(record["touched_hits"], hits,
+                             "candidate %d: touched_hits is not the sum of its own pairs" % record["index"])
+            self.assertLessEqual(abs(record["touched_deepest_cm"] - deepest), DEPTH_TOLERANCE_CM,
+                                 "candidate %d: touched_deepest_cm is not the sum of its own pairs" % record["index"])
+            self.assertEqual(record["delta_hits"], hits - was_hits,
+                             "candidate %d: the difference is not this frame's reading of the same pairs"
+                             % record["index"])
+            self.assertLessEqual(abs(record["delta_depth"] - (deepest - was_deepest)), DEPTH_TOLERANCE_CM,
+                                 "candidate %d: the two depths do not subtract" % record["index"])
 
-    def test_adding_this_frames_pair_sum_to_a_difference_keeps_the_order(self):
-        frame = FRAMES[0]
-        data = a_reading("frame%d" % frame)
-        before = the_frame_records(data)
-        #   零转角那次调用里这一帧自己的分对命中之和：每个候选加的都是同一个数。
-        frame_sum = sum(pair["hits"] for pair in before.values())
-        rows = [(record["delta_hits"], frame_sum + record["delta_hits"]) for record in data["candidates"][:-1]]
-        self.assertGreaterEqual(len(rows), 5, "fewer than five candidates answered")
-        self.assertGreater(len(set(row[0] for row in rows)), 1, "every candidate answered the same difference")
-        totals = [total for _delta, total in sorted(rows)]
-        self.assertEqual(sorted(totals), totals,
-                         "adding this frame's pair sum to each difference reordered the candidates: %r" % (rows,))
-        #   反证：把每个候选自己那批对的和加回去就会换个次序——所以可加性靠的是同一个基线，不是「同一批对」。
-        own = [record["touched_hits"] for record in data["candidates"][:-1]]
-        self.assertNotEqual(sorted(own), own,
-                            "the candidates' own sums happen to be in the same order, so this criterion would pass for "
-                            "the wrong reason: %r" % (own,))
+    def test_adding_this_frames_pair_sum_to_a_difference_reproduces_the_total_on_a_fixture(self):
+        data = a_reading("far_apart")
+        records = data["candidates"]
+        zero = records[-1]
+        frame = {(pair["a"], pair["b"]): pair for pair in zero["frame_pairs"]}
+        self.assertLess(len(frame), K, "the frame's own list was cut, so its pair sum is not the frame's")
+        frame_sum = sum(pair["hits"] for pair in frame.values())
+        totals = []
+        for record in records[:-1]:
+            listed = {(pair["a"], pair["b"]): pair for pair in record["pairs"]}
+            #   一只候选在每一对上的绝对读数：它答了的按它答的，它没碰到的按这一帧自己的读数，两边都没有的就是零。
+            whole = sum((listed.get(key) or frame.get(key) or {"hits": 0})["hits"]
+                        for key in set(listed) | set(frame))
+            together = frame_sum + record["delta_hits"]
+            self.assertEqual(whole, together,
+                             "candidate %d: this frame's %d hit(s) plus its difference %d is not the %d hit(s) it "
+                             "reads over the whole frame" % (record["index"], frame_sum, record["delta_hits"], whole))
+            totals.append((record["delta_hits"], together))
+        self.assertGreaterEqual(len(set(row[0] for row in totals)), 2,
+                                "every candidate answered the same difference, so the order below says nothing: %r"
+                                % (totals,))
+        ordered = [total for _delta, total in sorted(totals)]
+        self.assertEqual(sorted(ordered), ordered,
+                         "adding this frame's pair sum to each difference reordered the candidates: %r" % (totals,))
 
     def test_a_candidate_that_moves_no_pair_answers_no_pair_and_asks_no_frame(self):
         for frame in FRAMES:
@@ -261,12 +278,30 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
     def test_an_empty_list_of_candidates_answers_no_record(self):
         self.assertEqual([], a_reading("no_candidates")["candidates"])
 
+    def test_k_cuts_every_pair_list_and_leaves_the_frames_two_sums_alone(self):
+        for frame in FRAMES:
+            wide = a_reading("cut16_%d" % frame)["candidates"][0]
+            nothing = a_reading("cut0_%d" % frame)["candidates"][0]
+            self.assertEqual(K, len(wide["frame_pairs"]),
+                             "k=16 named %d pair(s) at frame %d, though the frame reads far more than 16"
+                             % (len(wide["frame_pairs"]), frame))
+            self.assertEqual([], nothing["frame_pairs"], "k=0 named a pair at frame %d" % frame)
+            self.assertEqual(wide["frame_hits"], nothing["frame_hits"],
+                             "k moved the frame's hit count at frame %d" % frame)
+            self.assertLessEqual(abs(wide["frame_deepest_cm"] - nothing["frame_deepest_cm"]), DEPTH_TOLERANCE_CM,
+                                 "k moved the frame's deepest reading at frame %d" % frame)
+        for frame in FRAMES:
+            for record in a_reading("frame%d" % frame)["candidates"][:-1]:
+                self.assertEqual(min(record["pairs_touched"], K), len(record["pairs"]),
+                                 "frame %d candidate %d: the list is %d record(s) for %d touched pair(s) at k=%d"
+                                 % (frame, record["index"], len(record["pairs"]), record["pairs_touched"], K))
+
     def test_two_candidates_far_apart_answer_two_disjoint_lists_of_pairs(self):
         self.assertTrue(the_generated())
         data = a_reading("far_apart")
         bones = the_run()["far_apart_bones"]
         self.assertEqual(6, len(bones))
-        first, second = data["candidates"]
+        first, second = data["candidates"][0], data["candidates"][1]
         first_pairs = {(pair["a"], pair["b"]) for pair in first["pairs"]}
         second_pairs = {(pair["a"], pair["b"]) for pair in second["pairs"]}
         self.assertEqual({(bones[1], bones[0])}, first_pairs,
@@ -278,8 +313,6 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
         self.assertEqual(set(), first_pairs & second_pairs,
                          "two candidates turning bones 100 units apart answered a pair in common: %r"
                          % (first_pairs & second_pairs,))
-        self.assertEqual(first["pairs_touched"], len(first["pairs"]))
-        self.assertEqual(second["pairs_touched"], len(second["pairs"]))
         for record, quiet in ((first, bones[2]), (second, bones[5])):
             named = {pair["a"] for pair in record["pairs"]} | {pair["b"] for pair in record["pairs"]}
             self.assertNotIn(quiet, named,

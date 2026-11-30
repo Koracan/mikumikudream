@@ -301,7 +301,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                 candidate.frame_hits = frames_own.hits;
                 candidate.frame_deepest = frames_own.deepest;
                 candidate.frame_pairs = the_frames_pairs(*asset, fixture);
-                deepest_first(&candidate.frame_pairs);
+                keep_the_deepest(&candidate.frame_pairs, pairs_at_most);
             }
             reading.candidates.push_back(std::move(candidate));
         }
@@ -331,9 +331,9 @@ void register_crossings_family() {
         " zero. One record per candidate in call order: index, pairs touched, the two sums in centimetres, each"
         " difference, then at most k pair records deepest first (two bones, hits, deepest, mean). A candidate carrying"
         " no turn is the frame as it stands, and it alone also answers frame_hits (each vertex once), frame_deepest_cm"
-        " and frame_pairs, every pair the frame reads; only that call walks every pair. Reach and depths are"
-        " centimetres, a model unit being 8. It writes nothing; a value's first call walks the preview's world"
-        " over the whole range (seconds on a real project), later calls read the table, any edit drops it."
+        " and frame_pairs, its own list cut at k beside a candidate's; only that call walks every pair. Reach and"
+        " depths are centimetres, a model unit being 8. It writes nothing; a value's first call walks the preview's"
+        " world over the whole range (seconds on a real project), later calls read the table, any edit drops it."
         " crossings(frame, candidates, reach_cm, k)";
     crossings.params = {
         OperatorParam{
@@ -354,9 +354,9 @@ void register_crossings_family() {
                       "", ParamType::Number},
         OperatorParam{
             "k", false,
-            "how many bone-pair records one candidate carries, deepest first; 0, the default, keeps the sums"
-            " alone. The frame's own reading is never cut: it lists every pair it reads a crossing in. At most"
-            " 16, refused rather than given a shorter answer",
+            "how many bone-pair records each pair list carries, deepest first: a candidate's own and the frame's own"
+            " reading alike; 0, the default, keeps the sums alone and lists no pair at all. At most 16, refused rather"
+            " than given a shorter answer",
             "", ParamType::Integer}};
     crossings.rules_of_call = the_call_this_names;
     crossings.declares_data = [](io::DataSink &sink) {
