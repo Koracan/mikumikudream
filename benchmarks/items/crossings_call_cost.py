@@ -15,8 +15,8 @@ WHY = ("the price of one crossings call on the real miku.pmx + lamb-long.vmd ses
        " The first call's walk of the export preview's world over the whole range is timed once and kept out of the"
        " samples. The frames are sampled, not extrapolated from one.")
 PARAMS = {"rounds": 2, "calls": 1, "frames": "0,300,1200,2400,3600,6000,7191",
-          "angles-degrees": "8,16,24,32,40", "single-degrees": 24.0, "axis": "1,0,0",
-          "reach-cm": 2.0, "k": 0, "wrist-bone": 85, "foot-bone": 150, "root-bone": 2}
+          "angles-degrees": "2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36", "single-degrees": 24.0,
+          "axis": "1,0,0", "reach-cm": 2.0, "k": 0, "wrist-bone": 85, "foot-bone": 150, "root-bone": 2}
 
 RESULT_MARK = "RESULT "
 PAIRS_AT_MOST = 16
@@ -81,7 +81,7 @@ cold = mmdm.invoke_operator('derived_store')['data']
 one_time, _answer = spent_on(frames[0], None)
 warm = mmdm.invoke_operator('derived_store')['data']
 samples = {name: [] for name, _candidates in ARMS}
-answers = {}
+answers = {name: {} for name, _candidates in ARMS}
 for _round in range(rounds):
     per_frame = {name: [] for name, _candidates in ARMS}
     for frame in frames:
@@ -92,7 +92,8 @@ for _round in range(rounds):
             for _call in range(calls):
                 spent, answer = spent_on(frame, candidates)
                 per_frame[name].append(spent)
-                answers[name] = answer['data'].get('candidates')
+                if _call == 0:
+                    answers[name][str(frame)] = answer['data'].get('candidates')
     for name in samples:
         samples[name].append(per_frame[name])
 state = mmdm.invoke_operator('state')['data']
@@ -227,6 +228,11 @@ def text_of(values):
     return ",".join(str(value) for value in values)
 
 
+def per_frame_answers(answered, field):
+    return {frame: [candidate.get(field) for candidate in candidates or []]
+            for frame, candidates in answered.items()}
+
+
 def measure(env):
     rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones = parameters(env)
     model = env.asset("model")
@@ -264,10 +270,10 @@ def measure(env):
                 "samples.order": "one round visits params.frames in order, params.calls samples per frame"}
     for name in NOTES:
         readings["candidates_per_call." + name] = int(carried[name])
-        answered = (payload.get("answers") or {}).get(name) or []
-        readings["delta_hits." + name] = [candidate.get("delta_hits") for candidate in answered]
-        readings["touched_hits." + name] = [candidate.get("touched_hits") for candidate in answered]
-        readings["frame_hits." + name] = [candidate.get("frame_hits") for candidate in answered]
+        answered = (payload.get("answers") or {}).get(name) or {}
+        readings["delta_hits." + name] = per_frame_answers(answered, "delta_hits")
+        readings["touched_hits." + name] = per_frame_answers(answered, "touched_hits")
+        readings["frame_hits." + name] = per_frame_answers(answered, "frame_hits")
     for key in ("model_name", "bones", "frame", "start_frame", "max_key_frame", "physics", "preview"):
         readings["session." + key] = state.get(key)
     return {"arms": arms, "readings": readings}
