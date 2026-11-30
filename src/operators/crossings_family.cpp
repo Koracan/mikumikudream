@@ -245,7 +245,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     if (groups != 0) {
         TheCandidatesOfOneFrame poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
         std::string refusal;
-        if (!poses.settle(&refusal)) {
+        if (!poses.settle(*settled.poses, &refusal)) {
             answer.refuse(
                 TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
             return answer;

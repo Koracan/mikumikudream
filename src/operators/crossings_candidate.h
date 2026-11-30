@@ -84,9 +84,9 @@ class TheCandidatesOfOneFrame {
     TheCandidatesOfOneFrame(const EditData &edit, const session::View &view, FrameIndex frame, std::size_t model,
                             const ModelAsset &asset, const PoseTableRow *row);
 
-    //   The frame's own pose and the dependencies read off this skeleton and this frame's write-back. Both are a
-    //   property of the call rather than of a candidate, so a call about many candidates reads them once.
-    bool settle(std::string *refusal);
+    //   The frame's own pose, taken from the one settled read this call makes of that frame, and the dependencies read
+    //   off this skeleton and this frame's write-back: a property of the call rather than of a candidate.
+    bool settle(const std::vector<ModelEvaluation> &settled_poses, std::string *refusal);
     const CrossingsPose &settled() const { return settled_; }
 
     //   One candidate's pose, in centimetres of world matrix per bone. False means the pose this frame answers does not
