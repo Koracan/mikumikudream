@@ -485,7 +485,7 @@ def _operator_section_lines(payload, prose=None, keep=None):
         params = entry.get("params") or []
         if params:
             out += _table(API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE,
-                          [("--%s" % param.get("name", ""),
+                          [(str(param.get("name", "")),
                             "yes" if param.get("required") else "no",
                             str(param.get("type", "")),
                             param_values_cell(param, prose),
@@ -643,8 +643,8 @@ def api_doc_sections(text):
             elif line.strip() and not summary:
                 summary = line.strip()
         for cells in _rows_of(state["block"]):
-            if len(cells) >= 4 and cells[0].startswith("--"):
-                params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
+            if len(cells) >= 4:
+                params[cells[0]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
         sections[name] = {"summary": summary, "writes": writes, "data": data, "params": params}
 
     in_operators = False
@@ -855,12 +855,12 @@ def _param_values_problems(op_name, param_name, declared, expected, cell):
     expected = str(expected)
     if got == expected:
         return []
-    problems = ["param-values-drift: %s --%s is documented with the values %r, expected %r (that cell"
+    problems = ["param-values-drift: %s %s is documented with the values %r, expected %r (that cell"
                 " holds the values this exit declares, in the order it declares them)"
                 % (op_name, param_name, got, expected)]
     extra = [item for item in values_cell_names(got) if item not in declared]
     if extra:
-        problems.append("param-values-extra: %s --%s is documented with %s, which this exit does not report"
+        problems.append("param-values-extra: %s %s is documented with %s, which this exit does not report"
                         " among the values of that parameter (%r)"
                         % (op_name, param_name, ", ".join(repr(item) for item in extra), declared))
     return problems
@@ -908,15 +908,15 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
             want_values[key] = param_values_cell(param, prose)
             want_declared[key] = declared_values(param)
         for param in sorted(set(want_params) - set(section["params"])):
-            problems.append("param-missing: %s does not document the parameter --%s, expected it in"
+            problems.append("param-missing: %s does not document the parameter %s, expected it in"
                              " its parameter table" % (name, param))
         for param in sorted(set(section["params"]) - set(want_params)):
-            problems.append("param-extra: %s documents the parameter --%s, which the exit does not"
+            problems.append("param-extra: %s documents the parameter %s, which the exit does not"
                              " declare" % (name, param))
         for param in sorted(set(want_params) & set(section["params"])):
             got = section["params"][param]
             if got[:2] != want_params[param]:
-                problems.append("param-drift: %s --%s is documented as (required, type) = %r,"
+                problems.append("param-drift: %s %s is documented as (required, type) = %r,"
                                  " expected %r" % (name, param, got[:2], want_params[param]))
             problems += _param_values_problems(name, param, want_declared[param],
                                                want_values[param], got[2])
