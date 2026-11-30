@@ -44,9 +44,10 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
         transform_box(candidate.delta[tb], rest_lo, rest_hi, &surface_lo, &surface_hi);
     const std::vector<Vec3> &settled_lo = fixture.point_settled_lo[pb];
     const std::vector<Vec3> &settled_hi = fixture.point_settled_hi[pb];
-    std::vector<std::uint32_t> collected;
-    std::vector<std::uint32_t> stack;
-    stack.reserve(64);
+    std::vector<std::uint32_t> &collected = fixture.collected;
+    std::vector<std::uint32_t> &stack = fixture.descent;
+    collected.clear();
+    stack.clear();
     stack.push_back(tree.root);
     while (!stack.empty()) {
         const std::uint32_t node = stack.back();
@@ -75,18 +76,36 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
         stack.push_back(point_node.left);
         stack.push_back(point_node.right);
     }
-    for (const std::uint32_t vertex : collected) {
-        if (vertex >= fixture.points.size())
-            continue;
-        const Vec3 point = mat4_transform_point(into_surface_local, fixture.points[vertex]);
-        CrossingsHit hit;
-        if (!nearest_crossing_within(surface, point, reach, &hit) || !hit.inside)
-            continue;
-        out->inside_points += 1;
-        out->depth += hit.distance;
-        out->deepest = std::max(out->deepest, hit.distance);
-        if (hits != nullptr)
-            hits->push_back(vertex);
+    //   One descent serves a window of kLanesAtOnce points of this side: they are asked together, each taking its own
+    //   nearest, and the answers are folded in the order the points were collected.
+    std::size_t at = 0;
+    while (at < collected.size()) {
+        CrossingsPoints window;
+        std::uint32_t vertices[kLanesAtOnce] = {};
+        while (window.count < kLanesAtOnce && at < collected.size()) {
+            const std::uint32_t vertex = collected[at++];
+            if (vertex >= fixture.points.size())
+                continue;
+            const Vec3 point = mat4_transform_point(into_surface_local, fixture.points[vertex]);
+            window.x[window.count] = point.x;
+            window.y[window.count] = point.y;
+            window.z[window.count] = point.z;
+            vertices[window.count] = vertex;
+            window.count += 1;
+        }
+        if (window.count == 0)
+            break;
+        CrossingsHit found_hits[kLanesAtOnce];
+        const std::uint8_t found = nearest_crossing_within(surface, window, reach, found_hits);
+        for (std::size_t slot = 0; slot < window.count; slot++) {
+            if ((found & (1u << slot)) == 0 || !found_hits[slot].inside)
+                continue;
+            out->inside_points += 1;
+            out->depth += found_hits[slot].distance;
+            out->deepest = std::max(out->deepest, found_hits[slot].distance);
+            if (hits != nullptr)
+                hits->push_back(vertices[slot]);
+        }
     }
 }
 

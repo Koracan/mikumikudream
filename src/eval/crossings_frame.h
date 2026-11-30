@@ -83,6 +83,10 @@ struct CrossingsFixture {
     //   The move of the settled pose onto itself: the delta a pair is read with when it is this frame's own reading that
     //   is being laid.
     CrossingsDelta still;
+    //   One direction's scratch, kept across the pairs of a call: the points a descent collected and the stack it walked
+    //   with. Nothing outside one direction reads either.
+    std::vector<std::uint32_t> collected;
+    std::vector<std::uint32_t> descent;
 };
 
 //   This frame's own reading, summed over every pair it found within the reach, with the vertices that stand inside
