@@ -2,20 +2,13 @@
 
 #include "core/math.h"
 #include "core/model_asset.h"
+#include "eval/crossings_lanes.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 namespace mmdm {
-
-//   One triangle of one bone's surface, kept in the rest coordinates that bone carries: the skin path places a vertex at
-//   world times inverse(bind) times rest, so this bone's own matrix carries the triangle into the posed world.
-struct CrossingsTriangle {
-    Vec3 a, b, c;
-    Vec3 normal;
-    Vec3 lo, hi;
-};
 
 //   One slot of a tree over one bone's triangles or points: a leaf holds the run [start, start + count) of that bone's
 //   order, an inner node holds nothing and names the two slots its children stand in. Slots are in pre-order, so a child
@@ -37,10 +30,12 @@ struct CrossingsPointTree {
     std::uint32_t root = 0;
 };
 
-//   One bone's surface: its triangles in the order its tree keeps them, that tree, and the vertices it owns - the ones
-//   whose largest skin weight is this bone's, each vertex filed under exactly one bone - beside the ones it touches.
+//   One bone's surface: its triangles in the rest coordinates that bone carries - the skin places a vertex at world times
+//   inverse(bind) times rest, so this bone's own matrix carries them into the posed world - that tree, and the vertices it
+//   owns, the ones whose largest skin weight is this bone's, each filed under exactly one bone, beside the ones it
+//   touches.
 struct CrossingsSolid {
-    std::vector<CrossingsTriangle> triangles;
+    CrossingsTriangles triangles;
     std::vector<CrossingsNode> nodes;
     std::uint32_t root = 0;
     Vec3 lo, hi;

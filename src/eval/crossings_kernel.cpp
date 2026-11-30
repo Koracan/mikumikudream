@@ -4,7 +4,6 @@
 #include "eval/skinning.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace mmdm {
 
@@ -38,56 +37,37 @@ Vec3 the_side_of_a_triangle(const Vec3 &along_ab, const Vec3 &along_ac, const Ve
     return side;
 }
 
-Vec3 closest_on_triangle(const Vec3 &p, const Vec3 &a, const Vec3 &b, const Vec3 &c) {
-    const Vec3 ab = b - a, ac = c - a, ap = p - a;
-    const float d1 = dot(ab, ap), d2 = dot(ac, ap);
-    if (d1 <= 0.0f && d2 <= 0.0f)
-        return a;
-    const Vec3 bp = p - b;
-    const float d3 = dot(ab, bp), d4 = dot(ac, bp);
-    if (d3 >= 0.0f && d4 <= d3)
-        return b;
-    const float vc = d1 * d4 - d3 * d2;
-    if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f)
-        return a + ab * (d1 / (d1 - d3));
-    const Vec3 cp = p - c;
-    const float d5 = dot(ab, cp), d6 = dot(ac, cp);
-    if (d6 >= 0.0f && d5 <= d6)
-        return c;
-    const float vb = d5 * d2 - d1 * d6;
-    if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f)
-        return a + ac * (d2 / (d2 - d6));
-    const float va = d3 * d6 - d5 * d4;
-    if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
-        const float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return b + (c - b) * w;
-    }
-    const float denominator = 1.0f / (va + vb + vc);
-    const float v = vb * denominator, w = vc * denominator;
-    return a + ab * v + ac * w;
-}
+//   One triangle while a bone's surface is being laid: the three corners in the rest coordinates that bone carries, the
+//   side the asset's normals declare, and the box that counts towards the tree above it.
+struct BuildTriangle {
+    Vec3 a, b, c;
+    Vec3 normal;
+    Vec3 lo, hi;
+};
 
 struct BuildOrder {
     std::vector<std::uint32_t> order;
     std::vector<Vec3> centroid;
+    std::vector<BuildTriangle> triangles;
 };
 
-std::uint32_t build_node(CrossingsSolid &solid, BuildOrder &build, std::uint32_t start, std::uint32_t count) {
+std::uint32_t build_node(std::vector<CrossingsNode> &nodes, const std::vector<BuildTriangle> &triangles,
+                         BuildOrder &build, std::uint32_t start, std::uint32_t count) {
     CrossingsNode node;
     node.leaf = true;
-    const CrossingsTriangle &first = solid.triangles[build.order[start]];
+    const BuildTriangle &first = triangles[build.order[start]];
     node.lo = first.lo;
     node.hi = first.hi;
     for (std::uint32_t i = 1; i < count; i++) {
-        const CrossingsTriangle &triangle = solid.triangles[build.order[start + i]];
+        const BuildTriangle &triangle = triangles[build.order[start + i]];
         node.lo = box_low(node.lo, triangle.lo);
         node.hi = box_high(node.hi, triangle.hi);
     }
-    const std::uint32_t slot = static_cast<std::uint32_t>(solid.nodes.size());
+    const std::uint32_t slot = static_cast<std::uint32_t>(nodes.size());
     if (count <= kLeafAtMost) {
         node.start = start;
         node.count = count;
-        solid.nodes.push_back(node);
+        nodes.push_back(node);
         return slot;
     }
     Vec3 lo = build.centroid[build.order[start]], hi = lo;
@@ -105,12 +85,38 @@ std::uint32_t build_node(CrossingsSolid &solid, BuildOrder &build, std::uint32_t
     std::nth_element(build.order.begin() + start, build.order.begin() + middle, build.order.begin() + start + count,
                      [&key_of](std::uint32_t left, std::uint32_t right) { return key_of(left) < key_of(right); });
     node.leaf = false;
-    solid.nodes.push_back(node);
-    const std::uint32_t left = build_node(solid, build, start, count / 2);
-    const std::uint32_t right = build_node(solid, build, middle, count - count / 2);
-    solid.nodes[slot].left = left;
-    solid.nodes[slot].right = right;
+    nodes.push_back(node);
+    const std::uint32_t left = build_node(nodes, triangles, build, start, count / 2);
+    const std::uint32_t right = build_node(nodes, triangles, build, middle, count - count / 2);
+    nodes[slot].left = left;
+    nodes[slot].right = right;
     return slot;
+}
+
+//   The tree's order becomes the lane order: eight triangles that share a leaf are eight lanes of the read that leaf
+//   makes, and every lane array keeps eight trailing slots so the last leaf's load reads inside its own memory.
+void lay_lane_arrays(CrossingsTriangles *lanes, const BuildOrder &build, std::uint32_t count) {
+    std::vector<float> *const arrays[12] = {&lanes->a_x, &lanes->a_y, &lanes->a_z, &lanes->b_x,
+                                            &lanes->b_y, &lanes->b_z, &lanes->c_x, &lanes->c_y,
+                                            &lanes->c_z, &lanes->n_x, &lanes->n_y, &lanes->n_z};
+    for (std::vector<float> *array : arrays)
+        array->assign(static_cast<std::size_t>(count) + 8, 0.0f);
+    lanes->count = count;
+    for (std::uint32_t i = 0; i < count; i++) {
+        const BuildTriangle &triangle = build.triangles[build.order[i]];
+        lanes->a_x[i] = triangle.a.x;
+        lanes->a_y[i] = triangle.a.y;
+        lanes->a_z[i] = triangle.a.z;
+        lanes->b_x[i] = triangle.b.x;
+        lanes->b_y[i] = triangle.b.y;
+        lanes->b_z[i] = triangle.b.z;
+        lanes->c_x[i] = triangle.c.x;
+        lanes->c_y[i] = triangle.c.y;
+        lanes->c_z[i] = triangle.c.z;
+        lanes->n_x[i] = triangle.normal.x;
+        lanes->n_y[i] = triangle.normal.y;
+        lanes->n_z[i] = triangle.normal.z;
+    }
 }
 
 std::uint32_t build_point_node(CrossingsPointTree &tree, const std::vector<Vec3> &rest, std::uint32_t start,
@@ -222,7 +228,7 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
             tally[bone] = 0.0f;
         if (owner >= bone_count)
             continue;
-        CrossingsTriangle triangle;
+        BuildTriangle triangle;
         triangle.a = asset.vertices[i0].origin;
         triangle.b = asset.vertices[i1].origin;
         triangle.c = asset.vertices[i2].origin;
@@ -231,13 +237,12 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
                                    asset.vertices[i1].normal, asset.vertices[i2].normal);
         triangle.lo = box_low(box_low(triangle.a, triangle.b), triangle.c);
         triangle.hi = box_high(box_high(triangle.a, triangle.b), triangle.c);
-        CrossingsSolid &solid = out->solids[owner];
         BuildOrder &build = orders[owner];
         build.centroid.push_back(vec3((triangle.a.x + triangle.b.x + triangle.c.x) / 3.0f,
                                       (triangle.a.y + triangle.b.y + triangle.c.y) / 3.0f,
                                       (triangle.a.z + triangle.b.z + triangle.c.z) / 3.0f));
-        build.order.push_back(static_cast<std::uint32_t>(solid.triangles.size()));
-        solid.triangles.push_back(triangle);
+        build.order.push_back(static_cast<std::uint32_t>(build.triangles.size()));
+        build.triangles.push_back(triangle);
     }
 
     std::vector<Vec3> rest;
@@ -253,24 +258,23 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
             solid.points.root =
                 build_point_node(solid.points, rest, 0, static_cast<std::uint32_t>(solid.points.order.size()));
         }
-        if (solid.triangles.empty()) {
+        BuildOrder &build = orders[bone];
+        if (build.triangles.empty()) {
             solid.root = 0;
             solid.nodes.assign(1, CrossingsNode{});
             solid.lo = Vec3{};
             solid.hi = Vec3{};
             continue;
         }
+        const std::uint32_t count = static_cast<std::uint32_t>(build.triangles.size());
         solid.nodes.clear();
-        solid.nodes.reserve(solid.triangles.size() * 2);
-        solid.root = build_node(solid, orders[bone], 0, static_cast<std::uint32_t>(solid.triangles.size()));
+        solid.nodes.reserve(build.triangles.size() * 2);
+        solid.root = build_node(solid.nodes, build.triangles, build, 0, count);
         solid.lo = solid.nodes[solid.root].lo;
         solid.hi = solid.nodes[solid.root].hi;
-        std::vector<CrossingsTriangle> permuted(solid.triangles.size());
-        for (std::size_t i = 0; i < permuted.size(); i++)
-            permuted[i] = solid.triangles[orders[bone].order[i]];
-        solid.triangles = std::move(permuted);
+        lay_lane_arrays(&solid.triangles, build, count);
         orders[bone] = BuildOrder{};
-        out->triangle_count += solid.triangles.size();
+        out->triangle_count += count;
     }
 
     std::vector<Vec3> origins;
@@ -287,7 +291,7 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
         out->node_count += solid.nodes.size();
         point_nodes += solid.points.nodes.size();
         out->bytes += static_cast<long long>(
-            solid.triangles.size() * sizeof(CrossingsTriangle) + solid.nodes.size() * sizeof(CrossingsNode) +
+            solid.triangles.bytes() + solid.nodes.size() * sizeof(CrossingsNode) +
             solid.points.nodes.size() * sizeof(CrossingsNode) +
             (solid.points.order.size() + solid.dominant_vertices.size() + solid.touched_vertices.size()) *
                 sizeof(std::uint32_t));
@@ -344,22 +348,22 @@ bool nearest_crossing_within(const CrossingsSolid &solid, const Vec3 &point, flo
         if (squared_distance_to_box(node.lo, node.hi, point) >= best_squared)
             continue;
         if (node.leaf) {
+            CrossingsLeafReading lanes;
+            read_leaf_lanes(solid.triangles, node.start, node.count, point.x, point.y, point.z, &lanes);
+            //   The lanes are this leaf's triangles in the order the walk would reach them, so the best is decided lane
+            //   by lane and comes out where the one-triangle-at-a-time walk left it. The distance to a triangle's plane is
+            //   never more than the distance to the triangle, so a lane whose plane already stands at or past the best
+            //   cannot be the nearest and is not looked at.
             for (std::uint32_t i = 0; i < node.count; i++) {
-                const CrossingsTriangle &triangle = solid.triangles[i + node.start];
-                //   The distance to a triangle's plane is never more than the distance to the triangle, so a triangle
-                //   whose plane already stands at or past the best cannot be the nearest one and need not be walked.
-                if (std::fabs(dot(point - triangle.a, triangle.normal)) >= best)
+                if (lanes.plane[i] >= best)
                     continue;
-                const Vec3 closest = closest_on_triangle(point, triangle.a, triangle.b, triangle.c);
-                const Vec3 offset = point - closest;
-                const float distance = length(offset);
+                const float distance = lanes.distance[i];
                 if (distance < best) {
                     best = distance;
                     best_squared = distance * distance;
-                    const float signed_distance = dot(offset, triangle.normal);
                     found = true;
                     hit->distance = best;
-                    hit->inside = signed_distance < 0.0f;
+                    hit->inside = lanes.signed_distance[i] < 0.0f;
                 }
             }
         } else {
