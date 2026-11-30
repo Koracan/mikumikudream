@@ -3,6 +3,7 @@
 #include "core/math.h"
 #include "core/model_asset.h"
 #include "eval/crossings_lanes.h"
+#include "eval/skinning.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -44,15 +45,16 @@ struct CrossingsSolid {
     CrossingsPointTree points;
 };
 
-//   One asset as a crossing reads it: the per-bone surfaces above, the tree they hang in, and the inverse bind each
-//   bone's world is carried by. Every part of it is read off the asset and nothing else, so two models of one file share
-//   it and no pose and no candidate is part of it.
+//   One asset as a crossing reads it: the per-bone surfaces above, the tree they hang in, the inverse bind each bone's
+//   world is carried by, and the still mesh every frame's skin is laid from. Every part of it is read off the asset and
+//   nothing else, so two models of one file share it, and no pose and no candidate and no skinned point is part of it.
 struct CrossingsGeometry {
     std::vector<CrossingsSolid> solids;
     std::vector<Mat4> bind_inverse;
     std::vector<int> parent;
     std::vector<std::vector<int>> children;
     std::vector<int> roots;
+    SkinMesh skin;
     std::size_t triangle_count = 0;
     std::size_t node_count = 0;
     long long bytes = 0;
