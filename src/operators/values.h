@@ -53,6 +53,9 @@ values::SceneCamera camera_viewport_looks_through(const EditData &edit, const se
 //   no frame to stand on at all.
 FrameIndex frame_this_session_stands_on(const EditData &edit, const session::View &view);
 std::size_t index_of_model(const EditData &edit, int identity);
+//   The identity the model at one position carries - the number the readings write down as #3 - and 0 for a position
+//   the scene does not hold.
+int model_identity_at(const EditData &edit, std::size_t index);
 std::string model_identity_cell(const EditData &edit, std::size_t index);
 std::string model_reference(const EditData &edit, std::size_t index);
 std::vector<std::string> model_order(const EditData &edit);
@@ -61,6 +64,12 @@ std::vector<std::string> model_order(const EditData &edit);
 std::vector<session::ModelRow> model_rows(const EditData &edit);
 //   The model the selection stands on: the identity in the view, resolved against this value's own order.
 session::CurrentModel current_model(const EditData &edit, const session::View &view);
+//   The view a document write hands back: while the document still carries the model the selection stands on, the view
+//   is the one it was handed, because that model is still there. When it does not, the selection stands on the
+//   document's first model with none of the marks that belonged to the model it left, and a document that carries no
+//   model leaves a selection that names none. A scene that holds a model always stands on one, and this is the one
+//   place a write that can land a different set of models puts the selection back on one.
+session::View view_on_the_document(const EditData &edit, const session::View &view);
 
 //   The names a selection holds. The asset is the one the standing model's record names; a session that stands on no
 //   model holds no selection, and a bone index the skeleton does not carry is not a name.

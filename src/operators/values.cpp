@@ -100,9 +100,14 @@ std::size_t index_of_model(const EditData &edit, int identity) {
     return edit.models();
 }
 
-std::string model_identity_cell(const EditData &edit, std::size_t index) {
+int model_identity_at(const EditData &edit, std::size_t index) {
     const ModelValue *model = edit.model_at(index);
-    return model == nullptr ? std::string() : model_identity_text(model->model_identity());
+    return model == nullptr ? 0 : model->model_identity();
+}
+
+std::string model_identity_cell(const EditData &edit, std::size_t index) {
+    const int identity = model_identity_at(edit, index);
+    return identity == 0 ? std::string() : model_identity_text(identity);
 }
 
 std::string model_reference(const EditData &edit, std::size_t index) {
@@ -141,6 +146,14 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
     cell.present = index < edit.models();
     cell.index = index;
     return cell;
+}
+
+session::View view_on_the_document(const EditData &edit, const session::View &view) {
+    if (index_of_model(edit, view.selection().model_identity) < edit.models())
+        return view;
+    if (edit.models() == 0)
+        return view.selection().model_identity == 0 ? view : session::write_selection(view, session::Selection{});
+    return session::write_selection(view, session::selection_on_model(view.selection(), model_identity_at(edit, 0)));
 }
 
 namespace {

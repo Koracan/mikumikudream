@@ -6,7 +6,10 @@
 裙面背后 0.25 单位（2 厘米）、帧 12 在背后 1.0 单位（8 厘米），两片四边形的法线与绕向都同向，于是「腿→裙命中、
 裙→腿不命中」与「比探距更深的读作零」这两件事在同一份样机上读得到。另外判：--api-json 的声明与一次真调用的
 键集合相同、零转角的那一组就是同一帧的零点、五处具名拒绝（骨名、零长轴、帧、三处上限）、以及这一层不写会话
-（编辑数据摘要不变、不是撤销的一步、世界不再走一步）。
+（编辑数据摘要不变、不是撤销的一步、世界不再走一步）。带的下限另判：同一帧上把下限抬到 2.5 厘米，那 2 厘米的
+接触就不在读数里了，而下限 1 厘米时与不点名下限读到的是同一组数；下限为负、以及下限不低于探距，都被具名拒绝。
+每个候选还答这份姿态自己的代价：零转角的那一组是 0 度、没有骨，转 0.2 弧度的那一组是 11.4591559 度、命名的正是
+被转的那一根。
 
 这一帧自己的读数只由零转角的那一组答，所以上面每一格都问 `[[]]` 这一个候选：它答 frame_hits、frame_deepest_cm
 与 frame_pairs，转过弯的候选只答自己碰到的对。第二份样机 sandwich 由同一支用例写下的 .spec 造到 .tmp：一块
@@ -125,6 +128,9 @@ out["leg_turned_twice"] = call("crossings", frame=0, reach_cm=40, k=8,
 out["leg_turned_once"] = call("crossings", frame=0, reach_cm=40, k=8, candidates=[[["__LEG__", 1, 0, 0, 0.1]]])
 out["frame12_narrow"] = call("crossings", frame=12, reach_cm=4, k=8, candidates=[[]])
 out["frame12_wide"] = call("crossings", frame=12, reach_cm=10, k=8, candidates=[[]])
+out["floor_under"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=1.0, k=8, candidates=[[]])
+out["floor_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=2.5, k=8, candidates=[[]])
+out["floor_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[[]])
 out["world_after_frame12"] = call("world_diagnostics")
 out["cursor_set"] = call("set_frame", frame=12)
 out["cursor_frame"] = call("crossings", reach_cm=10, k=1, candidates=[[]])
@@ -140,6 +146,9 @@ out["turns_over"] = call("crossings", frame=0, reach_cm=4, candidates=[[["__LEG_
 out["turns_at_most"] = call("crossings", frame=0, reach_cm=4, k=1, candidates=[[["__LEG__", 0, 1, 0, 0.0]] * 96])
 out["pairs_over"] = call("crossings", frame=0, reach_cm=4, k=17)
 out["reach_zero"] = call("crossings", frame=0, reach_cm=0)
+out["floor_negative"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=-0.5)
+out["floor_at_reach"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=4)
+out["floor_past_reach"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=9)
 out["preview_set"] = call("set_preview", name="real-time")
 out["real_time"] = call("crossings", frame=0, reach_cm=4)
 call("set_preview", name="export")
@@ -315,12 +324,13 @@ def the_bone_names():
 class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_api_json_carries_the_crossing_and_its_version(self):
-        self.assertEqual("mmdm.api/50", api_json()["schema"])
+        self.assertEqual("mmdm.api/51", api_json()["schema"])
         declaration = the_declaration()
         self.assertTrue(declaration["visible"])
         self.assertEqual([], declaration["writes"])
         wanted = {"frame": ("integer", False), "candidates": ("turn groups", False),
-                  "reach_cm": ("number", False), "k": ("integer", False)}
+                  "reach_cm": ("number", False), "min_depth_cm": ("number", False),
+                  "k": ("integer", False)}
         got = {param["name"]: (param["type"], param["required"]) for param in declaration["params"]}
         self.assertEqual(wanted, got)
 
@@ -367,6 +377,45 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertEqual(FAR_CM, the_candidate(wide)["frame_deepest_cm"])
         self.assertEqual([{"a": LEG, "b": SKIRT, "hits": 4, "deepest_cm": FAR_CM, "mean_cm": FAR_CM}],
                          the_frame_pairs(wide))
+
+    def test_a_crossing_shallower_than_the_floor_reads_as_nothing(self):
+        #   腿面在裙面背后 2 厘米：下限 1 厘米时它还在带里，下限 2.5 厘米时它已经不在。
+        self.assertEqual(0.0, a_reading("zero_point")["min_depth_cm"])
+        self.assertEqual(a_reading("zero_point")["candidates"], a_reading("floor_zero")["candidates"],
+                         "a floor of 0 read a different crossing than a call that named none")
+        under = a_reading("floor_under")
+        self.assertEqual(1.0, under["min_depth_cm"])
+        self.assertEqual(a_reading("zero_point")["candidates"], under["candidates"],
+                         "a floor under the crossing took the crossing away")
+        over = a_reading("floor_over")
+        self.assertEqual(2.5, over["min_depth_cm"])
+        self.assertEqual(0, the_candidate(over)["frame_hits"])
+        self.assertEqual(0.0, the_candidate(over)["frame_deepest_cm"])
+        self.assertEqual([], the_frame_pairs(over))
+
+    def test_a_floor_that_leaves_no_band_is_refused(self):
+        self.assertIn("min_depth_cm", a_refusal("floor_negative"))
+        for name in ("floor_at_reach", "floor_past_reach"):
+            text = a_refusal(name)
+            self.assertIn("min_depth_cm", text)
+            self.assertIn("reach_cm", text)
+            self.assertIn("nothing was done", text)
+
+    def test_a_candidate_answers_what_its_pose_cost(self):
+        zero = the_candidate(a_reading("zero_point"))
+        self.assertEqual(0.0, zero["pose_max_degrees"])
+        self.assertEqual(0.0, zero["pose_mean_degrees"])
+        self.assertEqual(0, zero["pose_bones_turned"])
+        self.assertEqual("", zero["pose_worst_bone"])
+        #   0.2 弧度就是 11.4591559 度，腿骨没有子骨，所以转过的正好是这一根。
+        turned = the_candidate(a_reading("leg_turned"))
+        self.assertAlmostEqual(11.4591559, turned["pose_max_degrees"], places=4)
+        self.assertAlmostEqual(11.4591559, turned["pose_mean_degrees"], places=4)
+        self.assertEqual(1, turned["pose_bones_turned"])
+        self.assertEqual(LEG, turned["pose_worst_bone"])
+        half = the_candidate(a_reading("leg_turned_once"))
+        self.assertAlmostEqual(5.7295780, half["pose_max_degrees"], places=4)
+        self.assertEqual(LEG, half["pose_worst_bone"])
 
     def test_a_call_that_names_no_frame_answers_the_one_the_session_stands_on(self):
         self.assertTrue(a_reading("cursor_set")["frame"] == 12)

@@ -14,6 +14,7 @@
 #include "session/view_write.h"
 
 #include <cstddef>
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -107,39 +108,55 @@ AnswerWith<EditData, session::View> model_file_added(const Params &params, Opera
     return answer;
 }
 
-AnswerWith<EditData> model_taken_out(const Params &params, OperatorData data, const EditData &edit,
-                                     const session::View &view, const session::EditStack &) {
-    AnswerWith<EditData> answer;
+//   The view after a model leaves: a selection standing on the model that went stands on the model that took its
+//   place - the one at that position, and the last one when the removed model stood at the end - and on none when the
+//   scene is left holding no model. A selection on another model is left where it stands.
+session::View the_selection_after_a_model_left(const EditData &landing, const session::View &view, std::size_t removed,
+                                               int removed_identity) {
+    if (view.selection().model_identity != removed_identity)
+        return view;
+    if (landing.models() == 0)
+        return session::write_selection(view, session::Selection{});
+    const std::size_t taking_its_place = std::min(removed, landing.models() - 1);
+    return session::write_selection(
+        view, session::selection_on_model(view.selection(), model_identity_at(landing, taking_its_place)));
+}
+
+AnswerWith<EditData, session::View> model_taken_out(const Params &params, OperatorData data, const EditData &edit,
+                                                    const session::View &view, const session::EditStack &) {
+    AnswerWith<EditData, session::View> answer;
     if (edit.models() == 0)
-        return keep_document(std::move(answer), edit,
-                             "delete_model: this scene holds 0 model instance(s) - there is nothing to take out (0"
-                             " is a legal scene, not a missing model); nothing was done");
+        return keep_both(std::move(answer), edit, view,
+                         "delete_model: this scene holds 0 model instance(s) - there is nothing to take out (0"
+                         " is a legal scene, not a missing model); nothing was done");
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
-        return keep_document(
-            std::move(answer), edit,
+        return keep_both(
+            std::move(answer), edit, view,
             TextBuilder().literal("delete_model: refusing: ").literal(refusal).literal("; nothing was done"));
     const ModelValue *going = edit.model_at(model);
     if (going == nullptr)
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("delete_model: refusing: no model of this scene stands at position ")
-                                 .integer(static_cast<long long>(model))
-                                 .literal("; nothing was done"));
+        return keep_both(std::move(answer), edit, view,
+                         TextBuilder()
+                             .literal("delete_model: refusing: no model of this scene stands at position ")
+                             .integer(static_cast<long long>(model))
+                             .literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, model);
+    const int removed_identity = model_identity_at(edit, model);
     const std::size_t bone_keys = going->motion().bone_keyframe_count();
     const std::size_t morph_keys = going->motion().morph_keyframe_count();
     WrittenEdit written = a_model_removed(edit, model);
     if (!written.landed())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("delete_model: model ")
-                                 .integer(static_cast<long long>(model))
-                                 .literal(" was refused:")
-                                 .literal(written.problem)
-                                 .literal("; nothing was done"));
+        return keep_both(std::move(answer), edit, view,
+                         TextBuilder()
+                             .literal("delete_model: model ")
+                             .integer(static_cast<long long>(model))
+                             .literal(" was refused:")
+                             .literal(written.problem)
+                             .literal("; nothing was done"));
     answer.edit() = std::move(written.value);
+    answer.view() = the_selection_after_a_model_left(answer.edit(), view, model, removed_identity);
     write_model_removed_data(data, model, identity, bone_keys, morph_keys, answer.edit());
     return answer;
 }
@@ -199,7 +216,7 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_implementation<decltype(&model_file_added)> == Writes{true, true, false});
-static_assert(writes_of_implementation<decltype(&model_taken_out)> == Writes{true, false, false});
+static_assert(writes_of_implementation<decltype(&model_taken_out)> == Writes{true, true, false});
 static_assert(writes_of_implementation<decltype(&model_moved)> == Writes{true, false, false});
 //   These three write no cell of this layer's state: a model file is read, a scene is reordered, and not one cell of
 //   the state beside the three values moves.
@@ -238,6 +255,10 @@ void register_scene_family() {
     Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, model_taken_out);
     remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
                      " after it move up by one position and keep their own numbers: delete_model(model). Its data says"
+                     " The selection lands on the model that takes the removed one's place - the one at that position,"
+                     " and the last one when the removed model stood at the end - while it stood on the removed model,"
+                     " and on no model when the scene is left holding none; a selection on another model does not move."
+                     " Its data says"
                      " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
                      " instances and order the scene holds afterwards";
     remove.params = {OperatorParam{"model", false,

@@ -27,6 +27,39 @@ constexpr float kMovedEpsilon = 1e-3f;
 //   whole instead of read again: 1e-4 on a ten-unit lever is about a millimetre of depth, still four times the noise.
 constexpr float kUnmovedEpsilon = 1e-4f;
 
+//   A bone that turned by less than this did not turn: the pose pipeline itself moves a world matrix's rotation by
+//   about a thousandth of a degree, and every increment a caller asks for is a whole degree.
+constexpr float kTurnedAtLeast = 0.01f;
+
+//   Two bones whose angles stand within this of each other turned as one: a child inherits its parent's turn, so the
+//   bone a candidate actually names has to win the tie against the descendants that turned with it. The first bone of a
+//   tie wins, and a skeleton lists a parent before its children.
+constexpr float kTurnedAlike = 1e-3f;
+
+//   The angle one bone's world turned through: the sine of the relative rotation R_candidate R_settled^T is its skew
+//   part and the cosine is half its trace minus a half, so the angle is the atan2 of the two. The trace alone will not
+//   do: read off acos it answers a hundredth of a degree for two matrices that are the same number, because a float
+//   rotation matrix is not exactly orthonormal and its own trace is not exactly three. The skew of R R^T is zero
+//   whatever R is, so a world that did not move reads as no turn. The sums are taken in double over float values, so
+//   the products are exact.
+float turned_degrees(const Mat4 &settled, const Mat4 &candidate) {
+    const auto at = [](const Mat4 &matrix, int row, int column) {
+        return static_cast<double>(matrix.m[column * 4 + row]);
+    };
+    double trace = 0.0;
+    double skew_x = 0.0, skew_y = 0.0, skew_z = 0.0;
+    for (int k = 0; k < 3; k++) {
+        trace += at(candidate, 0, k) * at(settled, 0, k) + at(candidate, 1, k) * at(settled, 1, k) +
+                 at(candidate, 2, k) * at(settled, 2, k);
+        skew_x += at(candidate, 2, k) * at(settled, 1, k) - at(candidate, 1, k) * at(settled, 2, k);
+        skew_y += at(candidate, 0, k) * at(settled, 2, k) - at(candidate, 2, k) * at(settled, 0, k);
+        skew_z += at(candidate, 1, k) * at(settled, 0, k) - at(candidate, 0, k) * at(settled, 1, k);
+    }
+    const double sine = 0.5 * std::sqrt(skew_x * skew_x + skew_y * skew_y + skew_z * skew_z);
+    const double cosine = 0.5 * (trace - 1.0);
+    return static_cast<float>(std::atan2(sine, cosine) * 180.0 / static_cast<double>(kPi));
+}
+
 bool near_identity(const Mat4 &matrix, float epsilon = kMovedEpsilon) {
     const Mat4 identity;
     for (int i = 0; i < 16; i++) {
@@ -455,6 +488,25 @@ void prepare_candidate(const CrossingsFixture &fixture, const CrossingsPose &set
     }
 }
 
+CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const CrossingsPose &candidate) {
+    CrossingsPoseCost cost;
+    const std::size_t bones = std::min(settled.world.size(), candidate.world.size());
+    double total = 0.0;
+    for (std::size_t bone = 0; bone < bones; bone++) {
+        const float degrees = turned_degrees(settled.world[bone], candidate.world[bone]);
+        if (!(degrees > kTurnedAtLeast))
+            continue;
+        cost.turned_bones += 1;
+        total += degrees;
+        if (degrees > cost.max_degrees + kTurnedAlike)
+            cost.worst_bone = static_cast<BoneIndex>(bone);
+        cost.max_degrees = std::max(cost.max_degrees, degrees);
+    }
+    if (cost.turned_bones != 0)
+        cost.mean_degrees = static_cast<float>(total / static_cast<double>(cost.turned_bones));
+    return cost;
+}
+
 namespace {
 
 //   One direction of one touched pair: what the candidate reads there now against what this frame read there, kept as
@@ -474,7 +526,7 @@ void note_one_direction(CrossingsCandidateReading *out, std::uint32_t from, std:
 }
 
 void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-                       float reach, CrossingsCandidateReading *out) {
+                       float reach, float min_depth, CrossingsCandidateReading *out) {
     const std::size_t bones = geometry.bones();
     out->pairs.clear();
     out->pairs_touched = 0;
@@ -535,8 +587,8 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
                     fresh_forward = before_forward;
                     fresh_backward = before_backward;
                 } else {
-                    read_pair(fixture, geometry, candidate, static_cast<int>(b), static_cast<int>(s), reach, nullptr,
-                              &fresh_forward, &fresh_backward);
+                    read_pair(fixture, geometry, candidate, static_cast<int>(b), static_cast<int>(s), reach, min_depth,
+                              nullptr, &fresh_forward, &fresh_backward);
                 }
             }
             note_one_direction(out, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s), fresh_forward,

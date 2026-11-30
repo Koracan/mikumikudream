@@ -29,7 +29,7 @@ void forget_the_moved_point_boxes(CrossingsFixture *fixture, const CrossingsDelt
 }
 
 void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-                  int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach,
+                  int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach, float min_depth,
                   std::vector<std::uint32_t> *hits, CrossingsReading *out) {
     const std::size_t pb = static_cast<std::size_t>(bone_of_points);
     const std::size_t tb = static_cast<std::size_t>(bone_of_surface);
@@ -100,6 +100,8 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
         for (std::size_t slot = 0; slot < window.count; slot++) {
             if ((found & (1u << slot)) == 0 || !found_hits[slot].inside)
                 continue;
+            if (found_hits[slot].distance <= min_depth)
+                continue;
             out->inside_points += 1;
             out->depth += found_hits[slot].distance;
             out->deepest = std::max(out->deepest, found_hits[slot].distance);
@@ -110,16 +112,16 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
 }
 
 void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-               int bone_a, int bone_b, float reach, std::vector<std::uint32_t> *hits, CrossingsReading *a_to_b,
-               CrossingsReading *b_to_a) {
+               int bone_a, int bone_b, float reach, float min_depth, std::vector<std::uint32_t> *hits,
+               CrossingsReading *a_to_b, CrossingsReading *b_to_a) {
     const std::size_t a = static_cast<std::size_t>(bone_a);
     const std::size_t b = static_cast<std::size_t>(bone_b);
     const Mat4 settle_into_b = mat4_mul(mat4_inverse_rigid(candidate.delta[b]), candidate.delta[a]);
     const Mat4 settle_into_a = mat4_mul(mat4_inverse_rigid(candidate.delta[a]), candidate.delta[b]);
     const Mat4 into_b_local = mat4_mul(mat4_inverse_rigid(fixture.bone_matrix[b]), settle_into_b);
     const Mat4 into_a_local = mat4_mul(mat4_inverse_rigid(fixture.bone_matrix[a]), settle_into_a);
-    read_one_way(fixture, geometry, candidate, bone_a, bone_b, into_b_local, reach, hits, a_to_b);
-    read_one_way(fixture, geometry, candidate, bone_b, bone_a, into_a_local, reach, hits, b_to_a);
+    read_one_way(fixture, geometry, candidate, bone_a, bone_b, into_b_local, reach, min_depth, hits, a_to_b);
+    read_one_way(fixture, geometry, candidate, bone_b, bone_a, into_a_local, reach, min_depth, hits, b_to_a);
 }
 
 void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
@@ -216,7 +218,7 @@ void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vecto
     }
 }
 
-void build_crossings_pairs(float reach, float shell, CrossingsFixture *out) {
+void build_crossings_pairs(float reach, float min_depth, float shell, CrossingsFixture *out) {
     const std::size_t bones = out->bones;
     const float reach_squared = reach * reach;
     const float shell_squared = shell * shell;
@@ -260,6 +262,7 @@ void build_crossings_pairs(float reach, float shell, CrossingsFixture *out) {
         out->prune_start[i + 1] += out->prune_start[i];
     out->prune_shell = shell;
     out->reading_reach = reach;
+    out->reading_min_depth = min_depth;
 }
 
 namespace {
@@ -289,7 +292,7 @@ CrossingsReading settled_reading_of(CrossingsFixture &fixture, const CrossingsGe
     if (!pair.read) {
         pair.read = true;
         read_pair(fixture, geometry, fixture.still, static_cast<int>(pair.a), static_cast<int>(pair.b),
-                  fixture.reading_reach, &pair.hits, &pair.a_to_b, &pair.b_to_a);
+                  fixture.reading_reach, fixture.reading_min_depth, &pair.hits, &pair.a_to_b, &pair.b_to_a);
     }
     return from == pair.a ? pair.a_to_b : pair.b_to_a;
 }

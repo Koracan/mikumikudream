@@ -198,25 +198,27 @@ AnswerWith<EditData, session::View> new_project(const Params &params, OperatorDa
     return answer;
 }
 
-AnswerWith<EditData> project_this_call_names(const Params &params, OperatorData data, const EditData &edit,
-                                             const session::View &, const session::EditStack &, State &state) {
-    AnswerWith<EditData> answer;
+AnswerWith<EditData, session::View> project_this_call_names(const Params &params, OperatorData data,
+                                                            const EditData &edit, const session::View &view,
+                                                            const session::EditStack &, State &state) {
+    AnswerWith<EditData, session::View> answer;
     const std::string path{param_text(params, "path")};
     if (path.empty())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder().literal("open_project: refusing: this call names no path, and a"
-                                                   " project is read from a file - name one (nothing was read,"
-                                                   " and the project that is open is kept as it was)"));
+        return keep_both(std::move(answer), edit, view,
+                         TextBuilder().literal("open_project: refusing: this call names no path, and a"
+                                               " project is read from a file - name one (nothing was read,"
+                                               " and the project that is open is kept as it was)"));
     ProjectLoad load = document_a_project_file_holds(path);
     if (!load.problem.empty())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal(load.problem)
-                                 .literal(" (the project that is open is kept as it was: not one of its cells was"
-                                          " touched)"));
+        return keep_both(std::move(answer), edit, view,
+                         TextBuilder()
+                             .literal(load.problem)
+                             .literal(" (the project that is open is kept as it was: not one of its cells was"
+                                      " touched)"));
     state.project_path = path;
     state.save_point.identity = load.edit.identity();
     answer.edit() = std::move(load.edit);
+    answer.view() = view_on_the_document(answer.edit(), view);
     write_opened_project_data(data, path, answer.edit());
     return answer;
 }
@@ -386,7 +388,7 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_implementation<decltype(&new_project)> == Writes{true, true, false});
-static_assert(writes_of_implementation<decltype(&project_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_implementation<decltype(&project_this_call_names)> == Writes{true, true, false});
 static_assert(writes_of_implementation<decltype(&motion_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_implementation<decltype(&camera_track_this_call_names)> == Writes{true, false, false});
 //   A loader writes this layer's state (the project path and the save point), so the state is a parameter of each and
@@ -428,9 +430,14 @@ void register_loaders_family() {
     add_operator(fresh);
 
     Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
-    project.summary = "open a project file as the session: open_project(path). Every model reference the file names is"
-                      " read; a reference this call cannot read refuses the whole load. Its data is the document it"
-                      " stands on: path, instances, camera_keys, start_frame and max_key_frame";
+    project.summary =
+        "open a project file as the session: open_project(path). Every model reference the file names is"
+        " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
+        " the document this call opened - the one it already stood on while the document carries that"
+        " identity, and the document's first model otherwise - so a session that has just opened a project"
+        " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
+        " panels are the ones this session already had. Its data is the document it stands on: path,"
+        " instances, camera_keys, start_frame and max_key_frame";
     project.params = {
         OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
     project.declares_data = [](io::DataSink &sink) {

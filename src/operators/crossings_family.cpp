@@ -34,6 +34,9 @@ double centimetres_of(double model_units) { return model_units * kCentimetresPer
 double model_units_of(double centimetres) { return centimetres / kCentimetresPerModelUnit; }
 
 constexpr double kDefaultReachCm = 2.0;
+//   The floor is 0 by default: a reading counts every depth below the reach until a caller says otherwise, and a call that
+//   names no floor reads the same numbers it always did.
+constexpr double kDefaultMinDepthCm = 0.0;
 
 //   How many bone-pair records one candidate may carry. It bounds the answer, never the judgement: the aggregates count
 //   every pair the candidate crosses with.
@@ -61,6 +64,10 @@ struct CandidateCrossings {
     double touched_deepest = 0.0;
     long long delta_hits = 0;
     double delta_depth = 0.0;
+    //   What this candidate's pose cost the frame, and the bone that paid the most of it: the number a caller trades
+    //   against the crossings, so that "undo the overlap" and "throw the arm out" stop reading the same.
+    CrossingsPoseCost pose;
+    std::string pose_worst_bone;
     std::vector<PairCrossings> pairs;
     bool answers_the_frame = false;
     std::size_t frame_hits = 0;
@@ -74,6 +81,7 @@ struct CrossingsReading {
     std::string model;
     std::string preview;
     double reach_cm = 0.0;
+    double min_depth_cm = 0.0;
     long long pairs_at_most = 0;
     std::vector<CandidateCrossings> candidates;
 };
@@ -132,6 +140,7 @@ void write_crossings_data(OperatorData data, const CrossingsReading &reading) {
     data.key("model").text(reading.model);
     data.key("preview").text(reading.preview);
     data.key("reach_cm").number(reading.reach_cm);
+    data.key("min_depth_cm").number(reading.min_depth_cm);
     data.key("k").integer(reading.pairs_at_most);
     data.key("candidates").begin_array();
     for (const CandidateCrossings &candidate : reading.candidates) {
@@ -142,6 +151,10 @@ void write_crossings_data(OperatorData data, const CrossingsReading &reading) {
         data.key("touched_deepest_cm").number(centimetres_of(candidate.touched_deepest));
         data.key("delta_hits").integer(candidate.delta_hits);
         data.key("delta_depth").number(centimetres_of(candidate.delta_depth));
+        data.key("pose_max_degrees").number(candidate.pose.max_degrees);
+        data.key("pose_mean_degrees").number(candidate.pose.mean_degrees);
+        data.key("pose_bones_turned").integer(static_cast<long long>(candidate.pose.turned_bones));
+        data.key("pose_worst_bone").text(candidate.pose_worst_bone);
         write_pairs(data, "pairs", candidate.pairs);
         if (candidate.answers_the_frame) {
             data.key("frame_hits").integer(static_cast<long long>(candidate.frame_hits));
@@ -158,14 +171,38 @@ double reach_of(const Params &params) {
     return param_named(params, "reach_cm") ? param_number(params, "reach_cm") : kDefaultReachCm;
 }
 
-//   The two cells a call brings that are judged before it runs: a reach is a distance and a k is a count, and neither of
-//   the two has an answer below its own floor.
+//   The floor a call reads at: the one it names, else the default.
+double min_depth_of(const Params &params) {
+    return param_named(params, "min_depth_cm") ? param_number(params, "min_depth_cm") : kDefaultMinDepthCm;
+}
+
+//   The cells a call brings that are judged before it runs: a reach is a distance, the floor is a depth inside it and a
+//   k is a count, and a value outside its own range is refused by name. The floor is judged against the reach too: a
+//   band with nothing in it answers zero for every candidate and would read as "no crossing".
 std::string the_call_this_names(const Params &params) {
     const double reach_cm = reach_of(params);
     if (!(reach_cm > 0.0))
         return TextBuilder()
             .literal("crossings: refusing: --reach_cm is the distance past which a depth reads as zero, so it has to be"
                      " greater than zero (got ")
+            .number(reach_cm)
+            .literal("); nothing was done")
+            .take();
+    const double min_depth_cm = min_depth_of(params);
+    if (!(min_depth_cm >= 0.0))
+        return TextBuilder()
+            .literal("crossings: refusing: --min_depth_cm is the depth below which a point does not read as a"
+                     " crossing, so it is not negative (got ")
+            .number(min_depth_cm)
+            .literal("); nothing was done")
+            .take();
+    if (!(min_depth_cm < reach_cm))
+        return TextBuilder()
+            .literal("crossings: refusing: --min_depth_cm is the depth below which a point does not read as a"
+                     " crossing and --reach_cm is the depth at or past which it reads as zero, so the band a"
+                     " crossing stands in holds nothing (min_depth_cm ")
+            .number(min_depth_cm)
+            .literal(" against reach_cm ")
             .number(reach_cm)
             .literal("); nothing was done")
             .take();
@@ -225,15 +262,18 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
         return answer;
     }
     const double reach_cm = reach_of(params);
+    const double min_depth_cm = min_depth_of(params);
     const long long pairs_at_most = param_integer(params, "k");
     CrossingsReading reading;
     reading.frame = frame;
     reading.model = model_identity_cell(edit, model);
     reading.preview = view.preview();
     reading.reach_cm = reach_cm;
+    reading.min_depth_cm = min_depth_cm;
     reading.pairs_at_most = pairs_at_most;
     const CrossingsGeometry &geometry = crossings_geometry_of(*asset);
     const double reach = model_units_of(reach_cm);
+    const double min_depth = model_units_of(min_depth_cm);
     const TurnGroups *candidates = param_turn_groups(params, "candidates");
     const std::size_t groups = candidates == nullptr ? 0 : candidates->groups;
     std::vector<std::vector<CrossingsTurn>> turns(groups);
@@ -268,6 +308,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
         //   moves: the widest box travel of the call decides how far apart a pair may stand and still come within the
         //   reach of some candidate. The frame's own reading is read at the reach itself and is not touched by this.
         std::vector<CrossingsDelta> deltas(groups);
+        std::vector<CrossingsPoseCost> costs(groups);
         float widest = 0.0f;
         for (std::size_t group = 0; group < groups; group++) {
             CrossingsPose posed;
@@ -277,17 +318,25 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                 return answer;
             }
             prepare_candidate(fixture, poses.settled(), posed, &deltas[group]);
+            costs[group] = the_pose_cost_of(poses.settled(), posed);
             widest = std::max(widest, deltas[group].displacement);
         }
-        build_crossings_pairs(static_cast<float>(reach), static_cast<float>(reach) + 2.0f * widest, &fixture);
+        build_crossings_pairs(static_cast<float>(reach), static_cast<float>(min_depth),
+                              static_cast<float>(reach) + 2.0f * widest, &fixture);
         //   This frame's own reading is only laid when a candidate asks for it, and laid once for the call.
         CrossingsFrameReading frames_own;
         bool the_frame_was_asked = false;
         for (std::size_t group = 0; group < groups; group++) {
             CrossingsCandidateReading outcome;
-            measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach), &outcome);
+            measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach),
+                              static_cast<float>(min_depth), &outcome);
             CandidateCrossings candidate;
             candidate.index = group;
+            candidate.pose = costs[group];
+            if (costs[group].worst_bone >= 0 &&
+                static_cast<std::size_t>(costs[group].worst_bone) < asset->skeleton.bones.size())
+                candidate.pose_worst_bone =
+                    asset->skeleton.bones[static_cast<std::size_t>(costs[group].worst_bone)].name;
             candidate.pairs_touched = outcome.pairs_touched;
             candidate.touched_hits = outcome.touched_hits;
             candidate.touched_deepest = outcome.touched_deepest;
@@ -334,14 +383,19 @@ void register_crossings_family() {
         " bone pairs that turn touched, their hits and their deepest summed pair by pair (a vertex inside two pairs"
         " counts twice), and its signed difference from this frame's reading of them. A vertex belongs"
         " to the bone its largest weight names; a pair is directional (A's vertices against B's surface, and the"
-        " reverse, are two), so a bone never pairs with itself; a depth reads only to the reach, deeper reading as"
-        " zero. One record per candidate in call order: index, pairs touched, the two sums in centimetres, each"
-        " difference, then at most k pair records deepest first (two bones, hits, deepest, mean). A candidate carrying"
+        " reverse, are two), so a bone never pairs with itself; a depth reads only to the reach (deeper reading as"
+        " zero) and has to stand past the floor (shallower reading as no crossing at all)."
+        " One record per candidate in call order: index, pairs touched, the two sums in centimetres, each"
+        " difference, the pose it cost - the largest joint angle it turned through in degrees, the mean"
+        " over the joints that turned, how many those were, and which one turned most (the number that keeps"
+        " \"undo the overlap\" and \"throw the arm out\" from reading the same) - then at most k pair records deepest"
+        " first (two bones, hits, deepest, mean). A candidate carrying"
         " no turn is the frame as it stands, and it alone answers frame_hits (each vertex once), frame_deepest_cm and"
         " frame_pairs, its list cut at k too; only that call walks every pair. Reach and"
-        " depths are centimetres, a model unit being 8. It writes nothing; a value's first call walks the preview's"
+        " depths are centimetres, a model unit being 8; the floor is 0 by default, so a call that names none counts"
+        " every depth the reach allows. It writes nothing; a value's first call walks the preview's"
         " world over the whole range (seconds on a real project), later calls read the table, any edit drops it."
-        " crossings(frame, candidates, reach_cm, k)";
+        " crossings(frame, candidates, reach_cm, min_depth_cm, k)";
     crossings.params = {
         OperatorParam{
             "frame", false,
@@ -360,6 +414,13 @@ void register_crossings_family() {
             " bone's surface is not counted and reads as zero. 2, the default, is a quarter of the 8 cm a model"
             " unit spans; a depth far past what the crossing you chase needs costs a severe loss of"
             " performance, so keep it as small as the reading allows",
+            "", ParamType::Number},
+        OperatorParam{
+            "min_depth_cm", false,
+            "how shallow a crossing still counts, in centimetres: a vertex standing at or below this depth inside"
+            " another bone's surface is not counted, so the band a crossing stands in is (min_depth_cm, reach_cm)"
+            " and \"this frame has no crossing left\" becomes a target a pose can reach instead of a floor nothing"
+            " gets under. 0, the default, counts every depth the reach allows. Must be below reach_cm",
             "", ParamType::Number},
         OperatorParam{
             "k", false,

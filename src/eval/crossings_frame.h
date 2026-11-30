@@ -80,6 +80,9 @@ struct CrossingsFixture {
     float prune_shell = 0.0f;
     //   The reach the readings above were read at; the shell is the wider radius the table's rows were recorded at.
     float reading_reach = 0.0f;
+    //   The floor the readings above were read at: a point standing shallower than this against the surface it is read
+    //   against does not count, so the band a crossing has to stand in is (min_depth, reach).
+    float reading_min_depth = 0.0f;
     //   The move of the settled pose onto itself: the delta a pair is read with when it is this frame's own reading that
     //   is being laid.
     CrossingsDelta still;
@@ -101,7 +104,7 @@ struct CrossingsFrameReading {
 //   first, then, once the candidates are posed, the pair table of this frame's neighbourhood.
 void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
                              const std::vector<Mat4> &bone_matrix, CrossingsFixture *out);
-void build_crossings_pairs(float reach, float shell, CrossingsFixture *out);
+void build_crossings_pairs(float reach, float min_depth, float shell, CrossingsFixture *out);
 
 //   The box one tree node stands in over the settled frame, laid the first time something asks for it so a node no
 //   query comes near costs nothing.
@@ -115,15 +118,15 @@ void forget_the_moved_point_boxes(CrossingsFixture *fixture, const CrossingsDelt
 //   One direction of a pair: the point bone's dominant vertices against the triangle bone's surface. The point tree is
 //   descended against the other side's box, so only the points that could stand within the reach are ever touched, and
 //   each of those asks the triangle tree for its nearest surface. The pair pays for its near set, not for both point
-//   sets.
+//   sets. A point whose nearest surface is at or below the min depth is not a crossing of this reading.
 void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-                  int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach,
+                  int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach, float min_depth,
                   std::vector<std::uint32_t> *hits, CrossingsReading *out);
 
 //   Both directions of one pair: the two matrices that carry one side into the other's frame, then the two readings.
 void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-               int bone_a, int bone_b, float reach, std::vector<std::uint32_t> *hits, CrossingsReading *a_to_b,
-               CrossingsReading *b_to_a);
+               int bone_a, int bone_b, float reach, float min_depth, std::vector<std::uint32_t> *hits,
+               CrossingsReading *a_to_b, CrossingsReading *b_to_a);
 
 //   This frame's own reading of one direction of one pair, laid the first time a candidate asks for it. A pair the
 //   settled frame found farther apart than the reach reads zero in both directions, and nothing is laid for it.

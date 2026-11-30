@@ -133,7 +133,20 @@ struct CrossingsCandidateReading {
 };
 
 void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
-                       float reach, CrossingsCandidateReading *out);
+                       float reach, float min_depth, CrossingsCandidateReading *out);
+
+//   What a candidate pose costs the frame it moves: the angle the joint that turned most went through, the mean over the
+//   bones that turned at all (a caller adds them up by multiplying with the count), and which bone that was. A bone
+//   that turned by less than the pipeline's own noise did not turn, so a candidate of no turns costs nothing and names
+//   no bone.
+struct CrossingsPoseCost {
+    float max_degrees = 0.0f;
+    float mean_degrees = 0.0f;
+    std::uint32_t turned_bones = 0;
+    BoneIndex worst_bone = -1;
+};
+
+CrossingsPoseCost the_pose_cost_of(const CrossingsPose &settled, const CrossingsPose &candidate);
 
 }
 }

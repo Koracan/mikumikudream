@@ -51,11 +51,6 @@ AnswerWith<View> view_this_call_wrote(AnswerWith<View> answer, View next) {
     return answer;
 }
 
-int identity_at(const EditData &edit, std::size_t position) {
-    const ModelValue *held = edit.model_at(position);
-    return held == nullptr ? 0 : held->model_identity();
-}
-
 //   What a playback would take away from under the pointer: the drag that is still held open, or the candidate pose a
 //   gesture still holds. Both live in the view, so this question is answered off the view and not off a counter.
 bool gesture_in_way(const EditData &edit, const View &view, TextBuilder *what) {
@@ -102,7 +97,7 @@ bool gesture_in_way(const EditData &edit, const View &view, TextBuilder *what) {
 //   The selection landed on one model: a selection is one model's, so naming another model's row first puts the
 //   selection there and then marks the row itself.
 Selection selection_on_row_model(const EditData &edit, const Selection &old, int model) {
-    const int identity = identity_at(edit, static_cast<std::size_t>(model));
+    const int identity = model_identity_at(edit, static_cast<std::size_t>(model));
     if (old.model_identity == identity)
         return old;
     return session::selection_on_model(old, identity);
@@ -577,7 +572,28 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     AnswerWith<View> answer;
     values::RowIdentity identity;
     const std::string text{param_text(params, "row")};
-    if (!values::parse_row_identity(text, &identity))
+    if (!values::parse_row_identity(text, &identity)) {
+        //   A model's identity names a model and not a row: the row that stands on the model it names is the way out,
+        //   and it is read off this scene rather than guessed.
+        int by_identity = 0;
+        if (model_identity_in_text(text, &by_identity)) {
+            const std::size_t at = index_of_model(edit, by_identity);
+            if (at < edit.models())
+                return keep_view(std::move(answer), view,
+                                 TextBuilder()
+                                     .literal("select_row: refusing: --row '")
+                                     .literal(text)
+                                     .literal("' is a model's identity, and a row is addressed by its structure: the"
+                                              " model '")
+                                     .literal(text)
+                                     .literal("' stands at position ")
+                                     .integer(static_cast<long long>(at))
+                                     .literal(", so the row that stands on it is 'model:")
+                                     .integer(static_cast<long long>(at))
+                                     .literal("' (")
+                                     .literal(values::row_identity_syntax_text())
+                                     .literal("); nothing was done"));
+        }
         return keep_view(std::move(answer), view,
                          TextBuilder()
                              .literal("select_row: refusing: --row '")
@@ -585,6 +601,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
                              .literal("' is not a row identity (")
                              .literal(values::row_identity_syntax_text())
                              .literal("); nothing was done"));
+    }
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
