@@ -33,6 +33,8 @@ constexpr double kCentimetresPerModelUnit = 8.0;
 double centimetres_of(double model_units) { return model_units * kCentimetresPerModelUnit; }
 double model_units_of(double centimetres) { return centimetres / kCentimetresPerModelUnit; }
 
+constexpr double kDefaultReachCm = 2.0;
+
 //   How many bone-pair records one candidate may carry. It bounds the answer, never the judgement: the aggregates count
 //   every pair the candidate crosses with.
 constexpr long long kPairsAtMost = 16;
@@ -151,10 +153,15 @@ void write_crossings_data(OperatorData data, const CrossingsReading &reading) {
     data.end_array();
 }
 
+//   The reach a call reads at: the one it names, else the default.
+double reach_of(const Params &params) {
+    return param_named(params, "reach_cm") ? param_number(params, "reach_cm") : kDefaultReachCm;
+}
+
 //   The two cells a call brings that are judged before it runs: a reach is a distance and a k is a count, and neither of
 //   the two has an answer below its own floor.
 std::string the_call_this_names(const Params &params) {
-    const double reach_cm = param_number(params, "reach_cm");
+    const double reach_cm = reach_of(params);
     if (!(reach_cm > 0.0))
         return TextBuilder()
             .literal("crossings: refusing: --reach_cm is the distance past which a depth reads as zero, so it has to be"
@@ -217,7 +224,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
             " so there is no surface to judge; nothing was done"));
         return answer;
     }
-    const double reach_cm = param_number(params, "reach_cm");
+    const double reach_cm = reach_of(params);
     const long long pairs_at_most = param_integer(params, "k");
     CrossingsReading reading;
     reading.frame = frame;
@@ -347,11 +354,13 @@ void register_crossings_family() {
                       " the bone's parent space; turns of one entry apply together; [] is the frame as it stands and"
                       " alone answers that frame's own reading. At most 32 entries, 96 turns",
                       "", ParamType::TurnGroups},
-        OperatorParam{"reach_cm", true,
-                      "how deep a crossing is read, in centimetres: a vertex standing deeper than this inside another"
-                      " bone's surface is not counted and reads as zero. Required, because one model unit is 8 cm and"
-                      " this reading does not guess the scale",
-                      "", ParamType::Number},
+        OperatorParam{
+            "reach_cm", false,
+            "how deep a crossing is read, in centimetres: a vertex standing deeper than this inside another"
+            " bone's surface is not counted and reads as zero. 2, the default, is a quarter of the 8 cm a model"
+            " unit spans; a depth far past what the crossing you chase needs costs a severe loss of"
+            " performance, so keep it as small as the reading allows",
+            "", ParamType::Number},
         OperatorParam{
             "k", false,
             "how many bone-pair records each pair list carries, deepest first: a candidate's own and the frame's own"

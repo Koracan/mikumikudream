@@ -111,6 +111,8 @@ out["same_frame_again"] = call("crossings", frame=0, reach_cm=4, k=8, candidates
 out["world_after_second"] = call("world_diagnostics")
 out["k_zero"] = call("crossings", frame=0, reach_cm=4, k=0, candidates=[[["__LEG__", 1, 0, 0, 0.2]]])
 out["no_candidates"] = call("crossings", frame=0, reach_cm=4)
+out["default_reach"] = call("crossings", frame=0, k=8, candidates=[[]])
+out["explicit_two"] = call("crossings", frame=0, reach_cm=2, k=8, candidates=[[]])
 out["two_groups"] = call("crossings", frame=0, reach_cm=4, k=8,
                          candidates=[[], [["__LEG__", 1, 0, 0, 0.2]]])
 # 转 0.2 弧度把腿面转出了 4 厘米的探距，所以「几条转角一起生效」这三格在 40 厘米上读。
@@ -318,7 +320,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertTrue(declaration["visible"])
         self.assertEqual([], declaration["writes"])
         wanted = {"frame": ("integer", False), "candidates": ("turn groups", False),
-                  "reach_cm": ("number", True), "k": ("integer", False)}
+                  "reach_cm": ("number", False), "k": ("integer", False)}
         got = {param["name"]: (param["type"], param["required"]) for param in declaration["params"]}
         self.assertEqual(wanted, got)
 
@@ -476,6 +478,12 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_a_reach_that_is_no_distance_is_refused(self):
         self.assertIn("reach_cm", a_refusal("reach_zero"))
+
+    def test_a_call_that_names_no_reach_reads_two_centimetres(self):
+        default = a_reading("default_reach")
+        self.assertEqual(2.0, default["reach_cm"])
+        self.assertEqual(a_reading("explicit_two")["candidates"], default["candidates"],
+                         "a call that named no reach did not read the same crossing as an explicit 2 cm")
 
     def test_the_crossing_answers_the_export_preview_only(self):
         a_reading("preview_set")
