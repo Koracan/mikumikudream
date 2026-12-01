@@ -83,3 +83,13 @@ target_compile_definitions(saba_mmdphysics_bullet_compile_check PRIVATE UNICODE 
 if(MSVC)
     target_compile_options(saba_mmdphysics_bullet_compile_check PRIVATE /MP /W3)
 endif()
+
+# gcc 把 Bullet 头里那几处 inline 虚函数也落成弱定义，链接期就要求那几份 .cpp；cl 不落，MSVC 那边不编。
+if(NOT MSVC)
+  file(GLOB_RECURSE BULLET_SOURCES
+    "${BULLET_ROOT}/src/LinearMath/*.cpp"
+    "${BULLET_ROOT}/src/BulletCollision/*.cpp"
+    "${BULLET_ROOT}/src/BulletDynamics/*.cpp")
+  target_sources(saba_dump PRIVATE ${BULLET_SOURCES})
+  target_compile_options(saba_dump PRIVATE -Wno-narrowing)
+endif()

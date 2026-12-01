@@ -44,6 +44,9 @@ SABA_SUBTREES = ("src", os.path.join("external", "glm"), os.path.join("external"
 SABA_EXTRA_FILES = ("LICENCE",)
 SHA_RE = re.compile(r"\b[0-9a-f]{40}\b")
 
+#: CMake 在 POSIX 上不给后缀，harness_exe() 那个路径却是两边同一份（消费者按名字找）。
+BUILD_PRODUCT = "saba_dump.exe" if os.name == "nt" else "saba_dump"
+
 
 sha256_file = hashing.sha256_file
 
@@ -231,7 +234,7 @@ def build(log=print):
     build_dir = os.path.join(source, "build")
     log("[INFO] configure %s -> %s" % (source, build_dir))
     rc = toolchain.run([toolchain.cmake, "-S", source, "-B", build_dir, "-G", "Ninja",
-                        '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
+                        cmake_driver.define("CMAKE_MAKE_PROGRAM", toolchain.ninja),
                         "-DCMAKE_BUILD_TYPE=Release"] + toolchain.compiler_args(),
                        cwd=source).returncode
     if rc != 0:
@@ -239,11 +242,12 @@ def build(log=print):
     log("[INFO] build saba_dump + saba_mmdphysics_bullet_compile_check")
     rc = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=source).returncode
     if rc != 0:
-        raise vendor_refs.VendorRefFetchError("the build failed (rc=%d): saba_dump.exe was not rebuilt" % rc)
-    built = os.path.join(build_dir, "saba_dump.exe")
+        raise vendor_refs.VendorRefFetchError("the build failed (rc=%d): %s was not rebuilt"
+                                              % (rc, BUILD_PRODUCT))
+    built = os.path.join(build_dir, BUILD_PRODUCT)
     if not os.path.isfile(built):
         raise vendor_refs.VendorRefFetchError("the build ended but the product is not there: %s" % built)
-    shutil.copyfile(built, harness_exe())
+    shutil.copy(built, harness_exe())
     log("[OK] build passed (rc=0): %s" % harness_exe())
 
 

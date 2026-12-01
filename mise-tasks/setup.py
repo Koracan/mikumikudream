@@ -80,6 +80,7 @@ def wire_hooks(git, plan):
 
 
 def main(argv=None):
+    sys.stdout.reconfigure(line_buffering=True)
     argv = sys.argv[1:] if argv is None else argv
     plan = "--plan" in argv
     if argv and not plan:
