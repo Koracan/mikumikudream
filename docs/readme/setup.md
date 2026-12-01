@@ -33,3 +33,5 @@ mise run setup
 ```
 
 你可以使用 `mise run setup --plan` 查看 setup 的计划。
+
+两份外部资产（`tda/miku.pmx` 与 `lamb/lamb-long.vmd`）不能自动取回：`mise run fetch_tda_lamb` 打印要访问的网站（lamb 的下载密码在视频说明里），你把两个 .zip 放进 `.local/` 后按提示确认，它负责解包与改名。

@@ -31,3 +31,5 @@ mise run setup
 ```
 
 You can check the setup plan by `mise run setup --plan`.
+
+Two external assets (`tda/miku.pmx` and `lamb/lamb-long.vmd`) cannot be fetched automatically: `mise run fetch_tda_lamb` prints the pages to visit (the lamb download password is in a video description); put the two .zip files in `.local/` as it asks, and it unpacks and renames them.

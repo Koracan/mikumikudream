@@ -8,13 +8,14 @@ REPO_ROOT = os.path.dirname(HERE)
 _TOOLS = os.path.join(REPO_ROOT, "tools")
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
+from tools.assets import external_assets  # noqa: E402
 from tools.common import local_root  # noqa: E402
 
 
-MIKU_DOWNLOAD_URL = "https://bowlroll.net/file/4576"
+MIKU_DOWNLOAD_URL = external_assets.MODEL.url
 TDA_DIR_ENV = "MMDM_TDA_DIR"
 TDA_MIKU_ENV = "MMDM_TDA_MIKU"
-TDA_MIKU_RELPARTS = ("tda", "miku.pmx")
+TDA_MIKU_RELPARTS = (external_assets.MODEL.sub, external_assets.MODEL.final_name)
 
 
 class RequiredAssetMissing(AssertionError):
@@ -80,12 +81,12 @@ def require_miku(anchor=REPO_ROOT):
         % (miku_candidates(anchor)[0][1], _describe_miku_candidates(anchor), _miku_missing_details()))
 
 
-LAMB_DOWNLOAD_URL = "https://bowlroll.net/file/30717"
-LAMB_PASSWORD_URL = "https://www.nicovideo.jp/watch/sm22498017"
+LAMB_DOWNLOAD_URL = external_assets.MOTION.url
+LAMB_PASSWORD_URL = external_assets.MOTION.password_url
 LAMB_DIR_ENV = "MMDM_LAMB_DIR"
 LAMB_FILE_ENV = "MMDM_LAMB_FILE"
-LAMB_RELPARTS = ("lamb", "lamb-long.vmd")
-LAMB_ALT_NAME = "lamb足ボーン長い人用.vmd"
+LAMB_RELPARTS = (external_assets.MOTION.sub, external_assets.MOTION.final_name)
+LAMB_ALT_NAME = external_assets.MOTION.member
 LAMB_SHORT_VARIANT_NAME = "lamb足ボーン短い人用.vmd"
 
 

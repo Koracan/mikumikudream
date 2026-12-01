@@ -211,18 +211,12 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
 
 def copy_a_repo_shaped_tree_out_of_the_repo(destination):
     tests_dir = os.path.join(destination, "tests")
-    tools_dir = os.path.join(destination, "tools")
     os.makedirs(tests_dir, exist_ok=True)
-    os.makedirs(tools_dir, exist_ok=True)
     for name in sorted(os.listdir(HERE)):
         if name.endswith(".py"):
             shutil.copyfile(os.path.join(HERE, name), os.path.join(tests_dir, name))
-    os.makedirs(os.path.join(tools_dir, "common"), exist_ok=True)
-    for folder in (tools_dir, os.path.join(tools_dir, "common")):
-        with open(os.path.join(folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
-            pass
-    for name in ("local_root.py", "hashing.py"):
-        shutil.copyfile(os.path.join(ROOT, "tools", "common", name), os.path.join(tools_dir, "common", name))
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(destination, "tools"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
     return tests_dir
 
 

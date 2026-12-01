@@ -17,4 +17,4 @@
 
 寻址只有两条：显式覆盖优先，其次是仓库根目录的 `.local/<子路径>`。工作树里由 git 指回主检出，不另拼祖先链。显式覆盖指定了就不回落到自动候选；覆盖指到不存在的路径是红。
 
-取回命令：`mise run fetch_qt`、`fetch_python_embed`、`fetch_pyside6`、`fetch_vendor_refs`、`fetch_saba_harness`。
+取回命令：`mise run fetch_qt`、`fetch_python_embed`、`fetch_pyside6`、`fetch_vendor_refs`、`fetch_saba_harness`。`tda/` 与 `lamb/` 要人先去网站取回两个 .zip：`mise run fetch_tda_lamb`。
