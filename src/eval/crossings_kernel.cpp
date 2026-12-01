@@ -404,6 +404,7 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
     float best[kLanesAtOnce];
     float best_squared[kLanesAtOnce];
     float side[kLanesAtOnce];
+    Vec3 normal[kLanesAtOnce];
     for (std::size_t at = 0; at < kLanesAtOnce; at++) {
         best[at] = reach;
         best_squared[at] = reach * reach;
@@ -437,6 +438,7 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
             best[at] = taken ? nearest[at].distance : best[at];
             best_squared[at] = taken ? nearest[at].distance * nearest[at].distance : best_squared[at];
             side[at] = taken ? nearest[at].side : side[at];
+            normal[at] = taken ? vec3(nearest[at].nx, nearest[at].ny, nearest[at].nz) : normal[at];
             found |= taken ? static_cast<std::uint8_t>(1u << at) : 0u;
         }
     }
@@ -445,6 +447,7 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
             continue;
         hits[at].distance = best[at];
         hits[at].inside = side[at] < 0.0f;
+        hits[at].normal = normal[at];
     }
     return found;
 }

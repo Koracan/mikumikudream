@@ -180,11 +180,15 @@ MMDM_CROSSINGS_LANES_KERNEL void read_leaf_lanes_avx2(const CrossingsTriangles &
         const float smallest = _mm_cvtss_f32(least);
         const __m256 same = _mm256_cmp_ps(usable, _mm256_set1_ps(smallest), _CMP_EQ_OQ);
         //   The lane that wins is the lowest of the lanes at the smallest, which is the lane a scan over the eight would
-        //   keep; the side is that lane's own.
+        //   keep; the side and the normal are that lane's own.
         const int first = std::countr_zero(static_cast<unsigned>(_mm256_movemask_ps(same)));
         const __m256 picked = _mm256_permutevar8x32_ps(side, _mm256_set1_epi32(first));
+        const __m256 lane = _mm256_set1_epi32(first);
         out[at].distance = smallest;
         out[at].side = _mm_cvtss_f32(_mm256_castps256_ps128(picked));
+        out[at].nx = _mm_cvtss_f32(_mm256_castps256_ps128(_mm256_permutevar8x32_ps(nx, lane)));
+        out[at].ny = _mm_cvtss_f32(_mm256_castps256_ps128(_mm256_permutevar8x32_ps(ny, lane)));
+        out[at].nz = _mm_cvtss_f32(_mm256_castps256_ps128(_mm256_permutevar8x32_ps(nz, lane)));
     }
 }
 
@@ -220,6 +224,7 @@ void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t s
         const Vec3 p = vec3(points.x[at], points.y[at], points.z[at]);
         float least = std::numeric_limits<float>::infinity();
         float side = 0.0f;
+        Vec3 facing{0.0f, 0.0f, 0.0f};
         for (std::uint32_t lane = 0; lane < count; lane++) {
             const std::size_t row = static_cast<std::size_t>(start) + lane;
             const Vec3 a = vec3(triangles.a_x[row], triangles.a_y[row], triangles.a_z[row]);
@@ -231,10 +236,14 @@ void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t s
             if (distance < least) {
                 least = distance;
                 side = dot(offset, normal);
+                facing = normal;
             }
         }
         out[at].distance = least;
         out[at].side = side;
+        out[at].nx = facing.x;
+        out[at].ny = facing.y;
+        out[at].nz = facing.z;
     }
 }
 

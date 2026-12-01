@@ -12,28 +12,37 @@ WHY = ("the price of one crossings call on the real miku.pmx + lamb-long.vmd ses
        " scan is carried for the three kinds of turn a solver searches over - a wrist, a foot, the root - beside a call"
        " carrying one of each, and the per-call fixed work is a call that names no candidate beside the zero turn's, so"
        " the difference between those two arms is the skin, the preparation of its points and the walk of every pair."
+       " One more arm is the same frame's own reading over a named pair of groups at a deeper reach, so the price of"
+       " buying depth with a narrower domain is a reading of this item and not an argument."
        " The first call's walk of the export preview's world over the whole range is timed once and kept out of the"
        " samples. The frames are sampled, not extrapolated from one.")
 PARAMS = {"rounds": 2, "calls": 1, "frames": "0,300,1200,2400,3600,6000,7191",
           "angles-degrees": "2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36", "single-degrees": 24.0,
-          "axis": "1,0,0", "reach-cm": 2.0, "k": 0, "wrist-bone": 85, "foot-bone": 150, "root-bone": 2}
+          "axis": "1,0,0", "reach-cm": 2.0, "min-depth-cm": 0.25, "k": 0,
+          "group-reach-cm": 26.0, "group-min-depth-cm": 0.5,
+          "arm-words": "腕,ひじ,手首,指", "torso-words": "上半身,下半身,首,胸",
+          "wrist-bone": 85, "foot-bone": 150, "root-bone": 2}
 
 RESULT_MARK = "RESULT "
 PAIRS_AT_MOST = 16
 
 MEASURE_SCRIPT = '''import json
+import math
 import sys
 import time
 
 import mmdm
 
 (model, motion, bones_path, frames_text, angles_text, axis_text, wrist_bone, foot_bone, root_bone,
- reach_cm, pairs_at_most, single_degrees, rounds, calls) = sys.argv[1:15]
+ reach_cm, pairs_at_most, single_degrees, rounds, calls, min_depth_cm, group_reach_cm, group_min_depth_cm,
+ arm_words_text, torso_words_text) = sys.argv[1:20]
 frames = [int(part) for part in frames_text.split(',')]
 angles = [float(part) for part in angles_text.split(',')]
 axis = [float(part) for part in axis_text.split(',')]
 wrist_bone, foot_bone, root_bone = int(wrist_bone), int(foot_bone), int(root_bone)
 reach_cm, pairs_at_most = float(reach_cm), int(pairs_at_most)
+min_depth_cm = float(min_depth_cm)
+group_reach_cm, group_min_depth_cm = float(group_reach_cm), float(group_min_depth_cm)
 single_degrees = float(single_degrees)
 rounds, calls = int(rounds), int(calls)
 @OPENING@
@@ -43,35 +52,58 @@ for line in open(bones_path, encoding='utf-8'):
         row = json.loads(line)
         NAMES[row['idx']] = row['bone']
 
+#    The two groups a hand-written caller would name: the arm by its own words, the torso by its own with the
+#    arm's names taken out, because a torso word like the neck is a substring of a wrist bone's name.
+ARM_WORDS = [word for word in arm_words_text.split(',') if word]
+TORSO_WORDS = [word for word in torso_words_text.split(',') if word]
+ARM = sorted(name for name in NAMES.values() if any(word in name for word in ARM_WORDS))
+TORSO = sorted(name for name in NAMES.values()
+               if name not in ARM and any(word in name for word in TORSO_WORDS))
+
 
 def turn(bone, degrees):
-    return [NAMES[bone], axis[0], axis[1], axis[2], degrees * 0.017453292519943295]
+    #    A candidate is the key about to be written: a dict of bone name to the x,y,z,w a key carries.
+    half = math.radians(degrees) / 2.0
+    return {NAMES[bone]: [axis[0] * math.sin(half), axis[1] * math.sin(half), axis[2] * math.sin(half),
+                          math.cos(half)]}
 
 
 def a_scan_of(bone, degrees_list):
-    return [[turn(bone, degrees)] for degrees in degrees_list]
+    return [turn(bone, degrees) for degrees in degrees_list]
 
 
-ARMS = (('wrist_scan_one_call', a_scan_of(wrist_bone, angles)),
-        ('foot_scan_one_call', a_scan_of(foot_bone, angles)),
-        ('root_scan_one_call', a_scan_of(root_bone, angles)),
-        ('zero_turn_one_call', [[turn(wrist_bone, 0.0)]]),
-        ('wrist_single_one_call', [[turn(wrist_bone, single_degrees)]]),
-        ('foot_single_one_call', [[turn(foot_bone, single_degrees)]]),
-        ('root_single_one_call', [[turn(root_bone, single_degrees)]]),
-        ('settle_only', None))
+ARMS = (('wrist_scan_one_call', a_scan_of(wrist_bone, angles), False),
+        ('foot_scan_one_call', a_scan_of(foot_bone, angles), False),
+        ('root_scan_one_call', a_scan_of(root_bone, angles), False),
+        ('zero_turn_one_call', [turn(wrist_bone, 0.0)], False),
+        ('groups_one_call', [turn(wrist_bone, 0.0)], True),
+        ('wrist_single_one_call', [turn(wrist_bone, single_degrees)], False),
+        ('foot_single_one_call', [turn(foot_bone, single_degrees)], False),
+        ('root_single_one_call', [turn(root_bone, single_degrees)], False),
+        ('settle_only', None, False))
 
 
-def a_call(frame, candidates):
+def a_call(frame, candidates, by_groups=False):
+    if by_groups:
+        return mmdm.invoke_operator('crossings', frame=frame, candidates=candidates, reach_cm=group_reach_cm,
+                                    min_depth_cm=group_min_depth_cm, k=pairs_at_most, groups=[ARM, TORSO])
     if candidates is None:
-        return mmdm.invoke_operator('crossings', frame=frame, reach_cm=reach_cm, k=pairs_at_most)
+        return mmdm.invoke_operator('crossings', frame=frame, reach_cm=reach_cm, min_depth_cm=min_depth_cm,
+                                    k=pairs_at_most)
     return mmdm.invoke_operator('crossings', frame=frame, candidates=candidates, reach_cm=reach_cm,
-                                k=pairs_at_most)
+                                min_depth_cm=min_depth_cm, k=pairs_at_most)
 
 
-def spent_on(frame, candidates):
+def the_data(answer, arm):
+    data = answer.get('data')
+    if data is None:
+        raise SystemExit('arm %s was refused: %s' % (arm, answer.get('error')))
+    return data
+
+
+def spent_on(frame, candidates, by_groups=False):
     began = time.perf_counter()
-    answer = a_call(frame, candidates)
+    answer = a_call(frame, candidates, by_groups)
     return (time.perf_counter() - began) * 1000000.0, answer
 
 
@@ -80,25 +112,30 @@ cold = mmdm.invoke_operator('derived_store')['data']
 #   placement of this asset's surface. It is timed here, it is reported on its own line, and it is in no sample below.
 one_time, _answer = spent_on(frames[0], None)
 warm = mmdm.invoke_operator('derived_store')['data']
-samples = {name: [] for name, _candidates in ARMS}
-answers = {name: {} for name, _candidates in ARMS}
+samples = {name: [] for name, _candidates, _by_groups in ARMS}
+answers = {name: {} for name, _candidates, _by_groups in ARMS}
+groups_of = {}
 for _round in range(rounds):
-    per_frame = {name: [] for name, _candidates in ARMS}
+    per_frame = {name: [] for name, _candidates, _by_groups in ARMS}
     for frame in frames:
         #   One untimed call per frame: the frame's pose is read through the table once before its samples, so every
         #   sample below is the same warm call and no arm pays for the first read of a frame the others do not.
         a_call(frame, None)
-        for name, candidates in ARMS:
+        for name, candidates, by_groups in ARMS:
             for _call in range(calls):
-                spent, answer = spent_on(frame, candidates)
+                spent, answer = spent_on(frame, candidates, by_groups)
                 per_frame[name].append(spent)
                 if _call == 0:
-                    answers[name][str(frame)] = answer['data'].get('candidates')
+                    data = the_data(answer, name)
+                    answers[name][str(frame)] = data.get('candidates')
+                    if by_groups:
+                        groups_of[str(frame)] = data.get('groups')
     for name in samples:
         samples[name].append(per_frame[name])
 state = mmdm.invoke_operator('state')['data']
 result = {'samples': samples,
-          'candidates_per_call': {name: len(candidates) if candidates else 0 for name, candidates in ARMS},
+          'candidates_per_call': {name: len(candidates) if candidates else 0
+                                  for name, candidates, _by_groups in ARMS},
           'one_time_us': one_time,
           'store': {'cold': {'builds': cold.get('crossings_geometry_builds'),
                              'pose_table': (cold.get('held') or {}).get('pose_table'),
@@ -107,6 +144,7 @@ result = {'samples': samples,
                              'pose_table': (warm.get('held') or {}).get('pose_table'),
                              'geometry': (warm.get('held') or {}).get('crossings_geometry')}},
           'names': {str(index): NAMES.get(index) for index in (wrist_bone, foot_bone, root_bone)},
+          'groups': {'arm': len(ARM), 'torso': len(TORSO), 'answers': groups_of},
           'state': {key: state.get(key) for key in ('model_name', 'bones', 'frame', 'start_frame',
                                                     'max_key_frame', 'physics', 'preview')},
           'answers': answers}
@@ -128,6 +166,11 @@ NOTES = {
     "zero_turn_one_call": "one call carrying a single zero turn, which is this frame's own reading: the frame's settle,"
                           " then the frame's skin, the preparation of its points and the walk of every pair - the one"
                           " call shape that pays that walk",
+    "groups_one_call": "the frame's own reading as zero_turn_one_call, over the arm against the torso and at the"
+                        " deeper reach that pair is read at: the two groups are named by this item's own words, the"
+                        " torso's names taken out of the arm's because a torso word is a substring of a wrist bone's"
+                        " name. A sample is that whole call, and the difference against zero_turn_one_call is what"
+                        " naming groups buys at a reach the whole-model read cannot afford",
     "wrist_single_one_call": "one call carrying a single turn of the wrist bone: the same kind of candidate as the scan"
                              " arm, with the call's fixed work spread over one candidate instead of over the scan",
     "foot_single_one_call": "the same one-candidate call for the foot bone",
@@ -219,9 +262,25 @@ def parameters(env):
     reach_cm = _number(env, "reach-cm")
     if not reach_cm > 0.0:
         raise ValueError("reach-cm is greater than zero: it is the distance past which a depth reads as zero")
+    min_depth_cm = _number(env, "min-depth-cm")
+    if not 0.0 <= min_depth_cm < reach_cm:
+        raise ValueError("min-depth-cm is not negative and stands below reach-cm: it is the floor a crossing is"
+                         " counted above")
+    group_min_depth_cm = _number(env, "group-min-depth-cm")
+    if not 0.0 <= group_min_depth_cm:
+        raise ValueError("group-min-depth-cm is not negative: it is the floor the group pair is counted above")
+    group_reach_cm = _number(env, "group-reach-cm")
+    if not group_reach_cm > group_min_depth_cm:
+        raise ValueError("group-reach-cm is greater than group-min-depth-cm: the group pair is read in the band"
+                         " between them")
+    arm_words = _parts(env, "arm-words")
+    torso_words = _parts(env, "torso-words")
+    if not arm_words or not torso_words:
+        raise ValueError("arm-words and torso-words each name at least one word a bone name carries")
     single_degrees = _number(env, "single-degrees")
     bones = (_whole(env, "wrist-bone", 0), _whole(env, "foot-bone", 0), _whole(env, "root-bone", 0))
-    return rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones
+    return (rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones,
+            min_depth_cm, group_reach_cm, group_min_depth_cm, arm_words, torso_words)
 
 
 def text_of(values):
@@ -234,7 +293,8 @@ def per_frame_answers(answered, field):
 
 
 def measure(env):
-    rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones = parameters(env)
+    (rounds, calls, frames, angles, axis, single_degrees, reach_cm, pairs_at_most, bones,
+     min_depth_cm, group_reach_cm, group_min_depth_cm, arm_words, torso_words) = parameters(env)
     model = env.asset("model")
     motion = env.asset("motion")
     bones_path = os.path.join(env.tmp("bones"), "bones.jsonl")
@@ -242,7 +302,8 @@ def measure(env):
     code, stdout, stderr = env.run_product(
         ["python", script, "--", model, motion, bones_path, text_of(frames), text_of(angles),
          text_of(axis), bones[0], bones[1], bones[2], reach_cm, pairs_at_most, single_degrees,
-         rounds, calls])
+         rounds, calls, min_depth_cm, group_reach_cm, group_min_depth_cm, text_of(arm_words),
+         text_of(torso_words)])
     payload = payload_of(code, stdout, stderr)
     carried = payload["candidates_per_call"]
     arms = {}
@@ -256,6 +317,7 @@ def measure(env):
     cold = (payload.get("store") or {}).get("cold") or {}
     warm = (payload.get("store") or {}).get("warm") or {}
     names = payload.get("names") or {}
+    groups = payload.get("groups") or {}
     readings = {"one_time.us": payload.get("one_time_us"),
                 "one_time.builds_after": warm.get("builds"),
                 "one_time.builds_before": cold.get("builds"),
@@ -264,6 +326,11 @@ def measure(env):
                 "params.rounds": rounds, "params.calls": calls, "params.frames": frames,
                 "params.angles_degrees": angles, "params.single_degrees": single_degrees,
                 "params.axis": axis, "params.reach_cm": reach_cm, "params.k": pairs_at_most,
+                "params.min_depth_cm": min_depth_cm,
+                "params.group_reach_cm": group_reach_cm, "params.group_min_depth_cm": group_min_depth_cm,
+                "params.arm_words": arm_words, "params.torso_words": torso_words,
+                "groups.arm_bones": groups.get("arm"), "groups.torso_bones": groups.get("torso"),
+                "groups.echo": groups.get("answers"),
                 "params.wrist_bone": bones[0], "params.foot_bone": bones[1], "params.root_bone": bones[2],
                 "bones.wrist": names.get(str(bones[0])), "bones.foot": names.get(str(bones[1])),
                 "bones.root": names.get(str(bones[2])),

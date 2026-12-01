@@ -4,6 +4,18 @@
 
 namespace mmdm {
 
+namespace {
+
+//   Whether a call reads this bone at all: no groups reads every bone, and one group's own bones are the only ones a
+//   call that named them reads.
+bool a_bone_is_read(const std::vector<int> &bone_group, std::size_t bone) {
+    if (bone_group.empty())
+        return true;
+    return bone < bone_group.size() && bone_group[bone] >= 0;
+}
+
+}
+
 Vec3 settled_tri_lo(CrossingsFixture &fixture, const CrossingsGeometry &geometry, int bone, std::uint32_t node) {
     const std::size_t b = static_cast<std::size_t>(bone);
     if (fixture.tri_settled_ready[b][node] == 0) {
@@ -39,6 +51,9 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
         parts->clear();
     if (tree.nodes.empty() || surface.triangles.empty())
         return;
+    //   A surface's own side is read in the frame the query is asked in, so the way out a hit leaves behind is that side
+    //   carried back into the world the caller reads.
+    const Mat4 surface_in_world = mat4_mul(candidate.delta[tb], fixture.bone_matrix[tb]);
     const Vec3 rest_lo = settled_tri_lo(fixture, geometry, bone_of_surface, surface.root);
     const Vec3 rest_hi = settled_tri_hi(fixture, geometry, bone_of_surface, surface.root);
     Vec3 surface_lo = rest_lo, surface_hi = rest_hi;
@@ -107,6 +122,9 @@ void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, 
             out->inside_points += 1;
             out->depth += found_hits[slot].distance;
             out->deepest = std::max(out->deepest, found_hits[slot].distance);
+            out->push = out->push +
+                        mat4_transform_direction(surface_in_world, found_hits[slot].normal) * found_hits[slot].distance;
+            out->at = out->at + mat4_transform_point(candidate.delta[pb], fixture.points[vertices[slot]]);
             if (hits != nullptr)
                 hits->push_back(vertices[slot]);
             if (parts != nullptr) {
@@ -146,7 +164,8 @@ void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, con
 }
 
 void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
-                             const std::vector<Mat4> &bone_matrix, CrossingsFixture *out) {
+                             const std::vector<Mat4> &bone_matrix, const std::vector<int> &bone_group,
+                             CrossingsFixture *out) {
     const std::size_t bones = geometry.bones();
     out->bones = bones;
     out->points = points;
@@ -182,7 +201,7 @@ void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vecto
             out->tri_settled_hi[b].assign(solid.nodes.size(), Vec3{});
             out->tri_settled_ready[b].assign(solid.nodes.size(), 0);
         }
-        out->has_box[b] = (nodes != 0 || !solid.triangles.empty()) ? 1 : 0;
+        out->has_box[b] = a_bone_is_read(bone_group, b) && (nodes != 0 || !solid.triangles.empty()) ? 1 : 0;
     }
     for (std::size_t b = 0; b < bones; b++) {
         if (out->has_box[b] == 0)
@@ -215,6 +234,8 @@ void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vecto
     //   A child's slot stands behind its parent's in pre-order, so walking the slots backwards lays every node's box
     //   after the two it is the union of.
     for (std::size_t b = 0; b < bones; b++) {
+        if (out->has_box[b] == 0)
+            continue;
         const CrossingsPointTree &tree = geometry.solids[b].points;
         std::vector<Vec3> &lo = out->point_settled_lo[b];
         std::vector<Vec3> &hi = out->point_settled_hi[b];
@@ -239,7 +260,8 @@ void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vecto
     }
 }
 
-void build_crossings_pairs(float reach, float min_depth, float shell, CrossingsFixture *out) {
+void build_crossings_pairs(float reach, float min_depth, float shell, const std::vector<int> &bone_group,
+                           CrossingsFixture *out) {
     const std::size_t bones = out->bones;
     const float reach_squared = reach * reach;
     const float shell_squared = shell * shell;
@@ -251,6 +273,9 @@ void build_crossings_pairs(float reach, float min_depth, float shell, CrossingsF
             continue;
         for (std::size_t b = a + 1; b < bones; b++) {
             if (out->has_box[b] == 0)
+                continue;
+            if (!bone_group.empty() &&
+                (a >= bone_group.size() || b >= bone_group.size() || bone_group[a] == bone_group[b]))
                 continue;
             const float squared =
                 squared_distance_between_boxes(out->box_lo[a], out->box_hi[a], out->box_lo[b], out->box_hi[b]);

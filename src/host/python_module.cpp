@@ -211,6 +211,26 @@ constexpr Py_ssize_t kAQuaternionCarries = 4;
 //   sentence about those four numbers and not with "this is not a candidate".
 bool is_a_pose_group(PyObject *item) { return PyDict_Check(item); }
 
+//   One group as a caller spells it: a list of names. Whether each name is text is checked where the value is converted,
+//   so a list holding a number is not "not a group list" but a group whose entry is the wrong kind.
+bool is_a_group_of_names(PyObject *item) {
+    if (!PyList_Check(item) && !PyTuple_Check(item))
+        return false;
+    const Py_ssize_t count = PySequence_Size(item);
+    for (Py_ssize_t at = 0; at < count; ++at) {
+        PyObject *name = PySequence_GetItem(item, at);
+        if (name == nullptr) {
+            PyErr_Clear();
+            return false;
+        }
+        const bool text = PyUnicode_Check(name);
+        Py_DECREF(name);
+        if (!text)
+            return false;
+    }
+    return true;
+}
+
 operators::NativeValueKind kind_of(PyObject *value) {
     if (value == Py_None)
         return operators::NativeValueKind::ReservedNone;
@@ -229,6 +249,7 @@ operators::NativeValueKind kind_of(PyObject *value) {
         bool all_text = true;
         bool all_numbers = true;
         bool all_pose_groups = true;
+        bool all_groups_of_names = true;
         for (Py_ssize_t at = 0; at < count; ++at) {
             PyObject *item = PySequence_GetItem(value, at);
             if (item == nullptr) {
@@ -238,12 +259,15 @@ operators::NativeValueKind kind_of(PyObject *value) {
             all_text = all_text && PyUnicode_Check(item);
             all_numbers = all_numbers && is_a_number_value(item);
             all_pose_groups = all_pose_groups && is_a_pose_group(item);
+            all_groups_of_names = all_groups_of_names && is_a_group_of_names(item);
             Py_DECREF(item);
         }
         if (all_text)
             return operators::NativeValueKind::TextList;
         if (all_numbers)
             return operators::NativeValueKind::NumberList;
+        if (all_groups_of_names)
+            return operators::NativeValueKind::TextGroups;
         return all_pose_groups ? operators::NativeValueKind::PoseMaps : operators::NativeValueKind::Other;
     }
     if (PyDict_Check(value))
@@ -274,7 +298,9 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
     //   kind the declaration alone does not decide.
     const bool the_empty_candidate_set = spec.type == operators::ParamType::PoseGroups &&
                                          kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0;
-    if (!the_empty_candidate_set) {
+    const bool the_empty_group_list = spec.type == operators::ParamType::TextGroups &&
+                                      kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0;
+    if (!the_empty_candidate_set && !the_empty_group_list) {
         if (const std::string problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
             !problem.empty()) {
             refuse_call(g_invalid_params_error, operator_name, problem);
@@ -323,6 +349,99 @@ bool a_parameter_of_call(const std::string &operator_name, const operators::Oper
             Py_DECREF(item);
         }
         operators::put_param(out, op, spec.name, texts);
+        return true;
+    }
+    case operators::ParamType::TextGroups: {
+        const Py_ssize_t groups = PySequence_Size(value);
+        if (groups > static_cast<Py_ssize_t>(operators::kGroupsAtMost)) {
+            refuse_call(g_invalid_params_error, operator_name,
+                        TextBuilder()
+                            .literal("operator '")
+                            .literal(operator_name)
+                            .literal("': refusing: --")
+                            .literal(spec.name)
+                            .literal(" carries at most ")
+                            .integer(static_cast<long long>(operators::kGroupsAtMost))
+                            .literal(" groups (got ")
+                            .integer(static_cast<long long>(groups))
+                            .literal("); nothing was done")
+                            .take());
+            return false;
+        }
+        Py_ssize_t wanted_names = 0;
+        for (Py_ssize_t group = 0; group < groups; ++group) {
+            PyObject *one = PySequence_GetItem(value, group);
+            if (one == nullptr) {
+                PyErr_Clear();
+                return false;
+            }
+            const Py_ssize_t count = PySequence_Size(one);
+            Py_DECREF(one);
+            if (count < 0)
+                return false;
+            wanted_names += count;
+        }
+        if (wanted_names > static_cast<Py_ssize_t>(operators::kGroupNamesAtMost)) {
+            refuse_call(g_invalid_params_error, operator_name,
+                        TextBuilder()
+                            .literal("operator '")
+                            .literal(operator_name)
+                            .literal("': refusing: --")
+                            .literal(spec.name)
+                            .literal(" carries at most ")
+                            .integer(static_cast<long long>(operators::kGroupNamesAtMost))
+                            .literal(" names over all its groups (got ")
+                            .integer(static_cast<long long>(wanted_names))
+                            .literal("); nothing was done")
+                            .take());
+            return false;
+        }
+        operators::TextGroups held;
+        std::size_t at_name = 0;
+        for (Py_ssize_t group = 0; group < groups; ++group) {
+            PyObject *one = PySequence_GetItem(value, group);
+            if (one == nullptr) {
+                PyErr_Clear();
+                return false;
+            }
+            const Py_ssize_t count = PySequence_Size(one);
+            if (count <= 0) {
+                refuse_call(g_invalid_params_error, operator_name,
+                            TextBuilder()
+                                .literal("operator '")
+                                .literal(operator_name)
+                                .literal("': refusing: --")
+                                .literal(spec.name)
+                                .literal(" carries a group that names no bone (group ")
+                                .integer(static_cast<long long>(group + 1))
+                                .literal("); nothing was done")
+                                .take());
+                Py_DECREF(one);
+                return false;
+            }
+            for (Py_ssize_t at = 0; at < count; ++at) {
+                PyObject *name = PySequence_GetItem(one, at);
+                if (name == nullptr) {
+                    PyErr_Clear();
+                    Py_DECREF(one);
+                    return false;
+                }
+                Py_ssize_t size = 0;
+                const char *body = PyUnicode_AsUTF8AndSize(name, &size);
+                Py_DECREF(name);
+                if (body == nullptr) {
+                    Py_DECREF(one);
+                    return false;
+                }
+                held.names[at_name] = std::string_view(body, static_cast<std::size_t>(size));
+                at_name += 1;
+            }
+            held.ends[group] = static_cast<std::uint8_t>(at_name);
+            held.groups = static_cast<std::uint8_t>(group + 1);
+            Py_DECREF(one);
+        }
+        held.count = static_cast<std::uint8_t>(at_name);
+        operators::put_param(out, op, spec.name, held);
         return true;
     }
     case operators::ParamType::Integer: {

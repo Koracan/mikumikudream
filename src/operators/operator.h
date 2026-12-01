@@ -23,6 +23,7 @@ namespace operators {
 enum class ParamType {
     Text,
     Texts,
+    TextGroups,
     Integer,
     Number,
     Switch,
@@ -110,11 +111,28 @@ struct Texts {
 
 static_assert(std::is_trivially_copyable_v<Texts>);
 
+//   A group list's value: every group's names laid end to end, one bound per group, so what a group holds is the run its
+//   own two bounds name. A call names at most eight groups of a hundred and twenty-eight names over all of them.
+constexpr std::size_t kGroupsAtMost = 8;
+constexpr std::size_t kGroupNamesAtMost = 128;
+
+struct TextGroups {
+    std::array<std::string_view, kGroupNamesAtMost> names{};
+    std::array<std::uint8_t, kGroupsAtMost> ends{};
+    std::uint8_t groups = 0;
+    std::uint8_t count = 0;
+
+    std::size_t begin_of(std::size_t group) const { return group == 0 || group >= groups ? 0 : ends[group - 1]; }
+    std::size_t end_of(std::size_t group) const { return group >= groups ? count : ends[group]; }
+};
+
+static_assert(std::is_trivially_copyable_v<TextGroups>);
+
 //   One parameter's value, in the alternative its declaration names: monostate is "not given". Text is a view into what
 //   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
 //   door says inside that call; a reader that keeps it past the call copies it into a std::string.
-using ParamValue =
-    std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves, Texts, PoseGroups>;
+using ParamValue = std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves,
+                                Texts, TextGroups, PoseGroups>;
 
 //   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
 //   lives for the process) and the value the declaration says it is.
@@ -162,6 +180,9 @@ struct TextsView {
 
 std::string_view param_text(const Params &params, std::string_view param_name);
 TextsView param_texts(const Params &params, std::string_view param_name);
+//   The groups a call gave, or nullptr when it named no such parameter: leaving the parameter out and naming an empty
+//   list are one value, so both read as no groups at all.
+const TextGroups *param_text_groups(const Params &params, std::string_view param_name);
 long long param_integer(const Params &params, std::string_view param_name);
 double param_number(const Params &params, std::string_view param_name);
 bool param_switch(const Params &params, std::string_view param_name);
@@ -184,6 +205,7 @@ enum class NativeValueKind {
     Switch,
     NumberList,
     TextList,
+    TextGroups,
     ChannelMap,
     PoseMaps,
     Other
@@ -219,6 +241,7 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 void put_param(Params &params, const Operator &op, std::string_view param_name, bool value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const TextGroups &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value);
 

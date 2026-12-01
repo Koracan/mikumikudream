@@ -105,9 +105,14 @@ struct CrossingsFrameReading {
 
 //   The frame in two steps, because the table's shell is read off the candidates' own moves: the boxes of this frame
 //   first, then, once the candidates are posed, the pair table of this frame's neighbourhood.
+//   bone_group stands one entry per bone and is the group the call reads that bone in, or -1 for a bone it does not read;
+//   an empty list reads every bone. A bone outside every group has no boxes laid here and stands in no pair, one of a
+//   group only against one of another.
 void prepare_crossings_frame(const CrossingsGeometry &geometry, const std::vector<Vec3> &points,
-                             const std::vector<Mat4> &bone_matrix, CrossingsFixture *out);
-void build_crossings_pairs(float reach, float min_depth, float shell, CrossingsFixture *out);
+                             const std::vector<Mat4> &bone_matrix, const std::vector<int> &bone_group,
+                             CrossingsFixture *out);
+void build_crossings_pairs(float reach, float min_depth, float shell, const std::vector<int> &bone_group,
+                           CrossingsFixture *out);
 
 //   The box one tree node stands in over the settled frame, laid the first time something asks for it so a node no
 //   query comes near costs nothing.
@@ -120,7 +125,8 @@ void forget_the_moved_point_boxes(CrossingsFixture *fixture, const CrossingsDelt
 
 //   One direction of a pair: the point bone's dominant vertices against the triangle bone's surface. The pair pays for its
 //   near set, not for both point sets. A point whose nearest surface is at or below the min depth is not a crossing, and
-//   the part table files the rest under the part each of those points stands in.
+//   the part table files the rest under the part each of those points stands in. The points that are left also leave the
+//   two sums the reading carries: the way out of the surface each of them stands in, and where each of them stands.
 void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                   int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach, float min_depth,
                   std::vector<std::uint32_t> *hits, std::vector<CrossingsPartReading> *parts, CrossingsReading *out);

@@ -16,6 +16,8 @@ std::string type_expectation(ParamType type, std::uint8_t count) {
         return "text";
     case ParamType::Texts:
         return "a list of text";
+    case ParamType::TextGroups:
+        return "a list of groups, a group a list of names";
     case ParamType::Integer:
         return "an integer";
     case ParamType::Number:
@@ -122,6 +124,16 @@ void store_pose_groups(Params &params, const Operator &op, std::string_view name
         *slot = value;
 }
 
+void store_text_groups(Params &params, const Operator &op, std::string_view name, const TextGroups &value) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    if (spec->type != ParamType::TextGroups)
+        return;
+    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
+        *slot = value;
+}
+
 void store_list(Params &params, const Operator &op, std::string_view name, const Numbers &value) {
     const OperatorParam *spec = declared_param(op, name);
     if (spec == nullptr)
@@ -177,6 +189,8 @@ const char *param_type_name(ParamType type) {
         return "text";
     case ParamType::Texts:
         return "texts";
+    case ParamType::TextGroups:
+        return "groups";
     case ParamType::Integer:
         return "integer";
     case ParamType::Number:
@@ -205,6 +219,9 @@ std::string native_kind_problem(const std::string &operator_name, const std::str
         break;
     case ParamType::Texts:
         fits = kind == NativeValueKind::TextList;
+        break;
+    case ParamType::TextGroups:
+        fits = kind == NativeValueKind::TextGroups;
         break;
     case ParamType::Integer:
         fits = kind == NativeValueKind::WholeNumber;
@@ -340,6 +357,15 @@ const PoseGroups *param_pose_groups(const Params &params, std::string_view param
     return nullptr;
 }
 
+const TextGroups *param_text_groups(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        return std::get_if<TextGroups>(&params.entries[at].value);
+    }
+    return nullptr;
+}
+
 bool param_named(const Params &params, std::string_view param_name) {
     for (std::uint8_t at = 0; at < params.count; at++) {
         if (params.entries[at].name == param_name)
@@ -386,6 +412,10 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value) {
     store_texts(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const TextGroups &value) {
+    store_text_groups(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value) {

@@ -32,12 +32,16 @@ struct CrossingsPoints {
     std::size_t count = 0;
 };
 
-//   What one point reads off one leaf: the distance to the nearest point of the leaf's nearest triangle, and the side
-//   that offset stands on. A leaf whose lanes all stand farther than the point's own best still answers its nearest, and
-//   the caller keeps it only when it beats that best.
+//   What one point reads off one leaf: the distance to the nearest point of the leaf's nearest triangle, the side that
+//   offset stands on, and that triangle's own side - the direction its surface faces, which is the way out of it. A leaf
+//   whose lanes all stand farther than the point's own best still answers its nearest, and the caller keeps it only when
+//   it beats that best.
 struct CrossingsLeafNearest {
     float distance;
     float side;
+    float nx;
+    float ny;
+    float nz;
 };
 
 //   The eight lanes of one leaf against a window of points, and the window's own box test: one pass over the lane

@@ -76,10 +76,12 @@ struct CrossingsGeometry {
 void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out);
 
 //   What one point reads at its nearest triangle within the reach: the Euclidean distance to that triangle's nearest
-//   point - which is the depth - and which side of its plane the point stands on.
+//   point - which is the depth - which side of its plane the point stands on, and the side that surface itself faces -
+//   the way out. The normal is in the frame the query was asked in.
 struct CrossingsHit {
     float distance = 0.0f;
     bool inside = false;
+    Vec3 normal;
 };
 
 //   The nearest surface within the reach for every point of a window, in one descent: the points are read against the
@@ -93,6 +95,11 @@ struct CrossingsReading {
     float depth = 0.0f;
     float deepest = 0.0f;
     std::uint32_t inside_points = 0;
+    //   The two sums the points inside this surface leave behind, both in model units and laid in the world: each point's
+    //   own way out - its nearest triangle's side times the distance - and its position. A reader that wants the mean
+    //   divides by inside_points; nothing here is meaningful without that division.
+    Vec3 push;
+    Vec3 at;
 };
 
 //   One part's slice of one direction: the part the points of that slice stand in, and what they read there.
