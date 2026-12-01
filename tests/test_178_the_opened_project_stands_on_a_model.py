@@ -135,10 +135,14 @@ def run_script(what):
 
 
 _RUNS = {}
+#: 读那一趟站在造好的工程上：问它之前先问造，免得它先把一份还不存在的工程读成空会话，后面几条用例再拿它当真。
+STANDS_ON_THE_BUILD = frozenset(("read",))
 
 
 def a_run(what):
     if what not in _RUNS:
+        if what in STANDS_ON_THE_BUILD:
+            a_run("build")
         _RUNS[what] = run_script(what)
     return _RUNS[what]
 
@@ -155,6 +159,8 @@ def a_seat(what, name):
 class TheOpenedProjectStandsOnAModelTest(unittest.TestCase):
 
     def test_a_session_that_named_no_model_opens_a_project_on_one(self):
+        opened = the_run()["fresh"]
+        self.assertTrue(opened["ok"], "the project was not opened: %s" % opened["error"])
         seat = a_seat("read", "fresh_seat")
         self.assertEqual(2, seat["instances"])
         self.assertEqual(["#1", "#2"], seat["models"])
