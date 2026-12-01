@@ -15,7 +15,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root                                               # noqa: E402
 from control_port_support import Port, run_code                # noqa: E402
-from gui_shell_support import DISPLAY_PLATFORM                 # noqa: E402
+from gui_shell_support import DISPLAY_PLATFORM, machine_has_a_display  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
 
 TMP = tmp_root.tmp_dir("t481-the-max-key-frame-is-the-last-key")
@@ -396,7 +396,7 @@ def the_door_arm():
 def the_window_arm():
     if "run" in _WINDOW:
         return _WINDOW["run"]
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if not machine_has_a_display():
         raise unittest.SkipTest("this machine names no display (neither $DISPLAY nor $WAYLAND_DISPLAY), and the"
                                 " playback arm is a real window's own clock: nothing here can be judged")
     os.makedirs(TMP, exist_ok=True)

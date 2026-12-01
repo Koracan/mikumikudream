@@ -23,7 +23,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root                                             # noqa: E402
 from control_port_support import Port, run_code             # noqa: E402
-from gui_shell_support import DISPLAY_PLATFORM             # noqa: E402
+from gui_shell_support import DISPLAY_PLATFORM, machine_has_a_display  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t171-the-part-colours-ride-with-the-picture")
@@ -263,7 +263,7 @@ def the_window_arm():
     """真窗口：gpu 那一格要有绘制设备可问，离屏平台交不出 VkInstance（产品自己会这么说）。"""
     if "window" in _ARM:
         return _ARM["window"]
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if not machine_has_a_display():
         raise unittest.SkipTest("this machine names no display (neither $DISPLAY nor $WAYLAND_DISPLAY), and these"
                                 " pictures are a real window's: offscreen hands out no VkInstance, so nothing here can"
                                 " be drawn")

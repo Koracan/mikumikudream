@@ -21,7 +21,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root                                             # noqa: E402
 from control_port_support import Port, run_code             # noqa: E402
-from gui_shell_support import DISPLAY_PLATFORM             # noqa: E402
+from gui_shell_support import DISPLAY_PLATFORM, machine_has_a_display  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t169-the-render-device-is-a-cell")
@@ -62,6 +62,7 @@ call("add_model", path=MODEL)
 call("set_frame", frame=FRAME)
 out["at_birth"] = call("state")["data"].get("render_device")
 out["default"] = shot("default")
+out["writes_cpu"] = call("set_render_device", device="cpu")
 out["writes"] = call("set_render_device", device="gpu")
 out["after_write"] = call("state")["data"].get("render_device")
 out["default_after_write"] = shot("default-after-write")
@@ -117,7 +118,7 @@ def the_real_window_arm():
     """真窗口那一臂：gpu 那一格要有绘制设备可问，离屏平台交不出 VkInstance（产品自己会这么说）。"""
     if "real" in _ARM:
         return _ARM["real"]
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if not machine_has_a_display():
         raise unittest.SkipTest("this machine names no display (neither $DISPLAY nor $WAYLAND_DISPLAY): a real"
                                 " window cannot open, and offscreen hands out no VkInstance, so the gpu renderer"
                                 " cannot be asked at all")

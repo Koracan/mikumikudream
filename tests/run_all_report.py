@@ -563,7 +563,10 @@ def block_case_verdicts(block, note):
     for case in block["cases"]:
         elapsed = block["case_times"].get(case)
         item = recorded.get(case)
-        if item is not None:
+        if block["status"] == "foreign":
+            #   跑过外来二进制的那一块，一条用例都不判：它的失败与它的通过一样，都不是这一版产品的答案。
+            rows.append({"case": case, "status": NOT_RUN_STATUS, "reason": "", "elapsed": None})
+        elif item is not None:
             status, verdict = item
             detail = ("%s " % verdict["subtest"]) if verdict.get("subtest") else ""
             rows.append({"case": case, "status": status,
@@ -573,8 +576,6 @@ def block_case_verdicts(block, note):
             detail = ("%s " % verdict["subtest"]) if verdict.get("subtest") else ""
             rows.append({"case": case, "status": "unknown",
                          "reason": flat_reason(detail + verdict["reason"]), "elapsed": elapsed})
-        elif block["status"] == "foreign":
-            rows.append({"case": case, "status": NOT_RUN_STATUS, "reason": "", "elapsed": None})
         elif note:
             rows.append({"case": case, "status": "unknown", "reason": note, "elapsed": None})
         else:

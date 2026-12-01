@@ -22,6 +22,13 @@ QT_ENV = "MMDM_QT_ROOT"
 DISPLAY_PLATFORM = "windows" if os.name == "nt" else "xcb"
 
 
+def machine_has_a_display():
+    """这台机器有没有一扇真窗口可以开：Windows 的进程总站在一个窗口站上，别处由两个环境变量说。"""
+    if os.name == "nt":
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
 ENV_PREFIX = ("set MMDM_QT_ROOT=<Qt install root> && " if os.name == "nt"
               else "MMDM_QT_ROOT=<Qt install root> ")
 FETCH_QT = 'mise run fetch_qt'
