@@ -195,10 +195,12 @@ for _helper in PYSIDE6_HELPER_PROGRAMS_POSIX:
         "the helper programs (designer, uic, rcc, the qml tools): they are for building, not for running")
 del _helper
 
-PYSIDE6_DROPPED = (dict(PYSIDE6_DROPPED_ALL) if common.IS_WINDOWS
-                   else {key: reason for key, reason in PYSIDE6_DROPPED_ALL.items()
-                         if key in PYSIDE6_ENTRIES_BOTH_PLATFORMS})
-PYSIDE6_DROPPED.update(PYSIDE6_DROPPED_POSIX)
+if common.IS_WINDOWS:
+    PYSIDE6_DROPPED = dict(PYSIDE6_DROPPED_ALL)
+else:
+    PYSIDE6_DROPPED = {key: reason for key, reason in PYSIDE6_DROPPED_ALL.items()
+                       if key in PYSIDE6_ENTRIES_BOTH_PLATFORMS}
+    PYSIDE6_DROPPED.update(PYSIDE6_DROPPED_POSIX)
 
 #: 解释器自己写出来的，不是 wheel 的内容：装过的那份前缀里有，刚解开的那份里没有。
 PYSIDE6_IGNORED = {
