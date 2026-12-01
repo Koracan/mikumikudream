@@ -2,77 +2,27 @@
 
 每条一句话，定论与理由以那一份原文为准。
 
-- [0001](0001-physics-reproduces-the-authors-intent.md)：物理只是手段，产物是纯 FK 与逐位确定性
-- [0002](0002-the-delivery-is-untouched-pmx-and-baked-motion.md)：对外只给原件与烘焙，许可宽松
-- [0003](0003-third-party-boundary.md)：读侧用 vendored 库，写出端必须自研
-- [0004](0004-qt-shell-and-own-kernel.md)：控件借 Qt，operator 与撤销自研
-- [0005](0005-own-project-format-and-line-endings.md)：工程不嵌外部资产，行尾按路径钉
-- [0006](0006-two-layers-one-table-one-refusal.md)：两层各自一个出口，拒绝只有一个码
-- [0007](0007-space-conventions.md)：坐标与单位随 MMD，极向量自带兜底
-- [0008](0008-controllers-the-graph-and-takeover.md)：值按名字住进骨键，链带着值就解，写侧只有看链与写开关两门
-- [0009](0009-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，收尾时压成一格
-- [0010](0010-build-cache-and-runtime-location.md)：缓存按内容接 ccache，数据根贴着 exe
-- [0011](0011-what-a-criterion-may-read.md)：判据不看文档文本，PHILOSOPHY 在上
-- [0012](0012-test-tiers-and-judgement-discipline.md)：默认快档，块是调度单位，红不靠钟
-- [0013](0013-interrupt-and-the-control-port.md)：打断的代价按类处置，端口以 kill 为出口
-- [0014](0014-identities-and-content-digests.md)：身份拼自两个种子，摘要仍是 SHA-256
-- [0015](0015-render-members-and-skinning.md)：装配只交身份与骨矩阵流，蒙皮归渲染器
-- [0016](0016-the-drag-is-an-overlay-and-the-write-back-keeps-its-pose.md)：手势只改覆盖，落笔写一格的原生值，写回按记下的那份姿态搬
-- [0017](0017-interface-state-homes-and-a-new-project.md)：三档归属定死，新建项目把编辑数据与视图一起换
-- [0018](0018-the-row-model-and-the-outline.md)：行按身份寻址，两块视图共用一份森林，一条链不出行
-- [0019](0019-operating-constraints-lock-the-editing-surface.md)：骨上的锁只挡编辑面，求值照旧
-- [0020](0020-the-window-is-a-projection.md)：菜单只是接线，一次只推一条正交命令
-- [0021](0021-the-world-is-one-resource-pushed-by-the-beat.md)：内存里只有一份，身份是键加路径
-- [0022](0022-when-the-world-is-kept-and-when-it-is-rebuilt.md)：键与路径决定重建还是重放尾段
-- [0023](0023-the-pool-and-the-session.md)：号只增不回收，模型的事实跟着模型
-- [0024](0024-the-scene-camera-and-the-camera-track.md)：镜头轨归场景，视角手势落在一台相机上
-- [0025](0025-parallel-is-an-opt-in.md)：并行的前提是逐字节相同，默认不开
-- [0026](0026-every-operator-call-has-one-door.md)：拒绝只有两条路，撤销层由口来收
-- [0027](0027-the-session-has-one-entry.md)：界面只经算子与脚本，手里没有会话
-- [0028](0028-the-session-holds-three-values.md)：编辑数据、视图、编辑史，一样都不多
-- [0029](0029-the-inputs-are-immutable-values.md)：写门是纯函数，键按叶子组合
-- [0030](0030-the-diagnostics-are-not-the-answer.md)：账与宿主事实另放一条读数，不进答案
-- [0031](0031-the-record-stream-is-a-function-of-the-value.md)：次序由值定，写回只承诺自洽
-- [0032](0032-a-batch-is-named-by-what-it-is.md)：批名只取这批的事实，不带计数器
-- [0033](0033-fixtures-are-registered-not-rebuilt.md)：登记册当事实，生成器只在写侧
-- [0034](0034-the-height-of-a-frame-map-follows-its-frames.md)：帧映射的高度由内容决定，单孩子层不进身份
-- [0035](0035-only-the-operator-table-carries-a-version.md)：号只承诺算子表的形状，工程文件头带的是形状的摘要
-- [0036](0036-the-frame-range-has-one-end.md)：帧范围只有一个端点，烘焙的写窗口不是它的种子
-- [0037](0037-bench-is-a-reading-system-not-a-test.md)：项只交原始样本，统计只在分析器一处，没有 FAIL
-- [0038](0038-the-shaders-are-vulkan-glsl-baked-at-build-time.md)：着色器源码住仓库，构建期烘成一份含 SPIR-V 与 HLSL 50 的包
-- [0039](0039-plugins-are-peers-of-commands-and-not-a-sandbox.md)：插件与 commands.py 同级信任，失败隔离不是沙箱
-- [0040](0040-each-thing-the-window-says-has-one-home.md)：读数住状态行，话住提示，一次操作的进展住自己的弹窗
-- [0041](0041-the-camera-rotation-is-a-quaternion.md)：相机键的旋转存四元数，欧拉只活在 VMD 边界
-- [0042](0042-a-curve-is-a-field-of-a-key.md)：曲线是键的一个字段，随键读、随键写，一次调用整条落成
-- [0043](0043-the-project-file-is-defined-by-one-layout-table.md)：工程文件由一份布局表定义，两套编码与 Schema 都从它来
-- [0044](0044-the-project-file-declares-its-own-encoding-and-format-number.md)：工程文件自报编码与格式号，扩展名不参与判断
-- [0045](0045-the-curve-section-follows-the-main-key.md)：曲线段落跟随主选中键，候选只写视图，编辑数据的曲线只有键写
-- [0046](0046-the-scope-is-atomic.md)：一层只有完成与失败两种结局，失败就整份会话换回开层那一刻的值
-- [0047](0047-the-key-entries-follow-the-keyboard-and-the-clipboard-lives-in-one-cell.md)：入口按键盘分，宾语是键选择，键剪贴板住库里一格不落盘
-- [0048](0048-text-is-split-by-its-reader.md)：文本按读者分三档，身份不是文本，诊断不翻译
-- [0049](0049-text-assembly-lives-at-the-bottom.md)：拼装住在最底层，一个数只有一种拼法，加号拼文本按目录禁
-- [0050](0050-a-row-is-addressed-by-a-structure.md)：一行由四格结构寻址，文本只在算子参数、答案与 QML 那一角色
-- [0051](0051-one-reading-one-writing.md)：JSON 只有一份读法，写出端不动，判词是独立实现
-- [0052](0052-the-bake-reads-the-world-the-preview-reads.md)：烘焙读的是导出预览那一份世界，两条路共用同一段走世界
-- [0053](0053-a-model-has-no-model-level-matrix.md)：模型没有模型级矩阵，站在哪就是它根骨的姿态，那一格整个删掉
-- [0054](0054-a-bake-is-one-walk-with-one-product-per-model.md)：一次烘焙只走一趟世界，点名的每份模型各得一份产物
-- [0055](0055-the-external-parent-is-a-scene-edge-the-bake-folds.md)：外部親是编辑期的场景边，烘焙折进被绑节点自己的键
-- [0056](0056-the-preroll-seed-is-one-of-three.md)：预滚的起点有三种，默认把模型放在它在起始帧的站位
-- [0057](0057-the-preroll-length-and-curve-live-in-a-document-cell.md)：预滚的四个量是一份文档格，曲线只改速度形状
-- [0058](0058-the-physics-configuration-is-a-script-dialog.md)：物理配置是一段脚本弹窗，读一次写一次都经算子
-- [0059](0059-the-bone-stream-is-a-texture.md)：骨矩阵流铺成一张 RGBA32F 贴图，骨架没有根数上限
-- [0060](0060-a-batch-crosses-as-a-snapshot.md)：一批字节以不可变快照跨到绘制线程，绘制一轮读的那份不会被下一拍换掉
-- [0063](0063-a-part-comes-from-two-asset-groupings.md)：部位骨侧取表示枠、顶点侧取材质，两侧不要求一致，也不猜名字
-- [0064](0064-the-repair-of-penetration-is-not-an-operator.md)：启发式的穿模修复不进算子层，求解器住在写脚本的人那里
-- [0065](0065-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，同一骨子树内部的自穿不成对，下限由调用者点名
-- [0066](0066-a-candidate-pose-is-composed-not-re-evaluated.md)：候选姿态由算子就地合成，反依赖三类闭包，等价归判据
-- [0067](0067-a-candidate-answers-what-its-pose-cost.md)：候选的姿态代价由读数答出（角度与位移各答一半），接触与姿态的相减仍是调用者的策略
-- [0068](0068-a-document-write-stands-the-selection-on-a-model.md)：换掉模型的写把选择站到新文档的一份模型上，场景有一份模型时总有一个当前模型
-- [0069](0069-the-crossing-answers-part-pairs.md)：穿插逐部位对答出，点侧取材质、面侧取表示枠，同部位单列，求和不去重
-- [0070](0070-every-row-carries-the-same-row-of-this-frame.md)：每一行带这一帧的同一行，差量是同一行两格之差，k 按变化截
-- [0071](0071-a-candidate-is-the-key-about-to-be-written.md)：候选是即将写入的那个键，绝对四元数，轴角不再收
-- [0072](0072-a-key-that-does-not-hold-is-answered-not-refused.md)：写下去留不住的骨逐帧答出，不拒答
-- [0073](0073-a-trial-is-the-engines-own-solve-read-out.md)：试解是一份读数，解的是引擎自己那一趟解算
-- [0074](0074-the-user-installs-packages-into-one-root-of-the-data-directory.md)：用户自己装的发行版住数据根一格，装法只有整棵重算再换上去
-- [0075](0075-a-group-narrows-which-pairs-a-call-reads.md)：部位对是一次调用的范围，只裁读哪些对，不改一个对的含义
-- [0076](0076-a-rows-direction-is-geometry-not-a-solve.md)：一行的方向是几何（推力与位置），枢轴、上限与目标函数留在调用方
+- [0001](0001-physics-reproduces-the-authors-intent.md)：物理复原作者意图，产物是纯 FK；同一份输入给出同一份字节，并行默认关
+- [0002](0002-the-frame-range-has-one-end-and-the-preroll-seeds-it.md)：时间只有起始帧一个端点，预滚从它起跑；烘焙的写窗口不是种子
+- [0003](0003-the-delivery-is-untouched-pmx-and-baked-motion.md)：对外只给原件与烘焙，读侧借 nanoem、写侧自研，许可宽松
+- [0004](0004-qt-shell-two-layers-one-table-one-refusal.md)：控件借 Qt，内核自研；两层、一张算子表、一种拒绝
+- [0005](0005-controllers-the-graph-and-takeover.md)：链的静态事实不进编辑数据，值按名字住进骨键，写侧只有看链与写开关两门，极向量自带兜底
+- [0006](0006-one-entry-three-values-and-a-control-port.md)：读写会话只有口一条路，会话只装三份值，端口把线上那一侧搬出 GUI 线程
+- [0007](0007-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，一步是一层原子的作用域，失败整份换回
+- [0008](0008-the-inputs-are-immutable-values.md)：输入是不可变持久值，身份是内容的函数，高度不进身份
+- [0009](0009-the-world-is-one-resource.md)：内存里只有一份世界，键决定重建还是留住，快照环只服务导出
+- [0010](0010-the-pool-and-a-model-without-a-model-matrix.md)：号只增不回收，事实跟着模型，模型没有模型级矩阵
+- [0011](0011-the-row-model-and-the-selection.md)：行按结构寻址，两块视图共用一份森林，换文档时选择站到一份模型上
+- [0012](0012-interface-state-homes-and-the-key-clipboard.md)：界面状态三档归属定死，新建项目换整份值，键剪贴板住在库里一格
+- [0013](0013-the-window-is-a-projection.md)：窗口是会话的投影，一步是两条正交算子，读数、话与进展各占一处
+- [0014](0014-the-editing-surface-drag-curves-and-constraints.md)：拖动只改覆盖，落笔写一格的原生值，曲线是键的字段，约束只筛手势
+- [0015](0015-the-scene-camera-and-the-camera-track.md)：镜头轨归场景，一台相机两种身份，相机键的旋转存四元数
+- [0016](0016-the-project-file-is-defined-by-one-layout-table.md)：工程由一份布局表定义，头部自报形状，写回不承诺源字节
+- [0017](0017-text-is-split-by-its-reader.md)：文本按读者分三档，身份不是文本，诊断不翻译
+- [0018](0018-the-bake-reads-the-world-the-preview-reads.md)：烘焙读的是导出预览那一份世界，一趟走完落若干份产物
+- [0019](0019-the-external-parent-is-a-scene-edge-the-bake-folds.md)：外部親是编辑期的场景边，烘焙折进被绑节点自己的键
+- [0020](0020-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，答骨对与部位对，下限由调用者点名
+- [0021](0021-a-candidate-is-the-key-about-to-be-written.md)：候选就是即将写入的键，产品答代价与留不住的骨，策略留在脚本
+- [0022](0022-the-assembly-crosses-as-a-snapshot-and-skinning-is-the-renderers.md)：一批字节以快照跨到绘制线程，骨流走贴图，蒙皮归渲染器
+- [0023](0023-the-runtime-data-root-and-the-extension-surfaces.md)：运行期贴 exe，数据根可退，用户的包装进一格，插件同级信任
+- [0024](0024-readings-criteria-and-fixtures.md)：读数不进答案，样机只登记不重造，bench 只交读数不判红
