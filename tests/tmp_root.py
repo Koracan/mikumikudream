@@ -3,6 +3,7 @@ import atexit
 import os
 import shutil
 import stat
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -19,7 +20,7 @@ OUTSIDE_STAMP = "%d" % os.getpid()
 
 
 def outside_tmp_dir(name):
-    base = os.environ.get("TEMP") or os.path.join(ROOT, ".tmp")
+    base = tempfile.gettempdir()
     path = os.path.join(base, "%s-%s" % (name, OUTSIDE_STAMP))
     bump = 1
     while os.path.exists(path):   # 同名目录可能是旧跑留下的（pid 被复用），换一个名字，不碰它。
