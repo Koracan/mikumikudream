@@ -26,7 +26,7 @@ from tools.runtime import python_embed
 from tools.runtime import verify_pyside6
 
 SITE_REL = python_embed.SITE_PACKAGES_REL
-#: 包内那条 site-packages 的路径（Windows 之外没有 wheel 记录，见下面 collect 的 WARN）。
+#: 包内那条 site-packages 的路径（收进包这一步只在 Windows 上做，见下面 collect 的 WARN）。
 SITE_IN_PACKAGE = "%s/%s" % (python_embed.PYTHON_DIR_NAME, SITE_REL)
 
 #: 随包的只有绑定的 Python 侧：模块、它的 .pyd、它要的那两个支撑库，以及元数据。
@@ -222,9 +222,10 @@ def site_in(source_root):
 def collect(package_root, prefix, verbose=True):
     """把前缀里那份钉住的安装收进包；-> (rc, 行, 记录)。"""
     if not common.IS_WINDOWS:
-        return 0, ["[WARN] PySide6 is not shipped on this platform yet: the pinned wheels are recorded for Windows x64 "
-                   "only, and PySide6 and the host Qt coexisting is a separate spike (the spec puts it out of scope) "
-                   "-- the package this run produces carries no bindings"], []
+        return 0, ["[WARN] the package this run produces carries no bindings on this platform: the collecting side "
+                   "below (the .pyd/.dll layout under python/Lib/site-packages and the trim table) is written for "
+                   "Windows x64 only, while the dev prefix still installs the pinned wheels here with mise run "
+                   "fetch_pyside6"], []
     rc, lines = verify_pyside6.check(prefix)
     if rc != 0:
         return 2, lines + ["[FAIL] the installed bindings are not the pinned ones, so nothing is collected: install "

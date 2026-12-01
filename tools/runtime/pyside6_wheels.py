@@ -16,9 +16,10 @@ wheel 里的 Qt 副本一件都不落进前缀之外——剪它的是打包那�
         8 = 下载失败 / 9 = 字节不符 / 10 = 建不了目录 / 11 = 解不开 / 12 = 装完没过校验。
 """
 import argparse
-import glob
 import json
 import os
+import platform
+import re
 import shutil
 import sys
 import urllib.request
@@ -36,6 +37,8 @@ WHEEL_DIR_ENV = local_root.OVERRIDE_ENVS[local_root.SUB_PYSIDE6]
 PYPI_JSON = "https://pypi.org/pypi/%s/%s/json"
 
 #: 记录的是字节：文件名带版本（与 pin 对账），sha256 与大小是这份 wheel 的身份。
+#: 键是 wheel 的平台段：一台机器只取自己那一个，别的平台的记录与它无关。
+MANYLINUX_X86_64 = "manylinux_2_34_x86_64"
 RECORDED = {
     "win_amd64": (
         {"project": "PySide6-Essentials",
@@ -47,9 +50,29 @@ RECORDED = {
          "sha256": "6ab0eba1c904455df621f9a6df3ca2bb896bab8670572d2bc4e37804ae91f19a",
          "size": 1226578},
     ),
+    MANYLINUX_X86_64: (
+        {"project": "PySide6-Essentials",
+         "filename": "pyside6_essentials-6.11.2-cp310-abi3-manylinux_2_34_x86_64.whl",
+         "sha256": "aaf9f25f0f324874085fa5b26a610318db8a8e243cf85bb3e5400595191c7778",
+         "size": 80108947},
+        {"project": "shiboken6",
+         "filename": "shiboken6-6.11.2-cp310-abi3-manylinux_2_34_x86_64.whl",
+         "sha256": "7a7a0a72a9ed26c9bf77d42246b1c736486befb8f31aa2fb29957ea4cdd1c1c2",
+         "size": 272435},
+    ),
 }
 
-PLATFORM = "win_amd64" if os.name == "nt" else ""
+
+def platform_tag():
+    """本平台记录用的键：Windows x64 是 win_amd64，Linux x64 是那份 manylinux。"""
+    if os.name == "nt":
+        return "win_amd64"
+    if sys.platform.startswith("linux") and platform.machine() in ("x86_64", "AMD64"):
+        return MANYLINUX_X86_64
+    return ""
+
+
+PLATFORM = platform_tag()
 
 EXIT_OK = 0
 EXIT_NO_PLATFORM = 2
@@ -62,12 +85,29 @@ EXIT_UNPACK = 11
 EXIT_VERIFY = 12
 
 
+def glibc_version():
+    """本机 glibc 的 major.minor；读不到就是 None。"""
+    try:
+        text = os.confstr("CS_GNU_LIBC_VERSION") or ""
+    except (ValueError, OSError):
+        return None
+    found = re.search(r"(\d+)\.(\d+)", text)
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
 def records():
     """本平台的 wheel 记录；-> (records, 为什么没有)。"""
     if PLATFORM not in RECORDED:
-        return (), ("this platform (%s) has no recorded PySide6 wheel: the bindings are pinned and shipped on "
-                    "Windows x64 only for now, and the Linux coexistence of PySide6 and the host Qt is a separate "
-                    "spike (the spec puts it out of scope)" % (sys.platform,))
+        return (), ("this host (%s/%s) has no recorded PySide6 wheel: a platform is served by adding its wheel"
+                    " (project, filename, size, sha256) to RECORDED in tools/runtime/pyside6_wheels.py"
+                    % (sys.platform, platform.machine()))
+    if PLATFORM.startswith("manylinux_"):
+        need = tuple(int(part) for part in PLATFORM.split("_")[1].split("."))
+        have = glibc_version()
+        if have is None or have < need:
+            return (), ("the recorded wheel is %s and this host runs glibc %s: the .so files in that wheel are"
+                        " built against %d.%d and will not load here"
+                        % (PLATFORM, "%d.%d" % have if have else "(unknown)", need[0], need[1]))
     return RECORDED[PLATFORM], None
 
 
@@ -152,8 +192,7 @@ def remove_previous(site, record):
     removed = []
     module = next(package["module"] for package in verify_pyside6.PACKAGES
                   if package["project"] == record["project"])
-    for path in [os.path.join(site, module)] + \
-            glob.glob(os.path.join(site, record["project"].replace("-", "_") + "-*.dist-info")):
+    for path in [os.path.join(site, module)] + verify_pyside6.dist_info_dirs(site, record["project"]):
         if os.path.isdir(path):
             shutil.rmtree(path)
             removed.append(os.path.basename(path))

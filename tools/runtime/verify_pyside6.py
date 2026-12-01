@@ -54,7 +54,14 @@ def site_packages(root):
 
 
 def dist_info_dirs(site, project):
-    return sorted(glob.glob(os.path.join(site, project.replace("-", "_") + "-*.dist-info")))
+    """project 装出来的那些 dist-info；目录名的大小写各平台的 wheel 不一致，所以按小写认。"""
+    wanted = project.replace("-", "_").lower() + "-"
+    try:
+        names = os.listdir(site)
+    except OSError:
+        return []
+    return [os.path.join(site, name) for name in sorted(names)
+            if name.lower().startswith(wanted) and name.lower().endswith(".dist-info")]
 
 
 def _fields(path, names):

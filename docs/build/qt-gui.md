@@ -10,7 +10,7 @@
 | 安装位置 | `<repo>/.local/qt/6.11.2/<arch>` | `mise run fetch_qt` |
 | 安装器 | aqtinstall（commit 与 tarball 的 sha256 钉死） | `tools/runtime/verify_qt.py` |
 | 运行时库 | Windows 上 /MD，Debug 同样 | `cmake/mmdm_common.cmake` |
-| PySide6 / shiboken6 | 版本 = Qt 的 pin（6.11.2），wheel 必须 abi3；装进 `$MMDM_PYTHON_ROOT` 的 site-packages | `mise run fetch_pyside6` 装、`tools/runtime/verify_pyside6.py` 收 |
+| PySide6 / shiboken6 | 版本 = Qt 的 pin（6.11.2），wheel 必须 abi3；wheel 按平台记录（Windows `win_amd64`、Linux `manylinux_2_34_x86_64`），装进 `$MMDM_PYTHON_ROOT` 的 site-packages | `mise run fetch_pyside6` 装、`tools/runtime/verify_pyside6.py` 收 |
 
 逐文件清单与 sha256 记在安装目录的 `mmdm_qt_stamp.json`；两份许可正文按 sha256 钉死。
 

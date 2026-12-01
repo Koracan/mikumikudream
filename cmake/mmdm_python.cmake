@@ -145,11 +145,6 @@ endfunction()
 # PySide6 与 shiboken6 的版本钉在 Qt 的 pin 上，ABI 必须是 abi3：判据只有 tools/runtime/verify_pyside6.py 一份。
 # 绑定只被窗口的 Python 侧 import，所以 GUI 开着才要它们（mmdm_setup_qt 调这个函数）。
 function(mmdm_assert_pyside6_pin)
-  if(NOT WIN32)
-    message(STATUS "[INFO] PySide6 pin check skipped on this platform: the bindings are pinned and shipped on Windows x64 only (tools/runtime/pyside6_wheels.py records no wheel here)")
-    return()
-  endif()
-
   mmdm_python_pin_root(_mmdm_pyside_root)
   if(_mmdm_pyside_root STREQUAL "")
     message(FATAL_ERROR
@@ -167,7 +162,7 @@ function(mmdm_assert_pyside6_pin)
   if(NOT _mmdm_pyside_exe)
     message(FATAL_ERROR
       "前缀里找不到解释器：MMDM_PYTHON_ROOT=${_mmdm_pyside_root}\n"
-      "Windows 上是 python.exe；没有它 PySide6 的 pin 一个字都校验不了。")
+      "Windows 上是 python.exe，POSIX 上是 bin/python3；没有它 PySide6 的 pin 一个字都校验不了。")
   endif()
 
   execute_process(
