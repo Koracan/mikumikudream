@@ -11,30 +11,35 @@ TOOLS = os.path.join(ROOT, "tools")
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 from tools.common import local_root  # noqa: E402
+from tools.package_docs import package_names  # noqa: E402
+from tools.runtime import verify_qt  # noqa: E402
 
 
 EXE_ENV = "MMDM_GUI_EXE"
 QT_ENV = "MMDM_QT_ROOT"
-QT_VERSION = "6.11.2"
-QT_ARCH = "msvc2022_64"
 
 
+ENV_PREFIX = ("set MMDM_QT_ROOT=<Qt install root> && " if os.name == "nt"
+              else "MMDM_QT_ROOT=<Qt install root> ")
 FETCH_QT = 'mise run fetch_qt'
-BUILD_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
-TEST_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run test'
+BUILD_QT = ENV_PREFIX + 'mise run build'
+TEST_QT = ENV_PREFIX + 'mise run test'
 
 
 def qt_sub():
-    return ("qt", QT_VERSION, QT_ARCH)
+    return verify_qt.QT_SUB
 
 
 def exe_candidates():
     candidates = []
     explicit = os.environ.get(EXE_ENV)
     if explicit:
+        if not os.path.isabs(explicit):
+            explicit = os.path.join(ROOT, explicit)
         candidates.append((explicit, "$%s (given explicitly)" % EXE_ENV, True))
-    candidates.append((os.path.join(ROOT, "build", "mmdm_gui.exe"),
-                       "<tree root>/build/mmdm_gui.exe (the product of mise run build)", False))
+    candidates.append((os.path.join(ROOT, "build", package_names.GUI_BUILD_NAME),
+                       "<tree root>/build/%s (the product of mise run build)"
+                       % package_names.GUI_BUILD_NAME, False))
     return candidates
 
 
@@ -67,13 +72,13 @@ def skip_reason(exes, qts):
         "%s\n"
         "%s\n"
         "     how to fix it:\n"
-        "       1) %s        (installs the pinned Qt %s / win64_%s; <repo>\\.local is gitignored and does not go into git)\n"
+        "       1) %s        (installs the pinned Qt %s / %s; <repo>%s.local is gitignored and does not go into git)\n"
         "       2) %s\n"
         "       3) %s\n"
-        % (os.path.join(ROOT, "build", "mmdm_gui.exe"),
-           _render_candidates("<tree root>/build/mmdm_gui.exe", exes, os.path.isfile),
+        % (os.path.join(ROOT, "build", package_names.GUI_BUILD_NAME),
+           _render_candidates("<tree root>/build/%s" % package_names.GUI_BUILD_NAME, exes, os.path.isfile),
            _render_candidates("<Qt install root>", qts, qt_bin_ok),
-           FETCH_QT, QT_VERSION, QT_ARCH, BUILD_QT, TEST_QT))
+           FETCH_QT, verify_qt.QT_VERSION, verify_qt.QT_ARCH, os.sep, BUILD_QT, TEST_QT))
 
 
 class GuiEnvironment(object):
@@ -99,7 +104,8 @@ def resolve_gui_environment():
                 "$%s was given explicitly but it is not a file: %s\n"
                 "**explicitly given yet pointing nowhere = red** (not a skip): either change it to a real path\n"
                 "or unset it.\n%s"
-                % (EXE_ENV, path, _render_candidates("build/mmdm_gui.exe", exes, os.path.isfile)))
+                % (EXE_ENV, path, _render_candidates("build/%s" % package_names.GUI_BUILD_NAME, exes,
+                                                     os.path.isfile)))
 
     qts = qt_candidates()
     qt_bin_ok = lambda path: os.path.isdir(os.path.join(path, "bin"))  # noqa: E731

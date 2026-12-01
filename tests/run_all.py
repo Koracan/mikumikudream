@@ -9,6 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import window_ledger
+from tools.package_docs import package_names
 
 from run_all_collect import (
     COLD_START_COMMAND_SAMPLE,
@@ -458,12 +459,13 @@ def list_main(args):
 
 def parse_args(argv):
     ap = argparse.ArgumentParser(description="the entry point that runs tests/test_*.py as a whole: one result, three tiers, parallel")
-    ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", "mmdm.exe"),
-                    help="the mmdm executable under test (default <repo>/build/mmdm.exe)")
+    ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", package_names.CLI_BUILD_NAME),
+                    help="the mmdm executable under test (default <repo>/build/%s)"
+                         % package_names.CLI_BUILD_NAME)
     ap.add_argument("--mmdm_gui", default=None,
                     help="the window executable the modules that open a real window start, handed to them as"
-                         " $MMDM_GUI_EXE (default <repo>/build/mmdm_gui.exe, the product one; nothing else is"
-                         " redirected)")
+                         " $MMDM_GUI_EXE (default <repo>/build/%s, the product one; nothing else is"
+                         " redirected)" % package_names.GUI_BUILD_NAME)
     ap.add_argument("--pattern", default=None,
                     help="which test modules to collect (a segment without a suffix gets .py filled in, and"
                          " | unions several globs; default: the tier decides; writing out the default"
@@ -602,7 +604,7 @@ def whole_run(args):
             return RUN_EXIT_REFUSED
 
     os.environ["MMDM_EXE"] = mmdm
-    mmdm_gui = os.path.abspath(args.mmdm_gui or os.path.join(ROOT, "build", "mmdm_gui.exe"))
+    mmdm_gui = os.path.abspath(args.mmdm_gui or os.path.join(ROOT, "build", package_names.GUI_BUILD_NAME))
     pattern = args.pattern or DEFAULT_PATTERN
     explicit = args.pattern is not None
     base = module_names(pattern) if explicit else tier_modules(pattern, args.tier)

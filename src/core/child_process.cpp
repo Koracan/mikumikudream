@@ -121,9 +121,6 @@ void take_what_is_there(HANDLE pipe, std::string *out, bool echo) {
     }
 }
 
-#else
-}
-
 #endif
 
 }
