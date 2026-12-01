@@ -24,10 +24,6 @@ UPWARD = ("mmdm_operators", "mmdm_session")
 MARK = "[T151] "
 
 
-def library_name(name):
-    return name + ".lib"
-
-
 def problems(links):
     found = []
     homes = links.compilers_of(WALK_UNIT)
@@ -40,16 +36,18 @@ def problems(links):
     if home in UPWARD:
         return ["%s is compiled into %s: the shared walk lives above the bake, which is the layer it must not"
                 " depend on" % (WALK_UNIT, home)]
-    if library_name(home) not in links.library_closure(BAKE):
+    if build_link_set.library_file(home) not in links.library_closure(BAKE):
         found.append("%s does not reach %s, where %s lives: its link closure is %r, so the bake cannot call the"
-                     " shared entry" % (BAKE, library_name(home), WALK_UNIT, sorted(links.library_closure(BAKE))))
+                     " shared entry" % (BAKE, build_link_set.library_file(home), WALK_UNIT,
+                                        sorted(links.library_closure(BAKE))))
     for layer in UPWARD:
         for target in (BAKE, home):
             closure = links.library_closure(target)
-            if library_name(layer) in closure:
+            if build_link_set.library_file(layer) in closure:
                 found.append("%s reaches %s, brought in by %s: the walk the bake drives must not go through the"
                              " layer that holds the session, and neither may the layer the walk lives in"
-                             % (target, library_name(layer), closure[library_name(layer)]))
+                             % (target, build_link_set.library_file(layer),
+                                closure[build_link_set.library_file(layer)]))
     return found
 
 
@@ -72,10 +70,11 @@ class TheDoctoredGraphGoesRedTest(unittest.TestCase):
 
     def test_a_bake_that_links_the_operator_layer_is_red(self):
         links = build_link_set.LinkSet.read().copy()
-        links.targets[library_name(BAKE)]["libraries"].append(library_name("mmdm_operators"))
+        links.targets[build_link_set.library_file(BAKE)]["libraries"].append(
+            build_link_set.library_file("mmdm_operators"))
         found = problems(links)
         self.assertTrue(found, "the bake linked the operator layer and the criterion stayed green")
-        self.assertIn(library_name("mmdm_operators"), " ".join(found))
+        self.assertIn(build_link_set.library_file("mmdm_operators"), " ".join(found))
         self.assertIn(BAKE + " reaches", " ".join(found))
         print("%s counter-proof (the bake links the operator layer): %s" % (MARK, found[0][:220]))
 

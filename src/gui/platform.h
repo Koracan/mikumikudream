@@ -21,5 +21,10 @@ void start_on_offscreen_platform_unless_one_was_named(bool vulkan_is_requested);
 //   session (the control port keeps answering), which is what a headless run of this package is for.
 void use_display_unless_machine_has_none();
 
+//   Whether the platform this process names hands out a Vulkan instance at all. A Vulkan run asks the scene graph for
+//   one, and the headless plugin has none to offer, so the question is asked before that pin, not after the process is
+//   gone.
+bool the_named_platform_hands_out_a_vulkan_instance();
+
 }
 }

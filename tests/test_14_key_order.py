@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 import os
 import subprocess
+import sys
 import unittest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
-UNIT = os.path.join(BUILD, "motion_sampler_key_order_test.exe")
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import product_exe  # noqa: E402
+
+UNIT = product_exe.unit("motion_sampler_key_order_test")
 
 
 class MotionSamplerKeyOrderUnitTest(unittest.TestCase):

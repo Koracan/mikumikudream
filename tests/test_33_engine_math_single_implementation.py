@@ -17,7 +17,7 @@ DOUBLE_MATHS = "src/physics/physics_feasibility.cpp"
 MATHS_HEADER = "src/physics/math.h"
 PHYSICS_PREFIX = "src/physics/"
 PHYSICS_HOME = "mmdm_physics"
-MATHS_LIBRARY = "mmdm_physics.lib"
+MATHS_LIBRARY = build_link_set.library_file(PHYSICS_HOME)
 
 MIN_UNITS = 150
 MIN_TARGETS = 10

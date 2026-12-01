@@ -18,6 +18,9 @@ from tools.runtime import verify_qt  # noqa: E402
 EXE_ENV = "MMDM_GUI_EXE"
 QT_ENV = "MMDM_QT_ROOT"
 
+#: 判据要一扇真窗口时点名的平台插件：名字跟着平台走，这条规则只在这里写一次。
+DISPLAY_PLATFORM = "windows" if os.name == "nt" else "xcb"
+
 
 ENV_PREFIX = ("set MMDM_QT_ROOT=<Qt install root> && " if os.name == "nt"
               else "MMDM_QT_ROOT=<Qt install root> ")

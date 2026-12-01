@@ -19,9 +19,17 @@ BUILD_DIR = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 GRAPH = os.path.join(BUILD_DIR, "build.ninja")
 
 SOURCE_SUFFIXES = (".cpp", ".c", ".cc")
-OBJECT_SUFFIX = ".obj"
-LIBRARY_SUFFIX = ".lib"
+IS_WINDOWS = os.name == "nt"
+#  器物与静态库的后缀是平台的事实：MSVC 出 .obj / name.lib，ELF 出 .o / libname.a。
+OBJECT_SUFFIX = ".obj" if IS_WINDOWS else ".o"
+LIBRARY_SUFFIX = ".lib" if IS_WINDOWS else ".a"
+LIBRARY_PREFIX = "" if IS_WINDOWS else "lib"
 TARGET_DIR_MARK = "cmakefiles\\"
+
+
+def library_file(target):
+    """CMake 目标名 -> 链接行上那个文件叫什么（mmdm_bake 在 Windows 上是 mmdm_bake.lib，在 Linux 上是 libmmdm_bake.a）。"""
+    return LIBRARY_PREFIX + target + LIBRARY_SUFFIX
 
 
 def logical_lines(text):
@@ -226,15 +234,14 @@ class LinkSet(object):
         return sorted(found)
 
     def entry_of(self, target):
-        """目标的两种叫法都认：器物目录里那个不带后缀（mmdm_report），链接行上那个带（mmdm_report.lib）。"""
+        """目标的两种叫法都认：器物目录里那个不带前缀后缀（mmdm_report），链接行上那个带（mmdm_report.lib / libmmdm_report.a）。"""
         table = self.every_target()
         if target in table:
             return table[target]
-        for suffix in (LIBRARY_SUFFIX, ".exe"):
-            candidate = target.lower() + suffix
-            for name in table:
-                if name.lower() == candidate:
-                    return table[name]
+        candidates = {library_file(target).lower(), (target + LIBRARY_SUFFIX).lower(), (target + ".exe").lower()}
+        for name in table:
+            if name.lower() in candidates:
+                return table[name]
         return None
 
     def libraries_linked_by(self, target):

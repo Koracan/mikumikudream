@@ -25,7 +25,7 @@ BARE = "hashlib." + "sha256("
 IMPLEMENTATION_UNIT = "src/core/sha256.cpp"
 IMPLEMENTATION_HEADER = "src/core/sha256.h"
 IMPLEMENTATION_HOME = "mmdm_core"
-IMPLEMENTATION_LIBRARY = "mmdm_core.lib"
+IMPLEMENTATION_LIBRARY = build_link_set.library_file(IMPLEMENTATION_HOME)
 
 MIN_UNITS = 150
 MIN_TARGETS = 10

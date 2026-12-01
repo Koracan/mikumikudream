@@ -235,7 +235,18 @@ int window_runs(int argc, char **argv) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    QQuickWindow::setGraphicsApi(scene_graph_api_of(scene_graph.backend));
+    //   A backend the platform named here cannot bring up is not pinned: Qt's scene graph ends the process when it is
+    //   asked for a Vulkan device that the headless plugin has no instance for, and a run that dies has no answer to
+    //   give. Asking costs nothing and the run instead stays alive on the cpu raster.
+    const bool vulkan_stands =
+        scene_graph.backend != RhiBackend::Vulkan || the_named_platform_hands_out_a_vulkan_instance();
+    if (!vulkan_stands) {
+        std::fprintf(stderr, "[WARN] mmdm_gui: this platform hands out no Vulkan instance, so no graphics device is"
+                             " pinned: the run is born on the cpu raster and every frame that names a device is"
+                             " answered with the reason\n");
+        std::fflush(stderr);
+    }
+    QQuickWindow::setGraphicsApi(vulkan_stands ? scene_graph_api_of(scene_graph.backend) : QSGRendererInterface::Null);
 
     qInstallMessageHandler(&MainWindow::print_qt_message);
     QApplication app(argc, argv);

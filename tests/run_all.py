@@ -105,7 +105,6 @@ from run_all_graph import (
     NINJA_FALLBACKS,
     NINJA_STAMP,
     NON_BUILD_SUFFIXES,
-    SOURCE_DIR_OWNERS,
     BuildGraph,
     can_be_started,
     check_binary_staleness,

@@ -245,5 +245,14 @@ void use_display_unless_machine_has_none() {
     switch_to_offscreen_platform();
 }
 
+bool the_named_platform_hands_out_a_vulkan_instance() {
+    const QByteArray named = qgetenv("QT_QPA_PLATFORM");
+    if (named.isEmpty())
+        return true;
+    const std::string list = named.toStdString();
+    const std::size_t separator = list.find(';');
+    return list.substr(0, separator) != "offscreen";
+}
+
 }
 }

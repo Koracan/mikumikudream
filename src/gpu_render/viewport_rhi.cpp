@@ -2,6 +2,8 @@
 #include "core/env.h"
 #include "core/text_builder.h"
 
+#include <QtGui/QVulkanInstance>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -423,8 +425,27 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
                      "headers are vendored into this repository rather than looked for on the machine). That does not "
                      "mean usable: what the viewport requires is exactly the backend that was requested.");
     } else {
-        rhi.reset(QRhi::create(impl, params, flags));
-        if (!rhi) {
+        //   A Vulkan device is built on a VkInstance the platform plugin hands out, and the headless plugin hands out
+        //   none: QRhi::create() ends the process there instead of answering, so the instance is asked for first and a
+        //   run without one gets a sentence.
+        bool stands = true;
+#if QT_CONFIG(vulkan)
+        QVulkanInstance instance;
+        if (impl == QRhi::Vulkan && !instance.create()) {
+            why.literal("[FAIL] viewport: the requested backend '")
+                .literal(request.name)
+                .literal("' needs a VkInstance, and the platform this run names ('")
+                .literal(qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")
+                             ? std::string_view("the default")
+                             : std::string_view(qgetenv("QT_QPA_PLATFORM").constData()))
+                .literal("') hands out none (that plugin has no createPlatformVulkanInstance). Refused: this run"
+                         " cannot draw with that backend, and it says so instead of taking the process down.");
+            stands = false;
+        }
+#endif
+        if (stands)
+            rhi.reset(QRhi::create(impl, params, flags));
+        if (stands && !rhi) {
             why.literal("[FAIL] viewport: the requested backend '")
                 .literal(request.name)
                 .literal("', QRhi::create() returned nullptr (this machine / this build cannot create that backend). "

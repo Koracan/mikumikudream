@@ -6,9 +6,12 @@ import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
-UNIT = os.path.join(BUILD, "key_map_height_test.exe")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import product_exe  # noqa: E402
+
+UNIT = product_exe.unit("key_map_height_test")
 
 
 class KeyMapHeightTest(unittest.TestCase):

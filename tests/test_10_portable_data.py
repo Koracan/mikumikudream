@@ -15,6 +15,8 @@ for _path in (HERE, ROOT):
 
 from tools.portable import portable_common as common   # noqa: E402
 
+IS_WINDOWS = common.IS_WINDOWS
+
 MMDM_CANDIDATES = (os.path.join(ROOT, "build", common.CLI_BUILD_NAME),)
 
 
@@ -22,8 +24,8 @@ def cli_path(testcase):
     for path in MMDM_CANDIDATES:
         if os.path.isfile(path):
             return path
-    testcase.fail("mmdm.exe not found (tried: %s) -- run mise run build or mise run portable-build first"
-                  % "; ".join(MMDM_CANDIDATES))
+    testcase.fail("%s not found (tried: %s) -- run mise run build or mise run portable-build first"
+                  % (common.CLI_BUILD_NAME, "; ".join(MMDM_CANDIDATES)))
 
 
 def run_data_dir(mmdm, env=None, extra=(), cwd=None):
@@ -45,6 +47,25 @@ def norm(path):
     return os.path.normcase(os.path.normpath(path)) if path else path
 
 
+def user_base():
+    """用户态落点的根是平台自己的用户目录：Windows 是 %LOCALAPPDATA%，Linux 是 XDG 数据目录（缺省 ~/.local/share）。"""
+    if IS_WINDOWS:
+        return (os.environ.get("LOCALAPPDATA")
+                or os.path.join(os.environ.get("USERPROFILE", ""), "AppData", "Local"))
+    return os.environ.get("XDG_DATA_HOME") or os.path.join(os.environ.get("HOME", ""), ".local", "share")
+
+
+def assert_under_user_dir(case, out, why):
+    """那条判据两平台各自成立：落点必须在平台自己的用户目录下。"""
+    base = user_base()
+    case.assertTrue(os.path.isabs(base or ""),
+                    "the environment names no user directory of this platform (%r): this case cannot say where the"
+                    " data must land" % base)
+    root = field(out, "data root")
+    case.assertTrue(root and norm(root).startswith(norm(os.path.join(base, ""))),
+                    "%s the data root must be under this platform's own user directory %r: %r" % (why, base, root))
+
+
 class TheTwoAutomaticPathsTest(unittest.TestCase):
     def test_the_portable_mode_really_puts_data_next_to_the_exe(self):
         mmdm = cli_path(self)
@@ -59,17 +80,13 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
             self.assertTrue(os.path.isdir(os.path.join(root, name)),
                             "the data must really land there: %s was not created" % name)
 
-    def test_the_user_mode_really_lands_under_localappdata(self):
+    def test_the_user_mode_really_lands_under_the_platform_user_dir(self):
         mmdm = cli_path(self)
         proc = run_data_dir(mmdm, {"MMDM_DATA_MODE": "user"})
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertEqual(field(blob, "data mode"), "user")
-        root = field(blob, "data root")
-        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.environ.get("USERPROFILE", ""),
-                                                             "AppData", "Local")
-        self.assertTrue(norm(root).startswith(norm(base)),
-                        "when the user directory path is forced the data root must be under %%LOCALAPPDATA%%: %r" % root)
+        assert_under_user_dir(self, blob, "when the user directory is forced,")
 
 class TheUnwritableCaseTest(unittest.TestCase):
     def setUp(self):
@@ -79,12 +96,19 @@ class TheUnwritableCaseTest(unittest.TestCase):
         self.mmdm = cli_path(self)
         self.target = os.path.join(self.ro, common.CLI_BUILD_NAME)
         shutil.copyfile(self.mmdm, self.target)
+        if not IS_WINDOWS:
+            #  复制不搬权限位，Linux 上复制出来的那份要自己带上可执行位。
+            os.chmod(self.target, 0o755)
 
     def tearDown(self):
         self.deny(False)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def deny(self, on):
+        """把这个目录真的变成不可写 / 收回：Linux 收写权限位，Windows 用 icacls 拒写。"""
+        if not IS_WINDOWS:
+            os.chmod(self.ro, 0o500 if on else 0o700)
+            return 0, ""
         action = "/deny" if on else "/remove:d"
         target = "'%s'" % self.ro.replace("'", "''")
         arg = "('{0}:(WD,AD,WA)' -f $env:USERNAME)" if on else "$env:USERNAME"
@@ -95,7 +119,8 @@ class TheUnwritableCaseTest(unittest.TestCase):
 
     def test_a_really_unwritable_directory_falls_back_without_crashing(self):
         rc, blob = self.deny(True)
-        self.assertEqual(rc, 0, "icacls did not succeed (this machine has a different permission model): %s" % blob)
+        self.assertEqual(rc, 0, "the directory could not be made unwritable (this machine has a different permission"
+                         " model): %s" % blob)
         try:
             proc = run_data_dir(self.target, {}, cwd=self.tmp)
             out = proc.stdout + proc.stderr
@@ -104,9 +129,7 @@ class TheUnwritableCaseTest(unittest.TestCase):
             self.assertEqual(field(out, "data mode"), "user",
                              "when unwritable it must fall back to the user directory:\n%s" % out)
             self.assertIn("[WARN]", out, "the fallback must be visible (one [WARN] says where the data landed):\n%s" % out)
-            base = os.environ.get("LOCALAPPDATA") or ""
-            if base:
-                self.assertTrue(norm(field(out, "data root")).startswith(norm(base)), out)
+            assert_under_user_dir(self, out, "when the exe's directory is unwritable,")
         finally:
             self.deny(False)
         proc = run_data_dir(self.target, {}, cwd=self.tmp)
