@@ -61,10 +61,17 @@ MikuMikuDream %version 便携版（%platform）
   把包里的文档复制到你 harness 读 skill 的位置：docs/*。
   那个位置常见是用户目录下的 .agents/skills/mikumikudream/，或者工作目录下的 .agents/skills/mikumikudream/，以你 harness 的实际约定为准。
 
-数据放在哪（配置 / 工程 / 缓存）
-  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
+数据放在哪（配置 / 工程 / 缓存 / 包）
+  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/ packages/
   解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
   两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
+
+自己装的包（数据根下的 packages/ 那一格）
+  解释器 import 得到的是标准库、随包的那份 Qt 绑定，以及 packages/ 那一格里的东西 —— numpy、Pillow 这类一样都不在包里。
+  %cli packages install numpy      用你自己的 pip 取回来，装进那一格（%cli packages list 报那一格现在有什么）
+  %cli packages remove numpy       再拿掉
+  取回这件事交给你自己的 pip（'<python> -m pip'；$MMDM_PIP_PYTHON 点名要问哪个解释器，pip 要 23 或更新），轮子按这个解释器自己的版本与平台挑，不按那个 pip 的。-- 之后的词原样交给 pip：换索引写 --index-url，没有网络写 --no-index --find-links <目录>。
+  那一格每次装与卸都整棵重算：需求记在它里面的 requirements.txt，并且只有里面每个模块都真的 import 成功才换上去 —— import 不了的那棵树会被拒，原来那棵原样还在。
 
 插件（exe 旁的 plugins/）
   一个插件是 plugins/ 下带 plugin.py 的目录，随包的是 plugins/mmd_pmm：它在 File 菜单里加一行 Import MMD Project…。user 模式下数据根在自己的目录里，插件仍从 exe 旁的 plugins/ 读；数据根下有同名插件时以数据根那份为准，窗口会在 stderr 上说它跳过了另一份。

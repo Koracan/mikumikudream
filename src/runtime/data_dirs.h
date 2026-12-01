@@ -11,7 +11,7 @@ extern const char *const kPortableDataMode;
 extern const char *const kUserDataMode;
 extern const char *const kExplicitDataMode;
 
-extern const char *const kDataSubdirs[3];
+extern const char *const kDataSubdirs[4];
 
 struct DataSubdir {
     std::string name;
@@ -29,6 +29,9 @@ struct DataDirs {
 };
 
 DataDirs resolve_data_dirs();
+
+//   用户自己装进来的那些发行版只有一个落点：数据根下的那一格。它是解释器唯一多出来的 import 根。
+std::string packages_dir(const DataDirs &dirs);
 
 bool ensure_data_dirs(const DataDirs &dirs, std::string *error);
 

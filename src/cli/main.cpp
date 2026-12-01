@@ -1,4 +1,5 @@
 #include "cli/script_entry.h"
+#include "cli/python_packages.h"
 #include "cli/session_gesture.h"
 
 #include "core/text_builder.h"
@@ -50,6 +51,8 @@ void print_usage(std::ostream &os) {
         {"--help", "this page: this command line's own gestures"},
         {"python <script.py|-> [-- args...]", "run a script on a session of its own (a lone '-' reads the script"
                                               " from stdin); its rc is this one"},
+        {"packages install|remove|list", "the CPython packages you install yourself, and the one root they land in"
+                                         " (a pip of your own fetches and unpacks the wheels)"},
         {"--python-info", "which CPython runtime this exe will use, and why"},
         {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
         {"--project-schema", "the project document's JSON Schema, as JSON on stdout (reads nothing)"},
@@ -142,6 +145,8 @@ int run_command_line(const std::vector<std::string> &args) {
     }
     if (first == "python")
         return mmdm::cli::run_a_script(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (first == "packages")
+        return mmdm::cli::run_packages_gesture(std::vector<std::string>(args.begin() + 1, args.end()));
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);

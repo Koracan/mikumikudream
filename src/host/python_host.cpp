@@ -11,6 +11,7 @@
 #include "core/app_paths.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
+#include "runtime/data_dirs.h"
 #include "runtime/runtime_home.h"
 
 #ifdef _WIN32
@@ -549,6 +550,10 @@ int print_python_info(std::ostream &out, std::ostream &err) {
     const PythonRuntime runtime = resolve_python_runtime();
     for (const std::string &line : render_python_runtime(runtime))
         out << line << "\n";
+    //  The one root the interpreter takes user-installed distributions from: a report that left it out would name
+    //  every search path but the one a person changed.
+    const std::string packages = packages_dir(resolve_data_dirs());
+    out << "[INFO] packages root: " << (packages.empty() ? "(no data root)" : packages) << "\n";
     if (!runtime.error.empty()) {
         err << runtime.error << "\n";
         return operators::kRefused;

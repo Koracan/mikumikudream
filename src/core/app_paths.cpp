@@ -57,16 +57,15 @@ std::wstring directory_of(const std::wstring &path) {
 
 }
 
-std::string executable_dir() {
+std::string executable_path() {
 #ifdef _WIN32
     std::vector<wchar_t> buffer(MAX_PATH);
     for (;;) {
         const DWORD written = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
         if (written == 0)
             return std::string();
-        if (written < buffer.size()) {
-            return narrow(directory_of(std::wstring(buffer.data(), written)));
-        }
+        if (written < buffer.size())
+            return narrow(std::wstring(buffer.data(), written));
         if (buffer.size() >= 32768)
             return std::string();
         buffer.resize(buffer.size() * 2);
@@ -77,17 +76,26 @@ std::string executable_dir() {
         const ssize_t written = ::readlink("/proc/self/exe", buffer.data(), buffer.size());
         if (written < 0)
             return std::string();
-        if (static_cast<std::size_t>(written) < buffer.size()) {
-            const std::string path(buffer.data(), static_cast<std::size_t>(written));
-            const std::size_t slash = path.find_last_of('/');
-            if (slash == std::string::npos)
-                return std::string();
-            return path.substr(0, slash == 0 ? 1 : slash);
-        }
+        if (static_cast<std::size_t>(written) < buffer.size())
+            return std::string(buffer.data(), static_cast<std::size_t>(written));
         if (buffer.size() >= 32768)
             return std::string();
         buffer.resize(buffer.size() * 2);
     }
+#endif
+}
+
+std::string executable_dir() {
+    const std::string path = executable_path();
+    if (path.empty())
+        return std::string();
+#ifdef _WIN32
+    return narrow(directory_of(widen(path)));
+#else
+    const std::size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos)
+        return std::string();
+    return path.substr(0, slash == 0 ? 1 : slash);
 #endif
 }
 

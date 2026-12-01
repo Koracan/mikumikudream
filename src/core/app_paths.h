@@ -4,6 +4,7 @@
 
 namespace mmdm {
 
+std::string executable_path();
 std::string executable_dir();
 
 bool directory_exists(const std::string &path);

@@ -50,6 +50,8 @@ std::string env_value(const char *name) {
     return (value != nullptr && *value != 0) ? std::string(value) : std::string();
 }
 
+const char kPackagesSubdirName[] = "packages";
+
 std::string join_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
         return std::string();
@@ -142,7 +144,7 @@ const char *const kDataModeEnv = "MMDM_DATA_MODE";
 const char *const kPortableDataMode = "portable";
 const char *const kUserDataMode = "user";
 const char *const kExplicitDataMode = "explicit";
-const char *const kDataSubdirs[3] = {"config", "projects", "cache"};
+const char *const kDataSubdirs[4] = {"config", "projects", "cache", kPackagesSubdirName};
 
 bool executable_dir_is_writable(std::string *why) {
     const std::string dir = executable_dir();
@@ -294,6 +296,14 @@ DataDirs resolve_data_dirs() {
         }
     }
     return dirs;
+}
+
+std::string packages_dir(const DataDirs &dirs) {
+    for (const DataSubdir &entry : dirs.subdirs) {
+        if (std::string(entry.name) == kPackagesSubdirName)
+            return entry.path;
+    }
+    return std::string();
 }
 
 bool ensure_data_dirs(const DataDirs &dirs, std::string *error) {

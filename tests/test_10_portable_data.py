@@ -55,7 +55,7 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
         root = field(blob, "data root")
         self.assertEqual(norm(root), norm(os.path.dirname(mmdm)),
                          "when the portable path is forced the data root must be right next to the exe")
-        for name in ("config", "projects", "cache"):
+        for name in ("config", "projects", "cache", "packages"):
             self.assertTrue(os.path.isdir(os.path.join(root, name)),
                             "the data must really land there: %s was not created" % name)
 

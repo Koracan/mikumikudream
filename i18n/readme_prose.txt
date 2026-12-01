@@ -61,10 +61,17 @@ Using the package from an agent (the client folder and the skill)
   copy the documents that ship in the package into the place your harness reads skills from: docs/*.
   the usual place for a skill is .agents/skills/mikumikudream/ under your home directory, or .agents/skills/mikumikudream/ under the working directory - follow whatever your harness actually does.
 
-Where the data lives (config / projects / cache)
-  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
+Where the data lives (config / projects / cache / packages)
+  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/ packages/
   unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
   in both cases %cli --data-dir tells you which one is in effect.
+
+Packages you install yourself (the packages/ root under the data root)
+  what the interpreter imports is the standard library, the Qt binding that ships with the package, and whatever sits in the packages/ root - numpy, Pillow or anything else of that kind is not in the package.
+  %cli packages install numpy      fetch it with a pip of your own and put it there (%cli packages list says what the root holds now)
+  %cli packages remove numpy       take it out again
+  a pip of your own does the fetching ('<python> -m pip'; $MMDM_PIP_PYTHON names the interpreter to ask, and pip 23 or newer is required), and the wheels are chosen for this interpreter's own version and platform, not for that pip's. Everything after -- goes to pip unchanged: --index-url for another index, --no-index --find-links <folder> for a machine with no network.
+  the root is rebuilt whole on every install and remove, out of the requirements.txt inside it, and it is swapped in only after every module it names has really been imported: a tree that does not import is refused and the previous one stays as it was.
 
 Plugins (the plugins/ directory next to the exe)
   a plugin is a directory under plugins/ that holds plugin.py, and the one that ships is plugins/mmd_pmm: it adds Import MMD Project… to the File menu. In user mode, where the data lives in your own directory, the plugin is still read from plugins/ next to the exe; a plugin of the same name under the data root wins, and the window says on stderr that it skipped the other one.

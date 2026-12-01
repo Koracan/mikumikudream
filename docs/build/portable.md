@@ -104,9 +104,9 @@ exe 的字节在链接期就定下来：链接器默认把构建时刻写进 PE 
 
 ## 8. 便携数据落在哪
 
-- 解到可写的位置，数据就在 exe 旁：`config/` `projects/` `cache/`。
+- 解到可写的位置，数据就在 exe 旁：`config/` `projects/` `cache/` `packages/`（最后一格是用户自己装的 CPython 发行版，解释器从它 import；包里没有这一格，运行期才建）。
 - 解到不可写的位置（Program Files、只读介质）自动落到 `%LOCALAPPDATA%\MikuMikuDream`，打一条可见的 `[WARN]`，rc 仍是 0。
-- `mmdm.exe --data-dir` 打印模式 / 数据根 / 三个子目录 / 为什么，并真的把目录建出来。逃生口：`$MMDM_DATA_DIR`（直接指定数据根）、`$MMDM_DATA_MODE=portable|user`（强制某一条路）。
+- `mmdm.exe --data-dir` 打印模式 / 数据根 / 四个子目录 / 为什么，并真的把目录建出来。逃生口：`$MMDM_DATA_DIR`（直接指定数据根）、`$MMDM_DATA_MODE=portable|user`（强制某一条路）。
 - `config/` 里还住着控制端口那两份：`control-port`（偏好开关，一行 `on` / `off`，不在 = 默认开）与 `control-port.json`（GUI 起来时写的端口号、绑定地址、pid、三条限额；窗口正常关掉时删掉，崩了会留下）。
 
 ## 9. 依赖清单

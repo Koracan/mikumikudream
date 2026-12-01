@@ -18,6 +18,7 @@
 #include "core/json_writer.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
+#include "runtime/data_dirs.h"
 
 #include <Python.h>
 
@@ -975,6 +976,10 @@ void program_directories_on_path() {
     const std::string plugins = program_plugin_directory();
     if (!plugins.empty())
         a_directory_on_path(plugins, true);
+    //  用户自己装的那一格排在最后面：它叫什么名字都压不过标准库、程序自己的脚本树与插件。
+    const std::string packages = packages_dir(resolve_data_dirs());
+    if (!packages.empty() && directory_exists(packages))
+        a_directory_on_path(packages, true);
 }
 
 ScriptReport ScriptInterpreter::run_file(const std::string &path) {

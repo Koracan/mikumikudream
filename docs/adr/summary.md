@@ -73,3 +73,4 @@
 - [0071](0071-a-candidate-is-the-key-about-to-be-written.md)：候选是即将写入的那个键，绝对四元数，轴角不再收
 - [0072](0072-a-key-that-does-not-hold-is-answered-not-refused.md)：写下去留不住的骨逐帧答出，不拒答
 - [0073](0073-a-trial-is-the-engines-own-solve-read-out.md)：试解是一份读数，解的是引擎自己那一趟解算
+- [0074](0074-the-user-installs-packages-into-one-root-of-the-data-directory.md)：用户自己装的发行版住数据根一格，装法只有整棵重算再换上去
