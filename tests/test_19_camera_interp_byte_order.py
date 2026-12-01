@@ -23,7 +23,7 @@ import product_exe              # noqa: E402
 import tmp_root
 
 MMDM = product_exe.cli()
-IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
+IO_SELFTEST = product_exe.unit("mmdm_io_selftest")
 WORK = tmp_root.tmp_dir("t24-camera-interp")
 CAM_AUTHORED_REL = ("cam-authored.vmd",)
 CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
@@ -171,7 +171,7 @@ class OurCameraWriterTest(unittest.TestCase):
 
 class TheIoRoundTripTest(unittest.TestCase):
 
-    @unittest.skipUnless(os.path.isfile(IO_SELFTEST), "it needs build/mmdm_io_selftest.exe")
+    @unittest.skipUnless(os.path.isfile(IO_SELFTEST), "it needs %s" % IO_SELFTEST)
     def test_io_selftest_camera_write_read_round_trip_is_green(self):
         if not os.path.isdir(WORK):
             os.makedirs(WORK, exist_ok=True)

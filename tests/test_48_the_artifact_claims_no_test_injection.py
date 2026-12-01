@@ -5,6 +5,7 @@ import unittest
 
 import tmp_root
 import portable_support as support  # noqa: E402
+from tools.package_docs import package_names  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -39,7 +40,8 @@ def pair_paths():
     """$MMDM_EXE 指向其中一份，另一份是它的兄弟。"""
     explicit = os.environ.get("MMDM_EXE")
     base = os.path.dirname(os.path.abspath(explicit)) if explicit else os.path.join(ROOT, "build")
-    return [os.path.join(base, "mmdm.exe"), os.path.join(base, "mmdm_gui.exe")]
+    return [os.path.join(base, package_names.CLI_BUILD_NAME),
+            os.path.join(base, package_names.GUI_BUILD_NAME)]
 
 
 def portable_path():
@@ -49,7 +51,7 @@ def portable_path():
         base = os.path.abspath(os.path.join(ROOT, explicit))
     else:
         base = os.path.join(ROOT, DEFAULT_PORTABLE_DIR)
-    return os.path.join(base, "mmdm.exe")
+    return os.path.join(base, package_names.CLI_BUILD_NAME)
 
 
 def artifact_entries():

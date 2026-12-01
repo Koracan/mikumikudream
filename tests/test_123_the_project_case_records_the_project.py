@@ -13,6 +13,10 @@ for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+if os.name != "nt":
+    raise unittest.SkipTest("the harness drives a real MikuMikuDance window: its win32 layer loads user32 and"
+                            " kernel32, which only exist on Windows")
+
 from tools.common import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 from tools.mmd_harness import __main__ as cli  # noqa: E402

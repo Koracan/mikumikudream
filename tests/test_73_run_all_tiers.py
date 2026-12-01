@@ -20,6 +20,18 @@ RUN_ALL = os.path.join(HERE, "run_all.py")
 PLACEHOLDER_MODULE = "unittest.loader"
 
 
+def module_of(group):
+    """一个 import 不进来的模块在 discovery 里只剩一条占位用例：它的方法名就是那个模块的名字。"""
+    label = run_all.module_label(group)
+    if label != PLACEHOLDER_MODULE:
+        return label
+    for case in group:
+        name = getattr(case, "_testMethodName", "")
+        if name.startswith("test_"):
+            return name
+    return label
+
+
 def parse_listing(stdout, files):
     """--list 的机读面逐行读回来：每行是一个 case id，行尾括号里是它的模块 -> (自报 case 数, 模块, 行数, 占位行数)"""
     reported = None
@@ -146,7 +158,7 @@ class ListMatchesTheCollectedSetTest(unittest.TestCase):
         suite = unittest.defaultTestLoader.discover(HERE, pattern="test_*.py", top_level_dir=HERE)
         self_test = 0
         for group in suite:
-            if isinstance(group, unittest.TestSuite) and run_all.module_label(group) in run_all.SELF_TEST_ONLY:
+            if isinstance(group, unittest.TestSuite) and module_of(group) in run_all.SELF_TEST_ONLY:
                 self_test += group.countTestCases()
         self.assertEqual(reported, suite.countTestCases() - self_test)
         self.assertEqual(len(ids), reported)

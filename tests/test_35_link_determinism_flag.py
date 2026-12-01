@@ -240,12 +240,17 @@ def load_rules(build_dir=BUILD_DIR):
         return handle.read()
 
 
+MSVC_ONLY = "the switch this case judges is MSVC's /Brepro and the edges it reads name link.exe: an ELF link"
+MSVC_ONLY += " writes no build timestamp to pin down (cmake/mmdm_common.cmake applies nothing here)"
+
+
 class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
     def setUp(self):
         self.graph = load_graph()
         self.rules = load_rules()
         self.expected = expected_exe_names(BUILD_DIR)
 
+    @unittest.skipUnless(os.name == "nt", MSVC_ONLY)
     def test_i_the_real_graph_is_green_and_the_exes_are_there(self):
         problems, table = judge_tree()
         self.assertEqual([], problems, "the real graph must be green:\n" + "\n".join(problems))
@@ -264,6 +269,7 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         self.assertEqual([], stale_graph_problems(BUILD_DIR),
                          "the build description was changed but there was no configure+build, so this graph cannot serve as a criterion")
 
+    @unittest.skipUnless(os.name == "nt", MSVC_ONLY)
     def test_iii_dropping_the_switch_is_red(self):
         doctored = strip_switch(self.graph)
         self.assertNotEqual(self.graph, doctored,

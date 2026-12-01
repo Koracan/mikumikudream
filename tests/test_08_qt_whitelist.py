@@ -19,6 +19,10 @@ import portable_support as support  # noqa: E402
 from tools.runtime import verify_qt               # noqa: E402
 
 
+HEADLESS_PLUGIN = ("platforms/qoffscreen.dll" if common.IS_WINDOWS
+                   else "plugins/platforms/libqoffscreen.so")
+
+
 class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
     def test_the_whitelist_and_windeployqt_agree_in_both_directions(self):
         qt_root = support.require_qt(self)
@@ -27,11 +31,16 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
             support.require_portable_build(self)
         rc, lines = deploy_qt.crosscheck(qt_root, exe)
         self.assertEqual(rc, 0, "\n".join(lines))
-        self.assertIn("platforms/qoffscreen.dll", deploy_qt.whitelist_paths(),
-                      "the headless path needs qoffscreen.dll (measured: without collecting it this package does not start)")
-        self.assertIn("platforms/qoffscreen.dll", common.QT_EXTRA,
-                      "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
+        self.assertIn(HEADLESS_PLUGIN, deploy_qt.whitelist_paths(),
+                      "the headless path needs %s (measured: without collecting it this package does not start)"
+                      % HEADLESS_PLUGIN)
+        if common.IS_WINDOWS:
+            self.assertIn(HEADLESS_PLUGIN, common.QT_EXTRA,
+                          "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
 
+    @unittest.skipUnless(common.IS_WINDOWS,
+                         "windeployqt exists only in the Windows Qt: this arm cross-checks the candidates that"
+                         " tool resolves, and on Linux the crosscheck reads the ELF imports instead")
     def test_the_candidates_do_not_depend_on_the_machine_path(self):
         """windeployqt 靠 PATH 解析依赖，候选清单随机器的 Qt 而变：先把 PATH 收成 pin 那份 Qt 的 bin。"""
         qt_root = support.require_qt(self)

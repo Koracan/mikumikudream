@@ -22,6 +22,16 @@ import tmp_root                   # noqa: E402
 from tools.readings import test_readings as readings  # noqa: E402
 
 
+def python_prefix():
+    """$MMDM_PYTHON_ROOT is a CPython prefix: the interpreter stands in it on Windows and under bin/ elsewhere."""
+    for root in (sys.base_prefix, os.path.dirname(os.path.abspath(sys.executable))):
+        interpreter = (os.path.join(root, "python.exe") if os.name == "nt"
+                       else os.path.join(root, "bin", "python3"))
+        if os.path.isfile(interpreter):
+            return root
+    return sys.base_prefix
+
+
 from readings_report_support import (  # noqa: E402
     exe_of,
     fresh_dir,
@@ -361,7 +371,7 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
                        "a tracked file of this fixture, so it has something to be dirty about\nan uncommitted"
                        " line\n")
         env = dict(os.environ)
-        env["MMDM_PYTHON_ROOT"] = os.path.dirname(os.path.abspath(sys.executable))
+        env["MMDM_PYTHON_ROOT"] = python_prefix()
         env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
         env["STUB_READING_STEM"] = ENTRY_STEM
         env["STUB_READING_RC"] = rc

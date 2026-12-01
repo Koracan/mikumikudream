@@ -108,6 +108,7 @@ def read_event(read_fd, buffer):
 
 
 _ARM_COMMON = r'''import os
+import stat
 import subprocess
 import sys
 import unittest
@@ -138,7 +139,10 @@ if os.name == "nt":
                                        ctypes.byref(written), None))
 else:
     def say_it(body):
+        # 句柄 0 只在被杀那一族里是整跑的管子；其余时候它是随便一根可写的东西，写进去没人读。
         try:
+            if not stat.S_ISFIFO(os.fstat(0).st_mode):
+                return False
             return os.write(0, body) == len(body)
         except OSError:
             return False

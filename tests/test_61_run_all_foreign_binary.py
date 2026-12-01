@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the foreign-binary watch
 import os
-import shutil
 import sys
 import unittest
 
@@ -31,7 +30,8 @@ class WindowProbeTest(unittest.TestCase):
 
 def repo_with_a_leftover_gui(name, modules, ninja):
     repo = harness.make_repo(name, modules, ninja=ninja, gui_exe=True)
-    shutil.copyfile(PYTHON, os.path.join(repo, "build", "mmdm_gui.exe"))
+    # copyfile lands 0644, and this artifact is executed: a foreign binary nothing can start is not the case.
+    harness.install_window_program(repo, "mmdm_gui.exe")
     return repo
 
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the stale-binary guard
-import json
 import os
 import re
 import shutil
@@ -141,20 +140,9 @@ def run_fake(repo, exe, *extra, **kwargs):
                           cwd=repo, env=env)
 
 
-FAKE_NINJA = os.path.join(HERE, "fake_ninja_for_tests", "fake_ninja.py")
+FAKE_NINJA = harness.FAKE_NINJA
+fake_ninja_env = harness.fake_ninja_env
 
-
-def fake_ninja_env(repo, targets, deps=None):
-    build = os.path.join(repo, "build")
-    os.makedirs(build, exist_ok=True)
-    graph = os.path.join(build, "fake-graph.json")
-    if targets is not None:
-        with open(graph, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump({"targets": targets, "deps": deps or {}}, handle, ensure_ascii=False, indent=2)
-    wrapper = os.path.join(build, "fake-ninja.cmd")
-    with open(wrapper, "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write("@echo off\r\n\"%s\" \"%s\" %%*\r\n" % (PYTHON, FAKE_NINJA))
-    return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
 
 class StaleBinaryGuardTest(unittest.TestCase):
     @classmethod
@@ -302,6 +290,9 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
             os.utime(main_cpp, (self.newer + 30.0, self.newer + 30.0))
         return repo, exe, gui_exe
 
+    @unittest.skipUnless(os.name == "nt",
+                         "refusing a file the loader would open with a modal dialog is a Windows fact: on POSIX the"
+                         " kernel refuses a file without the execute bit itself")
     def test_a_ninja_that_is_not_a_program_is_refused_by_name_and_never_started(self):
         # 非程序文件交给加载器会弹「不支持的 16 位应用程序」模态框卡住无人值守整跑，所以先看映像头
         repo, exe = build_fake_repo("ninja-not-a-program", exe_mtime=self.now,
@@ -324,7 +315,7 @@ class RealBuildGraphTest(unittest.TestCase):
     def test_the_real_graph_attributes_sources_and_headers_per_binary(self):
         src = os.path.join(ROOT, "src")
         graph = run_all.BuildGraph(os.path.join(ROOT, "build"))
-        status, nodes, note = graph.inputs_for("mmdm.exe")
+        status, nodes, note = graph.inputs_for(os.path.basename(product_exe.cli()))
         if status != "ok":
             self.assertIn(status, ("unavailable", "unknown-target"), note)
             self.assertTrue(graph.ninja_tried or graph.tried, "it has to account for at least what it tried")

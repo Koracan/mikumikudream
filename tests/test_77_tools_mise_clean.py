@@ -423,6 +423,9 @@ def drop_the_collection(repo):
         handle.write(text.replace(old, new))
 
 
+@unittest.skipUnless(os.name == "nt",
+                     "the sweep reads the process table through Win32 (tools/toolchain/build_dir_holders.py): a"
+                     " Linux reader that names the holder of a build product does not exist yet")
 class CleanOrphanWindowSweepTest(unittest.TestCase):
 
     def started(self, tree_root, label, args=("--port", "0"), parent_stays=False):

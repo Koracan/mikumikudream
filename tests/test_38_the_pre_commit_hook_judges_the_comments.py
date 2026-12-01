@@ -83,8 +83,11 @@ def make_repo(name, hook=None):
 def install(repo, text=None):
     target = os.path.join(repo, "scripts", "githooks")
     os.makedirs(target, exist_ok=True)
-    with open(os.path.join(target, "pre-commit"), "w", encoding="utf-8", newline="\n") as handle:
+    path = os.path.join(target, "pre-commit")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text if text is not None else hook_text())
+    # git skips a hook that is not executable, and writing the file here does not carry the mode git stores.
+    os.chmod(path, 0o755)
     git(repo, "config", "core.hooksPath", "scripts/githooks")
 
 

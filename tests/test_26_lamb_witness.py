@@ -27,7 +27,7 @@ import product_exe          # noqa: E402
 import tmp_root
 
 MMDM = product_exe.cli()
-IO_SELFTEST = os.environ.get("MMDM_IO_SELFTEST") or os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
+IO_SELFTEST = os.environ.get("MMDM_IO_SELFTEST") or product_exe.unit("mmdm_io_selftest")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
 FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.vmd")
 TMP = tmp_root.tmp_dir("t50")
@@ -272,4 +272,3 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                          "this lamb is not the one the case recorded (swapping the file must turn red): wanted %s, got %s (%s)"
                          % (LAMB_LONG_SHA256, self.structure["sha256"], self.motion))
         self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "the sha256 cross-check above does not agree")
-

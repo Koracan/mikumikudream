@@ -61,9 +61,10 @@ def tree_of_exe(exe):
         if name == "build" or name.startswith("build-"):
             cut = index
             break
-    if cut is None or not parts[0]:
+    if cut is None:
         return None
-    return sep.join(parts[:cut])
+    # 一个绝对 POSIX 路径的第一段按 / 切出来是空串：拼回去仍然是 /home/... 那样的根。
+    return sep.join(parts[:cut]) or None
 
 
 def git_identity(tree):

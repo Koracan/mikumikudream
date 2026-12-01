@@ -107,7 +107,7 @@ def resolve_gui_environment():
                 "$%s was given explicitly but it is not a file: %s\n"
                 "**explicitly given yet pointing nowhere = red** (not a skip): either change it to a real path\n"
                 "or unset it.\n%s"
-                % (EXE_ENV, path, _render_candidates("build/%s" % package_names.GUI_BUILD_NAME, exes,
+                % (EXE_ENV, path, _render_candidates("<tree root>/build/%s" % package_names.GUI_BUILD_NAME, exes,
                                                      os.path.isfile)))
 
     qts = qt_candidates()

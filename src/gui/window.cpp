@@ -930,9 +930,12 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     const char *entry = "properties_field";
     double confirmed = value;
     bool show_it = false;
+    //   A parameter's text is a view of what this call wrote, so the two texts below have to outlive the call itself.
+    std::string morph;
+    std::string text;
     if (component == PropertiesPanel::morph_component()) {
         entry = "edit_morph";
-        const std::string morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
+        morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
         operators::put_param(params, entry, "morph", morph);
         confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
         operators::put_param(params, entry, "weight", confirmed);
@@ -945,7 +948,7 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     } else {
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "phase", edit_phase_name(phase));
-        const std::string text = io::number_text(value);
+        text = io::number_text(value);
         if (!typing)
             operators::put_param(params, entry, "text", text);
     }

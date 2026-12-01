@@ -104,6 +104,13 @@ def tool_version(tool, env):
     return text.split(marker, 1)[1].split()[0], None
 
 
+def is_the_pinned_install(tool, pin):
+    """mise 把 pin 装进自己的目录名：<...>/installs/clang-format/<pin>/... 就是这一版，自报的版本串只是它的字。"""
+    parts = tool.replace("\\", "/").split("/")
+    return any(part == "clang-format" and index + 1 < len(parts) and parts[index + 1] == pin
+               for index, part in enumerate(parts))
+
+
 def committed_sources(repo):
     proc = git(repo, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "src")
     if proc.returncode != 0:
@@ -189,7 +196,7 @@ def judge(repo, work, env=None):
     found, problem = tool_version(tool, env)
     if problem is not None:
         return Report([problem])
-    if found != pin:
+    if found != pin and not is_the_pinned_install(tool, pin):
         return Report(["clang-format on PATH reports version %s but mise.toml [tools] pins %s: this is not the"
                        " tool that formats the commits, so nothing was judged (%s)" % (found, pin, tool)])
     names, problem = committed_sources(repo)
@@ -236,9 +243,11 @@ def judge(repo, work, env=None):
         named = [line for path in sorted(violations) for line in violations[path]]
         return Report(["%d of %d committed C/C++ files under src/ in HEAD %s would be reformatted: a commit that"
                        " bypassed the pre-commit hook carried them in" % (len(violations), len(names), head)] + named)
+    judged_by = found if found == pin else ("%s (the binary mise installs for the pin; its own version string"
+                                            " says %s)" % (pin, found))
     return Report(summary=("%d of %d committed C/C++ files under src/ in HEAD %s are formatted: clang-format %s"
                            " --dry-run --Werror --style=file:%s said nothing over %d process(es)"
-                           % (len(names), len(names), head, found, CONFIG_NAME, processes)),
+                           % (len(names), len(names), head, judged_by, CONFIG_NAME, processes)),
                   files=len(names))
 
 

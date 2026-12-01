@@ -15,6 +15,10 @@ for _path in (ROOT, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+if os.name != "nt":
+    raise unittest.SkipTest("the input switch is a Win32 keyboard layout: its win32 layer loads user32 and"
+                            " kernel32, which only exist on Windows")
+
 from tools.mmd_harness import win32 as W  # noqa: E402
 
 COLD_START = [0]

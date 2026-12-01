@@ -24,7 +24,7 @@ import product_exe         # noqa: E402
 import tmp_root
 
 MMDM = product_exe.cli()
-IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
+IO_SELFTEST = product_exe.unit("mmdm_io_selftest")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 WORK = tmp_root.tmp_dir("t23-vmd-order")
 
@@ -180,7 +180,7 @@ class FileLevelRoundTripTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("no build/mmdm_io_selftest.exe (run mise run build first)")
+            raise unittest.SkipTest("no %s (run mise run build first)" % IO_SELFTEST)
         shutil.rmtree(WORK + "-selftest", ignore_errors=True)
         os.makedirs(WORK + "-selftest", exist_ok=True)
         cls.files = [mmd_authored(*CAM_AUTHORED_REL), mmd_authored(*CAM_AUTHORED_2_REL)]
@@ -216,7 +216,7 @@ class HandmadeWorstCaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM) or not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("no build/mmdm.exe / build/mmdm_io_selftest.exe (run mise run build first)")
+            raise unittest.SkipTest("no %s / %s (run mise run build first)" % (MMDM, IO_SELFTEST))
         shutil.rmtree(WORK + "-worst", ignore_errors=True)
         os.makedirs(WORK + "-worst", exist_ok=True)
         cls.path = os.path.join(WORK + "-worst", "worst-case.vmd")

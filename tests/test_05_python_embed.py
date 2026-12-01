@@ -47,6 +47,11 @@ class ThePinnedArchiveTest(unittest.TestCase):
         self.assertEqual(offenders, [],
                          "the pinned series may only appear in tools/runtime/verify_python_pin.py (the one source): %s"
                          % offenders)
+        if not python_embed.IS_WINDOWS:
+            # 本平台发的是 CPython 前缀，不是 embeddable 归档：哈希与发布页是归档的两个事实，共享库名是这里的那一个。
+            self.assertEqual(python_embed.shared_library_name(), "libpython%s.so.1.0" % pin.PIN_SERIES,
+                             "the shared library a package ships is derived from the pinned series too")
+            return
         self.assertEqual(python_embed.PUBLISHED_SHA256,
                          "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c")
         self.assertIn("python.org", python_embed.RELEASE_PAGE,
@@ -57,7 +62,11 @@ class ThePinnedArchiveTest(unittest.TestCase):
         rc, lines = python_embed.check_archive(archive)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn(python_embed.PUBLISHED_SHA256, blob)
+        if python_embed.IS_WINDOWS:
+            self.assertIn(python_embed.PUBLISHED_SHA256, blob)
+        else:
+            self.assertIn(python_embed.shared_library_name(), blob,
+                          "the reading of a prefix names the shared library the exe will import")
         self.assertIn(python_embed.SHIPPED_VERSION, blob)
 
 class TheLayoutRuleTest(unittest.TestCase):
@@ -83,6 +92,19 @@ class TheLayoutRuleTest(unittest.TestCase):
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
         at_root, in_python = python_embed.stage_runtime(stage, self.archive)
+        if not python_embed.IS_WINDOWS:
+            self.assertEqual(at_root, [],
+                             "on this platform nothing of the runtime goes beside the exe: the exe imports the"
+                             " shared library from python/lib")
+            self.assertIn("%s/lib/%s" % (python_embed.PYTHON_DIR_NAME, python_embed.shared_library_name()),
+                          in_python, "the shared library the exe imports is missing from python/lib")
+            for name in ("%s/lib/python%s/os.py" % (python_embed.PYTHON_DIR_NAME, pin.PIN_SERIES),
+                         "%s/LICENSE.txt" % python_embed.PYTHON_DIR_NAME):
+                self.assertTrue(os.path.isfile(os.path.join(stage, name.replace("/", os.sep))),
+                                "the staged runtime is missing %s" % name)
+            rc, lines = python_embed.check_package_runtime(stage)
+            self.assertEqual(rc, 0, "\n".join(lines))
+            return
         self.assertIn(python_embed.dll_name(), at_root)
         self.assertIn("python3.dll", at_root)
         self.assertNotIn(python_embed.dll_name(), " ".join(in_python),
@@ -94,6 +116,21 @@ class TheLayoutRuleTest(unittest.TestCase):
                         "the vcruntime shipped inside the embeddable package has to be kept as it is (the de-duplication is judged by the ticket 04 step)")
 
     def test_the_extracted_runtime_is_judged_by_series_against_the_pin(self):
+        if not python_embed.IS_WINDOWS:
+            # 本平台的运行时是原地那份前缀：判它的是同一个 pin 校验器，按系列对账，另一系列要被点名。
+            rc, lines = python_embed.check_prefix(self.archive)
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 0, blob)
+            self.assertIn(python_embed.SHIPPED_VERSION, blob,
+                          "the green line has to print the full version it claims (that is a fact)")
+            rc, same = pin.check(root=self.archive, quiet=True)
+            self.assertEqual(rc, 0, "\n".join(same))
+            rc, wrong = pin.check(root=self.archive, expect=WRONG_SERIES, quiet=True)
+            blob = "\n".join(wrong)
+            self.assertEqual(rc, 1, blob)
+            self.assertIn(WRONG_SERIES, blob, "it has to name the **expected series**")
+            self.assertIn("[FAIL]", blob)
+            return
         stage = os.path.join(self.tmp, "runtime")
         shutil.rmtree(stage, ignore_errors=True)
         python_embed.unpack(self.archive, stage)
