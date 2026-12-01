@@ -13,6 +13,7 @@ for _path in (HERE, ROOT):
         sys.path.insert(0, _path)
 
 from tools.portable import check_portable          # noqa: E402
+from tools.runtime import deploy_pyside6          # noqa: E402
 from tools.runtime import deploy_qt               # noqa: E402
 from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
@@ -29,7 +30,9 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
         if not os.path.isfile(exe):
             support.require_portable_build(self)
-        rc, lines = deploy_qt.crosscheck(qt_root, exe)
+        # 包里的绑定也加载 Qt：白名单收的每一份都得有人加载，判的时候要把它们算进去。
+        rc, lines = deploy_qt.crosscheck(qt_root, exe,
+                                        extra_starts=deploy_pyside6.packaged_objects(support.require_python_embed(self)))
         self.assertEqual(rc, 0, "\n".join(lines))
         self.assertIn(HEADLESS_PLUGIN, deploy_qt.whitelist_paths(),
                       "the headless path needs %s (measured: without collecting it this package does not start)"
@@ -94,7 +97,9 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
         self.assertEqual(sorted(manifest["qt"]["whitelist"]),
                          sorted(deploy_qt.whitelist_paths(qt_root)))
         packaged = {entry["path"] for entry in manifest["qt"]["files"]}
-        self.assertEqual(packaged, set(deploy_qt.whitelist_paths(qt_root)))
+        # 包内那份 Qt 就是白名单加上打包自己生成的那几个（本平台是 qt.conf：它告诉 Qt 去哪找 plugins/ 与 qml/）。
+        self.assertEqual(packaged,
+                         set(deploy_qt.whitelist_paths(qt_root)) | set(deploy_qt.generated_paths()))
 
 
 if __name__ == "__main__":

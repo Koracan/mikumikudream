@@ -24,7 +24,33 @@ import tmp_root  # noqa: E402
 TOOLS_COPIED = ("runtime/pinned_python.py", "runtime/verify_python_pin.py", "toolchain/gui_cache_guard.py",
                 "toolchain/cmake_driver.py", "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
                 "toolchain/build_dir_holders.py", "toolchain/compiler_cache.py", "toolchain/machine_cache.py")
-PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
+IS_WINDOWS = os.name == "nt"
+#: The product the build entry point writes and these cases judge: the suffix is a Windows fact
+#: (CLI_BUILD_NAME in tools/package_docs/package_names.py), and the fake tools are named the same way.
+EXE_NAME = "mmdm.exe" if IS_WINDOWS else "mmdm"
+FAKE_CMAKE_NAME = "cmake.bat" if IS_WINDOWS else "cmake"
+FAKE_NINJA_NAME = "ninja.exe" if IS_WINDOWS else "ninja"
+CCACHE_NAME = "ccache.exe" if IS_WINDOWS else "ccache"
+
+
+def pinned_interpreter(root):
+    """MMDM_PYTHON_ROOT is a CPython prefix: the interpreter stands in it on Windows and under bin/ elsewhere."""
+    if IS_WINDOWS:
+        return os.path.join(root, "python.exe")
+    return os.path.join(root, "bin", "python3")
+
+
+def python_prefix():
+    """The prefix MMDM_PYTHON_ROOT names, chosen so that the interpreter the entry point starts is inside it."""
+    if IS_WINDOWS:
+        return os.path.dirname(os.path.abspath(sys.executable))
+    for root in (sys.base_prefix, os.path.dirname(os.path.dirname(os.path.abspath(sys.executable)))):
+        if os.path.isfile(pinned_interpreter(root)):
+            return root
+    return sys.base_prefix
+
+
+PYTHON_PREFIX = python_prefix()
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
 MISE = "mise"
@@ -34,6 +60,15 @@ def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="ascii", newline="\r\n") as handle:
         handle.write(text)
+
+
+def _write_script(path, text):
+    """A fake tool that has to be started: a shell script with the exec bit (LF, a CRLF would break the #! line)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="ascii", newline="\n") as handle:
+        handle.write(text if text.endswith("\n") else text + "\n")
+    os.chmod(path, 0o755)
+    return path
 
 
 FAKE_MSVC_VERSION = "14.99.99999"
@@ -65,27 +100,50 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
                     dirs_exist_ok=True)
     harness.copy_tools(repo, TOOLS_COPIED)
-    exe = os.path.join(repo, "build", "mmdm.exe")
+    exe = os.path.join(repo, "build", EXE_NAME)
     if stale_exe:
         with open(exe, "w", encoding="ascii") as handle:
             handle.write("stale exe from a previous build\n")
 
     exit_code = build_exit_style if build_exit_style is not None else build_rc
-    lines = ["@echo off",
-             'if "%1"=="--build" goto :fake_build',
-             'if "%1"=="-S" goto :fake_configure',
-             "exit /b 0",
-             ":fake_build",
-             "echo [fake cmake] build"]
-    if delete_exe_on_build:
-        lines.append('del /q "' + exe + '"')
-    lines.append("exit /b " + exit_code)
-    lines += [":fake_configure", "echo [fake cmake] configure",
-              "echo [fake cmake] args=%*", "exit /b " + configure_rc]
-    _write(os.path.join(repo, "bin", "cmake.bat"), "\n".join(lines) + "\n")
-    for dummy in ("ninja.exe", "clang-cl.exe"):
-        _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
-    make_fake_toolchain(repo)
+    if IS_WINDOWS:
+        lines = ["@echo off",
+                 'if "%1"=="--build" goto :fake_build',
+                 'if "%1"=="-S" goto :fake_configure',
+                 "exit /b 0",
+                 ":fake_build",
+                 "echo [fake cmake] build"]
+        if delete_exe_on_build:
+            lines.append('del /q "' + exe + '"')
+        lines.append("exit /b " + exit_code)
+        lines += [":fake_configure", "echo [fake cmake] configure",
+                  "echo [fake cmake] args=%*", "exit /b " + configure_rc]
+        _write(os.path.join(repo, "bin", "cmake.bat"), "\n".join(lines) + "\n")
+        for dummy in ("ninja.exe", "clang-cl.exe"):
+            _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
+        make_fake_toolchain(repo)
+    else:
+        # The five MSVC / SDK values are Win32 facts (on POSIX cmake_driver.toolchain() resolves cmake and
+        # ninja only), so this branch writes the two tools the entry point really starts: a cmake that
+        # answers -S (configure, with its argv on stdout for the cases that judge it) and --build separately,
+        # and a ninja that answers nothing (nothing in this module needs a build graph).
+        script = ["#!/bin/sh",
+                  'case "$1" in',
+                  "  --build)",
+                  '    echo "[fake cmake] build"']
+        if delete_exe_on_build:
+            script.append('    rm -f "%s"' % exe)
+        script += ["    exit %s ;;" % exit_code,
+                   "  -S)",
+                   '    echo "[fake cmake] configure"',
+                   '    echo "[fake cmake] args=$@"',
+                   "    exit %s ;;" % configure_rc,
+                   "esac",
+                   "exit 0"]
+        _write_script(os.path.join(repo, "bin", FAKE_CMAKE_NAME), "\n".join(script))
+        # clang-cl is a Windows-only lookup (cmake_driver.compiler_present looks for g++ on POSIX, and it is
+        # already on PATH), so the fake toolchain here is just the ninja the entry point resolves by name.
+        _write_script(os.path.join(repo, "bin", FAKE_NINJA_NAME), "#!/bin/sh\nexit 1")
     return repo
 
 
@@ -109,10 +167,12 @@ def build_env(repo, extra_env=None):
     # 假工具排在 PATH 前面：mise 把自己的工具追加在后面，先 PATH 找到的是假的那份。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
-    env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
-    env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
-    env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
-    env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
+    env["MMDM_CMAKE"] = os.path.join(repo, "bin", FAKE_CMAKE_NAME)
+    env["MMDM_NINJA"] = os.path.join(repo, "bin", FAKE_NINJA_NAME)
+    if IS_WINDOWS:
+        # These two only exist on Windows: on POSIX toolchain() resolves cmake and ninja and nothing else.
+        env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
+        env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     # 假树在仓外，mise 会当未信任配置，要指名信任，别让提示挂住。
     # 机器缓存的落点指进假树：假树的读数不该写进这台机器真正的那份缓存里。
@@ -133,7 +193,6 @@ def run_build(repo, extra_env=None, args=()):
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
-@unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class BuildEntryPointExitCodeTest(unittest.TestCase):
     def test_build_failure_with_stale_exe_must_not_report_ok(self):
         rc, out = run_build(make_fake_repo("build-fail", build_rc="7"))
@@ -146,7 +205,7 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         rc, out = run_build(repo)
         self.assertEqual(rc, 0, out)
         self.assertIn("[fake cmake] build", out)
-        self.assertTrue(os.path.isfile(os.path.join(repo, "build", "mmdm.exe")), out)
+        self.assertTrue(os.path.isfile(os.path.join(repo, "build", EXE_NAME)), out)
 
     def test_success_without_exe_is_a_failure(self):
         rc, out = run_build(make_fake_repo("no-exe", build_rc="0", delete_exe_on_build=True))
@@ -165,7 +224,7 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         os.makedirs(empty)
         rc, out = run_build(make_fake_repo("py-pin-missing"), extra_env={"MMDM_PYTHON_ROOT": empty})
         self.assertNotEqual(rc, 0, out)
-        self.assertIn(os.path.join(empty, "python.exe"), out,
+        self.assertIn(pinned_interpreter(empty), out,
                       "the verdict has to name the pinned interpreter that is missing")
         self.assertEqual(rc, 5, "a missing python has to take the pinned-CPython-missing path (rc=5)")
         self.assertNotIn("[fake cmake] configure", out, "the pin did not pass, it must not go on to configure")
@@ -198,12 +257,15 @@ def start_a_holder_on(path):
                              path])
 
 
-@unittest.skipUnless(os.name == "nt", "naming the holder of a build product is a Windows process-table fact")
+@unittest.skipUnless(
+    os.name == "nt",
+    "naming who holds a build product reads the Win32 process table (a process whose command line points at"
+    " the product), and tools/toolchain/build_dir_holders.py has no POSIX reading yet")
 class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
 
     def test_a_failed_build_names_the_process_that_is_running_out_of_the_build_dir(self):
         repo = make_fake_repo("build-fail-holder", build_rc="7")
-        held = os.path.join(repo, "build", "mmdm.exe")
+        held = os.path.join(repo, "build", EXE_NAME)
         holder = start_a_holder_on(held)
         try:
             rc, out = run_build(repo)
@@ -216,7 +278,12 @@ class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
         self.assertIn(held, out, "and it has to name the product it judged")
 
 
-QT_IN_CACHE = "D:/fake-qt/6.11.2/msvc2022_64"
+QT_IN_CACHE = "D:/fake-qt/6.11.2/msvc2022_64" if IS_WINDOWS else "/fake-qt/6.11.2/gcc_64"
+
+
+def qt_root_define(value):
+    """The -D the entry point hands cmake for MMDM_QT_ROOT: quoted on Windows, bare on POSIX (cmake_driver.define)."""
+    return cmake_driver.define("MMDM_QT_ROOT", value)
 
 
 def write_cache(repo, entries):
@@ -240,7 +307,7 @@ def up_to_date_cache(repo, portable="OFF"):
     """一份上次 configure 已跑过的现场：缓存里正好是这次要传的那些 -D。"""
     _write(os.path.join(repo, "build", "build.ninja"), "# the ninja file a previous configure wrote\n")
     return write_cache(repo, [
-        "CMAKE_MAKE_PROGRAM:FILEPATH=" + os.path.join(repo, "bin", "ninja.exe").replace("\\", "/"),
+        "CMAKE_MAKE_PROGRAM:FILEPATH=" + os.path.join(repo, "bin", FAKE_NINJA_NAME).replace("\\", "/"),
         "CMAKE_BUILD_TYPE:STRING=Release",
         "Python3_ROOT_DIR:PATH=" + PYTHON_PREFIX.replace("\\", "/"),
         "MMDM_PYTHON_ROOT:PATH=" + PYTHON_PREFIX.replace("\\", "/"),
@@ -256,7 +323,6 @@ def cache_bytes(path):
         return handle.read()
 
 
-@unittest.skipUnless(os.name == "nt", "the GUI switch guard of the build directory only makes sense on Windows")
 class BuildDirGuiSwitchTest(unittest.TestCase):
 
     def test_a_gui_configured_build_dir_is_refused_by_name(self):
@@ -303,7 +369,6 @@ def write_stub_resolver(repo, text):
         handle.write(text)
 
 
-@unittest.skipUnless(os.name == "nt", "the candidate resolution of MMDM_QT_AUTO only makes sense on Windows")
 class BuildEntryPointAutoQtTest(unittest.TestCase):
 
     def test_the_knob_takes_the_qt_the_addressing_finds(self):
@@ -311,7 +376,7 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         want = make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 0, out)
-        self.assertIn('-DMMDM_QT_ROOT="%s"' % want, out,
+        self.assertIn(qt_root_define(want), out,
                       "the root that was found has to really reach the configure arguments handed to cmake")
 
     def test_without_a_candidate_the_build_stays_green_without_a_gui(self):
@@ -326,16 +391,20 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_QT_ROOT": QT_IN_CACHE})
         self.assertEqual(rc, 0, out)
-        self.assertIn('-DMMDM_QT_ROOT="%s"' % QT_IN_CACHE, out,
+        self.assertIn(qt_root_define(QT_IN_CACHE), out,
                       "an explicitly given root is authoritative")
 
     def test_declaring_no_gui_wins_over_the_knob(self):
         repo = make_fake_repo("auto-gui-off")
-        make_qt_root(repo)
+        found = make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_GUI_OFF": "1"})
         self.assertEqual(rc, 0, out)
         self.assertIn("[fake cmake] args=", out)
-        self.assertIn('-DMMDM_QT_ROOT=""', out, "when the GUI is declared off the string passed through to cmake is empty")
+        #   POSIX cmake_driver.define does not wrap the value in quotes, so the expected argument is
+        #   -DMMDM_QT_ROOT= there and -DMMDM_QT_ROOT="" on Windows: both say the same empty string.
+        self.assertIn(qt_root_define(""), out,
+                      "when the GUI is declared off the string passed through to cmake is empty")
+        self.assertNotIn(found, out, "the candidate it found must not be passed through when the GUI is declared off")
 
     def test_a_resolver_that_fails_is_refused_by_name(self):
         repo = make_fake_repo("auto-resolver-rc2")
@@ -347,7 +416,10 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
 
 
-@unittest.skipUnless(os.name == "nt", "the MSVC / SDK resolution only makes sense on Windows")
+@unittest.skipUnless(
+    os.name == "nt",
+    "the value these cases leave out of the five is an MSVC tool directory / a Windows SDK path: on POSIX"
+    " cmake_driver.toolchain() resolves cmake and ninja only, so there is no such value to be missing")
 class ToolchainValueMissingTest(unittest.TestCase):
     """五个值里缺一个：在 configure 之前点名失败，退出码是工具链那个码。"""
 
@@ -379,7 +451,6 @@ class ToolchainValueMissingTest(unittest.TestCase):
         self.assertNotIn("[fake cmake] configure", out, "the value was already missing, so configure must not run")
 
 
-@unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class ConfigureSkipTest(unittest.TestCase):
     """缓存里已经是这次要传的那些 -D 就不再 configure，否则一定要。"""
 
@@ -447,13 +518,12 @@ class CompilerCacheSwitchTest(unittest.TestCase):
 
 # BLOCK-MODULE: block_partition
 
-@unittest.skipUnless(os.name == "nt", "the compiler cache reaches cmake through the same fake-toolchain chain")
 class BuildEntryPointCompilerCacheTest(unittest.TestCase):
     """三条事实：看场合开、点名却用不上就拒绝、关掉时清掉旧值；不需要真的 ccache。"""
 
     def test_naming_the_cache_without_the_tool_refuses_before_configure(self):
         repo = make_fake_repo("cache-missing")
-        absent = os.path.join(repo, "no-ccache-here", "ccache.exe")
+        absent = os.path.join(repo, "no-ccache-here", CCACHE_NAME)
         rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "ccache", "MMDM_CCACHE": absent})
         self.assertEqual(rc, 10, "naming a cache that is not on disk has to take the cache's own exit code:\n" + out)
         self.assertIn(absent, out, "the verdict has to name the path it was told to use")
@@ -461,7 +531,7 @@ class BuildEntryPointCompilerCacheTest(unittest.TestCase):
 
     def test_a_named_cache_reaches_the_configure_arguments(self):
         repo = make_fake_repo("cache-on")
-        tool = os.path.join(repo, "bin", "ccache.exe")
+        tool = os.path.join(repo, "bin", CCACHE_NAME)
         _write(tool, "not a program; the fake cmake never runs a compiler\n")
         rc, out = run_build(repo, extra_env={"MMDM_CCACHE": tool})
         self.assertEqual(rc, 0, out)

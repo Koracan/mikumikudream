@@ -105,8 +105,10 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     root = os.path.abspath(package_root)
     rel = "%s/%s" % (python_embed.PYTHON_DIR_NAME, STUB_EXE_NAME)
     if not common.IS_WINDOWS:
-        return 0, ["[INFO] this platform ships no stub interpreter: the package's runtime is the prefix under %s/, "
-                   "and nothing outside execs it" % python_embed.PYTHON_DIR_NAME]
+        return 0, ["[INFO] this platform ships no stub interpreter: the runtime is the prefix under %s/, and an "
+                   "outside agent runs it through the package's own program (mcp/mmdm-mcp execs a python "
+                   "subcommand of that exe), which the bindings criterion already drives"
+                   % python_embed.PYTHON_DIR_NAME]
     stub = stub_path(root)
     if not os.path.isfile(stub):
         return 2, ["[FAIL] the package has no %s: an outside agent drives the package's Python through that file "

@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -61,11 +60,10 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_the_zip_has_exactly_one_top_level_directory(self):
-        with zipfile.ZipFile(self.zip) as archive:
-            names = archive.namelist()
-        self.assertTrue(names, "empty zip")
+        names = common.archive_names(self.zip)
+        self.assertTrue(names, "an empty archive")
         tops = {name.split("/", 1)[0] for name in names}
-        self.assertEqual(len(tops), 1, "the zip must have exactly one top level directory: %r" % sorted(tops))
+        self.assertEqual(len(tops), 1, "the archive must have exactly one top level directory: %r" % sorted(tops))
         self.assertEqual(tops.pop(), pack_portable.package_name(common.project_version()))
         self.assertNotIn("manifest.json", names, "the manifest must be inside that directory level")
 
@@ -109,12 +107,12 @@ class ThePackerRefusesToShipABrokenTreeTest(unittest.TestCase):
     def test_a_missing_required_file_stops_the_zip_from_existing(self):
         tmp, copy = copy_stage(self.stage)
         try:
-            os.remove(os.path.join(copy, "platforms", "qwindows.dll"))
+            os.remove(os.path.join(copy, *support.PLATFORM_PLUGIN_REL.split("/")))
             dist = os.path.join(tmp, "dist")
             rc, blob, zip_path = support.run_pack(stage_root=zip_root(copy), dist=dist,
                                                  extra=["--from-stage"])
             self.assertNotEqual(rc, 0, "an incomplete stage directory produced a package anyway:\n%s" % blob)
-            self.assertIn("platforms/qwindows.dll", blob,
+            self.assertIn(support.PLATFORM_PLUGIN_REL, blob,
                           "the red has to name which one is missing:\n%s" % blob)
             self.assertFalse(os.path.exists(zip_path), "an incomplete stage directory must not produce a zip: %s" % zip_path)
             leftovers = os.listdir(dist) if os.path.isdir(dist) else []
@@ -224,7 +222,8 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                          "import mmdm\n"
                          "answer = mmdm.invoke_operator('screenshot', path=%r)\n"
                          "print('SHOT ' + json.dumps(answer['data']))\n" % shot)
-        env = support.purified_env({"QT_QPA_PLATFORM": "windows"})
+        env = support.purified_env({"QT_QPA_PLATFORM": support.QPA_PLATFORM})
+        env.update(support.display_env())
         proc = support.run_in(self, [self.gui(), "python", script], self.clean, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
@@ -344,8 +343,8 @@ class TheCounterProofSetTest(unittest.TestCase):
 
     def test_proof_1_deleting_a_required_dll(self):
         self.assert_red_then_green(
-            lambda copy: os.remove(os.path.join(copy, "platforms", "qwindows.dll")),
-            "platforms/qwindows.dll")
+            lambda copy: os.remove(os.path.join(copy, *support.PLATFORM_PLUGIN_REL.split("/"))),
+            support.PLATFORM_PLUGIN_REL)
 
 # BLOCK-MODULE: block_partition
 

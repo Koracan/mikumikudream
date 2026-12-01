@@ -35,7 +35,21 @@ PORTABLE_EXE_DIR = os.path.abspath(os.path.join(
 PACK_TIMEOUT = 1800
 BUILD_TIMEOUT = 3600
 
-PACKAGE_ZIP_ENV = "MMDM_TEST_PACKAGE_ZIP"
+#: 整个 run 预打包出来的那份归档怎么交给子模块；归档的格式跟平台走，所以名字里不写格式。
+PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
+
+#: QT_QPA_PLATFORM 收的是插件的键而不是它的文件名。
+QPA_PLATFORM = "windows" if common.IS_WINDOWS else "xcb"
+#: 包里必需的那一份平台插件（相对包根），与白名单的第一组同步：删掉它，判定必须点名这一条。
+PLATFORM_PLUGIN_DIR, _PLATFORM_PLUGIN_NAMES = common.QT_PLUGIN_WHITELIST[0]
+PLATFORM_PLUGIN_REL = PLATFORM_PLUGIN_DIR + "/" + _PLATFORM_PLUGIN_NAMES[0]
+
+#: 真窗口那一跑要这台机器的显示会话：它不是构建树的一部分，净化环境时按名字放行。
+DISPLAY_ENV = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE")
+
+
+def display_env():
+    return {name: os.environ[name] for name in DISPLAY_ENV if os.environ.get(name)}
 PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
 
 
@@ -71,10 +85,11 @@ def package_prerequisites():
         python_embed.require()
     except (python_embed.PythonEmbedUnavailable, python_embed.PythonEmbedBroken) as exc:
         return False, str(exc)
-    try:
-        deploy_crt.require_crt_dir()
-    except deploy_crt.CrtUnavailable as exc:
-        return False, str(exc)
+    if common.IS_WINDOWS:
+        try:
+            deploy_crt.require_crt_dir()
+        except deploy_crt.CrtUnavailable as exc:
+            return False, str(exc)
     return True, ""
 
 
@@ -93,6 +108,10 @@ def require_python_embed(_testcase=None):
 
 
 def require_crt(_testcase=None):
+    """-> (目录, 说法, 工具集)；本平台没有 app-local 的 C/C++ 运行库（docs/build/portable.md 说了为什么）。"""
+    if not common.IS_WINDOWS:
+        return "", ("this platform has no app-local C/C++ runtime: glibc and libstdc++ come from the "
+                     "distribution and the package carries no second copy"), ""
     try:
         path, label, _cands, toolset = deploy_crt.require_crt_dir()
         return path, label, toolset
@@ -110,7 +129,7 @@ def require_portable_build(_testcase=None):
 def package_paths(exe_dir=None, stage_root=None, dist=None):
     version = common.project_version() or "0.0.0"
     name = pack_portable.package_name(version)
-    return (os.path.join(dist or DIST, name + ".zip"),
+    return (os.path.join(dist or DIST, name + common.ARCHIVE_SUFFIX),
             os.path.join(stage_root or STAGE_ROOT, name))
 
 
@@ -122,7 +141,7 @@ def pack_argv(exe_dir=None, stage_root=None, dist=None, extra=()):
 
 
 def package_handoff():
-    zip_path = os.environ.get(PACKAGE_ZIP_ENV)
+    zip_path = os.environ.get(PACKAGE_ARCHIVE_ENV)
     stage = os.environ.get(PACKAGE_STAGE_ENV)
     if not zip_path or not stage:
         return None
@@ -141,7 +160,8 @@ def run_pack(exe_dir=None, stage_root=None, dist=None, extra=()):
                               errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "cannot run the packaging script: %s" % exc, None
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or ""), os.path.join(dist, name + ".zip")
+    return (proc.returncode, (proc.stdout or "") + (proc.stderr or ""),
+            os.path.join(dist, name + common.ARCHIVE_SUFFIX))
 
 
 def package(_testcase=None, extra=()):
@@ -174,13 +194,13 @@ def package_once(testcase, extra=()):
     return _PACKAGE_CACHE["result"]
 
 
-def unpack_to(zip_path, dest):
+def unpack_to(archive, dest):
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest, exist_ok=True)
-    names = common.extract_zip(zip_path, dest)
+    names = common.extract_archive(archive, dest)
     tops = {name.split("/", 1)[0] for name in names}
     if len(tops) != 1:
-        raise AssertionError("the zip does not have a single top-level directory: %r" % sorted(tops))
+        raise AssertionError("the archive does not have a single top-level directory: %r" % sorted(tops))
     return os.path.join(dest, tops.pop())
 KEEP_ENV = common.KEEP_ENV
 purified_env = common.purified_env

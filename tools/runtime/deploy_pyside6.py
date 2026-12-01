@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 PySide6 与 shiboken6 按包内布局收进 python/Lib/site-packages，并判它带的是不是钉住的那一份。
+"""把 PySide6 与 shiboken6 按包内布局收进 python/ 那格 site-packages，并判它带的是不是钉住的那一份。
 
 wheel 自带的 Qt 是另一份 Qt 构建：容器的 Qt 由 tools/runtime/verify_qt.py 钉住，进程起来时那几个 DLL 名字
 已经在内存里，wheel 的那一份只会占磁盘，所以剪掉；剪哪一份、为什么，写在 PYSIDE6_DROPPED。
@@ -26,11 +26,11 @@ from tools.runtime import python_embed
 from tools.runtime import verify_pyside6
 
 SITE_REL = python_embed.SITE_PACKAGES_REL
-#: 包内那条 site-packages 的路径（收进包这一步只在 Windows 上做，见下面 collect 的 WARN）。
+#: 包内那条 site-packages 的路径（Windows 是 python/Lib/…，本平台是 python/lib/pythonX.Y/…）。
 SITE_IN_PACKAGE = "%s/%s" % (python_embed.PYTHON_DIR_NAME, SITE_REL)
 
-#: 随包的只有绑定的 Python 侧：模块、它的 .pyd、它要的那两个支撑库，以及元数据。
-PYSIDE6_KEPT = (
+#: 随包的只有绑定的 Python 侧：模块、它的扩展模块、它要的那两个支撑库，以及元数据。
+PYSIDE6_KEPT_WINDOWS = (
     "PySide6/*.py",
     "PySide6/*.pyd",
     "PySide6/pyside6.abi3.dll",
@@ -38,14 +38,30 @@ PYSIDE6_KEPT = (
     "shiboken6/*.py",
     "shiboken6/Shiboken.pyd",
     "shiboken6/shiboken6.abi3.dll",
+)
+
+#: 同一份绑定的 POSIX 名字：扩展模块是 *.abi3.so，两个支撑库带 ABI 的主次版本号（libpyside6.abi3.so.6.11）。
+PYSIDE6_KEPT_POSIX = (
+    "PySide6/*.py",
+    "PySide6/*.so",
+    "PySide6/*.abi3.so.*",
+    "shiboken6/*.py",
+    "shiboken6/*.so",
+    "shiboken6/*.abi3.so.*",
+)
+
+PYSIDE6_KEPT_METADATA = (
     "*-*.dist-info/METADATA",
     "*-*.dist-info/WHEEL",
     "*-*.dist-info/licenses/*",
 )
 
+PYSIDE6_KEPT = (PYSIDE6_KEPT_WINDOWS if common.IS_WINDOWS else PYSIDE6_KEPT_POSIX) + PYSIDE6_KEPT_METADATA
+
 #: 每个不随包的条目都要有理由；打包时两向核：表里的每一条都得在 wheel 里命中，
-#: wheel 里的每个文件也得被这里或 PYSIDE6_KEPT 认领。
-PYSIDE6_DROPPED = {
+#: wheel 里的每个文件也得被这里或 PYSIDE6_KEPT 认领。这张表收两平台都成立的条目与只说 Windows wheel 的条目，
+#: 下面按平台取（manylinux 的 wheel 把同一份 Qt 放在 PySide6/Qt 下，另有一张表说它）。
+PYSIDE6_DROPPED_ALL = {
     "PySide6/Qt6*.dll":
         "the wheel carries its own build of Qt: the container's Qt is the pinned install (tools/runtime/verify_qt.py), and "
         "those DLL names are already loaded by the exe before any binding is imported, so the copy next to the .pyd "
@@ -130,6 +146,60 @@ PYSIDE6_DROPPED = {
         "the console entry points of the helper programs: those programs are dropped from the package",
 }
 
+#: 上面那张表里两平台都成立的条目；不在这一串里的，说的都是 Windows wheel 带的东西（Qt 的 DLL 名、VC++ 运行库、
+#: 辅助程序、导入库）。manylinux 的 wheel 没有这些形状，所以它们不进那个平台的剪裁表。
+PYSIDE6_ENTRIES_BOTH_PLATFORMS = (
+    "PySide6/lib/**",
+    "PySide6/include/**",
+    "PySide6/typesystems/**",
+    "PySide6/glue/**",
+    "PySide6/scripts/**",
+    "PySide6/support/**",
+    "PySide6/doc/**",
+    "PySide6/*.pyi",
+    "PySide6/py.typed",
+    "PySide6/PySide6_Essentials.json",
+    "shiboken6/include/**",
+    "shiboken6/lib/**",
+    "shiboken6/*.pyi",
+    "shiboken6/py.typed",
+    "*-*.dist-info/RECORD",
+    "*-*.dist-info/top_level.txt",
+    "*-*.dist-info/entry_points.txt",
+)
+
+#: manylinux 的 wheel 才有那些形状：它把同一份 Qt 放在 PySide6/Qt 下（共享库、插件、QML、翻译都在里面），
+#: 辅助程序是没有扩展名的脚本。理由与 Windows 那几条同一个道理：包里那份 Qt 来自钉住的安装。
+PYSIDE6_DROPPED_POSIX = {
+    "PySide6/Qt/lib/**":
+        "the wheel carries its own build of Qt: the container's Qt is the pinned install (tools/runtime/verify_qt.py), and "
+        "those libraries are already loaded by the exe before any binding is imported, so a copy beside the extension "
+        "module would never be the one in memory -- shipping it would be a second, different Qt build on disk",
+    "PySide6/Qt/libexec/**":
+        "the helper programs of that other Qt build: they are for building, not for running",
+    "PySide6/Qt/plugins/**":
+        "the plugins of that other Qt build: the package's plugins come from the pinned install (QT_PLUGIN_WHITELIST)",
+    "PySide6/Qt/qml/**":
+        "the QML modules of that other Qt build: the window imports them from the package's qml/ (QT_QML_MODULES)",
+    "PySide6/Qt/translations/**":
+        "Qt's own translation catalogs: this product does not use qttranslations (the same reason QT_DROPPED gives)",
+    "PySide6/Qt/metatypes/**":
+        "Qt's metatype JSON of that other build: build-time input for the binding generator",
+}
+
+#: manylinux 的 wheel 把辅助程序写成没有扩展名的脚本；Windows 那侧是 PySide6/*.exe 一条。
+PYSIDE6_HELPER_PROGRAMS_POSIX = ("assistant", "designer", "linguist", "lrelease", "lupdate",
+                                 "qmlformat", "qmllint", "qmlls", "svgtoqml")
+for _helper in PYSIDE6_HELPER_PROGRAMS_POSIX:
+    PYSIDE6_DROPPED_POSIX["PySide6/" + _helper] = (
+        "the helper programs (designer, uic, rcc, the qml tools): they are for building, not for running")
+del _helper
+
+PYSIDE6_DROPPED = (dict(PYSIDE6_DROPPED_ALL) if common.IS_WINDOWS
+                   else {key: reason for key, reason in PYSIDE6_DROPPED_ALL.items()
+                         if key in PYSIDE6_ENTRIES_BOTH_PLATFORMS})
+PYSIDE6_DROPPED.update(PYSIDE6_DROPPED_POSIX)
+
 #: 解释器自己写出来的，不是 wheel 的内容：装过的那份前缀里有，刚解开的那份里没有。
 PYSIDE6_IGNORED = {
     "*-*.dist-info/INSTALLER":
@@ -142,6 +212,20 @@ PYSIDE6_IGNORED = {
         "writes its own on the first run anyway",
 }
 
+#: 这几份绑定要的 Qt 模块不在这份 Qt 里：钉住的安装只装 qtbase + qtdeclarative（qtsvg 与 qttools 不在其中），
+#: 所以这些扩展模块在包里根本 import 不起来。与其发一份起不来的文件，不如说清为什么没有它。
+#: 它们按名字点名，而且比「留下」那几条先判：PySide6/*.so 和 *.pyd 两条正则把整个模块目录都收进来了。
+PYSIDE6_BINDINGS_WITHOUT_QT = ("QtDesigner", "QtHelp", "QtSvg", "QtSvgWidgets", "QtUiTools")
+PYSIDE6_BINDING_SUFFIX = ".pyd" if common.IS_WINDOWS else ".abi3.so"
+PYSIDE6_DROPPED_BY_NAME = {
+    "PySide6/" + name + PYSIDE6_BINDING_SUFFIX:
+        "the Qt module this binding wraps (Qt6%s) is not in this Qt: the pinned install carries qtbase and "
+        "qtdeclarative, so no library for it exists here and the binding could not be imported inside the package"
+        % name[len("Qt"):]
+    for name in PYSIDE6_BINDINGS_WITHOUT_QT
+}
+#: wheel 带不带这几份绑定都行（明细按它的平台段定），理由两边都成立，所以「这条没命中」不算表写错了。
+PYSIDE6_MAY_BE_ABSENT = tuple(PYSIDE6_DROPPED_BY_NAME)
 
 def matches(rel, pattern):
     """逐段 glob：'*' 不跨 '/'，尾段 '**' 认领整棵子树。"""
@@ -153,6 +237,8 @@ def matches(rel, pattern):
 
 def decision(rel):
     """-> ("keep" | "drop" | "ignore" | "unknown", 理由)。"""
+    if rel in PYSIDE6_DROPPED_BY_NAME:
+        return "drop", PYSIDE6_DROPPED_BY_NAME[rel]
     if any(matches(rel, pattern) for pattern in PYSIDE6_KEPT):
         return "keep", ""
     for pattern, why in PYSIDE6_DROPPED.items():
@@ -184,11 +270,20 @@ def source_files(site):
     return sorted(found)
 
 
+def dropped_table():
+    """整张剪裁表（含按名字点名的那几份），给清单与两向核用。"""
+    merged = dict(PYSIDE6_DROPPED)
+    merged.update(PYSIDE6_DROPPED_BY_NAME)
+    return merged
+
+
 def table_problems(site):
     """两向核这张剪裁表本身：表里每条都得命中，源里的每个文件都得有决定。"""
     files = source_files(site)
     problems = []
-    for pattern in PYSIDE6_DROPPED:
+    for pattern in dropped_table():
+        if pattern in PYSIDE6_MAY_BE_ABSENT:
+            continue
         if not any(matches(rel, pattern) for rel in files):
             problems.append("[FAIL] the trim table still lists %s and this wheel no longer carries it: delete the "
                             "entry, or the reason beside it describes a file that is not there" % pattern)
@@ -202,9 +297,17 @@ def table_problems(site):
 
 def required_paths():
     """包里必需的绑定文件（包内相对路径）；打包与判据共用。"""
-    if not common.IS_WINDOWS:
-        return ()
     site = SITE_IN_PACKAGE
+    if not common.IS_WINDOWS:
+        release = ".".join(verify_pyside6.PIN.split(".")[:2])
+        return (
+            "%s/PySide6/QtCore.abi3.so" % site,
+            "%s/PySide6/QtGui.abi3.so" % site,
+            "%s/PySide6/QtWidgets.abi3.so" % site,
+            "%s/PySide6/libpyside6.abi3.so.%s" % (site, release),
+            "%s/shiboken6/Shiboken.abi3.so" % site,
+            "%s/shiboken6/libshiboken6.abi3.so.%s" % (site, release),
+        )
     return (
         "%s/PySide6/QtCore.pyd" % site,
         "%s/PySide6/QtGui.pyd" % site,
@@ -215,17 +318,25 @@ def required_paths():
     )
 
 
+def packaged_objects(prefix):
+    """包里那几份绑定里加载 Qt 的那几个文件（绝对路径）：白名单收的每一份 Qt 都得有人加载，它们也算。"""
+    site = site_in(prefix)
+    if not site:
+        return []
+    found = []
+    for rel in source_files(site):
+        if decision(rel)[0] != "keep" or not rel.endswith((".so", ".pyd", ".dll")):
+            continue
+        found.append(os.path.join(site, rel.replace("/", os.sep)))
+    return found
+
+
 def site_in(source_root):
     return verify_pyside6.site_packages(source_root)
 
 
 def collect(package_root, prefix, verbose=True):
     """把前缀里那份钉住的安装收进包；-> (rc, 行, 记录)。"""
-    if not common.IS_WINDOWS:
-        return 0, ["[WARN] the package this run produces carries no bindings on this platform: the collecting side "
-                   "below (the .pyd/.dll layout under python/Lib/site-packages and the trim table) is written for "
-                   "Windows x64 only, while the dev prefix still installs the pinned wheels here with mise run "
-                   "fetch_pyside6"], []
     rc, lines = verify_pyside6.check(prefix)
     if rc != 0:
         return 2, lines + ["[FAIL] the installed bindings are not the pinned ones, so nothing is collected: install "
@@ -262,8 +373,6 @@ def collect(package_root, prefix, verbose=True):
 
 def check_package(package_root):
     """判包内那份绑定：版本/ABI、必需文件、剪裁表两向。-> (rc, 行)。"""
-    if not common.IS_WINDOWS:
-        return 0, ["[INFO] PySide6 is not part of the package on this platform (see deploy_pyside6.collect)"]
     python_dir = os.path.join(package_root, python_embed.PYTHON_DIR_NAME)
     site = os.path.join(python_dir, SITE_REL.replace("/", os.sep))
     lines = []

@@ -37,7 +37,8 @@ EXIT_REFUSED = 2
 
 PROGRAM = "mmdm-mcp"
 #: 报数据根的那个 exe：非 Qt 的那一个（绝不为了找路去惊动窗口程序）。
-CLI_EXE_NAME = "mmdm.exe"
+#: 包里那个程序的相对名字：POSIX 上它没有后缀（同一个包里的 shim 也走它）。
+CLI_EXE_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 PORT_FILE_NAME = "control-port.json"
 LOOPBACK = "127.0.0.1"
 #: 数据根那一行（mmdm --data-dir 自己印的六行人话里的 config 那一行）。

@@ -24,22 +24,32 @@ pkg="$(cd -- "$here/.." && pwd -P)" || exit 2
 py="$pkg/python/python.exe"
 program="$here/mmdm-mcp.py"
 
-if [ ! -f "$py" ]; then
-    printf '%s\n' "[FAIL] mmdm-mcp: refusing: the Python runtime this package ships is not there (tried: $py); nothing was done" >&2
-    exit 2
-fi
 if [ ! -f "$program" ]; then
     printf '%s\n' "[FAIL] mmdm-mcp: refusing: the wrapper program itself is not there (tried: $program); nothing was done" >&2
     exit 2
 fi
 
-# 包内那份 python3XX.dll 在包根，不在 python/ 那一层：python.exe 先找自己那一层，PATH 排在默认
-# 搜索顺序的最后 —— 所以把包根放到最前面，别的机器上那份同名 DLL 就抢不走它。
-PATH="$pkg${PATH:+:$PATH}"
-export PATH
+# Windows 的包里有那份 embeddable 解释器；POSIX 的包里没有第二个解释器可执行文件（运行时是 python/ 下那份
+# 前缀的共享库与标准库），跑脚本走 exe 自己的 python 子命令 —— 那条路与包外的人手敲的是同一条。
+if [ -f "$py" ]; then
+    # 包内那份 python3XX.dll 在包根，不在 python/ 那一层：python.exe 先找自己那一层，PATH 排在默认
+    # 搜索顺序的最后 —— 所以把包根放到最前面，别的机器上那份同名 DLL 就抢不走它。
+    PATH="$pkg${PATH:+:$PATH}"
+    export PATH
 
-# 不用 exec：exec 换掉这个 shell 时不过它把 PATH 翻回原生拼法、交给子进程的那一步，子进程拿到的
-# 就是这份 POSIX 拼法的 PATH；加载器只按 ';' 切 PATH，那个包根在它眼里不是一个目录，解释器在找到
-# 那个 DLL 之前就死了（0xC0000135，一句话都没有）。起子进程走的是转换过的环境。
-"$py" "$program" "$@"
+    # 不用 exec：exec 换掉这个 shell 时不过它把 PATH 翻回原生拼法、交给子进程的那一步，子进程拿到的
+    # 就是这份 POSIX 拼法的 PATH；加载器只按 ';' 切 PATH，那个包根在它眼里不是一个目录，解释器在找到
+    # 那个 DLL 之前就死了（0xC0000135，一句话都没有）。起子进程走的是转换过的环境。
+    "$py" "$program" "$@"
+    exit $?
+fi
+
+# 包内那个程序的名字：POSIX 上 CLI 就叫 mmdm（Windows 那份叫 mmdm.exe，走上面那一支）。
+runner="$pkg/mmdm"
+if [ ! -x "$runner" ]; then
+    printf '%s\n' "[FAIL] mmdm-mcp: refusing: neither the interpreter nor the program that can run a script is there (tried: $py; $runner); nothing was done" >&2
+    exit 2
+fi
+# 脚本自己的参数跟在 -- 后面：前面的 run/shot/kill 是前端自己的动词，不是脚本的参数。
+"$runner" python "$program" -- "$@"
 exit $?

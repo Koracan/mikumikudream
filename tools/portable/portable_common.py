@@ -56,6 +56,8 @@ MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
 
 QT_DLL_WHITELIST = (
     "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
+    "Qt6Concurrent.dll", "Qt6OpenGLWidgets.dll", "Qt6PrintSupport.dll", "Qt6QuickTest.dll",
+    "Qt6QuickWidgets.dll", "Qt6Sql.dll", "Qt6Test.dll", "Qt6Xml.dll",
     "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
     "Qt6Quick.dll", "Qt6QuickTemplates2.dll",
     "Qt6QuickControls2.dll", "Qt6QuickControls2Impl.dll",
@@ -99,9 +101,14 @@ QT_PLUGIN_WHITELIST_LINUX = (
 )
 QT_PLUGIN_WHITELIST = QT_PLUGIN_WHITELIST_WINDOWS if IS_WINDOWS else QT_PLUGIN_WHITELIST_LINUX
 
+#: 除了程序自己链的那几个，这里还收绑定的扩展模块链的那几个：PySide6 把每个 Qt 模块包成一个 .so，包里的
+#: PySide6 要能 import，它链的那份 Qt 就得在包里（钉住的 Qt 含 qtbase + qtdeclarative，这些都在其中）。
 QT_SO_WHITELIST = (
     "lib/libQt6Core.so.6", "lib/libQt6DBus.so.6", "lib/libQt6Gui.so.6", "lib/libQt6Widgets.so.6",
     "lib/libQt6Network.so.6", "lib/libQt6OpenGL.so.6",
+    "lib/libQt6Concurrent.so.6", "lib/libQt6OpenGLWidgets.so.6", "lib/libQt6PrintSupport.so.6",
+    "lib/libQt6QuickTest.so.6", "lib/libQt6QuickWidgets.so.6", "lib/libQt6Sql.so.6",
+    "lib/libQt6Test.so.6", "lib/libQt6Xml.so.6",
     "lib/libQt6Qml.so.6", "lib/libQt6QmlMeta.so.6", "lib/libQt6QmlModels.so.6",
     "lib/libQt6QmlWorkerScript.so.6", "lib/libQt6Quick.so.6", "lib/libQt6QuickTemplates2.so.6",
     "lib/libQt6QuickControls2.so.6", "lib/libQt6QuickControls2Impl.so.6",
@@ -127,7 +134,22 @@ QT_CONF_TEXT = ("[Paths]\n"
                 "Plugins = plugins\n"
                 "Qml2Imports = qml\n")
 
+#: 这几个 Qt 模块程序自己不链，链它们的是包里那份 PySide6 的扩展模块。windeployqt 只按 exe 的导入表列候选，
+#: 所以它不会列它们；包里既然带了那份绑定，就得带它 import 的那份 Qt。
+BINDINGS_QT_REASON = (
+    "the packaged PySide6 extension module that wraps this Qt module imports it, and the wheel's own copy of Qt "
+    "does not ship (PYSIDE6_DROPPED): without this library importing that module inside the package fails. "
+    "windeployqt lists candidates for the exe's own import table only, and this exe does not link this module")
+
 QT_EXTRA = {
+    "Qt6Concurrent.dll": BINDINGS_QT_REASON,
+    "Qt6OpenGLWidgets.dll": BINDINGS_QT_REASON,
+    "Qt6PrintSupport.dll": BINDINGS_QT_REASON,
+    "Qt6QuickTest.dll": BINDINGS_QT_REASON,
+    "Qt6QuickWidgets.dll": BINDINGS_QT_REASON,
+    "Qt6Sql.dll": BINDINGS_QT_REASON,
+    "Qt6Test.dll": BINDINGS_QT_REASON,
+    "Qt6Xml.dll": BINDINGS_QT_REASON,
     "Qt6Widgets.dll":
         "the window host is a QApplication and the Python-side dialogs are native QWidgets (QFileDialog, "
         "QInputDialog, QMessageBox): the GUI imports this module, and windeployqt lists it for a program that links "
@@ -203,7 +225,18 @@ CRT_SINGLETON_PATTERNS = ("vcruntime*.dll",) if IS_WINDOWS else ()
 REDIST_DOC_URL = "https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files"
 
 
-#: 来源写法：repo:<相对路径> / python:<归档成员名> / generated:<键>。
+#: 来源写法：repo:<相对路径> / python:<归档成员名> / site:<项目>/<dist-info 相对路径> / generated:<键>。
+#: 绑定那两份按平台取：Windows 的 wheel 自带 LicenseRef-Qt-Commercial.txt，manylinux 的 wheel 不带任何许可文件
+#: （实测 0 个），所以那边出一份记录，正文取自 wheel 自己的 METADATA（见 pack_portable.binding_license_text）。
+BINDING_LICENSE_ENTRIES = (
+    (("licenses/PySide6-LicenseRef-Qt-Commercial.txt",
+      "site:PySide6-Essentials/licenses/LicenseRef-Qt-Commercial.txt"),
+     ("licenses/shiboken6-LicenseRef-Qt-Commercial.txt",
+      "site:shiboken6/licenses/LicenseRef-Qt-Commercial.txt")) if IS_WINDOWS else
+    (("licenses/PySide6-LICENSE.txt", "generated:pyside6-license"),
+     ("licenses/shiboken6-LICENSE.txt", "generated:shiboken6-license"))
+)
+
 LICENSE_ENTRIES = (
     ("licenses/Qt-LGPL-3.0.txt", "repo:licenses/Qt-LGPL-3.0.txt"),
     ("licenses/Qt-GPL-3.0.txt", "repo:licenses/Qt-GPL-3.0.txt"),
@@ -211,8 +244,7 @@ LICENSE_ENTRIES = (
     ("licenses/THIRD_PARTY_NOTICES", "repo:THIRD_PARTY_NOTICES"),
     ("licenses/Python-PSF-LICENSE.txt", "python:LICENSE.txt"),
     ("licenses/Qt-SOURCE-OFFER.txt", "generated:qt-source-offer"),
-    ("licenses/PySide6-LicenseRef-Qt-Commercial.txt", "site:PySide6-Essentials/licenses/LicenseRef-Qt-Commercial.txt"),
-    ("licenses/shiboken6-LicenseRef-Qt-Commercial.txt", "site:shiboken6/licenses/LicenseRef-Qt-Commercial.txt"),
+    *BINDING_LICENSE_ENTRIES,
     ("licenses/Apache-2.0.txt", "repo:third_party/vulkan-headers/LICENSES/Apache-2.0.txt"),
     ("licenses/Vulkan-Headers-MIT.txt", "repo:third_party/vulkan-headers/LICENSES/MIT.txt"),
 )
@@ -507,6 +539,15 @@ def write_zip(root, out_path, names):
             archive.writestr(info, data, compress_type=ZIP_COMPRESSION,
                              compresslevel=ZIP_COMPRESS_LEVEL)
     return sha256_file(out_path)
+
+
+def archive_names(archive):
+    """归档里的成员名（不解开），与 write_archive 认得的那两种格式对应。"""
+    if archive.endswith(".zip"):
+        with zipfile.ZipFile(archive) as handle:
+            return sorted(handle.namelist())
+    with tarfile.open(archive, "r:gz") as handle:
+        return sorted(member.name for member in handle.getmembers() if member.isfile())
 
 
 def extract_archive(archive, dest):

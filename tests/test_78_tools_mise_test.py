@@ -10,6 +10,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 if HERE not in sys.path:
@@ -19,9 +21,35 @@ from run_all import block  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import run_all_collect  # noqa: E402
 import tmp_root  # noqa: E402
+from tools.toolchain import cmake_driver  # noqa: E402
 
 PYTHON = sys.executable
-PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
+IS_WINDOWS = os.name == "nt"
+#: The product the entry point builds and the cases judge: the suffix is a Windows fact (CLI_BUILD_NAME in
+#: tools/package_docs/package_names.py), and the fake tools are named the same way.
+EXE_NAME = "mmdm.exe" if IS_WINDOWS else "mmdm"
+FAKE_CMAKE_NAME = "cmake.bat" if IS_WINDOWS else "cmake"
+FAKE_NINJA_NAME = "ninja.exe" if IS_WINDOWS else "ninja"
+
+
+def pinned_interpreter(root):
+    """MMDM_PYTHON_ROOT is a CPython prefix: the interpreter stands in it on Windows and under bin/ elsewhere."""
+    if IS_WINDOWS:
+        return os.path.join(root, "python.exe")
+    return os.path.join(root, "bin", "python3")
+
+
+def python_prefix():
+    """The prefix MMDM_PYTHON_ROOT names, chosen so that the interpreter the entry point starts is inside it."""
+    if IS_WINDOWS:
+        return os.path.dirname(os.path.abspath(sys.executable))
+    for root in (sys.base_prefix, os.path.dirname(os.path.dirname(os.path.abspath(sys.executable)))):
+        if os.path.isfile(pinned_interpreter(root)):
+            return root
+    return sys.base_prefix
+
+
+PYTHON_PREFIX = python_prefix()
 COPIED_TESTS = tuple(harness.RUNNER_PARTS)
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-test")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
 MISE = "mise"
@@ -86,11 +114,39 @@ echo dummy>"%D%\\mmdm.exe"
 exit /b __CONFIGURE_RC__
 """
 
+#: The same fake cmake as an executable shell script: same two answers (-S = configure, --build = build), same
+#: configure argv written next to the build dir, same product name the entry point then looks for.
+FAKE_CMAKE_SH = """#!/bin/sh
+if [ "$1" = "--build" ]; then
+  echo "[fake cmake] build"
+  exit __RC__
+fi
+if [ "$1" = "-S" ]; then
+  echo "[fake cmake] configure"
+  echo "[fake cmake] args=$@"
+  D="$4"
+  mkdir -p "$D"
+  echo "$@" > "$D/configure-args.txt"
+  echo dummy > "$D/__EXE__"
+  exit __CONFIGURE_RC__
+fi
+exit 0
+"""
+
 
 def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write(text)
+
+
+def _write_script(path, text):
+    """A fake tool that has to be started: a shell script with the exec bit (LF, a CRLF would break the #! line)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text if text.endswith("\n") else text + "\n")
+    os.chmod(path, 0o755)
+    return path
 
 
 def without_registries(text):
@@ -140,12 +196,24 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)
-    fake = (FAKE_CMAKE.replace("__RC__", build_rc)
-            .replace("__CONFIGURE_RC__", configure_rc))
-    _write(os.path.join(repo, "bin", "cmake.bat"), fake)
-    for dummy in ("ninja.exe", "clang-cl.exe"):
-        _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
-    make_fake_toolchain(repo)
+    if IS_WINDOWS:
+        fake = (FAKE_CMAKE.replace("__RC__", build_rc)
+                .replace("__CONFIGURE_RC__", configure_rc))
+        _write(os.path.join(repo, "bin", "cmake.bat"), fake)
+        for dummy in ("ninja.exe", "clang-cl.exe"):
+            _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
+        make_fake_toolchain(repo)
+    else:
+        # The five MSVC / SDK values are Win32 facts (cmake_driver.toolchain() resolves cmake and ninja only on
+        # POSIX), so this branch writes the tools that are really started: the fake cmake above as a script,
+        # and a ninja that starts but answers nothing -- the stale guard then has to judge conservatively
+        # instead of being handed a file the host cannot run.
+        _write_script(os.path.join(repo, "bin", FAKE_CMAKE_NAME),
+                      FAKE_CMAKE_SH.replace("__RC__", build_rc)
+                      .replace("__CONFIGURE_RC__", configure_rc)
+                      .replace("__EXE__", EXE_NAME))
+        _write_script(os.path.join(repo, "bin", FAKE_NINJA_NAME),
+                      "#!/bin/sh\necho \"fake ninja: this fake tree has no build graph\" >&2\nexit 1")
     runner = os.path.join(repo, "tests", "run_all.py")
     if newest_src_mtime is None:
         with open(runner, "w", encoding="utf-8", newline="\n") as handle:
@@ -160,7 +228,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
         os.utime(source, (newest_src_mtime, newest_src_mtime))
         _write(os.path.join(repo, "tests", "test_zzz_fixture_trivial.py"), TRIVIAL_TEST)
     if stale_exe:
-        exe = os.path.join(repo, "build", "mmdm.exe")
+        exe = os.path.join(repo, "build", EXE_NAME)
         _write(exe, "dummy\n")
         if exe_mtime is not None:
             os.utime(exe, (exe_mtime, exe_mtime))
@@ -186,10 +254,12 @@ def entry_env(repo, extra_env=None):
     # 假工具排在 PATH 前面：mise 把自己的工具追加在后面。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
-    env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
-    env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
-    env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
-    env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
+    env["MMDM_CMAKE"] = os.path.join(repo, "bin", FAKE_CMAKE_NAME)
+    env["MMDM_NINJA"] = os.path.join(repo, "bin", FAKE_NINJA_NAME)
+    if IS_WINDOWS:
+        # These two only exist on Windows: on POSIX toolchain() resolves cmake and ninja and nothing else.
+        env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
+        env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
@@ -262,7 +332,6 @@ def runner_flags_in(text):
     return [flag for flag in RUNNER_FLAGS if flag in tokens]
 
 
-@unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class TestEntryPointFailureContractTest(unittest.TestCase):
     def test_build_failure_blocks_tests(self):
         repo, marker = make_fake_repo("build-fail", build_rc="1")
@@ -277,7 +346,7 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         rc, out = run_driver(repo, extra_env={"MMDM_PYTHON_ROOT": empty})
         self.assertEqual(rc, 1, out)
         self.assertFalse(os.path.exists(marker), "the pin did not pass yet the tests ran anyway: %s" % out)
-        self.assertIn(os.path.join(empty, "python.exe"), out,
+        self.assertIn(pinned_interpreter(empty), out,
                       "the verdict has to name the pinned interpreter that is missing")
 
     def test_a_wrong_pin_series_blocks_the_tests(self):
@@ -309,7 +378,6 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         self.assertEqual(rc, 7, out)
 
 
-@unittest.skipUnless(os.name == "nt", "the argument-splitting and named-refusal chain only makes sense on Windows")
 class TestEntryPointArgumentRoutingTest(unittest.TestCase):
 
     def test_the_tier_switch_reaches_the_runner_and_not_the_build(self):
@@ -406,7 +474,6 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
                                  % out)
 
 
-@unittest.skipUnless(os.name == "nt", "the mise task orchestration chain only makes sense on Windows")
 class TestTaskCompositionTest(unittest.TestCase):
 
     def test_the_fast_tier_builds_the_dev_variant_and_not_the_portable_one(self):
@@ -415,9 +482,9 @@ class TestTaskCompositionTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertTrue(os.path.exists(marker), "did the whole mise run test chain run to the end: %s" % out)
         self.assertEqual(stub_header(repo, "tier"), "fast", out)
-        self.assertIn('-DMMDM_PORTABLE_BUILD="OFF"', configure_args(repo, "build"),
+        self.assertIn(cmake_driver.define("MMDM_PORTABLE_BUILD", "OFF"), configure_args(repo, "build"),
                       "the developer build must still be OFF: %s" % out)
-        self.assertTrue(os.path.isfile(os.path.join(repo, "build", "mmdm.exe")), out)
+        self.assertTrue(os.path.isfile(os.path.join(repo, "build", EXE_NAME)), out)
         portable = os.path.join(repo, "build", "portable-build")
         self.assertFalse(os.path.exists(portable),
                          "the fast tier built the portable binary too -- no criterion in the fast tier consumes the package, so those two minutes are wasted: %s"
@@ -431,12 +498,13 @@ class TestTaskCompositionTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertTrue(os.path.exists(marker), "did the whole mise run test chain run to the end: %s" % out)
         self.assertEqual(stub_header(repo, "tier"), "full", out)
-        self.assertIn('-DMMDM_PORTABLE_BUILD="OFF"', configure_args(repo, "build"),
+        self.assertIn(cmake_driver.define("MMDM_PORTABLE_BUILD", "OFF"), configure_args(repo, "build"),
                       "the developer build must still be OFF: %s" % out)
-        self.assertIn('-DMMDM_PORTABLE_BUILD="ON"', configure_args(repo, "build/portable-build"),
+        self.assertIn(cmake_driver.define("MMDM_PORTABLE_BUILD", "ON"),
+                      configure_args(repo, "build/portable-build"),
                       "the portable build has to be the MMDM_PORTABLE_BUILD=ON one: %s" % out)
         for relative in ("build", os.path.join("build", "portable-build")):
-            self.assertTrue(os.path.isfile(os.path.join(repo, relative, "mmdm.exe")),
+            self.assertTrue(os.path.isfile(os.path.join(repo, relative, EXE_NAME)),
                             "both artifacts of the full tier have to be there: %s" % out)
 
     def test_the_self_test_tier_configures_once_and_never_builds_the_portable_one(self):
@@ -446,7 +514,7 @@ class TestTaskCompositionTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertTrue(os.path.exists(marker), "did the whole mise run test chain run to the end: %s" % out)
         self.assertEqual(stub_header(repo, "tier"), "self-test", out)
-        self.assertTrue(os.path.isfile(os.path.join(repo, "build", "mmdm.exe")), out)
+        self.assertTrue(os.path.isfile(os.path.join(repo, "build", EXE_NAME)), out)
         portable = os.path.join(repo, "build", "portable-build")
         self.assertFalse(os.path.exists(portable),
                          "the self-test tier built the portable binary too -- no criterion in the"
@@ -455,12 +523,11 @@ class TestTaskCompositionTest(unittest.TestCase):
                             "the self-test tier has to configure the dev build exactly once")
 
 
-@unittest.skipUnless(os.name == "nt", "the --no-build / --mmdm chain only makes sense on Windows")
 class TestNoBuildTest(unittest.TestCase):
 
     def test_no_build_runs_no_configure_at_all_but_the_tests_still_run(self):
         repo, marker = make_fake_repo("task-nobuild")
-        exe = os.path.join(repo, "build", "mmdm.exe")
+        exe = os.path.join(repo, "build", EXE_NAME)
         before = os.stat(exe).st_mtime_ns
         rc, out = run_task(repo, args=("--no-build",))
         self.assertEqual(rc, 0, out)
@@ -483,7 +550,7 @@ class TestNoBuildTest(unittest.TestCase):
 
     def test_mmdm_reaches_the_runner_untouched(self):
         repo, _marker = make_fake_repo("task-own-exe-passthrough")
-        own = os.path.join(repo, "elsewhere", "my-mmdm.exe")
+        own = os.path.join(repo, "elsewhere", "my-" + EXE_NAME)
         _write(own, "not a real exe; the stub runner never runs it\n")
         rc, out = run_task(repo, args=("--mmdm", own))
         self.assertEqual(rc, 0, out)
@@ -492,11 +559,16 @@ class TestNoBuildTest(unittest.TestCase):
                       "the exe the user gave has to reach the runner unchanged (the entry point must not swap in the default one): %s" % out)
 
 
-@unittest.skipUnless(os.name == "nt", "the real runner stale guard chain only makes sense on Windows")
 class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
 
     NOW = 1700000000.0
     OLD = NOW - 3600.0
+    #: What the stale guard says when it cannot ask this fixture's build graph. On Windows the fixture's ninja
+    #: is refused before it is started ("not a program that can be started"); on POSIX every file with the
+    #: exec bit is handed to the loader, so there the fake ninja is a program that starts and answers nothing,
+    #: and the honest verdict is the conservative one. Either way it names the ninja it could not ask.
+    GRAPH_UNASKABLE = ("not a program that can be started" if IS_WINDOWS
+                       else "build graph unavailable => conservative verdict")
 
     def test_no_build_still_refuses_a_stale_binary_with_rc_2_and_names_the_newest_source(self):
         repo, _marker = make_fake_repo("stale-nobuild", exe_mtime=self.OLD,
@@ -507,10 +579,11 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
         self.assertEqual(rc, 3, out)
         self.assertEqual(result_body(out), "", "refusing to run means no result file may be written: %s" % out)
         # 夹具里的 ninja.exe 是文本，交给系统加载器会弹模态框卡住整跑。
-        self.assertIn("not a program that can be started", out,
-                      "the guard has to refuse the non-program ninja by name: %s" % out)
+        self.assertIn(self.GRAPH_UNASKABLE, out,
+                      "the guard has to say why it could not ask the build graph, and name the ninja: %s" % out)
         self.assertNotIn("cannot run it", out,
-                         "this fixture's ninja.exe was really handed to the loader -- that is the popup, not a verdict: %s" % out)
+                         "this fixture's ninja was handed to the loader and could not run -- that is a broken"
+                         " tool, not a verdict: %s" % out)
 
     def test_the_same_task_runs_the_tests_when_the_exe_is_fresh(self):
         repo, _marker = make_fake_repo("fresh-nobuild", exe_mtime=self.NOW + 120.0,
@@ -520,10 +593,12 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
         self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 1,
                          "on a fresh exe the cases really have to run: %s" % out)
         self.assertIn("Ran 1 test", result_body(out))
-        self.assertIn("not a program that can be started", result_body(out),
-                      "the guard has to refuse the non-program ninja by name: %s" % result_body(out))
+        self.assertIn(self.GRAPH_UNASKABLE, result_body(out),
+                      "the guard has to say why it could not ask the build graph, and name the ninja: %s"
+                      % result_body(out))
         self.assertNotIn("cannot run it", out,
-                         "this fixture's ninja.exe was really handed to the loader -- that is the popup, not a verdict: %s" % out)
+                         "this fixture's ninja was handed to the loader and could not run -- that is a broken"
+                         " tool, not a verdict: %s" % out)
 
 
 # BLOCK-MODULE: block_partition
@@ -579,8 +654,9 @@ def block_partition():
 
         block("full-tier-composition",
               "what the full tier builds: the dev variant and then the portable one (each configure receives its own"
-              " MMDM_PORTABLE_BUILD) and both products are on disk. It makes its own fake repo (task-full) with its"
-              " own configure-args.txt and mmdm.exe under build/ and build/portable-build/. These cases' product"
+              " MMDM_PORTABLE_BUILD) and both products are on disk (build/mmdm.exe on Windows, build/mmdm"
+              " elsewhere). It makes its own fake repo (task-full) with its"
+              " own configure-args.txt and the product under build/ and build/portable-build/. These cases' product"
               " paths do not intersect and they share no mutable state.",
               TestTaskCompositionTest.test_the_full_tier_builds_the_dev_variant_then_the_portable_one),
 

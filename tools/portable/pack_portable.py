@@ -153,15 +153,15 @@ def qt_source_offer_text(qt_version, whitelist):
   licenses/README.md 记了来源 URL 与 sha256）。
 
 六、Python 绑定：PySide6 与 shiboken6（同为 LGPL-3.0-only，源码获取途径同上）
-  包内 python/Lib/site-packages/ 下的 PySide6 与 shiboken6 是 Qt for Python 的官方 wheel，
+  包内 site-packages（python/ 下那一格）里的 PySide6 与 shiboken6 是 Qt for Python 的官方 wheel，
   按 LGPL-3.0-only 分发；正文即 licenses/Qt-LGPL-3.0.txt。它们的源码在：
     https://code.qt.io/cgit/pyside/pyside-setup.git   （git：tag v%s，PySide6 与 shiboken6 同一个 tag）
     https://download.qt.io/official_releases/QtForPython/  （按版本目录找源码包）
   这两份 wheel 逐字节可查：包内 manifest.json 的 pyside6 一节记了每个随包文件的 sha256，
-  tools/runtime/pyside6_wheels.py 记了 wheel 本身的 sha256。wheel 自带的 Qt 副本（DLL / 插件 / QML /
+  tools/runtime/pyside6_wheels.py 记了 wheel 本身的 sha256。wheel 自带的 Qt 副本（共享库 / 插件 / QML /
   翻译）不进包：包里的 Qt 只有上面第四节列的那一份；删掉哪些、为什么，记在 manifest.json 的
   pyside6.dropped 与 tools/runtime/deploy_pyside6.py 的 PYSIDE6_DROPPED。
-  这两件与 Qt 一样是可替换的普通文件：把 python/Lib/site-packages/ 下同名文件换成自己编译的那份即可。
+  这两件与 Qt 一样是可替换的普通文件：把包内 site-packages 下同名文件换成自己编译的那份即可。
 """ % ("=" * 40, qt_version, qt_version, qt_version,
        "  * 未使用 SQL / 任何 GPL-only 模块；白名单之外的东西一律不收（有判据）。",
        files, modules, qt_version, qt_version)
@@ -176,6 +176,59 @@ def wheel_license(source, prefix):
         return None
     path = os.path.join(found[0], rel.replace("/", os.sep))
     return path if os.path.isfile(path) else None
+
+
+def metadata_fields(dist_info):
+    """dist-info 的 METADATA 里那些一行一个的字段 -> {"License": ..., "Version": ...}。"""
+    fields = {}
+    path = os.path.join(dist_info, "METADATA")
+    if not os.path.isfile(path):
+        return fields
+    with io.open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            key, sep, value = line.partition(":")
+            if not sep or line.startswith((" ", "\t")):
+                continue
+            fields.setdefault(key.strip(), value.strip())
+    return fields
+
+
+def binding_license_text(project, prefix):
+    """本平台的绑定许可记录：轮子自带的 METADATA 说什么就是什么，正文另有随包的全文。
+
+    manylinux 的 wheel 不带任何许可文件，所以这份记录写的是它自己声明的许可表达式，指向包里那份 LGPL-3.0 全文，
+    以及这份 wheel 的字节身份（随包清单里也有）。-> (正文 或 None, 为什么)。
+    """
+    site = verify_pyside6.site_packages(prefix) if prefix else ""
+    found = verify_pyside6.dist_info_dirs(site, project) if site else []
+    if not found:
+        return None, ("the installed bindings have no %s-*.dist-info in %s, so their license cannot be read:"
+                      " install the pinned wheels with mise run fetch_pyside6" % (project, site or "(no prefix)"))
+    fields = metadata_fields(found[0])
+    declared = fields.get("License-Expression") or fields.get("License") or ""
+    if not declared:
+        return None, ("%s/METADATA declares no license (neither License-Expression nor License), so the package"
+                      " cannot say under what terms it carries the bindings" % os.path.basename(found[0]))
+    wheels = {record["project"]: record for record in pyside6_wheels.records()[0]}
+    wheel = wheels.get(project, {})
+    lines = [
+        "%s %s" % (fields.get("Name", project), fields.get("Version", verify_pyside6.PIN)),
+        "",
+        "License (as this wheel's own METADATA declares it):",
+        "    %s" % declared,
+        "",
+        "The full text of the LGPL-3.0 ships with this package as licenses/Qt-LGPL-3.0.txt, and the notices that",
+        "name this component are in licenses/THIRD_PARTY_NOTICES. Qt for Python is also available under a",
+        "commercial license from The Qt Company; this package ships it under the terms above.",
+        "",
+        "The wheel this installation came from (its bytes are pinned in tools/runtime/pyside6_wheels.py and",
+        "its every shipped file is listed in manifest.json):",
+        "    %s" % (wheel.get("filename") or "(the wheel directory of this build machine)"),
+        "    sha256 %s" % (wheel.get("sha256") or "(not recorded)"),
+        "    source %s" % (fields.get("Home-page") or fields.get("Project-URL") or
+                         "https://pypi.org/project/%s/" % project),
+    ]
+    return "\n".join(lines) + "\n", ""
 
 
 def copy_licenses(stage, archive, prefix=None):
@@ -210,6 +263,21 @@ def copy_licenses(stage, archive, prefix=None):
                                    % python_license], records
             shutil.copyfile(python_license, target)
             lines.append("[INFO]   %s <- python/%s (copied as it is, not copied a second time)" % (rel, python_member))
+        elif source.startswith("generated:"):
+            key = source.split(":", 1)[1]
+            if key == "qt-source-offer":
+                continue
+            project = {"pyside6-license": "PySide6-Essentials",
+                       "shiboken6-license": "shiboken6"}.get(key)
+            if project is None:
+                return 2, lines + ["[FAIL] the license table names the generated record %r and no rule writes it"
+                                   % key], records
+            text, why = binding_license_text(project, prefix)
+            if text is None:
+                return 2, lines + ["[FAIL] " + why], records
+            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            lines.append("[INFO]   %s <- %s (from the wheel's own METADATA)" % (rel, source))
         else:
             continue
         records.append({"path": rel, "source": source, "sha256": common.sha256_file(target),
@@ -421,11 +489,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     if qt_pin_rc != 0:
         return 2, lines + ["[FAIL] tools/runtime/verify_qt.py does not consider this Qt the pinned one (rc=%d): %s"
                            % (qt_pin_rc, qt_blob.strip().replace("\n", " | "))], None
-    # 交叉核对只问 GUI：CLI 按设计不链 Qt。
-    rc, more = deploy_qt.crosscheck(qt_root, exes[common.GUI_PACKAGE_NAME])
-    lines += more
-    if rc != 0:
-        return rc, lines, None
     rc, more = deploy_qt.cli_is_qt_free(exes[common.CLI_PACKAGE_NAME], qt_root)
     lines += more
     if rc != 0:
@@ -446,6 +509,12 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
             "  mise run pack sets it; mise run fetch_pyside6 puts the pinned wheels there\n"
             "  (tools/runtime/verify_pyside6.py names the version and the ABI)" % verify_pyside6.PREFIX_ENV)
     rc, more, pyside6_records = deploy_pyside6.collect(stage, pyside6_prefix, verbose=verbose)
+    lines += more
+    if rc != 0:
+        return rc, lines, None
+    # 交叉核对只问 GUI：CLI 按设计不链 Qt。包里的绑定也加载 Qt，所以它们算「包里的程序」：白名单收的每一份都得有人加载。
+    binding_objects = deploy_pyside6.packaged_objects(pyside6_prefix)
+    rc, more = deploy_qt.crosscheck(qt_root, exes[common.GUI_PACKAGE_NAME], extra_starts=binding_objects)
     lines += more
     if rc != 0:
         return rc, lines, None
@@ -576,7 +645,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                     "files": [{key: record[key] for key in ("path", "sha256", "size")}
                               for record in pyside6_records],
                     "kept": list(deploy_pyside6.PYSIDE6_KEPT),
-                    "dropped": dict(deploy_pyside6.PYSIDE6_DROPPED),
+                    "dropped": deploy_pyside6.dropped_table(),
                     "ignored": dict(deploy_pyside6.PYSIDE6_IGNORED),
                     "trim_note": ("the wheel's own Qt build is dropped where the pinned Qt covers the modules used; "
                                   "whether that works is not argued, it is run: check_portable runs the packaged GUI "

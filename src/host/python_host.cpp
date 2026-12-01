@@ -358,8 +358,10 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
             Py_ExitStatusException(status);
         }
 
-        std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
-        std::fflush(stdout);
+        // Where the interpreter came from is a note for the person reading the terminal, not the script's output:
+        // a script's stdout belongs to the script (an agent front end speaks JSON on it).
+        std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
+        std::fflush(stderr);
         join_the_interpreter();
         program_directories_on_path();
     }
@@ -457,8 +459,8 @@ PythonHost::PythonHost() {
                                              : std::string("cannot initialize the embedded interpreter");
         return;
     }
-    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
-    std::fflush(stdout);
+    std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
+    std::fflush(stderr);
     join_the_interpreter();
     main_module_ = g_main_module;
 }

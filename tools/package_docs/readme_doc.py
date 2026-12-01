@@ -40,6 +40,11 @@ TITLE_FILLS = ("version", "platform")
 FILL_PREFIX = "%"
 FILL_TOKEN = re.compile(re.escape(FILL_PREFIX) + "([a-z][a-z0-9_]*)")
 
+#: 这两个 fill 是程序名。Windows 上它们是带 .exe 的名字，散文写死它就是把渲染器的活抢先做了；本平台的程序没有
+#: 后缀，那个名字同时是产品自己的名字，散文写它是正常的，改平台就跟着改的只是后缀。
+PROGRAM_FILLS = ("gui", "cli")
+EXEC_SUFFIXES = (".exe",) if common.IS_WINDOWS else ()
+
 
 def readme_fills():
     return {"version": common.project_version() or "", "qt": verify_qt.QT_VERSION,
@@ -156,9 +161,12 @@ def _fill_problems(language, lines):
                             % (name, number, match.group(0),
                                ", ".join(FILL_PREFIX + fill for fill in fill_names())))
         for fill, value in sorted(fills.items()):
-            if value and value in line:
-                problems.append("[FAIL] %s line %d writes %r itself; that value is the %s%s the renderer"
-                                " fills, so the prose never carries it" % (name, number, value, FILL_PREFIX, fill))
+            if not value or value not in line:
+                continue
+            if fill in PROGRAM_FILLS and not value.lower().endswith(EXEC_SUFFIXES):
+                continue
+            problems.append("[FAIL] %s line %d writes %r itself; that value is the %s%s the renderer"
+                            " fills, so the prose never carries it" % (name, number, value, FILL_PREFIX, fill))
     return problems
 
 

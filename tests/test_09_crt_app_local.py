@@ -17,6 +17,12 @@ from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 from tools.runtime import python_embed            # noqa: E402
 
+if not common.IS_WINDOWS:
+    # 这一份的主语是 MSVC 的 app-local 运行库：Windows 上它随包（一个签名一份、版本不旧于工具集），
+    # POSIX 上没有这回事（glibc 与 libstdc++ 来自发行版，包里没有第二份，见 docs/build/portable.md）。
+    raise unittest.SkipTest("this module's subject is the app-local MSVC runtime on Windows; this platform has no "
+                            "such thing (the C/C++ runtime comes from the distribution)")
+
 
 class TheRedistSourceTest(unittest.TestCase):
     def test_the_source_dir_exists_and_the_version_rule_holds(self):

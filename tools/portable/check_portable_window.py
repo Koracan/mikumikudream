@@ -436,9 +436,6 @@ def bindings_facts(blob):
 def check_the_bindings(root, timeout=WINDOW_PATH_TIMEOUT):
     """包内的解释器真的 import PySide6：版本、qVersion、QLibraryInfo 指哪，一次读完。"""
     root = os.path.abspath(root)
-    if not common.IS_WINDOWS:
-        return 0, ["[INFO] the bindings are not part of the package on this platform (see deploy_pyside6.collect), so "
-                   "there is nothing to import"]
     rc, blob = run_window_script(root, [bindings_script()], timeout=timeout)
     if rc != 0:
         return 2, ["[FAIL] the packaged window would not run the import of %s (rc=%d): %s"

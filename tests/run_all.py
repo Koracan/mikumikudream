@@ -24,7 +24,7 @@ from run_all_collect import (
     NARROW_PATTERN_EXAMPLE,
     PACKAGE_STAGE_CONSUMERS,
     PACKAGE_STAGE_ENV,
-    PACKAGE_ZIP_ENV,
+    PACKAGE_ARCHIVE_ENV,
     PACK_COMMAND_ENV,
     PATTERN_SEPARATOR,
     PERF_TARGET_ENV,
@@ -294,7 +294,7 @@ def _run_stage(argv, command, paths_call):
                "elapsed": time.time() - started, "env": {}}
     if proc.returncode == 0 and paths_call is not None:
         zip_path, stage = paths_call()
-        outcome["env"] = {PACKAGE_ZIP_ENV: zip_path, PACKAGE_STAGE_ENV: stage}
+        outcome["env"] = {PACKAGE_ARCHIVE_ENV: zip_path, PACKAGE_STAGE_ENV: stage}
         outcome["products"] = [zip_path, stage]
     return outcome
 

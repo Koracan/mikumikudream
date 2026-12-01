@@ -240,25 +240,30 @@ def _elf_closure(tool, starts, roots):
 
 
 def _qt_owned(name, roots):
-    """是不是这一份 Qt 的东西按安装里有没有同名文件判；没有安装时只认 libQt*。"""
+    """是不是 Qt 的东西：名字是 Qt 的就认 Qt（含 Qt 没装的那些模块），其余按安装里有没有同名文件判。"""
+    if name.startswith(("libQt6", "libQt5", "Qt6", "Qt5")):
+        return True
     if roots:
         return any(os.path.isfile(os.path.join(root, name)) for root in roots)
-    return name.startswith(("libQt6", "libQt5"))
+    return False
 
 
-def closure_crosscheck(qt_root, exe):
+def closure_crosscheck(qt_root, exe, extra_starts=()):
     """导入表闭包与白名单的双向核对。-> (rc, 行)。"""
     tool = _dependency_tool()
     roots = [os.path.join(qt_root, "lib")]
     wanted = [rel for rel in whitelist_paths(qt_root)]
     libs = {os.path.basename(rel): rel for rel in common.QT_LIBRARY_WHITELIST}
-    starts = [exe] + [source_path(qt_root, rel) for rel in wanted
-                      if rel.startswith("plugins/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
+    starts = [exe] + [path for path in extra_starts if os.path.isfile(path)]
+    starts += [source_path(qt_root, rel) for rel in wanted
+               if rel.startswith("plugins/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
     starts += [source_path(qt_root, rel) for rel in wanted
                if rel.startswith("qml/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
     resolved, _unresolved = _elf_closure(tool, [path for path in starts if os.path.isfile(path)], roots)
-    lines = ["[INFO] the import tables were read with %s (%s): %d .so files from the window program and the plugins, "
-             "%d names resolved inside %s" % (tool[0], tool[1], len(starts), len(resolved), roots[0])]
+    lines = ["[INFO] the import tables were read with %s (%s): %d .so files from the window program, the plugins and "
+             "the %d files of the packaged bindings, %d names resolved inside %s"
+             % (tool[0], tool[1], len(starts), len([path for path in extra_starts if os.path.isfile(path)]),
+                len(resolved), roots[0])]
     needed = {name for name in resolved if _qt_owned(name, roots)}
     missing = sorted(needed - set(libs))
     for name in missing:
@@ -270,16 +275,17 @@ def closure_crosscheck(qt_root, exe):
                      "wrong, or that library is not needed at all" % name)
     if missing or unused:
         return 2, lines
-    lines.append("[OK] the two-way reconciliation holds: the window program and the %d plugins resolve %d Qt libraries, "
-                 "which is exactly the whitelist (every one of them is loaded)"
-                 % (len([rel for rel in wanted if rel.startswith("plugins/")]), len(needed)))
+    lines.append("[OK] the two-way reconciliation holds: the window program, the %d plugins and the %d files of the packaged bindings "
+                 "resolve %d Qt libraries, which is exactly the whitelist (every one of them is loaded)"
+                 % (len([rel for rel in wanted if rel.startswith("plugins/")]),
+                    len([path for path in extra_starts if os.path.isfile(path)]), len(needed)))
     return 0, lines
 
 
-def crosscheck(qt_root, exe, base=None):
+def crosscheck(qt_root, exe, base=None, extra_starts=()):
     """白名单与 windeployqt 的双向核对。-> (rc, 行)。"""
     if not common.IS_WINDOWS:
-        return closure_crosscheck(qt_root, exe)
+        return closure_crosscheck(qt_root, exe, extra_starts=extra_starts)
     listed, blob = windeployqt_candidates(qt_root, exe, base=base)
     lines = ["[INFO] windeployqt listed %d candidates (%s)" % (len(listed), windeployqt_path(qt_root))]
     if not listed:

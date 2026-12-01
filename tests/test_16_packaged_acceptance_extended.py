@@ -41,11 +41,6 @@ def copy_stage(stage):
 
 class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
 
-    def ask_where(self, env, name):
-        proc = subprocess.run(["where", name], env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
-        return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
-
     def test_the_tree_the_port_arm_runs_is_a_copy_and_the_package_is_untouched(self):
         _zip, stage, _blob = package_parts(self)
         tmp = tempfile.mkdtemp(prefix="t15-copycheck-")
@@ -151,14 +146,16 @@ class TheCounterProofSetTest(unittest.TestCase):
             [common.I18N_CATALOG_REL],
             lambda tree: check_portable.check_catalog_keys(tree, language="en"))
 
-# 截图算子要真窗口（离屏是无头空壳，按缺窗口具名拒绝），所以只注入 QT_QPA_PLATFORM=windows。
+# 截图算子要真窗口（离屏是无头空壳，按缺窗口具名拒绝），所以只注入本平台那个 QPA 插件。
 
 SYSTEM_PATH = common.purified_env()["PATH"]
 QT_PLATFORM_ENV = "QT_QPA_PLATFORM"
 SHIM_TIMEOUT = 900
 MCP_SHIM = "mmdm-mcp"
 MCP_SHIM_PS1 = "mmdm-mcp.ps1"
-PACKAGED_PYTHON = "python/python.exe"
+#: 跑包内脚本的那个东西：Windows 是 python/ 里那份 embeddable 解释器；本平台的包不带第二个解释器，
+#: 走 exe 自己的 python 子命令。
+PACKAGED_PYTHON = "python/python.exe" if common.IS_WINDOWS else common.CLI_PACKAGE_NAME
 AGENT_FILES = (tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FILES)
                + (PACKAGED_PYTHON,))
 
@@ -189,6 +186,8 @@ def tried_locations(text):
 def shim_env(extra=None):
     env = common.purified_env(extra)
     env["PATH"] = SYSTEM_PATH
+    # 真窗口那一跑要这台机器的显示会话：它不是构建树的一部分，净化时按名字放行。
+    env.update(support.display_env())
     return env
 
 
@@ -311,7 +310,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         cls.end_frame = facts[check_portable.WINDOW_PATH_MOTION]["end_frame"]
         cls.scrub = max(1, cls.end_frame // 2)
         cls.port = check_portable.PackagedPort(cls.copy, cls.work,
-                                               env=shim_env({QT_PLATFORM_ENV: "windows"}))
+                                               env=shim_env({QT_PLATFORM_ENV: support.QPA_PLATFORM}))
         if cls.port.port is None:
             # setUpClass 抛出后 tearDownClass 不会被调，所以要先把那个进程与工作目录收干净。
             blob = cls.port.blob()[-500:]
@@ -389,9 +388,9 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                                % (cell, window.get(cell)))
         proc, result = self.call_ok(["run", "-"],
                                     stdin=b"import mmdm\nresult = mmdm.invoke_operator('state')['data']['frame']\n")
-        self.assertFalse(proc.stderr.decode("utf-8", "replace").strip(),
-                         "the shim reached no window (it said: %s)"
-                         % proc.stderr.decode("utf-8", "replace")[-300:])
+        # 拒绝的那些都是 [FAIL] 开头的行；宿主报一句它用的是哪个解释器是正常的（那行在 stderr 上，不占 stdout 的 JSON）。
+        said = proc.stderr.decode("utf-8", "replace")
+        self.assertNotIn("[FAIL]", said, "the shim reached no window (it said: %s)" % said[-300:])
         self.assertIsInstance(result, int, "the run through the shim brought no frame back: %r" % (result,))
         self.assertEqual(str((self.port.port_file or {}).get("pid")), str(self.port.proc.pid),
                          "the port file in the package copy does not belong to that window")

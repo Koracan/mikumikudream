@@ -46,8 +46,6 @@ PREFIX_ENV = "MMDM_PYTHON_ROOT"
 
 #: 包内运行时目录名，打包与判据共用。
 PYTHON_DIR_NAME = "python"
-#: 包内 site-packages（相对 python/）：绑定住在这里，._pth 的那一行也读它。
-SITE_PACKAGES_REL = "Lib/site-packages"
 #: 包内内建脚本的目录（相对包根）：mmdm 与 mmdm_<家族> 这些模块就从这里 import。
 SCRIPTS_DIR_NAME = "python_scripts"
 
@@ -95,6 +93,9 @@ def _shipped_version():
 
 #: 兼容性 pin 来自 verify_python_pin，不许复制字面量。
 SERIES = pin.PIN_SERIES
+#: 包内 site-packages（相对 python/）：绑定住在这里，._pth 的那一行也读它。Windows 的前缀把 Lib/ 放在根上，
+#: POSIX 的前缀把它放在 lib/pythonX.Y/ 下：包里的运行时是那份前缀的样子，所以这条路径也跟着平台走。
+SITE_PACKAGES_REL = "Lib/site-packages" if IS_WINDOWS else "lib/python%s/site-packages" % SERIES
 #: 随附的版本是事实不是 pin；身份由下面的哈希给出。
 SHIPPED_VERSION = _shipped_version()
 ARCHIVE_NAME = "python-%s-embed-amd64.zip" % SHIPPED_VERSION if IS_WINDOWS else ""

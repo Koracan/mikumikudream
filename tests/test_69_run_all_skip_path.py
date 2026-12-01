@@ -14,6 +14,7 @@ for _path in (HERE, TOOLS):
         sys.path.insert(0, _path)
 
 import portable_support as support      # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
 import run_all            # noqa: E402
 import run_all_harness as harness      # noqa: E402
 
@@ -39,7 +40,7 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         os.makedirs(EMPTY_EXE_DIR, exist_ok=True)
         env = dict(os.environ)
         env["MMDM_PACK_EXE_DIR"] = EMPTY_EXE_DIR
-        env.pop(support.PACKAGE_ZIP_ENV, None)
+        env.pop(support.PACKAGE_ARCHIVE_ENV, None)
         env.pop(support.PACKAGE_STAGE_ENV, None)
         proc = subprocess.run([PYTHON, RUN_ALL, "--pattern", "test_08_qt_whitelist.py", "-j", "1",
                                "--tier", "full"],
@@ -78,13 +79,16 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         finally:
             support.PORTABLE_EXE_DIR = saved
 
-        probes = (
+        probes = [
             (support.deploy_qt, "require_qt", support.deploy_qt.QtUnavailable, support.require_qt),
             (support.python_embed, "require", support.python_embed.PythonEmbedUnavailable,
              support.require_python_embed),
-            (support.deploy_crt, "require_crt_dir", support.deploy_crt.CrtUnavailable,
-             support.require_crt),
-        )
+        ]
+        if common.IS_WINDOWS:
+            # require_crt 在本平台不是一个缺口而是一条事实（没有 app-local 的 C/C++ 运行库），它不跳过，
+            # 所以这条探针只在有那个缺口的地方成立。
+            probes.append((support.deploy_crt, "require_crt_dir", support.deploy_crt.CrtUnavailable,
+                           support.require_crt))
         for module, name, exception, helper in probes:
             saved_call = getattr(module, name)
             setattr(module, name, missing(exception))
