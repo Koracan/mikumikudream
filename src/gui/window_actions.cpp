@@ -68,7 +68,8 @@ void MainWindow::stepFrame(int frames) {
 
 void MainWindow::setPanel(const QString &name, bool on) {
     operators::Params params;
-    operators::put_param(params, "switch_panel", "panel", name.toStdString());
+    const std::string panel = name.toStdString();
+    operators::put_param(params, "switch_panel", "panel", panel);
     operators::put_param(params, "switch_panel", "on", on);
     land_a_call("switch_panel", params);
 }
@@ -93,7 +94,8 @@ void MainWindow::setAttached(bool on) {
 
 void MainWindow::setPreview(const QString &name) {
     operators::Params params;
-    operators::put_param(params, "set_preview", "name", name.toStdString());
+    const std::string preview = name.toStdString();
+    operators::put_param(params, "set_preview", "name", preview);
     land_a_call("set_preview", params);
 }
 

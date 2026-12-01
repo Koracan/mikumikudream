@@ -14,13 +14,14 @@ for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_code  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t100-visibility-sweep")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 
 #: 表里报 visible 的这些条。

@@ -11,9 +11,10 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import operator_script_support  # noqa: E402
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("t234-all-sections")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 SAMPLE = "all-sections"

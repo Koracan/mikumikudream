@@ -208,6 +208,11 @@ const Operator &operator_named(std::string_view name);
 void put_param(Params &params, const Operator &op, std::string_view param_name, std::string_view value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const char *value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const std::string &value);
+//   A text is a view, so the text it names has to outlive the call: a temporary is refused here, at the point that
+//   wrote it, instead of dangling into the operator.
+void put_param(Params &params, const Operator &op, std::string_view param_name, std::string &&value) = delete;
+void put_param(Params &params, std::string_view operator_name, std::string_view param_name,
+               std::string &&value) = delete;
 void put_param(Params &params, const Operator &op, std::string_view param_name, long long value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, int value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, double value);
@@ -220,7 +225,7 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 //   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table
 //   does not carry fills nothing, so the door refuses the unknown call it always refused.
 template <class Value>
-void put_param(Params &params, std::string_view operator_name, std::string_view param_name, Value value) {
+void put_param(Params &params, std::string_view operator_name, std::string_view param_name, const Value &value) {
     put_param(params, operator_named(operator_name), param_name, value);
 }
 

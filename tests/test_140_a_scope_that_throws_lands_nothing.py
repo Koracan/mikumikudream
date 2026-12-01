@@ -15,6 +15,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe                                                 # noqa: E402
 from control_port_support import fold, run_code                    # noqa: E402
 from windowless_host_launcher import MMDM                          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow        # noqa: E402
@@ -40,7 +41,7 @@ def skipped_because_nothing_was_built():
     return ("the executable this criterion drives is not there: %s is missing, so this tree was never built\n"
             "  paths searched: %s, %s\n"
             "  fetch back with: mise run build (mise run test builds first; only a bare python run needs this)"
-            % (MMDM, "$MMDM_EXE", os.path.join(ROOT, "build", "mmdm.exe")))
+            % (MMDM, "$MMDM_EXE", product_exe.cli()))
 
 
 class AScopeThatThrowsLandsNothingTest(unittest.TestCase):

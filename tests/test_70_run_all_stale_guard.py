@@ -9,6 +9,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import product_exe  # noqa: E402
 import run_all   # noqa: E402
 import run_all_harness as harness  # noqa: E402
 
@@ -225,7 +226,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
         self.assertFalse(run_all.is_documentation(os.path.join("src", "io", "vmd_file.h")))
 
     def test_the_real_test_entry_still_passes_its_own_guard(self):
-        proc = subprocess.run([PYTHON, RUN_ALL, "--mmdm", os.path.join(ROOT, "build", "mmdm.exe"),
+        proc = subprocess.run([PYTHON, RUN_ALL, "--mmdm", product_exe.cli(),
                                "--pattern", "test_zzz_nothing_matches_this.py"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=300, cwd=ROOT)
@@ -328,7 +329,7 @@ class RealBuildGraphTest(unittest.TestCase):
             self.assertIn(status, ("unavailable", "unknown-target"), note)
             self.assertTrue(graph.ninja_tried or graph.tried, "it has to account for at least what it tried")
             _stale, _reason, detail = run_all.check_stale_binary(
-                os.path.join(ROOT, "build", "mmdm.exe"), src, os.path.join(ROOT, "build"), graph=graph)
+                product_exe.cli(), src, os.path.join(ROOT, "build"), graph=graph)
             self.assertTrue(detail["binaries"])
             self.assertTrue(all(check["mode"] == "conservative" for check in detail["binaries"]),
                             "when the build graph is unavailable it has to be conservative, not treated as a confirmed freshness")

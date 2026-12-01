@@ -22,8 +22,9 @@ for _path in (HERE, ROOT):
 
 from tools.common import process_identity  # noqa: E402
 from control_port_support import run_code             # noqa: E402
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 TMP = tmp_root.tmp_dir("t133-windowless-host")
 BUILD_DIR = os.path.dirname(MMDM)
 

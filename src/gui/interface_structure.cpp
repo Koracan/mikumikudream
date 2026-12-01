@@ -511,7 +511,8 @@ void register_structure_calls() {
             std::string refused;
             for (const std::pair<values::RowIdentity, values::SelectMode> &one : touched) {
                 operators::Params row_params;
-                operators::put_param(row_params, "select_row", "row", one.first.text());
+                const std::string row_text = one.first.text();
+                operators::put_param(row_params, "select_row", "row", row_text);
                 operators::put_param(row_params, "select_row", "mode", select_mode_name(one.second));
                 operators::OperatorResult landed;
                 const operators::CallStatus status = window->call("select_row", row_params, landed);

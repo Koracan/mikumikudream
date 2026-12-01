@@ -24,10 +24,11 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import fixture_bytes                                                   # noqa: E402
 import operator_script_support                                         # noqa: E402
+import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
 
 TMP = tmp_root.tmp_dir("t157-an-append-key-of-its-own-frame")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 SAMPLE = "append-child-first"
 #: 四帧都落在写窗口里、且都在第一帧之后：父骨的第一条键在那之前已经写下了。

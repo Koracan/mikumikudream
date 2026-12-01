@@ -41,12 +41,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth as gt  # noqa: E402
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t181-the-candidate-answers-what-it-touched")
 SPECS = os.path.join(TMP, "specs")
 GENERATED = os.path.join(TMP, "generated")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 REACH_CM = 2.0
 K = 16
 DEGREE = 0.017453292519943295

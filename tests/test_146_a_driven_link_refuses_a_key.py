@@ -19,12 +19,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t4146-a-driven-link-refuses-a-key")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 PLUGINS = os.path.join(ROOT, "plugins")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 MARK = "[T146] "
 
 ARM = "\u5de6\u8155"

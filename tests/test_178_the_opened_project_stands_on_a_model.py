@@ -20,6 +20,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t178-the-opened-project-stands-on-a-model")
@@ -28,7 +29,7 @@ ONE = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 TWO = os.path.join(FIXTURES, "leg-through-skirt.pmx")
 TWO_PROJECT = os.path.join(TMP, "two-models.mmdm")
 BARE_PROJECT = os.path.join(TMP, "no-model.mmdm")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 
 CALLS = '''
 def call(_operator, **params):

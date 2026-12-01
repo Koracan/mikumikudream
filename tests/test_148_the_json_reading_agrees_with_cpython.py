@@ -21,9 +21,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("json-corpus")
 OPERATOR = "json_echo"
 

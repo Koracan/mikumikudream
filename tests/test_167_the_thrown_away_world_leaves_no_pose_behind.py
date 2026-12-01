@@ -20,10 +20,11 @@ for _path in (HERE,):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
 
 TMP = tmp_root.tmp_dir("t167-the-thrown-away-world-leaves-no-pose-behind")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "chain-pinned.pmx")
 MOTION = os.path.join(FIXTURES, "chain-pinned.vmd")

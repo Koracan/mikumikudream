@@ -26,13 +26,14 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t182-a-key-holds-where-no-chain-solves")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 #: 这条链的两个 link 与链外的那两根：解算盖掉的正好是前两根。
 LINKS = ("左足", "左ひざ")
 OUTSIDE = ("左足首", "左つま先")

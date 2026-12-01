@@ -17,6 +17,7 @@ for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 def _module_scratch():
@@ -34,7 +35,7 @@ def _module_scratch():
 
 TMP = _module_scratch()
 os.makedirs(TMP, exist_ok=True)
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 PLUGINS = os.path.join(ROOT, "plugins")
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MARK = "[PMM] "

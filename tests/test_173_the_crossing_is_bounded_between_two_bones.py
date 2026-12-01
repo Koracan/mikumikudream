@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t173-the-crossing-is-bounded-between-two-bones")
@@ -40,7 +41,7 @@ MODEL = os.path.join(FIXTURES, "leg-through-skirt.pmx")
 MOTION = os.path.join(FIXTURES, "leg-through-skirt.vmd")
 SPECS = os.path.join(TMP, "specs")
 GENERATED = os.path.join(TMP, "generated")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 #: 腿面与裙面各自的主权重骨名。
 LEG = "左足"
 SKIRT = "スカート"

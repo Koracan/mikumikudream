@@ -21,13 +21,13 @@ for _path in (os.path.join(ROOT, "tools"), HERE):
         sys.path.insert(0, _path)
 
 import ground_truth  # noqa: E402
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 MISE = shutil.which("mise")
 TMP = tmp_root.tmp_dir("bench-entry")
 ITEM = "one_call_cost"
-CLI = os.environ.get("MMDM_EXE") or os.path.join(
-    ROOT, "build", "mmdm.exe" if os.name == "nt" else "mmdm")
+CLI = product_exe.cli()
 TIMEOUT_SECONDS = 300
 
 

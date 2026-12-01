@@ -19,10 +19,11 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t546-the-pose-becomes-the-goal")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 #: 手臂上没有 PMX IK（目标住在一条控制器轨道里），两条腿各带一条模型自己的 IK（目标住在那根 IK 骨自己的键里）。
 MODEL = os.path.join(ROOT, "assets", "fixtures", "arms-without-ik.pmx")
 MARK = "[T546] "

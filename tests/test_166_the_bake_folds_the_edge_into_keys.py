@@ -19,10 +19,11 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
 
 TMP = tmp_root.tmp_dir("t166-the-bake-folds-the-edge-into-keys")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+MMDM = product_exe.cli()
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PROP = os.path.join(FIXTURES, "single-leg-ik.pmx")
 CARRIER = os.path.join(FIXTURES, "arms-without-ik.pmx")

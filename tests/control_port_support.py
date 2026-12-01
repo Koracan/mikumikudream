@@ -20,6 +20,7 @@ for _path in (HERE, ROOT):
 from gui_shell_support import gui_environment  # noqa: E402
 from tools.common import hashing                        # noqa: E402
 
+import product_exe                                      # noqa: E402
 import tmp_root
 
 
@@ -367,7 +368,7 @@ def run_cli(*argv, env=None):
             environ.pop(name, None)
         environ.update(env)
     # 这一跑不设界：跑不完由 runner 的停滞检测收，不在这里写秒数
-    proc = subprocess.run([os.path.join(ROOT, "build", "mmdm.exe")] + list(argv),
+    proc = subprocess.run([product_exe.cli()] + list(argv),
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=ROOT, env=environ)
     return proc

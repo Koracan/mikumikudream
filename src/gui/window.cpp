@@ -292,7 +292,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     });
     structure_->set_row_clicked([this](const values::RowIdentity &row, values::SelectMode mode) {
         operators::Params params;
-        operators::put_param(params, "select_row", "row", row.text());
+        const std::string row_text = row.text();
+        operators::put_param(params, "select_row", "row", row_text);
         operators::put_param(params, "select_row", "mode", select_mode_name(mode));
         operators::OperatorResult answer;
         call("select_row", params, answer);
@@ -931,8 +932,8 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     bool show_it = false;
     if (component == PropertiesPanel::morph_component()) {
         entry = "edit_morph";
-        operators::put_param(params, entry, "morph",
-                             properties_ != nullptr ? properties_->selected_morph() : std::string());
+        const std::string morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
+        operators::put_param(params, entry, "morph", morph);
         confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
         operators::put_param(params, entry, "weight", confirmed);
         show_it = !typing;
@@ -944,8 +945,9 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     } else {
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "phase", edit_phase_name(phase));
+        const std::string text = io::number_text(value);
         if (!typing)
-            operators::put_param(params, entry, "text", io::number_text(value));
+            operators::put_param(params, entry, "text", text);
     }
     operators::OperatorResult answer;
     const operators::CallStatus status = call(entry, params, answer);
@@ -971,7 +973,8 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
         operators::Params params;
         operators::put_param(params, "properties_field", "component", component);
         operators::put_param(params, "properties_field", "phase", edit_phase_name(EditPhase::Step));
-        operators::put_param(params, "properties_field", "text", io::number_text(notches));
+        const std::string notches_text = io::number_text(notches);
+        operators::put_param(params, "properties_field", "text", notches_text);
         operators::OperatorResult answer;
         const operators::CallStatus status = call("properties_field", params, answer);
         if (status != operators::CallStatus::Ran || !answer.ok) {
@@ -1021,7 +1024,8 @@ std::string MainWindow::run_row_menu_item(const std::string &name, const values:
         if (model == nullptr)
             return std::string();
         operators::Params params;
-        operators::put_param(params, kDeleteModelName, "model", model_identity_text(model->model_identity()));
+        const std::string identity = model_identity_text(model->model_identity());
+        operators::put_param(params, kDeleteModelName, "model", identity);
         operators::OperatorResult answer;
         call(kDeleteModelName, params, answer);
         return last_answer_command_;

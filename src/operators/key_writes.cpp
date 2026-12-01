@@ -269,11 +269,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 if (held)
                     weight = candidate->weight;
                 const Operator &morph_op = operator_named("motion_set_morph_key");
+                const std::string identity = model_identity_cell(edit, cells.index);
                 Params key;
                 put_param(key, morph_op, "morph", morph);
                 put_param(key, morph_op, "frame", static_cast<long long>(at));
                 put_param(key, morph_op, "weight", weight);
-                put_param(key, morph_op, "model", model_identity_cell(edit, cells.index));
+                put_param(key, morph_op, "model", identity);
                 AnswerWith<EditData> written = morph_key_set(key, OperatorData{}, landing, view, history);
                 if (!written.ok)
                     return refused(TextBuilder().literal(written.error));
