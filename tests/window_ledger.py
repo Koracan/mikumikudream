@@ -10,12 +10,13 @@ from tools.package_docs import package_names  # noqa: E402
 
 # 一次窗口调用算一次进程启动；worker 在 spawn 处数真实 launch，超预算即作废该模块的结论。
 WINDOW_COLD_START_BUDGETS = {
-    "test_169_the_render_device_is_a_cell": (1, "ONE launch carries the whole string (a session with the fixture's"
-        " model, the renderer the run is born drawing with, one choice written, the three pictures drawn from that"
-        " session and one name the build does not carry) because the cell, the state that reads it back and the"
-        " picture the call draws belong to one view: a second launch would be another view and another device. The"
-        " windowless arm runs beside it and opens no window. One launch in one run (measured 2026-11-28); the number"
-        " is the bound"),
+    "test_169_the_render_device_is_a_cell": (2, "TWO launches: one offscreen window (what a window with no graphics"
+        " device is born drawing with) and one real window (a session with the fixture's model, one choice written,"
+        " the three pictures drawn from that session and one name the build does not carry). The whole string runs in"
+        " the real window because the cell, the state that reads it back and the picture the call draws belong to one"
+        " view; the offscreen launch is the only way to ask what a window with no device is born drawing with, and no"
+        " real platform hands out such a window. The windowless arm runs beside them and opens no window. Two launches"
+        " in one run (measured 2026-12-01); the number is the bound"),
     "test_171_the_part_colours_ride_with_the_picture": (1, "ONE launch carries the whole string (a session with the"
         " fixture's model and motion, the camera the two patches are seen from, the display switches that leave the model"
         " alone, the same call twice, the same call without the parameter, and the two renderers the cell is judged"

@@ -21,6 +21,8 @@ from tools.portable import portable_common as common   # noqa: E402
 from tools.runtime import python_embed            # noqa: E402
 from tools.runtime import verify_qt               # noqa: E402
 
+from gui_shell_support import DISPLAY_PLATFORM  # noqa: E402
+
 import tmp_root
 
 PYTHON = sys.executable
@@ -38,8 +40,8 @@ BUILD_TIMEOUT = 3600
 #: 整个 run 预打包出来的那份归档怎么交给子模块；归档的格式跟平台走，所以名字里不写格式。
 PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
 
-#: QT_QPA_PLATFORM 收的是插件的键而不是它的文件名。
-QPA_PLATFORM = "windows" if common.IS_WINDOWS else "xcb"
+#: QT_QPA_PLATFORM 收的是插件的键而不是它的文件名；这一格只在一处定义（gui_shell_support）。
+QPA_PLATFORM = DISPLAY_PLATFORM
 #: 包里必需的那一份平台插件（相对包根），与白名单的第一组同步：删掉它，判定必须点名这一条。
 PLATFORM_PLUGIN_DIR, _PLATFORM_PLUGIN_NAMES = common.QT_PLUGIN_WHITELIST[0]
 PLATFORM_PLUGIN_REL = PLATFORM_PLUGIN_DIR + "/" + _PLATFORM_PLUGIN_NAMES[0]
