@@ -43,6 +43,14 @@ The window's own cells (menu ticks, panels, the status line, the time view) are 
 
 Neither exists in a host with no window, and such a host publishes no beat: its pictures are the batch it started with. For a picture of what the person sees, ask the window they see.
 
+## Python packages
+
+numpy, Pillow and the like are not in the package. You have to install them if needed.
+
+The gestures are on the command line: `<mikumikudream>/%cli packages install|remove|list`. Everything after `--` is handed to pip unchanged. Install before the session you are driving starts: one already running keeps the modules it imported.
+
+MikuMikuDream does NOT distribute a pip. Installing a package requires a python on `PATH` and its pip is reached as `<python> -m pip`. You can also name the interpreter by setting `$MMDM_PIP_PYTHON`.
+
 ## Where the interfaces are written down
 
 `./PYTHON-API.md`, next to this SKILL file, is the one place the Python side is written down. The index below is one line per section of it, in document order: the heading, the line range, and one sentence saying what it is. Read only the range you need.
