@@ -119,6 +119,13 @@ def tasklist(*argv):
 
 
 def process_row(pid):
+    if os.name != "nt":
+        # 没有 tasklist 这一路：那个号的映像就在 /proc 里，读不到就是它已经不在了。
+        try:
+            image = os.readlink("/proc/%d/exe" % int(pid))
+        except OSError:
+            return None
+        return [os.path.basename(image), str(pid)]
     out = tasklist("/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH")
     for line in (out or "").splitlines():
         cells = [cell.strip().strip('"') for cell in line.split(",")]

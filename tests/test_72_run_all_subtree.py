@@ -5,11 +5,11 @@
 """整跑被杀之后，它起的子树跟着走。判的是事件，不是某一刻的进程表。
 
 射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
-句柄，等那份句柄被触发（这个进程对象结束了）；块没被挂上作业对象那一臂等不到事件，就用块自己
-报的那句 [SURVIVED] ... window=<号> 当现场。等待没有秒数：唯一的界是 runner 那道停滞检测（没有
-任何新块启动满 360 s），所以一扇真的被留下的窗口会让这一块记未判定（转录里 [T15] waiting for
-pid ... 那一行就是它的现场），永远不会变成绿。它不判的：那扇窗口结束得有多快（那是 bench 的事，
-也不判"窗口是什么时候起来的"。
+把柄（Windows 上是它自己的句柄，POSIX 上是一个钉住那个号的 pidfd），等那份把柄被触发（这个
+进程结束了）；块没被拿住那一臂等不到事件，就用块自己报的那句 [SURVIVED] ... window=<号> 当现场。
+等待没有秒数：唯一的界是 runner 那道停滞检测（没有任何新块启动满 360 s），所以一扇真的被留下的
+窗口会让这一块记未判定（转录里 [T15] waiting for pid ... 那一行就是它的现场），永远不会变成绿。
+它不判的：那扇窗口结束得有多快（那是 bench 的事，也不判"窗口是什么时候起来的"。
 """
 import os
 import shutil
@@ -35,8 +35,17 @@ from windowless_host_launcher import process_image_name  # noqa: E402
 WINDOW_ENV = "MMDM_SELFTEST_WINDOW_EXE"
 WINDOW_IS_UP = "[PORT] listening=1"
 
-INJECTION = ("            assigned = bool(_kernel32.AssignProcessToJobObject(self.job, handle))",
-             "            assigned = False       # 反证：这一步没了（块没被挂上作业对象）")
+#: 反证：把「拿住这一块」那一步从整跑里去掉，于是同一场戏里那一棵活了下来。
+INJECTION = {
+    "nt": ("            assigned = bool(_kernel32.AssignProcessToJobObject(self.job, handle))",
+           "            assigned = False       # 反证：这一步没了（块没被挂上作业对象）"),
+    "posix": ('        return env, {"pass_fds": (self.death_read,), "start_new_session": True}',
+              "        return env, {}       # 反证：这一步没了（块不是自己那个会话的头，也没拿到那根管子）"),
+}
+
+
+def the_injection():
+    return INJECTION["nt" if os.name == "nt" else "posix"]
 
 
 def the_window(label):
@@ -98,9 +107,7 @@ def read_event(read_fd, buffer):
 
 
 
-_ARM_COMMON = r'''import ctypes
-import msvcrt
-import os
+_ARM_COMMON = r'''import os
 import subprocess
 import sys
 import unittest
@@ -114,10 +121,27 @@ import run_all_subtree
 
 WINDOW = os.environ["@@WINDOW_ENV@@"]
 WINDOW_ARGV = [WINDOW, "--port", "0"]
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.WriteFile.restype = ctypes.wintypes.BOOL
-kernel32.WriteFile.argtypes = (ctypes.c_void_p, ctypes.c_char_p, ctypes.wintypes.DWORD,
-                               ctypes.POINTER(ctypes.wintypes.DWORD), ctypes.c_void_p)
+
+if os.name == "nt":
+    import ctypes
+    import ctypes.wintypes
+    import msvcrt
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.WriteFile.restype = ctypes.wintypes.BOOL
+    kernel32.WriteFile.argtypes = (ctypes.c_void_p, ctypes.c_char_p, ctypes.wintypes.DWORD,
+                                   ctypes.POINTER(ctypes.wintypes.DWORD), ctypes.c_void_p)
+
+    def say_it(body):
+        # 句柄 0 是整跑继承下来的那根管子；它的 CRT fd 不一定是可写的，所以从把柄上写。
+        written = ctypes.wintypes.DWORD()
+        return bool(kernel32.WriteFile(ctypes.c_void_p(msvcrt.get_osfhandle(0)), body, len(body),
+                                       ctypes.byref(written), None))
+else:
+    def say_it(body):
+        try:
+            return os.write(0, body) == len(body)
+        except OSError:
+            return False
 
 
 def report(line):
@@ -126,10 +150,7 @@ def report(line):
     整跑被杀那一族要的正是那根管子（它**活过整跑**）；而块自己正常结束的那一族没有管子，
     它的话走 stdout —— 那一条落进这一块自己的转录（于是落进结果文件）。不取时间，也不睡。
     """
-    body = (line + "\n").encode("ascii", "replace")
-    written = ctypes.wintypes.DWORD()
-    if kernel32.WriteFile(ctypes.c_void_p(msvcrt.get_osfhandle(0)), body, len(body),
-                          ctypes.byref(written), None):
+    if say_it((line + "\n").encode("ascii", "replace")):
         return
     print(line, flush=True)
 
@@ -159,15 +180,13 @@ THE_ARM = _ARM_COMMON + r'''
 
 def the_run_is_gone(pid):
     """等**整跑**死掉：我拿它的句柄等它 —— 等一个可判事件，不取时间、不设界。"""
-    kernel32.OpenProcess.restype = ctypes.c_void_p
-    kernel32.OpenProcess.argtypes = (ctypes.wintypes.DWORD, ctypes.wintypes.BOOL,
-                                     ctypes.wintypes.DWORD)
-    kernel32.WaitForSingleObject.restype = ctypes.wintypes.DWORD
-    kernel32.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.wintypes.DWORD)
-    handle = kernel32.OpenProcess(0x00100000, False, pid)     # PROCESS_SYNCHRONIZE
-    if not handle:
+    handle, _state = run_all_subtree.watch(pid)
+    if handle is None:
         return
-    kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+    try:
+        run_all_subtree.wait_for_the_end(handle)
+    finally:
+        run_all_subtree.stop_watching(handle)
 
 
 def still_there(pid):
@@ -242,7 +261,7 @@ class TheOutcome(object):
             parts.append("it said so itself: %s" % self.survived)
         if self.held is False:
             parts.append("that block said its own subtree was NOT held (the run never got it under a"
-                         " job), so nothing could take it with the run")
+                         " hold), so nothing could take it with the run")
         if self.window_pid is not None and self.left:
             parts.append("pid %d (%s) was still running after the run was gone"
                          % (self.window_pid, self.window_command))
@@ -262,7 +281,7 @@ def still_running(outcome, watch, watched):
             "pid %d (%s) was named by the arm while it was up, but this host would not let this"
             " criterion hold a handle on it (it read as %r), so nothing here can say whether it"
             " ended" % (outcome.window_pid, outcome.window_command, watched))
-    print("[T15] waiting for pid %d (%s) to end; the job the run made for this block is what ends it"
+    print("[T15] waiting for pid %d (%s) to end; the hold the run took on this block is what ends it"
           % (outcome.window_pid, outcome.window_command), flush=True)
     run_all_subtree.wait_for_the_end(watch)
     print("[T15] pid %d ended" % outcome.window_pid, flush=True)
@@ -272,7 +291,7 @@ def still_running(outcome, watch, watched):
 def killed_run(name, label, inject=False):
     module = THE_ARM.replace("@@WINDOW_ENV@@", WINDOW_ENV).replace("@@WINDOW_IS_UP@@", WINDOW_IS_UP)
     repo = harness.make_repo(name, {"test_aaa_the_arm.py": module},
-                             edits=[INJECTION] if inject else [])
+                             edits=[the_injection()] if inject else [])
     for folder in ("tools", os.path.join("tools", "common")):
         os.makedirs(os.path.join(repo, folder), exist_ok=True)
         with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
@@ -389,7 +408,7 @@ class AKilledRunLeavesNoWindowTest(unittest.TestCase):
         outcome = killed_run("holds", "holds")
         self.assertTrue(outcome.lines, "the arm said nothing at all: %r" % (outcome.lines,))
         self.assertIs(outcome.held, True,
-                      "the run did not get this block's subtree under a job, so this criterion would"
+                      "the run did not get this block's subtree under a hold, so this criterion would"
                       " have been vacuous: %s" % outcome.message())
         self.assertIsNotNone(outcome.window_pid, "the arm did not say which window it opened: %r"
                              % (outcome.lines,))
@@ -436,7 +455,9 @@ class AWindowThisRunDidNotStartTest(unittest.TestCase):
                             "the criterion's own window never showed up (no %s line either)"
                             % WINDOW_IS_UP)
             outcome = killed_run("not-ours", "not-ours")
-            self.assertTrue(outcome.eof and not outcome.survived, outcome.message())
+            #   判的是事件：证人点名的那个号必须以事件结束（outcome.left 已经等过它），
+            #   而判据自己起的那一扇必须原样活着 —— 收尾只带走这一跑自己那一棵。
+            self.assertFalse(outcome.left, outcome.message())
             self.assertIsNone(mine.poll(), "the run collected a window it never started: %s"
                               % outcome.message())
             self.assertIsNotNone(process_identity.of(mine.pid, witness="the criterion's own window"),
@@ -457,7 +478,7 @@ class ABlockThatEndsTest(unittest.TestCase):
         module = (THE_ARM_THAT_ENDS.replace("@@WINDOW_ENV@@", WINDOW_ENV)
                   .replace("@@WINDOW_IS_UP@@", WINDOW_IS_UP))
         repo = harness.make_repo(name, {"test_aaa_the_arm.py": module},
-                                 edits=[INJECTION] if inject else [])
+                                 edits=[the_injection()] if inject else [])
         for folder in ("tools", os.path.join("tools", "common")):
             os.makedirs(os.path.join(repo, folder), exist_ok=True)
             with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):

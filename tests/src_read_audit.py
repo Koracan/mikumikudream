@@ -76,9 +76,20 @@ class Watcher(object):
 
 def _hooked(watcher, how, original):
     def wrapper(file, *args, **kwargs):
-        watcher.opened(file, how)
+        watcher.opened(_resolved(file, kwargs.get("dir_fd")), how)
         return original(file, *args, **kwargs)
     return wrapper
+
+
+def _resolved(file, dir_fd):
+    """带 dir_fd 的那一下里那个名字是相对那个目录的，不是相对这里的工作目录。"""
+    if dir_fd is None or not isinstance(file, (str, bytes, os.PathLike)):
+        return file
+    try:
+        base = os.readlink("/proc/self/fd/%d" % dir_fd)
+    except OSError:
+        return file
+    return os.path.join(base, file)
 
 
 def install(root=ROOT, watcher=None):

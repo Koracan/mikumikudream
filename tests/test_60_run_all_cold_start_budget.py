@@ -2,7 +2,6 @@
 # SELF-TEST-MODULE: tests/run_all.py -- the window cold-start budget
 import os
 import re
-import shutil
 import sys
 import unittest
 
@@ -14,13 +13,11 @@ import run_all            # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import window_ledger      # noqa: E402
 
-FIDEL_BINARY = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "System32", "where.exe")
-
 
 def install_fake_window(repo):
-    gui = os.path.join(repo, "build", run_all.WINDOW_BINARY_NAME)
-    shutil.copyfile(FIDEL_BINARY, gui)
+    harness.install_window_program(repo, run_all.WINDOW_BINARY_NAME)
     return repo
+
 
 COUNTS_MODULE = """import os
 import subprocess
@@ -31,9 +28,9 @@ FAKE = os.path.join(HERE, "build", "%s")
 
 
 def window():
-    \"\"\"一次窗口调用。夹具里那个「窗口」是改名后的 where.exe，所以读数就是它自己的输出。\"\"\"
+    \"\"\"一次窗口调用。夹具里那个「窗口」是一支改名的真程序，所以那一次启动是真的。\"\"\"
     return subprocess.run([FAKE, "setup"], capture_output=True, text=True)
-""" % "mmdm_gui.exe"
+""" % run_all.WINDOW_BINARY_NAME
 
 ONE_WINDOW_THEN_MANY_ASSERTIONS = COUNTS_MODULE + '''
 # 一次窗口调用跑完那一串读数，断言逐条读它（票 18 第 1 项的做法）。逐字一样的**只读**

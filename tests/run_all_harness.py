@@ -16,6 +16,11 @@ RUN_ALL = os.path.join(HERE, "run_all.py")
 PYTHON = sys.executable
 TMP = tmp_root.tmp_dir("run-all-harness")
 FAKE_NINJA = os.path.join(HERE, "fake_ninja_for_tests", "fake_ninja.py")
+#: 假 ninja 那一层壳：Windows 上是一份 .cmd，别处是一份可执行的 shell 脚本。
+FAKE_NINJA_WRAPPER = "fake-ninja.cmd" if os.name == "nt" else "fake-ninja"
+#: 夹具里顶替窗口程序的那一支真程序：起得来、说得出一句话就够（Windows 上是 where.exe，别处是 true）。
+FAKE_WINDOW_PROGRAM = (os.path.join(os.environ.get("WINDIR", "C:/Windows"), "System32", "where.exe")
+                       if os.name == "nt" else shutil.which("true"))
 
 NOW = 1700000000.0
 OLD = NOW - 3600.0
@@ -164,7 +169,7 @@ def register(text, table, name, reason):
 
 
 def fake_ninja_env_from(repo):
-    wrapper = os.path.join(repo, "build", "fake-ninja.cmd")
+    wrapper = os.path.join(repo, "build", FAKE_NINJA_WRAPPER)
     graph = os.path.join(repo, "build", "fake-graph.json")
     if not os.path.isfile(wrapper):
         return {}
@@ -178,10 +183,23 @@ def fake_ninja_env(repo, targets, deps=None):
     if targets is not None:
         with open(graph, "w", encoding="utf-8", newline="\n") as handle:
             json.dump({"targets": targets, "deps": deps or {}}, handle, ensure_ascii=False, indent=2)
-    wrapper = os.path.join(build, "fake-ninja.cmd")
-    with open(wrapper, "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write("@echo off\r\n\"%s\" \"%s\" %%*\r\n" % (PYTHON, FAKE_NINJA))
+    wrapper = os.path.join(build, FAKE_NINJA_WRAPPER)
+    if os.name == "nt":
+        with open(wrapper, "w", encoding="utf-8", newline="\r\n") as handle:
+            handle.write("@echo off\r\n\"%s\" \"%s\" %%*\r\n" % (PYTHON, FAKE_NINJA))
+    else:
+        with open(wrapper, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (PYTHON, FAKE_NINJA))
+        os.chmod(wrapper, 0o755)
     return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
+
+
+def install_window_program(repo, name):
+    """把顶替窗口程序的那一支真程序放进假树的 build/：它得能跑起来，所以那一份是可执行的。"""
+    target = os.path.join(repo, "build", name)
+    shutil.copyfile(FAKE_WINDOW_PROGRAM, target)
+    os.chmod(target, 0o755)
+    return target
 
 
 def render_registry_value(value):

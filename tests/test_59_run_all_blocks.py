@@ -504,13 +504,14 @@ import unittest
 from run_all import block
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FAKE = os.path.join(HERE, "build", "mmdm_gui.exe")
+FAKE = os.path.join(HERE, "build", "%s")
 
 
 def window():
     return subprocess.run([FAKE, "setup"], capture_output=True, text=True)
 
 
+''' % run_all.WINDOW_BINARY_NAME + '''
 # BLOCK-MODULE: block_partition
 
 
@@ -540,9 +541,7 @@ def window_repo(name, module_text, budget, install_window=True):
     repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
                              ninja=None)
     if install_window:
-        import shutil
-        shutil.copyfile(os.path.join(os.environ.get("WINDIR", "C:/Windows"), "System32", "where.exe"),
-                        os.path.join(repo, "build", run_all.WINDOW_BINARY_NAME))
+        harness.install_window_program(repo, run_all.WINDOW_BINARY_NAME)
     return repo
 
 

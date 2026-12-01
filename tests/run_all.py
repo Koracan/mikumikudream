@@ -149,7 +149,7 @@ from run_all_plan import (
     plan_worker,
     sources_digest,
 )
-from run_all_subtree import BLOCK_JOB_ENV, BlockSubtree
+from run_all_subtree import BlockSubtree, end_the_block
 from run_all_report import (
     COUNTED_STATUSES,
     NOT_RUN_STATUS,
@@ -339,7 +339,7 @@ class StallWatch(object):
             self.live = {}
         for _key, process in killed:
             try:
-                process.kill()
+                end_the_block(process)
             except OSError:
                 pass
         return note
@@ -375,26 +375,29 @@ def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, m
     # 只有开真窗口的模块才指向窗口程序；默认路径不在盘上就不设，让没有 Qt 构建的机器跳过而不是变红。
     if name in window_ledger.WINDOW_COLD_START_BUDGETS and (args.mmdm_gui is not None or os.path.isfile(mmdm_gui)):
         env["MMDM_GUI_EXE"] = mmdm_gui
-    env[BLOCK_JOB_ENV] = tree.job_name
     env.update(handoff or {})
     if foreign:
         env[FOREIGN_ENV] = os.pathsep.join(foreign)
+    env, spawn = tree.prepare(env)
     started = time.time()
     try:
-        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                encoding="utf-8", errors="replace", cwd=ROOT, env=env)
-    except (OSError, subprocess.SubprocessError) as exc:
-        rc, captured = None, "cannot run it: %s" % exc
-    else:
-        tree.hold(proc)
-        watch.block_started(index, proc)
         try:
-            out, err = proc.communicate()
-        finally:
-            watch.block_finished(index)
-            for line in tree.release():
-                print(line, file=sys.stderr)
-        rc, captured = proc.returncode, (out or "") + (err or "")
+            proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                    encoding="utf-8", errors="replace", cwd=ROOT, env=env, **spawn)
+        except (OSError, subprocess.SubprocessError) as exc:
+            rc, captured = None, "cannot run it: %s" % exc
+        else:
+            tree.spawned()
+            tree.hold(proc)
+            watch.block_started(index, proc)
+            try:
+                out, err = proc.communicate()
+            finally:
+                watch.block_finished(index)
+            rc, captured = proc.returncode, (out or "") + (err or "")
+    finally:
+        for line in tree.release():
+            print(line, file=sys.stderr)
     report = read_report(scene_path) or {}
     stall = watch.take_note(index)
     if stall and rc == 0 and report.get("status") == "done":
