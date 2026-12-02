@@ -518,10 +518,9 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                 .literal("') puts it in the one this call answers); nothing was done"));
         return answer;
     }
-    //   The frame is the one this call names, or the one this session stands on: the table's own door refuses a frame
-    //   outside the range its poses cover, and names both ends of that range while doing it.
-    const long long asked =
-        param_named(params, "frame") ? param_integer(params, "frame") : frame_this_session_stands_on(edit, view);
+    //   The table's own door refuses a frame outside the range its poses cover, and names both ends of that range while
+    //   doing it.
+    const long long asked = param_integer(params, "frame");
     const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
     if (settled.poses == nullptr) {
         answer.refuse(
@@ -707,10 +706,8 @@ void register_crossings_family() {
         "depths and both directions are centimetres, a model unit being 8. It writes nothing; the first call "
         "walks the preview's world once.";
     crossings.params = {
-        OperatorParam{"frame", false,
-                      "the frame to answer: any frame the value's keys cover, else refused by name; left out, the "
-                      "frame this session stands on. The first call per value pays the world walk over the whole range",
-                      "", ParamType::Integer},
+        OperatorParam{"frame", true, "the frame to answer: any frame the value's keys cover, else refused by name", "",
+                      ParamType::Integer},
         OperatorParam{
             "candidates", false,
             "one entry per candidate: a dict of bone name to the x,y,z,w rotation a key on that bone carries, "

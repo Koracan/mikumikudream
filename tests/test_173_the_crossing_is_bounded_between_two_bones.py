@@ -5,7 +5,7 @@
 判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。样机 leg-through-skirt 上腿面在帧 0 位于
 裙面背后 0.25 单位（2 厘米）、帧 12 在背后 1.0 单位（8 厘米），两片四边形的法线与绕向都同向，于是「腿→裙命中、
 裙→腿不命中」与「比探距更深的读作零」这两件事在同一份样机上读得到。另外判：--api-json 的声明与一次真调用的
-键集合相同、读作这一帧自己那份读数的那一组就是同一帧的零点、五处具名拒绝（骨名、零长四元数、帧、三处上限）、
+键集合相同、读作这一帧自己那份读数的那一组就是同一帧的零点、具名拒绝（不带帧、骨名、零长四元数、帧、三处上限）、
 以及这一层不写会话
 （编辑数据摘要不变、不是撤销的一步、世界不再走一步）。带的下限另判：同一帧上把下限抬到 2.5 厘米，那 2 厘米的
 接触就不在读数里了，而下限 1 厘米时与下限 0 读到的是同一组数；不点名下限、下限为负、以及下限不低于探距，都被
@@ -124,7 +124,6 @@ call("new_project")
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
 call("open_motion", path=MOTION)
-call("set_frame", frame=0)
 out["state"] = call("state")
 out["bones"] = call("dump_bones", output=BONES_OUT, format="json")
 out["digest_before"] = call("digest", scope="edit_data")
@@ -138,6 +137,8 @@ out["world_after_second"] = call("world_diagnostics")
 out["k_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=0, candidates=[a_turn("__LEG__", 0.2)])
 #   不点名下限的调用在这一版里被拒：带子就是读数，尺子由调用方给。
 out["no_floor"] = call("crossings", frame=0, reach_cm=4, candidates=[{}])
+#   不点名帧的调用同样被拒：问哪一帧是调用方的事，会话站哪一帧不算答案。
+out["no_frame"] = call("crossings", reach_cm=4, min_depth_cm=0, candidates=[{}])
 out["no_candidates"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0)
 out["default_reach"] = call("crossings", frame=0, min_depth_cm=0, k=8, candidates=[{}])
 out["explicit_two"] = call("crossings", frame=0, reach_cm=2, min_depth_cm=0, k=8, candidates=[{}])
@@ -170,8 +171,6 @@ out["floor_under"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=1.0, k=
 out["floor_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=2.5, k=8, candidates=[{}])
 out["floor_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
 out["world_after_frame12"] = call("world_diagnostics")
-out["cursor_set"] = call("set_frame", frame=12)
-out["cursor_frame"] = call("crossings", reach_cm=10, min_depth_cm=0, k=1, candidates=[{}])
 out["digest_after"] = call("digest", scope="edit_data")
 out["checkpoint_after"] = call("push_checkpoint", label="after")
 out["frame_below"] = call("crossings", frame=-1, reach_cm=4, min_depth_cm=0)
@@ -373,11 +372,11 @@ def the_bone_names():
 class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_api_json_carries_the_crossing_and_its_version(self):
-        self.assertEqual("mmdm.api/54", api_json()["schema"])
+        self.assertEqual("mmdm.api/55", api_json()["schema"])
         declaration = the_declaration()
         self.assertTrue(declaration["visible"])
         self.assertEqual([], declaration["writes"])
-        wanted = {"frame": ("integer", False), "candidates": ("poses", False),
+        wanted = {"frame": ("integer", True), "candidates": ("poses", False),
                   "reach_cm": ("number", False), "groups": ("groups", False),
                   "min_depth_cm": ("number", True), "k": ("integer", False)}
         got = {param["name"]: (param["type"], param["required"]) for param in declaration["params"]}
@@ -476,11 +475,10 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertAlmostEqual(5.7295780, half["pose_max_degrees"], places=4)
         self.assertEqual(LEG, half["pose_worst_bone"])
 
-    def test_a_call_that_names_no_frame_answers_the_one_the_session_stands_on(self):
-        self.assertTrue(a_reading("cursor_set")["frame"] == 12)
-        data = a_reading("cursor_frame")
-        self.assertEqual(12, data["frame"])
-        self.assertEqual(FAR_CM, the_candidate(data)["frame_deepest_cm"])
+    def test_a_call_that_names_no_frame_is_refused(self):
+        text = a_refusal("no_frame")
+        self.assertIn("frame", text)
+        self.assertIn("requires", text)
 
     def test_a_group_of_no_turns_is_the_zero_point_of_that_frame(self):
         zero = a_reading("zero_point")
