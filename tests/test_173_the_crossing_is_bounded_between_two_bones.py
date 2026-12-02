@@ -268,28 +268,11 @@ def the_pairs(data, index=0):
     return the_candidate(data, index).get("pairs") or []
 
 
-def the_frame_pairs(data):
-    return the_candidate(data).get("frame_pairs") or []
-
-
-def the_frame_pair(data, a, b):
-    for pair in the_frame_pairs(data):
-        if (pair["a"], pair["b"]) == (a, b):
-            return pair
-    return None
-
-
 def the_pair(candidate, a, b):
     for pair in candidate.get("pairs") or []:
         if (pair["a"], pair["b"]) == (a, b):
             return pair
     return None
-
-def a_frame_row(a, b, hits, deepest_cm, push_cm, at_cm):
-    """这一帧自己的一条骨对记录：它的变化相对自己为零，于是三格差量都是 0，两格方向是点侧那几点的平均。"""
-    return {"a": a, "b": b, "hits": hits, "deepest_cm": deepest_cm, "mean_cm": deepest_cm,
-            "delta_hits": 0, "delta_deepest_cm": 0.0, "delta_mean_cm": 0.0,
-            "push_cm": push_cm, "at_cm": at_cm}
 
 
 def flattened(value, prefix=""):

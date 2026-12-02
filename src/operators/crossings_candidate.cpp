@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
-#include <utility>
 
 namespace mmdm {
 namespace operators {
@@ -551,53 +550,12 @@ void note_one_direction(CrossingsCandidateReading *out, std::uint32_t from, std:
     out->pairs.push_back(CrossingsPairRecord{from, to, fresh, before});
 }
 
-//   The part one side's surface stands in: the part its bone does.
-std::uint32_t the_part_of_a_bone(const CrossingsGeometry &geometry, std::uint32_t bone) {
-    return bone < geometry.bone_part.size() ? geometry.bone_part[bone] : 0u;
-}
-
-//   One part's slice of one direction, folded into the part pair it lands in: what the candidate reads there now, and
-//   what this frame read there. Both sides are kept, because a slice that read something and reads nothing now is one of
-//   the rows a fixer opens the answer for.
-void note_one_part(CrossingsCandidateReading *out, const CrossingsPartReading &held, std::uint32_t surface, bool now) {
-    if (held.inside_points == 0)
-        return;
-    CrossingsPartPair *row = nullptr;
-    for (CrossingsPartPair &held_row : out->parts) {
-        if (held_row.point == held.part && held_row.surface == surface) {
-            row = &held_row;
-            break;
-        }
-    }
-    if (row == nullptr) {
-        out->parts.push_back(CrossingsPartPair{});
-        row = &out->parts.back();
-        row->point = held.part;
-        row->surface = surface;
-    }
-    CrossingsReading *side = now ? &row->now : &row->before;
-    side->inside_points += held.inside_points;
-    side->depth += held.depth;
-    side->deepest = std::max(side->deepest, held.deepest);
-}
-
-//   One direction's part slices on one side of the answer: the candidate's own and this frame's, both folded into the
-//   same part pairs.
-void note_the_parts(CrossingsCandidateReading *out, const std::vector<CrossingsPartReading> &fresh,
-                    const std::vector<CrossingsPartReading> &before, std::uint32_t surface) {
-    for (const CrossingsPartReading &held : fresh)
-        note_one_part(out, held, surface, true);
-    for (const CrossingsPartReading &held : before)
-        note_one_part(out, held, surface, false);
-}
-
 }
 
 void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                        float reach, float min_depth, CrossingsCandidateReading *out) {
     const std::size_t bones = geometry.bones();
     out->pairs.clear();
-    out->parts.clear();
     out->pairs_touched = 0;
     out->touched_hits = 0;
     out->touched_deepest = 0.0f;
@@ -608,8 +566,6 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
     forget_the_moved_point_boxes(&fixture, candidate);
     const float reach_squared = reach * reach;
     std::vector<Vec3> moved_lo(bones), moved_hi(bones);
-    std::vector<CrossingsPartReading> fresh_parts;
-    std::vector<CrossingsPartReading> backward_parts;
     for (std::size_t b = 0; b < bones; b++) {
         if (candidate.moved[b] == 0 || fixture.has_box[b] == 0)
             continue;
@@ -651,46 +607,23 @@ void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geome
                 settled_reading_of(fixture, geometry, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
             const CrossingsReading before_backward =
                 settled_reading_of(fixture, geometry, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b));
-            const std::vector<CrossingsPartReading> &before_parts_forward =
-                settled_parts_of(fixture, geometry, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s));
-            const std::vector<CrossingsPartReading> &before_parts_backward =
-                settled_parts_of(fixture, geometry, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b));
             CrossingsReading fresh_forward;
             CrossingsReading fresh_backward;
-            fresh_parts.clear();
-            backward_parts.clear();
             if (within_the_reach) {
                 if (stands_where_the_frame_left_it) {
                     fresh_forward = before_forward;
                     fresh_backward = before_backward;
-                    fresh_parts = before_parts_forward;
-                    backward_parts = before_parts_backward;
                 } else {
                     read_pair(fixture, geometry, candidate, static_cast<int>(b), static_cast<int>(s), reach, min_depth,
-                              nullptr, &fresh_parts, &backward_parts, &fresh_forward, &fresh_backward);
+                              nullptr, &fresh_forward, &fresh_backward);
                 }
             }
             note_one_direction(out, static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(s), fresh_forward,
                                before_forward);
             note_one_direction(out, static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(b), fresh_backward,
                                before_backward);
-            note_the_parts(out, fresh_parts, before_parts_forward,
-                           the_part_of_a_bone(geometry, static_cast<std::uint32_t>(s)));
-            note_the_parts(out, backward_parts, before_parts_backward,
-                           the_part_of_a_bone(geometry, static_cast<std::uint32_t>(b)));
         }
     }
-}
-
-std::vector<CrossingsPartPair> the_frames_parts(CrossingsFixture &fixture, const CrossingsGeometry &geometry) {
-    CrossingsCandidateReading reading;
-    for (const CrossingsNearPair &pair : fixture.near_pairs) {
-        const std::vector<CrossingsPartReading> &forward = settled_parts_of(fixture, geometry, pair.a, pair.b);
-        note_the_parts(&reading, forward, forward, the_part_of_a_bone(geometry, pair.b));
-        const std::vector<CrossingsPartReading> &backward = settled_parts_of(fixture, geometry, pair.b, pair.a);
-        note_the_parts(&reading, backward, backward, the_part_of_a_bone(geometry, pair.a));
-    }
-    return std::move(reading.parts);
 }
 
 }

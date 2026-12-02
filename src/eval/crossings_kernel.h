@@ -7,7 +7,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <vector>
 
 namespace mmdm {
@@ -46,31 +45,21 @@ struct CrossingsSolid {
     CrossingsPointTree points;
 };
 
-//   The part a bone or a vertex stands in when the asset's own grouping names none.
-inline constexpr const char *kUnframedPart = "unframed";
-
 //   One asset as a crossing reads it: the per-bone surfaces above, the tree they hang in, the inverse bind each bone's
-//   world is carried by, and the still mesh every frame's skin is laid from. Every part of it is read off the asset and
-//   nothing else, so two models of one file share it, and no pose and no candidate and no skinned point is part of it.
+//   world is carried by, and the still mesh every frame's skin is laid from. All of it is read off the asset and nothing
+//   else, so two models of one file share it, and no pose and no candidate and no skinned point is part of it.
 struct CrossingsGeometry {
     std::vector<CrossingsSolid> solids;
     std::vector<Mat4> bind_inverse;
     std::vector<int> parent;
     std::vector<std::vector<int>> children;
     std::vector<int> roots;
-    //   The asset's two groupings in one name space: a part is a name a display frame or a material carries. A bone
-    //   stands in the first display frame that lists it, a vertex in the first material whose indices name it, and each
-    //   that names none stands in the unframed part.
-    std::vector<std::uint32_t> bone_part;
-    std::vector<std::uint32_t> vertex_part;
-    std::vector<std::string> part_names;
     SkinMesh skin;
     std::size_t triangle_count = 0;
     std::size_t node_count = 0;
     long long bytes = 0;
 
     std::size_t bones() const { return solids.size(); }
-    std::size_t parts() const { return part_names.size(); }
 };
 
 void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out);
@@ -95,22 +84,12 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
 
 //   One direction of one bone pair: one bone's points against the other bone's surface, in the frame the move left them.
 struct CrossingsReading {
-    float depth = 0.0f;
     float deepest = 0.0f;
     std::uint32_t inside_points = 0;
-    //   The two sums the points inside this surface leave behind, both in model units and laid in the world: each point's
-    //   own way out - its nearest triangle's side times the distance - and its position. A reader that wants the mean
-    //   divides by inside_points; nothing here is meaningful without that division.
+    //   The sum the points inside this surface leave behind, in model units and laid in the world: each point's own way
+    //   out - its nearest triangle's side times the distance. A reader that wants the mean divides by inside_points;
+    //   nothing here is meaningful without that division.
     Vec3 push;
-    Vec3 at;
-};
-
-//   One part's slice of one direction: the part the points of that slice stand in, and what they read there.
-struct CrossingsPartReading {
-    std::uint32_t part = 0;
-    std::uint32_t inside_points = 0;
-    float depth = 0.0f;
-    float deepest = 0.0f;
 };
 
 Vec3 box_low(const Vec3 &a, const Vec3 &b);

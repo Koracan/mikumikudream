@@ -39,9 +39,6 @@ struct CrossingsNearPair {
     float squared_distance = 0.0f;
     CrossingsReading a_to_b;
     CrossingsReading b_to_a;
-    //   The same two readings split by the part each point stands in, laid with them.
-    std::vector<CrossingsPartReading> parts_a_to_b;
-    std::vector<CrossingsPartReading> parts_b_to_a;
     std::vector<std::uint32_t> hits;
     bool read = false;
 };
@@ -125,27 +122,20 @@ void forget_the_moved_point_boxes(CrossingsFixture *fixture, const CrossingsDelt
 
 //   One direction of a pair: the point bone's dominant vertices against the triangle bone's surface. The pair pays for its
 //   near set, not for both point sets. A point whose nearest surface is at or below the min depth is not a crossing, and
-//   the part table files the rest under the part each of those points stands in. The points that are left also leave the
-//   two sums the reading carries: the way out of the surface each of them stands in, and where each of them stands.
+//   the points that are left also leave the sum the reading carries: the way out of the surface each of them stands in.
 void read_one_way(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                   int bone_of_points, int bone_of_surface, const Mat4 &into_surface_local, float reach, float min_depth,
-                  std::vector<std::uint32_t> *hits, std::vector<CrossingsPartReading> *parts, CrossingsReading *out);
+                  std::vector<std::uint32_t> *hits, CrossingsReading *out);
 
 //   Both directions of one pair: the two matrices that carry one side into the other's frame, then the two readings.
 void read_pair(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                int bone_a, int bone_b, float reach, float min_depth, std::vector<std::uint32_t> *hits,
-               std::vector<CrossingsPartReading> *a_parts, std::vector<CrossingsPartReading> *b_parts,
                CrossingsReading *a_to_b, CrossingsReading *b_to_a);
 
 //   This frame's own reading of one direction of one pair, laid the first time a candidate asks for it. A pair the
 //   settled frame found farther apart than the reach reads zero in both directions, and nothing is laid for it.
 CrossingsReading settled_reading_of(CrossingsFixture &fixture, const CrossingsGeometry &geometry, std::uint32_t from,
                                     std::uint32_t to);
-
-//   The same reading of one direction split by the part its points stand in, laid by the same call that lays the whole
-//   one. An empty table means every point of that direction reads nothing there.
-const std::vector<CrossingsPartReading> &settled_parts_of(CrossingsFixture &fixture, const CrossingsGeometry &geometry,
-                                                          std::uint32_t from, std::uint32_t to);
 
 //   This frame's own reading, over every pair it found within the reach. Asking for it is what lays all of them.
 CrossingsFrameReading read_the_frame(CrossingsFixture &fixture, const CrossingsGeometry &geometry);

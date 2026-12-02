@@ -4,61 +4,12 @@
 #include "eval/skinning.h"
 
 #include <algorithm>
-#include <map>
-#include <string>
 
 namespace mmdm {
 
 namespace {
 
 constexpr std::uint32_t kLeafAtMost = 8;
-
-//   The part a name stands in, made the first time that name is asked for. Slot 0 is the unframed part and no name ever
-//   lands on it, so an asset whose frames or materials carry a name spelled like it still has its own slot.
-std::uint32_t part_of_name(std::vector<std::string> *names, std::map<std::string, std::uint32_t> *made,
-                           const std::string &name) {
-    const auto held = made->find(name);
-    if (held != made->end())
-        return held->second;
-    const std::uint32_t slot = static_cast<std::uint32_t>(names->size());
-    names->push_back(name);
-    made->emplace(name, slot);
-    return slot;
-}
-
-//   The two groupings the asset carries, in one name space: the bone side from the display frames, where the first frame
-//   that lists a bone names its part, and the vertex side from the materials, which own the index runs in the order the
-//   asset lists them. A name that is empty names no part, so what carries it stands in the unframed part.
-void build_the_parts(const ModelAsset &asset, CrossingsGeometry *out) {
-    out->part_names.clear();
-    out->part_names.push_back(kUnframedPart);
-    std::map<std::string, std::uint32_t> made;
-    out->bone_part.assign(asset.skeleton.bones.size(), 0);
-    for (const DisplayFrame &frame : asset.display_frames) {
-        for (const DisplayFrameItem &item : frame.items) {
-            if (item.type != DisplayFrameItemType::Bone || item.bone < 0 || frame.name.empty() ||
-                static_cast<std::size_t>(item.bone) >= out->bone_part.size())
-                continue;
-            std::uint32_t &held = out->bone_part[static_cast<std::size_t>(item.bone)];
-            if (held == 0)
-                held = part_of_name(&out->part_names, &made, frame.name);
-        }
-    }
-    out->vertex_part.assign(asset.vertices.size(), 0);
-    std::size_t at = 0;
-    for (const Material &material : asset.materials) {
-        const std::size_t end = std::min(asset.indices.size(), at + material.vertex_index_count);
-        std::uint32_t part = 0;
-        for (; at < end; at++) {
-            const std::uint32_t vertex = asset.indices[at];
-            if (vertex >= out->vertex_part.size() || out->vertex_part[vertex] != 0)
-                continue;
-            if (part == 0 && !material.name.empty())
-                part = part_of_name(&out->part_names, &made, material.name);
-            out->vertex_part[vertex] = part;
-        }
-    }
-}
 
 std::uint32_t longest_axis(const Vec3 &lo, const Vec3 &hi) {
     const float dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
@@ -288,7 +239,6 @@ Vec3 box_high(const Vec3 &a, const Vec3 &b) { return vec3(std::max(a.x, b.x), st
 void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
     const std::size_t bone_count = asset.skeleton.bones.size();
     out->solids.assign(bone_count, CrossingsSolid{});
-    build_the_parts(asset, out);
     out->parent.assign(bone_count, -1);
     out->children.assign(bone_count, {});
     out->roots.clear();
@@ -427,9 +377,6 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
         static_cast<long long>(out->solids.size() * sizeof(CrossingsSolid) + out->bind_inverse.size() * sizeof(Mat4) +
                                out->parent.size() * sizeof(int) + out->roots.size() * sizeof(int) +
                                out->children.size() * sizeof(std::vector<int>));
-    out->bytes += static_cast<long long>((out->bone_part.size() + out->vertex_part.size()) * sizeof(std::uint32_t));
-    for (const std::string &name : out->part_names)
-        out->bytes += static_cast<long long>(name.size());
 
     build_skin_mesh(asset, &out->skin);
     out->bytes += out->skin.bytes();

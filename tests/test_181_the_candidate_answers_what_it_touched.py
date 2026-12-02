@@ -5,11 +5,10 @@
 判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。
 
 一、差量的 before 侧真是这一帧的读数——判在样机 two-crossings-far-apart 上：这个样机一帧只读出两条骨对，两条都
-   落在 k 之内，于是「这一帧在某一对上的读数」在答案里真的拿得到（不在帧那一串里的对，就是这一帧在它上面读作
-   零，因为那一串没被 k 截过）。逐候选把 `pairs[]` 里每一对的两侧读数相加，hits 与 deepest 两格都得等于那条记录
-   的 `delta_hits` / `delta_depth`，而它的 `touched_{hits,deepest}` 就是同一批对的绝对和。每一行自己带的差量让
-   同一件事在真工程的候选上也断言得出来：不截断时，一条记录的 `delta_hits` 就是它自己那几行的和，不必先拿到这一
-   帧的分对读数。
+   落在 k 之内，于是「这一帧在某一对上的读数」在答案里真的拿得到（不在空转候选那一串里的对，就是这一帧在它上面
+   读作零，因为那一串没被 k 截过）。逐候选把 `pairs[]` 里每一对的两侧读数相加，hits 与 deepest 两格都得等于那条
+   记录的 `delta_hits` / `delta_depth`，而它的 `touched_{hits,deepest}` 就是同一批对的绝对和。每一行自己带的
+   命中差量让同一件事在真工程的候选上也断言得出来：不截断时，一条记录的 `delta_hits` 就是它自己那几行的和。
 
 二、sum 型目标可比——同样判在这份样机上，因为这一条的内容就是 `分对和(候选) = 分对和(帧) + 差量`：帧
    那一串完整时，两侧都拼得回来；在真工程上它退成「给每个候选加同一个常数」，那是算术，不是读数。样机上四个候选
@@ -18,9 +17,9 @@
 三、动不了任何对的候选（转一根没有几何的骨）答 `pairs_touched` 0、两个差量 0、`pairs[]` 空，而且答案里没有
    `frame_*`：这一形状不付帧自己的那一趟走。空列表仍然什么都不答。
 
-四、k 截断每一条骨对列表，帧那一份也不例外；而帧自己的两个标量是聚合、不是列表，一个都不动：真工程上同一帧
-   k=16 与 k=0 各问一次，`frame_hits` 与 `frame_deepest_cm` 逐格相同，帧那一串的记录数分别是 16 与 0，候选的
-   记录数是 `min(pairs_touched, k)`。
+四、k 截断每一条骨对列表，空转候选那一串（这一帧自己的方向）也不例外；而帧自己的两个标量是聚合、不是列表，一
+   个都不动：真工程上同一帧 k=16 与 k=0 各问一次，`frame_hits` 与 `frame_deepest_cm` 逐格相同，空转候选的记录
+   数分别是 16 与 0，其余候选的记录数是 `min(pairs_touched, k)`。
 
 样机由 generate_fixtures 从本用例自己写下的 .spec 造到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。两簇各自
 三根骨（面、扎进面里的小片、离小片 2.4 厘米但一片都不相交的安静小片），两簇相距 100 单位：两个候选各转一簇的那
@@ -217,20 +216,15 @@ def the_generated():
     return held.get("data") or {}
 
 
-def the_frame_records(data):
-    """这一帧自己在每一对上的读数，按骨对认，不按下标。"""
-    return {(pair["a"], pair["b"]): pair for pair in (data["candidates"][-1].get("frame_pairs") or [])}
-
-
 class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
 
     def test_the_difference_of_a_candidate_is_this_frames_reading_of_the_same_pairs_on_a_fixture(self):
         data = a_reading("far_apart")
         records = data["candidates"]
         zero = records[-1]
-        before = {(pair["a"], pair["b"]): pair for pair in zero["frame_pairs"]}
-        self.assertLess(len(before), K, "the frame read %d pair(s): the cut may have taken some, so a pair missing "
-                                        "from its list may still read something" % len(before))
+        before = {(pair["a"], pair["b"]): pair for pair in zero["pairs"]}
+        self.assertLess(len(before), K, "the frame's own list holds %d pair(s): the cut may have taken some, so a "
+                                        "pair missing from it may still read something" % len(before))
         for record in records[:-1]:
             listed = record["pairs"]
             self.assertEqual(record["pairs_touched"], len(listed),
@@ -252,9 +246,9 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             self.assertLessEqual(abs(record["delta_depth"] - (deepest - was_deepest)), DEPTH_TOLERANCE_CM,
                                  "candidate %d: the two depths do not subtract" % record["index"])
 
-    def test_a_candidates_difference_is_the_sum_of_its_own_rows(self):
-        #   真工程上帧那一串被 k 截过，于是「这一帧在同一对上的读数」拿不到；每一行自己带的差量让同一件事在候选自己那几
-        #   行上成立，不必先要一份基线。
+    def test_a_candidates_hit_difference_is_the_sum_of_its_own_rows(self):
+        #   真工程上帧那一串被 k 截过，于是「这一帧在同一对上的读数」拿不到；每一行自己带的命中差量让同一件事在候选自己
+        #   那几行上成立，不必先要一份基线。
         for frame in FRAMES:
             for record in a_reading("frame%d" % frame)["candidates"][:-1]:
                 if len(record["pairs"]) != record["pairs_touched"]:
@@ -262,11 +256,6 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
                 self.assertEqual(record["delta_hits"], sum(pair["delta_hits"] for pair in record["pairs"]),
                                  "frame %d candidate %d: the difference is not the sum of its own rows"
                                  % (frame, record["index"]))
-                self.assertLessEqual(
-                    abs(record["delta_depth"] - sum(pair["delta_deepest_cm"] for pair in record["pairs"])),
-                    DEPTH_TOLERANCE_CM,
-                    "frame %d candidate %d: the depth difference is not the sum of its own rows"
-                    % (frame, record["index"]))
 
 
     def test_a_candidate_that_moves_no_pair_answers_no_pair_and_asks_no_frame(self):
@@ -282,7 +271,7 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             self.assertEqual(0, record["delta_hits"])
             self.assertEqual(0.0, record["delta_depth"])
             self.assertEqual([], record["pairs"])
-            for key in ("frame_hits", "frame_deepest_cm", "frame_pairs"):
+            for key in ("frame_hits", "frame_deepest_cm"):
                 self.assertNotIn(key, record, "a call that asked for no frame reading answered %s" % key)
 
     def test_an_empty_list_of_candidates_answers_no_record(self):
@@ -292,10 +281,10 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
         for frame in FRAMES:
             wide = a_reading("cut16_%d" % frame)["candidates"][0]
             nothing = a_reading("cut0_%d" % frame)["candidates"][0]
-            self.assertEqual(K, len(wide["frame_pairs"]),
+            self.assertEqual(K, len(wide["pairs"]),
                              "k=16 named %d pair(s) at frame %d, though the frame reads far more than 16"
-                             % (len(wide["frame_pairs"]), frame))
-            self.assertEqual([], nothing["frame_pairs"], "k=0 named a pair at frame %d" % frame)
+                             % (len(wide["pairs"]), frame))
+            self.assertEqual([], nothing["pairs"], "k=0 named a pair at frame %d" % frame)
             self.assertEqual(wide["frame_hits"], nothing["frame_hits"],
                              "k moved the frame's hit count at frame %d" % frame)
             self.assertLessEqual(abs(wide["frame_deepest_cm"] - nothing["frame_deepest_cm"]), DEPTH_TOLERANCE_CM,

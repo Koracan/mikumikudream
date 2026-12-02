@@ -17,7 +17,7 @@
 
 候选是一份姿态：一张骨名到「这根骨的键会带的那份绝对旋转」（x,y,z,w）的表。这一帧这几根骨自己读的都是单位旋转，
 于是绕 +x 轴转 0.2 弧度写作 [sin(0.1),0,0,cos(0.1)]。下限不再有默认值，每次调用都点名它：这份用例一律点名 0，于是
-读数仍只由探距那一条边截。骨对的每一行还带这一帧自己的那一行（三个差量，帧自己的行全零），两个探距比的是整行。
+读数仍只由探距那一条边截。骨对的每一行还带这一帧自己的那一行（一个命中差量，帧自己的行是零），两个探距比的是整行。
 """
 import json
 import os
@@ -262,14 +262,6 @@ def the_candidate(data, index=0):
         raise AssertionError("the answer carries %d candidate record(s), not %d: %r"
                              % (len(candidates), index + 1, data))
     return candidates[index]
-
-
-def the_pairs(data, index=0):
-    return the_candidate(data, index).get("frame_pairs") or []
-
-
-def the_pairs_by_bone(data, index=0):
-    return {(pair["a"], pair["b"]): pair for pair in the_pairs(data, index)}
 
 
 class TheCrossingKeepsOneSurfacePerAssetTest(unittest.TestCase):

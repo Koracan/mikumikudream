@@ -3,18 +3,16 @@
 """整份模型一起转，读数还是同一份：转场景根骨，成对的深度不许跟着被转走。
 
 一根骨转起来，它子树里几乎每一根骨都被同一个刚体运动带走，于是「这一对骨彼此怎么摆」几乎没变：转过弯的候选碰到的那批
-对的命中之和只该差几个百分点，它答的每一条部位对的最深与均值也只该动几毫米（物理写回的骨与 IK 解出来的骨不跟着它走，
-那一点差就是这几格）。
+对的命中之和只该差几个百分点，深度之和平均到每一对上也只该动几毫米（物理写回的骨与 IK 解出来的骨不跟着它走，那一点差
+就是这几格）。
 
 判据一：转场景根骨（这份 miku 父索引为负一的骨里子树最大的那一根）3 度与 8 度，转过弯的候选的 delta_hits 除以「它的
-touched_hits 减它自己」不超过 5%——那个分母就是这一帧在同一批对上的命中之和；它答的每一条部位对都是这一帧自己也答的
-那一条，最深与均值各差不超过 5 毫米。
+touched_hits 减它自己」不超过 5%——那个分母就是这一帧在同一批对上的命中之和；它的 delta_depth 除以它碰到的对数不超过
+5 毫米。
 判据二：转一根父骨就是场景根骨的骨（从这一帧自己的读数里挑子树内成对最多的那个孩子）3 度，判据同判据一。
 
-旧版逐条判骨对：候选列出的每一条骨对都还在这一帧自己的读数里、深度差不超过 5 毫米（孩子那一条只判子树内部的）。骨对表
-现在按变化截，候选列出的正是变化最大的那十几条，也就是物理与 IK 那几格：一次 3 度的整份模型转过去，几对贴着探距封顶的
-单命中对会动几厘米。于是这两条的主语已经不在答案里——候选不再列「没动的那几条」——判据改落在不按 k 截断的部位对表上：
-它覆盖每一个部位对，而不是最深的那十几条骨对，也不再按骨子树分。
+逐对的读数按 k 截，两边各自排各的序，于是同一对不一定在两边都露面；候选自己那两个差量是它碰到的每一对的求和，不受 k
+影响，深度那一条就判在它身上。
 
 两条都走在真工程上（.local 的 miku + lamb），因为样机上转的都是肢体骨，抓不到这一类：样机里没有一根骨是所有骨的祖先。
 """
@@ -97,7 +95,7 @@ for case in PLAN["root_cases"]:
 #   孩子那一条：看得见的记录里子树内成对最多的那个孩子，由答案自己说。
 scored = []
 if out["zero"].get("ok") is True:
-    visible = [(pair["a"], pair["b"]) for pair in out["zero"]["data"]["candidates"][0]["frame_pairs"]]
+    visible = [(pair["a"], pair["b"]) for pair in out["zero"]["data"]["candidates"][0]["pairs"]]
     for child in PLAN["children"]:
         inside = set(child["inside"])
         scored.append((sum(1 for a, b in visible if a in inside and b in inside), str(-child["index"]),
@@ -198,15 +196,6 @@ def a_reading(held, name):
     return held.get("data") or {}
 
 
-def the_zero():
-    return a_reading(the_run()["zero"], "zero")["candidates"][0]
-
-
-def the_frame_parts():
-    """零转角那一组答的是这一帧自己的读数：部位对一行不少，也不按 k 截断。"""
-    return the_zero()["parts"] or []
-
-
 def the_turned(name):
     held = the_run()["cases"].get(name)
     if held is None:
@@ -214,18 +203,10 @@ def the_turned(name):
     return a_reading(held, name)["candidates"][1]
 
 
-def by_part(candidate):
-    return {(row["point"], row["surface"]): row for row in (candidate.get("parts") or [])}
-
-
-def frame_by_part():
-    return {(row["point"], row["surface"]): row for row in the_frame_parts()}
-
-
 class ATurnOfTheRootLeavesTheReadingWhereItWasTest(unittest.TestCase):
 
-    def the_turn_stays_where_the_frame_reads_it(self, name, subject, before):
-        """转过弯的那一组：命中之和只该差几个百分点，它答的每一条部位对的最深与均值都该留在原处。"""
+    def the_turn_stays_where_the_frame_reads_it(self, name, subject):
+        """转过弯的那一组：命中之和只该差几个百分点，深度之和平均到每一对上也只该动几毫米。"""
         turned = the_turned(name)
         self.assertGreater(turned["pairs_touched"], 0, "turning %s under %s touched no pair at all" % (subject, name))
         baseline = turned["touched_hits"] - turned["delta_hits"]
@@ -235,34 +216,23 @@ class ATurnOfTheRootLeavesTheReadingWhereItWasTest(unittest.TestCase):
                              "turning %s under %s moved the hit count of the pairs it touched by %.1f%% (%d "
                              "against %d): a rigid turn of the whole model moves nothing"
                              % (subject, name, share * 100.0, turned["touched_hits"], baseline))
-        after = by_part(turned)
-        self.assertTrue(after, "turning %s under %s answered no part pair at all" % (subject, name))
-        for key in sorted(after):
-            self.assertIn(key, before, "turning %s under %s named the part pair %s>%s, one the whole model's turn "
-                                       "cannot have brought about" % (subject, name, key[0], key[1]))
-            self.assertLessEqual(abs(after[key]["delta_deepest_cm"]), DEPTH_TOLERANCE_CM,
-                                 "turning %s under %s moved the deepest of %s>%s by %.4f cm: the part pair's own "
-                                 "geometry did not move" % (subject, name, key[0], key[1],
-                                                            after[key]["delta_deepest_cm"]))
-            self.assertLessEqual(abs(after[key]["delta_mean_cm"]), DEPTH_TOLERANCE_CM,
-                                 "turning %s under %s moved the mean of %s>%s by %.4f cm: the part pair's own "
-                                 "geometry did not move" % (subject, name, key[0], key[1],
-                                                            after[key]["delta_mean_cm"]))
-        return after
+        moved = abs(turned["delta_depth"]) / float(turned["pairs_touched"])
+        self.assertLessEqual(moved, DEPTH_TOLERANCE_CM,
+                             "turning %s under %s moved the deepest of the %d pair(s) it touched by %.3f cm apiece: "
+                             "the pairs' own geometry did not move"
+                             % (subject, name, turned["pairs_touched"], moved))
 
     def test_a_turn_of_the_scene_root_leaves_the_records_and_the_hit_count_where_they_were(self):
-        before = frame_by_part()
-        self.assertGreater(len(before), 0, "the frame's own reading named no part pair at all")
         centre = the_run()["plan"]["centre_name"]
         for name in ("root%d" % round(degrees) for degrees in ROOT_DEGREES):
-            self.the_turn_stays_where_the_frame_reads_it(name, centre, before)
+            self.the_turn_stays_where_the_frame_reads_it(name, centre)
 
     def test_a_turn_of_a_child_of_the_scene_root_leaves_the_reading_where_it_was(self):
         held = the_run()
         child = held["chosen_child"].get("name")
         self.assertIsNotNone(child, "no child of the scene root carries a visible pair inside its subtree: %r"
                              % (held["chosen_child"],))
-        self.the_turn_stays_where_the_frame_reads_it("child", child, frame_by_part())
+        self.the_turn_stays_where_the_frame_reads_it("child", child)
 
 
 if __name__ == "__main__":

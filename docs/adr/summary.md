@@ -21,7 +21,7 @@
 - [0017](0017-text-is-split-by-its-reader.md)：文本按读者分三档，身份不是文本，诊断不翻译
 - [0018](0018-the-bake-reads-the-world-the-preview-reads.md)：烘焙读的是导出预览那一份世界，一趟走完落若干份产物
 - [0019](0019-the-external-parent-is-a-scene-edge-the-bake-folds.md)：外部親是编辑期的场景边，烘焙折进被绑节点自己的键
-- [0020](0020-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，答骨对与部位对，下限由调用者点名
+- [0020](0020-a-crossing-is-bounded-between-two-bone-subtrees.md)：穿插有界在探距之内，两侧是骨子树，答骨对与组对，下限由调用者点名
 - [0021](0021-a-candidate-is-the-key-about-to-be-written.md)：候选就是即将写入的键，产品答代价与留不住的骨，策略留在脚本
 - [0022](0022-the-assembly-crosses-as-a-snapshot-and-skinning-is-the-renderers.md)：一批字节以快照跨到绘制线程，骨流走贴图，蒙皮归渲染器
 - [0023](0023-the-runtime-data-root-and-the-extension-surfaces.md)：运行期贴 exe，数据根可退，用户的包装进一格，插件同级信任

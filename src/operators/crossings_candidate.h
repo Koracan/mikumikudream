@@ -130,21 +130,10 @@ struct CrossingsPairRecord {
     CrossingsReading before;
 };
 
-//   One part pair of one candidate: the part its points stand in, the part its surface stands in, and the two readings
-//   summed over every direction that landed in it. Each side is one grouping's fact: the points are vertices, so their
-//   part is the material's, and the surface is triangles, so its part is the bone's display frame's.
-struct CrossingsPartPair {
-    std::uint32_t point = 0;
-    std::uint32_t surface = 0;
-    CrossingsReading now;
-    CrossingsReading before;
-};
-
 //   One candidate's answer: the bone pairs it touched, each with the reading it now has and the reading this frame had
 //   for it, so both the sums and the signed difference against the frame are this pair or that one, added up.
 struct CrossingsCandidateReading {
     std::vector<CrossingsPairRecord> pairs;
-    std::vector<CrossingsPartPair> parts;
     std::uint32_t pairs_touched = 0;
     std::uint32_t touched_hits = 0;
     float touched_deepest = 0.0f;
@@ -154,10 +143,6 @@ struct CrossingsCandidateReading {
 
 void measure_candidate(CrossingsFixture &fixture, const CrossingsGeometry &geometry, const CrossingsDelta &candidate,
                        float reach, float min_depth, CrossingsCandidateReading *out);
-
-//   This frame's own part pairs, summed direction by direction the way a candidate's are. Asking for them is what walks
-//   every pair the frame found within the reach.
-std::vector<CrossingsPartPair> the_frames_parts(CrossingsFixture &fixture, const CrossingsGeometry &geometry);
 
 //   What a candidate pose costs the frame it moves, read two ways: how the joints turned - the angle the one that turned
 //   most went through, the mean over the bones that turned at all (a caller adds them up by multiplying with the count),
