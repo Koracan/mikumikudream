@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -23,6 +24,11 @@ struct PoseTableRange {
 };
 
 PoseTableRange the_frames_a_pose_table_covers(const EditData &edit);
+
+//   The sentence a reading of the settled world refuses a session in the other preview with: the export preview is the
+//   reproducible world, and a reading taken under the other one would answer a world the picture is not showing. Empty
+//   when this session stands in the export preview, which is the rule both readings answer under.
+std::string the_export_rule_refusal(std::string_view op, const session::View &view);
 
 //   One frame of the table: the rows the world's write-back wrote there. That write-back is the whole of what the settled
 //   pose of a frame carries beyond the pose the frame's own motion gives it, so a row of no rows is a frame the world

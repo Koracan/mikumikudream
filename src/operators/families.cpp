@@ -1,5 +1,6 @@
 #include "operators/families.h"
 
+#include "operators/bone_world_family.h"
 #include "operators/camera_family.h"
 #include "operators/crossings_family.h"
 #include "operators/curve_plot_family.h"
@@ -56,6 +57,7 @@ void register_every_family() {
     register_ik_solve();
     register_export_family();
     register_crossings_family();
+    register_bone_world_family();
     register_json_echo();
 }
 

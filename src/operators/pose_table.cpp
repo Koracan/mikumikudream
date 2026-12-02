@@ -54,6 +54,20 @@ PoseTableRange the_frames_a_pose_table_covers(const EditData &edit) {
     return range;
 }
 
+std::string the_export_rule_refusal(std::string_view op, const session::View &view) {
+    if (view.preview() == session::kPreviewExport)
+        return {};
+    return TextBuilder()
+        .literal(op)
+        .literal(": refusing: this reading answers the pose the export preview has already simulated at this frame,"
+                 " and this session is in the '")
+        .literal(view.preview())
+        .literal("' preview (set_preview('")
+        .literal(session::kPreviewExport)
+        .literal("') puts it in the one this call answers); nothing was done")
+        .take();
+}
+
 SettledFramePose the_settled_pose_of_a_frame(const EditData &edit, const session::View &view, long long asked) {
     SettledFramePose out;
     const PoseTableRange range = the_frames_a_pose_table_covers(edit);

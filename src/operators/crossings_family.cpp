@@ -506,16 +506,8 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
                               const session::EditStack &) {
     const char *op = "crossings";
     Answer answer;
-    if (view.preview() != session::kPreviewExport) {
-        answer.refuse(
-            TextBuilder()
-                .literal(op)
-                .literal(": refusing: a reading of the crossing answers the pose the export preview has already"
-                         " simulated at this frame, and this session is in the '")
-                .literal(view.preview())
-                .literal("' preview (set_preview('")
-                .literal(session::kPreviewExport)
-                .literal("') puts it in the one this call answers); nothing was done"));
+    if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
+        answer.refuse(preview_refusal);
         return answer;
     }
     //   The table's own door refuses a frame outside the range its poses cover, and names both ends of that range while
