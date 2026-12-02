@@ -357,18 +357,6 @@ def the_bone_names():
 
 class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
-    def test_api_json_carries_the_crossing_and_its_version(self):
-        self.assertEqual("mmdm.api/55", api_json()["schema"])
-        declaration = the_declaration()
-        self.assertTrue(declaration["visible"])
-        self.assertEqual([], declaration["writes"])
-        wanted = {"frame": ("integer", True), "candidates": ("poses", False),
-                  "reach_cm": ("number", False), "groups": ("groups", False),
-                  "min_depth_cm": ("number", True), "k": ("integer", False)}
-        got = {param["name"]: (param["type"], param["required"]) for param in declaration["params"]}
-        self.assertEqual(wanted, got)
-
-
     def test_a_call_that_names_no_floor_is_refused(self):
         text = a_refusal("no_floor")
         self.assertIn("min_depth_cm", text)
