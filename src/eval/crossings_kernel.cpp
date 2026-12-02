@@ -102,11 +102,6 @@ constexpr float kWallCone = -0.5f;
 //   fraction of a degree. Twice the bound carries the reading past those meetings.
 constexpr float kBehindSlack = 2.0f;
 
-//   The longest edge of a triangle: how far past its face a point can stand and still be beside that face at all.
-float the_longest_edge(const Vec3 &a, const Vec3 &b, const Vec3 &c) {
-    return std::max(length(b - a), std::max(length(c - b), length(a - c)));
-}
-
 //   One room per triangle, laid once per asset: a face that finds no wall behind it is a sheet and holds nothing, which
 //   is zero.
 void lay_the_walls(CrossingsSolid *solid) {
@@ -537,12 +532,11 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
         const float room = row < lanes.wall.size() ? lanes.wall[row] : 0.0f;
         const bool over_the_face =
             nearest_on_triangle(vec3(points.x[at], points.y[at], points.z[at]), a, b, c).over_the_face;
-        const bool beside_the_face = best[at] < kBehindSlack * the_longest_edge(a, b, c);
         //   A face with no room behind it has no inside to stand in: nothing penetrates a sheet. The reach is no
         //   allowance for one - a caller asking for everything reads every surface that has an interior, and no more.
         const float held_to = kBehindSlack * room;
         hits[at].distance = best[at];
-        hits[at].inside = side[at] < 0.0f && (over_the_face || beside_the_face) && best[at] < held_to;
+        hits[at].inside = side[at] < 0.0f && over_the_face && best[at] < held_to;
         hits[at].normal = normal[at];
     }
     return found;
