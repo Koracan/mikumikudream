@@ -902,8 +902,7 @@ void register_rig_family() {
     Operator dump_bones = a_rig_reading("dump_bones", OperatorVisibility::Visible, bones_of_one_frame);
     dump_bones.summary =
         "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object"
-        " per bone, carrying that bone's world matrix. It writes the product and nothing else: dump_bones(model, output,"
-        " format)";
+        " per bone, carrying that bone's world matrix. It writes the product and nothing else";
     dump_bones.params = {
         OperatorParam{"model", false,
                       "the model this session stands on, as a pin: it only accepts a value that is that model, and a"

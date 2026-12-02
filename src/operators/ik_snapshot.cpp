@@ -282,8 +282,7 @@ void register_ik_snapshot() {
         " chain whose goal is a controller, the turn that keeps the end bone's orientation becomes that key's rotation."
         " A frame the chain already answers on keeps the rotation its cell already says, because the pose shown there"
         " already is the chain's answer. The value goes through the door a motion key is written through, so one call is"
-        " one key at one frame and one step of the undo stack; no_op means the cell already read exactly this value:"
-        " ik_snapshot(chain, frame, model)";
+        " one key at one frame and one step of the undo stack; no_op means the cell already read exactly this value";
     snapshot.params = {
         OperatorParam{"chain", true,
                       "which chain this call is about: the name ik_chains lists, or that chain's constraint when two"

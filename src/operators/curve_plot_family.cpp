@@ -139,7 +139,7 @@ static_assert(!touches_state_of_implementation<CurvePlotRead>);
 void register_curve_plot_family() {
     Operator plot{"curve_plot", OperatorVisibility::Visible};
     plot.summary =
-        "read the plot a curve is drawn in and where a press on it lands: curve_plot(curve, extent, point, handle)."
+        "read the plot a curve is drawn in and where a press on it lands."
         " It answers the"
         " rectangle inside the extent it is given, the two handles, the sampled polyline, which handle a press at point"
         " lands on, whether that point is still on the plot, and the four numbers a drag of the held handle to that point"

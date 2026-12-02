@@ -563,8 +563,8 @@ void register_picture_family() {
         " bone that cannot translate and a square for one that can - a controller's marker, or the scene camera's gaze"
         " dot), the bone or controller it belongs to, the camera-space depth the choice was made on, how far the pixel"
         " is from that marker's centre, and how many markers this model puts under it at all. It picks the markers the"
-        " overlay draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure;"
-        " pick(x, y, width, height, model). The canvas it reads on is the pixel pair the call itself names: the window"
+        " overlay draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure."
+        " The canvas it reads on is the pixel pair the call itself names: the window"
         " reads it off its own viewport widget and a script declares its own";
     pick.params = {
         OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
@@ -592,7 +592,7 @@ void register_picture_family() {
     frame.summary =
         "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the"
         " display switches are the ones this view already holds, nothing moves, and the answer names the file it wrote"
-        " and the renderer that drew it: render_frame(output, width, height, device, part_colours). With part_colours"
+        " and the renderer that drew it. With part_colours"
         " on, every material segment is painted in the colour of the group its surface belongs to and the answer"
         " carries the table that colour came from; the cpu raster is refused by name for that cell. Both renderers"
         " draw the batch"

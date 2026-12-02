@@ -158,7 +158,7 @@ void register_history_family() {
         "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
         " is appended and the answer says so as no_op. The door's"
         " listener calls it once when an outermost scope closes, and a script may call it by name to make a step"
-        " sooner. It writes the history and nothing else: push_checkpoint(label)";
+        " sooner. It writes the history and nothing else";
     checkpoint.params = {OperatorParam{
         "label", false,
         "what this cell is called in the history; left out means 'checkpoint'. The scope close names it after the"

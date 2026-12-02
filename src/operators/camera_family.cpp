@@ -36,8 +36,7 @@ void register_camera_family() {
         " records is refused by name, because the evaluator would silently pick the later one. The camera track belongs"
         " to the scene and not to any model. Its data is the key as it now reads - frame, look_at, rotation, distance,"
         " fov, perspective and the six curves - plus action (inserted or replaced); no_op means the key already read"
-        " exactly these numbers and curves, so nothing was written: camera_set_key(frame, look_at, rotation, distance,"
-        " fov, perspective, interpolation)";
+        " exactly these numbers and curves, so nothing was written";
     camera_set_key.params = {
         OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", "", ParamType::Integer},
         OperatorParam{"look_at", false,

@@ -705,7 +705,7 @@ void register_crossings_family() {
         "without groups), the bones a key would not hold, and at most k bone pairs; every row also carries "
         "push_cm, the mean way out of the surface, and at_cm, the mean place the points stand at. Reach, "
         "depths and both directions are centimetres, a model unit being 8. It writes nothing; the first call "
-        "walks the preview's world once. crossings(frame, candidates, reach_cm, groups, min_depth_cm, k)";
+        "walks the preview's world once.";
     crossings.params = {
         OperatorParam{"frame", false,
                       "the frame to answer: any frame the value's keys cover, else refused by name; left out, the "

@@ -266,8 +266,7 @@ void register_key_reads_family() {
         " translation and rotation, each of its four curves, and whether it still carries the VMD interpolation block"
         " the file gave it. Its data names the address, says whether a key stands there (found) and how many records"
         " the frame carries (records), and gives the key's own fields only when exactly one record stands there - two"
-        " records do not name one key, so none is picked. A name that is neither is refused with both readings named:"
-        " motion_key(name, frame, model)";
+        " records do not name one key, so none is picked. A name that is neither is refused with both readings named";
     one.params = {name_param(), frame_param(), model_param()};
     one.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -282,8 +281,7 @@ void register_key_reads_family() {
         "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
         " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
         " the frame carries (records), and gives the weight only when exactly one record stands there - two records do"
-        " not name one key, so no weight is picked. A morph this model does not carry is refused by name:"
-        " motion_morph_key(morph, frame, model)";
+        " not name one key, so no weight is picked. A morph this model does not carry is refused by name";
     morph.params = {morph_param(), frame_param(), model_param()};
     morph.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -298,7 +296,7 @@ void register_key_reads_family() {
         "read one key of the scene's own camera track at (frame): its look-at point, rotation, distance, field of view,"
         " projection and six curves. Its data says whether a key stands there (found) and how many records the frame"
         " carries (records), and gives the key's own fields only when exactly one record stands there; a frame with no"
-        " key answers found false: camera_key(frame)";
+        " key answers found false";
     camera.params = {frame_param()};
     camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

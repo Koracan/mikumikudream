@@ -873,7 +873,7 @@ Operator a_view_write(const char *name, OperatorVisibility visibility, Implement
 void register_view_writes() {
     Operator preview = a_view_write("set_preview", OperatorVisibility::Visible, preview_this_call_names);
     preview.summary =
-        "set which preview this session is in: set_preview(name). Export is bit-for-bit reproducible and is what"
+        "set which preview this session is in. Export is bit-for-bit reproducible and is what"
         " delivery and criteria read; real-time is the one you look at, it keeps going and is not reproducible. It is"
         " one cell of the view and not an edit: no dirty flag, and the cell does not travel with a"
         " project file; the world's start point is derived from this cell by the layer that walks a world. Its data is"
@@ -894,7 +894,7 @@ void register_view_writes() {
 
     Operator device = a_view_write("set_render_device", OperatorVisibility::Visible, render_device_this_call_names);
     device.summary =
-        "choose the renderer this run draws its frames with: set_render_device(device). It is one cell of the view and"
+        "choose the renderer this run draws its frames with. It is one cell of the view and"
         " not an edit: no dirty flag, and the cell does not travel with a project file. The cell is born with the run -"
         " a front end with a real window draws with the gpu renderer, one with no window with the cpu raster - and what"
         " it decides is which renderer render_frame draws with when that call names none. Its data is the device the"
@@ -918,7 +918,7 @@ void register_view_writes() {
 
     Operator attach = a_view_write("attach_view", OperatorVisibility::Visible, view_attachment_this_call_names);
     attach.summary =
-        "attach the preview view to the scene camera, or let it go: attach_view(attached). Attached, the viewport draws"
+        "attach the preview view to the scene camera, or let it go. Attached, the viewport draws"
         " what the scene camera frames at this frame and the three mouse gestures write that camera - holding a"
         " candidate until Return lands one camera key; detached, the framing is handed back to the editor camera"
         " without a jump. Attaching itself is not an edit: not one byte of a project file; what it changes is which"
@@ -951,8 +951,9 @@ void register_view_writes() {
 
     Operator move = a_view_write("move_view", OperatorVisibility::Visible, camera_this_call_moves);
     move.summary =
-        "move the camera the view is looking through by one navigation and say what it did: move_view(width, height,"
-        " gesture, dx, dy, steps). The canvas is the pair the caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of looking, immediate - not one byte of a"
+        "move the camera the view is looking through by one navigation and say what it did. The canvas is the pair the"
+        " caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of"
+        " looking, immediate - not one byte of a"
         " project file; attached, that is the scene camera and the gesture is held as a"
         " candidate until Return lands that frame's whole camera key. Both turn the same way and neither stops at a"
         " bound; a dolly passes through the look-at. Its data is the gesture, whether the view is attached, the dx /"
@@ -986,7 +987,7 @@ void register_view_writes() {
 
     Operator playback = a_view_write("play_pause", OperatorVisibility::Visible, playback_this_call_turns);
     playback.summary =
-        "put the playback cell where this call names it: play_pause(playing). The View menu row, the P key and the"
+        "put the playback cell where this call names it. The View menu row, the P key and the"
         " timeline's play button all land on this one operator, and so does a script; the row hands it the opposite of"
         " the cell the window reads, so one click still turns it. Asking for the state it already stands in changes"
         " nothing and says no_op instead of writing. It writes no edit data and not one byte of a project file; a beat"
@@ -1006,7 +1007,7 @@ void register_view_writes() {
 
     Operator bone = a_view_write("select_bone", OperatorVisibility::Internal, bone_this_call_names);
     bone.summary =
-        "select a bone by index: select_bone(index, model). The selection is a set of bones in the order they were"
+        "select a bone by index. The selection is a set of bones in the order they were"
         " clicked, and the last one is the main selection (the one the handle is drawn over and the properties panel"
         " shows). It is the view's own: not a byte of a project file, and an index the skeleton does not"
         " carry is refused by name instead of clamped. Its data is the bone's name and index, the mode, every cell of"
@@ -1029,8 +1030,8 @@ void register_view_writes() {
 
     Operator key = a_view_write("select_key", OperatorVisibility::Visible, key_this_call_names);
     key.summary =
-        "select the key that row holds at that frame and leave the cursor where it stands: select_key(row, frame,"
-        " mode). A click on a diamond in the time view ends here, and none of these calls moves the playhead, because"
+        "select the key that row holds at that frame and leave the cursor where it stands. A click on a diamond in the"
+        " time view ends here, and none of these calls moves the playhead, because"
         " the frame moves on the calls that name a frame. The selected keys are the view's own (not a byte of a project"
         " file), and they are what the key-writing calls act on. The mode says how this one key changes the set:"
         " replace clears it and selects this key, add puts it in (an existing copy moves to the main place and is not"
@@ -1067,7 +1068,7 @@ void register_view_writes() {
 
     Operator clear = a_view_write("clear_key_selection", OperatorVisibility::Visible, key_set_this_call_empties);
     clear.summary =
-        "empty the time view's key selection: clear_key_selection(). A key set is a set, so emptying it is one call and"
+        "empty the time view's key selection. A key set is a set, so emptying it is one call and"
         " not one remove per key: the set goes and the anchor a shift click extends from goes with it. The bones, the"
         " controller, the morphs, the scene camera and the model the selection stands on do not move, and neither does"
         " the cursor; a selection is not an edit and writes not one byte of a project file. Its"
@@ -1098,7 +1099,7 @@ void register_view_writes() {
     Operator row = a_view_write("select_row", OperatorVisibility::Visible, row_this_call_names);
     row.summary =
         "select what one row of the row model stands for: the bone, the morph, the controller, the model or the scene"
-        " camera: select_row(row, mode). The selection is a set of bones in the order they were clicked, and the last"
+        " camera. The selection is a set of bones in the order they were clicked, and the last"
         " one is the main selection. It is the view's own (not a byte of a project file); a row that"
         " stands for no selection - a group row - is refused by name instead of clearing it. Its data is the row's"
         " identity, its kind, the mode, the name of the bone / morph / controller it selected, and every cell of the"
@@ -1129,7 +1130,7 @@ void register_view_writes() {
 
     Operator panel = a_view_write("switch_panel", OperatorVisibility::Visible, panel_this_call_puts_in_place);
     panel.summary =
-        "show or hide one panel by its name: switch_panel(panel, on). The second argument is the state the panel ends"
+        "show or hide one panel by its name. The second argument is the state the panel ends"
         " in and not a change: on shows it, off hides it, and asking for the state it already has changes nothing and"
         " is not an error; a panel name outside the closed set is refused by name instead of guessed. It changes a way"
         " of looking and not the edit data: not one byte of a project file. Its data"
@@ -1153,7 +1154,7 @@ void register_view_writes() {
     display.summary =
         "switch the four display switches a drawn frame goes through: the handles over the selected bone, the world"
         " grid, the world axes and the overlay layer (the bone markers of the selected model and the scene camera's"
-        " gizmo; the gpu renderer draws that one): render_display(gizmo, grid, axes, overlay), where naming none of"
+        " gizmo; the gpu renderer draws that one). Naming none of"
         " them is refused. It changes a way of looking, not the edit data: not one byte of the project file. Its data"
         " is the four switches as they now stand and whether the view moved; no_op"
         " when every switch the call names already stood where it puts them, written when at least one of them turned";

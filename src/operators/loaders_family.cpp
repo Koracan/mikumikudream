@@ -431,7 +431,7 @@ void register_loaders_family() {
 
     Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
     project.summary =
-        "open a project file as the session: open_project(path). Every model reference the file names is"
+        "open a project file as the session. Every model reference the file names is"
         " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
         " the document this call opened - the one it already stood on while the document carries that"
         " identity, and the document's first model otherwise - so a session that has just opened a project"
@@ -454,7 +454,7 @@ void register_loaders_family() {
                      " models around it keep"
                      " their own actions, and the camera keys the file carries are left out and counted (a camera"
                      " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
-                     " past the highest frame a frame number holds is refused whole: open_motion(path)."
+                     " past the highest frame a frame number holds is refused whole."
                      " Its data says what landed: path, model, identity, bone_keys, morph_keys and ik_keys for the"
                      " keys this import brought, shift_frames for how far every one of them moved, start_frame,"
                      " max_key_frame,"
@@ -483,7 +483,7 @@ void register_loaders_family() {
                      " data says what landed: path, camera_keys for the keys this import"
                      " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
                      " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
-                     " not load: open_camera(path)";
+                     " not load";
     camera.params = {OperatorParam{"path", true,
                                    "the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                    " left out, and the answer names how many of each",

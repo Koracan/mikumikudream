@@ -506,7 +506,7 @@ Operator a_writing_operator(const char *name, OperatorVisibility visibility, Imp
 
 void register_writing_family() {
     Operator save = a_writing_operator("save_project", OperatorVisibility::Visible, save_project);
-    save.summary = "write the session to a project file: save_project(path, encoding). Its data is the file it left"
+    save.summary = "write the session to a project file. Its data is the file it left"
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
                    " camera_keys. The encoding is binary (the default) or text";
     save.params = {
@@ -529,8 +529,8 @@ void register_writing_family() {
     camera.summary =
         "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
         " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
-        " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business:"
-        " export_camera(path). Its data is the file it left and what landed in it: outputs (role camera-vmd,"
+        " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business."
+        " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
         " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances";
     camera.params = {
         OperatorParam{"path", true, "where to write the scene's camera track as a VMD", "", ParamType::Text, false}};

@@ -239,7 +239,7 @@ void register_scene_family() {
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
                   " the models that were there keep their identity and their motion. The selection is"
                   " stood on the model this call appended (its identity and nothing else), so the next call of the"
-                  " session is about the model that was just imported: add_model(path). Its data says what landed:"
+                  " session is about the model that was just imported. Its data says what landed:"
                   " model is the position it took, identity the number the pool gave it, bones how many it carries,"
                   " instances and order the scene it joined";
     add.params = {OperatorParam{"path", true,
@@ -254,7 +254,7 @@ void register_scene_family() {
 
     Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, model_taken_out);
     remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
-                     " after it move up by one position and keep their own numbers: delete_model(model). Its data says"
+                     " after it move up by one position and keep their own numbers. Its data says"
                      " The selection lands on the model that takes the removed one's place - the one at that position,"
                      " and the last one when the removed model stood at the end - while it stood on the removed model,"
                      " and on no model when the scene is left holding none; a selection on another model does not move."
@@ -276,7 +276,7 @@ void register_scene_family() {
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
                    " nothing but the order moves - every model keeps its own number, its"
                    " motion and where that motion puts it. A move to the position the model already"
-                   " stands on moves nothing and is refused by name: move_model(identity, to). Its data says what"
+                   " stands on moves nothing and is refused by name. Its data says what"
                    " moved: identity, from, to, instances and the order the scene stands in afterwards";
     move.params = {
         OperatorParam{"identity", true,

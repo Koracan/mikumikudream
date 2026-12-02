@@ -951,8 +951,7 @@ void register_export_family() {
         " bakes: the world can move it. The products carry the frames first_frame..last_frame, which default to this"
         " session's start frame and the largest frame any key reaches; the world is always seeded at the start frame"
         " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
-        " values come from. Left out (or None) means the current model and one path:"
-        " export_baked_vmd(models, paths, first_frame, last_frame)";
+        " values come from. Left out (or None) means the current model and one path";
     export_now.params = {
         OperatorParam{"models", false,
                       "the models this call bakes, each by the identity the readings report (#3); left out means the"

@@ -199,7 +199,7 @@ Operator a_frame_write(const char *name, OperatorVisibility visibility, Implemen
 void register_frame_family() {
     Operator set_frame = a_frame_write("set_frame", OperatorVisibility::Visible, cursor_stands_on_frame);
     set_frame.summary =
-        "scrub the session to a frame: set_frame(frame). It writes the view (where the cursor stands, and the candidate"
+        "scrub the session to a frame. It writes the view (where the cursor stands, and the candidate"
         " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
         " past the last key is a legal frame, and a frame before the start frame is refused by name rather than silently"
         " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
@@ -216,7 +216,7 @@ void register_frame_family() {
 
     Operator step_frame = a_frame_write("step_frame", OperatorVisibility::Visible, cursor_steps_from_where_it_stands);
     step_frame.summary =
-        "move the cursor by a relative number of frames: step_frame(frames). The start frame is the only end a step is"
+        "move the cursor by a relative number of frames. The start frame is the only end a step is"
         " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
         " a step past the last key is not clamped at all, and zero is refused by name. It brings the world to the frame"
         " it lands on, writes the view and nothing else, and answers the same frame and world cells set_frame answers,"
@@ -236,7 +236,7 @@ void register_frame_family() {
 
     Operator set_start_frame = a_frame_write("set_start_frame", OperatorVisibility::Visible, start_frame_written);
     set_start_frame.summary =
-        "move the one writable end of the timeline: set_start_frame(frame). It writes the document's own start frame (the"
+        "move the one writable end of the timeline. It writes the document's own start frame (the"
         " project file carries it), and a cursor that stood before the new start frame is brought to"
         " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
         " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"

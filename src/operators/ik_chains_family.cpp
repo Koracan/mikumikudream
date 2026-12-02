@@ -267,7 +267,7 @@ void register_ik_chains_family() {
         " this frame: solved, the solver's outcome, the residual, the authored goal with the distance the end stands"
         " short of it, and the reason a solve was refused; plus how many chains each kind has, the sides the arm plan"
         " could not recognize, and whether this call was answered by the store's cell (hit) or planned those chains now"
-        " (builds). Nothing is written: ik_chains(model)";
+        " (builds). Nothing is written";
     chains.params = {
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"

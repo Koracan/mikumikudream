@@ -32,7 +32,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
   },
   "operators": [{
     "name": string,
-    "summary": string,   // 整句，末尾自带调用形状
+    "summary": string,   // 整句
     "visible": bool,   // false = 内部/验收条目：可调用，包内 PYTHON-API.md 不列它
     "writes": [string],   // document / view / history；空 = 哪个值都不写（不是 undo 的一步、也不落盘）
     "data": {   // 这条答复里 data 那一格的声明

@@ -431,7 +431,7 @@ void register_external_parents() {
         " the target stands in the node's own model, the target model or bone is missing, the edge would close a ring,"
         " or the node is an IK-solved or physics bone. A record already there writes nothing (no_op); a delete at a"
         " frame with no record is refused. Its data is the node, the frame, where it hangs on afterwards, and whether"
-        " this call wrote or took one away: external_parent(node, frame, target_model, target_bone, model, delete)";
+        " this call wrote or took one away";
     write.params = {
         OperatorParam{"node", true,
                       "the name of the node that hangs: a bone of that model, or a controller its chain plan names", "",
@@ -475,8 +475,7 @@ void register_external_parents() {
         "the nodes of the model this call names that carry records on the action's fifth track, read at one frame (the"
         " one this session stands on unless the call names another): per node where it hangs on at that frame, the"
         " frames its records stand on, and whether that target still stands - a record whose model is gone or whose bone"
-        " the skeleton no longer names is dead, and says so rather than reading as never bound. Nothing is written:"
-        " external_parents(model, frame)";
+        " the skeleton no longer names is dead, and says so rather than reading as never bound. Nothing is written";
     read.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text},
                    OperatorParam{"frame", false,
                                  "the frame the bindings are read at; left out means the frame this session stands on",
@@ -499,7 +498,7 @@ void register_external_parents() {
         "the bones one model offers a node of another model to hang on: that model's identity, its name and every bone"
         " its skeleton names, in skeleton order; a model whose file this session could not parse is refused by name."
         " The target side of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton"
-        " is left out: external_parent_targets(model)";
+        " is left out";
     targets.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
     targets.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

@@ -878,8 +878,7 @@ void register_edit_writes_family() {
         " reads the motion's own sampling there, curves included. A curve that really differs from the key's own drops"
         " the VMD interpolation block the file gave it. A name that is neither is refused with both readings named. Its"
         " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
-        " these numbers and curves, so nothing was written:"
-        " motion_set_key(name, frame, translation, rotation, interpolation, model)";
+        " these numbers and curves, so nothing was written";
     set_key.params = {
         a_param(
             "name", true,
@@ -931,7 +930,7 @@ void register_edit_writes_family() {
     add_operator(delete_key_row);
 
     Operator pose = a_write("keypose", pose_pinned);
-    pose.summary = "write this frame's keys for every row the selection holds: keypose(bone, frame). A row the gesture"
+    pose.summary = "write this frame's keys for every row the selection holds. A row the gesture"
                    " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
                    " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
                    " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
@@ -1009,7 +1008,7 @@ void register_edit_writes_family() {
         " order, in one step: the action's four track lists of every model and the scene's own camera track, and not"
         " one byte else. The first record is the one the evaluator reads at that frame, so every frame evaluates to the"
         " same pose and the same framing it did before. Its data says how many frames of each list it folded and how"
-        " many records went; a session with no such frame answers no_op and writes nothing: fold_records()";
+        " many records went; a session with no such frame answers no_op and writes nothing";
     fold.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         FoldCounts folded;
@@ -1066,7 +1065,7 @@ void register_edit_writes_family() {
     //   the document saying exactly what it said before - there is no half value to land.
     Operator preroll = a_write("set_preroll", preroll_written);
     preroll.summary =
-        "declare this document's own pre-roll: set_preroll(seed, blend_steps, hold_steps, curve). The four cells land"
+        "declare this document's own pre-roll. The four cells land"
         " together in the document's physics segment and override the profile's segment whole, so they travel with the"
         " project file, they are one step of the undo record, and the document counts as unsaved from here on. seed is"
         " one of the three starts, a length is a whole number of physics steps (0 and 0 is off), and curve is the four"

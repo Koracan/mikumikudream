@@ -327,7 +327,7 @@ std::vector<operators::OperatorParam> a_curve_face(bool on_camera) {
 void register_curve_calls() {
     add_operator(a_call_with_data(
         "hold_bone_curve",
-        "hold or drop the candidate curve of one bone key: hold_bone_curve(phase, frame, bone, model, interpolation)."
+        "hold or drop the candidate curve of one bone key."
         " The evaluation reads the channels it names on that key's own section, so the picture follows the draft while"
         " the key keeps its numbers; drop clears the draft curve and leaves the pose, camera and morph candidates alone",
         a_curve_face(false),
@@ -339,7 +339,7 @@ void register_curve_calls() {
 
     add_operator(a_call_with_data(
         "hold_camera_curve",
-        "hold or drop the candidate curve of one camera key: hold_camera_curve(phase, frame, interpolation). The scene"
+        "hold or drop the candidate curve of one camera key. The scene"
         " camera reads it for that key's own section, a framing a gesture holds still wins over it, and drop clears the"
         " draft curve and nothing else",
         a_curve_face(true),
@@ -364,7 +364,7 @@ void register_curve_calls() {
         std::string(), operators::ParamType::Numbers, static_cast<std::uint8_t>(operators::kCurveNumbers)});
     add_operator(a_call_with_data(
         "hold_preroll_curve",
-        "hold or drop the candidate curve of the pre-roll's blend segment: hold_preroll_curve(phase, curve). The world the"
+        "hold or drop the candidate curve of the pre-roll's blend segment. The world the"
         " picture reads is seeded with the four numbers while they are in hand, so a drag moves the picture and not one"
         " byte of the document; set_preroll is what lands them, and drop clears this candidate and nothing else",
         preroll_face,

@@ -199,8 +199,7 @@ void register_ik_writes() {
         " state the frame already has writes nothing (no_op); written says this call landed the record and cleared says"
         " it took the record out, with driven the state the frame reads after the call. A chain's goal and pole are not"
         " cells of this call: their native values are keys of the motion (motion_set_key, motion_delete_key) and the"
-        " world point a chain should start from is ik_snapshot's."
-        " ik_key(chain, frame, driven=true|false)";
+        " world point a chain should start from is ik_snapshot's.";
     key.params = {
         OperatorParam{"chain", true,
                       "which chain this call is about: the name ik_chains lists, or that chain's constraint when two"

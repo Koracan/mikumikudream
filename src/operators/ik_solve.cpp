@@ -725,8 +725,7 @@ void register_ik_solve() {
         " outcome, the rounds it took (loops), the residual in centimetres and beyond_reach_cm, how far past the chain's"
         " own length the point stands, signed - the two read apart, which is what tells a solve that missed from a chain"
         " that cannot reach. pose_farthest_cm, pose_mean_travel_cm and pose_farthest_bone say what the trial moved, over"
-        " the bones the chain moves. No physics runs and no key is written:"
-        " ik_solve(chain, frame, goal_world, translation, model)";
+        " the bones the chain moves. No physics runs and no key is written";
     solve.params = {
         OperatorParam{"chain", true,
                       "which chain this call is about: the name a reading lists, or that chain's constraint when two"

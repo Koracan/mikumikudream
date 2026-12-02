@@ -366,8 +366,7 @@ template <class Implementation> Operator a_component_write(const char *name, Imp
 void register_gesture_writes() {
     Operator pose = a_component_write("edit_pose", pose_component_written);
     pose.summary =
-        "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate:"
-        " edit_pose(component, value). The"
+        "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate. The"
         " evaluation reads the candidate over the motion, so the picture moves and no key is written; one Return"
         " (keypose) is what lands the keys of every selected row, at exactly the number this candidate shows. A number"
         " the bone's own bits say it cannot take is refused by name, and a rotation is projected onto the bone's fixed"
@@ -387,7 +386,7 @@ void register_gesture_writes() {
 
     Operator camera = a_component_write("edit_camera", camera_number_written);
     camera.summary =
-        "hold one number of the scene camera's framing as the gesture candidate: edit_camera(component, value). The"
+        "hold one number of the scene camera's framing as the gesture candidate. The"
         " framing this frame already reads with that one number replaced is what the assembly, the picking and the"
         " camera gizmo read off the candidate, so the picture moves and no key is written; one Return (keypose) writes"
         " the whole framing as this frame's camera key. The conversion a person reads in the window (degrees, a positive"
@@ -409,7 +408,7 @@ void register_gesture_writes() {
 
     Operator morph = a_component_write("edit_morph", morph_weight_written);
     morph.summary =
-        "hold one morph weight as the gesture candidate: edit_morph(morph, weight, model). The evaluation reads the"
+        "hold one morph weight as the gesture candidate. The evaluation reads the"
         " candidate after the motion's own sampled weight, so the picture moves and no key is written; one Return"
         " (keypose) writes the weight into this frame's morph key. A weight outside [0, 1] is held at the nearer end of"
         " that range, and the answer names the number that was typed beside the one held";
