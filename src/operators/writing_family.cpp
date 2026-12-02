@@ -510,7 +510,10 @@ void register_writing_family() {
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
                    " camera_keys. The encoding is binary (the default) or text";
     save.params = {
-        OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false},
+        OperatorParam{"path", true,
+                      "where to write the project file. The file extension is just for decoration;"
+                      " depending on the encoding, it's recommended to use .mmdm or .mmdm.json",
+                      "", ParamType::Text, false},
         OperatorParam{"encoding", false,
                       "which of the two encodings to write: binary is the compressed one, text is the indented one"
                       " the same document is written in under the same format number",
