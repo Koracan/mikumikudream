@@ -86,6 +86,87 @@ Vec3 the_side_of_a_triangle(const Vec3 &along_ab, const Vec3 &along_ac, const Ve
     return side;
 }
 
+//   The room behind a face is measured the way the reading measures a point: the nearest piece of the same bone's
+//   surface that stands behind it, seen from the face. Three numbers say what counts as one. Nothing closer than the
+//   floor is a wall, because a face carries its own back face at the same place and a doubled sheet stands two faces a
+//   few millimetres apart. Nothing farther than the cap is a wall either: a part that thick holds whatever the reach
+//   allows, so its face is a sheet here and the reach stays the only bound. And the piece has to stand behind the face
+//   within the cone its own inward side opens, because a fold running alongside it is the same surface again and not
+//   the far side of it.
+constexpr float kWallFloor = 0.05f;
+constexpr float kWallCap = 8.0f;
+constexpr float kWallCone = -0.5f;
+//   Both bounds are read with room to spare: they are measured on the surface itself, so a point standing at exactly
+//   the distance they name is the one configuration an asset repeats - a doubled sheet, a layer a hair's width over
+//   the skin - and a bound that sits on it says a different thing about the same pose than about a pose turned a
+//   fraction of a degree. Twice the bound carries the reading past those meetings.
+constexpr float kBehindSlack = 2.0f;
+
+//   The longest edge of a triangle: how far past its face a point can stand and still be beside that face at all.
+float the_longest_edge(const Vec3 &a, const Vec3 &b, const Vec3 &c) {
+    return std::max(length(b - a), std::max(length(c - b), length(a - c)));
+}
+
+//   One room per triangle, laid once per asset: a face that finds no wall behind it is a sheet and holds nothing, which
+//   is zero.
+void lay_the_walls(CrossingsSolid *solid) {
+    CrossingsTriangles &lanes = solid->triangles;
+    const std::uint32_t count = lanes.count;
+    lanes.wall.assign(static_cast<std::size_t>(count) + 8, 0.0f);
+    const float cap_squared = kWallCap * kWallCap;
+    std::uint32_t stack[64];
+    for (std::uint32_t row = 0; row < count; row++) {
+        const std::size_t at = static_cast<std::size_t>(row);
+        const Vec3 facing = vec3(lanes.n_x[at], lanes.n_y[at], lanes.n_z[at]);
+        if (!(length(facing) > 0.0f))
+            continue;
+        const Vec3 origin = vec3((lanes.a_x[at] + lanes.b_x[at] + lanes.c_x[at]) / 3.0f,
+                                 (lanes.a_y[at] + lanes.b_y[at] + lanes.c_y[at]) / 3.0f,
+                                 (lanes.a_z[at] + lanes.b_z[at] + lanes.c_z[at]) / 3.0f);
+        float best_squared = cap_squared;
+        int top = 0;
+        stack[top++] = solid->root;
+        while (top > 0) {
+            const CrossingsNode &node = solid->nodes[stack[--top]];
+            if (squared_distance_to_box(node.lo, node.hi, origin) >= best_squared)
+                continue;
+            if (!node.leaf) {
+                const CrossingsNode &left = solid->nodes[node.left];
+                const CrossingsNode &right = solid->nodes[node.right];
+                const bool left_is_nearer = squared_distance_to_box(left.lo, left.hi, origin) <=
+                                            squared_distance_to_box(right.lo, right.hi, origin);
+                stack[top++] = left_is_nearer ? node.right : node.left;
+                stack[top++] = left_is_nearer ? node.left : node.right;
+                continue;
+            }
+            for (std::uint32_t i = 0; i < node.count; i++) {
+                const std::uint32_t other = node.start + i;
+                if (other == row)
+                    continue;
+                const std::size_t at_other = static_cast<std::size_t>(other);
+                const Vec3 across = vec3((lanes.a_x[at_other] + lanes.b_x[at_other] + lanes.c_x[at_other]) / 3.0f,
+                                         (lanes.a_y[at_other] + lanes.b_y[at_other] + lanes.c_y[at_other]) / 3.0f,
+                                         (lanes.a_z[at_other] + lanes.b_z[at_other] + lanes.c_z[at_other]) / 3.0f);
+                const Vec3 offset = across - origin;
+                const float apart = length(offset);
+                if (!(apart > 0.0f) || dot(offset, facing) > kWallCone * apart)
+                    continue;
+                const float distance =
+                    length(origin - nearest_on_triangle(
+                                        origin, vec3(lanes.a_x[at_other], lanes.a_y[at_other], lanes.a_z[at_other]),
+                                        vec3(lanes.b_x[at_other], lanes.b_y[at_other], lanes.b_z[at_other]),
+                                        vec3(lanes.c_x[at_other], lanes.c_y[at_other], lanes.c_z[at_other]))
+                                        .point);
+                if (!(distance >= kWallFloor) || !(distance * distance < best_squared))
+                    continue;
+                best_squared = distance * distance;
+            }
+        }
+        if (best_squared < cap_squared)
+            lanes.wall[at] = std::sqrt(best_squared);
+    }
+}
+
 //   One triangle while a bone's surface is being laid: the three corners in the rest coordinates that bone carries, the
 //   side the asset's normals declare, and the box that counts towards the tree above it.
 struct BuildTriangle {
@@ -323,6 +404,7 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out) {
         solid.lo = solid.nodes[solid.root].lo;
         solid.hi = solid.nodes[solid.root].hi;
         lay_lane_arrays(&solid.triangles, build, count);
+        lay_the_walls(&solid);
         orders[bone] = BuildOrder{};
         out->triangle_count += count;
     }
@@ -405,6 +487,7 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
     float best_squared[kLanesAtOnce];
     float side[kLanesAtOnce];
     Vec3 normal[kLanesAtOnce];
+    std::uint32_t chosen[kLanesAtOnce] = {};
     for (std::size_t at = 0; at < kLanesAtOnce; at++) {
         best[at] = reach;
         best_squared[at] = reach * reach;
@@ -439,14 +522,27 @@ std::uint8_t nearest_crossing_within(const CrossingsSolid &solid, const Crossing
             best_squared[at] = taken ? nearest[at].distance * nearest[at].distance : best_squared[at];
             side[at] = taken ? nearest[at].side : side[at];
             normal[at] = taken ? vec3(nearest[at].nx, nearest[at].ny, nearest[at].nz) : normal[at];
+            chosen[at] = taken ? nearest[at].row : chosen[at];
             found |= taken ? static_cast<std::uint8_t>(1u << at) : 0u;
         }
     }
     for (std::size_t at = 0; at < count; at++) {
         if ((found & (1u << at)) == 0)
             continue;
+        const CrossingsTriangles &lanes = solid.triangles;
+        const std::size_t row = chosen[at];
+        const Vec3 a = vec3(lanes.a_x[row], lanes.a_y[row], lanes.a_z[row]);
+        const Vec3 b = vec3(lanes.b_x[row], lanes.b_y[row], lanes.b_z[row]);
+        const Vec3 c = vec3(lanes.c_x[row], lanes.c_y[row], lanes.c_z[row]);
+        const float room = row < lanes.wall.size() ? lanes.wall[row] : 0.0f;
+        const bool over_the_face =
+            nearest_on_triangle(vec3(points.x[at], points.y[at], points.z[at]), a, b, c).over_the_face;
+        const bool beside_the_face = best[at] < kBehindSlack * the_longest_edge(a, b, c);
+        //   A face with no room behind it has no inside to stand in: nothing penetrates a sheet. The reach is no
+        //   allowance for one - a caller asking for everything reads every surface that has an interior, and no more.
+        const float held_to = kBehindSlack * room;
         hits[at].distance = best[at];
-        hits[at].inside = side[at] < 0.0f;
+        hits[at].inside = side[at] < 0.0f && (over_the_face || beside_the_face) && best[at] < held_to;
         hits[at].normal = normal[at];
     }
     return found;

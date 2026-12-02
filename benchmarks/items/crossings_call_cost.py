@@ -341,6 +341,11 @@ def measure(env):
         readings["delta_hits." + name] = per_frame_answers(answered, "delta_hits")
         readings["touched_hits." + name] = per_frame_answers(answered, "touched_hits")
         readings["frame_hits." + name] = per_frame_answers(answered, "frame_hits")
+        readings["touched_deepest_cm." + name] = per_frame_answers(answered, "touched_deepest_cm")
+        readings["delta_depth." + name] = per_frame_answers(answered, "delta_depth")
+        readings["frame_deepest_cm." + name] = per_frame_answers(answered, "frame_deepest_cm")
+        readings["pairs." + name] = {frame: [candidate.get("pairs") for candidate in candidates or []]
+                                     for frame, candidates in answered.items()}
     for key in ("model_name", "bones", "frame", "start_frame", "max_key_frame", "physics", "preview"):
         readings["session." + key] = state.get(key)
     return {"arms": arms, "readings": readings}

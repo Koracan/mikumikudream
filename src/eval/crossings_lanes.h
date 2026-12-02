@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/math.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -14,13 +16,25 @@ struct CrossingsTriangles {
     std::vector<float> b_x, b_y, b_z;
     std::vector<float> c_x, c_y, c_z;
     std::vector<float> n_x, n_y, n_z;
+    //   The room behind each triangle: the distance from its middle along its own inward side to the first triangle of
+    //   the same bone that faces back, zero where the face is a sheet with no such wall within the cap.
+    std::vector<float> wall;
     std::uint32_t count = 0;
 
     bool empty() const { return count == 0; }
-    std::size_t bytes() const { return 12 * a_x.size() * sizeof(float); }
+    std::size_t bytes() const { return 13 * a_x.size() * sizeof(float); }
 };
 
 constexpr std::size_t kLanesAtOnce = 8;
+
+//   Where a point meets a triangle: the point of it nearest to that point, and whether that point stands on the face
+//   rather than on one of its edges or corners. A face covers the point it is nearest to; an edge or a corner only
+//   stands beside it, and being beside a surface says nothing about being behind it.
+struct CrossingsNearestOnTriangle {
+    Vec3 point;
+    bool over_the_face = false;
+};
+CrossingsNearestOnTriangle nearest_on_triangle(const Vec3 &p, const Vec3 &a, const Vec3 &b, const Vec3 &c);
 
 //   Up to eight points read against one surface in one descent. The components are laid apart so a box is judged
 //   against the whole window in one vector, each point against its own best; slots a caller leaves past count are never
@@ -42,6 +56,8 @@ struct CrossingsLeafNearest {
     float nx;
     float ny;
     float nz;
+    //   The row of the triangle that answered, which is the row whose room stands behind this point.
+    std::uint32_t row;
 };
 
 //   The eight lanes of one leaf against a window of points, and the window's own box test: one pass over the lane

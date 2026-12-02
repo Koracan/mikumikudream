@@ -78,6 +78,9 @@ void build_crossings_geometry(const ModelAsset &asset, CrossingsGeometry *out);
 //   What one point reads at its nearest triangle within the reach: the Euclidean distance to that triangle's nearest
 //   point - which is the depth - which side of its plane the point stands on, and the side that surface itself faces -
 //   the way out. The normal is in the frame the query was asked in.
+//   Standing behind the surface is not standing inside it: a face holds a point that stands over its own face at any
+//   depth, and one that stands beside it no farther past than its own extent, and either of them only as deep as the
+//   room behind that face - twice over, so that a pose turned a fraction of a degree does not answer another reading.
 struct CrossingsHit {
     float distance = 0.0f;
     bool inside = false;

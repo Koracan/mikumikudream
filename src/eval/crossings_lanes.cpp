@@ -19,37 +19,33 @@
 
 namespace mmdm {
 
-namespace {
-
-Vec3 closest_on_triangle(const Vec3 &p, const Vec3 &a, const Vec3 &b, const Vec3 &c) {
+CrossingsNearestOnTriangle nearest_on_triangle(const Vec3 &p, const Vec3 &a, const Vec3 &b, const Vec3 &c) {
     const Vec3 ab = b - a, ac = c - a, ap = p - a;
     const float d1 = dot(ab, ap), d2 = dot(ac, ap);
     if (d1 <= 0.0f && d2 <= 0.0f)
-        return a;
+        return CrossingsNearestOnTriangle{a, false};
     const Vec3 bp = p - b;
     const float d3 = dot(ab, bp), d4 = dot(ac, bp);
     if (d3 >= 0.0f && d4 <= d3)
-        return b;
+        return CrossingsNearestOnTriangle{b, false};
     const float vc = d1 * d4 - d3 * d2;
     if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f)
-        return a + ab * (d1 / (d1 - d3));
+        return CrossingsNearestOnTriangle{a + ab * (d1 / (d1 - d3)), false};
     const Vec3 cp = p - c;
     const float d5 = dot(ab, cp), d6 = dot(ac, cp);
     if (d6 >= 0.0f && d5 <= d6)
-        return c;
+        return CrossingsNearestOnTriangle{c, false};
     const float vb = d5 * d2 - d1 * d6;
     if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f)
-        return a + ac * (d2 / (d2 - d6));
+        return CrossingsNearestOnTriangle{a + ac * (d2 / (d2 - d6)), false};
     const float va = d3 * d6 - d5 * d4;
     if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
         const float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return b + (c - b) * w;
+        return CrossingsNearestOnTriangle{b + (c - b) * w, false};
     }
     const float denominator = 1.0f / (va + vb + vc);
     const float v = vb * denominator, w = vc * denominator;
-    return a + ab * v + ac * w;
-}
-
+    return CrossingsNearestOnTriangle{a + ab * v + ac * w, true};
 }
 
 #if MMDM_CROSSINGS_LANES_INTEL
@@ -186,6 +182,7 @@ MMDM_CROSSINGS_LANES_KERNEL void read_leaf_lanes_avx2(const CrossingsTriangles &
         const __m256 lane = _mm256_set1_epi32(first);
         out[at].distance = smallest;
         out[at].side = _mm_cvtss_f32(_mm256_castps256_ps128(picked));
+        out[at].row = start + static_cast<std::uint32_t>(first);
         out[at].nx = _mm_cvtss_f32(_mm256_castps256_ps128(_mm256_permutevar8x32_ps(nx, lane)));
         out[at].ny = _mm_cvtss_f32(_mm256_castps256_ps128(_mm256_permutevar8x32_ps(ny, lane)));
         out[at].nz = _mm_cvtss_f32(_mm256_castps256_ps128(_mm256_permutevar8x32_ps(nz, lane)));
@@ -224,6 +221,7 @@ void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t s
         const Vec3 p = vec3(points.x[at], points.y[at], points.z[at]);
         float least = std::numeric_limits<float>::infinity();
         float side = 0.0f;
+        std::uint32_t chosen = 0;
         Vec3 facing{0.0f, 0.0f, 0.0f};
         for (std::uint32_t lane = 0; lane < count; lane++) {
             const std::size_t row = static_cast<std::size_t>(start) + lane;
@@ -231,16 +229,19 @@ void read_leaf_lanes_scalar(const CrossingsTriangles &triangles, std::uint32_t s
             const Vec3 b = vec3(triangles.b_x[row], triangles.b_y[row], triangles.b_z[row]);
             const Vec3 c = vec3(triangles.c_x[row], triangles.c_y[row], triangles.c_z[row]);
             const Vec3 normal = vec3(triangles.n_x[row], triangles.n_y[row], triangles.n_z[row]);
-            const Vec3 offset = p - closest_on_triangle(p, a, b, c);
+            const CrossingsNearestOnTriangle nearest = nearest_on_triangle(p, a, b, c);
+            const Vec3 offset = p - nearest.point;
             const float distance = length(offset);
             if (distance < least) {
                 least = distance;
                 side = dot(offset, normal);
                 facing = normal;
+                chosen = static_cast<std::uint32_t>(row);
             }
         }
         out[at].distance = least;
         out[at].side = side;
+        out[at].row = chosen;
         out[at].nx = facing.x;
         out[at].ny = facing.y;
         out[at].nz = facing.z;

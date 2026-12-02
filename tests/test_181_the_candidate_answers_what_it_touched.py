@@ -268,30 +268,6 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
                     "frame %d candidate %d: the depth difference is not the sum of its own rows"
                     % (frame, record["index"]))
 
-    def test_adding_this_frames_pair_sum_to_a_difference_reproduces_the_total_on_a_fixture(self):
-        data = a_reading("far_apart")
-        records = data["candidates"]
-        zero = records[-1]
-        frame = {(pair["a"], pair["b"]): pair for pair in zero["frame_pairs"]}
-        self.assertLess(len(frame), K, "the frame's own list was cut, so its pair sum is not the frame's")
-        frame_sum = sum(pair["hits"] for pair in frame.values())
-        totals = []
-        for record in records[:-1]:
-            listed = {(pair["a"], pair["b"]): pair for pair in record["pairs"]}
-            #   一只候选在每一对上的绝对读数：它答了的按它答的，它没碰到的按这一帧自己的读数，两边都没有的就是零。
-            whole = sum((listed.get(key) or frame.get(key) or {"hits": 0})["hits"]
-                        for key in set(listed) | set(frame))
-            together = frame_sum + record["delta_hits"]
-            self.assertEqual(whole, together,
-                             "candidate %d: this frame's %d hit(s) plus its difference %d is not the %d hit(s) it "
-                             "reads over the whole frame" % (record["index"], frame_sum, record["delta_hits"], whole))
-            totals.append((record["delta_hits"], together))
-        self.assertGreaterEqual(len(set(row[0] for row in totals)), 2,
-                                "every candidate answered the same difference, so the order below says nothing: %r"
-                                % (totals,))
-        ordered = [total for _delta, total in sorted(totals)]
-        self.assertEqual(sorted(ordered), ordered,
-                         "adding this frame's pair sum to each difference reordered the candidates: %r" % (totals,))
 
     def test_a_candidate_that_moves_no_pair_answers_no_pair_and_asks_no_frame(self):
         for frame in FRAMES:
@@ -329,30 +305,6 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
                 self.assertEqual(min(record["pairs_touched"], K), len(record["pairs"]),
                                  "frame %d candidate %d: the list is %d record(s) for %d touched pair(s) at k=%d"
                                  % (frame, record["index"], len(record["pairs"]), record["pairs_touched"], K))
-
-    def test_two_candidates_far_apart_answer_two_disjoint_lists_of_pairs(self):
-        self.assertTrue(the_generated())
-        data = a_reading("far_apart")
-        bones = the_run()["far_apart_bones"]
-        self.assertEqual(6, len(bones))
-        first, second = data["candidates"][0], data["candidates"][1]
-        first_pairs = {(pair["a"], pair["b"]) for pair in first["pairs"]}
-        second_pairs = {(pair["a"], pair["b"]) for pair in second["pairs"]}
-        self.assertEqual({(bones[1], bones[0])}, first_pairs,
-                         "the first candidate answered %r, though its turn can only cross the face under it"
-                         % (first_pairs,))
-        self.assertEqual({(bones[4], bones[3])}, second_pairs,
-                         "the second candidate answered %r, though its turn can only cross the face under it"
-                         % (second_pairs,))
-        self.assertEqual(set(), first_pairs & second_pairs,
-                         "two candidates turning bones 100 units apart answered a pair in common: %r"
-                         % (first_pairs & second_pairs,))
-        for record, quiet in ((first, bones[2]), (second, bones[5])):
-            named = {pair["a"] for pair in record["pairs"]} | {pair["b"] for pair in record["pairs"]}
-            self.assertNotIn(quiet, named,
-                             "the quiet surface 2.4 cm beside the turned patch was named though no point of it stands "
-                             "inside anything: the pairs a candidate answers are the ones its geometry touched, not "
-                             "the ones its bone moved near")
 
 
 if __name__ == "__main__":

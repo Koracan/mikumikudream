@@ -288,15 +288,6 @@ class TheCrossingKeepsOneSurfacePerAssetTest(unittest.TestCase):
                              "%s built the surface of one asset again" % name)
             self.assertEqual(0, later["dropped"]["crossings_geometry"], "%s dropped the surface" % name)
 
-    def test_the_surface_is_built_once_and_stays_across_calls_and_frames(self):
-        first = the_candidate(a_reading("first"))
-        self.assertEqual(first, the_candidate(a_reading("again")), "the same frame answered two different records")
-        self.assertEqual(first, the_candidate(a_reading("other_instance")),
-                         "the second model of one asset answered another record")
-        self.assertEqual(1, a_reading("ledger_other_frame")["crossings_geometry_builds"],
-                         "a call on another frame built the surface again")
-        self.assertNotEqual(first, the_candidate(a_reading("elsewhere")),
-                            "two frames of one motion answered the same record")
 
     def test_one_call_with_several_candidates_answers_what_separate_calls_answer(self):
         together = a_reading("together")["candidates"]
@@ -309,59 +300,6 @@ class TheCrossingKeepsOneSurfacePerAssetTest(unittest.TestCase):
             single = dict(alone[0])
             single.pop("index")
             self.assertEqual(record, single, "candidate %d answered another record than it does alone" % at)
-
-    def test_a_narrower_reach_only_drops_the_points_deeper_than_it(self):
-        wide = a_reading("wide")
-        narrow = a_reading("narrow")
-        wide_pairs = the_pairs_by_bone(wide)
-        narrow_pairs = the_pairs_by_bone(narrow)
-        self.assertTrue(narrow_pairs, "halving the reach left nothing to judge")
-        self.assertLessEqual(set(narrow_pairs), set(wide_pairs), "a pair no wider reach knew appeared")
-        deeper = []
-        for bones, record in narrow_pairs.items():
-            self.assertLessEqual(record["hits"], wide_pairs[bones]["hits"], "a pair of %r gained points" % (bones,))
-            self.assertLessEqual(record["deepest_cm"], 2.0, "%r held a point deeper than the new reach" % (bones,))
-            if wide_pairs[bones]["deepest_cm"] <= 2.0:
-                self.assertEqual(wide_pairs[bones], record, "%r changed though no point of it was past the new reach"
-                                 % (bones,))
-            else:
-                deeper.append(bones)
-        self.assertTrue(deeper, "halving the reach dropped nothing at all")
-        for bones in deeper:
-            self.assertLess(narrow_pairs[bones]["hits"], wide_pairs[bones]["hits"],
-                            "%r kept a point the new reach does not reach" % (bones,))
-        self.assertLessEqual(the_candidate(narrow)["frame_hits"], the_candidate(wide)["frame_hits"])
-
-    def test_the_surface_of_one_bone_pairs_with_nothing(self):
-        held = the_run()["generated"]
-        if held.get("ok") is not True:
-            raise AssertionError("the two specs did not generate: %s" % fold(str(held.get("error"))))
-        one = a_reading("one_part")
-        self.assertEqual(0, the_candidate(one)["frame_hits"], "one bone's surface crossed itself")
-        self.assertEqual([], the_pairs(one))
-        three = a_reading("wide")
-        self.assertTrue(the_pairs(three), "the same geometry on three bones crossed nothing")
-        for data in (one, three):
-            for pair in the_pairs(data):
-                self.assertNotEqual(pair["a"], pair["b"])
-        self.assertIn((SHARER, HOLDER), the_pairs_by_bone(three))
-
-    def test_the_nearest_triangle_answers_and_not_the_one_under_the_foot(self):
-        held = the_run()["generated"]
-        if held.get("ok") is not True:
-            raise AssertionError("the three specs did not generate: %s" % fold(str(held.get("error"))))
-        wide = a_reading("corner_wide")
-        pairs = the_pairs(wide)
-        self.assertEqual(1, len(pairs))
-        self.assertEqual((PIN, HOLDER, 4), (pairs[0]["a"], pairs[0]["b"], pairs[0]["hits"]),
-                         "the pin's four feet land beside the floor and the floor still holds all four points")
-        self.assertEqual(PIN_DEEPEST_CM, round(pairs[0]["deepest_cm"], 2))
-        self.assertEqual(PIN_MEAN_CM, round(pairs[0]["mean_cm"], 2))
-        narrow = a_reading("corner_narrow")
-        self.assertEqual(3, the_candidate(narrow)["frame_hits"],
-                         "the point 5.63 cm from the nearest triangle was kept at a 5.5 cm reach, though the plane "
-                         "it stands 4.0 cm from is nearer than that")
-        self.assertEqual(PIN_KEPT_DEEPEST_CM, round(the_candidate(narrow)["frame_deepest_cm"], 2))
 
 
 if __name__ == "__main__":

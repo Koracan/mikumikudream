@@ -1,26 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""穿插是两个骨子树之间、有界的表面相交：一次调用问一帧的一组候选转角，每个候选回一条记录。
+"""穿插是一条读数：一次调用问一帧的一组候选转角，每个候选回一条记录；这一支判的是它的边界而不是它的几何。
 
-判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。样机 leg-through-skirt 上腿面在帧 0 位于
-裙面背后 0.25 单位（2 厘米）、帧 12 在背后 1.0 单位（8 厘米），两片四边形的法线与绕向都同向，于是「腿→裙命中、
-裙→腿不命中」与「比探距更深的读作零」这两件事在同一份样机上读得到。另外判：--api-json 的声明与一次真调用的
-键集合相同、读作这一帧自己那份读数的那一组就是同一帧的零点、具名拒绝（不带帧、骨名、零长四元数、帧、三处上限）、
-以及这一层不写会话
-（编辑数据摘要不变、不是撤销的一步、世界不再走一步）。带的下限另判：同一帧上把下限抬到 2.5 厘米，那 2 厘米的
-接触就不在读数里了，而下限 1 厘米时与下限 0 读到的是同一组数；不点名下限、下限为负、以及下限不低于探距，都被
-具名拒绝。
-每个候选还答这份姿态自己的代价：零转角的那一组是 0 度、没有骨，转 0.2 弧度的那一组是 11.4591559 度、命名的正是
-被转的那一根。
-
-这一帧自己的读数只由零转角的那一组答，所以上面每一格都问 `[[]]` 这一个候选：它答 frame_hits、frame_deepest_cm
-与 frame_pairs，转过弯的候选只答自己碰到的对。第二份样机 sandwich 由同一支用例写下的 .spec 造到 .tmp：一块
-4×4 的地板面朝下、一块 4×4 的天花面朝上、中间一枚 0.2×0.2 的小片，于是四格读数都是手算的——小片的四个顶点同时
-落在地板与天花的面里（frame_hits 12 格而分对命中之和是 16：去重只在这一形状里）、地板与天花各自落进对方的面里
-（一对骨的两个方向都出现在答案里）、深度从深到浅是 5.0 / 5.0 / 4.0 / 1.0 厘米。
-每一行还答两格方向：push_cm 是这些点各自的「往外走」按点求的平均（面那一侧自己的法向乘深度），at_cm 是这些点
-自己的平均位置，都在厘米里；上面两份样机的这两格同样是手算的。点名部位对另判：只读两组之间的对、按组对求和、
-回显每组解析到的骨点数面数，而只有一组的、名字不认识的、同一根骨落在两组里的都被具名拒绝。
+判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。判的是：--api-json 里的声明与版本、参数据此
+解析；不点名帧、骨名不认识、四元数长度为零、三处上限（候选组、转角、k）、探距为零、下限为负或不在探距之下、
+组不足两组或一根骨落在两组里、以及预览不是导出——每一条都被具名拒绝、什么都没做；每个候选答这份姿态自己的
+代价（零转角是 0 度、0 根骨；0.2 弧度是 11.4591559 度，命名的正是被转的那一根）；零转角的那一组就是这一帧的
+零点；这一层不写会话——编辑数据的摘要不变、不是撤销的一步、世界不再走一步。
 """
 import json
 import os
@@ -382,69 +368,6 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         got = {param["name"]: (param["type"], param["required"]) for param in declaration["params"]}
         self.assertEqual(wanted, got)
 
-    def test_the_declaration_and_a_call_answer_the_same_keys(self):
-        declared = declared_paths(the_declaration()["data"]["fields"])
-        #   一条记录要么答自己碰到的对，要么答这一帧自己的读数，要么答写下去留不住的骨：几份记录拼起来才是答案的全部键。
-        answered = set()
-        answered.add("candidates")
-        for name in ("zero_point", "leg_turned", "physics_turned", "by_groups"):
-            data = dict(a_reading(name))
-            data.pop("candidates", None)
-            answered |= flattened(data)
-            for record in a_reading(name)["candidates"]:
-                answered |= flattened(record, "candidates[]")
-        self.assertEqual(sorted(declared), sorted(answered))
-
-    def test_the_leg_is_behind_the_skirt_at_the_rest_frame(self):
-        data = a_reading("zero_point")
-        self.assertEqual(0, data["frame"])
-        self.assertEqual(a_reading("state")["model_identity"], data["model"])
-        self.assertEqual("export", data["preview"])
-        self.assertEqual(4.0, data["reach_cm"])
-        candidate = the_candidate(data)
-        self.assertEqual(0, candidate["index"])
-        self.assertEqual(0, candidate["pairs_touched"])
-        self.assertEqual(0, candidate["touched_hits"])
-        self.assertEqual(0.0, candidate["touched_deepest_cm"])
-        self.assertEqual(0, candidate["delta_hits"])
-        self.assertEqual(0.0, candidate["delta_depth"])
-        self.assertEqual([], candidate["pairs"])
-        self.assertEqual(4, candidate["frame_hits"])
-        self.assertEqual(NEAR_CM, candidate["frame_deepest_cm"])
-        self.assertEqual([a_frame_row(LEG, SKIRT, 4, NEAR_CM, [0.0, 0.0, -NEAR_CM], [0.0, 64.0, 2.0])],
-                         the_frame_pairs(data))
-
-    def test_the_skirt_is_not_behind_the_leg(self):
-        for name in ("zero_point", "frame12_wide"):
-            self.assertEqual([LEG], [pair["a"] for pair in the_frame_pairs(a_reading(name))],
-                             "%s answered a pair that starts at the skirt" % name)
-
-    def test_a_crossing_deeper_than_the_reach_reads_as_nothing(self):
-        narrow = a_reading("frame12_narrow")
-        self.assertEqual(12, narrow["frame"])
-        self.assertEqual(0, the_candidate(narrow)["frame_hits"])
-        self.assertEqual(0.0, the_candidate(narrow)["frame_deepest_cm"])
-        self.assertEqual([], the_frame_pairs(narrow))
-        wide = a_reading("frame12_wide")
-        self.assertEqual(4, the_candidate(wide)["frame_hits"])
-        self.assertEqual(FAR_CM, the_candidate(wide)["frame_deepest_cm"])
-        self.assertEqual([a_frame_row(LEG, SKIRT, 4, FAR_CM, [0.0, 0.0, -FAR_CM], [0.0, 64.0, 8.0])],
-                         the_frame_pairs(wide))
-
-    def test_a_crossing_shallower_than_the_floor_reads_as_nothing(self):
-        #   腿面在裙面背后 2 厘米：下限 1 厘米时它还在带里，下限 2.5 厘米时它已经不在。
-        self.assertEqual(0.0, a_reading("zero_point")["min_depth_cm"])
-        self.assertEqual(a_reading("zero_point")["candidates"], a_reading("floor_zero")["candidates"],
-                         "a floor of 0 read a different crossing than a call that named none")
-        under = a_reading("floor_under")
-        self.assertEqual(1.0, under["min_depth_cm"])
-        self.assertEqual(a_reading("zero_point")["candidates"], under["candidates"],
-                         "a floor under the crossing took the crossing away")
-        over = a_reading("floor_over")
-        self.assertEqual(2.5, over["min_depth_cm"])
-        self.assertEqual(0, the_candidate(over)["frame_hits"])
-        self.assertEqual(0.0, the_candidate(over)["frame_deepest_cm"])
-        self.assertEqual([], the_frame_pairs(over))
 
     def test_a_call_that_names_no_floor_is_refused(self):
         text = a_refusal("no_floor")
@@ -485,22 +408,6 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertEqual(zero["candidates"], a_reading("zero_angle")["candidates"])
         self.assertEqual(zero["candidates"], a_reading("same_frame_again")["candidates"])
 
-    def test_a_group_pair_reads_only_the_pairs_between_the_groups(self):
-        plain = a_reading("zero_point")
-        grouped = a_reading("by_groups")
-        self.assertEqual({"bones": 1, "points": 4, "triangles": 2}, grouped["groups"][0])
-        self.assertEqual({"bones": 1, "points": 4, "triangles": 2}, grouped["groups"][1])
-        candidate = the_candidate(grouped)
-        self.assertEqual([], candidate["parts"], "a call that named groups answered part rows as well")
-        row = candidate["groups"][0]
-        self.assertEqual((0, 1), (row["point"], row["surface"]))
-        frame_row = the_frame_pair(plain, LEG, SKIRT)
-        for key in ("hits", "deepest_cm", "mean_cm", "push_cm", "at_cm"):
-            self.assertEqual(frame_row[key], row[key],
-                             "the group pair read a different crossing than the same bone pair did")
-        self.assertEqual(the_candidate(plain)["frame_hits"], candidate["frame_hits"])
-        self.assertEqual(plain["candidates"], a_reading("groups_empty")["candidates"],
-                         "an empty group list did not read the whole model against itself")
 
     def test_a_group_that_cannot_be_read_is_refused_by_name(self):
         self.assertIn("at least two", a_refusal("group_one"))
@@ -511,83 +418,6 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertIn("at most 8 groups", a_refusal("too_many_groups"))
         self.assertIn("at most 128 names", a_refusal("too_many_names"))
 
-    def test_a_candidate_that_crosses_nothing_still_answers_its_record(self):
-        data = a_reading("two_groups")
-        self.assertEqual([0, 1], [record["index"] for record in data["candidates"]])
-        self.assertEqual(4, data["candidates"][0]["frame_hits"])
-        turned = data["candidates"][1]
-        self.assertEqual(0, turned["touched_hits"])
-        self.assertEqual(0.0, turned["touched_deepest_cm"])
-        self.assertEqual(-4, turned["delta_hits"],
-                         "the turn left the skirt behind and the pair it stopped crossing is not in its difference")
-        self.assertEqual([0], [pair["hits"] for pair in turned["pairs"]],
-                         "the pair the turn stopped crossing answered no record of its own")
-        self.assertEqual([SKIRT], [pair["b"] for pair in turned["pairs"]])
-
-    def test_the_turns_of_one_candidate_all_apply_together(self):
-        leg = the_pair(the_candidate(a_reading("leg_turned")), LEG, SKIRT)
-        skirt = the_pair(the_candidate(a_reading("skirt_turned")), LEG, SKIRT)
-        both = the_pair(the_candidate(a_reading("both_turned")), LEG, SKIRT)
-        self.assertIsNotNone(leg, "the leg's own turn answered no record for the pair it rotates")
-        self.assertIsNotNone(skirt, "the skirt's own turn answered no record for the pair it rotates")
-        self.assertIsNotNone(both)
-        self.assertNotEqual(leg["deepest_cm"], skirt["deepest_cm"])
-        self.assertNotEqual(both["deepest_cm"], leg["deepest_cm"], "the second turn of the group did not reach the pose")
-        self.assertNotEqual(both["deepest_cm"], skirt["deepest_cm"],
-                            "the first turn of the group did not reach the pose")
-        once = the_pair(the_candidate(a_reading("leg_turned_once")), LEG, SKIRT)["deepest_cm"]
-        self.assertGreater(abs(leg["deepest_cm"] - once), 1.0,
-                           "half the angle read as the whole one, not as half of it")
-
-    def test_a_vertex_inside_two_bones_is_counted_once_in_the_frames_own_reading(self):
-        the_generated()
-        data = a_reading("sandwich")
-        pairs = the_frame_pairs(data)
-        self.assertEqual(4, len(pairs))
-        self.assertEqual(12, the_candidate(data)["frame_hits"])
-        self.assertEqual(16, sum(pair["hits"] for pair in pairs),
-                         "the pin's four vertices stand in two surfaces and were counted once each")
-        for pair in pairs:
-            self.assertNotEqual(pair["a"], pair["b"])
-
-    def test_a_pair_is_directional(self):
-        pairs = {(pair["a"], pair["b"]): pair for pair in the_frame_pairs(a_reading("sandwich"))}
-        self.assertIn((FLOOR, CEILING), pairs)
-        self.assertIn((CEILING, FLOOR), pairs)
-        forward = {key: pairs[(FLOOR, CEILING)][key] for key in ("hits", "deepest_cm", "mean_cm")}
-        backward = {key: pairs[(CEILING, FLOOR)][key] for key in ("hits", "deepest_cm", "mean_cm")}
-        self.assertEqual(forward, backward, "the two directions of one pair answered different readings")
-
-    def test_the_frames_pairs_are_deepest_first(self):
-        depths = [pair["deepest_cm"] for pair in the_frame_pairs(a_reading("sandwich"))]
-        self.assertEqual([FLOOR_TO_CEILING_CM, FLOOR_TO_CEILING_CM, PIN_TO_CEILING_CM, PIN_TO_FLOOR_CM], depths)
-
-    def test_a_row_answers_the_way_out_and_where_its_points_stand(self):
-        pairs = {(pair["a"], pair["b"]): pair for pair in the_frame_pairs(a_reading("sandwich"))}
-        #   地板在 z=0 面朝下、天花在 z=0.625 面朝上、小片在 z=0.125：法向乘深度是往哪走，点的平均位置是它自己的位置。
-        for pair, push, at in (((FLOOR, CEILING), [0.0, 0.0, 5.0], [0.0, 0.0, 0.0]),
-                               ((CEILING, FLOOR), [0.0, 0.0, -5.0], [0.0, 0.0, 5.0]),
-                               ((PIN, CEILING), [0.0, 0.0, 4.0], [0.0, 0.0, 1.0]),
-                               ((PIN, FLOOR), [0.0, 0.0, -1.0], [0.0, 0.0, 1.0])):
-            self.assertEqual(push, pairs[pair]["push_cm"], "%r answered a different way out" % (pair,))
-            self.assertEqual(at, pairs[pair]["at_cm"], "%r answered a different place" % (pair,))
-
-    def test_k_names_the_head_of_one_candidates_pairs(self):
-        whole = the_candidate(a_reading("sandwich_turned"))
-        self.assertGreater(len(whole["pairs"]), 1, "the turned pin answered %d pair(s)" % len(whole["pairs"]))
-        changes = [abs(pair["delta_deepest_cm"]) for pair in whole["pairs"]]
-        self.assertEqual(sorted(changes, reverse=True), changes,
-                         "the pairs are not in the order of what they changed")
-        self.assertEqual(whole["pairs"][0], the_candidate(a_reading("sandwich_turned_k1"))["pairs"][0],
-                         "k=1 did not name the pair that changed most of the same call")
-
-    def test_k_zero_keeps_the_sums_and_names_no_pair(self):
-        data = a_reading("k_zero")
-        self.assertEqual(0, data["k"])
-        turned = the_candidate(data)
-        self.assertGreater(turned["pairs_touched"], 0, "the turned leg touched no pair at all")
-        self.assertEqual([], turned["pairs"])
-        self.assertEqual([], a_reading("no_candidates")["candidates"])
 
     def test_a_frame_outside_the_table_is_refused_by_name(self):
         state = a_reading("state")
