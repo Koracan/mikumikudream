@@ -35,6 +35,7 @@ SKILL_REFERENCE = "./" + api_doc.API_DOC_NAME
 SKILL_SECTIONS = ("## How to call it", "## Performance", "## The undo stack is predictable",
                    "## The picture and the window stand on their own beat",
                    "## Python packages",
+                   "## Coordinates",
                    "## Where the interfaces are written down")
 
 SKILL_FRONTMATTER = "---"

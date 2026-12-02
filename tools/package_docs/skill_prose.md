@@ -51,6 +51,10 @@ The gestures are on the command line: `<mikumikudream>/%cli packages install|rem
 
 MikuMikuDream does NOT distribute a pip. Installing a package requires a python on `PATH` and its pip is reached as `<python> -m pip`. You can also name the interpreter by setting `$MMDM_PIP_PYTHON`.
 
+## Coordinates
+
+MikuMikuDream uses the same left-handed axes as MikuMikuDance, and y is the vertical one. From the view a session opens on, +X is to the right, +Y is up and +Z is forward.
+
 ## Where the interfaces are written down
 
 `./PYTHON-API.md`, next to this SKILL file, is the one place the Python side is written down. The index below is one line per section of it, in document order: the heading, the line range, and one sentence saying what it is. Read only the range you need.
