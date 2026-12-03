@@ -169,17 +169,15 @@ void write_view_movement_data(OperatorData data, const std::string &gesture, boo
     write_view_change(data, changed);
 }
 
-//   The framing the camera this call wrote now reads: which camera took it, the frame the numbers stand on, and the five
-//   as they now stand. A view that already stood there writes no_op and names no number.
-void write_view_framing_data(OperatorData data, bool attached, FrameIndex frame, const CameraParameters &framing,
-                             bool changed) {
+//   The framing the camera this call wrote now reads: which camera took it and the five numbers as they now stand. A view
+//   that already stood there writes no_op and names no number.
+void write_view_framing_data(OperatorData data, bool attached, const CameraParameters &framing, bool changed) {
     data.key("attached").truth(attached);
     if (!changed) {
         data.key("no_op").truth(true);
         return;
     }
     data.key("written").truth(true);
-    data.key("frame").integer(static_cast<long long>(frame));
     data.key("look_at")
         .begin_array()
         .number(framing.look_at.x)
@@ -413,22 +411,13 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
 }
 
 //   The framing this call seats the camera the viewport looks through on: the numbers of a camera key in the place of the
-//   ones this frame already reads. Free, the editor camera takes it and the picture jumps there at once; attached, the
-//   scene camera holds it as that frame's candidate, which keypose lands as the frame's key. Neither branch writes a byte
-//   of the edit data.
+//   ones the frame the session stands on already reads. Free, the editor camera takes it and the picture jumps there at
+//   once; attached, the scene camera holds it as that frame's candidate, which keypose lands as the frame's key. Neither
+//   branch writes a byte of the edit data.
 AnswerWith<View> view_framing_this_call_sets(const Params &params, OperatorData data, const EditData &edit,
                                              const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
-    const long long frame = param_integer(params, "frame");
-    if (frame < 0 || frame > kTheCameraFrameBound)
-        return keep_view(std::move(answer), view,
-                         TextBuilder()
-                             .literal("set_view: refusing: frame ")
-                             .integer(frame)
-                             .literal(" is outside [0, ")
-                             .integer(kTheCameraFrameBound)
-                             .literal("]: a view stands on a frame that can be walked to; nothing was done"));
-    const FrameIndex at = static_cast<FrameIndex>(frame);
+    const FrameIndex at = frame_this_session_stands_on(edit, view);
     const CameraParameters shown = camera_viewport_looks_through(edit, view, at).camera;
     CameraParameters framing = shown;
     std::string refusal;
@@ -441,11 +430,11 @@ AnswerWith<View> view_framing_this_call_sets(const Params &params, OperatorData 
         entry.camera = framing;
         candidate.put_camera(entry);
         const View written = session::write_candidate(view, candidate);
-        write_view_framing_data(data, true, at, framing, written.identity() != view.identity());
+        write_view_framing_data(data, true, framing, written.identity() != view.identity());
         return view_this_call_wrote(std::move(answer), written);
     }
     const View written = session::write_editor_camera(view, editor_camera_from(framing));
-    write_view_framing_data(data, false, at, framing, written.identity() != view.identity());
+    write_view_framing_data(data, false, framing, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -1023,23 +1012,16 @@ void register_view_writes() {
     Operator set_view = a_view_write("set_view", OperatorVisibility::Visible, view_framing_this_call_sets);
     set_view.summary =
         "seat the camera the viewport looks through on the framing this call names. The numbers are the five of a camera"
-        " key, so a script hands this call what camera_set_key writes; the ones it leaves out keep what the frame already"
-        " reads. Free, the editor camera takes them and the picture jumps there at once; attached, the scene camera holds"
-        " them as that frame's candidate, which keypose lands as the frame's key. It writes no edit data and not one byte"
-        " of a project file: a framing is a way of looking, the same as a gesture. The frame it names is the frame the"
-        " numbers stand on, and the cursor stays where it stands. Its data is attached (which camera took it), the frame"
-        " and the five numbers as they now read, written when the view moved and no_op when it already stood there";
+        " key, so a script hands this call what camera_set_key writes; the ones it leaves out keep what is already there."
+        " Free, the editor camera takes them and the picture jumps there at once; attached, the scene camera holds them as"
+        " the candidate that keypose lands as its key. It writes no edit data and not one byte of a project file: a framing"
+        " is a way of looking, the same as a gesture. Its data is attached (which camera took it) and the five numbers as"
+        " they now read, written when the view moved and no_op when it already stood there";
     set_view.params = camera_framing_params();
-    set_view.params.insert(
-        set_view.params.begin(),
-        OperatorParam{"frame", true,
-                      "the frame the numbers stand on, as a whole number: the framing this frame already reads is the"
-                      " one they replace, and the candidate an attached view holds stands on this frame",
-                      "", ParamType::Integer});
     set_view.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_view_framing_data(data, true, 0, CameraParameters{}, true);
-        write_view_framing_data(data, false, 0, CameraParameters{}, false);
+        write_view_framing_data(data, true, CameraParameters{}, true);
+        write_view_framing_data(data, false, CameraParameters{}, false);
     };
     add_operator(set_view);
 

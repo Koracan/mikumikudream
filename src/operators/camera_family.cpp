@@ -30,24 +30,24 @@ static_assert(!touches_state_of_implementation<decltype(&camera_key_set)>);
 //   them here once, so a number means the same thing in both.
 std::vector<OperatorParam> camera_framing_params() {
     return std::vector<OperatorParam>{
-        OperatorParam{"look_at", false,
-                      "x,y,z: the point the camera looks at (the MMD camera's own units); left out keeps what the frame"
-                      " already reads",
-                      "", ParamType::Numbers, 3},
+        OperatorParam{
+            "look_at", false,
+            "x,y,z: the point the camera looks at (the MMD camera's own units); left out keeps what is already"
+            " there",
+            "", ParamType::Numbers, 3},
         OperatorParam{
             "rotation", false,
-            "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps what the frame already"
-            " reads",
-            "", ParamType::Numbers, 4},
+            "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps what is already there", "",
+            ParamType::Numbers, 4},
         OperatorParam{"distance", false,
                       "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point; left out"
-                      " keeps what the frame already reads",
+                      " keeps what is already there",
                       "", ParamType::Number},
-        OperatorParam{"fov", false, "the field of view in degrees; left out keeps what the frame already reads", "",
+        OperatorParam{"fov", false, "the field of view in degrees; left out keeps what is already there", "",
                       ParamType::Number},
         OperatorParam{"perspective", false,
-                      "true for the perspective camera, false for the orthographic one; left out keeps what the frame"
-                      " already reads",
+                      "true for the perspective camera, false for the orthographic one; left out keeps what is already"
+                      " there",
                       kSwitchValues, ParamType::Switch},
     };
 }

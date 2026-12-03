@@ -319,12 +319,12 @@ bool camera_numbers_are_finite(const CameraKeyNumbers &numbers) {
 }
 
 //   The sentence a framing with a number that is not finite is refused with: one for the key writer and for the view's
-//   own seater, because a frame driven by a NaN is unrenderable whichever place the framing lands in.
+//   own seater, because a framing with a NaN in it cannot be drawn whichever place it lands in.
 std::string non_finite_framing(const std::string &op) {
     return TextBuilder()
         .literal(op)
-        .literal(": refusing: one of the numbers is not a finite number: a framing with a NaN in it would make every"
-                 " frame it drives unrenderable, so nothing was done")
+        .literal(": refusing: one of the numbers is not a finite number: a framing with a NaN in it cannot be drawn,"
+                 " so nothing was done")
         .take();
 }
 
