@@ -25,6 +25,33 @@ static_assert(!touches_state_of_implementation<decltype(&camera_key_set)>);
 
 }
 
+//   The five numbers of one framing: what a camera looks at, how it is turned, how far it stands, how wide it sees and
+//   which projection it sees with. The call that writes a key and the call that seats the viewport's camera declare
+//   them here once, so a number means the same thing in both.
+std::vector<OperatorParam> camera_framing_params() {
+    return std::vector<OperatorParam>{
+        OperatorParam{"look_at", false,
+                      "x,y,z: the point the camera looks at (the MMD camera's own units); left out keeps what the frame"
+                      " already reads",
+                      "", ParamType::Numbers, 3},
+        OperatorParam{
+            "rotation", false,
+            "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps what the frame already"
+            " reads",
+            "", ParamType::Numbers, 4},
+        OperatorParam{"distance", false,
+                      "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point; left out"
+                      " keeps what the frame already reads",
+                      "", ParamType::Number},
+        OperatorParam{"fov", false, "the field of view in degrees; left out keeps what the frame already reads", "",
+                      ParamType::Number},
+        OperatorParam{"perspective", false,
+                      "true for the perspective camera, false for the orthographic one; left out keeps what the frame"
+                      " already reads",
+                      kSwitchValues, ParamType::Switch},
+    };
+}
+
 void register_camera_family() {
     Operator camera_set_key{"camera_set_key", OperatorVisibility::Visible};
     camera_set_key.set_implementation(camera_key_set);
@@ -37,25 +64,11 @@ void register_camera_family() {
         " to the scene and not to any model. Its data is the key as it now reads - frame, look_at, rotation, distance,"
         " fov, perspective and the six curves - plus action (inserted or replaced); no_op means the key already read"
         " exactly these numbers and curves, so nothing was written";
-    camera_set_key.params = {
-        OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", "", ParamType::Integer},
-        OperatorParam{"look_at", false,
-                      "x,y,z: the point the camera looks at (the MMD camera's own units); left out keeps the key's own",
-                      "", ParamType::Numbers, 3},
-        OperatorParam{"rotation", false,
-                      "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps the key's own", "",
-                      ParamType::Numbers, 4},
-        OperatorParam{"distance", false,
-                      "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point; left out"
-                      " keeps the key's own",
-                      "", ParamType::Number},
-        OperatorParam{"fov", false,
-                      "the field of view in degrees; the key carries it as whole degrees; left out keeps the key's own",
-                      "", ParamType::Number},
-        OperatorParam{"perspective", false,
-                      "true for the perspective camera, false for the orthographic one; left out keeps the key's own"
-                      " projection",
-                      kSwitchValues, ParamType::Switch},
+    camera_set_key.params = camera_framing_params();
+    camera_set_key.params.insert(camera_set_key.params.begin(),
+                                 OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number",
+                                               "", ParamType::Integer});
+    camera_set_key.params.push_back(
         OperatorParam{"interpolation", false,
                       TextBuilder()
                           .literal("the curves this call writes, as a dict of channel name to its four numbers,"
@@ -64,7 +77,7 @@ void register_camera_family() {
                           .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
                                    " channel. A channel it does not name keeps the key's own curve")
                           .take(),
-                      camera_curve_channel_names(), ParamType::ChannelCurves}};
+                      camera_curve_channel_names(), ParamType::ChannelCurves});
     camera_set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_camera_key_set_data(data, CameraKeyframe{}, true, true);

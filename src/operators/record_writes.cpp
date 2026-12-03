@@ -318,6 +318,16 @@ bool camera_numbers_are_finite(const CameraKeyNumbers &numbers) {
     return true;
 }
 
+//   The sentence a framing with a number that is not finite is refused with: one for the key writer and for the view's
+//   own seater, because a frame driven by a NaN is unrenderable whichever place the framing lands in.
+std::string non_finite_framing(const std::string &op) {
+    return TextBuilder()
+        .literal(op)
+        .literal(": refusing: one of the numbers is not a finite number: a framing with a NaN in it would make every"
+                 " frame it drives unrenderable, so nothing was done")
+        .take();
+}
+
 bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
            left.look_at.z == right.look_at.z && left.rotation.x == right.rotation.x &&
@@ -377,6 +387,32 @@ void land_camera_curves(CameraKeyframe *key, const ChannelCurves &given) {
 
 }
 
+//   One call's numbers landed on a framing: the five it names take the place of the ones it leaves out, and the eye is
+//   settled from the three it is built from, so no caller has to remember that derivative.
+bool camera_framing_of_a_call(const std::string &op, const Params &params, const CameraParameters &base,
+                              CameraParameters *framing, std::string *refusal) {
+    CameraKeyNumbers numbers;
+    camera_numbers_read(params, &numbers);
+    if (!camera_numbers_are_finite(numbers)) {
+        *refusal = non_finite_framing(op);
+        return false;
+    }
+    CameraParameters next = base;
+    if (numbers.has_look_at)
+        next.look_at = numbers.look_at;
+    if (numbers.has_rotation)
+        next.rotation = numbers.rotation;
+    if (numbers.has_distance)
+        next.distance = static_cast<float>(numbers.distance);
+    if (numbers.has_fov)
+        next.fov_degrees = static_cast<float>(numbers.fov);
+    if (numbers.has_perspective)
+        next.perspective = numbers.perspective;
+    next.eye = camera_eye(next.look_at, next.rotation, next.distance);
+    *framing = next;
+    return true;
+}
+
 //   One camera key written into the scene's own track: only the frame is required, and every field the call leaves out
 //   keeps what the key at that frame already reads - a frame with no key reads the track's own framing there.
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &params, OperatorData data,
@@ -395,11 +431,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     CameraKeyNumbers numbers;
     camera_numbers_read(params, &numbers);
     if (!camera_numbers_are_finite(numbers))
-        return keep_document(AnswerWith<EditData>{}, edit,
-                             TextBuilder().literal(op).literal(
-                                 ": refusing: one of the numbers is not a finite number: a camera key with a"
-                                 " NaN in it would make every frame it drives unrenderable, so nothing was"
-                                 " written"));
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(non_finite_framing(op)));
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const std::size_t records = edit.camera_keys().count_at(at);
     if (records >= 2)

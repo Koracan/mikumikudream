@@ -129,6 +129,12 @@ std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
 //   camera-key writer agree on it.
 Params framing_as_a_key(const CameraParameters &framing);
 
+//   One call's numbers landed on the framing of one frame: the five it names in the place of the ones it leaves out.
+//   The key writer and the call that seats the viewport's camera read them through here, so a script hands both the same
+//   numbers.
+bool camera_framing_of_a_call(const std::string &op, const Params &, const CameraParameters &base,
+                              CameraParameters *framing, std::string *refusal);
+
 //   One camera key written into the scene's own track: only the frame is required, and every other field the call names
 //   is the one this write replaces. The caller names itself, because the refusal it can get back is read by whoever
 //   called it and must not name another operator.

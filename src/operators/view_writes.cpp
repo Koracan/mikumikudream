@@ -6,7 +6,9 @@
 #include "core/switch.h"
 #include "cpu_render/renderer_registry.h"
 #include "operators/answer.h"
+#include "operators/camera_family.h"
 #include "operators/derived_store.h"
+#include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
 #include "operators/picture.h"
@@ -165,6 +167,35 @@ void write_view_movement_data(OperatorData data, const std::string &gesture, boo
     data.key("dy").number(dy);
     data.key("steps").integer(steps);
     write_view_change(data, changed);
+}
+
+//   The framing the camera this call wrote now reads: which camera took it, the frame the numbers stand on, and the five
+//   as they now stand. A view that already stood there writes no_op and names no number.
+void write_view_framing_data(OperatorData data, bool attached, FrameIndex frame, const CameraParameters &framing,
+                             bool changed) {
+    data.key("attached").truth(attached);
+    if (!changed) {
+        data.key("no_op").truth(true);
+        return;
+    }
+    data.key("written").truth(true);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("look_at")
+        .begin_array()
+        .number(framing.look_at.x)
+        .number(framing.look_at.y)
+        .number(framing.look_at.z)
+        .end_array();
+    data.key("rotation")
+        .begin_array()
+        .number(framing.rotation.x)
+        .number(framing.rotation.y)
+        .number(framing.rotation.z)
+        .number(framing.rotation.w)
+        .end_array();
+    data.key("distance").number(framing.distance);
+    data.key("fov").number(framing.fov_degrees);
+    data.key("perspective").truth(framing.perspective);
 }
 
 //   The playback cell as the call leaves it, and the frame the cursor stood on: asking for the state it already stands
@@ -378,6 +409,43 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     }
     const View written = session::write_editor_camera(view, editor);
     write_view_movement_data(data, which, false, dx, dy, steps, written.identity() != view.identity());
+    return view_this_call_wrote(std::move(answer), written);
+}
+
+//   The framing this call seats the camera the viewport looks through on: the numbers of a camera key in the place of the
+//   ones this frame already reads. Free, the editor camera takes it and the picture jumps there at once; attached, the
+//   scene camera holds it as that frame's candidate, which keypose lands as the frame's key. Neither branch writes a byte
+//   of the edit data.
+AnswerWith<View> view_framing_this_call_sets(const Params &params, OperatorData data, const EditData &edit,
+                                             const View &view, const session::EditStack &) {
+    AnswerWith<View> answer;
+    const long long frame = param_integer(params, "frame");
+    if (frame < 0 || frame > kTheCameraFrameBound)
+        return keep_view(std::move(answer), view,
+                         TextBuilder()
+                             .literal("set_view: refusing: frame ")
+                             .integer(frame)
+                             .literal(" is outside [0, ")
+                             .integer(kTheCameraFrameBound)
+                             .literal("]: a view stands on a frame that can be walked to; nothing was done"));
+    const FrameIndex at = static_cast<FrameIndex>(frame);
+    const CameraParameters shown = camera_viewport_looks_through(edit, view, at).camera;
+    CameraParameters framing = shown;
+    std::string refusal;
+    if (!camera_framing_of_a_call("set_view", params, shown, &framing, &refusal))
+        return keep_view(std::move(answer), view, TextBuilder().literal(refusal));
+    if (view.attached()) {
+        GestureOverride candidate = view.candidate();
+        GestureOverrideCamera entry;
+        entry.held = true;
+        entry.camera = framing;
+        candidate.put_camera(entry);
+        const View written = session::write_candidate(view, candidate);
+        write_view_framing_data(data, true, at, framing, written.identity() != view.identity());
+        return view_this_call_wrote(std::move(answer), written);
+    }
+    const View written = session::write_editor_camera(view, editor_camera_from(framing));
+    write_view_framing_data(data, false, at, framing, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -828,11 +896,12 @@ using SelectModelWrite = decltype(&model_selection_stands_on);
 using SelectRowWrite = decltype(&row_this_call_names);
 using SetPreviewWrite = decltype(&preview_this_call_names);
 using SetRenderDeviceWrite = decltype(&render_device_this_call_names);
+using SetViewWrite = decltype(&view_framing_this_call_sets);
 using SwitchPanelWrite = decltype(&panel_this_call_puts_in_place);
 using RenderDisplayWrite = decltype(&display_this_call_shows);
 
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Every one of the ten writes the view alone, and none of them touches a cell of this layer's state.
+//   proves it. Every one of these writes the view alone, and none of them touches a cell of this layer's state.
 static_assert(writes_of_implementation<AttachViewWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<DiscardCandidateWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<MoveViewWrite> == Writes{false, true, false});
@@ -844,6 +913,7 @@ static_assert(writes_of_implementation<SelectModelWrite> == Writes{false, true, 
 static_assert(writes_of_implementation<SelectRowWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SetPreviewWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SetRenderDeviceWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SetViewWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SwitchPanelWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<RenderDisplayWrite> == Writes{false, true, false});
 
@@ -858,6 +928,7 @@ static_assert(!touches_state_of_implementation<SelectModelWrite>);
 static_assert(!touches_state_of_implementation<SelectRowWrite>);
 static_assert(!touches_state_of_implementation<SetPreviewWrite>);
 static_assert(!touches_state_of_implementation<SetRenderDeviceWrite>);
+static_assert(!touches_state_of_implementation<SetViewWrite>);
 static_assert(!touches_state_of_implementation<SwitchPanelWrite>);
 static_assert(!touches_state_of_implementation<RenderDisplayWrite>);
 
@@ -949,7 +1020,30 @@ void register_view_writes() {
     };
     add_operator(discard);
 
-    Operator move = a_view_write("move_view", OperatorVisibility::Visible, camera_this_call_moves);
+    Operator set_view = a_view_write("set_view", OperatorVisibility::Visible, view_framing_this_call_sets);
+    set_view.summary =
+        "seat the camera the viewport looks through on the framing this call names. The numbers are the five of a camera"
+        " key, so a script hands this call what camera_set_key writes; the ones it leaves out keep what the frame already"
+        " reads. Free, the editor camera takes them and the picture jumps there at once; attached, the scene camera holds"
+        " them as that frame's candidate, which keypose lands as the frame's key. It writes no edit data and not one byte"
+        " of a project file: a framing is a way of looking, the same as a gesture. The frame it names is the frame the"
+        " numbers stand on, and the cursor stays where it stands. Its data is attached (which camera took it), the frame"
+        " and the five numbers as they now read, written when the view moved and no_op when it already stood there";
+    set_view.params = camera_framing_params();
+    set_view.params.insert(
+        set_view.params.begin(),
+        OperatorParam{"frame", true,
+                      "the frame the numbers stand on, as a whole number: the framing this frame already reads is the"
+                      " one they replace, and the candidate an attached view holds stands on this frame",
+                      "", ParamType::Integer});
+    set_view.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_view_framing_data(data, true, 0, CameraParameters{}, true);
+        write_view_framing_data(data, false, 0, CameraParameters{}, false);
+    };
+    add_operator(set_view);
+
+    Operator move = a_view_write("move_view", OperatorVisibility::Internal, camera_this_call_moves);
     move.summary =
         "move the camera the view is looking through by one navigation and say what it did. The canvas is the pair the"
         " caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of"
