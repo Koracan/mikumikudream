@@ -9,6 +9,8 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 `mmdm-mcp` is the command-line client of a session's control port: every call lands in the session the host behind it holds. If you need to call it repeatedly in a script, you can directly use the control port for faster response. Check `./CONTROL-PORT.md`.
 
+If you need to start multiple sessions at the same time, you can set the environment variable `MMDM_DATA_DIR` to specify where the port configuration is stored. Then interact with `mmdm-mcp` under the same `MMDM_DATA_DIR` or directly access the corresponding port.
+
 ## How to call it
 
 - Call `mmdm-mcp`. If it is not found, tell the user to put `<mikumikudream>/mcp` on `PATH`.
