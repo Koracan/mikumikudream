@@ -183,7 +183,7 @@ bool controller_world_position(int model_identity, const ModelAsset &asset, cons
 
 HangingWorld HangingWorld::of(const std::vector<ModelEvaluation> &published, const SkeletonEvaluator &machine,
                               std::size_t model) {
-    return HangingWorld{&published, &machine.external_parent_plan(), model};
+    return HangingWorld{&published, &machine.bindings(), model};
 }
 
 //   The world of the bone one controller hangs on, read off the pose the caller passed: a controller of a model this
@@ -191,7 +191,7 @@ HangingWorld HangingWorld::of(const std::vector<ModelEvaluation> &published, con
 bool HangingWorld::world_of_controller(const std::string &node, Mat4 *out) const {
     if (plan == nullptr || published == nullptr)
         return false;
-    const ExternalParentController *hanging_one = plan->hanging_controller(model, node);
+    const BindingController *hanging_one = plan->hanging_controller(model, node);
     if (hanging_one == nullptr || hanging_one->target_model >= published->size() || hanging_one->target_bone < 0)
         return false;
     const std::vector<BonePose> &worlds = (*published)[hanging_one->target_model].bones;
@@ -213,10 +213,10 @@ bool HangingWorld::world_of_bone(BoneIndex bone, Mat4 *out) const {
     const int at = cells[static_cast<std::size_t>(bone)];
     if (at < 0)
         return false;
-    const std::vector<ExternalParentBone> &hanging_bones = plan->hanging_bones(model);
+    const std::vector<BindingBone> &hanging_bones = plan->hanging_bones(model);
     if (static_cast<std::size_t>(at) >= hanging_bones.size())
         return false;
-    const ExternalParentBone &hanging_one = hanging_bones[static_cast<std::size_t>(at)];
+    const BindingBone &hanging_one = hanging_bones[static_cast<std::size_t>(at)];
     if (hanging_one.target_model >= published->size() || hanging_one.target_bone < 0)
         return false;
     const std::vector<BonePose> &worlds = (*published)[hanging_one.target_model].bones;

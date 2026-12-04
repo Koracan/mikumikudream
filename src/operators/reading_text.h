@@ -53,18 +53,20 @@ struct IkSwitchCellReading {
     std::string problem;
 };
 
-//   One model a node can hang on: the identity a record carries and the words the row above the dropdowns shows.
+//   One model a node can hang on: the identity a record carries, the words the row above the dropdowns shows, and the
+//   bones of it that already stand on that node this frame - hanging on one of those would close a ring.
 struct ExternalParentTargetModelReading {
     std::string model;
     std::string label;
+    std::vector<std::string> ring;
 };
 
 //   The external parent cell the selection stands on at one frame: whether the selected node is one a record can be
 //   indexed by, where it hangs on at this frame, whether that target still stands, the frames it is bound on, and
 //   whether this frame carries a record of its own. A binding is a record that names a target; the record that ends one
 //   is a record of the track and not a frame the node hangs on, so the two lists are two facts. The models beside the
-//   cell are the ones it could hang on here, which is every other model of the scene this session parsed - a record
-//   naming the node's own model is an append parent's job, not this edge's.
+//   cell are the ones it could hang on here, which is every model of the scene this session parsed, its own included:
+//   which bone of which model a target is, is this frame's graph's answer and not the model the node stands in.
 struct ExternalParentCellReading {
     bool selected = false;
     std::string model;

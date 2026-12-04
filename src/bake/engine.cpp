@@ -185,7 +185,7 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 //   moved (their animated cells are not where the half left it). The ordinal is the written model this frame belongs to;
 //   the bindings are that frame's own, and the row of the table that model stands in.
 using KeptFrame = std::function<void(std::size_t, FrameIndex, const std::vector<LocalPose> &,
-                                     const std::vector<BonePose> &, const ExternalParentPlan &, std::size_t)>;
+                                     const std::vector<BonePose> &, const BindingChain &, std::size_t)>;
 
 //   Everything one bake pass reads, named one by one: the world table it walks (one row per model of the scene), the
 //   rows of it this batch writes, and the pose table each of them keeps. The two per-call tables the evaluator and the
@@ -287,8 +287,8 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         for (std::size_t kept = 0; kept < written.size(); kept++) {
             keep_frame(kept, frame, out.poses[kept][at],
-                       published[kept] != nullptr ? *published[kept] : kNoPublishedPose,
-                       evaluator.external_parent_plan(), written[kept]);
+                       published[kept] != nullptr ? *published[kept] : kNoPublishedPose, evaluator.bindings(),
+                       written[kept]);
         }
     };
     const WorldWalkResult walked = walk_the_world(walk);
@@ -653,7 +653,7 @@ BakedBatch bake_models(const BakeRequest &request) {
 
     const auto write_keys_of_frame =
         [&plans](std::size_t kept, FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
-                 const std::vector<BonePose> &published, const ExternalParentPlan &bindings, std::size_t model) {
+                 const std::vector<BonePose> &published, const BindingChain &bindings, std::size_t model) {
             plans[kept].write_keys_of_frame(frame, pose_of_frame, published, bindings, model);
         };
 

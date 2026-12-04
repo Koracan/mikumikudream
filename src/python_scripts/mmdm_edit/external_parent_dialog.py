@@ -19,6 +19,14 @@ def state_of(cell):
             else 'dialog.external-parent.state.dead'), where
 
 
+def _would_close_a_ring(cell, model, bone):
+    """Whether that target already stands on this node: one more binding would close the ring."""
+    for one in cell.get('models') or []:
+        if (one.get('model') or '') == model:
+            return bone in (one.get('ring') or [])
+    return False
+
+
 def plan(cell, model=None, bone=None, action=BIND):
     """The one operator call one click asks for, and the key that says why it asks for none.
 
@@ -41,6 +49,8 @@ def plan(cell, model=None, bone=None, action=BIND):
         return call, None
     if not model or not bone:
         return None, 'dialog.external-parent.problem.no-target'
+    if _would_close_a_ring(cell, model, bone):
+        return None, 'dialog.external-parent.problem.ring'
     call['target_model'] = model
     call['target_bone'] = bone
     return call, None

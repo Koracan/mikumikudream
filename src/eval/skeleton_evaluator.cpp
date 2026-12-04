@@ -5,6 +5,7 @@
 #include "core/physics_model_sources.h"
 #include "core/text_builder.h"
 #include "eval/append_source.h"
+#include "eval/evaluation_cells.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/skinning.h"
@@ -24,21 +25,6 @@ namespace {
 
 constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
-
-//   两份姿态在姿态通道装它们的那个形状上（位置与四元数）是不是同一批数：写回样本记着它照着的那一份，逐位比。
-bool same_pose(const Vec3 &position, const Vec4 &rotation, const Vec3 &other_position, const Vec4 &other_rotation) {
-    return position.x == other_position.x && position.y == other_position.y && position.z == other_position.z &&
-           rotation.x == other_rotation.x && rotation.y == other_rotation.y && rotation.z == other_rotation.z &&
-           rotation.w == other_rotation.w;
-}
-
-long long sum_of(const std::vector<SkeletonEvaluator::ModelUsage> &rows,
-                 long long SkeletonEvaluator::ModelUsage::*field) {
-    long long total = 0;
-    for (const SkeletonEvaluator::ModelUsage &row : rows)
-        total += row.*field;
-    return total;
-}
 
 struct BoneState {
     Vec3 base_translate;
@@ -67,6 +53,9 @@ struct IkChain {
     const BoneIk *ik = nullptr;
     std::vector<BoneIndex> links;
     std::vector<std::size_t> link_limit;
+    //   The bones this chain turns when it solves: the links and the effector, which is what a caller marks as written
+    //   after the chain ran.
+    std::vector<BoneIndex> turned;
 };
 
 Vec3 world_position(const Mat4 &m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
@@ -92,7 +81,6 @@ struct Runtime {
     std::size_t bone_count = 0;
 
     std::vector<BoneIndex> parent;
-    std::vector<std::vector<BoneIndex>> children;
     std::vector<BoneIndex> order;
     std::vector<char> is_ik_link;
     std::vector<char> is_ik_bone;
@@ -117,12 +105,18 @@ struct Runtime {
     long long world_writes = 0;
     //   每根骨相对它父骨的那个位移：随骨表来，不随一帧来，所以它不跟着 state 每帧清零。
     std::vector<Vec3> initial_translate;
-    //   The bindings of this frame: the bones of this model that hang on a bone of another model, one cell per bone, and
-    //   the table the world above each of them stands in. A layer runs after every layer it hangs on, so the state this
-    //   reads is this frame's and no other thread is writing it.
-    const std::vector<ExternalParentBone> *hanging = nullptr;
+    //   The bindings of this frame: the bones of this model that hang on a bone, one cell per bone, and the table the
+    //   world above each of them stands in. A model runs after every model it hangs on, so the state this reads is this
+    //   frame's and no other thread is writing it.
+    const std::vector<BindingBone> *hanging = nullptr;
     const std::vector<int> *hanging_of_bone = nullptr;
     const std::vector<Slot> *slots = nullptr;
+    //   The bones of this model in this frame's order: the array every world write of the frame walks.
+    const std::vector<BoneIndex> *world_order = nullptr;
+    //   Where each bone of this model stands in that order, and the bones this pass has already written: the two cells
+    //   one rewrite of a world reads.
+    std::vector<std::size_t> position_of_bone_;
+    std::vector<char> moved_;
     std::vector<float> morph_weights;
     SampledMotion sampled;
     MotionSampler &sampler;
@@ -142,27 +136,35 @@ struct Runtime {
         build();
     }
 
-    //   The bindings this state reads: this frame's plan and the table its layers stand in.
-    void hold_bindings(const ExternalParentPlan &at, const std::vector<Slot> &state_of_the_table) {
+    //   The bindings this state reads: this frame's chain and the table its models stand in.
+    void hold_bindings(const BindingChain &at, const std::vector<Slot> &state_of_the_table) {
         hanging = &at.hanging_bones(model_index);
         hanging_of_bone = &at.hanging_of_bone(model_index);
         slots = &state_of_the_table;
+        world_order = &at.world_order(model_index);
+        position_of_bone_.assign(bone_count, 0);
+        for (std::size_t at_ = 0; at_ < world_order->size(); at_++) {
+            const BoneIndex bone = (*world_order)[at_];
+            if (bone >= 0 && static_cast<std::size_t>(bone) < bone_count)
+                position_of_bone_[static_cast<std::size_t>(bone)] = at_;
+        }
+        moved_.assign(bone_count, 0);
     }
 
     //   The bone this bone hangs on, or nullptr when it stands under its own parent.
-    const ExternalParentBone *external_of(std::size_t i) const {
+    const BindingBone *external_of(std::size_t i) const {
         if (hanging_of_bone == nullptr || i >= hanging_of_bone->size())
             return nullptr;
         const int at = (*hanging_of_bone)[i];
         return at < 0 ? nullptr : &(*hanging)[static_cast<std::size_t>(at)];
     }
 
-    Mat4 external_world(const ExternalParentBone &hanging) const;
+    Mat4 external_world(const BindingBone &hanging) const;
 
     //   The world above one bone: its own parent, or - for a bone that hangs on a bone of another model this frame - the
     //   bone it hangs on as that model's pass left it.
     Mat4 parent_world_of(std::size_t i) const {
-        if (const ExternalParentBone *at = external_of(i); at != nullptr)
+        if (const BindingBone *at = external_of(i); at != nullptr)
             return external_world(*at);
         const BoneIndex p = parent[i];
         return p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
@@ -181,7 +183,6 @@ struct Runtime {
         state.assign(bone_count, BoneState{});
         initial_translate.assign(bone_count, Vec3{});
         parent.assign(bone_count, -1);
-        children.assign(bone_count, {});
         is_ik_link.assign(bone_count, 0);
         is_ik_bone.assign(bone_count, 0);
         after_physics.assign(bone_count, false);
@@ -202,11 +203,6 @@ struct Runtime {
             }
             parent[i] = link.parent;
         }
-        for (std::size_t i = 0; i < bone_count; i++) {
-            if (parent[i] >= 0)
-                children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
-        }
-
         order.resize(bone_count);
         std::iota(order.begin(), order.end(), 0);
         std::stable_sort(order.begin(), order.end(), [this](BoneIndex a, BoneIndex b) {
@@ -257,6 +253,12 @@ struct Runtime {
                 continue;
             }
             ik_chains.push_back(chain);
+        }
+
+        for (IkChain &chain : ik_chains) {
+            chain.turned = chain.links;
+            if (std::find(chain.turned.begin(), chain.turned.end(), chain.effector) == chain.turned.end())
+                chain.turned.push_back(chain.effector);
         }
 
         IkChainPlan plan;
@@ -368,7 +370,7 @@ struct Runtime {
         if (i >= fk_pose_of_this_pass.size())
             return false;
         const ChannelPose &now = fk_pose_of_this_pass[i];
-        if (same_pose(sample.belongs_to_position, sample.belongs_to_rotation, now.position, now.rotation))
+        if (the_same_pose(sample.belongs_to_position, sample.belongs_to_rotation, now.position, now.rotation))
             return false;
         const Mat4 was = mat4_from_trs(sample.belongs_to_position, quat_from_vec4(sample.belongs_to_rotation));
         const Mat4 is = mat4_from_trs(now.position, quat_from_vec4(now.rotation));
@@ -395,79 +397,143 @@ struct Runtime {
         world_writes++;
     }
 
-    void update_globals_from(std::size_t i) {
-        write_world(i);
-        for (BoneIndex child : children[i])
-            update_globals_from(static_cast<std::size_t>(child));
+    //   The bone of this model whose world one bone's world is built from, or -1 for a root and for a bone that hangs on
+    //   another model's bone: that one's world comes from the model that answered before this one.
+    BoneIndex provider_of_bone(std::size_t i) const {
+        const BindingBone *above = external_of(i);
+        if (above == nullptr)
+            return parent[i];
+        return above->target_model == model_index ? above->target_bone : -1;
     }
 
-    //   写回那一趟已经走过的那一棵子树：那几根骨的世界矩阵由样本给出，写回之后那一趟不再写第二遍。
-    void update_globals_write_back_left(std::size_t i) {
-        if (state[i].has_physics_world)
-            return;
-        write_world(i);
-        for (BoneIndex child : children[i])
-            update_globals_write_back_left(static_cast<std::size_t>(child));
-    }
+    void forget_what_moved() { std::fill(moved_.begin(), moved_.end(), 0); }
 
-    void update_all_globals() {
-        for (std::size_t i = 0; i < bone_count; i++) {
-            if (parent[i] < 0)
-                update_globals_from(i);
+    //   One bone's world and every world built on it, in this frame's order.
+    void rewrite_from(std::size_t i) {
+        moved_[i] = 1;
+        for (std::size_t at = position_of_bone_[i]; at < world_order->size(); at++) {
+            const BoneIndex bone = (*world_order)[at];
+            const BoneIndex provider = provider_of_bone(static_cast<std::size_t>(bone));
+            if (moved_[static_cast<std::size_t>(bone)] == 0 &&
+                (provider < 0 || moved_[static_cast<std::size_t>(provider)] == 0))
+                continue;
+            write_world(static_cast<std::size_t>(bone));
+            moved_[static_cast<std::size_t>(bone)] = 1;
         }
     }
 
-    //   脏根：写回那一趟是"世界矩阵由样本给出"的骨，写回之后那一趟是"写回没碰过、而这一趟重算了 local"的骨。
-    //   一根骨的世界矩阵只读它自己的 local / 物理字段与它父骨的 world，没被脏根盖住的骨这两样都没变，所以它保住的
-    //   还是上一趟写下的那个值。祖上已经脏的骨留给那根祖先走，每根骨至多写一次。
-    void update_dirty_subtrees(bool after_physics_half) {
-        for (std::size_t i = 0; i < bone_count; i++) {
-            const bool dirty =
-                after_physics_half ? (after_physics[i] && !state[i].has_physics_world) : state[i].has_physics_world;
-            if (!dirty)
-                continue;
-            bool covered = false;
-            for (BoneIndex walk = parent[i]; walk >= 0; walk = parent[static_cast<std::size_t>(walk)]) {
-                const std::size_t at = static_cast<std::size_t>(walk);
-                if (state[at].has_physics_world || (after_physics_half && after_physics[at])) {
-                    covered = true;
-                    break;
-                }
+    //   Every world of this model, in this frame's order and each written once.
+    void write_the_worlds() {
+        for (const BoneIndex bone : *world_order)
+            write_world(static_cast<std::size_t>(bone));
+    }
+
+    //   One bone of this frame's order: the append it eats, its local, its world.
+    void visit_a_bone(BoneIndex bone) {
+        const std::size_t i = static_cast<std::size_t>(bone);
+        if (has_append(i))
+            apply_append(i);
+        recompute_local(i);
+        write_world(i);
+    }
+
+    void write_one_world(BoneIndex bone) { write_world(static_cast<std::size_t>(bone)); }
+
+    //   The chain this bone's own IK answers, solved on the pose the walk above left: the bones it turned are answered to
+    //   the caller so the bones standing on them are written again. Null when this bone answers no chain this frame.
+    const std::vector<BoneIndex> *solve_the_ik_of(BoneIndex bone) {
+        const std::size_t i = static_cast<std::size_t>(bone);
+        if (is_ik_bone[i] == 0 || sampled.ik.enabled[i] == 0)
+            return nullptr;
+        const IkChain *chain = nullptr;
+        for (const IkChain &candidate : ik_chains) {
+            if (candidate.ik_bone == bone) {
+                chain = &candidate;
+                break;
             }
-            if (covered)
+        }
+        if (chain == nullptr)
+            return nullptr;
+        solve_one_chain(*chain, nullptr, nullptr);
+        return &chain->turned;
+    }
+
+    //   The pass over this model's bones ended: the locals it produced are the ones the write-back captures, and the pose
+    //   it produced is the one the write-back's samples belong to.
+    void finish_the_fk_pass() {
+        for (std::size_t i = 0; i < bone_count; i++)
+            state[i].fk_local = state[i].local;
+        fk_pass_ended();
+    }
+
+    //   The dirty roots: a bone the write-back wrote keeps that world, and the other arm starts where a bone deforms after
+    //   the physics.
+    void write_the_worlds_after_the_write_back(bool after_physics_half) {
+        for (const BoneIndex bone : *world_order) {
+            const std::size_t i = static_cast<std::size_t>(bone);
+            if (state[i].has_physics_world) {
+                if (after_physics_half)
+                    continue;
+                write_world(i);
+                moved_[i] = 1;
                 continue;
-            if (after_physics_half)
-                update_globals_write_back_left(i);
-            else
-                update_globals_from(i);
+            }
+            const BoneIndex provider = provider_of_bone(i);
+            const bool moved = provider >= 0 && moved_[static_cast<std::size_t>(provider)] != 0;
+            if (!moved && !(after_physics_half && after_physics[i]))
+                continue;
+            write_world(i);
+            moved_[i] = 1;
         }
     }
 
-    //   The bones that hang on another model follow it in the trip after the write-back: the ones that trip did not write
-    //   are written here, and the world below each of them follows it. A bone the write-back wrote is the world's own
-    //   answer, so the walk stops there.
+    //   The bones that hang follow the bone they hang on, one walk of this frame's order; a bone the write-back wrote
+    //   stops it.
     long long settle_hanging_bones() {
         world_writes = 0;
-        for (std::size_t i = 0; i < bone_count; i++) {
-            if (external_of(i) != nullptr)
-                update_globals_write_back_left(i);
+        forget_what_moved();
+        for (const BoneIndex bone : *world_order) {
+            const std::size_t i = static_cast<std::size_t>(bone);
+            if (state[i].has_physics_world)
+                continue;
+            const BoneIndex provider = provider_of_bone(i);
+            const bool stands =
+                external_of(i) != nullptr || (provider >= 0 && moved_[static_cast<std::size_t>(provider)] != 0);
+            if (!stands)
+                continue;
+            write_world(i);
+            moved_[i] = 1;
         }
         return world_writes;
     }
 
-    //   The same walk inside the pose a door hands out, which is where the controller half answers: the world of a
-    //   hanging bone is the bone it hangs on times its own local, and the bones below it keep their locals and follow.
-    void settle_in_the_pose(std::size_t i, const Mat4 &parent_world, std::vector<BonePose> &bones, bool *moved) {
-        if (i >= bones.size() || state[i].has_physics_world)
-            return;
-        BonePose &pose = bones[i];
-        const Mat4 world = mat4_mul(parent_world, pose.local);
-        if (std::memcmp(&world, &pose.world, sizeof(Mat4)) != 0) {
-            pose.world = world;
-            *moved = true;
+    //   The same walk inside the pose a door hands out, which is where the controller half answers.
+    bool settle_the_pose(const std::vector<ModelEvaluation> &published, std::vector<BonePose> &bones) {
+        bool moved = false;
+        std::vector<char> stands(bone_count, 0);
+        for (const BoneIndex bone : *world_order) {
+            const std::size_t i = static_cast<std::size_t>(bone);
+            if (i >= bones.size() || state[i].has_physics_world)
+                continue;
+            const BindingBone *above = external_of(i);
+            const BoneIndex provider = provider_of_bone(i);
+            Mat4 parent_world;
+            if (above != nullptr) {
+                parent_world = a_world_in_the_pose(published, *above);
+            } else if (provider >= 0 && stands[static_cast<std::size_t>(provider)] != 0) {
+                parent_world = bones[static_cast<std::size_t>(provider)].world;
+            } else {
+                continue;
+            }
+            BonePose &pose = bones[i];
+            const Mat4 world = mat4_mul(parent_world, pose.local);
+            if (std::memcmp(&world, &pose.world, sizeof(Mat4)) != 0) {
+                pose.world = world;
+                moved = true;
+            }
+            stands[i] = 1;
         }
-        for (const BoneIndex child : children[i])
-            settle_in_the_pose(static_cast<std::size_t>(child), pose.world, bones, moved);
+        return moved;
     }
 
     //   Whether this state still carries a physics pose: the write-back below only writes the bones its bodies
@@ -504,15 +570,17 @@ struct Runtime {
 
     long long evaluate_pass(bool after_physics_pass) {
         world_writes = 0;
+        forget_what_moved();
         for (BoneIndex i : order) {
             if (after_physics_pass && !after_physics[static_cast<std::size_t>(i)])
                 continue;
             recompute_local(static_cast<std::size_t>(i));
         }
         if (after_physics_pass)
-            update_dirty_subtrees(true);
+            write_the_worlds_after_the_write_back(true);
         else
-            update_all_globals();
+            write_the_worlds();
+        forget_what_moved();
         for (BoneIndex i : order) {
             const std::size_t index = static_cast<std::size_t>(i);
             if (after_physics_pass && !after_physics[index])
@@ -520,7 +588,7 @@ struct Runtime {
             if (has_append(index)) {
                 apply_append(index);
                 recompute_local(index);
-                update_globals_from(index);
+                rewrite_from(index);
             }
             if (is_ik_bone[index])
                 solve_ik_for(i);
@@ -562,7 +630,7 @@ struct Runtime {
         const Quat delta = quat_from_axis_angle(axis_parent, angle);
         state[li].ik_rotate = quat_mul(delta, state[li].ik_rotate);
         recompute_local(li);
-        update_globals_from(li);
+        rewrite_from(li);
 
         const IkJointLimit &limit = chain.ik->joint_limits[chain.link_limit[k]];
         if (!limit.has_angle_limit)
@@ -587,7 +655,7 @@ struct Runtime {
         state[li].prev_euler = euler;
         state[li].ik_rotate = quat_mul(quat_from_euler_xyz(euler), quat_conjugate(rest));
         recompute_local(li);
-        update_globals_from(li);
+        rewrite_from(li);
         return limited;
     }
 
@@ -600,7 +668,7 @@ struct Runtime {
             state[li].ik_rotate = Quat{};
             state[li].prev_euler = Vec3{};
             recompute_local(li);
-            update_globals_from(li);
+            rewrite_from(li);
         }
     }
 
@@ -637,7 +705,7 @@ struct Runtime {
                     const std::size_t li = static_cast<std::size_t>(chain.links[k]);
                     state[li].ik_rotate = best_rotation[k];
                     recompute_local(li);
-                    update_globals_from(li);
+                    rewrite_from(li);
                 }
                 break;
             }
@@ -726,7 +794,8 @@ struct Runtime {
         }
         if (!any)
             return world_writes;
-        update_dirty_subtrees(false);
+        forget_what_moved();
+        write_the_worlds_after_the_write_back(false);
         for (std::size_t i = 0; i < bone_count; i++) {
             if (!state[i].has_physics_world)
                 continue;
@@ -782,7 +851,7 @@ struct Slot {
 
 //   The world of one bone of the model a binding names, as that model's pass of this frame left it. A target this table
 //   does not carry a state for stands nowhere, and a bone hanging on nowhere keeps the identity, not a broken matrix.
-Mat4 Runtime::external_world(const ExternalParentBone &hanging) const {
+Mat4 Runtime::external_world(const BindingBone &hanging) const {
     if (slots == nullptr || hanging.target_model >= slots->size())
         return Mat4{};
     const Slot &slot = (*slots)[hanging.target_model];
@@ -792,34 +861,6 @@ Mat4 Runtime::external_world(const ExternalParentBone &hanging) const {
     if (bone < 0 || static_cast<std::size_t>(bone) >= slot.runtime->state.size())
         return Mat4{};
     return slot.runtime->state[static_cast<std::size_t>(bone)].world;
-}
-
-//   The halves of a candidate pose the FK pass reads: its bone and its morph entries. A controller entry is read
-//   by the half that runs after the evaluation, so it never makes this pass run again.
-bool gesture_reaches_fk_pass(const GestureOverride &gesture, int model_identity) {
-    if (!gesture.belongs_to(model_identity))
-        return false;
-    if (gesture.curve.holds() && !gesture.curve.on_camera)
-        return true;
-    for (const GestureOverrideBone &entry : gesture.bones) {
-        if (entry.holds())
-            return true;
-    }
-    for (const GestureOverrideMorph &entry : gesture.morphs) {
-        if (entry.holds())
-            return true;
-    }
-    return false;
-}
-
-//   Whether this beat's physics wrote this model back at all: the pose channel carries a driven sample for the
-//   bones the bodies of this model moved.
-bool a_bone_of_this_model_was_written_back(const PoseChannel &channel) {
-    for (const BonePoseSample &sample : channel.bones) {
-        if (sample.physics_driven)
-            return true;
-    }
-    return false;
 }
 
 //   One model's pose, published into the row that model owns. The 'compare' half answers "is this the same
@@ -935,98 +976,6 @@ void SkeletonEvaluator::add_warning(const std::string &code, const std::string &
     warnings_.push_back(EvalWarning{code, message});
 }
 
-SkeletonEvaluator::MotionIdentity SkeletonEvaluator::MotionIdentity::of(const EvaluationModelSource &source) {
-    MotionIdentity identity;
-    identity.asset = source.asset;
-    identity.held = source.motion;
-    identity.motion = source.motion->identity();
-    return identity;
-}
-
-bool SkeletonEvaluator::MotionIdentity::holds(const EvaluationModelSource &source) const {
-    return asset == source.asset && held == source.motion && motion == source.motion->identity();
-}
-
-SkeletonEvaluator::SamplerCache::SamplerCache(const EvaluationModelSource &source)
-    : sampler(*source.asset, *source.motion), identity(MotionIdentity::of(source)) {}
-
-bool SkeletonEvaluator::samplers_hold(const std::vector<EvaluationModelSource> &models) const {
-    if (samplers_.size() < models.size())
-        return false;
-    for (std::size_t i = 0; i < models.size(); i++) {
-        if (samplers_[i] == nullptr || !samplers_[i]->matches(models[i]))
-            return false;
-    }
-    return true;
-}
-
-SkeletonEvaluator::ModelUsage &SkeletonEvaluator::usage_of(std::size_t model_index) {
-    if (model_index >= model_usage_.size())
-        model_usage_.resize(model_index + 1);
-    return model_usage_[model_index];
-}
-
-long long SkeletonEvaluator::runtime_builds() const {
-    long long total = 0;
-    for (const ModelUsage &usage : model_usage_)
-        total += usage.runtime_builds;
-    return total;
-}
-
-long long SkeletonEvaluator::sampler_builds() const {
-    long long total = 0;
-    for (const ModelUsage &usage : model_usage_)
-        total += usage.sampler_builds;
-    return total;
-}
-
-void SkeletonEvaluator::note_pose_half_wrote(std::size_t model_index) {
-    if (model_index >= results_.size())
-        return;
-    ModelEvaluation &row = results_[model_index];
-    row.skinned_positions.clear();
-    row.skinned_normals.clear();
-    row.pose_serial += 1;
-}
-
-long long SkeletonEvaluator::pose_serial() const {
-    long long total = 0;
-    for (const ModelEvaluation &result : results_)
-        total += result.pose_serial;
-    return total;
-}
-
-long long SkeletonEvaluator::skins() const {
-    long long total = 0;
-    for (const ModelUsage &usage : model_usage_)
-        total += usage.skins;
-    return total;
-}
-
-long long SkeletonEvaluator::skinned_vertices() const {
-    long long total = 0;
-    for (const ModelUsage &usage : model_usage_)
-        total += usage.skinned_vertices;
-    return total;
-}
-
-long long SkeletonEvaluator::skin_containers() const {
-    long long total = 0;
-    for (const ModelUsage &usage : model_usage_)
-        total += usage.skin_containers;
-    return total;
-}
-
-long long SkeletonEvaluator::fk_passes() const { return sum_of(model_usage_, &ModelUsage::fk_passes); }
-
-long long SkeletonEvaluator::world_matrix_updates() const {
-    return sum_of(model_usage_, &ModelUsage::world_matrix_updates);
-}
-
-long long SkeletonEvaluator::after_physics_world_matrix_updates() const {
-    return sum_of(model_usage_, &ModelUsage::after_physics_world_matrix_updates);
-}
-
 MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const EvaluationModelSource &source) {
     if (model_index >= samplers_.size())
         samplers_.resize(model_index + 1);
@@ -1107,7 +1056,7 @@ void SkeletonEvaluator::keep_state(const std::vector<EvaluationModelSource> &mod
         Slot &slot = resident_->slots[index];
         slot.runtime =
             std::make_unique<Runtime>(index, *models[index].asset, poses.at(index), samplers_[index]->sampler);
-        slot.runtime->hold_bindings(plan_, resident_->slots);
+        slot.runtime->hold_bindings(bindings_, resident_->slots);
         slot.asset = models[index].asset;
         slot.pose = &poses.at(index);
         slot.bone_count = models[index].asset->skeleton.bones.size();
@@ -1119,14 +1068,14 @@ void SkeletonEvaluator::keep_state(const std::vector<EvaluationModelSource> &mod
 //   This frame's bindings, read once per door call. A plan that already is this table's and this frame's is kept, so the
 //   passes of one frame read one answer and a state holding that plan keeps the pointers it was stamped with.
 void SkeletonEvaluator::hold_the_plan(const std::vector<EvaluationModelSource> &models, FrameIndex frame) {
-    if (!plan_.holds(models, frame))
-        plan_.plan(models, frame);
+    if (!bindings_.holds(models, frame))
+        bindings_.plan(models, frame);
 }
 
 void SkeletonEvaluator::stamp_bindings(const ModelBatch &batch) {
     for (const std::size_t index : batch) {
         if (index < resident_->slots.size() && resident_->slots[index].runtime != nullptr)
-            resident_->slots[index].runtime->hold_bindings(plan_, resident_->slots);
+            resident_->slots[index].runtime->hold_bindings(bindings_, resident_->slots);
     }
 }
 
@@ -1140,19 +1089,7 @@ bool SkeletonEvaluator::settle_hanging_in_the_pose(const ModelBatch &batch) {
         Slot &slot = resident_->slots[index];
         if (slot.runtime == nullptr)
             continue;
-        bool moved = false;
-        for (const ExternalParentBone &hanging : plan_.hanging_bones(index)) {
-            const BoneIndex above = hanging.target_bone;
-            const std::size_t node = static_cast<std::size_t>(hanging.node);
-            if (hanging.target_model >= results_.size() || above < 0 || node >= results_[index].bones.size())
-                continue;
-            const std::vector<BonePose> &worlds = results_[hanging.target_model].bones;
-            if (static_cast<std::size_t>(above) >= worlds.size())
-                continue;
-            slot.runtime->settle_in_the_pose(node, worlds[static_cast<std::size_t>(above)].world, results_[index].bones,
-                                             &moved);
-        }
-        if (!moved)
+        if (!slot.runtime->settle_the_pose(results_, results_[index].bones))
             continue;
         anything_moved = true;
         note_pose_half_wrote(index);
@@ -1176,22 +1113,36 @@ void SkeletonEvaluator::run_physics_trip(const std::vector<EvaluationModelSource
     }
     hold_the_plan(models, frame);
     stamp_bindings(batch);
-    plan_.rounds_of(batch, &rounds_);
+    bindings_.rounds_of(batch, &rounds_);
     for (const ModelBatch &round : rounds_) {
+        workers_->run(round.size(), [this, &slots, &round](std::size_t at) {
+            const std::size_t index = round[at];
+            if (index >= slots.size() || slots[index].runtime == nullptr)
+                return;
+            Slot &slot = slots[index];
+            ModelUsage &usage = usage_of(index);
+            long long wrote = slot.runtime->apply_physics_pose();
+            wrote += slot.runtime->evaluate_pass(true);
+            usage.world_matrix_updates += wrote;
+            usage.after_physics_world_matrix_updates += wrote;
+        });
+        //   The bones that hang follow the bone they hang on in one walk of this frame's bone order, and that walk is a
+        //   round's own: a bone that hangs may be the bone another model of this same round hangs on.
+        for (const std::size_t index : round) {
+            if (index >= slots.size() || slots[index].runtime == nullptr)
+                continue;
+            const long long wrote = slots[index].runtime->settle_hanging_bones();
+            usage_of(index).world_matrix_updates += wrote;
+            usage_of(index).after_physics_world_matrix_updates += wrote;
+        }
+        //   What each model hands over, and its skin, read once every world of the round stands.
         workers_->run(round.size(), [this, &models, &poses, &slots, &round, which_models, skin_model](std::size_t at) {
             const std::size_t index = round[at];
             if (index >= slots.size() || slots[index].runtime == nullptr)
                 return;
             const bool everything_is_new = rows_to_rebuild_[index] != 0;
             rows_to_rebuild_[index] = 0;
-            Slot &slot = slots[index];
-            ModelUsage &usage = usage_of(index);
-            long long wrote = slot.runtime->apply_physics_pose();
-            wrote += slot.runtime->evaluate_pass(true);
-            wrote += slot.runtime->settle_hanging_bones();
-            usage.world_matrix_updates += wrote;
-            usage.after_physics_world_matrix_updates += wrote;
-            collect_one(index, slot, models[index], &results_[index], true, everything_is_new, nullptr);
+            collect_one(index, slots[index], models[index], &results_[index], true, everything_is_new, nullptr);
             if (this_beat_skins(which_models, skin_model, index))
                 skin(models, poses, index);
         });
@@ -1222,13 +1173,87 @@ void SkeletonEvaluator::run_fk_pass(const std::vector<EvaluationModelSource> &mo
     //   One round per layer of this frame's bindings: a model that hangs on another reads that one's world, and inside a
     //   layer the models are independent again, so the work is still one round. A table that hangs nothing is one layer.
     hold_the_plan(models, frame);
-    plan_.rounds_of(batch, &rounds_);
+    bindings_.rounds_of(batch, &rounds_);
+    const bool across_models = bindings_.hangs_across_models();
     for (const ModelBatch &round : rounds_) {
         keep_state(models, poses, round);
+        if (across_models)
+            continue;
         run_fk_round(models, frame, candidate, round);
         publish_poses(round, frame);
     }
+    if (across_models) {
+        run_fk_pass_in_the_order(models, frame, candidate, batch);
+        publish_poses(batch, frame);
+    }
     resolve_start_frame(frame);
+}
+
+void SkeletonEvaluator::run_fk_pass_in_the_order(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
+                                                 const GestureOverride &candidate, const ModelBatch &batch) {
+    std::vector<Slot> &slots = resident_->slots;
+    before_write_back_.resize(slots.size());
+    const auto stands_in_the_batch = [&batch, &slots](std::size_t model) {
+        return model < slots.size() && slots[model].runtime != nullptr &&
+               std::find(batch.begin(), batch.end(), model) != batch.end();
+    };
+    //   The frame sampled into each model, and that model's own locals: one job per model, because neither reads a world.
+    workers_->run(batch.size(), [this, &models, &slots, &batch, frame, &candidate](std::size_t at) {
+        const std::size_t index = batch[at];
+        if (index >= slots.size() || slots[index].runtime == nullptr)
+            return;
+        slots[index].runtime->prepare_frame(frame, candidate, models[index].model_identity);
+        slots[index].runtime->world_writes = 0;
+    });
+    //   The worlds of the batch in this frame's bone order: the append a bone eats, its local, its world.
+    for (const BindingChain::BonePlace &place : bindings_.order()) {
+        if (!stands_in_the_batch(place.model))
+            continue;
+        slots[place.model].runtime->visit_a_bone(place.bone);
+    }
+    //   The chains, in the same order, and the bones that stand on what they turned are marked for the walk below.
+    std::vector<char> moved(bindings_.order().size(), 0);
+    for (const BindingChain::BonePlace &place : bindings_.order()) {
+        if (!stands_in_the_batch(place.model))
+            continue;
+        const std::vector<BoneIndex> *turned = slots[place.model].runtime->solve_the_ik_of(place.bone);
+        if (turned == nullptr)
+            continue;
+        for (const BoneIndex bone : *turned) {
+            const std::size_t at = bindings_.position_of(place.model, bone);
+            if (at < moved.size())
+                moved[at] = 1;
+        }
+    }
+    for (std::size_t at = 0; at < bindings_.order().size(); at++) {
+        const BindingChain::BonePlace &place = bindings_.order()[at];
+        if (!stands_in_the_batch(place.model) || moved[at] != 0)
+            continue;
+        const BindingChain::BonePlace above = bindings_.provider_of(place.model, place.bone);
+        if (above.bone < 0)
+            continue;
+        const std::size_t provider = bindings_.position_of(above.model, above.bone);
+        if (provider >= moved.size() || moved[provider] == 0)
+            continue;
+        slots[place.model].runtime->write_one_world(place.bone);
+        moved[at] = 1;
+    }
+    //   What each model hands over: the pose this walk produced, and what it cost.
+    workers_->run(batch.size(), [this, &models, &slots, &batch, &candidate](std::size_t at) {
+        const std::size_t index = batch[at];
+        if (index >= slots.size() || slots[index].runtime == nullptr)
+            return;
+        Slot &slot = slots[index];
+        slot.runtime->finish_the_fk_pass();
+        slot.runtime->fk_pass_built_this_state = true;
+        slot.runtime->gesture_is_in_this_state = gesture_reaches_fk_pass(candidate, models[index].model_identity);
+        ModelUsage &usage = usage_of(index);
+        usage.fk_passes++;
+        usage.world_matrix_updates += slot.runtime->world_writes;
+        slot.runtime->world_writes = 0;
+        collect_one(index, slot, models[index], &before_write_back_[index], false, false, nullptr);
+    });
+    merge_warnings(batch);
 }
 
 void SkeletonEvaluator::run_fk_round(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
@@ -1311,7 +1336,7 @@ void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelS
     std::vector<Slot> &slots = resident_->slots;
     hold_the_plan(models, frame);
     stamp_bindings(batch);
-    plan_.rounds_of(batch, &rounds_);
+    bindings_.rounds_of(batch, &rounds_);
     bool pose_moved = false;
     for (std::size_t at = 0; at < rounds_.size(); at++) {
         for (std::size_t index : rounds_[at]) {
@@ -1329,7 +1354,7 @@ void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelS
                 continue;
             //   A controller that hangs on a bone of another model stands there while this half solves: the chain it names
             //   pulls to that model's bone, and the layer it hangs on answered before this one runs.
-            const HangingWorld hanging{&results_, &plan_, index};
+            const HangingWorld hanging{&results_, &bindings_, index};
             IkApplyReadings one = apply_controller_ik(slot.runtime->half_constraints, models[index].model_identity,
                                                       *asset, *motion, slot.runtime->half_controllers, frame, candidate,
                                                       results_[index], sampler_of_beat(index), &hanging);
@@ -1341,9 +1366,15 @@ void SkeletonEvaluator::solve_controller_half(const std::vector<EvaluationModelS
             }
             ik_half_rows_[index] = std::move(one);
         }
-        //   The layer after this one hangs on what this one answered: its hanging bones are placed on it before its own
-        //   half runs, so a chain driven from a bone this layer moved starts from the world this layer wrote.
-        if (at + 1 < rounds_.size() && settle_hanging_in_the_pose(rounds_[at + 1]))
+        //   Every layer after this one is placed on what this one answered, before its own half reads a chain goal there.
+        for (std::size_t after = at + 1; after < rounds_.size(); after++) {
+            if (settle_hanging_in_the_pose(rounds_[after]))
+                pose_moved = true;
+        }
+    }
+    //   The last round has no layer after it: its own hanging bones are placed on the worlds every round left.
+    for (const ModelBatch &round : rounds_) {
+        if (settle_hanging_in_the_pose(round))
             pose_moved = true;
     }
     IkApplyReadings folded;
@@ -1389,9 +1420,15 @@ void SkeletonEvaluator::republish_after_physics(const std::vector<EvaluationMode
         if (caller_says_so || fk_pass_has_to_run(index, poses, models, candidate))
             recompute.push_back(index);
     }
-    plan_.rounds_of(recompute, &rounds_);
-    for (const ModelBatch &round : rounds_)
-        run_fk_round(models, frame, candidate, round);
+    //   A frame whose bones stand on other models is walked in that one order here too: the models this call computes
+    //   again are the ones a drag or a typed number moved, and their targets answer inside the same walk.
+    if (bindings_.hangs_across_models()) {
+        run_fk_pass_in_the_order(models, frame, candidate, recompute);
+    } else {
+        bindings_.rounds_of(recompute, &rounds_);
+        for (const ModelBatch &round : rounds_)
+            run_fk_round(models, frame, candidate, round);
+    }
     run_physics_trip(models, poses, every_model, frame, which_models, skin_model);
 }
 

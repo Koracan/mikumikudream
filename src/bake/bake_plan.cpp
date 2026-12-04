@@ -285,7 +285,7 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
 }
 
 void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
-                                      const std::vector<BonePose> &published, const ExternalParentPlan &bindings,
+                                      const std::vector<BonePose> &published, const BindingChain &bindings,
                                       std::size_t model) {
     if (model_ == nullptr)
         return;
@@ -333,7 +333,7 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
             local_translate = Vec3{in_the_space_of_its_own_parent.m[3], in_the_space_of_its_own_parent.m[7],
                                    in_the_space_of_its_own_parent.m[11]};
             local_rotate = quat_from_mat4(in_the_space_of_its_own_parent);
-            const std::vector<ExternalParentBone> &rows = bindings.hanging_bones(model);
+            const std::vector<BindingBone> &rows = bindings.hanging_bones(model);
             if (static_cast<std::size_t>(hang) < rows.size())
                 note_folded(rows[static_cast<std::size_t>(hang)]);
         }
@@ -369,7 +369,7 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
     }
 }
 
-void BakeKeyPlan::note_folded(const ExternalParentBone &binding) {
+void BakeKeyPlan::note_folded(const BindingBone &binding) {
     for (const FoldedBinding &known : folded_) {
         if (known.target_model == binding.target_model && known.target_bone == binding.target_bone)
             return;

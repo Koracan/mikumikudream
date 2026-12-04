@@ -88,6 +88,9 @@ struct ExternalParentWrite {
     std::string target_bone;
     NodeLocalWriter writer = NodeLocalWriter::Missing;
     ExternalParentTarget target = ExternalParentTarget::Stands;
+    //   Whether this frame's dependency graph already carries the target above the node, so this one more edge would make
+    //   the two read each other. The caller computes it on the scene, where the skeletons are.
+    bool closes_a_ring = false;
 };
 EditData write_an_external_parent(const EditData &old, const ExternalParentWrite &write,
                                   std::string *problem = nullptr);

@@ -386,8 +386,8 @@ bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled
         written_back = row_->written_back;
     std::span<const int> hanging;
     const SkeletonEvaluator *machine = derived_store().rig.machine.get();
-    if (machine != nullptr && machine->external_parent_plan().hangs_anything())
-        hanging = machine->external_parent_plan().hanging_of_bone(model_);
+    if (machine != nullptr && machine->bindings().hangs_anything())
+        hanging = machine->bindings().hanging_of_bone(model_);
     //   A chain's switch is this frame's fact and has one reader: the motion's own IK track, a track with no key saying
     //   on. A chain it turns off drives nothing here, so its links keep whatever key they carry.
     SampledIk switches;

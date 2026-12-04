@@ -164,7 +164,7 @@ bool grow_through_the_bindings(const std::vector<PhysicsModelSource> &models, co
                 if (!record.has_a_target())
                     return;
                 const std::size_t target = the_model_numbered(model_numbers, record.target_model);
-                if (target == kNoModel || target == model || target >= models.size())
+                if (target == kNoModel || target >= models.size())
                     return;
                 const ModelAsset *asset = models[target].asset;
                 if (asset == nullptr)

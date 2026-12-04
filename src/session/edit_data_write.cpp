@@ -121,42 +121,6 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
 
 namespace {
 
-//   The model numbers one model's records bind to at this frame.
-std::vector<int> models_bound_from(const EditData &old, int model, FrameIndex frame) {
-    std::vector<int> out;
-    for (std::size_t at = 0; at < old.models(); at++) {
-        const ModelValue *held = old.model_at(at);
-        if (held == nullptr || held->model_identity() != model)
-            continue;
-        held->motion().external_parent_tracks().for_each([&out, frame](const ExternalParentTrackValue &track) {
-            const ExternalParentReading reading = external_parent_at(track, frame);
-            if (reading.bound)
-                out.push_back(reading.target_model);
-        });
-    }
-    return out;
-}
-
-//   Whether that model reaches this one through the bindings every model's own records carry at this frame: a target that
-//   reaches back would leave the two models feeding each other, so the edge that closes the ring is refused.
-bool reaches_through_bindings(const EditData &old, int from, int to, FrameIndex frame) {
-    std::vector<int> pending{from};
-    std::vector<int> seen{from};
-    while (!pending.empty()) {
-        const int model = pending.back();
-        pending.pop_back();
-        for (const int next : models_bound_from(old, model, frame)) {
-            if (next == to)
-                return true;
-            if (std::find(seen.begin(), seen.end(), next) != seen.end())
-                continue;
-            seen.push_back(next);
-            pending.push_back(next);
-        }
-    }
-    return false;
-}
-
 EditData a_refused_binding(EditData old, std::string *problem, const TextBuilder &why) {
     refuse(problem, why);
     return old;
@@ -264,15 +228,6 @@ EditData write_an_external_parent(const EditData &old, const ExternalParentWrite
                                          .literal(" '")
                                          .literal(write.node)
                                          .literal("'): a node cannot hang on itself"));
-        return a_refused_binding(
-            old, problem,
-            TextBuilder()
-                .literal("the bone '")
-                .literal(write.target_bone)
-                .literal("' stands in the model the node stands in (#")
-                .integer(own)
-                .literal("): changing a parent inside one model is an append parent's job, and two roads to one thing "
-                         "are two sources"));
     }
     switch (write.target) {
     case ExternalParentTarget::NoSuchModel:
@@ -298,21 +253,22 @@ EditData write_an_external_parent(const EditData &old, const ExternalParentWrite
     case ExternalParentTarget::Stands:
         break;
     }
-    if (reaches_through_bindings(old, write.target_model, own, write.frame))
-        return a_refused_binding(
-            old, problem,
-            TextBuilder()
-                .literal("binding #")
-                .integer(own)
-                .literal(" to #")
-                .integer(write.target_model)
-                .literal(" at frame ")
-                .integer(write.frame)
-                .literal(" would close a ring: #")
-                .integer(write.target_model)
-                .literal(" already reaches #")
-                .integer(own)
-                .literal(" through this frame's bindings, so the two models would feed each other"));
+    if (write.closes_a_ring)
+        return a_refused_binding(old, problem,
+                                 TextBuilder()
+                                     .literal("binding '")
+                                     .literal(write.node)
+                                     .literal("' (#")
+                                     .integer(own)
+                                     .literal(") to '")
+                                     .literal(write.target_bone)
+                                     .literal("' (#")
+                                     .integer(write.target_model)
+                                     .literal(") at frame ")
+                                     .integer(write.frame)
+                                     .literal(" would close a ring: that target already stands on this node this "
+                                              "frame through the parents, appends, bindings and IK chains of the "
+                                              "scene, so each side would read the other"));
     return a_binding_landed(old, slot, *model, binding_track_of(*model, write.node), write);
 }
 

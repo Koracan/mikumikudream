@@ -587,6 +587,10 @@ void write_external_parent_cell_data(OperatorData data, const ExternalParentCell
         data.begin_object();
         data.key("model").text(model.model);
         data.key("label").text(model.label);
+        data.key("ring").begin_array();
+        for (const std::string &bone : model.ring)
+            data.text(bone);
+        data.end_array();
         data.end_object();
     }
     data.end_array();

@@ -3,6 +3,7 @@
 #include "core/edit_values.h"
 #include "core/external_parent.h"
 #include "core/model_asset.h"
+#include "eval/binding_chain.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
@@ -35,6 +36,39 @@ ExternalParentTarget target_stands(const EditData &edit, int target_model, const
     if (asset == nullptr)
         return ExternalParentTarget::Unreadable;
     return asset->skeleton.find(target_bone) >= 0 ? ExternalParentTarget::Stands : ExternalParentTarget::NoSuchBone;
+}
+
+//   This scene as one evaluation call reads it: one row per model. The write gate and the cell both ask this frame's
+//   graph a question a value cannot answer, and both build it here rather than reading the bindings a second way.
+std::vector<EvaluationModelSource> the_binding_table_of(const EditData &edit) {
+    std::vector<EvaluationModelSource> out;
+    out.reserve(edit.models());
+    for (std::size_t at = 0; at < edit.models(); at++) {
+        const ModelValue *held = edit.model_at(at);
+        out.push_back(EvaluationModelSource{asset_of(edit, at), edit.motion_of(at),
+                                            held == nullptr ? 0 : held->model_identity()});
+    }
+    return out;
+}
+
+//   The controllers each model's chain plan names, one row per model: the graph answers where a controller stands and
+//   which chain reads it, and that answer is the plan's, not a second reading of the skeleton here.
+std::vector<PlannedControllers> the_planned_controllers_of(const EditData &edit) {
+    std::vector<PlannedControllers> out(edit.models());
+    for (std::size_t at = 0; at < edit.models(); at++) {
+        const ModelAsset *asset = asset_of(edit, at);
+        if (asset != nullptr)
+            out[at] = planned_controllers_of(*asset);
+    }
+    return out;
+}
+
+BindingChain the_bindings_of(const EditData &edit, FrameIndex frame, std::size_t node_model) {
+    BindingChain chain;
+    const std::vector<PlannedControllers> planned = the_planned_controllers_of(edit);
+    const std::vector<std::size_t> asked_about{node_model};
+    chain.plan(the_binding_table_of(edit), frame, &planned, &asked_about);
+    return chain;
 }
 
 //   The frames one track carries a record on, ascending: the record list is the answer to "where does this track say
@@ -196,6 +230,15 @@ AnswerWith<EditData> external_parent_written(const Params &params, OperatorData 
         write.target_model = target_model;
         write.target_bone = target_bone;
         write.target = target_stands(edit, target_model, target_bone);
+        //   The ring question is the scene's: one more edge closes a ring when the target already stands on that node
+        //   this frame, which the graph of every model answers and no single value does.
+        const std::size_t target_at = index_of_model(edit, target_model);
+        const ModelAsset *target_asset = target_at < edit.models() ? asset_of(edit, target_at) : nullptr;
+        const BoneIndex bone = target_asset == nullptr ? -1 : target_asset->skeleton.find(target_bone);
+        if (bone >= 0) {
+            const BindingChain bindings = the_bindings_of(edit, write.frame, cells.index);
+            write.closes_a_ring = bindings.would_close_a_ring(cells.index, node, target_at, bone);
+        }
     }
     WrittenEdit written = an_external_parent_written(edit, write);
     if (!written.landed())
@@ -406,14 +449,29 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
             out.alive = target_stands(edit, at.target_model, at.target_bone) == ExternalParentTarget::Stands;
         }
     }
+    //   The bones every model already stands on this node with: hanging the node on one of them would close a ring, which
+    //   the dialog says before a call asks the write. One walk of this frame's graph answers every model at once.
+    std::vector<std::vector<BoneIndex>> standing_on;
+    the_bindings_of(edit, frame, model).bones_standing_on(model, node, &standing_on);
+    std::vector<std::vector<std::string>> ring_rows(edit.models());
+    for (std::size_t at = 0; at < edit.models(); ++at) {
+        const ModelAsset *target = asset_of(edit, at);
+        if (target == nullptr)
+            continue;
+        for (const BoneIndex bone : standing_on[at]) {
+            if (bone >= 0 && static_cast<std::size_t>(bone) < target->skeleton.bones.size())
+                ring_rows[at].push_back(target->skeleton.bones[static_cast<std::size_t>(bone)].name);
+        }
+    }
     for (std::size_t at = 0; at < edit.models(); ++at) {
         const ModelValue *model_at = edit.model_at(at);
         const ModelAsset *target = asset_of(edit, at);
-        if (at == model || model_at == nullptr || target == nullptr)
+        if (model_at == nullptr || target == nullptr)
             continue;
         ExternalParentTargetModelReading one;
         one.model = model_identity_text(model_at->model_identity());
         one.label = model_label_text(model_at->model_identity(), target->name);
+        one.ring = ring_rows[at];
         out.models.push_back(std::move(one));
     }
     return out;
@@ -422,16 +480,16 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
 void register_external_parents() {
     Operator write = a_binding_operator("external_parent", OperatorVisibility::Visible, external_parent_written);
     write.summary =
-        "bind one node of one model to a bone of another model from one frame on, end that binding there, or take this"
-        " frame's record of that node away: a node is a bone of its model or a controller its chain plan names, and the"
-        " target is a model identity (#3) and a bone name. A record holds until the node's next record; nothing is"
-        " bound before the first. Both target cells out writes the record saying the node hangs on nothing from here"
-        " on; naming only one is refused. --delete takes this frame's record out whole, so the record before it holds"
-        " again, and names no target; a call carrying both is refused. Refused by name: the node is the target itself,"
-        " the target stands in the node's own model, the target model or bone is missing, the edge would close a ring,"
-        " or the node is an IK-solved or physics bone. A record already there writes nothing (no_op); a delete at a"
-        " frame with no record is refused. Its data is the node, the frame, where it hangs on afterwards, and whether"
-        " this call wrote or took one away";
+        "bind one node of one model to a bone of any model, its own included, from one frame on, end that binding"
+        " there, or take this frame's record of that node away: a node is a bone of its model or a controller its chain"
+        " plan names, and the target is a model identity (#3) and a bone name. A record holds until the node's next"
+        " record; nothing is bound before the first. Both target cells out writes the record saying the node hangs on"
+        " nothing from here on; naming only one is refused. --delete takes this frame's record out whole, so the record"
+        " before it holds again, and names no target; a call carrying both is refused. Refused by name: the node is the"
+        " target itself, the target model or bone is missing, the edge would close a ring this frame, or the node is an"
+        " IK-solved or physics bone. A record already there writes nothing (no_op); a delete at a frame with no record is"
+        " refused. Its data is the node, the frame, where it hangs on afterwards, and whether this call wrote or took one"
+        " away";
     write.params = {
         OperatorParam{"node", true,
                       "the name of the node that hangs: a bone of that model, or a controller its chain plan names", "",
@@ -495,10 +553,9 @@ void register_external_parents() {
     Operator targets = a_binding_operator("external_parent_targets", OperatorVisibility::Internal,
                                           external_parent_targets_of_one_model);
     targets.summary =
-        "the bones one model offers a node of another model to hang on: that model's identity, its name and every bone"
-        " its skeleton names, in skeleton order; a model whose file this session could not parse is refused by name."
-        " The target side of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton"
-        " is left out";
+        "the bones one model offers a node to hang on: that model's identity, its name and every bone its skeleton"
+        " names, in skeleton order; a model whose file this session could not parse is refused by name. The target side"
+        " of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton is left out";
     targets.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
     targets.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

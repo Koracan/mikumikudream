@@ -37,7 +37,6 @@ THE_NUMBER_BEFORE_THIS_TRACK = "d1e56959"
 REFUSAL_NAMES = {
     "self": "itself",
     "ring": "ring",
-    "same_model": "append parent",
     "no_target_model": "no model of this scene carries",
     "no_target_bone": "carries no bone named",
     "ik_chain": "IK chain",
@@ -164,7 +163,6 @@ call("external_parent", model="#1", node="全ての親", frame=0, target_model="
 REFUSED = {
     "self": dict(model="#1", node="全ての親", frame=0, target_model="#1", target_bone="全ての親"),
     "ring": dict(model="#2", node="全ての親", frame=0, target_model="#1", target_bone="左足首"),
-    "same_model": dict(model="#1", node="全ての親", frame=0, target_model="#1", target_bone="左足首"),
     "no_target_model": dict(model="#1", node="全ての親", frame=0, target_model="#9", target_bone="左足首"),
     "no_target_bone": dict(model="#1", node="全ての親", frame=0, target_model="#2", target_bone="nope"),
     "ik_chain": dict(model="#1", node="左足", frame=0, target_model="#2", target_bone="支点"),
@@ -176,6 +174,11 @@ for name, params in REFUSED.items():
     out["refusals"][name] = {"answer": call("external_parent", **params), "identity": identity(),
                              "kept": identity() == before, "nodes": nodes("#1", 0)}
 out["records_after_refusals"] = nodes("#1", 0)
+
+# 同一份模型里的另一根骨也是目标：不成环的那一条边照收。
+out["same_model_lands"] = call("external_parent", model="#1", node="左つま先", frame=0, target_model="#1",
+                               target_bone="全ての親")
+out["same_model_nodes"] = nodes("#1", 0)
 
 # 六：目标不在了，那一段读作死，而不是读作没绑过。
 fresh(IK_MODEL, PENDULUM)
@@ -372,6 +375,21 @@ class TheFifthTrackHoldsABindingTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         for name in sorted(messages):
             print("%s%-16s %s" % (MARK, name, fold(messages[name], 160)))
+
+    def test_a_target_in_the_node_own_model_lands(self):
+        entry = self.read["same_model_lands"] or {}
+        self.assertTrue(entry.get("ok"), "绑到同一份模型里的另一根骨被拒了: %s"
+                        % fold(str(entry.get("text") or entry.get("error"))))
+        row = None
+        for one in self.read["same_model_nodes"] or []:
+            if one.get("node") == "左つま先":
+                row = one
+                break
+        self.assertIsNotNone(row, "那条轨上没有这根节点的记录: %s" % fold(str(self.read["same_model_nodes"])))
+        self.assertTrue(row.get("bound"), "同一份模型里的目标没读成绑着: %r" % (row,))
+        self.assertEqual(row.get("target_model"), "#1", "目标读成了另一份模型: %r" % (row,))
+        self.assertEqual(row.get("target_bone"), "全ての親", "目标读成了另一根骨: %r" % (row,))
+        print("%sa node hangs on a bone of its own model" % MARK)
 
     def test_a_target_that_is_gone_reads_as_dead(self):
         problems = answer_problems(self.read, ("delete",))

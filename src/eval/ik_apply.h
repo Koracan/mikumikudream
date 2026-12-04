@@ -2,7 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
-#include "eval/external_parent_plan.h"
+#include "eval/binding_chain.h"
 #include "eval/ik_chains.h"
 #include "eval/ik_readings.h"
 #include "eval/internal_ik.h"
@@ -18,7 +18,7 @@ namespace mmdm {
 //   starts from what that model's half already wrote. A node that hangs on nothing is read the way it always was.
 struct HangingWorld {
     const std::vector<ModelEvaluation> *published = nullptr;
-    const ExternalParentPlan *plan = nullptr;
+    const BindingChain *plan = nullptr;
     std::size_t model = 0;
 
     //   The bindings one pose table carries: the plan is the one that table was solved from, so a caller holding both

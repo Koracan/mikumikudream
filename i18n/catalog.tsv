@@ -295,6 +295,8 @@ dialog.external-parent.problem.no-record	en	This frame carries no record of that
 dialog.external-parent.problem.no-record	zh	这一帧没有那个节点的记录，所以没有可删的
 dialog.external-parent.problem.no-target	en	Pick a model and one of its bones: a binding names both
 dialog.external-parent.problem.no-target	zh	请选一份模型和它的一根骨：绑定把两者都写上
+dialog.external-parent.problem.ring	en	That bone already stands on this node at this frame, so binding here would close a ring: pick a bone this node does not carry
+dialog.external-parent.problem.ring	zh	那根骨在这一帧已经站在这根节点之上，绑在这里会成环：请选一根这根节点不托着的骨
 dialog.external-parent.problem.not-bound	en	That node hangs on nothing at this frame, so there is nothing to unbind
 dialog.external-parent.problem.not-bound	zh	那个节点在这一帧什么都不挂，所以没有可解的
 dialog.external-parent.state.bound	en	hangs on %s %s

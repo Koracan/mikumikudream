@@ -60,8 +60,7 @@ class BakeKeyPlan {
     //   the frame's own, read by the world this frame walked: a node listed as hanging there is folded into the space its
     //   own parent stands in, and the folded targets are kept for the manifest.
     void write_keys_of_frame(FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
-                             const std::vector<BonePose> &published, const ExternalParentPlan &bindings,
-                             std::size_t model);
+                             const std::vector<BonePose> &published, const BindingChain &bindings, std::size_t model);
 
     //   The keys this plan has written so far, bone by bone, with the curve bytes of every per-frame run derived once.
     const std::vector<std::vector<BakedKey>> &keys();
@@ -101,7 +100,7 @@ class BakeKeyPlan {
     };
 
     //   The binding one folded frame read, kept once: the manifest names each target once however many frames hung on it.
-    void note_folded(const ExternalParentBone &binding);
+    void note_folded(const BindingBone &binding);
 
     const ModelAsset *model_ = nullptr;
     std::size_t bone_count_ = 0;

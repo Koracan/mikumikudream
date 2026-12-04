@@ -40,8 +40,6 @@ TWENTY_FIVE = 25
 THIRTY = 30
 HANGING_MODEL = "#1"
 TARGET_MODEL = "#2"
-#   只在被绑那一份模型里有的骨：它们绝不该出现在候选里。
-OWN_ONLY_BONES = ("\u5168\u3066\u306e\u89aa", "\u5de6\u3064\u307e\u5148")
 MENU_ROW = "mmdm_action_external_parent"
 GUARD_SENTENCE = "nobody could answer it"
 NO_WINDOW_SENTENCE = "has no window, so no external parent dialog can stand on one"
@@ -518,15 +516,13 @@ class TheLineInTheWindowTest(unittest.TestCase):
             self.assertIsNone(item, "面板上还留着 external_parent_%s 这个控件: %r" % (name, item))
         print("%s session: %r" % (MARK, reading["line"]["panel"]))
 
-    def test_the_candidates_are_the_other_model_and_its_bones(self):
+    def test_the_candidates_are_every_model_and_its_bones(self):
         reading = self.read("session")
-        self.assertEqual(reading["models"], [TARGET_MODEL],
-                         "候选只列别的那一份模型: %s" % fold(reading["models"]))
+        self.assertEqual(reading["models"], [HANGING_MODEL, TARGET_MODEL],
+                         "候选先列节点自己那份模型，再列别的那一份: %s" % fold(reading["models"]))
         bones = reading["bones"] or []
         self.assertIn(HAND, bones, "它的骨表里就有可当父的那一根: %s" % fold(bones))
         self.assertIn(CENTER, bones, fold(bones))
-        for bone in OWN_ONLY_BONES:
-            self.assertNotIn(bone, bones, "本模型自己的骨不该出现在候选里: %s" % fold(bones))
 
     def test_the_dialog_plans_one_write_per_click(self):
         idle = self.read("session")["plans"]

@@ -6,7 +6,7 @@
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
 #include "core/math.h"
-#include "eval/external_parent_plan.h"
+#include "eval/binding_chain.h"
 #include "eval/ik_readings.h"
 #include "eval/ik_trial.h"
 #include "eval/model_workers.h"
@@ -183,9 +183,9 @@ class SkeletonEvaluator {
     void skin(const std::vector<EvaluationModelSource> &models, const PoseSet &poses, std::size_t model_index);
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
-    //   This frame's bindings and the layers they order the models in, as the pose the results carry was solved from: a
-    //   reader that has to say where a node that hangs on another model stands reads it here instead of asking again.
-    const ExternalParentPlan &external_parent_plan() const { return plan_; }
+    //   This frame's bindings and the bone order they make, as the pose the results carry was solved from: a reader that
+    //   has to say where a node that hangs on another model stands reads it here instead of asking again.
+    const BindingChain &bindings() const { return bindings_; }
     //   这一帧的控制器半：每一条控制器驱动的链这一帧解出来的是什么、残差多少、离作者的目标还差多远。它是求值的
     //   一步，所以每一扇给出姿态的门交出来的都是同一个答案，实时预览与烘焙读的也是同一段。
     const IkApplyReadings &ik_half() const { return ik_half_; }
@@ -243,6 +243,11 @@ class SkeletonEvaluator {
     //   state of those models already kept or built by the door above.
     void run_fk_round(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
                       const GestureOverride &candidate, const ModelBatch &batch);
+    //   The FK pass over the batch as one walk of this frame's bone order: a bone of one model may stand on a bone of
+    //   another model, so the models are not the unit this pass can run one at a time. Sampling and the local cells stay
+    //   per model; the worlds, the appends and the IK chains follow the order the bindings make.
+    void run_fk_pass_in_the_order(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
+                                  const GestureOverride &candidate, const ModelBatch &batch);
     //   The pose each model of the batch hands to the channel: the frame the workers sampled it at, and the world
     //   matrices the pass just wrote.
     void publish_poses(const ModelBatch &batch, FrameIndex frame);
@@ -284,8 +289,8 @@ class SkeletonEvaluator {
 
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
-    //   This frame's bindings and the layers they order the models in, and the rounds one pass of that frame runs.
-    ExternalParentPlan plan_;
+    //   This frame's bindings, the order they make, and the rounds one pass of that frame runs.
+    BindingChain bindings_;
     std::vector<ModelBatch> rounds_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
