@@ -262,6 +262,11 @@ WINDOW_COLD_START_BUDGETS = {
         " frame shows), because a drag is one window's own hand - the pixel g stands on, the hover moves it lives on,"
         " the candidate the picture follows and the key Return lands are one viewport, one camera and one session"
         " (1 launch, measured 2026-11-27)"),
+    "test_172_select_all_keys_reads_the_rows_the_filter_shows": (1, "ONE control port carries the whole string (a"
+        " session with one model and three keys on two bones, the structure selection that marks one row, a click on"
+        " each of the time view's three filter cells, and ctrl+a after each), because the rows the time view shows,"
+        " the keys those rows hold and the selection they land in are one window's own filter, one session and one"
+        " key entry: a second launch would be another scene with another selection and another set of rows"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -517,6 +522,11 @@ WINDOW_HOST_REASONS = {
         " follows, the key Return lands and the frame whose goal a chain takes over are that process's session over one"
         " frame. A host with no window has no viewport item, no pointer delivery, no keyboard and no handle, so this row"
         " stays on the window host and pays for its one launch",
+    "test_172_select_all_keys_reads_the_rows_the_filter_shows": "[window-run] what it judges is a window's own time"
+        " view: which rows it draws is that scene's filter cell, what those rows hold is that process's session, the"
+        " key is that window's key entry, and the selection it leaves is read back out of that same window. A host with"
+        " no window has no time view, no filter cell and no key entry, so this row stays on the window host and pays"
+        " for its one launch",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。

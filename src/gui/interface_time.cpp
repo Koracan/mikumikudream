@@ -354,6 +354,30 @@ void register_time_calls() {
             return answer;
         }));
 
+    //   The time view's other key: ctrl+a hands the same gesture a script answers, and the script reads the rows the
+    //   filter lets through and writes the selection through select_key. This call only asks that window for it.
+    operators::Operator select_all = a_call(
+        "select_all_keys",
+        "select every key on every frame of the rows the time view shows, by the script this program carries: which"
+        " rows those are is the filter's answer",
+        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = window_or_nothing("select_all_keys", answer);
+            if (window == nullptr)
+                return answer;
+            if (window->time_view() == nullptr) {
+                answer.refuse("select_all_keys: this window has no time view widget; nothing was done");
+                return answer;
+            }
+            if (!window->select_all_keys()) {
+                answer.refuse("select_all_keys: the time view's select-all script did not land; the selection stands as"
+                              " that script left it");
+            }
+            return answer;
+        });
+    select_all.declares_data = [](io::DataSink &) {};
+    add_operator(select_all);
+
     add_operator(a_call_with_data(
         "time_frame", "type into the frame box of the time view and answer the frame it took",
         {

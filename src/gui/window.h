@@ -207,6 +207,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
     //   carries, which reads time_gesture and decides what to write. The window decides nothing itself.
     void run_time_gesture();
+    //   The time view's other gesture, the keyboard's ctrl+a: the same road, and the script reads the rows the view
+    //   shows and the keys on them. False says the script did not land.
+    bool select_all_keys();
     //   The same road for the IK switch's three cells: the script decides which chain the selection is the goal of and
     //   what its frame's record is, and this window only runs it and says what it said when it did not land.
     void run_ik_script(const std::string &module);
@@ -437,6 +440,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   doors of their own, so their step lands as the number the panel moved the cell to.
     bool step_a_field(const std::string &component, double notches, std::string *problem);
     ScriptInterpreter &interpreter();
+    //   One module of this program's own script tree, run and said when it did not land: the time view's gestures
+    //   and their keys both enter here.
+    bool run_time_script(const std::string &module);
     void start_beat();
     void stop_beat();
     void arm_next_beat(std::int64_t now_ns);

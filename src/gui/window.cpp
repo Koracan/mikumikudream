@@ -659,10 +659,10 @@ std::string MainWindow::run_console_line(const std::string &code) {
     return said;
 }
 
-//   The gesture's script is a module of this program's own script tree, run by name on the search path that tree
-//   publishes: the file the name stands for is what a missing one is said by, and nothing here spells a path of its own.
-void MainWindow::run_time_gesture() {
-    const std::string module = "mmdm_view.time_view_gesture";
+//   A time view gesture's script is a module of this program's own script tree, run by name on the search path that
+//   tree publishes: the file the name stands for is what a missing one is said by, and nothing here spells a path of
+//   its own.
+bool MainWindow::run_time_script(const std::string &module) {
     const std::string path = mmdm::program_module_file(module);
     ScriptReport report;
     const bool missing = !mmdm::file_exists(path);
@@ -692,7 +692,12 @@ void MainWindow::run_time_gesture() {
                 : mmdm::gui::tr("toast.problem.gesture_failed").arg(QString::fromStdString(said)).toStdString(),
             ToastKind::Failure);
     }
+    return !report.refused && report.ran && report.exit_code == operators::kJudgedYes;
 }
+
+void MainWindow::run_time_gesture() { (void)run_time_script("mmdm_view.time_view_gesture"); }
+
+bool MainWindow::select_all_keys() { return run_time_script("mmdm_view.time_view_select_all"); }
 
 //   The IK switch's own scripts, modules of this program's script tree like the gesture's: on and off write this
 //   frame's record and none takes it out, and all three read the chain and the frame off the session's own reading. A
