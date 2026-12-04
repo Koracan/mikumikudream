@@ -40,10 +40,11 @@ static_assert(cpu_render::kSkinAttributeWeightCountCell == cpu_render::kSkinAttr
               "the shader reads the kind, the weight count and the two shape cells as one float4; the four cells"
               " have to be next to each other for that to be one attribute");
 
-//   每段材质的 uniform：漫反射四格（rgb 是材质色、a 是不透明度）+ 阈值与标记两格 + 标记色三格 +
-//   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格 + 球面四格（模式与 y 符号）+ 按部位染色四格，
-//   128 字节正好放满；一条 256 字节的边界里放两段（常量缓冲视图的偏移要对齐到这个数）。再加第五个字段就得
-//   连这个边界与 shaders/model.frag 的 Material 块一起动。
+//   每段材质的 uniform，与 shaders/model.frag 的 Material 块同一份布局：漫反射四格（rgb 是材质色、a 是
+//   不透明度）+ 阈值与标记两格 + 标记色三格 + 环境色三格（第四格是环境色的份额）+ 高光三格与其幂一格 +
+//   toon 取样轴两格 + 球面四格（模式与 y 符号）+ 按部位染色四格，128 字节正好放满；一条 256 字节的边界里
+//   放两段（常量缓冲视图的偏移要对齐到这个数）。再加第五个字段就得连这个边界与那个 Material 块一起动。
+//   漫反射、环境色与高光那三格是形态改得了的，由每拍那一份材质颜色写进来；其余几格随资产几何常驻。
 constexpr quint32 kMaterialUniformBytes = 128;
 constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
@@ -142,6 +143,7 @@ void RenderCore::drop_geometry() {
     material_resources_.clear();
     delete material_buffer_;
     material_buffer_ = nullptr;
+    material_static_cells_.clear();
     for (InstanceBuffers &resident : skinned_) {
         delete resident.vertices;
         delete resident.attributes;
@@ -482,6 +484,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     current_asset_geometry_ids.reserve(frame.instances.size());
     //   这一拍有没有新建过一份"每拍那一半"的缓冲：逐段的着色资源指向它，于是那些资源得跟着重建。
     bool a_beat_buffer_was_created = false;
+    //   这一拍有没有一份实例的骨流真的传上去了：材质的颜色与形态权重同属这一半，于是它也换了。
+    bool a_beat_was_transferred = false;
     for (std::size_t at = 0; at < frame.instances.size(); at++) {
         const RenderCoreInstance &instance = frame.instances[at];
         InstanceBuffers &resident = skinned_[at];
@@ -615,6 +619,18 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                 .literal(": refuse to draw it with a stream that would be cut short"));
             return false;
         }
+        if (instance.material_value_count != segment_count_of(instance)) {
+            refuse(failure, TextBuilder()
+                                .literal("[FAIL] viewport: instance ")
+                                .integer(static_cast<long long>(instance.index))
+                                .literal(" carries ")
+                                .integer(static_cast<long long>(instance.material_value_count))
+                                .literal(" material value(s) for ")
+                                .integer(static_cast<long long>(segment_count_of(instance)))
+                                .literal(" material segment(s): the colours of one beat and the material sections"
+                                         " of one asset have to line up"));
+            return false;
+        }
         const std::size_t bone_rows = instance.bone_count + 1;
         const std::size_t bone_bytes = bone_rows * sizeof(Mat4);
         const std::size_t weight_rows = (instance.morph_weight_count + 3) / 4;
@@ -692,6 +708,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 tally.facts.uploaded_morph_weight_bytes += weight_bytes;
             }
             resident.bone_stream_version.assign(version);
+            a_beat_was_transferred = true;
             skipped.literal(skipped_lines++ == 0 ? "" : "; ")
                 .literal("instance ")
                 .integer(static_cast<long long>(instance.index))
@@ -767,6 +784,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     //   逐段的着色资源里还接着这一份实例的骨矩阵流与形态权重，那两条缓冲新建过就一并重建。
     //   上一拍画过品红的也算没命中：那一格是"这一次没读到"，这一拍要再问一遍，读到了就画回贴图。
     //   上一拍染不染色也是这一族的身份：颜色就装在这一族 uniform 里，两种写法是两份字节。
+    const std::size_t cells_per_material = kMaterialUniformBytes / sizeof(float);
     const bool last_batch_drew_a_marker = markers_in_last_batch_ > 0;
     const bool materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
                                asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created &&
@@ -784,6 +802,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         textures_.release_entries();
     }
     if (segments > 0 && !materials_hit) {
+        material_static_cells_.assign(segments * cells_per_material, 0.0f);
         textures_.begin_round();
         const std::size_t bytes = segments * kMaterialUniformStride;
         material_buffer_ =
@@ -812,18 +831,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 const cpu_render::MaterialSegment &material = instance.materials[slot];
                 const quint32 offset = static_cast<quint32>(at * kMaterialUniformStride);
                 float uniform[kMaterialUniformBytes / sizeof(float)] = {};
-                for (int cell = 0; cell < 4; cell++)
-                    uniform[cell] = material.diffuse[cell];
                 uniform[4] = kAlphaTestThreshold;
                 uniform[8] = kMarkerRgba[0] / 255.0f;
                 uniform[9] = kMarkerRgba[1] / 255.0f;
                 uniform[10] = kMarkerRgba[2] / 255.0f;
-                for (int channel = 0; channel < 3; channel++) {
-                    uniform[12 + channel] = material.ambient[channel];
-                    uniform[16 + channel] = material.specular[channel];
-                }
                 uniform[15] = kAmbientShare;
-                uniform[19] = material.specular_power;
                 uniform[20] = kToonRampPinnedCoordinate;
                 //   toon 那一格占 20..23（四个 float），球面从 24 起：x = 模式，y = y 符号。
                 uniform[24] = 0.0f;
@@ -884,7 +896,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 }
                 if (material.sphere_mode == cpu_render::kSphereModeSubTexture)
                     subtexture_materials++;
-                batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
+                std::copy(uniform, uniform + cells_per_material,
+                          material_static_cells_.begin() + static_cast<std::ptrdiff_t>(at * cells_per_material));
                 if (!texture.problem.empty() && log != nullptr) {
                     const std::string line = TextBuilder()
                                                  .literal("[WARN] render: material '")
@@ -1000,6 +1013,29 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     if (materials_hit)
         skipped.literal(skipped_lines++ == 0 ? "" : "; ")
             .literal("the material segments hit (the asset geometry did not change)");
+    //   每段材质 uniform 里形态能改的那几格（材质色与不透明度、环境色、高光色与它的幂）来自这一拍：结构重建过，
+    //   或者这一拍有一份骨流换了（材质颜色与形态权重同属这一半），就整份写一遍。没有材质形态的模型因此一拍
+    //   也不重传它：它那份颜色的字节与上一拍逐位相同，只是没人问过。
+    if (segments > 0 && material_buffer_ != nullptr && (!materials_hit || a_beat_was_transferred)) {
+        std::size_t at = 0;
+        for (const RenderCoreInstance &instance : frame.instances) {
+            for (std::size_t slot = 0; slot < segment_count_of(instance); slot++, at++) {
+                float uniform[kMaterialUniformBytes / sizeof(float)] = {};
+                const float *given = &material_static_cells_[at * cells_per_material];
+                std::copy(given, given + cells_per_material, uniform);
+                const cpu_render::MaterialValues &values = instance.material_values[slot];
+                for (int cell = 0; cell < 4; cell++)
+                    uniform[cell] = values.diffuse[cell];
+                for (int channel = 0; channel < 3; channel++) {
+                    uniform[12 + channel] = values.ambient[channel];
+                    uniform[16 + channel] = values.specular[channel];
+                }
+                uniform[19] = values.specular[3];
+                batch->updateDynamicBuffer(material_buffer_, static_cast<quint32>(at * kMaterialUniformStride),
+                                           kMaterialUniformBytes, uniform);
+            }
+        }
+    }
     asset_geometry_ids_ = current_asset_geometry_ids;
     markers_in_last_batch_ = tally.marker_segments;
     part_colours_in_last_batch_ = frame.part_colours;
@@ -1124,7 +1160,7 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
             if (material.index_count == 0)
                 continue;
             //   染色的那一帧每一段都按不透明画：着色器交出的是不透明的整份颜色，它要与答案里那一行对上。
-            const bool translucent = !frame.part_colours && material.diffuse[3] < 1.0f;
+            const bool translucent = !frame.part_colours && instance.material_values[slot].diffuse[3] < 1.0f;
             QRhiGraphicsPipeline *wanted = model_pipeline(material.culling_disabled, translucent);
             if (wanted != bound) {
                 cb->setGraphicsPipeline(wanted);

@@ -7,12 +7,12 @@ namespace {
 
 const Choice kMorphCategories[] = {{"system", 0}, {"eyebrow", 1}, {"eye", 2}, {"mouth", 3}, {"other", 4}, {nullptr, 0}};
 
-// 这张表就是写侧认的形态：io 里还有一个 material，写侧不为它出力（PmxMorph 也没有装它的向量），
-// 所以它不是这门语言的一个词——写了它要的是一句「没有这个词」，而不是一份没人写的字节。
+// 这张表就是写侧认的形态，与 io::PmxMorphType 同号。
 const Choice kMorphTypes[] = {
     {"group", 0},          {"vertex", 1},         {"bone", 2},           {"uv", 3},
     {"additional_uv1", 4}, {"additional_uv2", 5}, {"additional_uv3", 6}, {"additional_uv4", 7},
-    {"flip", 9},           {"impulse", 10},       {nullptr, 0}};
+    {"material", 8},       {"flip", 9},           {"impulse", 10},       {nullptr, 0}};
+const Choice kMaterialMorphOperations[] = {{"multiply", 0}, {"add", 1}, {nullptr, 0}};
 
 const Choice kRigidBodyShapes[] = {{"sphere", 0}, {"box", 1}, {"capsule", 2}, {nullptr, 0}};
 const Choice kPhysicsModes[] = {{"static", 0}, {"dynamic", 1}, {"dynamic_with_bone_position", 2}, {nullptr, 0}};
@@ -53,6 +53,21 @@ const FieldRow kMorphBoneFields[] = {
     {"bone_index", FieldKind::kRef, slot_of<&io::PmxMorphBoneOffset::bone_index>, 1, nullptr, 0, RefKind::kBone},
     {"translation", FieldKind::kFloat, slot_of<&io::PmxMorphBoneOffset::translation>, 3, nullptr},
     {"rotation", FieldKind::kFloat, slot_of<&io::PmxMorphBoneOffset::rotation>, 4, nullptr},
+};
+
+const FieldRow kMorphMaterialFields[] = {
+    {"material_index", FieldKind::kRef, slot_of<&io::PmxMorphMaterialOffset::material_index>, 1, nullptr, 0,
+     RefKind::kMaterial},
+    {"operation", FieldKind::kChoice, slot_of<&io::PmxMorphMaterialOffset::operation>, 1, kMaterialMorphOperations, 1},
+    {"diffuse", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::diffuse>, 4, nullptr},
+    {"specular", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::specular>, 3, nullptr},
+    {"specularity", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::specularity>, 1, nullptr},
+    {"ambient", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::ambient>, 3, nullptr},
+    {"edge_color", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::edge_color>, 4, nullptr},
+    {"edge_size", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::edge_size>, 1, nullptr},
+    {"texture_blend", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::texture_blend>, 4, nullptr},
+    {"sphere_blend", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::sphere_blend>, 4, nullptr},
+    {"toon_blend", FieldKind::kFloat, slot_of<&io::PmxMorphMaterialOffset::toon_blend>, 4, nullptr},
 };
 
 const FieldRow kMorphFlipFields[] = {
@@ -170,6 +185,7 @@ void *open_morph_group(SpecFile &, RecordElement &element) { return &element.mor
 void *open_morph_vertex(SpecFile &, RecordElement &element) { return &element.morph_vertex; }
 void *open_morph_uv(SpecFile &, RecordElement &element) { return &element.morph_uv; }
 void *open_morph_bone(SpecFile &, RecordElement &element) { return &element.morph_bone; }
+void *open_morph_material(SpecFile &, RecordElement &element) { return &element.morph_material; }
 void *open_morph_flip(SpecFile &, RecordElement &element) { return &element.morph_flip; }
 void *open_morph_impulse(SpecFile &, RecordElement &element) { return &element.morph_impulse; }
 void *open_frame(SpecFile &, RecordElement &element) { return &element.frame; }
@@ -252,6 +268,19 @@ bool close_morph_bone(SpecFile &spec, const RecordLine &, RecordElement &element
         return false;
     }
     morph->bone_offsets.push_back(element.morph_bone);
+    return true;
+}
+
+bool close_morph_material(SpecFile &spec, const RecordLine &, RecordElement &element, std::string *why) {
+    io::PmxMorph *morph = nullptr;
+    if (!morph_above(spec, &morph, why))
+        return false;
+    if (morph->type != io::PmxMorphType::Material) {
+        *why = "the morph above this line is not a material morph: type=material is the only morph a material offset "
+               "lands in";
+        return false;
+    }
+    morph->material_offsets.push_back(element.morph_material);
     return true;
 }
 
@@ -357,6 +386,11 @@ const RecordRow kPmxStructureRecords[] = {
      {kMorphBoneFields, sizeof(kMorphBoneFields) / sizeof(kMorphBoneFields[0])},
      open_morph_bone,
      close_morph_bone,
+     false},
+    {"morph_material",
+     {kMorphMaterialFields, sizeof(kMorphMaterialFields) / sizeof(kMorphMaterialFields[0])},
+     open_morph_material,
+     close_morph_material,
      false},
     {"morph_flip",
      {kMorphFlipFields, sizeof(kMorphFlipFields) / sizeof(kMorphFlipFields[0])},

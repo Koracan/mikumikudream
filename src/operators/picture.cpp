@@ -201,6 +201,8 @@ cpu_render::RenderRequest request_of(const session::ViewportScene &scene, int wi
         instance.bone_count = given.beat.bone_matrices.empty() ? 0 : given.beat.bone_matrices.size() - 1;
         instance.morph_weights = given.beat.morph_weights.empty() ? nullptr : given.beat.morph_weights.data();
         instance.morph_weight_count = given.beat.morph_weights.size();
+        instance.material_values = given.beat.material_values.empty() ? nullptr : given.beat.material_values.data();
+        instance.material_value_count = given.beat.material_values.size();
         instance.bone_stream_version = given.beat.version.c_str();
         instance.indices = given.still.indices.data();
         instance.index_count = given.still.indices.size();

@@ -172,6 +172,8 @@ RenderCoreFrame Viewport::frame_of(const ViewportBatch &batch, const QSize &pixe
         instance.bone_count = data.beat.bone_matrices.empty() ? 0 : data.beat.bone_matrices.size() - 1;
         instance.morph_weights = data.beat.morph_weights.empty() ? nullptr : data.beat.morph_weights.data();
         instance.morph_weight_count = data.beat.morph_weights.size();
+        instance.material_values = data.beat.material_values.empty() ? nullptr : data.beat.material_values.data();
+        instance.material_value_count = data.beat.material_values.size();
         instance.bone_stream_version = data.beat.version.c_str();
         instance.indices = data.still.indices.data();
         instance.index_count = data.still.indices.size();

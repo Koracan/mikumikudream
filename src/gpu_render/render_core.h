@@ -73,6 +73,10 @@ struct RenderCoreInstance {
     std::size_t bone_count = 0;
     const float *morph_weights = nullptr;
     std::size_t morph_weight_count = 0;
+    //   这一拍每个材质的颜色那几格（材质形态算出来的那一份），一个材质一格，与材质段同数：每段材质的 uniform
+    //   里那几格就是从它来的，于是换了姿态的材质颜色跟着这一拍的骨流一起换。
+    const cpu_render::MaterialValues *material_values = nullptr;
+    std::size_t material_value_count = 0;
     const char *bone_stream_version = nullptr;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
@@ -208,6 +212,9 @@ class RenderCore {
     // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
     QRhiBuffer *material_buffer_ = nullptr;
     std::vector<QRhiShaderResourceBindings *> material_resources_;
+    //   每段材质 uniform 里形态改不了的那几格（阈值、标记、toon 轴、球面、染色），结构重建时算一次留在这里：
+    //   每拍只把颜色那几格换掉再整段传上去，不必再问一遍贴图。
+    std::vector<float> material_static_cells_;
     //   模型管线的四格：[剔除 / 不剔除][不透明 / 半透明]。同一份 srb 布局、同一份着色器，只差剔除与
     //   "深度写开不开、混合开不开"；绘制时按段自己的字段挑一格。
     struct ModelPipelines {

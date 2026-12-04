@@ -59,6 +59,8 @@ RenderCoreFrame frame_of(const cpu_render::RenderRequest &request, const mmdm::v
         instance.bone_count = given.bone_count;
         instance.morph_weights = given.morph_weights;
         instance.morph_weight_count = given.morph_weight_count;
+        instance.material_values = given.material_values;
+        instance.material_value_count = given.material_value_count;
         instance.bone_stream_version = given.bone_stream_version;
         instance.indices = given.indices;
         instance.index_count = given.index_count;

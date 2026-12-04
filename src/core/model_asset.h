@@ -214,8 +214,8 @@ enum class MorphType {
     Flip = 9,
     Impulse = 10,
 };
-//  这一种形态被权重驱动之后会不会改变画面：顶点形变、骨骼偏移与组形态会（三者都进求值），
-//  贴图、UV、材质、翻转、脉冲这一版不求值，于是不会。求值能力长出哪一类，就改这一张表。
+//  这一种形态被权重驱动之后会不会改变画面：顶点形变、骨骼偏移、组形态与材质颜色会（四者都进求值），
+//  贴图、UV、翻转、脉冲这一版不求值，于是不会。求值能力长出哪一类，就改这一张表。
 bool morph_type_changes_picture(MorphType type);
 
 struct MorphVertexOffset {

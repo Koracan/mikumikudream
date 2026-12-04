@@ -236,7 +236,23 @@ void put_morph(Writer &w, const PmxMorph &morph, std::size_t index) {
         }
         break;
     case PmxMorphType::Material:
-        w.fail(TextBuilder().literal(where).literal(": material morphs are not supported by the write side"));
+        w.count(morph.material_offsets.size(), "material morph offset count");
+        for (const PmxMorphMaterialOffset &o : morph.material_offsets) {
+            w.index(o.material_index, w.setting.material_index_size, "material morph material index");
+            w.out.u8(o.operation);
+            w.vec4(o.diffuse);
+            w.vec3(o.specular);
+            w.out.f32(o.specularity);
+            w.vec3(o.ambient);
+            w.out.f32(o.edge_color[0]);
+            w.out.f32(o.edge_color[1]);
+            w.out.f32(o.edge_color[2]);
+            w.out.f32(o.edge_color[3]);
+            w.out.f32(o.edge_size);
+            w.vec4(o.texture_blend);
+            w.vec4(o.sphere_blend);
+            w.vec4(o.toon_blend);
+        }
         break;
     }
 }

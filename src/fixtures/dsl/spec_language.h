@@ -98,6 +98,7 @@ struct RecordElement {
     io::PmxMorphVertexOffset morph_vertex;
     io::PmxMorphUvOffset morph_uv;
     io::PmxMorphBoneOffset morph_bone;
+    io::PmxMorphMaterialOffset morph_material;
     io::PmxMorphFlipOffset morph_flip;
     io::PmxMorphImpulseOffset morph_impulse;
     io::PmxFrame frame;

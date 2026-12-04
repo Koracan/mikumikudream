@@ -28,8 +28,8 @@ struct LineSegment {
 };
 
 //   借来的指针，调用期间有效。装配交出的这一份实例有两半：不变的那一半（静置网格、蒙皮属性、形态偏移表、
-//   索引流、材质段）与每拍变的那一半（骨矩阵流、形态权重）。蒙皮由渲染器自己做：顶点流是渲染器算出来的，
-//   不是装配交下来的。
+//   索引流、材质段）与每拍变的那一半（骨矩阵流、形态权重、材质颜色）。蒙皮由渲染器自己做：顶点流是渲染器
+//   算出来的，不是装配交下来的。
 struct RenderInstanceView {
     //   静置顶点流（每顶点 kViewportVertexFloats 格：位置 / 法线 / uv）与每顶点的那条蒙皮属性。
     const float *vertices = nullptr;
@@ -43,6 +43,9 @@ struct RenderInstanceView {
     std::size_t bone_count = 0;
     const float *morph_weights = nullptr;
     std::size_t morph_weight_count = 0;
+    //   这一拍每个材质的颜色那几格（材质形态算出来的那一份），一个材质一格，与材质段一一对应。
+    const MaterialValues *material_values = nullptr;
+    std::size_t material_value_count = 0;
     //   这一拍那一半的版本号：它没变 = 这一份的骨矩阵流已经在设备上（核心按它决定传不传）。
     const char *bone_stream_version = nullptr;
     const std::uint32_t *indices = nullptr;

@@ -43,17 +43,6 @@ void build_material_segments(const ModelAsset &asset, std::vector<cpu_render::Ma
         segment.name = material.name;
         segment.index_offset = offset;
         segment.index_count = material.vertex_index_count;
-        segment.diffuse[0] = material.diffuse.x;
-        segment.diffuse[1] = material.diffuse.y;
-        segment.diffuse[2] = material.diffuse.z;
-        segment.diffuse[3] = material.diffuse.w;
-        segment.ambient[0] = material.ambient.x;
-        segment.ambient[1] = material.ambient.y;
-        segment.ambient[2] = material.ambient.z;
-        segment.specular[0] = material.specular.x;
-        segment.specular[1] = material.specular.y;
-        segment.specular[2] = material.specular.z;
-        segment.specular_power = material.specular_power;
         segment.edge_colour[0] = material.edge_color.x;
         segment.edge_colour[1] = material.edge_color.y;
         segment.edge_colour[2] = material.edge_color.z;
@@ -128,6 +117,7 @@ void fill_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluation, 
                     ViewportInstanceData *data) {
     bone_matrix_stream(asset, evaluation.bones, &data->beat.bone_matrices);
     data->beat.morph_weights = evaluation.morph_weights;
+    data->beat.material_values = evaluation.material_values;
     data->beat.version = version;
 }
 
@@ -308,6 +298,7 @@ std::size_t viewport_instance_bytes(const ViewportInstanceData &instance) {
     std::size_t total = instance.name.size() + instance.beat.version.size() + instance.model_path.size();
     total += instance.beat.bone_matrices.size() * sizeof(Mat4);
     total += instance.beat.morph_weights.size() * sizeof(float);
+    total += instance.beat.material_values.size() * sizeof(cpu_render::MaterialValues);
     total += instance.textures.size() * sizeof(std::string);
     for (const std::string &texture : instance.textures)
         total += texture.size();

@@ -19,13 +19,13 @@ bool morph_type_changes_picture(MorphType type) {
     case MorphType::Group:
     case MorphType::Vertex:
     case MorphType::Bone:
+    case MorphType::Material:
         return true;
     case MorphType::Texture:
     case MorphType::Uv1:
     case MorphType::Uv2:
     case MorphType::Uv3:
     case MorphType::Uv4:
-    case MorphType::Material:
     case MorphType::Flip:
     case MorphType::Impulse:
     case MorphType::Unknown:

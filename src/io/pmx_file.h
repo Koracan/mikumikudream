@@ -138,6 +138,23 @@ struct PmxMorphUvOffset {
     std::int32_t vertex_index = -1;
     float offset[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 };
+//   材质形态的那一格：operation 是 PMX 的那两个数（0 乘算、1 加算），其余每一格都是它要挪到的那个值。
+//   每一格的默认值是乘算那一档的"这一格不动"（1），于是只写它真要动的那几行就够了。
+struct PmxMorphMaterialOffset {
+    std::int32_t material_index = -1;
+    std::uint8_t operation = 0;
+    //   PMX 的漫反射是 rgba 四格：第四格是不透明度，与颜色同一格。
+    float diffuse[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float specular[3] = {1.0f, 1.0f, 1.0f};
+    float specularity = 1.0f;
+    float ambient[3] = {1.0f, 1.0f, 1.0f};
+    float edge_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float edge_size = 1.0f;
+    float texture_blend[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float sphere_blend[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float toon_blend[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+};
+
 struct PmxMorphBoneOffset {
     std::int32_t bone_index = -1;
     float translation[3] = {0.0f, 0.0f, 0.0f};
@@ -162,6 +179,7 @@ struct PmxMorph {
     std::vector<PmxMorphGroupOffset> group_offsets;
     std::vector<PmxMorphVertexOffset> vertex_offsets;
     std::vector<PmxMorphBoneOffset> bone_offsets;
+    std::vector<PmxMorphMaterialOffset> material_offsets;
     std::vector<PmxMorphUvOffset> uv_offsets;
     std::vector<PmxMorphFlipOffset> flip_offsets;
     std::vector<PmxMorphImpulseOffset> impulse_offsets;

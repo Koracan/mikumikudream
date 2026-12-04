@@ -125,6 +125,8 @@ struct ViewportStillHalf {
 struct ViewportBeatHalf {
     std::vector<Mat4> bone_matrices;
     std::vector<float> morph_weights;
+    //   这一拍每个材质的颜色那几格：材质形态改写的就是它们，于是它们与形态权重同一拍变。
+    std::vector<cpu_render::MaterialValues> material_values;
     std::string version;
 };
 

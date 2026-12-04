@@ -32,6 +32,7 @@ inline constexpr const char *kSampleModelBadBoneRef = "不正剛体参照";
 inline constexpr const char *kSampleModelArmsWithoutIk = "腕ＩＫ無し";
 inline constexpr const char *kSampleModelLegThroughSkirt = "スカート貫通";
 inline constexpr const char *kSampleModelSharedCorner = "材質間共有頂点";
+inline constexpr const char *kSampleModelMaterialMorph = "材質形態";
 
 // MMD 标准骨架自带的那一套：骨、IK 骨与形变。
 inline constexpr const char *kMmdBoneAllParent = "全ての親";
@@ -117,8 +118,10 @@ inline constexpr const char *kSampleMaterialSkirt = "スカート地";
 inline constexpr const char *kSampleMaterialLeg = "脚";
 inline constexpr const char *kSampleMaterialHolder = "受け材質";
 inline constexpr const char *kSampleMaterialSharer = "共有材質";
+inline constexpr const char *kSampleMaterialBlush = "照れ";
 inline constexpr const char *kSampleMorphTestPushUp = "テスト押上";
 inline constexpr const char *kSampleMorphImpulse = "インパルス";
+inline constexpr const char *kSampleMorphBlush = "照れ";
 inline constexpr const char *kSampleFrameBody = "体";
 inline constexpr const char *kSampleFrameExpression = "表情";
 inline constexpr const char *kSampleFrameLegs = "足";

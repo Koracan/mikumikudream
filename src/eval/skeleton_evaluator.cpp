@@ -1,4 +1,5 @@
 #include "eval/skeleton_evaluator.h"
+#include "eval/material_morph.h"
 
 #include "core/bone_hierarchy.h"
 #include "core/env.h"
@@ -118,6 +119,8 @@ struct Runtime {
     std::vector<std::size_t> position_of_bone_;
     std::vector<char> moved_;
     std::vector<float> morph_weights;
+    //   这一拍的材质颜色：形态权重算完之后每个材质那一格，与权重一起交给装配。
+    std::vector<cpu_render::MaterialValues> material_values;
     SampledMotion sampled;
     MotionSampler &sampler;
     //   What this model said while its state was built, in the order it said it: one line per code, kept
@@ -338,6 +341,9 @@ struct Runtime {
                 }
             }
         }
+        //   材质形态读的是这一拍最终的权重（组形态已经传播完），于是它排在这一趟的最后：颜色的那几格是这一份
+        //   姿态自己的一格，与骨骼偏移同一次算出来。
+        material_values_of(asset, morph_weights, &material_values);
     }
 
     void recompute_local(std::size_t i) {
@@ -874,8 +880,10 @@ void collect_one(std::size_t index, Slot &slot, const EvaluationModelSource &sou
     runtime.collect(out->bones, compare ? &this_model_moved : nullptr);
     if (!compare) {
         out->morph_weights = runtime.morph_weights;
+        out->material_values = runtime.material_values;
     } else if (out->morph_weights != runtime.morph_weights) {
         out->morph_weights = runtime.morph_weights;
+        out->material_values = runtime.material_values;
         this_model_moved = true;
     }
     //   This model's skin belongs to the pose it was made from: a pose that moved (or a row that is being built

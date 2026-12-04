@@ -11,6 +11,7 @@
 #include "eval/ik_trial.h"
 #include "eval/model_workers.h"
 #include "eval/motion_sampler.h"
+#include "cpu_render/material_segment.h"
 #include "eval/skinning.h"
 
 #include <cstddef>
@@ -56,6 +57,8 @@ struct ModelEvaluation {
     long long pose_serial = 0;
     std::vector<BonePose> bones;
     std::vector<float> morph_weights;
+    //   这一拍每个材质的颜色那几格（材质形态改写的就是它们），与 morph_weights 同一次算出来。
+    std::vector<cpu_render::MaterialValues> material_values;
     std::vector<Vec3> skinned_positions;
     std::vector<Vec3> skinned_normals;
 };
