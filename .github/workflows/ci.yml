@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  MMDM_CI: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise trust
+      - run: mise run lint
+      - run: mise exec -- python tools/audit/check_recorded_bytes_eol.py
+
+  windows:
+    needs: lint
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise trust
+      - name: cache the pinned dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            .local/qt
+            .local/embed
+            .local/pyside6
+          key: deps-${{ runner.os }}-${{ hashFiles('tools/runtime/verify_qt.py', 'tools/runtime/python_embed.py', 'tools/runtime/pyside6_wheels.py') }}
+          restore-keys: |
+            deps-${{ runner.os }}-
+      - name: cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/mikumikudream/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+      - run: mise run fetch_qt
+      - run: mise run fetch_pyside6
+      - run: mise run fetch_python_embed
+      - run: mise run build
+      - run: mise run portable-build
+      - run: mise run test --tier full --no-build -j 4
+        if: always()
+      - run: mise run test --tier self-test --no-build -j 4
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: build/test-results/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: portable-package
+          path: build/dist/*.zip

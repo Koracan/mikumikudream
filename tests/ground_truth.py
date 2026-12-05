@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 import sys
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
@@ -16,6 +17,14 @@ MIKU_DOWNLOAD_URL = external_assets.MODEL.url
 TDA_DIR_ENV = "MMDM_TDA_DIR"
 TDA_MIKU_ENV = "MMDM_TDA_MIKU"
 TDA_MIKU_RELPARTS = (external_assets.MODEL.sub, external_assets.MODEL.final_name)
+
+#: 这一次是不是 CI 跑：两份不许入库的资产在 CI 上按 skip 计，显式覆盖仍然照用。
+CI_ENV = "MMDM_CI"
+CI_FALSE = ("", "0", "false", "no")
+
+
+def ci_run():
+    return (os.environ.get(CI_ENV) or "").strip().lower() not in CI_FALSE
 
 
 class RequiredAssetMissing(AssertionError):
@@ -50,6 +59,17 @@ def miku_path(anchor=REPO_ROOT):
     return miku_site(anchor).root
 
 
+def _miku_ci_skip(anchor):
+    return (
+        "%s is set: this run is a CI run, and the model the tests needing the full character model use may not"
+        " be redistributed (model clause Prohibitions #1), so it is not part of a CI checkout.\n"
+        "  candidates searched (in lookup order): %s\n"
+        "  how to run it anyway: point $%s at the file or $%s at its directory -- an explicit override is"
+        " honoured even when $%s is set (the local path is %s)."
+        % (CI_ENV, _describe_miku_candidates(anchor), TDA_MIKU_ENV, TDA_DIR_ENV, CI_ENV,
+           os.path.join(".local", *TDA_MIKU_RELPARTS)))
+
+
 def _miku_missing_details():
     return (
         "  why it is not in the repository: model clause Prohibitions #1, Redistributing the unprocessed original model is forbidden"
@@ -64,6 +84,8 @@ def _miku_missing_details():
 
 def require_miku(anchor=REPO_ROOT):
     override = miku_override()
+    if ci_run() and not override:
+        raise unittest.SkipTest(_miku_ci_skip(anchor))
     site = miku_site(anchor)
     if site.root:
         return site.root
@@ -118,6 +140,17 @@ def lamb_path(anchor=REPO_ROOT):
     return lamb_site(anchor).root
 
 
+def _lamb_ci_skip(anchor):
+    return (
+        "%s is set: this run is a CI run, and the standard motion is a third-party motion whose distribution"
+        " terms do not allow redistribution, so it is not part of a CI checkout.\n"
+        "  candidates searched (in lookup order): %s\n"
+        "  how to run it anyway: point $%s at the file or $%s at its directory -- an explicit override is"
+        " honoured even when $%s is set (the local path is %s)."
+        % (CI_ENV, _describe_lamb_candidates(anchor), LAMB_FILE_ENV, LAMB_DIR_ENV, CI_ENV,
+           os.path.join(".local", *LAMB_RELPARTS)))
+
+
 def _lamb_missing_details():
     return (
         "  why it is not in the repository: it is a **third-party motion** (the redistribution terms **do not allow redistribution**) -- "
@@ -133,6 +166,8 @@ def _lamb_missing_details():
 
 def require_lamb(anchor=REPO_ROOT):
     override = lamb_override()
+    if ci_run() and not override:
+        raise unittest.SkipTest(_lamb_ci_skip(anchor))
     site = lamb_site(anchor)
     if site.root:
         return site.root
