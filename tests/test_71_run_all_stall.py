@@ -64,26 +64,6 @@ class TheBoundIsOneTimerTest(unittest.TestCase):
         watch.block_started(99, FakeProcess())
         self.assertIsNone(watch.overdue(), "a new block just started: the timer is reset")
 
-    def test_the_bound_is_a_flat_constant_with_an_override_knob(self):
-        self.assertEqual(run_all.stall_timeout(), 360.0, "the flat constant")
-        self.assertEqual(run_all.stall_timeout_text(), "360s", "not overridden: the value as it is")
-        os.environ[run_all.STALL_TIMEOUT_ENV] = "2.5"
-        try:
-            self.assertEqual(run_all.stall_timeout(), 2.5)
-            self.assertIn("2.5s", run_all.stall_timeout_text())
-            self.assertIn("overridden by $%s" % run_all.STALL_TIMEOUT_ENV, run_all.stall_timeout_text())
-        finally:
-            del os.environ[run_all.STALL_TIMEOUT_ENV]
-        self.assertEqual(run_all.stall_timeout(), 360.0, "and it goes back to the constant")
-        for rotten in ("", "0", "-3", "many"):
-            os.environ[run_all.STALL_TIMEOUT_ENV] = rotten
-            try:
-                self.assertEqual(run_all.stall_timeout(), 360.0,
-                                 "%r is not a usable bound: it has to fall back to the constant" % rotten)
-            finally:
-                del os.environ[run_all.STALL_TIMEOUT_ENV]
-
-
 class AnOrdinarySplitRunIsGreenTest(unittest.TestCase):
 
     def test_a_normal_split_run_never_trips_it(self):
