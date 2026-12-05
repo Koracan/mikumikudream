@@ -7,7 +7,6 @@ on:
 
 env:
   MMDM_CI: "1"
-  MISE_WINDOWS_SHIM_MODE: hardlink
 
 jobs:
   lint:
@@ -23,13 +22,24 @@ jobs:
     needs: lint
     runs-on: windows-latest
     timeout-minutes: 120
+    env:
+      MISE_WINDOWS_SHIM_MODE: exe
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - run: mise trust
-      - name: rebuild mise's Windows shims as executables
+      - name: give mise its native shim and rebuild the Windows shims
         shell: pwsh
         run: |
+          $mise = (Get-Command mise -All | Where-Object { $_.Source -notmatch '\\shims\\' } | Select-Object -First 1).Source
+          $dir = Split-Path $mise
+          if (-not (Test-Path (Join-Path $dir 'mise-shim.exe'))) {
+            $version = (mise --version).Split(' ')[0]
+            $zip = Join-Path $env:RUNNER_TEMP 'mise.zip'
+            Invoke-WebRequest "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-windows-x64.zip" -OutFile $zip
+            Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'mise-zip') -Force
+            Copy-Item (Join-Path $env:RUNNER_TEMP 'mise-zip\mise\bin\mise-shim.exe') $dir
+          }
           mise reshim
           Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
       - name: cache the pinned dependencies
