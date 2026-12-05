@@ -152,7 +152,8 @@ class TheCheckoutRootTest(unittest.TestCase):
         subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t",
                         "commit", "--allow-empty", "-q", "-m", "x"], cwd=main, check=True)
         subprocess.run(["git", "worktree", "add", "-q", worktree, "-b", "side"], cwd=main, check=True)
-        self.assertEqual(local_root.checkout_root(worktree), main)
+        self.assertTrue(os.path.samefile(local_root.checkout_root(worktree), main),
+                        "the worktree must resolve to the main checkout itself, whatever spelling git answers with")
 
 
 class TheRealLayoutTest(unittest.TestCase):

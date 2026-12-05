@@ -85,6 +85,14 @@ def _text(value):
     return str(value)
 
 
+def _same_path(left, right):
+    """同一个位置可能有两种拼法（8.3 短名与长名），按文件比，文件名比不出来的再按字面比。"""
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return os.path.normcase(os.path.normpath(left)) == os.path.normcase(os.path.normpath(right))
+
+
 def checkout_root(anchor=REPO_ROOT, runner=None):
     """主检出根：工作树由 --git-common-dir 指回主检出；认不出 git 的树就是 anchor 自己。"""
     anchor = os.path.abspath(anchor)
@@ -103,7 +111,7 @@ def checkout_root(anchor=REPO_ROOT, runner=None):
     toplevel, common = lines[0], lines[1]
     if not os.path.isabs(toplevel):
         toplevel = os.path.join(anchor, toplevel)
-    if os.path.normcase(os.path.normpath(toplevel)) != os.path.normcase(anchor):
+    if not _same_path(anchor, toplevel):
         return anchor
     if not os.path.isabs(common):
         # 假 runner 与旧 git 会给相对路径：按那次 cwd（anchor）拼。
