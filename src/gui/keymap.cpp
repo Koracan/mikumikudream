@@ -156,6 +156,9 @@ const std::vector<KeyRow> &keymap() {
          "write the key clipboard onto the frames it was copied from, overwriting whatever stands there"},
         {"v", true, true, false, KeyLanding::MenuRow, "mmdm_action_paste_keys_relatively",
          "write the key clipboard shifted by the cursor's frame minus the frame it was copied at"},
+        {"a", true, false, false, KeyLanding::Call, "select_all_keys",
+         "select every key on every frame of the rows the time view shows: which rows those are is the filter's"
+         " answer (the selected rows, the rows with keys, or all rows)"},
         {"escape", false, false, false, KeyLanding::ViewportKey, "escape",
          "drop the candidate pose a drag holds: nothing is written and the picture goes back on the keys"},
         {"space", false, false, false, KeyLanding::ViewportKey, "space",
