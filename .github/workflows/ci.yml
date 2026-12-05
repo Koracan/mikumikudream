@@ -42,6 +42,12 @@ jobs:
           }
           mise reshim
           Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+      - name: put the Windows SDK tools on PATH
+        shell: pwsh
+        run: |
+          $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
+          Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          Write-Host "sdk tools: $(Split-Path $rc)"
       - name: cache the pinned dependencies
         uses: actions/cache@v4
         with:
