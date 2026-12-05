@@ -23,6 +23,7 @@ from tools.runtime import deploy_qt               # noqa: E402
 from tools.portable import pack_portable           # noqa: E402
 from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
+from gui_shell_support import machine_has_a_display  # noqa: E402
 from tools.runtime import python_embed            # noqa: E402
 from tools.runtime import verify_qt               # noqa: E402
 from run_all import block      # noqa: E402
@@ -213,6 +214,11 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
 
     # 截图只有真窗口上的 screenshot 算子一条路，离屏那一跑没有窗口层。
     def test_the_gui_really_renders_a_picture(self):
+        if not machine_has_a_display():
+            raise unittest.SkipTest("this machine names no display (both $DISPLAY and $WAYLAND_DISPLAY are"
+                                    " empty): the screenshot operator draws on a real window, and the offscreen"
+                                    " platform has no window layer at all, so there is no picture to take here;"
+                                    " start an X or Wayland session and run this again on it")
         shot = os.path.join(self.clean, "shot.png")
         if os.path.exists(shot):
             os.remove(shot)

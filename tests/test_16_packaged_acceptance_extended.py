@@ -24,6 +24,7 @@ from tools.portable import check_portable                # noqa: E402
 from tools.runtime import deploy_qt                     # noqa: E402
 from tools.portable import portable_common as common     # noqa: E402
 import portable_support as support   # noqa: E402
+from gui_shell_support import machine_has_a_display  # noqa: E402
 from door_support import door        # noqa: E402
 from control_port_support import a_run_request, ask_the_wire   # noqa: E402
 
@@ -280,6 +281,11 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        if not machine_has_a_display():
+            raise unittest.SkipTest("this machine names no display (both $DISPLAY and $WAYLAND_DISPLAY are"
+                                    " empty): this criterion opens the packaged window and drives it through"
+                                    " the shim, and the offscreen platform opens no window to drive; start an X"
+                                    " or Wayland session and run this again on it")
         _zip, cls.stage, _blob = package_parts(cls)
         # 缺 mcp 目录 / 包内解释器就红并点名，不是 skip。
         problems = agent_files_problems(cls.stage)
