@@ -522,7 +522,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     lines += more
     if rc != 0:
         return rc, lines, None
-    rc, more, crt_records = deploy_crt.collect(stage)
+    rc, more, crt_records = deploy_crt.collect(stage, build_dir=exe_dir)
     if rc == 4:
         raise PackUnavailable("[SKIP] packaging needs the app-local VC++ runtime.\n  %s" % "\n  ".join(more))
     lines += more
@@ -656,7 +656,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                          "每个名字恰好一份" if common.IS_WINDOWS else
                          "这个平台上的 C/C++ 运行库属于发行版（glibc / libstdc++）：包里**没有**第二份，"
                          "包要求的发行版底线写在 docs/build/portable.md"),
-                "toolset_version": deploy_crt.toolset_version()},
+                "toolset_version": deploy_crt.toolset_version(build_dir=exe_dir)},
         "licenses": license_records + [{"path": "licenses/Qt-SOURCE-OFFER.txt"},
                                        {"path": common.README_NAME}],
         "text_files": [dict(record, why=common.text_file_entry(record["path"])["why"])

@@ -129,3 +129,5 @@ exe 的字节在链接期就定下来：链接器默认把构建时刻写进 PE 
 ## 11. 发布
 
 `release` 工作流只有手动触发这一条路：输入发布号 `v<版本>`，它必须等于顶层 `CMakeLists.txt` 里 `project(... VERSION ...)` 的那个值，不等就在第一步红。Windows 与 Linux 各自 `mise run pack` 出包、跑 `full` 与 `self-test` 两档；两边都绿才把两个归档挂到同名 GitHub Release 上。发什么号由仓库所有者定，工作流不推它。
+
+Linux 那一半跑在 `ubuntu-24.04` 上（不是 `ubuntu-latest`）：归档承诺的发行版底线就是那一档的 glibc 与 ICU，换更新的镜像等于悄悄抬高底线。镜像上缺的 OpenGL / xkbcommon / ICU 开发文件由工作流自己 apt 装。

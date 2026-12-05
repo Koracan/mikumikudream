@@ -37,7 +37,8 @@ jobs:
           - os: windows-latest
             name: windows
             ccache: ~/AppData/Local/mikumikudream/ccache
-          - os: ubuntu-latest
+          # the Linux archive promises glibc 2.39 and ICU 74; ubuntu-latest is past both, so it is not the image to build on
+          - os: ubuntu-24.04
             name: linux
             ccache: ~/.cache/mikumikudream/ccache
     runs-on: ${{ matrix.os }}
@@ -72,11 +73,12 @@ jobs:
           $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
           Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           Write-Host "sdk tools: $(Split-Path $rc)"
-      - name: install the shared libraries the Qt platform plugins load
+      - name: install the development files the Qt CMake config asks for, and the libraries its plugins load
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev libxkbcommon-dev libicu-dev libglib2.0-0 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
             libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 \
             libxcb-sync1 libxcb-glx0 libxkbcommon-x11-0 libgl1 libegl1 libfontconfig1 \

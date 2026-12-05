@@ -33,29 +33,30 @@ class CrtUnavailable(Exception):
     """找不到可分发的 CRT 目录是响亮跳过，不是静默略过。"""
 
 
-def build_cache_path(root=common.REPO_ROOT):
+def build_cache_path(build_dir=None, root=common.REPO_ROOT):
+    """包里那些 exe 出自哪一次 configure 就读哪一份缓存；不点名才是仓库根的 build/。"""
+    if build_dir:
+        return os.path.join(os.path.abspath(build_dir), "CMakeCache.txt")
     return os.path.join(root, CACHE.replace("/", os.sep))
 
 
-def read_cache_entry(key, root=common.REPO_ROOT):
-    path = build_cache_path(root)
-    if not os.path.isfile(path):
-        return None
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            if line.startswith(key + "="):
-                return line.split("=", 1)[1].strip()
-    return None
+def cache_label(build_dir=None, root=common.REPO_ROOT):
+    path = build_cache_path(build_dir, root)
+    try:
+        return os.path.relpath(path, root)
+    except ValueError:
+        return path
 
 
-def tool_path(root=common.REPO_ROOT):
+def tool_path(build_dir=None, root=common.REPO_ROOT):
     """构建真正用过的那条 MSVC 工具路径；link.exe 优先，因为 clang-cl 换掉了编译器。"""
-    return cache_entry("CMAKE_LINKER", root) or cache_entry("CMAKE_CXX_COMPILER", root)
+    return (cache_entry("CMAKE_LINKER", build_dir, root)
+            or cache_entry("CMAKE_CXX_COMPILER", build_dir, root))
 
 
-def cache_entry(name, root=common.REPO_ROOT):
+def cache_entry(name, build_dir=None, root=common.REPO_ROOT):
     """读 CMakeCache 里某项的值，不关心它记成哪种 TYPE。"""
-    path = build_cache_path(root)
+    path = build_cache_path(build_dir, root)
     if not os.path.isfile(path):
         return None
     prefix = name + ":"
@@ -66,11 +67,11 @@ def cache_entry(name, root=common.REPO_ROOT):
     return None
 
 
-def toolset_version(root=common.REPO_ROOT):
+def toolset_version(build_dir=None, root=common.REPO_ROOT):
     """工具集版本取自构建用的工具路径，不用 _MSC_VER（编号不同）。"""
     if not common.IS_WINDOWS:
         return None
-    compiler = tool_path(root)
+    compiler = tool_path(build_dir, root)
     if not compiler:
         return None
     parts = compiler.replace("\\", "/").split("/")
@@ -80,8 +81,8 @@ def toolset_version(root=common.REPO_ROOT):
     return None
 
 
-def vs_root_from_compiler(root=common.REPO_ROOT):
-    compiler = tool_path(root)
+def vs_root_from_compiler(build_dir=None, root=common.REPO_ROOT):
+    compiler = tool_path(build_dir, root)
     if not compiler:
         return None
     parts = compiler.replace("\\", "/").split("/")
@@ -91,18 +92,18 @@ def vs_root_from_compiler(root=common.REPO_ROOT):
     return None
 
 
-def redist_version_dirs(root=common.REPO_ROOT):
+def redist_version_dirs(build_dir=None, root=common.REPO_ROOT):
     """Redist 版本目录按查找顺序；显式环境变量是权威。"""
     found = []
     declared = os.environ.get(REDIST_ENV)
     if declared:
         found.append(("$%s (given explicitly)" % REDIST_ENV, declared))
-    vs_root = vs_root_from_compiler(root)
+    vs_root = vs_root_from_compiler(build_dir, root)
     if vs_root:
         base = os.path.join(vs_root.replace("/", os.sep), "VC", "Redist", "MSVC")
         if os.path.isdir(base):
             versions = sorted(os.listdir(base), reverse=True)
-            toolset = toolset_version(root)
+            toolset = toolset_version(build_dir, root)
             if toolset and toolset in versions:
                 versions.remove(toolset)
                 versions.insert(0, toolset)
@@ -112,9 +113,9 @@ def redist_version_dirs(root=common.REPO_ROOT):
     return found
 
 
-def crt_dirs(root=common.REPO_ROOT):
+def crt_dirs(build_dir=None, root=common.REPO_ROOT):
     found = []
-    for label, version_dir in redist_version_dirs(root):
+    for label, version_dir in redist_version_dirs(build_dir, root):
         base = os.path.join(version_dir, "x64")
         if not os.path.isdir(base):
             found.append((label, base))
@@ -131,10 +132,10 @@ def render_candidates(cands):
                      for label, path in cands)
 
 
-def require_crt_dir(root=common.REPO_ROOT):
+def require_crt_dir(build_dir=None, root=common.REPO_ROOT):
     """挑一个可用的 CRT 目录；一个都没有就抛 CrtUnavailable。"""
-    cands = crt_dirs(root)
-    toolset = toolset_version(root)
+    cands = crt_dirs(build_dir, root)
+    toolset = toolset_version(build_dir, root)
     for label, path in cands:
         if not os.path.isdir(path):
             continue
@@ -148,7 +149,8 @@ def require_crt_dir(root=common.REPO_ROOT):
         "  the toolset version (from %s): %s\n"
         "  fetch back with: install Visual Studio (with the C++ desktop workload), or set %s=<...\\VC\\Redist\\MSVC\\version directory>\n"
         "  source and conditions: %s"
-        % (render_candidates(cands), ", ".join(common.CRT_FILES), CACHE, toolset or "(unreadable)",
+        % (render_candidates(cands), ", ".join(common.CRT_FILES), cache_label(build_dir, root),
+           toolset or "(unreadable)",
            REDIST_ENV, common.REDIST_DOC_URL))
 
 
@@ -172,13 +174,13 @@ def parse_version(text):
     return tuple(fields[:4])
 
 
-def check_version_rule(versions, toolset):
+def check_version_rule(versions, toolset, source=CACHE):
     """运行库不得旧于工具集（主版本相同、次版本不低于）。-> (rc, 行)。"""
     parsed_toolset = parse_version(toolset)
     if not toolset or parsed_toolset is None:
         return 2, ["[FAIL] cannot read the toolset version (from the CMAKE_CXX_COMPILER of %s): %r -- "
-                   "without it there is no way to judge that the runtime is not older than the toolset" % (CACHE, toolset)]
-    lines = ["[INFO] toolset = %s (from %s)" % (toolset, CACHE)]
+                   "without it there is no way to judge that the runtime is not older than the toolset" % (source, toolset)]
+    lines = ["[INFO] toolset = %s (from %s)" % (toolset, source)]
     bad = []
     for name in common.CRT_FILES:
         found = parse_version(versions.get(name))
@@ -197,18 +199,18 @@ def check_version_rule(versions, toolset):
     return 0, lines
 
 
-def collect(package_root, root=common.REPO_ROOT):
+def collect(package_root, root=common.REPO_ROOT, build_dir=None):
     """把 CRT 收进包根；记录只写相对来源，机器路径不许进包。"""
     if not common.IS_WINDOWS:
         return 0, ["[INFO] there is no app-local C/C++ runtime to collect on this platform: glibc and libstdc++ are the "
                    "distribution's, and a package that carries a second copy of them is a different (worse) promise "
                    "-- docs/build/portable.md names the floor this package needs instead"], []
     try:
-        crt_dir, label, cands, toolset = require_crt_dir(root)
+        crt_dir, label, cands, toolset = require_crt_dir(build_dir, root)
     except CrtUnavailable as exc:
         return 4, [str(exc)], []
     versions = file_versions(crt_dir)
-    rc, lines = check_version_rule(versions, toolset)
+    rc, lines = check_version_rule(versions, toolset, cache_label(build_dir, root))
     lines.append("[INFO] the CRT source: %s (crt_dir=%s)" % (label, crt_dir))
     lines.append("[INFO]   candidates: %s" % render_candidates(cands))
     if rc != 0:
@@ -299,7 +301,7 @@ def dedupe_vcruntime(package_root, prefer_dirs=()):
     return check_single_vcruntime(package_root)
 
 
-def self_test(root=common.REPO_ROOT):
+def self_test(root=common.REPO_ROOT, build_dir=None):
     import tempfile
     failures = []
 
@@ -308,11 +310,11 @@ def self_test(root=common.REPO_ROOT):
         if not ok:
             failures.append(tag)
 
-    crt_dir, label, cands, toolset = require_crt_dir(root)
+    crt_dir, label, cands, toolset = require_crt_dir(build_dir, root)
     print("[INFO] the CRT directory = %s (%s)" % (crt_dir, label))
     print("[INFO] candidates: %s" % render_candidates(cands))
     versions = file_versions(crt_dir)
-    rc, lines = check_version_rule(versions, toolset)
+    rc, lines = check_version_rule(versions, toolset, cache_label(build_dir, root))
     note(rc == 0, "positive control: the version rule holds (toolset %s)" % toolset)
     for line in lines:
         print("        " + line)
@@ -328,7 +330,7 @@ def self_test(root=common.REPO_ROOT):
     rc, lines = check_version_rule(versions, None)
     note(rc == 2, "counter-evidence 3: the toolset version is unreadable => red (rc=%d)" % rc)
     with tempfile.TemporaryDirectory(prefix="mmdm-crt-selftest-") as tmp:
-        rc, lines, records = collect(tmp, root)
+        rc, lines, records = collect(tmp, root, build_dir)
         note(rc == 0 and len(records) == len(common.CRT_FILES),
              "positive control: collect wrote %d files" % len(records))
         os.makedirs(os.path.join(tmp, "python"), exist_ok=True)
@@ -357,15 +359,18 @@ def main(argv=None):
     parser.add_argument("--dedupe", default=None, metavar="DIR",
                         help="de-duplicate the vcruntime files of an already assembled tree")
     parser.add_argument("--self-test", action="store_true", help="positive control plus every counter-evidence case")
+    parser.add_argument("--build-dir", default=None,
+                        help="the build directory of the exes being packaged (default build/): its CMakeCache.txt names the MSVC tool path")
     args = parser.parse_args(argv)
 
     if args.self_test:
-        return self_test()
+        return self_test(build_dir=args.build_dir)
     if args.print_info:
         print("[INFO] the redistribution conditions and the app-local walkthrough: %s" % common.REDIST_DOC_URL)
         print("[INFO] the file set: %s" % ", ".join(common.CRT_FILES))
-        print("[INFO] the toolset version (from %s): %s" % (CACHE, toolset_version() or "(unreadable)"))
-        for label, path in crt_dirs():
+        print("[INFO] the toolset version (from %s): %s"
+              % (cache_label(args.build_dir), toolset_version(args.build_dir) or "(unreadable)"))
+        for label, path in crt_dirs(args.build_dir):
             print("[%s] %s -> %s" % ("OK" if os.path.isdir(path) else "  ", label, path))
         return 0
     if args.dedupe:
@@ -374,17 +379,17 @@ def main(argv=None):
             print(line)
         return rc
     if args.collect_into:
-        rc, lines, records = collect(args.collect_into)
+        rc, lines, records = collect(args.collect_into, build_dir=args.build_dir)
         for line in lines:
             print(line)
         return rc
     try:
-        crt_dir, label, _cands, toolset = require_crt_dir()
+        crt_dir, label, _cands, toolset = require_crt_dir(args.build_dir)
     except CrtUnavailable as exc:
         print(str(exc))
         return 4
     versions = file_versions(crt_dir)
-    rc, lines = check_version_rule(versions, toolset)
+    rc, lines = check_version_rule(versions, toolset, cache_label(args.build_dir))
     for line in lines:
         print(line)
     print("[INFO] the CRT directory: %s (%s)" % (crt_dir, label))
