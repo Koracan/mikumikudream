@@ -31,6 +31,18 @@ function(mmdm_apply_common_settings target)
   if(MSVC)
     target_compile_options(${target} PRIVATE /utf-8)
   endif()
+  # 进程的活动代码页由清单定成 UTF-8：命令行、argv 与内嵌解释器的 sys.argv 都按它解码，机器上原本是哪一页都不改变
+  # 到达的字节。Linux 没有清单这一件，故只在 WIN32 下映进链接输入。
+  if(WIN32 AND MSVC)
+    get_target_property(_mmdm_kind ${target} TYPE)
+    if(_mmdm_kind STREQUAL "EXECUTABLE")
+      set(_mmdm_utf8_manifest "${CMAKE_SOURCE_DIR}/cmake/windows-utf8.manifest")
+      target_link_options(${target} PRIVATE
+        "/MANIFEST:EMBED"
+        "/MANIFESTINPUT:${_mmdm_utf8_manifest}")
+      set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_mmdm_utf8_manifest}")
+    endif()
+  endif()
   # clang 与 gcc 默认把 a*b+c 合成 FMA，与 cl 的 /fp:precise 算出不同字节；-Xclang 是 clang-cl 接受的形式。
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(${target} PRIVATE -Xclang -ffp-contract=off)
