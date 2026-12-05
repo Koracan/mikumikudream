@@ -178,8 +178,8 @@ MMDM_CROSSINGS_LANES_KERNEL void read_leaf_lanes_avx2(const CrossingsTriangles &
         //   The lane that wins is the lowest of the lanes at the smallest, which is the lane a scan over the eight would
         //   keep; the side and the normal are that lane's own.
         const int first = std::countr_zero(static_cast<unsigned>(_mm256_movemask_ps(same)));
-        const __m256 picked = _mm256_permutevar8x32_ps(side, _mm256_set1_epi32(first));
-        const __m256 lane = _mm256_set1_epi32(first);
+        const __m256i lane = _mm256_set1_epi32(first);
+        const __m256 picked = _mm256_permutevar8x32_ps(side, lane);
         out[at].distance = smallest;
         out[at].side = _mm_cvtss_f32(_mm256_castps256_ps128(picked));
         out[at].row = start + static_cast<std::uint32_t>(first);

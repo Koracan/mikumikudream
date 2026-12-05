@@ -9,15 +9,18 @@
 #if defined(_MSC_VER)
 #include <sal.h>
 #define MMDM_PRINTF_FORMAT _Printf_format_string_
+#define MMDM_PRINTF_FORMAT_CHECK
 #elif defined(__GNUC__)
-#define MMDM_PRINTF_FORMAT __attribute__((format(printf, 1, 2)))
+#define MMDM_PRINTF_FORMAT
+#define MMDM_PRINTF_FORMAT_CHECK __attribute__((format(printf, 1, 2)))
 #else
 #define MMDM_PRINTF_FORMAT
+#define MMDM_PRINTF_FORMAT_CHECK
 #endif
 
 namespace mmdm {
 
-inline std::string format_text(MMDM_PRINTF_FORMAT const char *format, ...) {
+MMDM_PRINTF_FORMAT_CHECK inline std::string format_text(MMDM_PRINTF_FORMAT const char *format, ...) {
     std::vector<char> buffer(256);
     for (;;) {
         va_list args;
