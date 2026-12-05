@@ -53,8 +53,8 @@ class TheRecordRestorersAreGone(unittest.TestCase):
             cls.arm["before_any"] = cls.ask(port, "report = {}\n" + BUILD + identity_line("base"))
             cls.arm["with_the_key"] = cls.ask(port, "report = {}\n" + SET_KEY + "\n" + identity_line("key"))
             cls.arm["deleted"] = cls.ask(port, 'report = {}\nmmdm.invoke_operator("select_key", row="morph:0", '
-                                               'frame=20)\nreport["rows"] = mmdm.invoke_operator("delete_key")'
-                                               '["data"]["rows"]\n' + identity_line("after"))
+                                               'frame=20)\nreport["keys"] = mmdm.invoke_operator("delete_key")'
+                                               '["data"]["keys"]\n' + identity_line("after"))
             cls.arm["undone"] = cls.ask(port, 'report = {}\nreport["answer"] = mmdm.invoke_operator("undo")["data"]'
                                               '\n' + identity_line("after"))
             cls.arm["redone"] = cls.ask(port, 'report = {}\nreport["answer"] = mmdm.invoke_operator("redo")["data"]'
@@ -102,7 +102,7 @@ for name in json.loads(%r):
         before = self.arm["before_any"]["base"]
         with_key = self.arm["with_the_key"]["key"]
         self.assertNotEqual(before, with_key, "the key did not move the value")
-        self.assertEqual([row["kind"] for row in self.arm["deleted"]["rows"]], ["morph"])
+        self.assertEqual(self.arm["deleted"]["keys"], 1)
         self.assertEqual(self.arm["deleted"]["after"], before,
                          "deleting the key left a value the door does not leave")
         self.assertEqual(self.arm["undone"]["after"], with_key,

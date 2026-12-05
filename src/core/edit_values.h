@@ -98,6 +98,12 @@ class MotionValue {
     MotionValue with_ik_track(IkTrackValue track) const;
     MotionValue with_controller_track(ControllerTrackValue track) const;
     MotionValue with_external_parent_track(ExternalParentTrackValue track) const;
+    //   One track's own frames gone in one write, named as a write names it: the value the same deletions one key at a
+    //   time would leave, at the price of the track's surviving keys instead of one rebuilt path per key. A track that
+    //   keeps no key keeps its place in the list, and a name the motion does not carry is not a write.
+    MotionValue with_bone_keys_erased(const std::string &bone, std::vector<FrameIndex> frames) const;
+    MotionValue with_morph_keys_erased(const std::string &morph, std::vector<FrameIndex> frames) const;
+    MotionValue with_controller_keys_erased(const std::string &name, std::vector<FrameIndex> frames) const;
 
     //   These five lists with the fifth one taken from another action: an action's keys come from a file and its
     //   bindings are an edge an author drew, so replacing or folding keys leaves the bindings where they stand.

@@ -73,6 +73,10 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     PersistentKeyMap set(const T &value) const;
     //   One erase takes whatever that frame carries; removed says how many records went.
     PersistentKeyMap erase(FrameIndex frame, std::size_t *removed = nullptr) const;
+    //   A run of frames gone in one write: the value the same erases would leave, at the smaller of the two prices -
+    //   one leaf and its path rebuilt per frame, or every record this map keeps copied and hashed once. The run may come
+    //   in any order and may repeat, and a frame the map does not carry takes nothing away.
+    PersistentKeyMap erase_all(std::vector<FrameIndex> frames) const;
 
     //   Ascending frame order, and the records of one frame in canonical order.
     template <class Fn> void for_each(Fn &&fn) const;
@@ -456,6 +460,32 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::erase(FrameIndex frame, s
             root = static_cast<const Inner &>(*root).children[0];
     }
     return PersistentKeyMap(std::move(root), size_ - gone, last_frame);
+}
+
+template <class T, class Bytes>
+PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::erase_all(std::vector<FrameIndex> frames) const {
+    std::sort(frames.begin(), frames.end());
+    frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
+    if (frames.empty() || root_ == nullptr)
+        return *this;
+    //   One erase copies and hashes one leaf and the path above it, and a leaf holds a level's branching of records at
+    //   most; a rebuild copies and hashes every record this map keeps. The two meet when the run is a branching of a
+    //   leaf's records against the whole map, so a narrower run erases frame by frame and a wider one rebuilds.
+    if (frames.size() * kKeyMapBranching < size_) {
+        PersistentKeyMap out = *this;
+        for (const FrameIndex frame : frames)
+            out = out.erase(frame);
+        return out;
+    }
+    std::vector<T> kept;
+    kept.reserve(size_);
+    for_each([&](const T &record) {
+        if (!std::binary_search(frames.begin(), frames.end(), record.frame))
+            kept.push_back(record);
+    });
+    //   The survivors arrive in canonical order and the sort is by frame alone, so the records of one frame stay in the
+    //   order the map already held them in: the value is the one the same erases would leave, byte for byte.
+    return from_a_sequence(std::move(kept), [](const T &a, const T &b) { return a.frame < b.frame; });
 }
 
 template <class T, class Bytes>

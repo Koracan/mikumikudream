@@ -142,21 +142,28 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     return an_answer(std::move(written));
 }
 
+//   A run of one morph track's keys, gone in one write: a track that keeps no key goes with the last one, and the value
+//   is what the same deletions one key at a time would leave.
+std::string morph_keys_taken_away(const EditData &edit, std::size_t model, const std::string &morph,
+                                  std::vector<FrameIndex> frames, EditData *landing) {
+    TrackKeysDelete write;
+    write.model = model;
+    write.track = TrackKeys::Morph;
+    write.name = morph;
+    write.frames = std::move(frames);
+    WrittenEdit written = keys_of_a_track_removed(edit, write);
+    if (!written.landed())
+        return written.problem;
+    *landing = morph_track_dropped_if_empty(std::move(written.value), model, morph);
+    return {};
+}
+
 //   ---- one morph key taken away ---------------------------------------------------------------------------------
 //   The one deletion both callers use: the key at that frame goes, and a track that loses its last key goes with it,
 //   because an empty track is not a thing the file had. The refusal comes back as a sentence, or empty when it landed.
 std::string morph_key_taken_away(const EditData &edit, std::size_t model, const std::string &morph, FrameIndex frame,
                                  EditData *landing) {
-    MorphKeyWrite write;
-    write.model = model;
-    write.morph = morph;
-    write.frame = frame;
-    write.has_key = false;
-    WrittenEdit written = a_morph_key_written(edit, write);
-    if (!written.landed())
-        return written.problem;
-    *landing = morph_track_dropped_if_empty(std::move(written.value), model, morph);
-    return {};
+    return morph_keys_taken_away(edit, model, morph, std::vector<FrameIndex>{frame}, landing);
 }
 
 AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, const EditData &edit,

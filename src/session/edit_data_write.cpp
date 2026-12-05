@@ -310,6 +310,41 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     return old.with_model_at(slot, model_with(*model, motion.with_controller_track(std::move(track))));
 }
 
+EditData delete_keys_of_a_track(const EditData &old, const TrackKeysDelete &write, std::string *problem) {
+    std::size_t slot = 0;
+    const ModelValue *model = nullptr;
+    if (!slot_of(old, write.model, &slot, &model, problem))
+        return old;
+    const MotionValue &motion = model->motion();
+    const auto no_such_track = [&](const char *subject) {
+        refuse(problem, TextBuilder()
+                            .literal(subject)
+                            .literal(" '")
+                            .literal(write.name)
+                            .literal("' carries no key in this model's action, so there is nothing to delete"));
+        return old;
+    };
+    MotionValue next = motion;
+    switch (write.track) {
+    case TrackKeys::Bone:
+        if (bone_track_named(motion, write.name) == nullptr)
+            return no_such_track("bone");
+        next = motion.with_bone_keys_erased(write.name, write.frames);
+        break;
+    case TrackKeys::Morph:
+        if (morph_track_named(motion, write.name) == nullptr)
+            return no_such_track("morph");
+        next = motion.with_morph_keys_erased(write.name, write.frames);
+        break;
+    case TrackKeys::Controller:
+        if (controller_track_named(motion, write.name) == nullptr)
+            return no_such_track("controller");
+        next = motion.with_controller_keys_erased(write.name, write.frames);
+        break;
+    }
+    return old.with_model_at(slot, model_with(*model, std::move(next)));
+}
+
 EditData drop_controller_track_named(const EditData &old, const ControllerTrackDrop &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;

@@ -22,6 +22,7 @@ struct WrittenEdit {
 WrittenEdit a_bone_key_written(const EditData &old, const BoneKeyWrite &write);
 WrittenEdit a_morph_key_written(const EditData &old, const MorphKeyWrite &write);
 WrittenEdit a_controller_key_written(const EditData &old, const ControllerKeyWrite &write);
+WrittenEdit keys_of_a_track_removed(const EditData &old, const TrackKeysDelete &write);
 WrittenEdit a_controller_track_dropped(const EditData &old, const ControllerTrackDrop &write);
 WrittenEdit an_ik_switch_written(const EditData &old, const IkSwitchWrite &write);
 WrittenEdit an_external_parent_written(const EditData &old, const ExternalParentWrite &write);

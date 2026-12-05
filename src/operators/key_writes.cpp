@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -50,17 +51,10 @@ void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &r
         data.key("no_op").truth(true);
 }
 
-//   The rows one delete took away, one small object each.
-void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows) {
-    data.key("rows").begin_array();
-    for (const RowWritten &row : rows) {
-        data.begin_object();
-        data.key("kind").text(row.kind);
-        data.key("name").text(row.name);
-        data.key("frame").integer(static_cast<long long>(row.frame));
-        data.end_object();
-    }
-    data.end_array();
+//   The one number a set-wide delete answers with: how many keys the call took away. A set of a hundred thousand keys is
+//   a count and not a list - a list of them is bytes no caller reads, and writing it costs more than the deletion.
+void write_deleted_keys_data(OperatorData &data, std::size_t keys) {
+    data.key("keys").integer(static_cast<long long>(keys));
 }
 
 //   ---- one key of one name: set, delete and the pose the motion's own sampling says ----------------------------
@@ -238,7 +232,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             numbers.translation = sample.translate;
             numbers.has_rotation = true;
             numbers.rotation = vec4(sample.rotate);
-            BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, numbers);
+            BoneKeyOutcome outcome = bone_key_written(landing, cells, op, bone, at, numbers);
             if (!outcome.ok)
                 return refused(TextBuilder().literal(outcome.refusal));
             changed = changed || outcome.changed;
@@ -334,6 +328,9 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
 //   One call deletes the whole set and is one step of the history. It writes no view cell: the set the user picked is
 //   still the set the view holds, and the grid paints a selected key only where the motion still has one, so a deleted
 //   key stops being red without the selection being taken away. Deleting a key is not choosing another one.
+//   The frames are gathered per row before the first one is written and the row is rewritten once: a key deleted on its
+//   own copies and hashes the track it stands in, which is what a set of a hundred thousand keys pays for and a set of
+//   one does not. The rows keep the order their first key was picked in, which is the order the answer lists them in.
 AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, const EditData &edit,
                                           const session::View &view, const session::EditStack &) {
     const std::string op = "delete_key";
@@ -346,151 +343,162 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
 
     //   Every cell is judged before the first key is written: a set with one cell this layer cannot delete refuses as a
     //   whole, so a call never leaves half of its answer behind.
-    struct PlannedKey {
-        session::SelectedKey key;
+    enum class Writer { Bone, Morph, Camera, Controller };
+    const auto writer_name = [](Writer writer) {
+        switch (writer) {
+        case Writer::Morph:
+            return "morph";
+        case Writer::Camera:
+            return "camera";
+        case Writer::Controller:
+            return "controller";
+        case Writer::Bone:
+            break;
+        }
+        return "bone";
+    };
+    struct PlannedRow {
         std::size_t model = 0;
         std::string name;
-        enum class Writer { Bone, Morph, Camera, Controller } writer = Writer::Bone;
+        //   The row as a refusal names it.
+        std::string asked;
+        Writer writer = Writer::Bone;
+        std::vector<FrameIndex> frames;
     };
-    std::vector<PlannedKey> plan;
-    for (const session::SelectedKey &one : selected) {
-        PlannedKey planned;
-        planned.key = one;
-        const values::RowIdentity &identity = one.row;
-        const std::string asked = identity.text();
-        if (identity.kind == values::RowKind::Camera) {
-            if (camera_keys_at(edit, one.frame) == 0)
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key (row '")
-                                   .literal(asked)
-                                   .literal("', frame ")
-                                   .integer(one.frame)
-                                   .literal(") is not in this session any more (the motion changed under"
-                                            " it); nothing was done"));
-            planned.writer = PlannedKey::Writer::Camera;
-            plan.push_back(std::move(planned));
-            continue;
+    std::vector<PlannedRow> planned_rows;
+    std::unordered_map<values::RowIdentity, std::size_t, values::RowIdentityHash> rows_seen;
+
+    //   How many records one row's own track carries at a frame: the plan reads it, and a key the motion no longer
+    //   carries refuses rather than being skipped.
+    const auto records_at = [&edit](const PlannedRow &row, FrameIndex frame) -> std::size_t {
+        const MotionValue *motion = edit.motion_of(row.model);
+        if (motion == nullptr)
+            return 0;
+        switch (row.writer) {
+        case Writer::Bone: {
+            const BoneTrackValue *track = bone_track_named(*motion, row.name);
+            return track == nullptr ? 0 : track->keyframes.count_at(frame);
         }
-        if (identity.kind != values::RowKind::Bone && identity.kind != values::RowKind::Morph &&
-            identity.kind != values::RowKind::Controller)
-            return refused(TextBuilder()
-                               .literal(op)
-                               .literal(": refusing: the selected key is on the row '")
-                               .literal(asked)
-                               .literal("', and this layer deletes bone keys, morph keys, a controller's own key and"
-                                        " the scene camera's key; a chain's IK switch is not a key of this selection,"
-                                        " and a model row or a group row folds the keys beneath it rather than"
-                                        " carrying one, so nothing was done rather than deleting something else"));
-        planned.model = static_cast<std::size_t>(identity.model);
-        const ModelAsset *asset = asset_of(edit, planned.model);
-        const MotionValue *motion = edit.motion_of(planned.model);
-        if (asset == nullptr || motion == nullptr)
+        case Writer::Controller: {
+            const ControllerTrackValue *track = controller_track_named(*motion, row.name);
+            return track == nullptr ? 0 : track->keyframes.count_at(frame);
+        }
+        case Writer::Morph: {
+            const MorphTrackValue *track = morph_track_named(*motion, row.name);
+            return track == nullptr ? 0 : track->keyframes.count_at(frame);
+        }
+        case Writer::Camera:
+            break;
+        }
+        return camera_keys_at(edit, frame);
+    };
+
+    for (std::size_t at = 0; at < selected.size(); at++) {
+        const session::SelectedKey &one = selected[at];
+        const values::RowIdentity &identity = one.row;
+        auto seen = rows_seen.find(identity);
+        if (seen == rows_seen.end()) {
+            PlannedRow row;
+            row.model = static_cast<std::size_t>(identity.model);
+            row.asked = identity.text();
+            if (identity.kind == values::RowKind::Camera) {
+                row.writer = Writer::Camera;
+            } else {
+                if (identity.kind != values::RowKind::Bone && identity.kind != values::RowKind::Morph &&
+                    identity.kind != values::RowKind::Controller)
+                    return refused(TextBuilder()
+                                       .literal(op)
+                                       .literal(": refusing: the selected key is on the row '")
+                                       .literal(row.asked)
+                                       .literal("', and this layer deletes bone keys, morph keys, a controller's"
+                                                " own key and the scene camera's key; a chain's IK switch is not a"
+                                                " key of this selection, and a model row or a group row folds the"
+                                                " keys beneath it rather than carrying one, so nothing was done"
+                                                " rather than deleting something else"));
+                const ModelAsset *asset = asset_of(edit, row.model);
+                const MotionValue *motion = edit.motion_of(row.model);
+                if (asset == nullptr || motion == nullptr)
+                    return refused(TextBuilder()
+                                       .literal(op)
+                                       .literal(": refusing: the selected key (row '")
+                                       .literal(row.asked)
+                                       .literal("') names a model with no skeleton or no action this scene can"
+                                                " reach; nothing was done"));
+                if (identity.kind == values::RowKind::Controller) {
+                    const PlannedControllers controllers = planned_controllers_of(*asset);
+                    if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= controllers.size())
+                        return refused(
+                            TextBuilder()
+                                .literal(op)
+                                .literal(": refusing: the selected key names a controller of ")
+                                .literal(model_cell(edit, asset, row.model))
+                                .literal(", and this model's own chains name no such controller any more; nothing"
+                                         " was done"));
+                    row.name = controllers[static_cast<std::size_t>(identity.index)].name;
+                    row.writer = Writer::Controller;
+                } else if (identity.kind == values::RowKind::Morph) {
+                    if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->morphs.size())
+                        return refused(TextBuilder()
+                                           .literal(op)
+                                           .literal(": refusing: the selected key names a morph of ")
+                                           .literal(model_cell(edit, asset, row.model))
+                                           .literal(", and this action carries no such morph any more; nothing was"
+                                                    " done"));
+                    row.name = asset->morphs[static_cast<std::size_t>(identity.index)].name;
+                    row.writer = Writer::Morph;
+                } else {
+                    if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->skeleton.bones.size())
+                        return refused(TextBuilder()
+                                           .literal(op)
+                                           .literal(": refusing: the selected key names a bone of ")
+                                           .literal(model_cell(edit, asset, row.model))
+                                           .literal(", and this model carries no such bone any more; nothing was"
+                                                    " done"));
+                    row.name = asset->skeleton.bones[static_cast<std::size_t>(identity.index)].name;
+                    row.writer = Writer::Bone;
+                }
+            }
+            seen = rows_seen.emplace(identity, planned_rows.size()).first;
+            planned_rows.push_back(std::move(row));
+        }
+        const std::size_t index = seen->second;
+        if (records_at(planned_rows[index], one.frame) == 0)
             return refused(TextBuilder()
                                .literal(op)
                                .literal(": refusing: the selected key (row '")
-                               .literal(asked)
-                               .literal("') names a model with no skeleton or no action this scene can reach; nothing"
+                               .literal(planned_rows[index].asked)
+                               .literal("', frame ")
+                               .integer(one.frame)
+                               .literal(") is not in this session any more (the motion changed under it); nothing"
                                         " was done"));
-        if (identity.kind == values::RowKind::Controller) {
-            const PlannedControllers controllers = planned_controllers_of(*asset);
-            if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= controllers.size())
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key names a controller of ")
-                                   .literal(model_cell(edit, asset, planned.model))
-                                   .literal(", and this model's own chains name no such controller any more; nothing"
-                                            " was done"));
-            planned.name = controllers[static_cast<std::size_t>(identity.index)].name;
-            planned.writer = PlannedKey::Writer::Controller;
-            const ControllerTrackValue *track = controller_track_named(*motion, planned.name);
-            if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key (row '")
-                                   .literal(asked)
-                                   .literal("', frame ")
-                                   .integer(one.frame)
-                                   .literal(") is not in this session any more (the motion changed under it); nothing"
-                                            " was done"));
-        } else if (identity.kind == values::RowKind::Morph) {
-            if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->morphs.size())
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key names a morph of ")
-                                   .literal(model_cell(edit, asset, planned.model))
-                                   .literal(", and this action carries no such morph any more; nothing was done"));
-            planned.name = asset->morphs[static_cast<std::size_t>(identity.index)].name;
-            planned.writer = PlannedKey::Writer::Morph;
-            const MorphTrackValue *track = morph_track_named(*motion, planned.name);
-            if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key (row '")
-                                   .literal(asked)
-                                   .literal("', frame ")
-                                   .integer(one.frame)
-                                   .literal(") is not in this session any more (the motion changed under it); nothing"
-                                            " was done"));
-        } else {
-            if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->skeleton.bones.size())
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key names a bone of ")
-                                   .literal(model_cell(edit, asset, planned.model))
-                                   .literal(", and this model carries no such bone any more; nothing was done"));
-            planned.name = asset->skeleton.bones[static_cast<std::size_t>(identity.index)].name;
-            planned.writer = PlannedKey::Writer::Bone;
-            const BoneTrackValue *track = bone_track_named(*motion, planned.name);
-            if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the selected key (row '")
-                                   .literal(asked)
-                                   .literal("', frame ")
-                                   .integer(one.frame)
-                                   .literal(") is not in this session any more (the motion changed under it); nothing"
-                                            " was done"));
-        }
-        plan.push_back(std::move(planned));
+        planned_rows[index].frames.push_back(one.frame);
     }
 
+    //   One write per row: the frames of the row are the run its writer takes, and the rows go in the order their first
+    //   key was picked in.
     EditData landing = edit;
-    std::vector<RowWritten> rows;
-    for (const PlannedKey &one : plan) {
-        TextBuilder place;
-        place.literal("row '").literal(one.key.row.text()).literal("', frame ").integer(one.key.frame);
-        const std::string where = place.take();
-        if (one.writer == PlannedKey::Writer::Camera) {
-            CameraKeyWrite write;
-            write.frame = one.key.frame;
-            write.has_key = false;
-            WrittenEdit written = a_camera_key_written(landing, write);
-            if (!written.landed())
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the write door did not delete the key (")
-                                   .literal(where)
-                                   .literal("): ")
-                                   .literal(written.problem)
-                                   .literal("; nothing was written"));
-            landing = std::move(written.value);
-            rows.push_back(RowWritten{"camera", std::string(), one.key.frame, false});
-            continue;
-        }
-        if (one.writer == PlannedKey::Writer::Morph) {
-            EditData taken;
-            const std::string problem = morph_key_taken_away(landing, one.model, one.name, one.key.frame, &taken);
-            if (!problem.empty())
-                return refused(TextBuilder()
-                                   .literal(op)
-                                   .literal(": refusing: the write door did not delete the key (")
-                                   .literal(where)
-                                   .literal("): ")
-                                   .literal(problem)
-                                   .literal("; nothing was written"));
-            landing = std::move(taken);
-            rows.push_back(RowWritten{"morph", one.name, one.key.frame, false});
+    for (const PlannedRow &one : planned_rows) {
+        const auto a_refusal_about = [&](const std::string &problem, FrameIndex frame) {
+            return refused(TextBuilder()
+                               .literal(op)
+                               .literal(": refusing: the write door did not delete the key (row '")
+                               .literal(one.asked)
+                               .literal("', frame ")
+                               .integer(frame)
+                               .literal("): ")
+                               .literal(problem)
+                               .literal("; nothing was written"));
+        };
+        if (one.writer == Writer::Camera) {
+            for (const FrameIndex frame : one.frames) {
+                CameraKeyWrite write;
+                write.frame = frame;
+                write.has_key = false;
+                WrittenEdit written = a_camera_key_written(landing, write);
+                if (!written.landed())
+                    return a_refusal_about(written.problem, frame);
+                landing = std::move(written.value);
+            }
             continue;
         }
         ModelCells cells;
@@ -501,21 +509,27 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
             return refused(TextBuilder()
                                .literal(op)
-                               .literal(": refusing: the selected key (")
-                               .literal(where)
-                               .literal(") names a model with no skeleton or no action this scene can reach; nothing"
-                                        " was done"));
-        //   A bone's key and a controller's key are one record, and one name-addressed door deletes both: the row
-        //   said which kind it was, and the name is all the door needs.
-        BoneKeyOutcome outcome =
-            motion_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name, one.key.frame, BoneKeyNumbers{});
+                               .literal(": refusing: the selected key (row '")
+                               .literal(one.asked)
+                               .literal("') names a model with no skeleton or no action this scene can reach;"
+                                        " nothing was done"));
+        if (one.writer == Writer::Morph) {
+            EditData taken;
+            const std::string problem = morph_keys_taken_away(landing, one.model, one.name, one.frames, &taken);
+            if (!problem.empty())
+                return a_refusal_about(problem, one.frames.front());
+            landing = std::move(taken);
+            continue;
+        }
+        //   A bone's key and a controller's key are one record, and one name-addressed door deletes both: the row said
+        //   which kind it was, and the name is all the door needs.
+        BoneKeyOutcome outcome = motion_keys_deleted(landing, cells, op, one.name, one.frames);
         if (!outcome.ok)
             return refused(TextBuilder().literal(outcome.refusal));
         landing = std::move(*outcome.value);
-        rows.push_back(RowWritten{one.writer == PlannedKey::Writer::Controller ? "controller" : "bone", one.name,
-                                  one.key.frame, false});
     }
-    write_deleted_rows_data(data, rows);
+
+    write_deleted_keys_data(data, selected.size());
     return an_answer(std::move(landing));
 }
 using BoneKeySetWriter = decltype(&named_key_set);

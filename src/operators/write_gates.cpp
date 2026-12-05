@@ -21,6 +21,12 @@ WrittenEdit a_controller_key_written(const EditData &old, const ControllerKeyWri
     return written;
 }
 
+WrittenEdit keys_of_a_track_removed(const EditData &old, const TrackKeysDelete &write) {
+    WrittenEdit written;
+    written.value = delete_keys_of_a_track(old, write, &written.problem);
+    return written;
+}
+
 WrittenEdit a_controller_track_dropped(const EditData &old, const ControllerTrackDrop &write) {
     WrittenEdit written;
     written.value = drop_controller_track_named(old, write, &written.problem);

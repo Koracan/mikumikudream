@@ -214,8 +214,7 @@ class TheControllersAreRowsTest(unittest.TestCase):
         reading = self.read()
         answer = reading["multi_delete"]
         self.assertTrue(answer.get("ok"), fold(answer))
-        kinds = sorted(row.get("kind") for row in (answer.get("data") or {}).get("rows") or [])
-        self.assertEqual(kinds, ["bone", "morph"], "一次调用删掉两行: %s" % fold(answer))
+        self.assertEqual((answer.get("data") or {}).get("keys"), 2, "一次调用删掉两行: %s" % fold(answer))
         self.assertEqual(reading["multi_state_after"].get("undo_cursor"),
                          reading["multi_state_before"].get("undo_cursor") + 1,
                          "两行仍是一步: %s" % fold({"before": reading["multi_state_before"],

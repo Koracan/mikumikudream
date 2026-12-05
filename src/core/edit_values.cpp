@@ -221,6 +221,14 @@ template <class Track> std::size_t key_count_of(const PersistentVector<Track> &t
     return count;
 }
 
+template <class Track>
+PersistentVector<Track> track_frames_erased(const PersistentVector<Track> &tracks, std::size_t at,
+                                            std::vector<FrameIndex> frames) {
+    Track track = tracks.at(at);
+    track.keyframes = track.keyframes.erase_all(std::move(frames));
+    return tracks.set(at, std::move(track));
+}
+
 }
 
 FrameIndex MotionValue::max_frame() const {
@@ -279,6 +287,30 @@ MotionValue MotionValue::with_bone_track_at(std::size_t at, BoneTrackValue track
     grown.bones.emplace(track.bone_name, bone_tracks_.size());
     return MotionValue(bone_tracks_.push_back(std::move(track)), morph_tracks_, ik_tracks_, controller_tracks_,
                        external_parent_tracks_, std::make_shared<const TrackNames>(std::move(grown)));
+}
+
+MotionValue MotionValue::with_bone_keys_erased(const std::string &bone, std::vector<FrameIndex> frames) const {
+    const std::size_t at = position_named(names_->bones, bone);
+    if (at == kNoSuchTrack)
+        return *this;
+    return MotionValue(track_frames_erased(bone_tracks_, at, std::move(frames)), morph_tracks_, ik_tracks_,
+                       controller_tracks_, external_parent_tracks_, names_);
+}
+
+MotionValue MotionValue::with_morph_keys_erased(const std::string &morph, std::vector<FrameIndex> frames) const {
+    const std::size_t at = position_named(names_->morphs, morph);
+    if (at == kNoSuchTrack)
+        return *this;
+    return MotionValue(bone_tracks_, track_frames_erased(morph_tracks_, at, std::move(frames)), ik_tracks_,
+                       controller_tracks_, external_parent_tracks_, names_);
+}
+
+MotionValue MotionValue::with_controller_keys_erased(const std::string &name, std::vector<FrameIndex> frames) const {
+    const std::size_t at = position_named(names_->controllers, name);
+    if (at == kNoSuchTrack)
+        return *this;
+    return MotionValue(bone_tracks_, morph_tracks_, ik_tracks_,
+                       track_frames_erased(controller_tracks_, at, std::move(frames)), external_parent_tracks_, names_);
 }
 
 MotionValue MotionValue::with_morph_track(MorphTrackValue track) const {

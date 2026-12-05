@@ -95,6 +95,19 @@ struct ExternalParentWrite {
 EditData write_an_external_parent(const EditData &old, const ExternalParentWrite &write,
                                   std::string *problem = nullptr);
 
+//   A run of one track's keys gone at once: which model, which of the motion's track lists the name stands in, and the
+//   frames that go. The value is what the same deletions one key at a time would leave - a track that keeps no key keeps
+//   its place in the list, so whether an empty one leaves is the caller's own write, made on the value this one hands
+//   back.
+enum class TrackKeys { Bone, Morph, Controller };
+struct TrackKeysDelete {
+    std::size_t model = 0;
+    TrackKeys track = TrackKeys::Bone;
+    std::string name;
+    std::vector<FrameIndex> frames;
+};
+EditData delete_keys_of_a_track(const EditData &old, const TrackKeysDelete &write, std::string *problem = nullptr);
+
 //   A whole action replacing the one a model carries: the keys alone, because the action does not remember the file.
 struct MotionWrite {
     std::size_t model = 0;

@@ -419,8 +419,8 @@ class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
                          _fold(cut))
         self.assertEqual(_written(cut["restored"]), COPIED, _fold(cut["restored"]))
         self.assertIs(cut["deleted"].get("ok"), True, _fold(cut["deleted"]))
-        self.assertEqual([one.get("kind") for one in cut["deleted"]["data"]["rows"]], ["controller"],
-                         "删除的宾语不是控制器行: %s" % _fold(cut["deleted"]))
+        self.assertEqual(cut["deleted"]["data"].get("keys"), 1,
+                         "删除的宾语的个数不是一条键: %s" % _fold(cut["deleted"]))
         self.assertIs(cut["after_delete"].get("found"), False,
                       "删除没有拿走那条控制器键: %s" % _fold(cut["after_delete"]))
         self.assertEqual(cut["row_after"].get("key_frames"), [OTHER_FRAME],

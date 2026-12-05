@@ -81,7 +81,7 @@ selected = mmdm.invoke_operator("delete_key")["data"]
 by_selection = identity()
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 direct = call("motion_delete_morph_key", morph=MORPH, frame=40)
-report["selection"] = {"rows": selected["rows"], "direct": direct, "same_identity": identity() == by_selection,
+report["selection"] = {"keys": selected["keys"], "direct": direct, "same_identity": identity() == by_selection,
                        "keys_after": morph_row()["key_frames"]}
 
 fresh()
@@ -161,7 +161,7 @@ class TheMorphDeleteDoor(unittest.TestCase):
 
     def test_the_selected_key_and_the_door_land_the_same_value(self):
         selection = self.report["selection"]
-        self.assertEqual([row["kind"] for row in selection["rows"]], ["morph"])
+        self.assertEqual(selection["keys"], 1)
         self.assertTrue(selection["direct"]["ok"], selection["direct"]["error"])
         self.assertEqual(selection["direct"]["data"]["keys_left"], 1)
         self.assertTrue(selection["same_identity"],

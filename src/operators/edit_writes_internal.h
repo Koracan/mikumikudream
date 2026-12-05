@@ -113,8 +113,11 @@ BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells,
                                   BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
                                   const BoneKeyNumbers &numbers);
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame,
-                                const BoneKeyNumbers &numbers);
+                                const std::string &bone, FrameIndex frame, const BoneKeyNumbers &numbers);
+//   A run of one track's keys gone in one write: every frame is judged first, and the value is what the same deletions one
+//   key at a time would leave. A key deleted on its own is a run of one.
+BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells, const std::string &op,
+                                   const std::string &name, std::vector<FrameIndex> frames);
 //   A track that loses its last key leaves the action: this makes that write when there is one. A controller track is
 //   the plan's name for a value, so dropping an empty one takes nothing away.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
@@ -123,6 +126,10 @@ EditData controller_track_dropped_if_empty(const EditData &edit, std::size_t mod
 //   goes, a track that loses its last key goes with it, and the refusal is answered as a sentence.
 std::string morph_key_taken_away(const EditData &edit, std::size_t model, const std::string &morph, FrameIndex frame,
                                  EditData *landing);
+//   The same deletion for a run of one morph's keys: a track that keeps no key goes with the last one, and the refusal is
+//   answered as a sentence, or empty when it landed.
+std::string morph_keys_taken_away(const EditData &edit, std::size_t model, const std::string &morph,
+                                  std::vector<FrameIndex> frames, EditData *landing);
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
 //   One framing written as the six numbers of a camera key, one spelling: the calls that hand a framing to the
@@ -186,7 +193,8 @@ void write_deleted_key_data(OperatorData &data, const std::string &name, FrameIn
 void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame,
                                   std::size_t keys_left);
 void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed);
-void write_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows);
+//   The answer of a delete over a whole set: one number, how many keys it took away.
+void write_deleted_keys_data(OperatorData &data, std::size_t keys);
 void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
                           bool inserted);
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);

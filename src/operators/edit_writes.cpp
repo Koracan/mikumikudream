@@ -456,8 +456,7 @@ bool curves_refused(std::string *problem, const std::string &op, const ChannelCu
 }
 
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame,
-                                const BoneKeyNumbers &numbers) {
+                                const std::string &bone, FrameIndex frame, const BoneKeyNumbers &numbers) {
     BoneKeyOutcome out;
     const DeformSkeleton &skeleton = cells.asset->skeleton;
     const BoneIndex bone_index = skeleton.find(bone);
@@ -491,13 +490,13 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         return out;
     }
 
-    if (kind == BoneKeyEditKind::Set && curves_refused(&out.refusal, op, numbers.curves))
+    if (curves_refused(&out.refusal, op, numbers.curves))
         return out;
 
     //   A replace that would land the numbers the key already carries is answered before the IK links are judged: there
     //   is no write for that judgement to refuse, so the links are never sampled for it.
     BoneKeyframe key;
-    if (kind == BoneKeyEditKind::Set && at != 0) {
+    if (at != 0) {
         key = *track->keyframes.find(frame);
         const BoneKeyframe before = key;
         if (numbers.has_translation)
@@ -527,7 +526,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     //   there could not carry the pose a reader sees, so the write is refused and the chain's own handle is named
     //   instead. A key written without a rotation - a translation, or only curves - lands, because it claims nothing
     //   about that rotation.
-    if (kind == BoneKeyEditKind::Set && numbers.has_rotation) {
+    if (numbers.has_rotation) {
         const ChainPlanLookup planned = chains_planned_for(*cells.asset);
         const IkDrivingChain driving =
             ik_chain_driving_at(*cells.asset, planned.plan, *cells.motion, frame, bone_index);
@@ -535,33 +534,6 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
             out.refusal = driven_link_refused(op, bone, frame, driving);
             return out;
         }
-    }
-
-    if (kind == BoneKeyEditKind::Delete) {
-        if (at == 0) {
-            no_key_to_delete(&out.refusal, "bone", bone, frame, track != nullptr ? &track->keyframes : nullptr);
-            return out;
-        }
-        BoneKeyWrite write;
-        write.model = cells.index;
-        write.bone = bone;
-        write.frame = frame;
-        write.has_key = false;
-        write.track = track_position;
-        WrittenEdit written = a_bone_key_written(edit, write);
-        if (!written.landed()) {
-            refuse(&out.refusal, TextBuilder()
-                                     .literal(op)
-                                     .literal(": refusing: ")
-                                     .literal(written.problem)
-                                     .literal("; nothing was written"));
-            return out;
-        }
-        out.value = std::move(written.value);
-        out.ok = true;
-        out.changed = true;
-        out.removed = true;
-        return out;
     }
 
     if (numbers.has_rotation && rotation_is_degenerate(numbers.rotation)) {
@@ -650,8 +622,7 @@ AtTheController controller_at(const MotionValue &motion, const std::string &name
 //   the movable slots and the IK chain's protection belong to the bone branch, because they are facts about a bone of
 //   the model; a controller is not a bone of it, so nothing here asks them.
 BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                      BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
-                                      const BoneKeyNumbers &numbers) {
+                                      const std::string &name, FrameIndex frame, const BoneKeyNumbers &numbers) {
     BoneKeyOutcome out;
     if (const std::string outside = frame_refused(op, frame); !outside.empty()) {
         out.refusal = outside;
@@ -662,11 +633,11 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
         records_at_one_frame_refused(&out.refusal, "the controller", name, frame, here.track->keyframes);
         return out;
     }
-    if (kind == BoneKeyEditKind::Set && curves_refused(&out.refusal, op, numbers.curves))
+    if (curves_refused(&out.refusal, op, numbers.curves))
         return out;
 
     BoneKeyframe key;
-    if (kind == BoneKeyEditKind::Set && here.records != 0) {
+    if (here.records != 0) {
         key = *here.key;
         const BoneKeyframe before = key;
         if (numbers.has_translation)
@@ -688,34 +659,6 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
             out.key = key;
             return out;
         }
-    }
-
-    if (kind == BoneKeyEditKind::Delete) {
-        if (here.records == 0) {
-            no_key_to_delete(&out.refusal, "the controller", name, frame,
-                             here.track != nullptr ? &here.track->keyframes : nullptr);
-            return out;
-        }
-        ControllerKeyWrite write;
-        write.model = cells.index;
-        write.name = name;
-        write.has_track = false;
-        write.frame = frame;
-        write.has_key = false;
-        WrittenEdit written = a_controller_key_written(edit, write);
-        if (!written.landed()) {
-            refuse(&out.refusal, TextBuilder()
-                                     .literal(op)
-                                     .literal(": refusing: ")
-                                     .literal(written.problem)
-                                     .literal("; nothing was written"));
-            return out;
-        }
-        out.value = controller_track_dropped_if_empty(std::move(written.value), cells.index, name);
-        out.ok = true;
-        out.changed = true;
-        out.removed = true;
-        return out;
     }
 
     if (numbers.has_rotation && rotation_is_degenerate(numbers.rotation)) {
@@ -783,11 +726,13 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
 BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                   BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
                                   const BoneKeyNumbers &numbers) {
+    if (kind == BoneKeyEditKind::Delete)
+        return motion_keys_deleted(edit, cells, op, name, std::vector<FrameIndex>{frame});
     switch (place_of_a_name(*cells.asset, name).kind) {
     case ControllerKind::Bone:
-        return bone_key_written(edit, cells, op, kind, name, frame, numbers);
+        return bone_key_written(edit, cells, op, name, frame, numbers);
     case ControllerKind::Controller:
-        return controller_key_written(edit, cells, op, kind, name, frame, numbers);
+        return controller_key_written(edit, cells, op, name, frame, numbers);
     case ControllerKind::Missing:
         break;
     }
@@ -812,6 +757,67 @@ EditData controller_track_dropped_if_empty(const EditData &edit, std::size_t mod
     if (!written.landed())
         return edit;
     return std::move(written.value);
+}
+
+//   A run of one track's keys, gone in one write: every frame is judged before the track is rewritten, so a run with one
+//   cell this layer cannot delete refuses whole and leaves the value it came in with. The one key a name-addressed door
+//   deletes and the whole set a selection deletes both come through here, so both judge a key the same way and both pay
+//   the track once instead of once per key.
+BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells, const std::string &op,
+                                   const std::string &name, std::vector<FrameIndex> frames) {
+    BoneKeyOutcome out;
+    const ControllerPlace place = place_of_a_name(*cells.asset, name);
+    if (place.kind == ControllerKind::Missing) {
+        out.refusal = name_refused(op, *cells.asset, name, "nothing was written");
+        return out;
+    }
+    const bool a_bone = place.kind == ControllerKind::Bone;
+    const char *subject = a_bone ? "bone" : "the controller";
+    const PersistentKeyMap<BoneKeyframe> *keys = nullptr;
+    if (a_bone) {
+        const BoneTrackValue *track = bone_track_named(*cells.motion, name);
+        keys = track != nullptr ? &track->keyframes : nullptr;
+    } else {
+        const ControllerTrackValue *track = controller_track_named(*cells.motion, name);
+        keys = track != nullptr ? &track->keyframes : nullptr;
+    }
+    for (const FrameIndex frame : frames) {
+        if (const std::string outside = frame_refused(op, frame); !outside.empty()) {
+            out.refusal = outside;
+            return out;
+        }
+        const std::size_t records = keys != nullptr ? keys->count_at(frame) : 0;
+        if (records >= 2) {
+            records_at_one_frame_refused(&out.refusal, subject, name, frame, *keys);
+            return out;
+        }
+        if (records == 0) {
+            no_key_to_delete(&out.refusal, subject, name, frame, keys);
+            return out;
+        }
+    }
+    TrackKeysDelete write;
+    write.model = cells.index;
+    write.track = a_bone ? TrackKeys::Bone : TrackKeys::Controller;
+    write.name = name;
+    write.frames = std::move(frames);
+    WrittenEdit written = keys_of_a_track_removed(edit, write);
+    if (!written.landed()) {
+        refuse(&out.refusal, TextBuilder()
+                                 .literal(op)
+                                 .literal(": refusing: ")
+                                 .literal(written.problem)
+                                 .literal("; nothing was written"));
+        return out;
+    }
+    //   A controller track that loses its last key leaves the action; a bone's own track keeps its place, because the
+    //   skeleton is what says that bone exists.
+    out.value = a_bone ? std::move(written.value)
+                       : controller_track_dropped_if_empty(std::move(written.value), cells.index, name);
+    out.ok = true;
+    out.changed = true;
+    out.removed = true;
+    return out;
 }
 
 //   A morph track that loses its last key leaves the motion: the action goes back to what it was before that key was
@@ -975,12 +981,11 @@ void register_edit_writes_family() {
                        " writer - a bone key through motion_delete_key, a morph key through"
                        " motion_delete_morph_key and a camera key of the scene's track through"
                        " camera_delete_key. The view is not written: the selected"
-                       " keys and the rest of the selection stay where they are: delete_key";
+                       " keys and the rest of the selection stay where they are. Its data is one number: how many keys"
+                       " the call took away, never the keys themselves: delete_key";
     selected.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_deleted_rows_data(data, std::vector<RowWritten>{RowWritten{"bone", std::string(), 0, false},
-                                                              RowWritten{"morph", std::string(), 0, false},
-                                                              RowWritten{"camera", std::string(), 0, false}});
+        write_deleted_keys_data(data, 0);
     };
     add_operator(selected);
 
