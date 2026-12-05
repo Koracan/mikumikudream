@@ -212,9 +212,6 @@ def _winsdk_root_and_version(env):
 
 
 def _resolve_tool(label, env):
-    found = shutil.which(label, path=env.get("PATH", ""))
-    if found:
-        return found
     declared = env.get(ENV_NAMES[label], "")
     if declared:
         if os.path.isfile(declared):
@@ -222,6 +219,9 @@ def _resolve_tool(label, env):
         raise ToolchainMissing(
             label, declared,
             "it is not a file; put %s on PATH or point %s at one" % (label, ENV_NAMES[label]))
+    found = shutil.which(label, path=env.get("PATH", ""))
+    if found:
+        return found
     fallback = DEFAULTS.get(label, "")
     if fallback and os.path.isfile(fallback):
         return fallback

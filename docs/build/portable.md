@@ -125,3 +125,7 @@ exe 的字节在链接期就定下来：链接器默认把构建时刻写进 PE 
     <python> tools\pack_portable.py --exe-dir build\portable-build
     <python> tools\check_portable.py --root build\dist\stage\MikuMikuDream-<版本>-win64-portable
     <python> tools\check_portable.py --root <包树> --self-test      # 每条反证在副本上真跑一遍
+
+## 11. 发布
+
+`release` 工作流只有手动触发这一条路：输入发布号 `v<版本>`，它必须等于顶层 `CMakeLists.txt` 里 `project(... VERSION ...)` 的那个值，不等就在第一步红。Windows 与 Linux 各自 `mise run pack` 出包、跑 `full` 与 `self-test` 两档；两边都绿才把两个归档挂到同名 GitHub Release 上。发什么号由仓库所有者定，工作流不推它。

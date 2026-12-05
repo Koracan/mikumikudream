@@ -1,0 +1,141 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release tag = v<version>, the version of project(MikuMikuDream VERSION ...) in the top-level CMakeLists.txt"
+        required: true
+        type: string
+
+env:
+  MMDM_CI: "1"
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  tag-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise trust
+      - name: the tag names the version the archives are named after
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(mise exec -- python -c 'from tools.portable import portable_common as common; print(common.project_version())')"
+          echo "tag=$TAG version=v$version"
+          test "$TAG" = "v$version"
+
+  package:
+    needs: tag-check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            ccache: ~/AppData/Local/mikumikudream/ccache
+          - os: ubuntu-latest
+            name: linux
+            ccache: ~/.cache/mikumikudream/ccache
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    env:
+      MISE_WINDOWS_SHIM_MODE: exe
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPRESS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise trust
+      - name: give mise its native shim and rebuild the shims
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $mise = (Get-Command mise -All | Where-Object { $_.Source -notmatch '\\shims\\' } | Select-Object -First 1).Source
+          $dir = Split-Path $mise
+          if (-not (Test-Path (Join-Path $dir 'mise-shim.exe'))) {
+            $version = (mise --version).Split(' ')[0]
+            $zip = Join-Path $env:RUNNER_TEMP 'mise.zip'
+            Invoke-WebRequest "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-windows-x64.zip" -OutFile $zip
+            Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'mise-zip') -Force
+            Copy-Item (Join-Path $env:RUNNER_TEMP 'mise-zip\mise\bin\mise-shim.exe') $dir
+          }
+          mise reshim
+          Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+      - name: put the Windows SDK tools on PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
+          Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          Write-Host "sdk tools: $(Split-Path $rc)"
+      - name: install the shared libraries the Qt platform plugins load
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 \
+            libxcb-sync1 libxcb-glx0 libxkbcommon-x11-0 libgl1 libegl1 libfontconfig1 \
+            libfreetype6 libdbus-1-3
+      - name: restore ccache
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ matrix.ccache }}
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
+            ccache-${{ runner.os }}-
+      - name: make the ccache directory
+        shell: bash
+        run: mkdir -p ${{ matrix.ccache }}
+      - run: mise run fetch_qt
+      - run: mise run fetch_pyside6
+      - run: mise run fetch_python_embed
+        if: runner.os == 'Windows'
+      - run: mise run pack
+      - run: mise run test --tier full -j 4
+      - run: mise run test --tier self-test -j 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.name }}
+          path: |
+            build/dist/*.zip
+            build/dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.name }}
+          path: build/test-results/
+          if-no-files-found: warn
+      - name: save ccache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ matrix.ccache }}
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portable-*
+          path: dist
+          merge-multiple: true
+      - name: publish the portable packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" dist/*
