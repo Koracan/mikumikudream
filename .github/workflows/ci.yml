@@ -16,11 +16,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - run: mise trust
-      - name: rebuild mise's Windows shims as executables
-        shell: pwsh
-        run: |
-          mise reshim
-          Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
       - run: mise run lint
       - run: mise exec -- python tools/audit/check_recorded_bytes_eol.py
 
@@ -32,6 +27,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - run: mise trust
+      - name: rebuild mise's Windows shims as executables
+        shell: pwsh
+        run: |
+          mise reshim
+          Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
       - name: cache the pinned dependencies
         uses: actions/cache@v4
         with:
