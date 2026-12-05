@@ -46,6 +46,11 @@ View write_framing_handed_back(const View &old, const EditorCamera &camera);
 Selection selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
                                       const std::vector<SelectedKey> &range, values::SelectMode mode, bool extend);
 
+//   The key set after a block of one row's keys, taken in the frame order the block comes in: the set the same clicks
+//   would leave, once instead of once per key. Frames the set already holds move to the main place and are not doubled.
+Selection selection_after_a_key_block(const Selection &old, const values::RowIdentity &row,
+                                      const std::vector<FrameIndex> &frames, values::SelectMode mode);
+
 //   The selection after one click, as a function of the selection before it: a click names a bone, a controller, a
 //   morph or the scene camera, and the mode says whether it replaces the set, joins it or leaves it.
 Selection selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode);

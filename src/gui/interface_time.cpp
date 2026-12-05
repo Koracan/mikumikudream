@@ -355,7 +355,8 @@ void register_time_calls() {
         }));
 
     //   The time view's other key: ctrl+a hands the same gesture a script answers, and the script reads the rows the
-    //   filter lets through and writes the selection through select_key. This call only asks that window for it.
+    //   filter lets through and writes the selection one row at a time through select_keys. This call only asks that
+    //   window for it.
     operators::Operator select_all = a_call(
         "select_all_keys",
         "select every key on every frame of the rows the time view shows, by the script this program carries: which"

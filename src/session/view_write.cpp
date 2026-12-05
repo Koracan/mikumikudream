@@ -1,5 +1,6 @@
 #include "session/view_write.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace mmdm {
@@ -97,6 +98,11 @@ PersistentVector<T, Bytes> one_gone(const PersistentVector<T, Bytes> &values, st
     return at == values.size() ? values : values.erase(at);
 }
 
+//   Whether one key is in the block: the block's row and a frame inside its range, told by the range's own order.
+bool in_the_block(const SelectedKey &key, const values::RowIdentity &row, const std::vector<FrameIndex> &frames) {
+    return key.row == row && std::binary_search(frames.begin(), frames.end(), key.frame);
+}
+
 }
 
 Selection selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
@@ -122,6 +128,44 @@ Selection selection_after_a_key_click(const Selection &old, const SelectedKey &c
     }
     next.keys.keys = std::move(keys);
     next.keys.anchor = clicked;
+    return next;
+}
+
+Selection selection_after_a_key_block(const Selection &old, const values::RowIdentity &row,
+                                      const std::vector<FrameIndex> &frames, values::SelectMode mode) {
+    if (frames.empty())
+        return old;
+    std::vector<SelectedKey> block;
+    block.reserve(frames.size());
+    for (FrameIndex frame : frames)
+        block.push_back(SelectedKey{row, frame});
+    Selection next = old;
+    next.keys.anchor = block.back();
+    if (mode == values::SelectMode::Replace) {
+        next.keys.keys = SelectedKeys::from_a_sequence(block);
+        return next;
+    }
+    std::size_t held_in_block = 0;
+    old.keys.keys.for_each([&](const SelectedKey &key) {
+        if (in_the_block(key, row, frames))
+            held_in_block++;
+    });
+    //   A block the set holds nothing of is the tail of the set and the nodes under it are shared, so this is the one
+    //   path that writes the keys already selected not at all - a fresh selection walks it for every row it adds.
+    if (held_in_block == 0) {
+        if (mode == values::SelectMode::Add)
+            next.keys.keys = old.keys.keys.push_back_all(block);
+        return next;
+    }
+    std::vector<SelectedKey> kept;
+    kept.reserve(old.keys.keys.size() - held_in_block);
+    old.keys.keys.for_each([&](const SelectedKey &key) {
+        if (!in_the_block(key, row, frames))
+            kept.push_back(key);
+    });
+    if (mode == values::SelectMode::Add)
+        kept.insert(kept.end(), block.begin(), block.end());
+    next.keys.keys = SelectedKeys::from_a_sequence(kept);
     return next;
 }
 

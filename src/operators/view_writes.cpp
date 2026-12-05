@@ -241,6 +241,17 @@ void write_key_selection_emptied_data(OperatorData data, std::size_t held, const
     write_view_change(data, held != 0);
 }
 
+//   A block of one row's keys: the row, the mode, how many keys the frame window held and how many the key selection
+//   holds afterwards.
+void write_key_block_selected_data(OperatorData data, const std::string &row, SelectMode mode, std::size_t frames,
+                                   std::size_t keys, bool changed) {
+    data.key("row").text(row);
+    data.key("mode").text(values::select_mode_name(mode));
+    data.key("frames").integer(static_cast<long long>(frames));
+    data.key("keys").integer(static_cast<long long>(keys));
+    write_view_change(data, changed);
+}
+
 void write_preview_data(OperatorData data, const std::string &preview, bool changed) {
     data.key("preview").text(preview);
     write_view_change(data, changed);
@@ -522,41 +533,53 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
     return view_this_call_wrote(std::move(answer), written);
 }
 
+//   The row a key call names, with the three refusals both key calls share: a text that is not a row identity, a row
+//   this session's row model does not carry, and an aggregate row, whose diamond stands for every key beneath it.
+const values::Row *a_row_a_key_call_names(const char *name, const Params &params, const EditData &edit,
+                                          values::RowIdentity *identity, TextBuilder *why) {
+    const std::string text{param_text(params, "row")};
+    if (!values::parse_row_identity(text, identity)) {
+        why->literal(name)
+            .literal(": refusing: '")
+            .literal(text)
+            .literal("' is not a row identity (")
+            .literal(values::row_identity_syntax_text())
+            .literal("); nothing was done");
+        return nullptr;
+    }
+    const values::Row *found = values::find_row(rows_of(edit), *identity);
+    if (found == nullptr) {
+        why->literal(name)
+            .literal(": refusing: there is no row '")
+            .literal(identity->text())
+            .literal("' in this session's row model; nothing was done");
+        return nullptr;
+    }
+    if (identity->kind == values::RowKind::Model || identity->kind == values::RowKind::Group) {
+        why->literal(name)
+            .literal(": refusing: the row '")
+            .literal(identity->text())
+            .literal("' is an aggregate row (the model row and the display-frame groups stand for every key below"
+                     " them), so a diamond on it means 'this frame has keys', not 'this key': it stands for no key of"
+                     " its own, so none is selected here; nothing was done");
+        return nullptr;
+    }
+    return found;
+}
+
 //   One key by row and frame: the key set takes it in, which is what the key-writing calls act on, and the cursor
 //   stays where it stands - a pick is not a move, the same as a press on a diamond in the time view. The mode says how
-//   this one key changes the set; a block of keys is the caller's own business, added key by key.
+//   this one key changes the set; a block of one row's keys is key_block_this_call_names.
 AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                      const session::EditStack &) {
     AnswerWith<View> answer;
     values::RowIdentity identity;
-    const std::string text{param_text(params, "row")};
-    if (!values::parse_row_identity(text, &identity))
-        return keep_view(std::move(answer), view,
-                         TextBuilder()
-                             .literal("select_key: refusing: '")
-                             .literal(text)
-                             .literal("' is not a row identity (")
-                             .literal(values::row_identity_syntax_text())
-                             .literal("); nothing was done"));
+    TextBuilder why;
+    const values::Row *found = a_row_a_key_call_names("select_key", params, edit, &identity, &why);
+    if (found == nullptr)
+        return keep_view(std::move(answer), view, why);
     const long long frame = param_integer(params, "frame");
     const std::string asked = identity.text();
-    const values::RowModel &rows = rows_of(edit);
-    const values::Row *found = values::find_row(rows, identity);
-    if (found == nullptr)
-        return keep_view(std::move(answer), view,
-                         TextBuilder()
-                             .literal("select_key: refusing: there is no row '")
-                             .literal(asked)
-                             .literal("' in this session's row model; nothing was done"));
-    if (identity.kind == values::RowKind::Model || identity.kind == values::RowKind::Group)
-        return keep_view(std::move(answer), view,
-                         TextBuilder()
-                             .literal("select_key: refusing: the row '")
-                             .literal(asked)
-                             .literal("' is an aggregate row (the model row and the display-frame groups stand for"
-                                      " every key below them), so a diamond on it means 'this frame has keys', not"
-                                      " 'this key': it stands for no key of its own, so none is selected here;"
-                                      " nothing was done"));
     if (!values::row_holds_a_key(*found, frame))
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -583,6 +606,53 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     const View written = session::write_selection(view, next);
     write_key_selected_data(data, asked, static_cast<FrameIndex>(frame), mode, written,
                             written.identity() != view.identity());
+    return view_this_call_wrote(std::move(answer), written);
+}
+
+//   A block of one row's keys: every key the row holds inside one frame window, taken in one write and in frame order,
+//   so the set it leaves is the one the same clicks leave. A dense motion is what says it has to be one call: a key at a
+//   time is a set scanned and a value rebuilt per key, which is seconds where the write is a moment.
+AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData data, const EditData &edit,
+                                           const View &view, const session::EditStack &) {
+    AnswerWith<View> answer;
+    values::RowIdentity identity;
+    TextBuilder why;
+    const values::Row *found = a_row_a_key_call_names("select_keys", params, edit, &identity, &why);
+    if (found == nullptr)
+        return keep_view(std::move(answer), view, why);
+    const long long first = param_integer(params, "first_frame");
+    const bool bounded = param_named(params, "last_frame");
+    const long long last = bounded ? param_integer(params, "last_frame") : 0;
+    if (bounded && last < first)
+        return keep_view(std::move(answer), view,
+                         TextBuilder()
+                             .literal("select_keys: refusing: the window cannot end at frame ")
+                             .integer(last)
+                             .literal(", which is before the frame it begins at (")
+                             .integer(first)
+                             .literal("); nothing was done"));
+    values::SelectMode mode = values::SelectMode::Replace;
+    const std::string mode_text{param_text(params, "mode")};
+    if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
+        return keep_view(std::move(answer), view,
+                         TextBuilder()
+                             .literal("select_keys: refusing: --mode must be one of ")
+                             .literal(values::select_mode_list())
+                             .literal(" (got '")
+                             .literal(mode_text)
+                             .literal("'); nothing was done"));
+    std::vector<FrameIndex> frames;
+    for (FrameIndex frame : found->key_frames) {
+        if (static_cast<long long>(frame) < first)
+            continue;
+        if (bounded && static_cast<long long>(frame) > last)
+            break;
+        frames.push_back(frame);
+    }
+    const Selection next = session::selection_after_a_key_block(view.selection(), identity, frames, mode);
+    const View written = session::write_selection(view, next);
+    write_key_block_selected_data(data, identity.text(), mode, frames.size(), written.selection().keys.keys.size(),
+                                  written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -881,6 +951,7 @@ using PlayPauseWrite = decltype(&playback_this_call_turns);
 using SelectBoneWrite = decltype(&bone_this_call_names);
 using ClearKeySelectionWrite = decltype(&key_set_this_call_empties);
 using SelectKeyWrite = decltype(&key_this_call_names);
+using SelectKeysWrite = decltype(&key_block_this_call_names);
 using SelectModelWrite = decltype(&model_selection_stands_on);
 using SelectRowWrite = decltype(&row_this_call_names);
 using SetPreviewWrite = decltype(&preview_this_call_names);
@@ -898,6 +969,7 @@ static_assert(writes_of_implementation<PlayPauseWrite> == Writes{false, true, fa
 static_assert(writes_of_implementation<SelectBoneWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<ClearKeySelectionWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SelectKeyWrite> == Writes{false, true, false});
+static_assert(writes_of_implementation<SelectKeysWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SelectModelWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SelectRowWrite> == Writes{false, true, false});
 static_assert(writes_of_implementation<SetPreviewWrite> == Writes{false, true, false});
@@ -913,6 +985,7 @@ static_assert(!touches_state_of_implementation<PlayPauseWrite>);
 static_assert(!touches_state_of_implementation<SelectBoneWrite>);
 static_assert(!touches_state_of_implementation<ClearKeySelectionWrite>);
 static_assert(!touches_state_of_implementation<SelectKeyWrite>);
+static_assert(!touches_state_of_implementation<SelectKeysWrite>);
 static_assert(!touches_state_of_implementation<SelectModelWrite>);
 static_assert(!touches_state_of_implementation<SelectRowWrite>);
 static_assert(!touches_state_of_implementation<SetPreviewWrite>);
@@ -1111,8 +1184,8 @@ void register_view_writes() {
         " the frame moves on the calls that name a frame. The selected keys are the view's own (not a byte of a project"
         " file), and they are what the key-writing calls act on. The mode says how this one key changes the set:"
         " replace clears it and selects this key, add puts it in (an existing copy moves to the main place and is not"
-        " doubled), remove takes it out. One key a call, no block: a range of keys is the caller's own set to add key"
-        " by key, so a hundred keys are a hundred calls. Its data is the row, the frame, the mode, how many keys the"
+        " doubled), remove takes it out. One key a call: a block of one row's keys inside one frame window is"
+        " select_keys, the same picks in one write. Its data is the row, the frame, the mode, how many keys the"
         " key selection holds afterwards, and whether the view moved, written when the pick left a set that is not the"
         " one it came in with, no_op when the set already stood that way";
     //   The syntax a row is addressed by is written once, in the session layer: a parameter that reads a row quotes
@@ -1141,6 +1214,40 @@ void register_view_writes() {
         write_key_selected_data(data, std::string(), 0, SelectMode::Add, View{}, false);
     };
     add_operator(key);
+
+    Operator block = a_view_write("select_keys", OperatorVisibility::Internal, key_block_this_call_names);
+    block.summary =
+        "select every key one row holds inside one frame window, in one write: the same set the same clicks would leave,"
+        " the window's keys in frame order, the key it ends on as the main one and as the anchor. A dense motion is why"
+        " it exists - a key at a time is a set scanned and a value rebuilt per key. The mode says how this block changes"
+        " the set: replace clears the set and selects the block, add puts the block in (keys the set already holds move"
+        " to the main place and are not doubled), remove takes them out. A window that holds no key of the row selects"
+        " nothing and says no_op. Its data is the row, the mode, how many keys the window held, how many keys the key"
+        " selection holds afterwards, and whether the view moved, written when the block left a set that is not the one"
+        " it came in with";
+    block.params = {
+        OperatorParam{"row", true, key_row_help, "", ParamType::Text, false},
+        OperatorParam{"first_frame", true,
+                      "the frame the window begins at, as a whole number: a key of the row on exactly that frame is in"
+                      " the block",
+                      "", ParamType::Integer, false},
+        OperatorParam{
+            "last_frame", false,
+            "the frame the window ends at, inclusive, and never earlier than first_frame; left out means every"
+            " frame from first_frame on, so a window that runs to the row's last key names this and nothing"
+            " else",
+            "", ParamType::Integer, false},
+        OperatorParam{"mode", false,
+                      "how this block changes the key set: replace clears the set and selects the block, add puts it"
+                      " into the set (keys already held move to the main place and are not doubled), remove takes them"
+                      " out. The default is replace",
+                      values::select_mode_list(), ParamType::Text, false}};
+    block.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_key_block_selected_data(data, std::string(), SelectMode::Replace, 0, 0, true);
+        write_key_block_selected_data(data, std::string(), SelectMode::Add, 1, 1, false);
+    };
+    add_operator(block);
 
     Operator clear = a_view_write("clear_key_selection", OperatorVisibility::Visible, key_set_this_call_empties);
     clear.summary =

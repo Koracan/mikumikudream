@@ -55,6 +55,9 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
 
     PersistentVector set(std::size_t index, const T &value) const;
     PersistentVector push_back(const T &value) const;
+    //   A run last, in one write: the sequence the same number of push_back calls would build, at the price of the
+    //   nodes it fills instead of one rightmost path per element.
+    PersistentVector push_back_all(const std::vector<T> &values) const;
     //   Removing one element shifts every later element down by one, so this rebuilds the leaves to the right of
     //   index: O(n) element copies, unlike set and push_back which rebuild one path. A track's key list is small
     //   enough that this is the cheap shape; a hole-per-node tree would make it O(log n) at the cost of an index
@@ -70,6 +73,10 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
         Identity identity;
         std::uint32_t count = 0;
         bool leaf = false;
+    };
+    struct Grown {
+        std::shared_ptr<const Node> node;
+        std::size_t used = 0;
     };
     //   A leaf holds exactly the elements it counts: the slots past count are raw storage and hold no object, so a
     //   write builds count elements and not kVectorBranching of them.
@@ -111,6 +118,9 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
     //   Null when this node is structurally full and cannot take one more element.
     static std::shared_ptr<const Node> push_in(const std::shared_ptr<const Node> &node, std::size_t level,
                                                const T &value);
+    static Grown filled_with(std::size_t level, const T *values, std::size_t count);
+    static Grown push_all_in(const std::shared_ptr<const Node> &node, std::size_t level, const T *values,
+                             std::size_t count);
     static std::shared_ptr<const Node> erase_in(const std::shared_ptr<const Node> &node, std::size_t level,
                                                 std::size_t index);
     static void collect(const std::shared_ptr<const Node> &node, std::vector<T> *out);
@@ -275,6 +285,92 @@ template <class T, class Bytes> PersistentVector<T, Bytes> PersistentVector<T, B
     root->count = 2;
     root->identity = inner_identity(*root);
     return PersistentVector(root, height_ + 1, size_ + 1);
+}
+
+//   A fresh subtree that is full at every level but its rightmost path, so a node it is put under keeps the invariant
+//   erase and at rely on: every child before the last one is full. It hands back how much of the run it took.
+template <class T, class Bytes>
+typename PersistentVector<T, Bytes>::Grown PersistentVector<T, Bytes>::filled_with(std::size_t level, const T *values,
+                                                                                   std::size_t count) {
+    if (level == 0) {
+        auto leaf = std::make_shared<Leaf>();
+        const std::size_t taken = count < kVectorBranching ? count : kVectorBranching;
+        for (std::size_t i = 0; i < taken; i++)
+            leaf_puts(*leaf, values[i]);
+        leaf->identity = leaf_identity(*leaf);
+        return Grown{std::shared_ptr<const Node>(leaf), taken};
+    }
+    auto inner = std::make_shared<Inner>();
+    std::size_t used = 0;
+    while (used < count && inner->count < kVectorBranching) {
+        Grown child = filled_with(level - 1, values + used, count - used);
+        inner->children[inner->count++] = std::move(child.node);
+        used += child.used;
+    }
+    inner->identity = inner_identity(*inner);
+    return Grown{std::shared_ptr<const Node>(inner), used};
+}
+
+template <class T, class Bytes>
+typename PersistentVector<T, Bytes>::Grown
+PersistentVector<T, Bytes>::push_all_in(const std::shared_ptr<const Node> &node, std::size_t level, const T *values,
+                                        std::size_t count) {
+    if (node->leaf) {
+        const Leaf &old = static_cast<const Leaf &>(*node);
+        if (old.count >= kVectorBranching)
+            return Grown{node, 0};
+        const std::size_t room = kVectorBranching - old.count;
+        const std::size_t taken = count < room ? count : room;
+        auto leaf = std::make_shared<Leaf>();
+        for (std::uint32_t i = 0; i < old.count; i++)
+            leaf_puts(*leaf, old.elements()[i]);
+        for (std::size_t i = 0; i < taken; i++)
+            leaf_puts(*leaf, values[i]);
+        leaf->identity = leaf_identity(*leaf);
+        return Grown{std::shared_ptr<const Node>(leaf), taken};
+    }
+    const auto &old = static_cast<const Inner &>(*node);
+    if (old.count == kVectorBranching && at_full_capacity(old.children[old.count - 1], level - 1))
+        return Grown{node, 0};
+    auto out = std::make_shared<Inner>(old);
+    std::size_t used = 0;
+    if (!at_full_capacity(out->children[out->count - 1], level - 1)) {
+        Grown child = push_all_in(out->children[out->count - 1], level - 1, values, count);
+        used = child.used;
+        out->children[out->count - 1] = std::move(child.node);
+    }
+    while (used < count && out->count < kVectorBranching) {
+        Grown child = filled_with(level - 1, values + used, count - used);
+        out->children[out->count++] = std::move(child.node);
+        used += child.used;
+    }
+    out->identity = inner_identity(*out);
+    return Grown{std::shared_ptr<const Node>(out), used};
+}
+
+template <class T, class Bytes>
+PersistentVector<T, Bytes> PersistentVector<T, Bytes>::push_back_all(const std::vector<T> &values) const {
+    if (values.empty())
+        return *this;
+    PersistentVector out = *this;
+    std::size_t at = 0;
+    while (at < values.size()) {
+        Grown grown = push_all_in(out.root_, out.height_, values.data() + at, values.size() - at);
+        if (grown.used != 0) {
+            out = PersistentVector(std::move(grown.node), out.height_, out.size_ + grown.used);
+            at += grown.used;
+            continue;
+        }
+        Grown fresh = filled_with(out.height_, values.data() + at, values.size() - at);
+        auto root = std::make_shared<Inner>();
+        root->children[0] = out.root_;
+        root->children[1] = std::move(fresh.node);
+        root->count = 2;
+        root->identity = inner_identity(*root);
+        out = PersistentVector(std::shared_ptr<const Node>(root), out.height_ + 1, out.size_ + fresh.used);
+        at += fresh.used;
+    }
+    return out;
 }
 
 template <class T, class Bytes>
