@@ -88,6 +88,39 @@ std::vector<bool> rows_with_their_ancestors(const RowsModel &rows, const std::ve
     return wanted;
 }
 
+//   The one root a row hangs under: this table is a forest whose roots are the camera lane and one row per model.
+int root_of_row(const RowsModel &rows, int at) {
+    while (at >= 0) {
+        const std::optional<values::RowIdentity> &parent = rows.parent_of(at);
+        const int above = parent ? rows.row_of(*parent) : -1;
+        if (above < 0)
+            return at;
+        at = above;
+    }
+    return -1;
+}
+
+//   The rows of the tree the main mark stands in: the rest of the forest is another model's, and the two row-shaped
+//   filters show the model the session stands on alone - the camera lane when the mark names the scene camera. A mark
+//   this table does not hold leaves every row in scope, because nothing here then says which tree is the current one.
+std::vector<bool> rows_in_the_marked_tree(const RowsModel &rows, const std::optional<values::RowIdentity> &main) {
+    const std::size_t count = static_cast<std::size_t>(rows.rows());
+    std::vector<bool> in_scope(count, true);
+    const int marked = main ? rows.row_of(*main) : -1;
+    if (marked < 0)
+        return in_scope;
+    const int root = root_of_row(rows, marked);
+    for (std::size_t at = 0; at < count; ++at) {
+        int walk = static_cast<int>(at);
+        while (walk >= 0 && walk != root) {
+            const std::optional<values::RowIdentity> &parent = rows.parent_of(walk);
+            walk = parent ? rows.row_of(*parent) : -1;
+        }
+        in_scope[at] = walk == root;
+    }
+    return in_scope;
+}
+
 }
 
 const char *const TimeView::kPlayName = "mmdm_time_view_play";
@@ -484,6 +517,9 @@ void TimeView::choose_rows() {
     std::vector<bool> under_selection;
     if (rows_model_ != nullptr && filter_ == RowFilter::Selected)
         under_selection = rows_with_their_ancestors(*rows_model_, standing);
+    std::vector<bool> in_the_marked_tree;
+    if (rows_model_ != nullptr && filter_ != RowFilter::Selected)
+        in_the_marked_tree = rows_in_the_marked_tree(*rows_model_, main_);
     const int rows = rows_model_ != nullptr ? rows_model_->rows() : 0;
     drawn_.clear();
     drawn_at_.assign(static_cast<std::size_t>(rows), -1);
@@ -495,10 +531,11 @@ void TimeView::choose_rows() {
                    under_selection[static_cast<std::size_t>(index)];
             break;
         case RowFilter::WithKeys:
-            show = !rows_model_->key_frames_of(index).empty() || is_among(standing, rows_model_->identity_of(index));
+            show = in_the_marked_tree[static_cast<std::size_t>(index)] &&
+                   (!rows_model_->key_frames_of(index).empty() || is_among(standing, rows_model_->identity_of(index)));
             break;
         case RowFilter::All:
-            show = true;
+            show = in_the_marked_tree[static_cast<std::size_t>(index)];
             break;
         }
         if (!show)
