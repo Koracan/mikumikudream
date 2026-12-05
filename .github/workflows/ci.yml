@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  MMDM_CI: "1"
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise trust
+      - run: mise run lint
+      - run: mise exec -- python tools/audit/check_recorded_bytes_eol.py
+
+  windows:
+    needs: lint
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      MISE_WINDOWS_SHIM_MODE: exe
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPRESS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise trust
+      - name: give mise its native shim and rebuild the Windows shims
+        shell: pwsh
+        run: |
+          $mise = (Get-Command mise -All | Where-Object { $_.Source -notmatch '\\shims\\' } | Select-Object -First 1).Source
+          $dir = Split-Path $mise
+          if (-not (Test-Path (Join-Path $dir 'mise-shim.exe'))) {
+            $version = (mise --version).Split(' ')[0]
+            $zip = Join-Path $env:RUNNER_TEMP 'mise.zip'
+            Invoke-WebRequest "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-windows-x64.zip" -OutFile $zip
+            Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'mise-zip') -Force
+            Copy-Item (Join-Path $env:RUNNER_TEMP 'mise-zip\mise\bin\mise-shim.exe') $dir
+          }
+          mise reshim
+          Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+      - name: put the Windows SDK tools on PATH
+        shell: pwsh
+        run: |
+          $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
+          Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          Write-Host "sdk tools: $(Split-Path $rc)"
+      - name: restore ccache
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/AppData/Local/mikumikudream/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
+            ccache-${{ runner.os }}-
+      - name: make the ccache directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\mikumikudream\ccache" | Out-Null
+      - run: mise run fetch_qt
+      - run: mise run fetch_pyside6
+      - run: mise run fetch_python_embed
+      - run: mise run build
+      - run: mise run test --tier fast --no-build -j 4
+        if: always()
+      - run: mise run test --tier self-test --no-build -j 4
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: build/test-results/
+          if-no-files-found: warn
+      - name: save ccache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/AppData/Local/mikumikudream/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}

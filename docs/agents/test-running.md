@@ -22,6 +22,10 @@ mise run bench-analyze show <一份读数>
 - `--pattern` 是文件名 Glob，会无视档位收集匹配的模块。
 - 文件名里的编号只是顺序，无语义。
 
+`MMDM_CI`（非空，且不是 `0` / `false` / `no`）表示这一次是 CI 跑：`.local/tda/miku.pmx` 与
+`.local/lamb/lamb-long.vmd` 不许入库，用到它们的用例按 skip 计。显式给了 `$MMDM_TDA_MIKU` /
+`$MMDM_LAMB_FILE` 时照用；不设这个变量，缺资产仍是红。
+
 ## 怎么跑，跑哪些
 
 - `test` 默认自动构建测试所需产物：快速档与自检档 `build`，全量档 `build` + `portable-build`。如果使用 `--no-build` 跳过自动构建，请提前手动构建所需产物。
