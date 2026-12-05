@@ -860,10 +860,14 @@ OperatorParam a_param(const char *name, bool required, const char *help, ParamTy
     return OperatorParam{name, required, help, "", type, count};
 }
 
-template <class Implementation> Operator a_write(const char *name, Implementation run) {
-    Operator op{name, OperatorVisibility::Visible};
+template <class Implementation> Operator a_write(const char *name, OperatorVisibility visibility, Implementation run) {
+    Operator op{name, visibility};
     op.set_implementation(run);
     return op;
+}
+
+template <class Implementation> Operator a_write(const char *name, Implementation run) {
+    return a_write(name, OperatorVisibility::Visible, run);
 }
 
 }
@@ -966,7 +970,7 @@ void register_edit_writes_family() {
     };
     add_operator(morph_delete);
 
-    Operator selected = a_write("delete_key", selected_key_deleted);
+    Operator selected = a_write("delete_key", OperatorVisibility::Internal, selected_key_deleted);
     selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
                        " writer - a bone key through motion_delete_key, a morph key through"
                        " motion_delete_morph_key and a camera key of the scene's track through"
@@ -1045,8 +1049,7 @@ void register_edit_writes_family() {
     };
     add_operator(profile);
 
-    Operator physics = a_write("switch_physics", physics_switched);
-    physics.declaration.visibility = OperatorVisibility::Internal;
+    Operator physics = a_write("switch_physics", OperatorVisibility::Internal, physics_switched);
     physics.summary =
         "switch the document's physics cell in place: on runs the named profile, off runs none. Asking for"
         " the state it already has changes nothing and is not an error, and the profile's name is always"

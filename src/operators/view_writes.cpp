@@ -1104,7 +1104,7 @@ void register_view_writes() {
     };
     add_operator(bone);
 
-    Operator key = a_view_write("select_key", OperatorVisibility::Visible, key_this_call_names);
+    Operator key = a_view_write("select_key", OperatorVisibility::Internal, key_this_call_names);
     key.summary =
         "select the key that row holds at that frame and leave the cursor where it stands. A click on a diamond in the"
         " time view ends here, and none of these calls moves the playhead, because"
