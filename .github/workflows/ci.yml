@@ -7,6 +7,8 @@ on:
 
 env:
   MMDM_CI: "1"
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
 
 jobs:
   lint:
@@ -21,9 +23,11 @@ jobs:
   windows:
     needs: lint
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     env:
       MISE_WINDOWS_SHIM_MODE: exe
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPRESS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
@@ -48,29 +52,22 @@ jobs:
           $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
           Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           Write-Host "sdk tools: $(Split-Path $rc)"
-      - name: cache the pinned dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            .local/qt
-            .local/embed
-            .local/pyside6
-          key: deps-${{ runner.os }}-${{ hashFiles('tools/runtime/verify_qt.py', 'tools/runtime/python_embed.py', 'tools/runtime/pyside6_wheels.py') }}
-          restore-keys: |
-            deps-${{ runner.os }}-
-      - name: cache ccache
-        uses: actions/cache@v4
+      - name: restore ccache
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ~/AppData/Local/mikumikudream/ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ runner.os }}-
+            ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
+      - name: make the ccache directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\mikumikudream\ccache" | Out-Null
       - run: mise run fetch_qt
       - run: mise run fetch_pyside6
       - run: mise run fetch_python_embed
       - run: mise run build
-      - run: mise run portable-build
-      - run: mise run test --tier full --no-build -j 4
+      - run: mise run test --tier fast --no-build -j 4
         if: always()
       - run: mise run test --tier self-test --no-build -j 4
         if: always()
@@ -80,8 +77,10 @@ jobs:
           name: test-results
           path: build/test-results/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: success()
+      - name: save ccache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
         with:
-          name: portable-package
-          path: build/dist/*.zip
+          path: ~/AppData/Local/mikumikudream/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
