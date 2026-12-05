@@ -331,9 +331,11 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         QRhiVertexInputAttribute(1, 8, QRhiVertexInputAttribute::Float3, kSkinSdefOffset1Offset),
     });
 
-    //   四格：(剔除 / 不剔除) × (不透明 / 半透明)。四格共用同一份 srb 布局与同一份着色器，只差剔除与
-    //   "深度写开不开、混合开不开"。半透明那一格深度测试仍是 Less，但深度写关、混合开——混合式是标准的
-    //   src-alpha / one-minus-src-alpha，于是着色器输出的 alpha（贴图 alpha × 材质不透明度）就是它的权重。
+    //   四格：(剔除 / 不剔除) × (写深度 / 不写深度)。四格共用同一份 srb 布局与同一份着色器，只差剔除与
+    //   "深度写开不开"。四格都混合，权重是着色器交出的 alpha（贴图 alpha × 材质不透明度）：alpha 为 1 的那一片
+    //   混合与不混合逐位相同，而作者描在 0 与 1 之间的软边只有混合画得出它那份浓度——不混合就只有满强度
+    //   一种写法。alpha 那一格按覆盖度累加（One / OneMinusSrcAlpha）：拿权重乘它自己会把它压到 1 以下，
+    //   窗口合成那一步就透出背景，成了这一块的一个洞。
     const auto make_model_pipeline = [&](QRhiGraphicsPipeline::CullMode cull, bool translucent) {
         QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
         pipeline->setTopology(QRhiGraphicsPipeline::Triangles);
@@ -345,15 +347,13 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         pipeline->setDepthTest(true);
         pipeline->setDepthWrite(!translucent);
         pipeline->setDepthOp(QRhiGraphicsPipeline::Less);
-        if (translucent) {
-            QRhiGraphicsPipeline::TargetBlend blend;
-            blend.enable = true;
-            blend.srcColor = QRhiGraphicsPipeline::SrcAlpha;
-            blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-            blend.srcAlpha = QRhiGraphicsPipeline::SrcAlpha;
-            blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-            pipeline->setTargetBlends({blend});
-        }
+        QRhiGraphicsPipeline::TargetBlend blend;
+        blend.enable = true;
+        blend.srcColor = QRhiGraphicsPipeline::SrcAlpha;
+        blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+        blend.srcAlpha = QRhiGraphicsPipeline::One;
+        blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+        pipeline->setTargetBlends({blend});
         pipeline->setCullMode(cull);
         pipeline->setFrontFace(kFrontFace);
         pipeline->setSampleCount(target_->sampleCount());

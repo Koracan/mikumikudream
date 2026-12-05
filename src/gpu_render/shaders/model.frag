@@ -69,6 +69,7 @@ void main() {
     //   环境色按一个份额抬亮基色：它乘的是一个标量，不是往每个通道上加一份白（PMX 里几乎所有材质的
     //   环境色都是 0.5，直接加会把整张画面冲成白）。
     const vec3 lit = base * (ramp + ambient.rgb * ambient.w) + specular.rgb * highlight;
-    //   最终 alpha = 贴图 alpha × 材质不透明度：它就是这一格输出的 alpha，混合那一档拿它当权重。
+    //   alpha = 贴图 alpha × 材质不透明度，就是这一格在混合里的权重：两档管线都混合，于是 alpha 为 1 的那一片
+    //   与不混合逐位相同，作者描在 0 与 1 之间的软边按它那份浓度压上去。
     fragment_colour = vec4(clamp(lit, 0.0, 1.0), texel.a * diffuse.a);
 }
