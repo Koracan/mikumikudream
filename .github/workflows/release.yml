@@ -47,6 +47,8 @@ jobs:
       MISE_WINDOWS_SHIM_MODE: exe
       CCACHE_MAXSIZE: 3G
       CCACHE_COMPRESS: "1"
+      # the cold build + link of test_36 outruns the 360 s stall guard on a 2-core runner
+      MMDM_TEST_STALL_TIMEOUT: "3600"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
@@ -100,8 +102,8 @@ jobs:
       - run: mise run fetch_python_embed
         if: runner.os == 'Windows'
       - run: mise run pack
-      - run: mise run test --tier full -j 4
-      - run: mise run test --tier self-test -j 4
+      - run: mise run test --tier full
+      - run: mise run test --tier self-test
       - uses: actions/upload-artifact@v4
         with:
           name: portable-${{ matrix.name }}

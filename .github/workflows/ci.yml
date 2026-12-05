@@ -69,9 +69,9 @@ jobs:
       - run: mise run fetch_pyside6
       - run: mise run fetch_python_embed
       - run: mise run build
-      - run: mise run test --tier fast --no-build -j 4
+      - run: mise run test --tier fast --no-build
         if: always()
-      - run: mise run test --tier self-test --no-build -j 4
+      - run: mise run test --tier self-test --no-build
         if: always()
       - uses: actions/upload-artifact@v4
         if: always()
