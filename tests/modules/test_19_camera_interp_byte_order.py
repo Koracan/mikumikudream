@@ -46,7 +46,7 @@ MMD_DEFAULT_GROUP = bytes((20, 107, 20, 107))
 LEGACY_INTUITIVE_GROUP = bytes((20, 20, 107, 107))
 DEFAULT_CURVE = (20, 20, 107, 107)
 
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 CAMERA_SPEC = "camera-track"
 
 # 曲线表手抄在本文件，按 (x1, y1, x2, y2) 记；不从规格读，否则判不出写侧挪格。

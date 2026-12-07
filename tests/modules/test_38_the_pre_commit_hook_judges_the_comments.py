@@ -217,22 +217,22 @@ class TheHookJudgesTheSpecTextsOfThisCommitTest(unittest.TestCase):
 
     def test_a_cjk_literal_in_a_spec_is_refused_by_file_and_line(self):
         repo = make_repo("specs", hook=hook_text())
-        write(repo, "fixtures/specs/one.spec",
+        write(repo, "assets/specs/one.spec",
               "fixture one\n"
               "\n"
               'pmx model_name="model.structure-group"\n')
-        rc, out = commit(repo, "clean: a spec text with nothing wrong in it", "fixtures/specs/one.spec")
+        rc, out = commit(repo, "clean: a spec text with nothing wrong in it", "assets/specs/one.spec")
         self.assertEqual(rc, 0, "a spec-only commit with no CJK literal was refused:\n%s" % out)
         self.assertNotIn("[pre-commit]", out, out)
 
-        write(repo, "fixtures/specs/one.spec",
+        write(repo, "assets/specs/one.spec",
               "fixture one\n"
               "\n"
               'pmx model_name="\u30d6\u30ed\u30c3\u30af"\n')
-        rc, out = commit(repo, "violating: a CJK literal in a spec text", "fixtures/specs/one.spec")
+        rc, out = commit(repo, "violating: a CJK literal in a spec text", "assets/specs/one.spec")
         self.assertNotEqual(rc, 0, "a CJK literal in a spec was let through:\n%s" % out)
         self.assertIn("[pre-commit] refusing the commit", out, out)
-        self.assertIn("fixtures/specs/one.spec:3: cjk-literal:", out,
+        self.assertIn("assets/specs/one.spec:3: cjk-literal:", out,
                       "the refusal has to name the spec file and the line:\n%s" % out)
         rc, log = git(repo, "log", "--format=%s")
         self.assertNotIn("violating: a CJK literal in a spec text", log, log)
@@ -260,7 +260,7 @@ class TheWholeTreeEntryRefusesToReadNothingTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2,
                          "a whole-tree scan that read no spec text at all came back green:\n%s%s"
                          % (proc.stdout, proc.stderr))
-        self.assertIn("fixtures/specs", proc.stderr, proc.stderr)
+        self.assertIn("assets/specs", proc.stderr, proc.stderr)
         self.assertIn("a scan that read nothing is not a clean tree", proc.stderr, proc.stderr)
 
 

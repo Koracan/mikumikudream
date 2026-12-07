@@ -42,7 +42,7 @@ namespace operators {
 
 namespace {
 
-std::string default_spec_dir() { return TextBuilder().literal(executable_dir()).literal("/fixtures/specs").take(); }
+std::string default_spec_dir() { return TextBuilder().literal(executable_dir()).literal("/assets/specs").take(); }
 
 std::string joined_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
@@ -549,7 +549,7 @@ void register_writing_family() {
                                      "directory to write the samples into (created if it does not exist)", "",
                                      ParamType::Text, false},
                        OperatorParam{"spec-dir", false,
-                                     "directory of .spec files (default: <exe dir>/fixtures/specs, next to the"
+                                     "directory of .spec files (default: <exe dir>/assets/specs, next to the"
                                      " executable)",
                                      "", ParamType::Text, false}};
     fixtures.declares_data = [](io::DataSink &sink) {

@@ -23,7 +23,7 @@ import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t4146-a-driven-link-refuses-a-key")
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 PLUGINS = os.path.join(ROOT, "plugins")
 MMDM = product_exe.cli()
 MARK = "[T146] "

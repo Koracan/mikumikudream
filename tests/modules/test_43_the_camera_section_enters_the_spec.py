@@ -16,7 +16,7 @@ import tmp_root  # noqa: E402
 
 MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("t233-camera-spec")
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 SAMPLE = "camera-track"
 
 # 期望值来自那份资产，不由被测实现现造。

@@ -26,7 +26,7 @@ from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t147-the-clipboard-carries-one-motion-key")
 MARK = "[T147] "
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 FIXTURES = os.path.join(TMP, "fixtures")
 PLUGINS = os.path.join(ROOT, "plugins")
 

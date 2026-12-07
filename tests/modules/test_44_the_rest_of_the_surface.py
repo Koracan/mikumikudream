@@ -16,7 +16,7 @@ import tmp_root  # noqa: E402
 
 MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("t234-all-sections")
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 SAMPLE = "all-sections"
 
 # 期望值手抄自规格，不由被测实现现算。

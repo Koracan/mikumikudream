@@ -18,7 +18,7 @@ import tmp_root  # noqa: E402
 
 MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("t235-channel-discipline")
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 
 # 相机键必须写全；本模块不改这条规矩。
 CAMERA_KEY = ("camera_key frame=0 distance=-25 position=(0,8,0) rotation=(0.1,0,0) fov=30 projection=0 "

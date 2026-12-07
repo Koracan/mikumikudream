@@ -26,7 +26,7 @@ WORK = tmp_root.tmp_dir("t02-fixtures")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
 
 HAND_MAINTAINED = ("disciplines.md",)
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 MALFORMED_WIDTH_SAMPLES = ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx")
 
 MMD_LOADS_PMX = (
@@ -476,7 +476,7 @@ class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
         for ident in spec_ids(SPECS):
             wanted.add(ident + ".pmx")
             wanted.add(ident + ".vmd")
-        self.assertTrue(wanted, "fixtures/specs holds not one .spec file: this reading would judge nothing")
+        self.assertTrue(wanted, "assets/specs holds not one .spec file: this reading would judge nothing")
         self.assertEqual(0, self.rc, "the spec dir did not generate:\n%s" % self.log)
         written = set(tree(self.out))
         self.assertEqual(sorted(wanted - written), [],
@@ -498,14 +498,14 @@ class TheDefaultSpecDirTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.default = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "fixtures", "specs")
+        cls.default = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "assets", "specs")
         cls.out = scratch("default-dir")
         cls.rc, cls.log = run_generate(cls.out)
 
     def test_the_run_never_invents_a_spec_dir_of_its_own(self):
         named = str(answer_data(self.log).get("spec_dir") or "") or self.log
         self.assertIn(self.default.replace(os.sep, "/"), named.replace(os.sep, "/").replace("\\\\", "/"),
-                      "the answer does not name <exe dir>/fixtures/specs (%s):\n%s" % (self.default, self.log))
+                      "the answer does not name <exe dir>/assets/specs (%s):\n%s" % (self.default, self.log))
 
     def test_a_missing_default_spec_dir_is_named_and_leaves_nothing_behind(self):
         written = tree(self.out)

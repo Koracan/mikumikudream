@@ -92,7 +92,7 @@ if [ "$status" -eq 1 ]; then
     echo "[pre-commit] refusing the commit: src/ carries two rules -- a comment explains only what the code cannot," >&2
     echo "[pre-commit] so it names no ticket and no file in the docs; and a string literal is product text, so it" >&2
     echo "[pre-commit] carries no CJK (the one file allowed to hold CJK names is src/mmd/names.h); the spec" >&2
-    echo "[pre-commit] texts under fixtures/specs carry the same two rules, because their literals become bytes." >&2
+    echo "[pre-commit] texts under assets/specs carry the same two rules, because their literals become bytes." >&2
     echo "[pre-commit] (git commit --no-verify bypasses this hook)" >&2
     exit 1
 fi

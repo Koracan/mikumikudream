@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """The append child of a bake reads the key its parent wrote for that same frame.
 
-fixtures/specs/append-child-first.spec is generated into this module's scratch. Its append child and its append
+assets/specs/append-child-first.spec is generated into this module's scratch. Its append child and its append
 parent are both dense, and the parent sits on a higher deform layer, so the bake's write order puts the child
 first and the parent's key of the frame is the one the child has to read. One process bakes the fixture twice
 and reads the export preview of four frames of the window; every bone of every product has to stand where the
@@ -29,7 +29,7 @@ import tmp_root                                                        # noqa: E
 
 TMP = tmp_root.tmp_dir("t157-an-append-key-of-its-own-frame")
 MMDM = product_exe.cli()
-SPECS = os.path.join(ROOT, "fixtures", "specs")
+SPECS = os.path.join(ROOT, "assets", "specs")
 SAMPLE = "append-child-first"
 #: 四帧都落在写窗口里、且都在第一帧之后：父骨的第一条键在那之前已经写下了。
 FRAMES = (2, 9, 18, 27)
