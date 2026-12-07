@@ -16,6 +16,7 @@ for _path in (ROOT, HERE):
 
 from tools.toolchain import build_dir_holders as holders  # noqa: E402
 from tools.common import process_identity  # noqa: E402
+from tools.common import removal  # noqa: E402
 import fake_program  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root  # noqa: E402
@@ -87,19 +88,9 @@ def write(path, text="x\n"):
         handle.write(text)
 
 
-def wipe(path):
-    for base, dirs, names in os.walk(path):
-        for name in list(names) + list(dirs):
-            try:
-                os.chmod(os.path.join(base, name), stat.S_IWRITE)
-            except OSError:
-                pass
-    shutil.rmtree(path, ignore_errors=True)
-
-
 def make_fake_repo(name, with_trees=True):
     repo = os.path.join(TMP, name)
-    wipe(repo)
+    removal.remove_path(repo)
     os.makedirs(repo)
     shutil.copyfile(os.path.join(ROOT, "mise.toml"), os.path.join(repo, "mise.toml"))
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"))
@@ -302,7 +293,7 @@ class CleanSafetyGateTest(unittest.TestCase):
     def test_an_out_of_repo_build_dir_is_reported_and_left_alone(self):
         repo = make_fake_repo("outside-build")
         outside = os.path.join(TMP, "outside-build-tree")
-        wipe(outside)
+        removal.remove_path(outside)
         write(os.path.join(outside, "junk.py"))
         rc, out = run_clean(repo, ("--apply",), extra_env={"MMDM_BUILD_DIR": outside})
         self.assertEqual(rc, 0, out)
@@ -487,8 +478,8 @@ class CleanOrphanWindowSweepTest(unittest.TestCase):
     def test_the_same_shaped_window_of_another_tree_is_left_alone(self):
         repo = make_fake_repo("orphan-other-tree")
         other = os.path.join(TMP, "orphan-other-tree-window")
-        wipe(other)
-        self.addCleanup(wipe, other)
+        removal.remove_path(other)
+        self.addCleanup(removal.remove_path, other)
         pid, command = self.started(other, "other-tree")
         rc, out = run_clean(repo, ("--apply",))
         self.assertNotIn(other, out, "a window of another tree must not even be named:\n%s" % out)

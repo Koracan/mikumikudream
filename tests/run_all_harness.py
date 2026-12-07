@@ -215,7 +215,7 @@ RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all
 
 
 #: runner 那一族自己 import 的 tools 模块：假树里没有它，一个 import 就让整块红。
-RUNNER_TOOL_PARTS = ("package_docs/package_names.py",)
+RUNNER_TOOL_PARTS = ("package_docs/package_names.py", "common/removal.py")
 
 
 def runner_family_texts():

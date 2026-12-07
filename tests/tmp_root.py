@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 import atexit
 import os
-import shutil
-import stat
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools.common import removal  # noqa: E402
 
 TEST_TMP = os.path.join(ROOT, ".tmp", "test-tmp")
 
@@ -31,20 +34,15 @@ def outside_tmp_dir(name):
 
 
 def remove_tree(path):
-    if not os.path.isdir(path):
-        return
-    for base, dirs, names in os.walk(path):
-        for name in list(names) + list(dirs):
-            try:
-                os.chmod(os.path.join(base, name), stat.S_IWRITE)
-            except OSError:
-                pass
-    shutil.rmtree(path, ignore_errors=True)
+    removal.remove_path(path)
 
 
 def _remove_outside_roots():
     for path in OUTSIDE_ROOTS:
-        remove_tree(path)
+        try:
+            remove_tree(path)
+        except OSError:
+            pass
 
 
 atexit.register(_remove_outside_roots)

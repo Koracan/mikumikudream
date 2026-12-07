@@ -13,13 +13,14 @@
 """
 import fnmatch
 import os
-import shutil
-import stat
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+from tools.common import removal  # noqa: E402
 
 TMP_DIRNAME = ".tmp"
 BUILD_DIRNAME = "build"
@@ -418,40 +419,12 @@ def parse_arguments(argv):
     return "run", (apply_delete, keep, purge)
 
 
-def remove_path(path):
-    """Windows 上只读文件会让删除失败，所以先清只读位再重试。"""
-    if not os.path.isdir(path) or os.path.islink(path):
-        try:
-            os.remove(path)
-            return
-        except OSError as first:
-            os.chmod(path, stat.S_IWRITE)
-            try:
-                os.remove(path)
-            except OSError:
-                raise first
-        return
-    try:
-        shutil.rmtree(path)
-        return
-    except OSError as first:
-        for base, dirs, names in os.walk(path):
-            for name in list(names) + list(dirs):
-                try:
-                    os.chmod(os.path.join(base, name), stat.S_IWRITE)
-                except OSError:
-                    pass
-        shutil.rmtree(path, ignore_errors=True)
-        if os.path.exists(path):
-            raise first
-
-
 def apply_plan(deleted):
     """-> 删不掉的路径及其原因（其余照删）。"""
     failures = []
     for rel, _size in deleted:
         try:
-            remove_path(os.path.join(ROOT, rel.replace("/", os.sep)))
+            removal.remove_path(os.path.join(ROOT, rel.replace("/", os.sep)))
         except OSError as exc:
             failures.append((rel, str(exc)))
     return failures
