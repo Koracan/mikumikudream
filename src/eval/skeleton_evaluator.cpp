@@ -869,6 +869,16 @@ Mat4 Runtime::external_world(const BindingBone &hanging) const {
     return slot.runtime->state[static_cast<std::size_t>(bone)].world;
 }
 
+//   材质颜色与形态权重同属这一拍，而形态那一半只在权重变过时才换：没有形态的模型权重永远是空的，它那一行于是
+//   永远不换颜色。这里按字节比那一格本身，长度不同也算没填过（新的一行，或者上一次填的是另一个资产的颜色）。
+bool the_same_material_values(const std::vector<cpu_render::MaterialValues> &kept,
+                              const std::vector<cpu_render::MaterialValues> &values) {
+    if (kept.size() != values.size())
+        return false;
+    return kept.empty() ||
+           std::memcmp(kept.data(), values.data(), kept.size() * sizeof(cpu_render::MaterialValues)) == 0;
+}
+
 //   One model's pose, published into the row that model owns. The 'compare' half answers "is this the same
 //   pose this model handed out before": it reads that row's previous bytes, so the two arms of the answer
 //   stay in the row and no second copy of a pose exists.
@@ -881,7 +891,8 @@ void collect_one(std::size_t index, Slot &slot, const EvaluationModelSource &sou
     if (!compare) {
         out->morph_weights = runtime.morph_weights;
         out->material_values = runtime.material_values;
-    } else if (out->morph_weights != runtime.morph_weights) {
+    } else if (out->morph_weights != runtime.morph_weights ||
+               !the_same_material_values(out->material_values, runtime.material_values)) {
         out->morph_weights = runtime.morph_weights;
         out->material_values = runtime.material_values;
         this_model_moved = true;
