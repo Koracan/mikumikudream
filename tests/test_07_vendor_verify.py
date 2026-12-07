@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tools/vendor/vendor_refs.py -- the reference sources on this machine and the checks that pin them
 import contextlib
+import io
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from tools.vendor import vendor_refs  # noqa: E402
+from tools.vendor import verify_nanoem_vendor  # noqa: E402
 
 import tmp_root
 
@@ -171,6 +173,56 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         tree, tarball = self.a_tree_and_its_tarball()
         code, out = run_fake_bullet_verify(tree, tarball)
         self.assertEqual(code, 0, out)
+
+class ThePinnedBytesIgnoreTheHostLineEndingConfigTest(unittest.TestCase):
+    """宿主的 core.autocrlf 改的是检出，不是 pin 处 commit 的 blob。"""
+
+    def a_clone_checked_out_with_crlf(self):
+        base = os.path.join(TMP, "nanoem-crlf")
+        shutil.rmtree(base, ignore_errors=True)
+        repo = os.path.join(base, "clone")
+        os.makedirs(os.path.join(repo, "nanoem"))
+
+        def git(*args):
+            return subprocess.run(["git", "-C", repo] + list(args), check=True, capture_output=True, text=True)
+
+        git("init", "-q")
+        git("config", "core.autocrlf", "true")
+        git("config", "user.email", "a@b")
+        git("config", "user.name", "a")
+        write(os.path.join(repo, "nanoem", "x.c"), "int a;\nint b;\n")
+        write(os.path.join(repo, "LICENSE.MIT"), "Copyright\n\nPermission is granted.\n")
+        write(os.path.join(repo, "LICENSE.md"), "MIT\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "pin")
+        commit = git("rev-parse", "HEAD").stdout.strip()
+        os.remove(os.path.join(repo, "LICENSE.MIT"))
+        git("checkout", "--", "LICENSE.MIT")
+        with open(os.path.join(repo, "LICENSE.MIT"), "rb") as handle:
+            self.assertIn(b"\r\n", handle.read(), "the premise: the config rewrote the checkout")
+        vendor = os.path.join(base, "vendor")
+        for upstream, local in (("nanoem/x.c", "vendor/nanoem/x.c"),
+                                ("LICENSE.MIT", "LICENSE.MIT"),
+                                ("LICENSE.md", "LICENSE.md")):
+            target = os.path.join(vendor, *local.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            blob = subprocess.run(["git", "-C", repo, "cat-file", "blob", "HEAD:" + upstream],
+                                  check=True, capture_output=True).stdout
+            with open(target, "wb") as handle:
+                handle.write(blob)
+        return repo, vendor, commit
+
+    def test_a_clone_whose_checkout_got_crlf_verifies_green(self):
+        repo, vendor, commit = self.a_clone_checked_out_with_crlf()
+        saved = verify_nanoem_vendor.NANOEM_SHA
+        verify_nanoem_vendor.NANOEM_SHA = commit
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                rc = verify_nanoem_vendor.main(["verify_nanoem_vendor.py", repo, vendor])
+        finally:
+            verify_nanoem_vendor.NANOEM_SHA = saved
+        self.assertEqual(rc, 0, out.getvalue())
 
 class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_no_reference_anywhere_skips_with_every_candidate_and_the_fetch_command(self):

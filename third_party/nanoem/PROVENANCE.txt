@@ -20,9 +20,10 @@ configure 开关：-DNANOEM_MINIMAL=ON -DNANOEM_ENABLE_BULLET=OFF -DNANOEM_ENABL
   另关 QT/ICU/OPENMP/LTO/FUZZER/TEST，另开 MUTABLE/DOCUMENT/JSON。
 
 逐字节校验
-  <python> tools/verify_nanoem_vendor.py
-  脚本执行 git -C <上游 clone> archive 30acffaa... nanoem LICENSE.MIT LICENSE.md，
-  把归档里的字节与本目录逐个比对，报告 MISSING / DIFFER / EXTRA。
+  <python> tools/vendor/verify_nanoem_vendor.py
+  脚本在 <上游 clone> 里按 30acffaa... 读 nanoem/、LICENSE.MIT、LICENSE.md 的 blob 字节
+  （git ls-tree -r + git cat-file --batch；git archive 会按 core.autocrlf 改写行尾，不能当上游字节），
+  与本目录逐个比对，报告 MISSING / DIFFER / EXTRA。
   参考克隆不进 git，按 tools/vendor_refs.py 的定位规则找；取回：mise run fetch_vendor_refs。
   本目录 .gitattributes 是 * -text，避免换行归一化改写 vendored 字节。
 

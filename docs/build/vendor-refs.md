@@ -11,7 +11,7 @@
 
 ## 1. 怎么证明盘上的是 pin 的那一份
 
-每次都真跑：nanoem 用 `git archive <pin>` 与 `third_party/nanoem/**` 逐字节比；bullet 解开后与 `third_party/bullet-2.76/src/**` 逐字节比；Vulkan-Headers 解开后与 `third_party/vulkan-headers/**` 逐字节比——只比 `include/` 下的 C 头与那三份许可正文，两个方向都不许多不许少。上游 HEAD 漂了不算 pin 不符，只打一行 `[WARN]` 留痕。
+每次都真跑：nanoem 取 pin 处 commit 的 blob 字节（`git ls-tree` + `git cat-file`；`git archive` 会按 `core.autocrlf` 改写行尾，不能当上游字节）与 `third_party/nanoem/**` 逐字节比；bullet 解开后与 `third_party/bullet-2.76/src/**` 逐字节比；Vulkan-Headers 解开后与 `third_party/vulkan-headers/**` 逐字节比——只比 `include/` 下的 C 头与那三份许可正文，两个方向都不许多不许少。上游 HEAD 漂了不算 pin 不符，只打一行 `[WARN]` 留痕。
 
 ## 2. 谁在跑
 

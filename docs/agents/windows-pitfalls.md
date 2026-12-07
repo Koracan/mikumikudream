@@ -8,3 +8,4 @@
 6. `py <代码>` 那条 argv 通道上，msys 会把成对的反斜杠并成一个：源码级写两个反斜杠，送到那一头只剩一个，于是那段代码在源码级就坏了，报的是别处的语法错。带 Windows 路径的代码走 stdin（`py --` / `py -`），那条路 shell 一个字节都不改写。
 7. 往别的进程的对话框里 `SendMessage(WM_SETTEXT)` 看起来成功（`WM_GETTEXTLENGTH` 从 0 变 1，长度也对得上），按「确定」的那一刻对方可能当场死掉 —— 实测过一次 `0xC0000094`。文件保存框、渲染设置框这类对话框用真鼠标键盘填；`WM_SETTEXT` 只对自己进程的窗口或主窗口上的普通控件用。`GetWindowTextW` 读不到别的进程的子控件文本，「写进去了没有」只能用不带指针的消息看。
 8. 剪 wheel 自带的 Qt：Windows 的 DLL 按名字解析，进程里已经有同名模块时加载器直接给那一份，所以「wheel 里那份删掉也能 import」成立的前提是 exe 先把宿主 Qt 加载起来。反过来，先 import 绑定再加载宿主 Qt、或把宿主那份改个名字，都会静默落到 wheel 的那一份上；症状不是报错，而是 `QLibraryInfo` 指到 site-packages 而不是包内。
+9. `git archive` 吐的不是提交里的字节：它按 `core.autocrlf` 与 `.gitattributes` 的 `eol` 改写行尾，拿它当「pin 处字节」比，在 `core.autocrlf=true` 的机器上会对没有行尾规则的文件假红（`git -c core.autocrlf=false archive` 只挡住配置，挡不住属性）。要原始字节就读 blob：`git ls-tree -r` + `git cat-file --batch`。
