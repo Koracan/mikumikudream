@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: scripts/githooks/pre-commit -- the two source rules the hook carries (comments, CJK literals)
+# SELF-TEST-MODULE: scripts/githooks/pre-commit -- the two source rules it carries (comments, CJK literals) and the host tools it runs
 """这里判钩子的两条规则：注释卫生，以及源码字符串字面量不带 CJK（唯一例外是名字表文件）。两条只有一份实现，钩子只判本次提交的文件，所以假仓库里带 CJK 的旧文件必须留到最后。"""
 import os
 import shutil
@@ -32,9 +32,9 @@ def read(repo, rel):
         return handle.read()
 
 
-def git(repo, *args):
+def git(repo, *args, env=None):
     proc = subprocess.run(["git"] + list(args), cwd=repo, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", env=git_env(repo))
+                          encoding="utf-8", errors="replace", env=env or git_env(repo))
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -45,6 +45,21 @@ def git_env(repo):
     # 假仓库在仓外，mise 会把它当未信任配置：钩子里的 clang-format 走 mise 的 shim，不指名信任就挂住不出判。
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
+    return env
+
+
+def fake_tool(directory, name, body):
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("#!/bin/sh\n" + body)
+    os.chmod(path, 0o755)
+    return path
+
+
+def tool_env(repo, *prepend):
+    env = git_env(repo)
+    env["PATH"] = os.pathsep.join(list(prepend) + [env.get("PATH", "")])
     return env
 
 
@@ -91,9 +106,9 @@ def install(repo, text=None):
     git(repo, "config", "core.hooksPath", "scripts/githooks")
 
 
-def commit(repo, message, *paths):
-    git(repo, "add", "--", *paths)
-    return git(repo, "commit", "-m", message)
+def commit(repo, message, *paths, env=None):
+    git(repo, "add", "--", *paths, env=env)
+    return git(repo, "commit", "-m", message, env=env)
 
 
 def branch(repo):
@@ -247,6 +262,41 @@ class TheWholeTreeEntryRefusesToReadNothingTest(unittest.TestCase):
                          % (proc.stdout, proc.stderr))
         self.assertIn("fixtures/specs", proc.stderr, proc.stderr)
         self.assertIn("a scan that read nothing is not a clean tree", proc.stderr, proc.stderr)
+
+
+class TheHostToolMustRunNotMerelyExistTest(unittest.TestCase):
+    """从界面起的 git 拿到的是机器 PATH，那里的 python.exe 应用执行别名只会打印"找不到"并退出 9009：
+    钩子问 --version，问不通再问 mise，且规则没跑不许说成源码违规。"""
+
+    def test_a_python_that_cannot_answer_is_skipped_for_the_one_mise_names(self):
+        repo = make_repo("stub-python", hook=hook_text())
+        stub = os.path.join(TMP, "stub-python", "bin")
+        mise = os.path.join(TMP, "stub-python", "mise")
+        fake_tool(stub, "python", 'echo "Python was not found" >&2\nexit 9009\n')
+        fake_tool(mise, "mise",
+                  'if [ "$1" = which ] && [ "$2" = python ]; then\n'
+                  '    printf "%s" "' + sys.executable + '"\n'
+                  '    exit 0\n'
+                  'fi\n'
+                  'exit 1\n')
+        write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
+        rc, out = commit(repo, "clean: the rule runner is the one mise names", "src/plain.cpp",
+                         env=tool_env(repo, stub, mise))
+        self.assertEqual(rc, 0, "a python that cannot answer --version was taken for the rule runner, so a clean"
+                               " commit was refused instead of asking mise for the one this repository pins:\n%s" % out)
+        self.assertNotIn("[pre-commit]", out, out)
+
+    def test_a_rule_runner_that_cannot_judge_is_not_reported_as_a_violation(self):
+        repo = make_repo("mute-runner", hook=hook_text())
+        mute = os.path.join(TMP, "mute-runner", "bin")
+        fake_tool(mute, "python", 'if [ "$1" = --version ]; then\n    echo Python 3\n    exit 0\nfi\nexit 2\n')
+        write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
+        rc, out = commit(repo, "clean: nothing here was ever judged", "src/plain.cpp", env=tool_env(repo, mute))
+        self.assertNotEqual(rc, 0, "a rule runner that exited 2 was let through:\n%s" % out)
+        self.assertIn("the rule-runner exited 2", out,
+                      "the refusal has to say the rules were never judged:\n%s" % out)
+        self.assertNotIn("src/ carries two rules", out,
+                         "the refusal blamed the source for a rule set that never ran:\n%s" % out)
 
 
 class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):

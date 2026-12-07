@@ -14,17 +14,39 @@ for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
     if git rev-parse -q --verify "$state" >/dev/null 2>&1; then exit 0; fi
 done
 
-format_tool=$(command -v clang-format || true)
+# 宿主工具问两处：先 PATH（终端里的 PATH 已被 mise 激活），再 mise 自己（从界面起的 git 拿到的是机器环境，
+# 那份 PATH 里 Windows 的 python.exe 应用执行别名会顶在真解释器前面，只会打印"找不到"并退出非零）。
+# 判据是答得出 --version：能执行、能报版本才算这个工具在。
+resolves() {
+    [ -n "$1" ] && "$1" --version >/dev/null 2>&1
+}
+
+host_tool() {
+    candidate=$(command -v "$1" 2>/dev/null || true)
+    if resolves "$candidate"; then
+        printf '%s\n' "$candidate"
+        return 0
+    fi
+    candidate=$(mise which "$1" 2>/dev/null || true)
+    if resolves "$candidate"; then
+        printf '%s\n' "$candidate"
+        return 0
+    fi
+    return 1
+}
+
+format_tool=$(host_tool clang-format || true)
 if [ -z "$format_tool" ]; then
-    echo "[pre-commit] clang-format is not on PATH; this repository takes it from mise (mise exec -- clang-format)." >&2
+    echo "[pre-commit] no clang-format answers --version; PATH gives '$(command -v clang-format 2>/dev/null || echo nothing)'," >&2
+    echo "[pre-commit] mise gives '$(mise which clang-format 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
     echo "[pre-commit] refusing the commit: skipping formatting silently would let unformatted code through (git commit --no-verify bypasses this hook)." >&2
     exit 1
 fi
 
-lint_python=$(command -v python || command -v python3 || true)
+lint_python=$(host_tool python || host_tool python3 || true)
 if [ -z "$lint_python" ]; then
-    echo "[pre-commit] python is not on PATH; the two source rules are scripts/lint/source_hygiene.py, and this" >&2
-    echo "[pre-commit] repository takes python from mise (mise exec -- python)." >&2
+    echo "[pre-commit] no python answers --version; PATH gives '$(command -v python 2>/dev/null || echo nothing)'," >&2
+    echo "[pre-commit] mise gives '$(mise which python 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
     echo "[pre-commit] refusing the commit: a missing rule-runner would pass every source silently (git commit --no-verify bypasses this hook)." >&2
     exit 1
 fi
@@ -63,11 +85,20 @@ for path in $scope; do
 done
 
 # 两条源码卫生只有一份实现（scripts/lint/source_hygiene.py）：它自己挑文件，它跑不起来是红，不是跳过。
-if ! "$lint_python" scripts/lint/source_hygiene.py --staged; then
+# 它的 1 是"有命中"，别的非零是"判不了"：两句话一起说，等于把规则没跑说成源码违规。
+"$lint_python" scripts/lint/source_hygiene.py --staged
+status=$?
+if [ "$status" -eq 1 ]; then
     echo "[pre-commit] refusing the commit: src/ carries two rules -- a comment explains only what the code cannot," >&2
     echo "[pre-commit] so it names no ticket and no file in the docs; and a string literal is product text, so it" >&2
     echo "[pre-commit] carries no CJK (the one file allowed to hold CJK names is src/mmd/names.h); the spec" >&2
     echo "[pre-commit] texts under fixtures/specs carry the same two rules, because their literals become bytes." >&2
+    echo "[pre-commit] (git commit --no-verify bypasses this hook)" >&2
+    exit 1
+fi
+if [ "$status" -ne 0 ]; then
+    echo "[pre-commit] refusing the commit: the rule-runner exited $status and judged nothing; its own message is above." >&2
+    echo "[pre-commit] a rule set that cannot run is red, not a clean tree." >&2
     echo "[pre-commit] (git commit --no-verify bypasses this hook)" >&2
     exit 1
 fi
