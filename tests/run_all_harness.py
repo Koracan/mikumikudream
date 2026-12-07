@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 
+import fake_program
 import tmp_root
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,11 +17,9 @@ RUN_ALL = os.path.join(HERE, "run_all.py")
 PYTHON = sys.executable
 TMP = tmp_root.tmp_dir("run-all-harness")
 FAKE_NINJA = os.path.join(HERE, "fake_ninja_for_tests", "fake_ninja.py")
-#: 假 ninja 那一层壳：Windows 上是一份 .cmd，别处是一份可执行的 shell 脚本。
-FAKE_NINJA_WRAPPER = "fake-ninja.cmd" if os.name == "nt" else "fake-ninja"
-#: 夹具里顶替窗口程序的那一支真程序：起得来、说得出一句话就够（Windows 上是 where.exe，别处是 true）。
-FAKE_WINDOW_PROGRAM = (os.path.join(os.environ.get("WINDIR", "C:/Windows"), "System32", "where.exe")
-                       if os.name == "nt" else shutil.which("true"))
+FAKE_NINJA_NAME = "fake-ninja"
+#: 假 ninja 那一层壳只做一件事：把参数交给 tests/fake_ninja_for_tests/fake_ninja.py。
+FAKE_NINJA_BODY = 'import runpy\n\nrunpy.run_path(%r, run_name="__main__")\n' % FAKE_NINJA
 
 NOW = 1700000000.0
 OLD = NOW - 3600.0
@@ -168,8 +167,12 @@ def register(text, table, name, reason):
     return text.replace(marker, '%s = {\n    "%s": "%s",' % (table, name, reason), 1)
 
 
+def fake_ninja_wrapper(repo):
+    return fake_program.path(os.path.join(repo, "build"), FAKE_NINJA_NAME)
+
+
 def fake_ninja_env_from(repo):
-    wrapper = os.path.join(repo, "build", FAKE_NINJA_WRAPPER)
+    wrapper = fake_ninja_wrapper(repo)
     graph = os.path.join(repo, "build", "fake-graph.json")
     if not os.path.isfile(wrapper):
         return {}
@@ -178,28 +181,18 @@ def fake_ninja_env_from(repo):
 
 def fake_ninja_env(repo, targets, deps=None):
     build = os.path.join(repo, "build")
-    os.makedirs(build, exist_ok=True)
     graph = os.path.join(build, "fake-graph.json")
+    os.makedirs(build, exist_ok=True)
     if targets is not None:
         with open(graph, "w", encoding="utf-8", newline="\n") as handle:
             json.dump({"targets": targets, "deps": deps or {}}, handle, ensure_ascii=False, indent=2)
-    wrapper = os.path.join(build, FAKE_NINJA_WRAPPER)
-    if os.name == "nt":
-        with open(wrapper, "w", encoding="utf-8", newline="\r\n") as handle:
-            handle.write("@echo off\r\n\"%s\" \"%s\" %%*\r\n" % (PYTHON, FAKE_NINJA))
-    else:
-        with open(wrapper, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (PYTHON, FAKE_NINJA))
-        os.chmod(wrapper, 0o755)
+    wrapper = fake_program.write(build, FAKE_NINJA_NAME, FAKE_NINJA_BODY)
     return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
 
 
 def install_window_program(repo, name):
-    """把顶替窗口程序的那一支真程序放进假树的 build/：它得能跑起来，所以那一份是可执行的。"""
-    target = os.path.join(repo, "build", name)
-    shutil.copyfile(FAKE_WINDOW_PROGRAM, target)
-    os.chmod(target, 0o755)
-    return target
+    """把顶替窗口程序的那一份放进假树的 build/：块真的会起它，所以它必须是一支真程序。"""
+    return fake_program.copy_system_program(os.path.join(repo, "build", name), fake_program.ANSWERS)
 
 
 def render_registry_value(value):
@@ -346,8 +339,7 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
         handle.write(src)
     os.utime(src_path, (OLD, OLD))
     exe = os.path.join(repo, "build", "mmdm.exe")
-    with open(exe, "wb") as handle:
-        handle.write(b"not a real exe\n")
+    fake_program.not_a_program(exe, "not a real exe; the trivial test never runs mmdm")
     os.utime(exe, (NEW, NEW))
     if portable:
         with open(os.path.join(repo, "tests", "portable_support.py"), "w",
@@ -356,13 +348,11 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
         exe_dir = os.path.join(repo, "build", "portable-build")
         os.makedirs(exe_dir, exist_ok=True)
         portable_exe = os.path.join(exe_dir, "mmdm.exe")
-        with open(portable_exe, "wb") as handle:
-            handle.write(b"not a real portable exe\n")
+        fake_program.not_a_program(portable_exe, "not a real exe; nothing in a fake tree runs the portable one")
         os.utime(portable_exe, (NEW, NEW))
     if gui_exe:
         leftover = os.path.join(repo, "build", "mmdm_gui.exe")
-        with open(leftover, "wb") as handle:
-            handle.write(b"left over from another configuration\n")
+        fake_program.not_a_program(leftover, "left over from another configuration")
         os.utime(leftover, (OLD, OLD))
     targets = None
     if ninja is not None:

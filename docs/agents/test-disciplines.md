@@ -34,3 +34,9 @@
 ## 4. 现场
 
 skip 必须打印缺哪个具体文件 / 目录、找过的全部候选路径（按顺序标存在与否）与取回命令；用例的 scratch 只有一个落点 `.tmp/test-tmp/<模块>/`（唯一实现 `tests/tmp_root.py`），判字节的检查要落在有确定行尾规则的路径上）。一趟整跑在跑的时候不许改 `tests/` 里的文件；不许钉散文。
+
+## 5. 假程序
+
+判据要一支「会被启动的程序」时用 `tests/fake_program.py`：`write()` 落一份 Python 正文加一层平台壳（Windows 上是 .cmd，别处是可执行 sh）；正文要复述命令行的场合读 `fake_program.RAW_ARGV_ENV`，`sys.argv` 里的引号已经被剥掉。
+产品自己钉死文件名（`build/mmdm.exe`）时用 `copy_system_program()`；`not_a_program()` 只给「判据的主语就是启动器必须先拒绝它」用，那份文件也只许交给先看映像头的启动器。
+

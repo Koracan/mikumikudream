@@ -12,6 +12,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import fake_program  # noqa: E402
 import tmp_root  # noqa: E402
 
 WORK = tmp_root.tmp_dir("test_40_the_source_tree_is_formatted")
@@ -317,16 +318,8 @@ def working_copy_reds(repo, rel):
 
 def write_stub(folder, reported):
     shutil.rmtree(folder, ignore_errors=True)
-    os.makedirs(folder)
-    if os.name == "nt":
-        path = os.path.join(folder, "clang-format.cmd")
-        with open(path, "w", encoding="ascii", newline="") as handle:
-            handle.write("@echo off\r\necho %s\r\nexit /b 0\r\n" % reported)
-    else:
-        path = os.path.join(folder, "clang-format")
-        with open(path, "w", encoding="ascii", newline="\n") as handle:
-            handle.write("#!/bin/sh\necho '%s'\nexit 0\n" % reported)
-        os.chmod(path, 0o755)
+    fake_program.write(folder, "clang-format",
+                       "import sys\nsys.stdout.write(%r)\nsys.exit(0)\n" % (reported + "\n"))
     return folder
 
 

@@ -18,6 +18,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from run_all import block  # noqa: E402
+import fake_program  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import run_all_collect  # noqa: E402
 import tmp_root  # noqa: E402
@@ -28,7 +29,7 @@ IS_WINDOWS = os.name == "nt"
 #: The product the entry point builds and the cases judge: the suffix is a Windows fact (CLI_BUILD_NAME in
 #: tools/package_docs/package_names.py), and the fake tools are named the same way.
 EXE_NAME = "mmdm.exe" if IS_WINDOWS else "mmdm"
-FAKE_CMAKE_NAME = "cmake.bat" if IS_WINDOWS else "cmake"
+#: The fake ninja is deliberately not a program on Windows: see make_fake_repo.
 FAKE_NINJA_NAME = "ninja.exe" if IS_WINDOWS else "ninja"
 
 
@@ -96,57 +97,42 @@ class D3TrivialTest(unittest.TestCase):
         self.assertTrue(True)
 """
 
-FAKE_CMAKE = """@echo off
-if "%1"=="--build" goto :fake_build
-if "%1"=="-S" goto :fake_configure
-exit /b 0
-:fake_build
-echo [fake cmake] build
-exit /b __RC__
-:fake_configure
-echo [fake cmake] configure
-echo [fake cmake] args=%*
-set "D=%~4"
-if not exist "%D%" mkdir "%D%"
-set "ARGS=%*"
-echo %ARGS%>"%D%\\configure-args.txt"
-echo dummy>"%D%\\mmdm.exe"
-exit /b __CONFIGURE_RC__
+#: The fake cmake, one body for both platforms: two answers (-S = configure, --build = build), the configure
+#: argv written next to the build dir, and the product name the entry point then looks for.
+CMAKE_BODY = """import os
+import sys
+
+argv = sys.argv[1:]
+raw = os.environ.get("__RAW__") or " ".join(argv)
+if argv[:1] == ["--build"]:
+    sys.stdout.write("[fake cmake] build\\n")
+    sys.exit(__BUILD_RC__)
+if argv[:1] == ["-S"]:
+    sys.stdout.write("[fake cmake] configure\\n")
+    sys.stdout.write("[fake cmake] args=" + raw + "\\n")
+    build_dir = argv[3]
+    os.makedirs(build_dir, exist_ok=True)
+    with open(os.path.join(build_dir, "configure-args.txt"), "w", encoding="utf-8", newline="\\n") as handle:
+        handle.write(raw + "\\n")
+    sys.path.insert(0, __TESTS__)
+    import fake_program
+    fake_program.not_a_program(os.path.join(build_dir, "__EXE__"))
+    sys.exit(__CONFIGURE_RC__)
+sys.exit(0)
 """
 
-#: The same fake cmake as an executable shell script: same two answers (-S = configure, --build = build), same
-#: configure argv written next to the build dir, same product name the entry point then looks for.
-FAKE_CMAKE_SH = """#!/bin/sh
-if [ "$1" = "--build" ]; then
-  echo "[fake cmake] build"
-  exit __RC__
-fi
-if [ "$1" = "-S" ]; then
-  echo "[fake cmake] configure"
-  echo "[fake cmake] args=$@"
-  D="$4"
-  mkdir -p "$D"
-  echo "$@" > "$D/configure-args.txt"
-  echo dummy > "$D/__EXE__"
-  exit __CONFIGURE_RC__
-fi
-exit 0
-"""
+
+def fake_cmake(repo, build_rc, configure_rc):
+    body = (CMAKE_BODY.replace("__RAW__", fake_program.RAW_ARGV_ENV)
+            .replace("__TESTS__", repr(HERE)).replace("__EXE__", EXE_NAME)
+            .replace("__BUILD_RC__", build_rc).replace("__CONFIGURE_RC__", configure_rc))
+    return fake_program.write(os.path.join(repo, "bin"), "cmake", body)
 
 
 def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write(text)
-
-
-def _write_script(path, text):
-    """A fake tool that has to be started: a shell script with the exec bit (LF, a CRLF would break the #! line)."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text if text.endswith("\n") else text + "\n")
-    os.chmod(path, 0o755)
-    return path
 
 
 def without_registries(text):
@@ -171,11 +157,11 @@ def make_fake_toolchain(repo):
     msvc_bin = os.path.join(msvc_root, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
                             "x64")
     for dummy in ("link.exe", "lib.exe"):
-        _write(os.path.join(msvc_bin, dummy), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(msvc_bin, dummy))
     sdk_root = os.path.join(repo, "toolchain", "sdk")
     sdk_bin = os.path.join(sdk_root, "bin", FAKE_SDK_VERSION, "x64")
     for dummy in ("rc.exe", "mt.exe"):
-        _write(os.path.join(sdk_bin, dummy), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(sdk_bin, dummy))
     os.makedirs(os.path.join(sdk_root, "Include", FAKE_SDK_VERSION), exist_ok=True)
     return msvc_root, sdk_root
 
@@ -196,24 +182,19 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)
+    fake_cmake(repo, build_rc, configure_rc)
+    # The five MSVC / SDK values are Win32 facts (cmake_driver.toolchain() resolves cmake and ninja only on
+    # POSIX), so the toolchain tree and the compiler dummies belong to the Windows branch. The ninja stand-in
+    # is the one file that stays deliberately unstartable there: the stale guard has to refuse it before the
+    # loader sees it. On POSIX it is looked up by the exec bit alone, so there it has to be a program.
     if IS_WINDOWS:
-        fake = (FAKE_CMAKE.replace("__RC__", build_rc)
-                .replace("__CONFIGURE_RC__", configure_rc))
-        _write(os.path.join(repo, "bin", "cmake.bat"), fake)
-        for dummy in ("ninja.exe", "clang-cl.exe"):
-            _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(repo, "bin", FAKE_NINJA_NAME))
+        fake_program.not_a_program(os.path.join(repo, "bin", "clang-cl.exe"))
         make_fake_toolchain(repo)
     else:
-        # The five MSVC / SDK values are Win32 facts (cmake_driver.toolchain() resolves cmake and ninja only on
-        # POSIX), so this branch writes the tools that are really started: the fake cmake above as a script,
-        # and a ninja that starts but answers nothing -- the stale guard then has to judge conservatively
-        # instead of being handed a file the host cannot run.
-        _write_script(os.path.join(repo, "bin", FAKE_CMAKE_NAME),
-                      FAKE_CMAKE_SH.replace("__RC__", build_rc)
-                      .replace("__CONFIGURE_RC__", configure_rc)
-                      .replace("__EXE__", EXE_NAME))
-        _write_script(os.path.join(repo, "bin", FAKE_NINJA_NAME),
-                      "#!/bin/sh\necho \"fake ninja: this fake tree has no build graph\" >&2\nexit 1")
+        fake_program.write(os.path.join(repo, "bin"), FAKE_NINJA_NAME,
+                           "import sys\nsys.stderr.write(\"fake ninja: this fake tree has no build graph\\n\")\n"
+                           "sys.exit(1)\n")
     runner = os.path.join(repo, "tests", "run_all.py")
     if newest_src_mtime is None:
         with open(runner, "w", encoding="utf-8", newline="\n") as handle:
@@ -229,7 +210,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
         _write(os.path.join(repo, "tests", "test_zzz_fixture_trivial.py"), TRIVIAL_TEST)
     if stale_exe:
         exe = os.path.join(repo, "build", EXE_NAME)
-        _write(exe, "dummy\n")
+        fake_program.not_a_program(exe, "dummy")
         if exe_mtime is not None:
             os.utime(exe, (exe_mtime, exe_mtime))
     return repo, os.path.join(repo, MARKER)
@@ -254,7 +235,7 @@ def entry_env(repo, extra_env=None):
     # 假工具排在 PATH 前面：mise 把自己的工具追加在后面。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
-    env["MMDM_CMAKE"] = os.path.join(repo, "bin", FAKE_CMAKE_NAME)
+    env["MMDM_CMAKE"] = fake_program.path(os.path.join(repo, "bin"), "cmake")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", FAKE_NINJA_NAME)
     if IS_WINDOWS:
         # These two only exist on Windows: on POSIX toolchain() resolves cmake and ninja and nothing else.
@@ -551,7 +532,7 @@ class TestNoBuildTest(unittest.TestCase):
     def test_mmdm_reaches_the_runner_untouched(self):
         repo, _marker = make_fake_repo("task-own-exe-passthrough")
         own = os.path.join(repo, "elsewhere", "my-" + EXE_NAME)
-        _write(own, "not a real exe; the stub runner never runs it\n")
+        fake_program.not_a_program(own, "not a real exe; the stub runner never runs it")
         rc, out = run_task(repo, args=("--mmdm", own))
         self.assertEqual(rc, 0, out)
         argv = [os.path.normcase(arg) for arg in stub_argv(repo)]

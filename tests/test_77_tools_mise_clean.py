@@ -16,6 +16,7 @@ for _path in (ROOT, HERE):
 
 from tools.toolchain import build_dir_holders as holders  # noqa: E402
 from tools.common import process_identity  # noqa: E402
+import fake_program  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -333,19 +334,11 @@ INJECTION = ("    window_lines, windows_left, window_why = sweep_orphan_windows(
              "        # reverse proof: the collecting step is gone")
 
 
-def probe_source():
-    windows = os.environ.get("SystemRoot") or "C:" + os.sep + "Windows"
-    return os.path.join(windows, "System32", "cmd.exe")
-
-
 def install_probe(tree_root, label):
     build = os.path.join(tree_root, "build")
     os.makedirs(build, exist_ok=True)
     exe = os.path.join(build, PROBE_EXE % label)
-    source = probe_source()
-    assert os.path.isfile(source), "the probe program is not there: %s" % source
-    shutil.copyfile(source, exe)
-    return exe
+    return fake_program.copy_system_program(exe, fake_program.WAITS)
 
 
 def table_row(pid):

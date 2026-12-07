@@ -8,6 +8,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fake_program  # noqa: E402
 import product_exe  # noqa: E402
 import run_all   # noqa: E402
 import run_all_harness as harness  # noqa: E402
@@ -125,8 +126,7 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
             handle.write("# fake ninja stamp\n")
         os.utime(stamp, (stamp_mtime, stamp_mtime))
     exe = os.path.join(repo, "build", "mmdm.exe")
-    with open(exe, "wb") as handle:
-        handle.write(b"not a real exe; the trivial test never runs mmdm\n")
+    fake_program.not_a_program(exe, "not a real exe; the trivial test never runs mmdm")
     os.utime(exe, (exe_mtime, exe_mtime))
     return repo, exe
 
@@ -282,8 +282,7 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
     def _repo_with_a_foreign_gui_exe(self, name, cli_src_newer=False):
         repo, exe, _gui = self._repo_with_gui_source(name)
         gui_exe = os.path.join(repo, "build", "mmdm_gui.exe")
-        with open(gui_exe, "wb") as handle:
-            handle.write(b"left over from another configuration\n")
+        fake_program.not_a_program(gui_exe, "left over from another configuration")
         os.utime(gui_exe, (self.now, self.now))
         if cli_src_newer:
             main_cpp = os.path.join(repo, "src", "main.cpp")

@@ -20,6 +20,7 @@ for _path in (os.path.join(ROOT, "tools"), HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import fake_program  # noqa: E402
 import ground_truth  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
@@ -30,6 +31,12 @@ ITEM = "one_call_cost"
 CLI = product_exe.cli()
 TIMEOUT_SECONDS = 300
 
+#: The stand-in for a product that answers nothing: the item really starts it, and it really fails.
+CRASH_BODY = ('import sys\n'
+              'sys.stderr.write("this stand-in is not the product: the item starts it and it goes'
+              ' no further\\n")\n'
+              'sys.exit(3)\n')
+
 
 def bench(*args):
     if MISE is None:
@@ -38,12 +45,6 @@ def bench(*args):
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=TIMEOUT_SECONDS)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-
-
-def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
 
 
 def fresh_dir(name):
@@ -141,8 +142,7 @@ class TheRunRecordIsTheCommandLineTest(unittest.TestCase):
                          "the item this run names really ran: %s" % items)
 
     def test_an_item_that_crashes_still_exits_0(self):
-        fake = os.path.join(TMP, "crashed", "not-a-product.exe")
-        write(fake, "not a product: the item child fails to start this file\n")
+        fake = fake_program.write(os.path.join(TMP, "crashed"), "not-a-product", CRASH_BODY)
         results = fresh_dir("crashed-results")
         code, out = bench(ITEM, "--mmdm", fake, "--results", results)
         self.assertEqual(code, 0, "a finished run is exit 0 even when its item crashed: %s" % out)

@@ -18,6 +18,7 @@ from tools.toolchain import cmake_driver  # noqa: E402
 from tools.toolchain import compiler_cache  # noqa: E402
 from tools.runtime import verify_qt  # noqa: E402
 from run_all import block  # noqa: E402
+import fake_program  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -26,11 +27,38 @@ TOOLS_COPIED = ("runtime/pinned_python.py", "runtime/verify_python_pin.py", "too
                 "toolchain/build_dir_holders.py", "toolchain/compiler_cache.py", "toolchain/machine_cache.py")
 IS_WINDOWS = os.name == "nt"
 #: The product the build entry point writes and these cases judge: the suffix is a Windows fact
-#: (CLI_BUILD_NAME in tools/package_docs/package_names.py), and the fake tools are named the same way.
+#: (CLI_BUILD_NAME in tools/package_docs/package_names.py).
 EXE_NAME = "mmdm.exe" if IS_WINDOWS else "mmdm"
-FAKE_CMAKE_NAME = "cmake.bat" if IS_WINDOWS else "cmake"
+#: The fake ninja is the one stand-in that is deliberately not a program: nothing in this module starts it,
+#: and on Windows that is what keeps it out of the loader's hands (a .cmd there would be a program).
 FAKE_NINJA_NAME = "ninja.exe" if IS_WINDOWS else "ninja"
 CCACHE_NAME = "ccache.exe" if IS_WINDOWS else "ccache"
+
+#: The fake cmake: the same body on both platforms, one answer for configure (-S) and one for --build.
+CMAKE_BODY = """import os
+import sys
+
+argv = sys.argv[1:]
+raw = os.environ.get("__RAW__") or " ".join(argv)
+if argv[:1] == ["--build"]:
+    sys.stdout.write("[fake cmake] build\\n")
+__DELETE__
+    sys.exit(__BUILD_RC__)
+if argv[:1] == ["-S"]:
+    sys.stdout.write("[fake cmake] configure\\n")
+    sys.stdout.write("[fake cmake] args=" + raw + "\\n")
+    sys.exit(__CONFIGURE_RC__)
+sys.exit(0)
+"""
+
+
+def fake_cmake(repo, build_rc, configure_rc, delete_exe_on_build):
+    exe = os.path.join(repo, "build", EXE_NAME)
+    body = (CMAKE_BODY.replace("__RAW__", fake_program.RAW_ARGV_ENV)
+            .replace("__DELETE__", "    if os.path.exists(%r):\n        os.remove(%r)" % (exe, exe)
+                     if delete_exe_on_build else "")
+            .replace("__BUILD_RC__", build_rc).replace("__CONFIGURE_RC__", configure_rc))
+    return fake_program.write(os.path.join(repo, "bin"), "cmake", body)
 
 
 def pinned_interpreter(root):
@@ -62,15 +90,6 @@ def _write(path, text):
         handle.write(text)
 
 
-def _write_script(path, text):
-    """A fake tool that has to be started: a shell script with the exec bit (LF, a CRLF would break the #! line)."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="ascii", newline="\n") as handle:
-        handle.write(text if text.endswith("\n") else text + "\n")
-    os.chmod(path, 0o755)
-    return path
-
-
 FAKE_MSVC_VERSION = "14.99.99999"
 FAKE_SDK_VERSION = "10.0.99999.0"
 
@@ -81,11 +100,11 @@ def make_fake_toolchain(repo):
     msvc_bin = os.path.join(msvc_root, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
                             "x64")
     for dummy in ("link.exe", "lib.exe"):
-        _write(os.path.join(msvc_bin, dummy), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(msvc_bin, dummy))
     sdk_root = os.path.join(repo, "toolchain", "sdk")
     sdk_bin = os.path.join(sdk_root, "bin", FAKE_SDK_VERSION, "x64")
     for dummy in ("rc.exe", "mt.exe"):
-        _write(os.path.join(sdk_bin, dummy), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(sdk_bin, dummy))
     os.makedirs(os.path.join(sdk_root, "Include", FAKE_SDK_VERSION), exist_ok=True)
     return msvc_root, sdk_root
 
@@ -102,48 +121,19 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     harness.copy_tools(repo, TOOLS_COPIED)
     exe = os.path.join(repo, "build", EXE_NAME)
     if stale_exe:
-        with open(exe, "w", encoding="ascii") as handle:
-            handle.write("stale exe from a previous build\n")
+        fake_program.not_a_program(exe, "stale exe from a previous build")
 
     exit_code = build_exit_style if build_exit_style is not None else build_rc
+    fake_cmake(repo, exit_code, configure_rc, delete_exe_on_build)
+    # The five MSVC / SDK values are Win32 facts (on POSIX cmake_driver.toolchain() resolves cmake and ninja
+    # only), so the toolchain tree and the compiler dummies belong to the Windows branch. The ninja stand-in
+    # is needed on both: on POSIX it is looked up by the exec bit alone, so there it has to be a program.
     if IS_WINDOWS:
-        lines = ["@echo off",
-                 'if "%1"=="--build" goto :fake_build',
-                 'if "%1"=="-S" goto :fake_configure',
-                 "exit /b 0",
-                 ":fake_build",
-                 "echo [fake cmake] build"]
-        if delete_exe_on_build:
-            lines.append('del /q "' + exe + '"')
-        lines.append("exit /b " + exit_code)
-        lines += [":fake_configure", "echo [fake cmake] configure",
-                  "echo [fake cmake] args=%*", "exit /b " + configure_rc]
-        _write(os.path.join(repo, "bin", "cmake.bat"), "\n".join(lines) + "\n")
-        for dummy in ("ninja.exe", "clang-cl.exe"):
-            _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(repo, "bin", FAKE_NINJA_NAME))
+        fake_program.not_a_program(os.path.join(repo, "bin", "clang-cl.exe"))
         make_fake_toolchain(repo)
     else:
-        # The five MSVC / SDK values are Win32 facts (on POSIX cmake_driver.toolchain() resolves cmake and
-        # ninja only), so this branch writes the two tools the entry point really starts: a cmake that
-        # answers -S (configure, with its argv on stdout for the cases that judge it) and --build separately,
-        # and a ninja that answers nothing (nothing in this module needs a build graph).
-        script = ["#!/bin/sh",
-                  'case "$1" in',
-                  "  --build)",
-                  '    echo "[fake cmake] build"']
-        if delete_exe_on_build:
-            script.append('    rm -f "%s"' % exe)
-        script += ["    exit %s ;;" % exit_code,
-                   "  -S)",
-                   '    echo "[fake cmake] configure"',
-                   '    echo "[fake cmake] args=$@"',
-                   "    exit %s ;;" % configure_rc,
-                   "esac",
-                   "exit 0"]
-        _write_script(os.path.join(repo, "bin", FAKE_CMAKE_NAME), "\n".join(script))
-        # clang-cl is a Windows-only lookup (cmake_driver.compiler_present looks for g++ on POSIX, and it is
-        # already on PATH), so the fake toolchain here is just the ninja the entry point resolves by name.
-        _write_script(os.path.join(repo, "bin", FAKE_NINJA_NAME), "#!/bin/sh\nexit 1")
+        fake_program.write(os.path.join(repo, "bin"), FAKE_NINJA_NAME, "import sys\nsys.exit(1)\n")
     return repo
 
 
@@ -167,7 +157,7 @@ def build_env(repo, extra_env=None):
     # 假工具排在 PATH 前面：mise 把自己的工具追加在后面，先 PATH 找到的是假的那份。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
-    env["MMDM_CMAKE"] = os.path.join(repo, "bin", FAKE_CMAKE_NAME)
+    env["MMDM_CMAKE"] = fake_program.path(os.path.join(repo, "bin"), "cmake")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", FAKE_NINJA_NAME)
     if IS_WINDOWS:
         # These two only exist on Windows: on POSIX toolchain() resolves cmake and ninja and nothing else.
@@ -443,8 +433,8 @@ class ToolchainValueMissingTest(unittest.TestCase):
         #   一份工具目录在、只是少一个工具的现场：点名的必须是那一个值，不是「整份 VS 不在」。
         repo = make_fake_repo("toolchain-missing-lib")
         partial = os.path.join(repo, "toolchain", "msvc-without-lib")
-        _write(os.path.join(partial, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
-                            "x64", "link.exe"), "not a program; nothing may start this file\n")
+        fake_program.not_a_program(os.path.join(partial, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION,
+                                                "bin", "Hostx64", "x64", "link.exe"))
         rc, out = run_build(repo, extra_env={"MMDM_MSVC_ROOT": partial})
         self.assertEqual(rc, 1, "a missing lib.exe has to take the toolchain path (rc=1):\n%s" % out)
         self.assertIn("MSVC lib.exe", out, "the verdict has to name lib.exe, not the whole installation")
@@ -500,7 +490,7 @@ class CompilerCacheSwitchTest(unittest.TestCase):
 
     def test_a_portable_build_never_uses_the_shared_cache(self):
         tool = os.path.join(TMP, "ccache-for-portable.exe")
-        _write(tool, "nothing may start this file\n")
+        fake_program.not_a_program(tool)
         self.assertFalse(compiler_cache.resolve("auto", HERE, tool=tool, portable=True).enabled)
         with self.assertRaises(compiler_cache.CompilerCacheRefused):
             compiler_cache.resolve("ccache", HERE, tool=tool, portable=True)
@@ -532,7 +522,7 @@ class BuildEntryPointCompilerCacheTest(unittest.TestCase):
     def test_a_named_cache_reaches_the_configure_arguments(self):
         repo = make_fake_repo("cache-on")
         tool = os.path.join(repo, "bin", CCACHE_NAME)
-        _write(tool, "not a program; the fake cmake never runs a compiler\n")
+        fake_program.not_a_program(tool, "not a program; the fake cmake never runs a compiler")
         rc, out = run_build(repo, extra_env={"MMDM_CCACHE": tool})
         self.assertEqual(rc, 0, out)
         for language in ("CXX", "C"):
