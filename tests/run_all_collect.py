@@ -482,7 +482,7 @@ def default_pattern_verdict(given, normalized, checked_at):
             "  the pattern is checked here, %s" % checked_at]
 
 
-DEFAULT_JOBS_CAP = 8
+DEFAULT_JOBS_CAP = 12
 
 STALL_TIMEOUT_ENV = "MMDM_TEST_STALL_TIMEOUT"
 STALL_TIMEOUT_SECONDS = 360.0
