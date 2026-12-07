@@ -11,7 +11,7 @@
 需要 Visual Studio 2022 或更新版本（“生成工具”版就够，不必是完整 IDE），勾上“使用 C++ 的桌面开发”工作负载。你可以从[官方网站](https://visualstudio.microsoft.com)下载，或者使用 winget：
 
 ```powershell
-winget install Microsoft.VisualStudio.BuildTools --force --override "--wait --passive --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK" # 根据你的系统，可能要把 Windows11SDK 改成 Windows10SDK
+winget install Microsoft.VisualStudio.BuildTools --force --override "--wait --passive --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100" # 根据你的系统，可能要把 Windows11SDK 改成 Windows10SDK
 ```
 
 ### Linux
