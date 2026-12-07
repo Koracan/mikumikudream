@@ -19,6 +19,7 @@ if ROOT not in sys.path:
 
 from tools.readings import test_readings as readings  # noqa: E402
 import run_all_collect            # noqa: E402
+import tmp_root                   # noqa: E402
 
 
 from readings_report_support import (  # noqa: E402
@@ -638,7 +639,7 @@ class TheIdentityIsThatTreesTest(unittest.TestCase):
 
     def test_a_tree_that_is_gone_is_reported_as_unreachable_not_guessed(self):
         gone = os.path.join(TMP, "identity-tree-gone")
-        shutil.rmtree(gone, ignore_errors=True)
+        tmp_root.remove_tree(gone)
         ident = readings.identify(readings.load_run(self._reading_for(gone, "gone.jsonl")))
         self.assertIsNone(ident["commit"], "a tree that is not there has no commit to ask for, got %r"
                           % (ident["commit"],))

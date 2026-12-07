@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import json
 import os
-import shutil
 import subprocess
 import sys
 import unittest
@@ -202,7 +201,7 @@ def red_run():
 
 def fresh_dir(name):
     path = os.path.join(TMP, name)
-    shutil.rmtree(path, ignore_errors=True)
+    tmp_root.remove_tree(path)
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -242,7 +241,7 @@ def git(tree, *args):
 def make_git_tree(name, dirty=False):
     """两棵夹具树的内容与提交信息按名字不同：同内容 + 同作者 + 同秒 ⇒ git 是同一个 commit 对象"""
     tree = os.path.join(TMP, name)
-    shutil.rmtree(tree, ignore_errors=True)
+    tmp_root.remove_tree(tree)
     os.makedirs(os.path.join(tree, "src"), exist_ok=True)
     write_text(os.path.join(tree, "src", "thing.txt"), "the first line of %s\n" % name)
     os.makedirs(os.path.join(tree, "build"), exist_ok=True)

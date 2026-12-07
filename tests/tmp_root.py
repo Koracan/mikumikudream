@@ -30,7 +30,7 @@ def outside_tmp_dir(name):
     return path
 
 
-def _remove_tree(path):
+def remove_tree(path):
     if not os.path.isdir(path):
         return
     for base, dirs, names in os.walk(path):
@@ -44,7 +44,7 @@ def _remove_tree(path):
 
 def _remove_outside_roots():
     for path in OUTSIDE_ROOTS:
-        _remove_tree(path)
+        remove_tree(path)
 
 
 atexit.register(_remove_outside_roots)

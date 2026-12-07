@@ -89,7 +89,7 @@ class TheReadingAnswersForItselfTest(unittest.TestCase):
 
     def test_a_reading_with_the_cells_carries_no_note_about_a_guess(self):
         gone = os.path.join(TMP, "identity-cells-tree-gone")
-        shutil.rmtree(gone, ignore_errors=True)
+        tmp_root.remove_tree(gone)
         path = self._reading("with-cells.jsonl", gone, extra=IDENTITY_CELLS)
         loaded = readings.load_run(path)
         ident = readings.identify(loaded)
@@ -336,7 +336,7 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
 
     def entry_repo(self, name, with_cells=True, rc="0", decoy=False, alias=False, dirty=False):
         repo = os.path.join(TMP, name)
-        shutil.rmtree(repo, ignore_errors=True)
+        tmp_root.remove_tree(repo)
         for part in ("tools", "mise-tasks", "build", "tests", "fixture"):
             os.makedirs(os.path.join(repo, part), exist_ok=True)
         shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
