@@ -154,6 +154,7 @@ QT_PLATFORM_ENV = "QT_QPA_PLATFORM"
 SHIM_TIMEOUT = 900
 MCP_SHIM = "mmdm-mcp"
 MCP_SHIM_PS1 = "mmdm-mcp.ps1"
+SHIM_SOURCE = os.path.join(ROOT, "mcp", MCP_SHIM)
 #: 跑包内脚本的那个东西：Windows 是 python/ 里那份 embeddable 解释器；本平台的包不带第二个解释器，
 #: 走 exe 自己的 python 子命令。
 PACKAGED_PYTHON = "python/python.exe" if common.IS_WINDOWS else common.CLI_PACKAGE_NAME
@@ -162,7 +163,29 @@ AGENT_FILES = (tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FIL
 
 NATIVE_PATH_SHAPE = r"C:\Windows\system32;C:\Windows"
 
-BASH = shutil.which("bash")
+
+def bash_candidates():
+    found = [shutil.which("bash")]
+    git = shutil.which("git")
+    if git:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(git)))
+        found += [os.path.join(root, "bin", "bash.exe"), os.path.join(root, "usr", "bin", "bash.exe")]
+    return [path for path in found if path and os.path.isfile(path)]
+
+
+def reads_this_path(launcher, path):
+    try:
+        proc = subprocess.run([launcher, "-c", 'test -f "$1"', "_", path],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+# Windows 上 PATH 里先撞到的 bash 常常是 WSL 的启动器：它看不见 C:\... 这样的路径，拿它跑这份 shim 只会得到
+# 一句 No such file or directory。这份判据要的是能把包按它自己的路径读出来的 shell，不是名叫 bash 的任何东西。
+BASH_CANDIDATES = bash_candidates()
+BASH = next((candidate for candidate in BASH_CANDIDATES if reads_this_path(candidate, SHIM_SOURCE)), None)
 POWERSHELL = shutil.which("powershell")
 
 
@@ -192,14 +215,19 @@ def shim_env(extra=None):
     return env
 
 
-def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra=None):
+def no_shell_reason(shim, tried):
+    named = ", ".join(entry for entry in tried if entry) or "nothing on PATH"
+    return ("this machine has no shell that can read the %s shim at its own path (tried: %s): the shim is in the"
+            " package, but nothing here can drive it" % (shim, named))
+
+
+def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra=None, tried=()):
     script = os.path.join(os.path.abspath(tree), common.MCP_DIR, shim)
     if not os.path.isfile(script):
         raise AssertionError("[FAIL] the package has no %s/%s -- that is the agent front end this criterion "
                              "drives (tried: %s)" % (common.MCP_DIR, shim, script))
     if not launcher:
-        raise AssertionError("[FAIL] this machine has no shell to run the %s shim with (%s): the shim itself is "
-                             "in the package, but nothing here can read it" % (shim, script))
+        raise unittest.SkipTest(no_shell_reason(shim, tried))
     env = shim_env(extra)
     if data_dir:
         env["MMDM_DATA_DIR"] = os.path.abspath(data_dir)
@@ -211,12 +239,13 @@ def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra
 
 
 def run_bash_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
-    return _run_shim(tree, MCP_SHIM, [BASH] if BASH else None, argv, work, data_dir, stdin, extra)
+    return _run_shim(tree, MCP_SHIM, [BASH] if BASH else None, argv, work, data_dir, stdin, extra,
+                     tried=BASH_CANDIDATES)
 
 
 def run_ps_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
     launcher = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"] if POWERSHELL else None
-    return _run_shim(tree, MCP_SHIM_PS1, launcher, argv, work, data_dir, stdin, extra)
+    return _run_shim(tree, MCP_SHIM_PS1, launcher, argv, work, data_dir, stdin, extra, tried=[POWERSHELL])
 
 
 def run_bash_shim_under(tree, argv, work, shape, data_dir=None, stdin=None):
@@ -226,8 +255,7 @@ def run_bash_shim_under(tree, argv, work, shape, data_dir=None, stdin=None):
         raise AssertionError("[FAIL] the package has no %s/%s -- that is the agent front end this criterion "
                              "drives (tried: %s)" % (common.MCP_DIR, MCP_SHIM, script))
     if not BASH:
-        raise AssertionError("[FAIL] this machine has no shell to run the %s shim with (%s): the shim itself is "
-                             "in the package, but nothing here can read it" % (MCP_SHIM, script))
+        raise unittest.SkipTest(no_shell_reason(MCP_SHIM, BASH_CANDIDATES))
     env = shim_env()
     env["PATH"] = shape
     if data_dir:
