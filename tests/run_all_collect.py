@@ -17,6 +17,7 @@ ROOT = os.path.dirname(HERE)
 
 from window_ledger import (  # noqa: E402,F401
     COLD_START_COMMAND_SAMPLE,
+    MODULES,
     WINDOW_BINARY_NAME,
     WINDOW_BINARY_NAMES,
     WINDOW_COLD_START_BUDGETS,
@@ -27,6 +28,9 @@ from window_ledger import (  # noqa: E402,F401
     declared_window_modules,
     host_distribution_problems,
 )
+
+if MODULES not in sys.path:
+    sys.path.insert(0, MODULES)
 
 
 def declared_perf_target(tier):
@@ -278,7 +282,7 @@ SELF_TEST_ONLY = {
         " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
         " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
     "test_55_no_machine_local_paths_in_tests": "the test tree's own path hygiene: no test module may build a path out of a"
-        " machine-local absolute path, and the verdict is one AST pass over tests/test_*.py. It judges the test machine (how"
+        " machine-local absolute path, and the verdict is one AST pass over tests/modules/test_*.py. It judges the test machine (how"
         " the criteria spell paths), not the product: a new criterion on the product still has to carry the same rule, so it"
         " belongs to the self-test tier and not to the fast one",
     "test_75_sha256_guard_runs_in_self_test": "the guard that keeps sha256 to one implementation (tools/common/hashing.py) really running on this tree: the verdict has to be rc=0 on the tree the runner collects, that verdict has to report its own scan surface and the exemptions it registers, and every rule it has -- an unregistered bare call, a registered count that no longer matches in either direction, a registered file that is gone -- has to be shown red on a copy. It judges the **test machine** (the non-product half: tools/ + tests/ + scripts/, the files on disk), so it belongs to the self-test tier and not to the fast one: its whole verdict is a real run of that guard over the test tree itself",
@@ -651,8 +655,8 @@ def default_jobs():
 def registry_problems(table):
     problems = []
     for name in sorted(table):
-        if not os.path.isfile(os.path.join(HERE, name + ".py")):
-            problems.append("%s: tests/%s.py does not exist (every module in the registry has to really exist)" % (name, name))
+        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
+            problems.append("%s: tests/modules/%s.py does not exist (every module in the registry has to really exist)" % (name, name))
         if not str(table[name] or "").strip():
             problems.append("%s: the reason is empty (every exclusion has to say why it is excluded)" % name)
     return problems
@@ -685,7 +689,7 @@ def declared_self_test_modules():
     found = []
     for name in module_names("test_*.py"):
         try:
-            with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+            with open(os.path.join(MODULES, name + ".py"), "r", encoding="utf-8") as handle:
                 text = handle.read()
         except OSError:
             continue
@@ -696,7 +700,7 @@ def declared_self_test_modules():
 
 def self_test_marker_entry_of(name):
     try:
-        with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+        with open(os.path.join(MODULES, name + ".py"), "r", encoding="utf-8") as handle:
             text = handle.read()
     except OSError:
         return None
@@ -706,8 +710,8 @@ def self_test_marker_entry_of(name):
 def self_test_registry_problems():
     problems = []
     for name in sorted(SELF_TEST_ONLY):
-        if not os.path.isfile(os.path.join(HERE, name + ".py")):
-            problems.append("%s: tests/%s.py does not exist (every module in the registry has to really exist)"
+        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
+            problems.append("%s: tests/modules/%s.py does not exist (every module in the registry has to really exist)"
                             % (name, name))
         if not str(SELF_TEST_ONLY[name] or "").strip():
             problems.append("%s: the reason is empty (every self-test module has to say what it judges and why it is expensive)"
@@ -762,7 +766,8 @@ WINDOW_PROGRAM_STARTERS = ("Port", "PackagedPort", "gui_environment", "run_in_th
 def module_sources():
     """看模块级 AST 的调用图，而不是文本。"""
     sources = {}
-    paths = glob.glob(os.path.join(HERE, "*.py"))
+    paths = glob.glob(os.path.join(MODULES, "*.py"))
+    paths += glob.glob(os.path.join(HERE, "*.py"))
     paths += glob.glob(os.path.join(ROOT, "tools", "**", "*.py"), recursive=True)
     for path in paths:
         module = os.path.splitext(os.path.basename(path))[0]
@@ -950,7 +955,7 @@ def tier_partition_problems():
 def module_names(pattern):
     names = set()
     for segment in pattern_segments(pattern):
-        for path in glob.glob(os.path.join(HERE, segment)):
+        for path in glob.glob(os.path.join(MODULES, segment)):
             if not os.path.isfile(path) or not path.lower().endswith(".py"):
                 continue
             name = os.path.splitext(os.path.basename(path))[0]
@@ -1017,7 +1022,7 @@ def reports_scope(args):
 
 
 def module_suite(name):
-    return unittest.defaultTestLoader.discover(HERE, pattern=name + ".py", top_level_dir=HERE)
+    return unittest.defaultTestLoader.discover(MODULES, pattern=name + ".py", top_level_dir=MODULES)
 
 
 def iter_cases(suite):

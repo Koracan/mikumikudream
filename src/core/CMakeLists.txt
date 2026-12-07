@@ -8,10 +8,10 @@ target_include_directories(mmdm_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 target_link_libraries(mmdm_core PUBLIC xxhash)
 
-add_executable(hash_kernels_test "${CMAKE_SOURCE_DIR}/tests/test_79_hash_kernels.cpp")
+add_executable(hash_kernels_test "${CMAKE_SOURCE_DIR}/tests/modules/test_79_hash_kernels.cpp")
 mmdm_apply_common_settings(hash_kernels_test)
 target_link_libraries(hash_kernels_test PRIVATE mmdm_core)
 
-add_executable(key_map_height_test "${CMAKE_SOURCE_DIR}/tests/test_80_key_map_height.cpp")
+add_executable(key_map_height_test "${CMAKE_SOURCE_DIR}/tests/modules/test_80_key_map_height.cpp")
 mmdm_apply_common_settings(key_map_height_test)
 target_link_libraries(key_map_height_test PRIVATE mmdm_core)

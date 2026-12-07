@@ -2,7 +2,7 @@
 
 这份文件说的是**规则**与**为什么**。从字节读出来的事实（类型、计数、关键帧、通道声明与冻结值）
 住在 `manifest.json`：它是登记册，记的是仓里已提交的字节，没有第二个候选值。
-`tests/test_54_fixture_channel_discipline.py` 拿它对着字节核对。
+`tests/modules/test_54_fixture_channel_discipline.py` 拿它对着字节核对。
 
 ## 纪律：模型动作与相机动作分成两个文件
 
@@ -23,7 +23,7 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 这条纪律是**可判定**的：新样机由规格写，规格显式声明自己的类（`vmd_kind`）与要测哪一段
 （`measures`），内容里实际有哪几段由字节推出；声明与内容不符时生成**当场失败**。
 已提交的这批字节把同一组事实登记在 manifest 的 `vmd_kind` / `tracks` / `measures` / `pollution` 里，
-由 `tests/test_54_fixture_channel_discipline.py` 独立断言（含反证：给模型动作加相机键必须红）。
+由 `tests/modules/test_54_fixture_channel_discipline.py` 独立断言（含反证：给模型动作加相机键必须红）。
 
 ## 含相机段的 VMD（清单）
 
@@ -55,11 +55,11 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
   （`ikoff-goodcam` 实验已取消），所以连「重造不影响采集结果」这句话都不能说。
 * 判据是「**提交的字节 == 登记表里的冻结值**」：漂移照样被抓，锚是冻结常量，不是任何人此刻的输出。
 * ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`）。照抄它们的形状写新样机会写出
-  MMD 不认的相机段；写侧现在的正确顺序见 `tests/test_19_camera_interp_byte_order.py`。
+  MMD 不认的相机段；写侧现在的正确顺序见 `tests/modules/test_19_camera_interp_byte_order.py`。
 * **每份的原因写在它自己的登记条目里**（manifest 的 `pollution.note`）：本节只做索引，
   理由不在这一层再抄一份。
 * 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，这里不另立一份哈希表
-  （下面的清单由 `tests/test_54_fixture_channel_discipline.py` 与 manifest 逐条比对）。
+  （下面的清单由 `tests/modules/test_54_fixture_channel_discipline.py` 与 manifest 逐条比对）。
 
 `camera-only.vmd` **不是**历史负例：它不在冻结名单里（`pollution` 为空），没有任何冻结值钉它的
 sha256 ⇒ 它只是「相机动作单独成一份」这个合法用法的样本。
@@ -96,7 +96,7 @@ sha256 ⇒ 它只是「相机动作单独成一份」这个合法用法的样本
 
 腿的四个角都投影在裙面内部（x ∈ [-1,1] ⊂ [-2,2]，y ∈ [7.5,8.5] ⊂ [6,10]），两条面又平行，所以站在腿那一侧看，
 腿面整个落在裙面的范围里、挡在它前面：图上是两块同心的色片，小的那块在中心。
-`tests/test_171` 站的相机就在这一侧（`LOOK_AT`、`ROTATION`、`DISTANCE` 三个字段决定它站在哪）。
+`tests/modules/test_171` 站的相机就在这一侧（`LOOK_AT`、`ROTATION`、`DISTANCE` 三个字段决定它站在哪）。
 动作只动腿骨，帧 0 上它的 `position` 是零，所以渲染帧 0 时腿面仍落在它的 `center`。
 
 图与表：`render_frame(..., part_colours=true)` 按材质段一行一色——一段走的是资产的材质顺序，两个材质就是两行

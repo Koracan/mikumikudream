@@ -21,6 +21,7 @@ mise run bench-analyze show <一份读数>
 - `self-test` 是对仓库内非产品侧的测试，包括 `tests/`，`tools/` 等。
 - `--pattern` 是文件名 Glob，会无视档位收集匹配的模块。
 - 文件名里的编号只是顺序，无语义。
+- 用例模块在 `tests/modules/`；`tests/` 根上只有整跑与夹具。
 
 `MMDM_CI`（非空，且不是 `0` / `false` / `no`）表示这一次是 CI 跑：`.local/tda/miku.pmx` 与
 `.local/lamb/lamb-long.vmd` 不许入库，用到它们的用例按 skip 计。显式给了 `$MMDM_TDA_MIKU` /

@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(TESTS)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (TESTS, ROOT):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from tools.portable import check_portable          # noqa: E402
+from tools.runtime import deploy_pyside6          # noqa: E402
+from tools.runtime import deploy_qt               # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
+import portable_support as support  # noqa: E402
+from tools.runtime import verify_qt               # noqa: E402
+
+
+HEADLESS_PLUGIN = ("platforms/qoffscreen.dll" if common.IS_WINDOWS
+                   else "plugins/platforms/libqoffscreen.so")
+
+
+class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
+    def test_the_whitelist_and_windeployqt_agree_in_both_directions(self):
+        qt_root = support.require_qt(self)
+        exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
+        if not os.path.isfile(exe):
+            support.require_portable_build(self)
+        # 包里的绑定也加载 Qt：白名单收的每一份都得有人加载，判的时候要把它们算进去。
+        rc, lines = deploy_qt.crosscheck(qt_root, exe,
+                                        extra_starts=deploy_pyside6.packaged_objects(support.require_python_embed(self)))
+        self.assertEqual(rc, 0, "\n".join(lines))
+        self.assertIn(HEADLESS_PLUGIN, deploy_qt.whitelist_paths(),
+                      "the headless path needs %s (measured: without collecting it this package does not start)"
+                      % HEADLESS_PLUGIN)
+        if common.IS_WINDOWS:
+            self.assertIn(HEADLESS_PLUGIN, common.QT_EXTRA,
+                          "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
+
+    @unittest.skipUnless(common.IS_WINDOWS,
+                         "windeployqt exists only in the Windows Qt: this arm cross-checks the candidates that"
+                         " tool resolves, and on Linux the crosscheck reads the ELF imports instead")
+    def test_the_candidates_do_not_depend_on_the_machine_path(self):
+        """windeployqt 靠 PATH 解析依赖，候选清单随机器的 Qt 而变：先把 PATH 收成 pin 那份 Qt 的 bin。"""
+        qt_root = support.require_qt(self)
+        exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
+        if not os.path.isfile(exe):
+            support.require_portable_build(self)
+        purified = common.purified_env()
+        for name in ("Qt6Core.dll", "windeployqt.exe", "python.exe"):
+            found, _blob = self.ask_where(purified, name)
+            self.assertFalse(found, "%s is on the PATH of the purified environment anyway" % name)
+        real, _blob = deploy_qt.windeployqt_candidates(qt_root, exe)
+        clean, blob = deploy_qt.windeployqt_candidates(qt_root, exe, base=purified)
+        self.assertEqual(sorted(clean), sorted(real),
+                         "the candidate list changed with PATH => windeployqt consumes the caller environment:\n%s" % blob[-300:])
+        self.assertTrue(real, "not a single candidate was listed:\n%s" % blob[-300:])
+        rc, lines = deploy_qt.crosscheck(qt_root, exe, base=purified)
+        self.assertEqual(rc, 0, "that arm must stay green when there is no Qt on PATH:\n%s" % "\n".join(lines))
+
+    @staticmethod
+    def ask_where(env, name):
+        import subprocess
+        proc = subprocess.run(["where", name], env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+
+
+class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, _blob = support.package(cls)
+
+    def test_no_sqldrivers_no_translations_no_shader_compiler(self):
+        for rel in common.walk_files(self.stage):
+            first = rel.split("/")[0].lower()
+            self.assertNotIn(first, common.QT_FORBIDDEN_DIRS, rel)
+            self.assertNotIn(rel.split("/")[-1].lower(), common.QT_FORBIDDEN_NAMES, rel)
+        rc, lines = check_portable.check_forbidden(self.stage)
+        self.assertEqual(rc, 0, "\n".join(lines))
+
+    def test_the_import_closure_covers_every_qt_dll(self):
+        tool, tried = common.find_dependency_tool()
+        if tool is None:
+            self.fail("dumpbin was not found (the import table closure needs it): %s" % "; ".join(tried))
+        rc, lines = deploy_qt.dependency_closure(self.stage, tool)
+        self.assertEqual(rc, 0, "\n".join(lines))
+
+    def test_the_manifest_records_the_qt_version_and_the_whitelist(self):
+        qt_root = support.require_qt(self)
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        self.assertEqual(manifest["qt"]["version"], verify_qt.QT_VERSION)
+        self.assertEqual(sorted(manifest["qt"]["whitelist"]),
+                         sorted(deploy_qt.whitelist_paths(qt_root)))
+        packaged = {entry["path"] for entry in manifest["qt"]["files"]}
+        # 包内那份 Qt 就是白名单加上打包自己生成的那几个（本平台是 qt.conf：它告诉 Qt 去哪找 plugins/ 与 qml/）。
+        self.assertEqual(packaged,
+                         set(deploy_qt.whitelist_paths(qt_root)) | set(deploy_qt.generated_paths()))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

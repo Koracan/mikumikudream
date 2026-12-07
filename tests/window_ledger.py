@@ -4,6 +4,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+MODULES = os.path.join(HERE, "modules")
 sys.path.insert(0, ROOT)
 from tools.package_docs import package_names  # noqa: E402
 
@@ -543,8 +544,8 @@ WINDOW_MODULE_MARK = "WINDOW-MODULE:"
 def host_distribution_problems(windowless, reasons, budgets):
     problems = []
     for name in sorted(windowless):
-        if not os.path.isfile(os.path.join(HERE, name + ".py")):
-            problems.append("%s: tests/%s.py does not exist (every module in the host-distribution table has to really exist)"
+        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
+            problems.append("%s: tests/modules/%s.py does not exist (every module in the host-distribution table has to really exist)"
                             % (name, name))
         if not str(windowless[name] or "").strip():
             problems.append("%s: the reason is empty (a module that moved to the host with no window has to say why its criteria read the same there)"
@@ -553,8 +554,8 @@ def host_distribution_problems(windowless, reasons, budgets):
             problems.append("%s: it is registered as running on the host with no window **and** as having a window cold-start budget (one module, one host)"
                             % name)
     for name in sorted(reasons):
-        if not os.path.isfile(os.path.join(HERE, name + ".py")):
-            problems.append("%s: tests/%s.py does not exist (every module in the host-distribution table has to really exist)"
+        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
+            problems.append("%s: tests/modules/%s.py does not exist (every module in the host-distribution table has to really exist)"
                             % (name, name))
         reason = str(reasons[name] or "").strip()
         if not reason:
@@ -595,7 +596,7 @@ def declared_window_modules(names=None):
     found = []
     for name in names:
         try:
-            with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+            with open(os.path.join(MODULES, name + ".py"), "r", encoding="utf-8") as handle:
                 text = handle.read()
         except OSError:
             continue

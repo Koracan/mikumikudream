@@ -29,14 +29,14 @@ ALWAYS_ALLOWED = {
 #: 扫描面里的豁免：每个文件必须写 reason 与允许的命中数。
 EXEMPTIONS = [
     dict(
-        path="tests/test_102_a_drag_follows_the_pointer.py",
+        path="tests/modules/test_102_a_drag_follows_the_pointer.py",
         count=1,
         reason="the digest is taken inside a window script, where the host publishes mmdm and nothing else on sys.path;"
                " it shortens a PNG the script just wrote so two screenshots can be compared by name, and the script"
                " cannot reach the one implementation from there.",
     ),
     dict(
-        path="tests/test_166_the_bake_folds_the_edge_into_keys.py",
+        path="tests/modules/test_166_the_bake_folds_the_edge_into_keys.py",
         count=1,
         reason="the digest is taken inside a session script, where the host publishes mmdm and nothing else on sys.path;"
                " it is the digest of a **model file** on disk, before and after a bake, so that the criterion can say"
@@ -190,7 +190,7 @@ def main(argv=None):
         for item in bad:
             print("[RED] %s" % item)
         print("[SUMMARY] %d red (the one implementation on this surface is tools/common/hashing.py; the C++ half is judged by"
-              " the link set in tests/test_29_sha256_single_implementation.py)" % len(bad))
+              " the link set in tests/modules/test_29_sha256_single_implementation.py)" % len(bad))
         return 1
     print("[OK] sha256 has exactly one implementation on the Python surface: tools/common/hashing.py"
           " (%d files hit, all of them on the exemption list or the always-allowed list)" % len(found))

@@ -16,7 +16,7 @@
 ## 2. 谁在跑
 
 - 构建：Vulkan 的头是 vendored 进仓库的那一份，构建期接进 include 路径，configure 期断言它在（缺了是红，不是「编一版没有 Vulkan 的」）。
-- 测试：`tests/test_07_vendor_verify.py` 在盘上时真跑有的那几份校验脚本、断言 rc=0；不在盘上按跳过契约 skip（理由带全部候选与取回命令）。同文件另有几条反证：坏 sha256 的 tarball、改 pin 一个字符、改一个 vendored 字节、显式指了一个没有这份参考源的根，每条都必须红。
+- 测试：`tests/modules/test_07_vendor_verify.py` 在盘上时真跑有的那几份校验脚本、断言 rc=0；不在盘上按跳过契约 skip（理由带全部候选与取回命令）。同文件另有几条反证：坏 sha256 的 tarball、改 pin 一个字符、改一个 vendored 字节、显式指了一个没有这份参考源的根，每条都必须红。
 - 通报：`THIRD_PARTY_NOTICES` 记每份 vendored 代码的 pin 与取回配方。
 - 手工：上游换了版本、或删掉了 `.local/vendor` 之后，跑 §0 那条命令就复现。
 

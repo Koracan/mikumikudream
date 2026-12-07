@@ -322,7 +322,7 @@ def worker_main(args):
     sources = sources_digest(base)
     if sources != (args._sources or ""):
         print("[FAIL] the sources changed while the run was going: the plan the parent made came from %s,"
-              " these sources are %s (somebody changed the modules in tests/ while the run was in"
+              " these sources are %s (somebody changed the modules in tests/modules/ while the run was in"
               " progress, so \"which cases this block runs\" is a coin flip)"
               % ((args._sources or "-")[:12], sources[:12]), file=sys.stderr)
         return 2

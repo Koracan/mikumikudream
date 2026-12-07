@@ -10,6 +10,7 @@ import sys
 
 import fake_program
 import tmp_root
+from window_ledger import MODULES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -120,7 +121,7 @@ def local_imports(text, module_level_only=False):
     return names
 
 
-def uncopied_imports(repo, dirs=("tests", "tools")):
+def uncopied_imports(repo, dirs=("tests", "tests/modules", "tools")):
     problems = []
     for folder in dirs:
         base = os.path.join(repo, folder)
@@ -132,7 +133,7 @@ def uncopied_imports(repo, dirs=("tests", "tools")):
             with open(os.path.join(base, name), "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()
             for module in sorted(local_imports(text, module_level_only=True)):
-                real = [os.path.join(HERE, module + ".py")]
+                real = [os.path.join(HERE, module + ".py"), os.path.join(MODULES, module + ".py")]
                 real += glob.glob(os.path.join(ROOT, "tools", "**", module + ".py"), recursive=True)
                 if not any(os.path.isfile(item) for item in real):
                     continue
@@ -327,11 +328,12 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
         raise AssertionError("the fake tree %s is still there: a file in it is held by another process" % repo)
     for part in ("tests", "build", "src"):
         os.makedirs(os.path.join(repo, part))
+    os.makedirs(os.path.join(repo, "tests", "modules"))
     texts = apply_edits(apply_registries(clear_registries(runner_family_texts()), registries), edits)
     write_runner_family(os.path.join(repo, "tests"), texts)
     write_runner_tools(repo)
     for filename, text in modules.items():
-        with open(os.path.join(repo, "tests", filename), "w",
+        with open(os.path.join(repo, "tests", "modules", filename), "w",
                   encoding="utf-8", newline="\n") as handle:
             handle.write(text)
     src_path = os.path.join(repo, "src", "main.cpp")

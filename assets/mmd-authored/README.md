@@ -14,8 +14,8 @@ MikuMikuDance 界面里手工导出的**相机**动作，**不是第三方资产
   `mmdm camera_dump --motion <file> --output <jsonl> --rewrite <out.vmd>` ⇒ 必须 rc=0、自报
   `1 light / 1 self shadow / 0 IK / 0 bone / 0 morph`、且 `--rewrite` 产物与源**逐字节相同**。
   它带失败的一侧：对**带骨段**的动作**点名拒绝**（`an MMD camera action holds nothing but camera keys`）。
-* 守门与消费者：`tests/test_48_ingest_witnesses.py`（本目录的门槛，只读仓库内的字节）；
-  `tests/test_{04c,17,23,24,32,34,36}*.py` 读的也是**库内**这一份。
+* 守门与消费者：`tests/modules/test_48_ingest_witnesses.py`（本目录的门槛，只读仓库内的字节）；
+  `tests/modules/test_{04c,17,23,24,32,34,36}*.py` 读的也是**库内**这一份。
 
 ## 记账（作者 / 日期 / 工具与版本 / 字节 / sha256）
 
@@ -25,7 +25,7 @@ MikuMikuDance 界面里手工导出的**相机**动作，**不是第三方资产
 | `cam-authored-2.vmd` | **233** | `f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55` | Koracan | 2026-09-28 | MikuMikuDance v9.32 x64 |
 
 这五列（作者 / 日期 / 工具与版本 / 字节 / sha256）是**仓库里探索不出来**的那一部分，所以留在这里；
-`tests/test_48_ingest_witnesses.py` 每次跑都拿它们与盘上的字节互核（字节数、sha256 都能自己复算）。
+`tests/modules/test_48_ingest_witnesses.py` 每次跑都拿它们与盘上的字节互核（字节数、sha256 都能自己复算）。
 
-**别把手工产物搬进 `assets/fixtures/`**：那是已提交样机的目录，`tests/test_04_fixtures.py`
+**别把手工产物搬进 `assets/fixtures/`**：那是已提交样机的目录，`tests/modules/test_04_fixtures.py`
 拿登记册（`manifest.json`）对着盘上的字节逐条对账 —— 这正是本目录单独存在的理由。

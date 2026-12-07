@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 
-from run_all_collect import case_name, iter_cases, module_suite
+from run_all_collect import MODULES, case_name, iter_cases, module_suite
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -94,7 +94,7 @@ def declaration_candidates(raw):
 
 def declaration_scan(name):
     try:
-        with open(os.path.join(HERE, name + ".py"), "rb") as handle:
+        with open(os.path.join(MODULES, name + ".py"), "rb") as handle:
             raw = handle.read()
     except OSError:
         return {"marker": False, "function": False, "where": None}
@@ -378,7 +378,7 @@ def sources_digest(names):
     parts = []
     for name in sorted(names):
         try:
-            info = os.stat(os.path.join(HERE, name + ".py"))
+            info = os.stat(os.path.join(MODULES, name + ".py"))
         except OSError:
             parts.append([name, None, None])
         else:

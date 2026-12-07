@@ -21,6 +21,7 @@ from run_all_collect import (
     FOREIGN_ENV,
     FULL_TIER_HINT,
     FULL_TIER_ONLY,
+    MODULES,
     NARROW_PATTERN_EXAMPLE,
     PACKAGE_STAGE_CONSUMERS,
     PACKAGE_STAGE_ENV,
@@ -460,7 +461,7 @@ def list_main(args):
 
 
 def parse_args(argv):
-    ap = argparse.ArgumentParser(description="the entry point that runs tests/test_*.py as a whole: one result, three tiers, parallel")
+    ap = argparse.ArgumentParser(description="the entry point that runs tests/modules/test_*.py as a whole: one result, three tiers, parallel")
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", package_names.CLI_BUILD_NAME),
                     help="the mmdm executable under test (default <repo>/build/%s)"
                          % package_names.CLI_BUILD_NAME)
@@ -501,8 +502,8 @@ def parse_args(argv):
 def cold_start_budget_problems():
     problems = []
     for name in sorted(WINDOW_COLD_START_BUDGETS):
-        if not os.path.isfile(os.path.join(HERE, name + ".py")):
-            problems.append("%s: tests/%s.py does not exist (every module in the budget table has to really exist)" % (name, name))
+        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
+            problems.append("%s: tests/modules/%s.py does not exist (every module in the budget table has to really exist)" % (name, name))
         budget, why = WINDOW_COLD_START_BUDGETS[name]
         if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
             problems.append("%s: the budget must be a non-negative integer (got %r)" % (name, budget))

@@ -1,0 +1,538 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+import json
+import os
+import sys
+import unittest
+
+TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(TESTS)
+for _path in (TESTS, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import tmp_root                                           # noqa: E402
+from control_port_support import run_code                 # noqa: E402
+from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t432-the-readings-the-door-answers")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")
+MARK = "T432 "
+DEFAULT_BUDGET = 268435456
+CALLS = '''
+import json
+import mmdm
+
+
+def call(the_name, **params):
+    try:
+        answer = mmdm.invoke_operator(the_name, **params)
+        return {"ok": True, "data": answer.get("data"), "refusal": ""}
+    except BaseException as exc:
+        return {"ok": False, "data": None, "refusal": str(exc)[:400]}
+
+
+def cells():
+    state = mmdm.invoke_operator("state")["data"]
+    look = mmdm.invoke_operator("appearance")["data"]
+    return {"edit": state["edit_identity"], "history": state["history_cell_identity"],
+            "view": look["view_key"], "depth": state["undo_depth"], "frame": state["frame"]}
+
+
+def say(payload):
+    print(__MARK__ + json.dumps(payload))
+'''
+
+
+def fold(text, limit=900):
+    joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
+    return joined[:limit]
+
+
+class Host(object):
+    """一台无窗口宿主：一次请求一段脚本，于是每段脚本都是自己那一层最外层作用域。"""
+
+    def __init__(self, label):
+        self.port = PortOnAHostWithNoWindow(label=label)
+
+    def run(self, code, what):
+        answer = run_code(self.port.port, "import mmdm\n" + code)
+        if answer.get("status") != "ok":
+            raise AssertionError("%s did not run: %s" % (what, fold(json.dumps(answer))))
+        return answer
+
+    def arm(self, script, what):
+        answer = self.run(script, what)
+        for line in (answer.get("stdout") or "").splitlines():
+            if line.startswith(MARK):
+                return json.loads(line[len(MARK):])
+        raise AssertionError("the script printed no %s line: %s" % (MARK, fold(json.dumps(answer))))
+
+    def close(self):
+        self.port.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+        return False
+
+
+def script(body):
+    return CALLS.replace("__MARK__", repr(MARK)) + body
+
+
+BUILD = '''
+call("new_project")
+call("new_project")
+call("add_model", path=__CHAIN__)
+call("select_row", row="model:0")
+'''
+
+STORE_FIRST = script('''
+call("state")
+call("row_model")
+first = call("derived_store")
+second = call("derived_store")
+say({"first": first, "second": second})
+''')
+STORE_CAP = script('''
+say({"cap": call("derived_store_budget", bytes=__HELD__)})
+''')
+STORE_AFTER = script('''
+after = call("derived_store")
+back = call("derived_store_budget", bytes=__DEFAULT__)
+say({"after": after, "back": back})
+''')
+
+WORLD_OPEN = script('''
+fresh = call("world_diagnostics")
+call("new_project")
+call("new_project")
+call("add_model", path=__CHAIN__)
+stood = call("world_diagnostics")
+call("set_preview", name="real-time")
+nothing = call("reset_physics")
+call("set_preview", name="export")
+say({"fresh": fresh, "stood": stood, "nothing": nothing})
+''')
+WORLD_WALK = script('''
+call("set_frame", frame=10)
+tenth = call("world_diagnostics")
+in_export = call("reset_physics")
+call("set_frame", frame=5)
+rewound = call("world_diagnostics")
+refused = call("set_frame", frame=-1)
+say({"tenth": tenth, "in_export": in_export, "rewound": rewound, "refused": refused, "standing": cells()})
+''')
+WORLD_FILL = script('''
+call("state")
+call("row_model")
+say({"store": call("derived_store")})
+''')
+WORLD_CAP = script('''
+say({"cap": call("derived_store_budget", bytes=1)})
+''')
+WORLD_SETTLED = script('''
+say({"settled": call("derived_store"), "back": call("derived_store_budget", bytes=__DEFAULT__)})
+''')
+WORLD_REAL_TIME = script('''
+call("set_preview", name="real-time")
+reset = call("reset_physics")
+dropped = call("world_diagnostics")
+went = call("set_frame", frame=11)
+rebuilt = call("world_diagnostics")
+call("set_frame", frame=11)
+hit = call("world_diagnostics")
+call("step_frame", frames=1)
+stepped = call("world_diagnostics")
+say({"reset": reset, "dropped": dropped, "went": went, "rebuilt": rebuilt, "hit": hit, "stepped": stepped,
+     "standing": cells()})
+''')
+
+EDITS = script('''
+report = []
+
+
+def written(the_name, **params):
+    before = cells()
+    answer = call(the_name, **params)
+    after = cells()
+    report.append({"name": the_name, "ok": answer["ok"], "refusal": answer["refusal"],
+                   "edit_moved": before["edit"] != after["edit"],
+                   "history_same": before["history"] == after["history"],
+                   "view_moved": before["view"] != after["view"]})
+    return answer
+
+
+def refused(the_name, **params):
+    before = cells()
+    answer = call(the_name, **params)
+    after = cells()
+    report.append({"name": the_name, "refused": not answer["ok"], "ok": answer["ok"],
+                   "refusal": answer["refusal"], "edit_same": before["edit"] == after["edit"]})
+    return answer
+
+
+call("new_project")
+call("add_model", path=__CHAIN__)
+call("select_row", row="model:0")
+refused("motion_set_key", name="no-such-bone", frame=10, translation=[0, 0, 0])
+bone = ""
+morph = ""
+for refusal in [item["refusal"] for item in report if item["name"] == "motion_set_key"]:
+    head = refusal.split("bones: '")
+    if len(head) > 1:
+        bone = head[1].split("'")[0]
+refused("motion_set_morph_key", morph="no-such-morph", frame=20, weight=0.5)
+for refusal in [item["refusal"] for item in report if item["name"] == "motion_set_morph_key"]:
+    head = refusal.split("morph(s): '")
+    if len(head) > 1:
+        morph = head[1].split("'")[0]
+refused("set_profile", profile="no-such-profile")
+refused("camera_delete_key", frame=99)
+written("motion_set_key", name=bone, frame=10, translation=[1, 2, 3], rotation=[0, 0, 0, 1])
+written("motion_set_key", name=bone, frame=10, interpolation={"rotation": [10, 20, 30, 40]})
+written("keypose", bone=bone, frame=11)
+written("camera_set_key", frame=30, look_at=[0, 10, 0], rotation=[0, 0, 0, 1], distance=-30, fov=30)
+written("camera_delete_key", frame=30)
+before_the_switch = call("state")["data"]
+written("switch_physics", on=False)
+after_the_switch = call("state")["data"]
+written("set_profile", profile="stable")
+written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
+call("push_checkpoint")
+written("motion_delete_key", name=bone, frame=10)
+call("select_key", row="morph:0", frame=20)
+written("delete_key")
+written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
+written("motion_delete_morph_key", morph=morph, frame=20)
+say({"report": report, "bone": bone, "morph": morph, "physics": [before_the_switch["physics"],
+     after_the_switch["physics"]], "profiles": [before_the_switch["profile"], after_the_switch["profile"]]})
+''')
+
+DIGEST = script('''
+call("new_project")
+fresh = cells()
+timeline = call("timeline")["data"]
+edit = call("digest", scope="edit_data")
+again = call("digest", scope="edit_data")
+batch = call("digest", scope="viewport_batch")
+call("new_project")
+call("set_start_frame", frame=10)
+opened = call("timeline")["data"]
+say({"fresh": fresh, "timeline": timeline, "edit": edit, "again": again, "batch": batch, "opened": opened})
+''')
+
+_ARMS = {}
+
+
+def an_arm(name, build):
+    if name not in _ARMS:
+        _ARMS[name] = build()
+    return _ARMS[name]
+
+
+def the_store_arm():
+    def build():
+        with Host("t432-the-store-account") as host:
+            first = host.arm(STORE_FIRST, "derived_store twice")
+            held = first["first"]["data"]["held_bytes"]
+            cap = host.arm(STORE_CAP.replace("__HELD__", str(held)), "a cap on the account")
+            after = host.arm(STORE_AFTER.replace("__DEFAULT__", str(DEFAULT_BUDGET)), "the account again")
+        return {"first": first, "cap": cap, "after": after, "held": held}
+    return an_arm("store", build)
+
+
+def the_world_arm():
+    def build():
+        with Host("t432-the-world-walks") as host:
+            first = host.arm(WORLD_OPEN.replace("__CHAIN__", repr(CHAIN)), "the session the world walks")
+            walk = host.arm(WORLD_WALK, "the world walked, rewound and refused")
+            filled = host.arm(WORLD_FILL, "the cells a cap may drop")
+            cap = host.arm(WORLD_CAP, "a cap of one byte")
+            settled = host.arm(WORLD_SETTLED.replace("__DEFAULT__", str(DEFAULT_BUDGET)), "the settled account")
+            again = host.arm(WORLD_REAL_TIME, "the real-time preview's reset and the rebuild")
+        return {"first": first, "walk": walk, "filled": filled, "cap": cap, "settled": settled, "again": again}
+    return an_arm("world", build)
+
+
+def the_digest_arm():
+    def build():
+        with Host("t432-the-digest-names-its-scope") as host:
+            return host.arm(DIGEST, "the digest and the timeline")
+    return an_arm("digest", build)
+
+
+def the_edit_writes_arm():
+    def build():
+        with Host("t432-thirteen-write-doors") as host:
+            report = host.arm(EDITS.replace("__CHAIN__", repr(CHAIN)), "the thirteen write doors")
+        return report
+    return an_arm("edits", build)
+
+
+def numbers(data):
+    return isinstance(data, dict) and all(isinstance(data.get(key), int) for key in ("held_bytes", "budget_bytes"))
+
+
+def store_problems(arm):
+    problems = []
+    first, second = arm["first"]["first"], arm["first"]["second"]
+    for label, answer in (("the first reading", first), ("the second reading", second)):
+        if not answer["ok"] or not numbers(answer["data"]):
+            problems.append("%s of the store's account did not answer two byte counts: %r"
+                            % (label, (answer.get("refusal") or answer.get("data"))))
+    if problems:
+        return problems
+    if first["data"]["held_bytes"] != second["data"]["held_bytes"]:
+        problems.append("two readings of the account answered %d and %d byte(s): a reading of the account is not"
+                        " supposed to fill or drop a cell"
+                        % (first["data"]["held_bytes"], second["data"]["held_bytes"]))
+    cap, after = arm["cap"]["cap"], arm["after"]["after"]
+    if not cap["ok"] or not numbers(cap["data"]):
+        problems.append("the call that named the cap the account already has did not answer the account: %r"
+                        % (cap.get("refusal") or cap.get("data"),))
+        return problems
+    if cap["data"]["budget_bytes"] != arm["held"]:
+        problems.append("the cap named %d byte(s) and budget_bytes answered %d: the cap this call names is the"
+                        " cap the account answers with" % (arm["held"], cap["data"]["budget_bytes"]))
+    if after["data"]["budget_bytes"] != arm["held"]:
+        problems.append("after the cap the account answers %d byte(s) where the cap named %d"
+                        % (after["data"]["budget_bytes"], arm["held"]))
+    if after["data"]["held_bytes"] != first["data"]["held_bytes"]:
+        problems.append("a cap a store already stands under changed what it holds: %d byte(s) before, %d after"
+                        % (first["data"]["held_bytes"], after["data"]["held_bytes"]))
+    return problems
+
+
+def world_problems(arm):
+    problems = []
+    first, walk, settled, again = arm["first"], arm["walk"], arm["settled"], arm["again"]
+    fresh = first["fresh"]["data"] or {}
+    if fresh.get("world_builds") != 0 or fresh.get("steps") != 0:
+        problems.append("a session nobody moved holds no world, and this one answers world_builds=%r steps=%r"
+                        % (fresh.get("world_builds"), fresh.get("steps")))
+    tenth = walk["tenth"]["data"] or {}
+    if tenth.get("world_builds") != 1:
+        problems.append("the first move built the world %r time(s) where it builds once"
+                        % (tenth.get("world_builds"),))
+    if not isinstance(tenth.get("steps"), int) or tenth["steps"] <= 0 or tenth.get("substeps", 0) <= 0:
+        problems.append("the world walked the segment and took substeps, and this reading answers steps=%r"
+                        " substeps=%r" % (tenth.get("steps"), tenth.get("substeps")))
+    if walk["standing"]["frame"] != 5:
+        problems.append("the rewind put the cursor on %r where it named frame 5" % (walk["standing"]["frame"],))
+    rewound = walk["rewound"]["data"] or {}
+    if rewound.get("snapshot_restores") != 1:
+        problems.append("a frame behind the world was reached from a snapshot %r time(s) where the ring puts it back"
+                        " once" % (rewound.get("snapshot_restores"),))
+    if rewound.get("replayed_frames") != 5:
+        problems.append("the frames between that snapshot and the target were walked again %r time(s) where the"
+                        " target is five frames past the start" % (rewound.get("replayed_frames"),))
+    if rewound.get("world_builds") != tenth.get("world_builds"):
+        problems.append("the snapshot answered the rewind, and the world was built again: %r -> %r"
+                        % (tenth.get("world_builds"), rewound.get("world_builds")))
+    if walk["refused"]["ok"]:
+        problems.append("a frame before the start frame was accepted")
+    if "earlier than the start frame" not in walk["refused"]["refusal"]:
+        problems.append("the refusal of a frame before the start frame does not name the start frame: %r"
+                        % (walk["refused"]["refusal"],))
+    if walk["in_export"]["ok"] or "'export'" not in walk["in_export"]["refusal"] \
+            or "'real-time'" not in walk["in_export"]["refusal"]:
+        problems.append("in the export preview reset_physics is refused by name and the refusal names both previews,"
+                        " and this one answers %r" % (walk["in_export"].get("refusal") or "yes",))
+    if first["nothing"]["ok"] or "nothing to reseed" not in first["nothing"]["refusal"]:
+        problems.append("in the real-time preview a store that holds no world has nothing to reseed, and this call"
+                        " answered %r" % (first["nothing"].get("refusal") or "yes",))
+    held = (settled["settled"]["data"] or {}).get("held") or {}
+    dropped = (settled["settled"]["data"] or {}).get("dropped") or {}
+    stood_world = (arm["filled"].get("store", {}).get("data") or {}).get("held", {}).get("world", 0)
+    if stood_world <= 0:
+        problems.append("the account of this session carries no world row before the cap, so the cap cannot be told"
+                        " from a store that never held one")
+    elif held.get("world") != stood_world:
+        problems.append("a cap of one byte took the world away: its row answered %r byte(s) where it stood at %r"
+                        % (held.get("world"), stood_world))
+    if dropped.get("world") != 0:
+        problems.append("the world is counted as dropped %r time(s): it is not in the table a cap walks"
+                        % (dropped.get("world"),))
+    if dropped.get("row_model", 0) <= 0 and dropped.get("state", 0) <= 0:
+        problems.append("the same settle dropped nothing of the cells that table names: %r"
+                        % (dropped,))
+    reset, rebuilt, hit, stepped = again["reset"], again["rebuilt"]["data"] or {}, again["hit"]["data"] or {}, \
+        again["stepped"]["data"] or {}
+    if not reset["ok"]:
+        problems.append("in the real-time preview reset_physics threw the world away, and this one answered %r"
+                        % (reset.get("refusal"),))
+    dropped_now = again["dropped"]["data"] or {}
+    if dropped_now.get("world_builds") != tenth.get("world_builds"):
+        problems.append("the store holds no world after the reset, and the build count it dropped reads %r where it"
+                        " stood at %r" % (dropped_now.get("world_builds"), tenth.get("world_builds")))
+    if dropped_now.get("substeps") != 0:
+        problems.append("the account of the world that was dropped went with it, and %r substep(s) stand"
+                        % (dropped_now.get("substeps"),))
+    if rebuilt.get("world_builds") != tenth.get("world_builds", 0) + 1:
+        problems.append("the move after the reset built the world again: world_builds reads %r where %r stood"
+                        % (rebuilt.get("world_builds"), tenth.get("world_builds")))
+    if not rebuilt.get("substeps"):
+        problems.append("the rebuilt world walked the frame it was built on and took %r substep(s)"
+                        % (rebuilt.get("substeps"),))
+    if stepped.get("world_builds") != rebuilt.get("world_builds"):
+        problems.append("one frame on needs no second build: %r -> %r"
+                        % (rebuilt.get("world_builds"), stepped.get("world_builds")))
+    if hit.get("hit") is not True or hit.get("substeps") != 0:
+        problems.append("a frame the world already stands on is a hit and takes no substep; this one answers hit=%r"
+                        " substeps=%r" % (hit.get("hit"), hit.get("substeps")))
+    if hit.get("world_builds") != rebuilt.get("world_builds"):
+        problems.append("a hit built the world again: %r -> %r" % (rebuilt.get("world_builds"), hit.get("world_builds")))
+    if again["standing"]["frame"] != 12:
+        problems.append("step_frame moved the cursor to %r where one frame on from 11 is 12"
+                        % (again["standing"]["frame"],))
+    if not stepped.get("substeps"):
+        problems.append("one frame on is one frame of the world, and its account took %r substep(s)"
+                        % (stepped.get("substeps"),))
+    return problems
+
+
+def digest_problems(arm):
+    problems = []
+    edit = arm["edit"]["data"] or {}
+    if arm["edit"]["ok"] and edit.get("scope") != "edit_data":
+        problems.append("the digest answer names the scope %r where this call asked for edit_data"
+                        % (edit.get("scope"),))
+    if edit.get("value") != arm["fresh"]["edit"]:
+        problems.append("the edit-data digest is %r where the value this session carries answers %r: the digest is"
+                        " the identity the value was built with" % (str(edit.get("value"))[:16],
+                                                                    str(arm["fresh"]["edit"])[:16]))
+    if (arm["again"]["data"] or {}).get("value") != edit.get("value"):
+        problems.append("the same value digests to %r and %r on two calls"
+                        % (str((arm["again"]["data"] or {}).get("value"))[:16], str(edit.get("value"))[:16]))
+    if arm["batch"]["ok"] or not arm["batch"]["refusal"]:
+        problems.append("the digest of a batch this layer cannot assemble was answered instead of refused")
+    timeline = arm["timeline"] or {}
+    if timeline.get("start_frame") != 0 or timeline.get("max_key_frame") != 0:
+        problems.append("the timeline of a new project starts at %r and its keys reach %r where a new project stands"
+                        " on its start frame" % (timeline.get("start_frame"), timeline.get("max_key_frame")))
+    if timeline.get("camera_keys") != 0:
+        problems.append("the new project's camera track holds %r key(s)" % (timeline.get("camera_keys"),))
+    if not isinstance(timeline.get("fps"), int) or timeline["fps"] <= 0:
+        problems.append("the timeline answers %r frame(s) per second" % (timeline.get("fps"),))
+    opened = arm["opened"] or {}
+    if opened.get("start_frame") != 10 or opened.get("max_key_frame") != 10:
+        problems.append("the session this call opened starts at frame 10 and carries no key, so its keys reach that"
+                        " same frame, and the timeline answers start_frame=%r max_key_frame=%r"
+                        % (opened.get("start_frame"), opened.get("max_key_frame")))
+    return problems
+
+
+def edit_problems(arm):
+    problems = []
+    report = arm["report"]
+    if not arm["bone"] or not arm["morph"]:
+        problems.append("the two refusals listed neither a bone nor a morph (%r, %r): the calls below name them out of"
+                        " those lists" % (arm["bone"], arm["morph"]))
+    for item in report:
+        if "refused" in item:
+            if not item["refused"]:
+                problems.append("%r was answered yes where this run names a name the value does not carry" % (item["name"],))
+            if not item["edit_same"]:
+                problems.append("a refused %r moved the edit data" % (item["name"],))
+            continue
+        if not item["ok"]:
+            problems.append("%r was refused: %r" % (item["name"], item["refusal"]))
+            continue
+        if not item["edit_moved"]:
+            problems.append("%r ran and moved no cell of the edit data" % (item["name"],))
+        if not item["history_same"]:
+            problems.append("%r wrote a cell of the history itself" % (item["name"],))
+        if item["view_moved"]:
+            problems.append("%r moved the view's picture key where its face says the view is not written" % (item["name"],))
+    if arm["physics"][0] is not True or arm["physics"][1] is not False:
+        problems.append("switch_physics off left the document's physics cell at %r -> %r" % tuple(arm["physics"]))
+    return problems
+
+
+class TheReadingsTheDoorAnswersTest(unittest.TestCase):
+
+    def test_the_store_account_names_the_store(self):
+        arm = the_store_arm()
+        problems = store_problems(arm)
+        print("[T432] store: held=%r budget=%r frames=%r" % (arm["first"]["first"]["data"]["held_bytes"],
+                                                             arm["first"]["first"]["data"]["budget_bytes"],
+                                                             arm["first"]["first"]["data"]["frames_held"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+        doctored = json.loads(json.dumps(arm))
+        doctored["first"]["second"]["data"]["held_bytes"] += 1
+        self.assertTrue(store_problems(doctored), "two readings that disagree on the bytes were accepted")
+        doctored = json.loads(json.dumps(arm))
+        doctored["cap"]["cap"]["data"]["budget_bytes"] = 0
+        red = store_problems(doctored)
+        self.assertTrue(red, "a cap the account does not answer with was accepted")
+        self.assertIn("budget", " ".join(red))
+
+    def test_the_digest_names_the_scope_it_was_asked_for(self):
+        arm = the_digest_arm()
+        problems = digest_problems(arm)
+        print("[T432] digest: %r over scope %r; timeline %r"
+              % (str((arm["edit"]["data"] or {}).get("value"))[:16], (arm["edit"]["data"] or {}).get("scope"),
+                 arm["timeline"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+        doctored = json.loads(json.dumps(arm))
+        doctored["batch"]["ok"] = True
+        self.assertTrue(digest_problems(doctored), "a batch this layer cannot assemble was accepted")
+        doctored = json.loads(json.dumps(arm))
+        doctored["opened"]["max_key_frame"] = 0
+        red = digest_problems(doctored)
+        self.assertTrue(red, "a session with no key that reaches another frame than its start was accepted")
+        self.assertIn("max_key_frame", " ".join(red))
+
+    def test_the_world_is_walked_rewound_and_reset(self):
+        arm = the_world_arm()
+        problems = world_problems(arm)
+        print("[T432] world: tenth=%r rewound=%r rebuilt=%r hit=%r"
+              % (arm["walk"]["tenth"]["data"], arm["walk"]["rewound"]["data"], arm["again"]["rebuilt"]["data"],
+                 arm["again"]["hit"]["data"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+        doctored = json.loads(json.dumps(arm))
+        doctored["walk"]["rewound"]["data"]["snapshot_restores"] = 0
+        red = world_problems(doctored)
+        self.assertTrue(red, "a rewind that took no snapshot was accepted")
+        self.assertIn("snapshot", " ".join(red))
+        doctored = json.loads(json.dumps(arm))
+        doctored["settled"]["settled"]["data"]["held"]["world"] = 0
+        red = world_problems(doctored)
+        self.assertTrue(red, "a cap that took the world away was accepted")
+        self.assertIn("world", " ".join(red))
+        doctored = json.loads(json.dumps(arm))
+        doctored["again"]["hit"]["data"]["substeps"] = 4
+        self.assertTrue(world_problems(doctored), "a hit that took substeps was accepted")
+
+    def test_every_edit_write_door_lands_its_value(self):
+        arm = the_edit_writes_arm()
+        problems = edit_problems(arm)
+        names = [item["name"] for item in arm["report"] if "refused" not in item]
+        print("[T432] edit writes: %d door(s) ran, %d refusal(s)" % (len(names), len(arm["report"]) - len(names)))
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(len(names), 12, "the twelve doors this case names are not the twelve it ran: %r" % (names,))
+        doctored = json.loads(json.dumps(arm))
+        door = [item for item in doctored["report"] if item.get("edit_moved") is True][0]
+        door["edit_moved"] = False
+        red = edit_problems(doctored)
+        self.assertTrue(red, "a write door that moved nothing was accepted")
+        self.assertIn(door["name"], " ".join(red))
+        doctored = json.loads(json.dumps(arm))
+        door = [item for item in doctored["report"] if item.get("history_same") is True][0]
+        door["history_same"] = False
+        self.assertTrue(edit_problems(doctored), "a write door that wrote the history was accepted")
+        doctored = json.loads(json.dumps(arm))
+        for item in doctored["report"]:
+            if "refused" in item:
+                item["refused"] = False
+                break
+        self.assertTrue(edit_problems(doctored), "a call that was not refused was accepted")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
