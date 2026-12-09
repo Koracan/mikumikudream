@@ -11,6 +11,7 @@
 """
 import os
 import shutil
+import ssl
 import subprocess
 import sys
 import unittest
@@ -237,6 +238,38 @@ def fetch_tag_clone(url, dest, tag, expect_commit, name, log=print):
     return dest
 
 
+def _tls_verification_failed(exc):
+    """urllib 把证书错误包在 URLError.reason 里，两种形状都认。"""
+    return isinstance(getattr(exc, "reason", exc), ssl.SSLCertVerificationError)
+
+
+def _stream(url, dest, verify, timeout=120):
+    context = None
+    if not verify:
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context))
+    with opener.open(url, timeout=timeout) as response, open(dest, "wb") as handle:
+        while True:
+            chunk = response.read(1 << 20)
+            if not chunk:
+                break
+            handle.write(chunk)
+
+
+def _download(url, dest, log=print):
+    """先按 TLS 校验取；只有校验失败才不校验地再取一次，字节由调用方的 pin 判。"""
+    try:
+        _stream(url, dest, verify=True)
+    except Exception as exc:  # noqa: BLE001
+        if not _tls_verification_failed(exc):
+            raise
+        log("[WARN] the TLS certificate check failed (%s); fetching once more without it, the pinned sha256 still "
+            "decides what is accepted: %s" % (exc, url))
+        _stream(url, dest, verify=False)
+
+
 def fetch_tarball(ref, vendor_root, url, expect_sha256, log=print):
     """下载 tarball，下载完就核 sha256，不符就删掉半成品并红。"""
     dest = os.path.join(vendor_root, PATHS[ref])
@@ -251,12 +284,7 @@ def fetch_tarball(ref, vendor_root, url, expect_sha256, log=print):
         part = dest + ".part"
         log("[INFO] downloading %s -> %s" % (url, dest))
         try:
-            with urllib.request.urlopen(url, timeout=120) as response, open(part, "wb") as handle:
-                while True:
-                    chunk = response.read(1 << 20)
-                    if not chunk:
-                        break
-                    handle.write(chunk)
+            _download(url, part, log=log)
         except Exception as exc:  # noqa: BLE001
             _discard(part)
             raise VendorRefFetchError("the download failed: %s (%s)" % (exc, url))
