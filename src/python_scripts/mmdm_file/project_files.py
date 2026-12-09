@@ -13,3 +13,9 @@ def with_extension(path):
 
 def encoding_of(path):
     return 'text' if os.path.splitext(path)[1].lower() == TEXT_EXTENSION else 'binary'
+
+
+def is_a_project(path):
+    """Whether this path is one of the two spellings a project file goes by."""
+    name = path.lower()
+    return name.endswith(BINARY_EXTENSION) or name.endswith(TEXT_EXTENSION)

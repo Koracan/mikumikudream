@@ -1,6 +1,7 @@
 import runpy
 
 import mmdm
+from mmdm_file import dropped
 from PySide6.QtCore import QObject, Slot
 
 
@@ -39,6 +40,11 @@ class Commands(QObject):
     @mmdm.command
     def export_baked_vmd(self):
         _the_script('mmdm_file.export_baked_vmd')
+
+    @Slot('QVariantList')
+    @mmdm.command
+    def drop_files(self, urls):
+        dropped.open_dropped(urls)
 
     @Slot()
     @mmdm.command

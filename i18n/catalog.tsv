@@ -573,6 +573,18 @@ time_view.range	en	[%1..%2]
 time_view.range	zh	[%1..%2]
 time_view.time	en	t = %1 s (%2 fps)
 time_view.time	zh	t = %1 s（%2 fps）
+toast.drop.camera	en	loaded the camera track of %s (%s key(s))
+toast.drop.camera	zh	已载入 %s 的相机动作（%s 条键）
+toast.drop.camera_left_out	en	loaded the camera track of %s (%s key(s)); %s bone and %s morph key(s) were left out
+toast.drop.camera_left_out	zh	已载入 %s 的相机动作（%s 条键）；另有 %s 条骨键与 %s 条形态键没有载入
+toast.drop.model	en	added the model %s (%s bone(s))
+toast.drop.model	zh	已加入模型 %s（%s 根骨）
+toast.drop.motion	en	loaded %s into the current model (%s bone key(s), %s morph key(s))
+toast.drop.motion	zh	已把 %s 载入当前模型的动作为 %s 条骨键、%s 条形态键
+toast.drop.motion_left_out	en	loaded %s into the current model (%s bone key(s), %s morph key(s)); %s camera key(s) were left out
+toast.drop.motion_left_out	zh	已把 %s 载入当前模型的动作为 %s 条骨键、%s 条形态键；另有 %s 条相机键没有载入
+toast.drop.project	en	opened the project %s (%s model instance(s))
+toast.drop.project	zh	已打开工程 %s（%s 个模型实例）
 toast.keys.copied	en	Copied %s key(s) from %s row(s), anchored at frame %s
 toast.keys.copied	zh	复制了 %s 条键（%s 行），锚在第 %s 帧
 toast.keys.cut	en	Cut %s key(s) from %s row(s) into the key clipboard
@@ -597,6 +609,10 @@ toast.problem.commands_no_exe_dir	en	this run cannot get the exe's own directory
 toast.problem.commands_no_exe_dir	zh	这一跑取不到 exe 自己的目录，它的 commands 模块没有路径
 toast.problem.commands_no_object	en	the commands module at %1 published no object
 toast.problem.commands_no_object	zh	%1 那个 commands 模块没有交出对象
+toast.problem.drop_failed	en	the dropped file %s could not be opened: %s
+toast.problem.drop_failed	zh	拖进来的文件 %s 打不开：%s
+toast.problem.drop_unknown	en	the dropped path %s is not one this window opens (it opens .pmx, .vmd, .mmdm and .mmdm.json)
+toast.problem.drop_unknown	zh	拖进来的 %s 不是这个窗口能打开的东西（它能打开 .pmx、.vmd、.mmdm 与 .mmdm.json）
 toast.problem.gesture_failed	en	the time view's gesture failed: %1
 toast.problem.gesture_failed	zh	时间视图的动作失败：%1
 toast.problem.gesture_script_missing	en	the time view's gesture script is not beside this program (%1)
