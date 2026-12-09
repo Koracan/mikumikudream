@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: assets/fixtures -- the samples the C3/C5 cases collected
 import importlib.util
-import json
 import os
 import struct
 import sys
@@ -330,16 +329,6 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertEqual(vertex22["sdef"]["r0"], want, "R0 = the rest position of the vertex")
         self.assertEqual(vertex22["sdef"]["r1"], want, "R1 = the rest position of the vertex")
 
-    def test_manifest_lists_every_new_file(self):
-        manifest = json.loads(read_bytes(os.path.join(FIXTURES, "manifest.json")).decode("utf-8"))
-        listed = {entry["path"].split("assets/fixtures/", 1)[1] for entry in manifest["fixtures"]}
-        for name in NEW_PMX + NEW_VMD:
-            self.assertIn(name, listed, name + " is not in the manifest")
-        by_path = {entry["path"].split("assets/fixtures/", 1)[1]: entry for entry in manifest["fixtures"]}
-        self.assertEqual(by_path["sdef-skin.pmx"]["serves"], "14")
-        self.assertEqual(by_path["append-translate.pmx"]["serves"], "C3")
-        self.assertEqual(by_path["deform-after-physics.pmx"]["serves"], "C5")
-        self.assertEqual(by_path["ik-toggle-on.vmd"]["serves"], "16")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

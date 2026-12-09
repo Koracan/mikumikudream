@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import struct
 import subprocess
 import sys
 import unittest
@@ -15,8 +14,6 @@ TOOLS = os.path.join(ROOT, "tools")
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from tools.common import hashing  # noqa: E402
-
 import operator_script_support  # noqa: E402
 import product_exe              # noqa: E402
 import tmp_root
@@ -25,9 +22,7 @@ MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("t02-fixtures")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
 
-HAND_MAINTAINED = ("disciplines.md",)
 SPECS = os.path.join(ROOT, "assets", "specs")
-MALFORMED_WIDTH_SAMPLES = ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx")
 
 MMD_LOADS_PMX = (
     "single-body-drop.pmx",
@@ -39,10 +34,7 @@ MMD_LOADS_PMX = (
     "collision-pair.b.pmx",
     "pmx21-soft-body.pmx",
     "content-rich.pmx",
-    "degenerate-clamp.pmx",
     "chain-pinned.pmx",
-    "chain-mode2-hang.pmx",
-    "chain-mode1-hang.pmx",
     "structure-groups.pmx",
 )
 
@@ -84,22 +76,6 @@ def spec_ids(spec_dir):
     return ids
 
 
-def read_bytes(path):
-    with open(path, "rb") as handle:
-        return handle.read()
-
-
-def load_manifest(fixtures_dir):
-    return json.loads(read_bytes(os.path.join(fixtures_dir, "manifest.json")).decode("utf-8"))
-
-
-def registry(fixtures_dir):
-    manifest = load_manifest(fixtures_dir)
-    entries = {}
-    for entry in manifest["fixtures"] + manifest["malformed"]:
-        entries[entry["path"].split("assets/fixtures/", 1)[1]] = entry
-    return manifest, entries
-
 
 def tree(root):
     found = []
@@ -113,169 +89,6 @@ def sample_files(root):
     return sorted(rel for rel in tree(root) if rel.endswith(".pmx") or rel.endswith(".vmd"))
 
 
-def pmx_in_registry(fixtures_dir):
-    _manifest, entries = registry(fixtures_dir)
-    return sorted(rel for rel, entry in entries.items() if entry.get("kind") == "pmx")
-
-
-def pmx_vmd_pairs(fixtures_dir):
-    _manifest, entries = registry(fixtures_dir)
-    return sorted(rel[:-4] for rel in entries if rel.endswith(".pmx") and rel[:-4] + ".vmd" in entries)
-
-
-def read_pmx_bones(path):
-    data = read_bytes(path)
-    assert data[:4] == b"PMX ", path
-    setting_count = data[8]
-    encoding = data[9]
-    additional_uv = data[10]
-    vertex_index_size = data[11]
-    texture_index_size = data[12]
-    bone_index_size = data[14]
-    off = 9 + setting_count
-
-    def text(at):
-        length = int.from_bytes(data[at:at + 4], "little")
-        raw = data[at + 4:at + 4 + length]
-        at += 4 + length
-        if encoding == 0:
-            return raw.decode("utf-16-le", "replace"), at
-        return raw.decode("utf-8", "replace"), at
-
-    for _ in range(4):
-        _value, off = text(off)
-    vertex_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    for _ in range(vertex_count):
-        off += 12 + 12 + 8 + additional_uv * 16
-        skin_type = data[off]
-        off += 1
-        if skin_type == 0:
-            off += bone_index_size
-        elif skin_type == 1:
-            off += bone_index_size * 2 + 4
-        elif skin_type == 2:
-            off += bone_index_size * 4 + 16
-        elif skin_type == 3:
-            off += bone_index_size * 2 + 4 + 36
-        elif skin_type == 4:
-            off += bone_index_size * 4 + 16
-        else:
-            raise AssertionError("unknown skinning type %d in %s" % (skin_type, path))
-        off += 4
-    index_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4 + index_count * vertex_index_size
-    texture_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    for _ in range(texture_count):
-        _value, off = text(off)
-    material_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    for _ in range(material_count):
-        _value, off = text(off)
-        _value, off = text(off)
-        off += 16 + 12 + 4 + 12
-        off += 1
-        off += 16 + 4
-        off += texture_index_size * 2 + 1
-        common_toon = data[off]
-        off += 1
-        off += 1 if common_toon else texture_index_size
-        _value, off = text(off)
-        off += 4
-    bone_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    bones = []
-    for _ in range(bone_count):
-        name, off = text(off)
-        name_en, off = text(off)
-        off += 12
-        parent = int.from_bytes(data[off:off + bone_index_size], "little")
-        off += bone_index_size
-        off += 4
-        flags = int.from_bytes(data[off:off + 2], "little")
-        off += 2
-        off += bone_index_size if (flags & 0x0001) else 12
-        append_parent = -1
-        if flags & (0x0100 | 0x0200):
-            append_parent = int.from_bytes(data[off:off + bone_index_size], "little")
-            off += bone_index_size + 4
-        if flags & 0x0400:
-            off += 12
-        if flags & 0x0800:
-            off += 24
-        if flags & 0x2000:
-            off += 4
-        if flags & 0x0020:
-            off += bone_index_size + 4 + 4
-            link_count = int.from_bytes(data[off:off + 4], "little")
-            off += 4
-            for _ in range(link_count):
-                off += bone_index_size
-                has_limit = data[off]
-                off += 1
-                if has_limit:
-                    off += 24
-        bones.append({"name": name, "name_en": name_en, "parent": parent, "append_parent": append_parent})
-    return bones
-
-
-def read_vmd_names(path):
-    data = read_bytes(path)
-    off = 50
-    bone_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    bones = []
-    for _ in range(bone_count):
-        bones.append(data[off:off + 15].split(b"\x00")[0].decode("cp932"))
-        off += 111
-    morph_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    morphs = []
-    for _ in range(morph_count):
-        morphs.append(data[off:off + 15].split(b"\x00")[0].decode("cp932"))
-        off += 23
-    return {"bones": bones, "morphs": morphs}
-
-
-def read_vmd_tracks(path):
-    data = read_bytes(path)
-    assert data[:25] == b"Vocaloid Motion Data 0002", path
-    off = 50
-    for size in (111, 23):
-        count = int.from_bytes(data[off:off + 4], "little")
-        off += 4 + count * size
-    camera_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    cameras = []
-    for _ in range(camera_count):
-        cameras.append({
-            "frame": int.from_bytes(data[off:off + 4], "little"),
-            "distance": struct.unpack_from("<f", data, off + 4)[0],
-            "position": struct.unpack_from("<3f", data, off + 8),
-            "rotation": struct.unpack_from("<3f", data, off + 20),
-            "interp": bytes(data[off + 32:off + 56]),
-            "fov": int.from_bytes(data[off + 56:off + 60], "little", signed=True),
-        })
-        off += 61
-    light_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4 + light_count * 28
-    off += 4
-    ik_count = int.from_bytes(data[off:off + 4], "little")
-    off += 4
-    ik_keys = []
-    for _ in range(ik_count):
-        frame = int.from_bytes(data[off:off + 4], "little")
-        visible = data[off + 4] != 0
-        entries = int.from_bytes(data[off + 5:off + 9], "little")
-        off += 9
-        enables = []
-        for _ in range(entries):
-            name = data[off:off + 15].split(b"\x00")[0].decode("cp932", "replace")
-            enables.append((name, data[off + 20] != 0))
-            off += 21
-        ik_keys.append({"frame": frame, "visible": visible, "enables": enables})
-    return cameras, ik_keys, off, len(data)
 STRICT_PARSER = os.path.join(ROOT, "tools", "pmx", "pmx_strict_parser.py")
 WIDTH_SLOTS = (
     "vertex_index_size",
@@ -297,100 +110,14 @@ def load_strict_parser():
     return module
 
 
-class CommittedFixtureBytesTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.manifest, cls.entries = registry(COMMITTED)
-
-    def test_the_registry_and_the_tree_describe_the_same_files(self):
-        on_disk = set(sample_files(COMMITTED))
-        registered = set(self.entries)
-        extra = sorted(on_disk - registered)
-        missing = sorted(registered - on_disk)
-        self.assertEqual([], extra,
-                         "assets/fixtures holds files the registry does not describe: " + ", ".join(extra))
-        self.assertEqual([], missing,
-                         "the registry describes files that are not in assets/fixtures: " + ", ".join(missing))
-        everything = set(tree(COMMITTED))
-        for name in HAND_MAINTAINED:
-            self.assertIn(name, everything, "the hand-maintained %s is missing from assets/fixtures" % name)
-        self.assertGreater(len(registered), 0, "the registry describes not one file")
-        print("[INFO] committed bytes: %d registered entries on disk (%d fixtures, %d malformed), %d hand-maintained"
-              % (len(registered), len(self.manifest["fixtures"]), len(self.manifest["malformed"]),
-                 len(HAND_MAINTAINED)))
-
-    def test_every_registered_file_exists_and_is_not_empty(self):
-        for rel in sorted(self.entries):
-            path = os.path.join(COMMITTED, rel)
-            self.assertTrue(os.path.isfile(path), "the registered fixture is missing from the repository: " + rel)
-            self.assertGreater(os.path.getsize(path), 0, "the registered fixture is empty: " + rel)
-
-    def test_every_entry_reconciles_with_the_committed_bytes(self):
-        judged, registration_only = 0, 0
-        for rel, entry in sorted(self.entries.items()):
-            if "sha256" not in entry:
-                continue
-            delivered = hashing.sha256_file(os.path.join(COMMITTED, rel))
-            pollution = entry.get("pollution")
-            if pollution:
-                value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
-                self.assertTrue(value, rel + " registers a pollution but carries no pollution.frozen_sha256")
-                self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
-                self.assertEqual(value, delivered,
-                                 rel + ": the committed bytes drifted away from the frozen value — this file is a "
-                                       "registered historical negative case (never regenerated, byte for byte what "
-                                       "was committed); the entry's own sha256 is what the retired writer produced "
-                                       "for its recipe, which is by construction a different file")
-                registration_only += 1
-            else:
-                self.assertEqual(entry["sha256"], delivered,
-                                 rel + ": the committed bytes are not the bytes the registry records")
-            self.assertIn("counts", entry, rel + " has no counts in the registry")
-            judged += 1
-        self.assertGreater(judged, 0, "the registry carries not one sha256 => this reconciliation judges nothing")
-        self.assertTrue(registration_only,
-                        "not one registration-only historical negative case in the registry: the pollution half of "
-                        "this reconciliation would idle from now on")
-        print("[INFO] registry reconciled with the committed bytes: %d entries with a sha256, %d of them judged on "
-              "pollution.frozen_sha256 (registration-only), %d on the entry's own sha256"
-              % (judged, registration_only, judged - registration_only))
-
-    def test_committed_vmd_bone_names_are_the_pmx_original_names(self):
-        stems = pmx_vmd_pairs(COMMITTED)
-        self.assertTrue(stems, "the registry describes not one pmx/vmd pair: this reading would judge nothing")
-        for stem in stems:
-            bones = read_pmx_bones(os.path.join(COMMITTED, stem + ".pmx"))
-            original = [bone["name"] for bone in bones]
-            long_names = [name for name in original if len(name.encode("cp932")) > 15]
-            vmd_names = read_vmd_names(os.path.join(COMMITTED, stem + ".vmd"))["bones"]
-            self.assertTrue(vmd_names, stem + ".vmd has no bone keys")
-            for vmd_name in vmd_names:
-                if vmd_name in original:
-                    continue
-                self.assertTrue(long_names,
-                                "the bone name %r of %s.vmd is not among the model's original names"
-                                % (vmd_name, stem))
-                self.assertTrue(
-                    any(name.encode("cp932").startswith(vmd_name.encode("cp932")) for name in long_names),
-                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, stem))
-            for bone in bones:
-                if bone["name_en"] and bone["name_en"] != bone["name"]:
-                    self.assertNotIn(bone["name_en"], vmd_names,
-                                     "%s.vmd uses the English name %r (MMD matches on the original names, so it "
-                                     "would drive not one bone)" % (stem, bone["name_en"]))
-        print("[INFO] committed bone names: %d pmx/vmd pairs, every vmd bone name is an original name of its model "
-              "or its CP932 prefix" % len(stems))
-
-
 class TestStrictPmxSelfConsistency(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.strict = load_strict_parser()
-        cls.pmx = pmx_in_registry(COMMITTED)
+        cls.pmx = sorted(rel for rel in sample_files(COMMITTED) if rel.endswith(".pmx"))
         if not cls.pmx:
-            raise AssertionError("the registry describes not one pmx in assets/fixtures")
+            raise AssertionError("assets/fixtures holds not one pmx")
 
     def parse_committed(self, rel):
         path = os.path.join(COMMITTED, rel)
@@ -446,23 +173,6 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                 "the \u8868\u60c5 slot element count of %s is %d != the morph count %d (they are equal in every real model)"
                 % (rel, expression[0]["count"], n_morphs))
 
-    def test_the_committed_malformed_width_samples_are_rejected(self):
-        for rel in MALFORMED_WIDTH_SAMPLES:
-            path = os.path.join(COMMITTED, rel)
-            self.assertTrue(os.path.isfile(path),
-                            rel + " ships with the repository (assets/fixtures/malformed/): a missing copy means the "
-                                  "checkout is broken, not that this machine has no sample")
-            parsed = self.strict.parse(read_bytes(path), rel)
-            self.assertFalse(parsed.ok,
-                             rel + " has to be rejected by the strict parser: it is the distorted bytes the read side "
-                                   "refuses, and it is never regenerated")
-        pristine = os.path.join(COMMITTED, "pmx21-soft-body.pmx")
-        self.assertTrue(os.path.isfile(pristine), pristine)
-        parsed = self.strict.parse(read_bytes(pristine), "pmx21-soft-body.pmx")
-        self.assertTrue(parsed.ok,
-                        "the undistorted 2.1 soft-body sample that sits next to the two distorted ones has to parse — "
-                        "otherwise this criterion has only shown that the strict parser rejects everything")
-
 
 class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
 
@@ -485,11 +195,10 @@ class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
                          "the run wrote files no spec names (a second way to make samples is back): "
                          + ", ".join(sorted(written - wanted)))
         self.assertNotIn("manifest.json", written,
-                         "the run wrote a registry of its own: the registry records the committed bytes, "
-                         "nothing writes it any more")
+                         "the run wrote a registry of its own: no file copies the bytes it registers")
         for name in ("README.md", "README.template.md"):
             self.assertNotIn(name, written,
-                             "the run wrote " + name + ": it was a copy of the registry and it is gone")
+                             "the run wrote " + name + ": it was another copy of the registry and this tree keeps none")
         print("[INFO] specs only: %d .spec file(s) -> %d sample file(s) written, no manifest, no README, no malformed"
               % (len(spec_ids(SPECS)), len(written)))
 

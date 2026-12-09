@@ -41,7 +41,7 @@ RECORDED = [
     for name in SABA_RECIPE
 ] + [
     dict(pattern="assets/fixtures/**", expect=None,
-         why="the stored sample models: manifest.json / README.md are text (lf), *.pmx / *.vmd are binary (binary)"),
+         why="the stored sample models: *.pmx / *.vmd are binary (binary), disciplines.md is prose with an eol rule of its own"),
     dict(pattern="third_party/**", expect="bytes",
          why="THIRD_PARTY_NOTICES records a sha256 per file (the bullet blob is CRLF and has to be compared byte for byte with the official tarball)"),
     dict(pattern="src/**", expect="lf",

@@ -28,4 +28,4 @@ MikuMikuDance 界面里手工导出的**相机**动作，**不是第三方资产
 `tests/modules/test_48_ingest_witnesses.py` 每次跑都拿它们与盘上的字节互核（字节数、sha256 都能自己复算）。
 
 **别把手工产物搬进 `assets/fixtures/`**：那是已提交样机的目录，`tests/modules/test_04_fixtures.py`
-拿登记册（`manifest.json`）对着盘上的字节逐条对账 —— 这正是本目录单独存在的理由。
+把盘上每一份 pmx 读到最后字节 —— 手工产物进去要么被当成样机，要么让这条读法变红，这正是本目录单独存在的理由。

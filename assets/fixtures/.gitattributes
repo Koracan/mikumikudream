@@ -1,6 +1,5 @@
 *.pmx binary
 *.vmd binary
-manifest.json text eol=lf
 README.md text eol=lf
 disciplines.md text eol=lf
 README.template.md text eol=lf

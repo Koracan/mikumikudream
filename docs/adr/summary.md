@@ -25,5 +25,5 @@
 - [0021](0021-a-candidate-is-the-key-about-to-be-written.md)：候选就是即将写入的键，产品答代价与留不住的骨，策略留在脚本
 - [0022](0022-the-assembly-crosses-as-a-snapshot-and-skinning-is-the-renderers.md)：一批字节以快照跨到绘制线程，骨流走贴图，蒙皮归渲染器
 - [0023](0023-the-runtime-data-root-and-the-extension-surfaces.md)：运行期贴 exe，数据根可退，用户的包装进一格，插件同级信任
-- [0024](0024-readings-criteria-and-fixtures.md)：读数不进答案，样机只登记不重造，bench 只交读数不判红
+- [0024](0024-readings-criteria-and-fixtures.md)：读数不进答案，样机只提交不重造，bench 只交读数不判红
 - [0025](0025-a-material-morph-rewrites-this-beats-colours.md)：材质形态只改颜色那几格，颜色进每拍那一半，灰模不动

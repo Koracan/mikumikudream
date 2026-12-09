@@ -341,18 +341,17 @@ SELF_TEST_ONLY = {
         " tools/audit/check_recorded_bytes_eol.py): the rules table is judged on a doctored copy of the tree and the verdict is the"
         " bytes on disk, so no product change can touch it. It judges the repository's recorded bytes, not the product, so it"
         " belongs to the self-test tier and not to the fast one",
-    "test_54_fixture_channel_discipline": "the fixture generator and its register (assets/fixtures/manifest.json): the two-way"
-        " invariants, the frozen historical negatives and the byte facts are all read out of that register, which the audit"
-        " keeps out of the product surface by its own out-of-scope clause. It judges the test machine's fixtures, not the"
-        " product, so it belongs to the self-test tier and not to the fast one",
+    "test_54_fixture_channel_discipline": "the channel discipline of the committed VMDs (assets/fixtures): a motion carrying"
+        " camera keys may not also carry bone or morph keys unless it is one of the nine historical negatives, and the"
+        " camera-only sample is read to the end. It judges the test machine's fixtures, not the product, so it belongs to the"
+        " self-test tier and not to the fast one",
     "test_02_local_root": "where this machine's repository root and .local assets are found (tools/common/local_root.py): the single"
         " automatic candidate, the explicit overrides and git's own answer about a linked worktree. It judges a fact about this"
         " checkout -- the roots it lands in -- not any product behaviour, so it belongs to the self-test tier and not to"
         " the fast one",
-    "test_04_fixtures": "the committed samples under assets/fixtures (the register against the files both ways, the strict"
-        " parsers, the spec writer's file set) plus the generator's own reading: every case reads bytes this repository ships,"
-        " not a product behaviour. It judges the test machine's fixtures, so it belongs to the self-test tier and not to the"
-        " fast one",
+    "test_04_fixtures": "the committed samples under assets/fixtures (the strict parse of every pmx, the spec writer's file"
+        " set) plus the generator's own reading: every case reads bytes this repository ships, not a product behaviour. It"
+        " judges the test machine's fixtures, so it belongs to the self-test tier and not to the fast one",
     "test_05_python_embed": "the CPython runtime this tree ships (tools/runtime/python_embed.py, the pin, the archive on disk and the"
         " layout it stages into the package): it is the toolchain this machine unpacks, not a product behaviour. It judges the"
         " test machine's interpreter, so it belongs to the self-test tier and not to the fast one",
@@ -392,12 +391,6 @@ SELF_TEST_ONLY = {
     "test_21_collect_semantics": "the provenance cells the collector writes (kind, mode, switches, units, the path it read,"
         " its exit codes), judged on the bytes it leaves on disk against a fake export double: it judges the recorder script,"
         " not the product",
-    "test_23_append_fixture_shape": "the declared shape of the append fixture (assets/fixtures/append-keys.pmx and .vmd):"
-        " an independent byte reader reads the parent bone, the rotation child and the translation child. It judges the"
-        " fixture's shape, not the product",
-    "test_25_near_reach_motion": "the reach of the near-reach motion on the model it was written for"
-        " (assets/fixtures/single-leg-ik.pmx with two motions and one camera key): the arithmetic is over committed bytes, so"
-        " it judges the fixture, not the product",
     "test_27_fixture_shape": "the declared shape of every fixture (assets/fixtures, read with the independent byte reader"
         " tests/fixture_bytes.py): it judges the sample a case needs to exist, not the product",
     "test_53_c3c5_collect_assets": "the samples collected for the append-translate, deform-after-physics, sdef and pendulum"

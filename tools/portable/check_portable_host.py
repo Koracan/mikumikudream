@@ -356,10 +356,10 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
         return problems
     printed = printed_lines(script.get("stdout"))
     if as_count(printed.get("BONES")) != model["bones"]:
-        problems.append("the script printed bones=%r while the asset manifest says %s: that script is not"
+        problems.append("the script printed bones=%r while the asset says %s: that script is not"
                         " reading this host's session" % (printed.get("BONES"), model["bones"]))
     if as_count(printed.get("END")) != int(motion["end_frame"]):
-        problems.append("the script printed max_key_frame=%r while the asset manifest says %s for the motion this"
+        problems.append("the script printed max_key_frame=%r while the asset says %s for the motion this"
                         " criterion carried in" % (printed.get("END"), motion["end_frame"]))
     if os.path.normcase(str(printed.get("MODEL", ""))) != os.path.normcase(brought):
         problems.append("the script read the model %r while the criterion carried %s in: the script and this"
@@ -616,8 +616,8 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             after_state = after.get("result") if isinstance(after.get("result"), dict) else {}
             note(after_state.get("has_model") is True and as_count(after_state.get("bones")) == model["bones"],
                  "reading the session over the port now says the model is in it: has_model=true, bones=%s"
-                 " (the count the asset manifest gives)" % model["bones"],
-                 "the session reading after the load says has_model=%r bones=%r while the manifest says %s bones:"
+                 " (the count the asset gives)" % model["bones"],
+                 "the session reading after the load says has_model=%r bones=%r while the asset says %s bones:"
                  " that model is not really in that session"
                  % (after_state.get("has_model"), after_state.get("bones"), model["bones"]))
             note(os.path.normcase(str(after_state.get("model_reference", ""))) == os.path.normcase(brought),
@@ -640,7 +640,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                                                brought_motion, scrub)
             note(not problems,
                  "the packaged command line program ran a script over that same port, and that script's own"
-                 " reading is this host's session (bones %s and max key frame %s from the asset manifest, cursor"
+                 " reading is this host's session (bones %s and max key frame %s from the asset, cursor"
                  " scrubbed to frame %d, and the port stood on frame %s before it ran)"
                  % (model["bones"], motion["end_frame"], scrub, before_script_state.get("frame")),
                  " | ".join(problems))

@@ -14,6 +14,7 @@ import subprocess
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.pmx import pmx_strict_parser
 from tools.runtime import deploy_pyside6
 from tools.portable import portable_common as common
 from tools.runtime import verify_pyside6
@@ -28,80 +29,85 @@ WINDOW_PATH_MOTION = "single-body-drop.vmd"
 WINDOW_PATH_PROJECT = "window-path.project.json"
 WINDOW_PATH_TIMEOUT = 900
 FIXTURES_DIR = os.path.join(common.REPO_ROOT, "assets", "fixtures")
+VMD_HEADER = 50
+VMD_BONE_STRIDE = 111
+VMD_MORPH_STRIDE = 23
+VMD_CAMERA_STRIDE = 61
+VMD_LIGHT_STRIDE = 28
+VMD_SELF_SHADOW_STRIDE = 9
+VMD_IK_HEAD = 9
+VMD_IK_ENABLE_STRIDE = 21
+VMD_NAME_IN_KEY = 15
 
 WIDGETS_CELL = "widgets"
 CAPABILITY_LINE_PREFIX = "[CAPABILITY] "
 
 
+def vmd_end_frame(path):
+    """末帧：VMD 各段键帧的最大值，从字节数出来。"""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    off = VMD_HEADER
+    frames = []
+    for stride in (VMD_BONE_STRIDE, VMD_MORPH_STRIDE):
+        count = int.from_bytes(data[off:off + 4], "little")
+        off += 4
+        for _ in range(count):
+            frames.append(int.from_bytes(data[off + VMD_NAME_IN_KEY:off + VMD_NAME_IN_KEY + 4], "little"))
+            off += stride
+    for stride in (VMD_CAMERA_STRIDE, VMD_LIGHT_STRIDE, VMD_SELF_SHADOW_STRIDE):
+        count = int.from_bytes(data[off:off + 4], "little")
+        off += 4
+        for _ in range(count):
+            frames.append(int.from_bytes(data[off:off + 4], "little"))
+            off += stride
+    count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    for _ in range(count):
+        frames.append(int.from_bytes(data[off:off + 4], "little"))
+        entries = int.from_bytes(data[off + 5:off + 9], "little")
+        off += VMD_IK_HEAD + entries * VMD_IK_ENABLE_STRIDE
+    if off != len(data):
+        raise ValueError("%s was not read to the last byte (%d of %d)" % (path, off, len(data)))
+    return max(frames) if frames else 0
+
+
 def fixture_facts(fixtures=None):
-    """期望值从资产清单取；末帧是 VMD 所有键帧的最大值。-> ({名字: {path, sha256, end_frame}}, [失败行])"""
+    """期望值从资产自己读出：sha256 是文件的字节，末帧是 VMD 各段键帧的最大值。-> ({名字: {path, sha256, end_frame}}, [失败行])"""
     fixtures = fixtures or FIXTURES_DIR
     lines = []
-    manifest_path = os.path.join(fixtures, "manifest.json")
-    if not os.path.isfile(manifest_path):
-        return None, ["[FAIL] the source of the expected values is not there: %s (the asset manifest: both the last frame and the sha256 come from it)" % manifest_path]
-    try:
-        manifest = common.read_json(manifest_path)
-    except (ValueError, OSError) as exc:
-        return None, ["[FAIL] %s is unreadable: %s" % (manifest_path, exc)]
-    entries = {}
-    for entry in manifest.get("fixtures", []):
-        entries[os.path.basename(entry.get("path", ""))] = entry
     facts = {}
     for name in (WINDOW_PATH_MODEL, WINDOW_PATH_MOTION):
         path = os.path.join(fixtures, name)
-        entry = entries.get(name)
-        if entry is None:
-            lines.append("[FAIL] the manifest has no entry for %s (an expected value with no source)" % name)
-            continue
         if not os.path.isfile(path):
             lines.append("[FAIL] the input is not there: %s?" % path)
             continue
-        digest = common.sha256_file(path)
-        committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
-        if committed != digest:
-            lines.append("[FAIL] the bytes of %s are not the ones the manifest says (the anchor of the committed bytes %s, on disk %s)"
-                         % (path, committed, digest))
+        try:
+            end_frame = vmd_end_frame(path) if name.endswith(".vmd") else 0
+        except (OSError, ValueError) as exc:
+            lines.append("[FAIL] %s cannot be read: %s" % (path, exc))
             continue
-        frames = []
-        for value in (entry.get("key_frames") or {}).values():
-            frames += [int(frame) for frame in value]
-        facts[name] = {"path": path, "sha256": digest,
-                       "end_frame": max(frames) if frames else 0}
+        facts[name] = {"path": path, "sha256": common.sha256_file(path), "end_frame": end_frame}
     if lines:
         return None, lines
     return facts, lines
 
 
 def model_facts(name=WINDOW_PATH_MODEL, fixtures=None):
-    """测试样机的期望值从资产清单取。-> ({path, sha256, bones}, [失败行])"""
+    """期望值从资产自己读出（sha256 与骨数）。-> ({path, sha256, bones}, [失败行])"""
     fixtures = fixtures or FIXTURES_DIR
     path = os.path.join(fixtures, name)
-    manifest_path = os.path.join(fixtures, "manifest.json")
-    if not os.path.isfile(manifest_path):
-        return None, ["[FAIL] the source of the expected values is not there: %s (the asset manifest: the bone count and the sha256 both come from it)" % manifest_path]
-    try:
-        manifest = common.read_json(manifest_path)
-    except (ValueError, OSError) as exc:
-        return None, ["[FAIL] %s is unreadable: %s" % (manifest_path, exc)]
-    entry = None
-    for candidate in manifest.get("fixtures", []):
-        if os.path.basename(candidate.get("path", "")) == name:
-            entry = candidate
-            break
-    if entry is None:
-        return None, ["[FAIL] the manifest has no entry for %s (an expected value with no source)" % name]
     if not os.path.isfile(path):
         return None, ["[FAIL] the input is not there: %s" % path]
-    digest = common.sha256_file(path)
-    committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
-    if committed != digest:
-        return None, ["[FAIL] the bytes of %s are not the ones the manifest says (the anchor of the committed bytes %s, on disk %s)"
-                      % (path, committed, digest)]
-    bones = (entry.get("counts") or {}).get("bones")
+    with open(path, "rb") as handle:
+        data = handle.read()
+    parsed = pmx_strict_parser.parse(data, name)
+    if not parsed.ok:
+        return None, ["[FAIL] %s does not parse: %s" % (name, parsed.errors[:2])]
+    bones = parsed.counts.get("bones")
     if not isinstance(bones, int) or isinstance(bones, bool):
-        return None, ["[FAIL] the manifest does not say how many bones %s holds (counts.bones): the loading reading would have no source" % name]
-    return {"path": path, "sha256": digest, "bones": bones}, []
+        return None, ["[FAIL] the parse of %s yields no bone count" % name]
+    return {"path": path, "sha256": common.sha256_file(path), "bones": bones}, []
 
 
 def run_in_the_package(root, arguments, cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None, script=None):

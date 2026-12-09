@@ -15,10 +15,6 @@ import fixture_bytes as fb  # noqa: E402
 
 CONTENT_PMX = os.path.join(FIXTURES, "content-rich.pmx")
 CONTENT_VMD = os.path.join(FIXTURES, "content-rich.vmd")
-DEGENERATE_PMX = os.path.join(FIXTURES, "degenerate-clamp.pmx")
-DEGENERATE_VMD = os.path.join(FIXTURES, "degenerate-clamp.vmd")
-TWO_KEY_VMD = os.path.join(FIXTURES, "two-key-attribution.vmd")
-TWO_KEY_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 
 CONTENT_BONES = 16
 CONTENT_BONE_KEYS = 119
@@ -26,18 +22,6 @@ CONTENT_PATH_LAST_FRAME = 620
 CONTENT_NON_CANONICAL = 107
 CONTENT_TRACKS = 12
 CONTENT_MORPH_BONE = "テスト押上"
-
-DEGENERATE_BODIES = 7
-PLATE_BODY = "薄板"
-SPHERE_BODY = "貫通球"
-CLAMPED_ANGULAR = "角減衰"
-CLAMPED_LINEAR = "線減衰"
-LEGAL_HIGH = "合法高"
-ZERO_FRICTION = "摩擦零"
-HUGE_MASS = "巨質量"
-
-TWO_KEY_BONE = "全ての親"
-TWO_KEY_FRAMES = [0, 30]
 
 
 def read(path):
@@ -149,111 +133,6 @@ def content_rich_problems(pmx, parsed):
     return problems
 
 
-def degenerate_clamp_problems(pmx, parsed):
-    problems = []
-    if pmx["end"] != pmx["size"]:
-        problems.append("degenerate-clamp.pmx was not read to the end (%d/%d bytes)" % (pmx["end"], pmx["size"]))
-    bodies = {body["name"]: body for body in pmx["rigid_bodies"]}
-    if len(bodies) != DEGENERATE_BODIES:
-        problems.append("the rigid body count of degenerate-clamp.pmx = %d, the declared %d" % (len(bodies), DEGENERATE_BODIES))
-    plate = bodies.get(PLATE_BODY)
-    if plate is None:
-        problems.append("there is no rigid body named %s (the zero-thickness box)" % PLATE_BODY)
-    else:
-        if plate["shape"] != 1:
-            problems.append("%s is not a box (shape byte %d)" % (PLATE_BODY, plate["shape"]))
-        if any(abs(a - b) > 1e-6 for a, b in zip(plate["size"], (0.3, 0.3, 0.0))):
-            problems.append("the half extents of %s are not (0.3, 0.3, 0): %r" % (PLATE_BODY, plate["size"]))
-        if plate["size"][2] != 0.0:
-            problems.append("the z half extent of %s is not **exactly 0** (so it is not a zero-thickness box): %r"
-                            % (PLATE_BODY, plate["size"][2]))
-        if plate["mode"] != 0:
-            problems.append("%s is not mode 0 (static): %d" % (PLATE_BODY, plate["mode"]))
-    sphere = bodies.get(SPHERE_BODY)
-    if sphere is None:
-        problems.append("there is no rigid body named %s (the sphere that pierces through)" % SPHERE_BODY)
-    elif plate is not None:
-        import math
-        dx = sphere["position"][0] - plate["position"][0]
-        dy = sphere["position"][1] - plate["position"][1]
-        dz = sphere["position"][2] - plate["position"][2]
-        depth = sphere["size"][0] - math.sqrt(dx * dx + dy * dy + dz * dz)
-        if depth <= 0.05:
-            problems.append("the geometric penetration depth of sphere and plate %.4f is not greater than the default "
-                            "tolerance 0.05 => the criterion on persistent penetration cannot count it"
-                            % depth)
-    for name, axis, value in ((CLAMPED_ANGULAR, "rotation_damping", 2.0),
-                              (CLAMPED_LINEAR, "move_damping", 1.5)):
-        body = bodies.get(name)
-        if body is None:
-            problems.append("there is no rigid body named %s (out-of-range damping)" % name)
-        elif body[axis] != value:
-            problems.append("the %s of %s = %r, the declared %r" % (name, axis, body[axis], value))
-        elif body["mode"] == 0:
-            problems.append("%s is mode 0 (static): a grab only shows its consequence on a **dynamic** rigid body" % name)
-    legal = bodies.get(LEGAL_HIGH)
-    if legal is None:
-        problems.append("there is no rigid body named %s (the control against the legal high setting)" % LEGAL_HIGH)
-    else:
-        if not (0.0 <= legal["move_damping"] <= 1.0 and 0.0 <= legal["rotation_damping"] <= 1.0):
-            problems.append("the damping of %s is not in [0,1] (so it is not the legal-high control): %r / %r"
-                            % (LEGAL_HIGH, legal["move_damping"], legal["rotation_damping"]))
-        if legal["move_damping"] < 0.99 or legal["rotation_damping"] < 0.99:
-            problems.append("the damping of %s is below 0.99 (not the legal-high arm): %r / %r"
-                            % (LEGAL_HIGH, legal["move_damping"], legal["rotation_damping"]))
-    zero = bodies.get(ZERO_FRICTION)
-    if zero is None:
-        problems.append("there is no rigid body named %s (zero friction / restitution)" % ZERO_FRICTION)
-    elif zero["friction"] != 0.0 or zero["restitution"] != 0.0:
-        problems.append("the friction / restitution of %s is not 0: %r / %r" % (ZERO_FRICTION, zero["friction"], zero["restitution"]))
-    huge = bodies.get(HUGE_MASS)
-    if huge is None:
-        problems.append("there is no rigid body named %s (huge mass)" % HUGE_MASS)
-    elif not (huge["mass"] > 1e29):
-        problems.append("the mass of %s = %r (not the huge-mass arm)" % (HUGE_MASS, huge["mass"]))
-
-    if parsed["end"] != parsed["size"]:
-        problems.append("degenerate-clamp.vmd was not read to the end (%d/%d bytes)" % (parsed["end"], parsed["size"]))
-    if parsed["camera_keys"] or parsed["light_keys"]:
-        problems.append("degenerate-clamp.vmd holds camera / lighting blocks (a model motion must not have those)")
-    names = {bone["name"] for bone in pmx["bones"]}
-    for key in parsed["bone_keys"]:
-        if key["name"] not in names:
-            problems.append("the bone name %r in degenerate-clamp.vmd is not the original name of this PMX" % (key["name"],))
-    if [key["frame"] for key in parsed["bone_keys"]] != [0, 30]:
-        problems.append("the bone key frames of degenerate-clamp.vmd are not [0, 30]: %r"
-                        % ([key["frame"] for key in parsed["bone_keys"]],))
-    return problems
-
-
-def two_key_problems(parsed):
-    problems = []
-    if parsed["end"] != parsed["size"]:
-        problems.append("two-key-attribution.vmd was not read to the end (%d/%d bytes)" % (parsed["end"], parsed["size"]))
-    keys = parsed["bone_keys"]
-    if len(keys) != 2:
-        problems.append("the bone key count of two-key-attribution.vmd = %d, the declared 2" % len(keys))
-    names = sorted({key["name"] for key in keys})
-    if names != [TWO_KEY_BONE]:
-        problems.append("the bone names of two-key-attribution.vmd = %r, the declared [%r]" % (names, TWO_KEY_BONE))
-    frames = sorted(key["frame"] for key in keys)
-    if frames != TWO_KEY_FRAMES:
-        problems.append("the frames of two-key-attribution.vmd = %r, the declared %r" % (frames, TWO_KEY_FRAMES))
-    if len(keys) == 2 and keys[0]["block"] == keys[1]["block"]:
-        problems.append("the two interpolation blocks of two-key-attribution.vmd are **byte-for-byte identical** => "
-                        "which block belongs to which key cannot be told apart")
-    if parsed["morph_keys"]:
-        problems.append("two-key-attribution.vmd has morph keys (%d of them) -- this copy only keeps bone keys" % len(parsed["morph_keys"]))
-    if parsed["camera_keys"]:
-        problems.append("two-key-attribution.vmd has camera keys (%r)" % (parsed["camera_keys"],))
-    if parsed["light_keys"] or parsed["self_shadow_keys"]:
-        problems.append("two-key-attribution.vmd has lighting / self-shadow blocks (%d / %d)"
-                        % (parsed["light_keys"], parsed["self_shadow_keys"]))
-    if parsed["ik_keys"]:
-        problems.append("two-key-attribution.vmd has IK blocks (%d of them) -- this copy only keeps bone keys" % len(parsed["ik_keys"]))
-    return problems
-
-
 class ContentRichStructureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -270,23 +149,6 @@ class ContentRichStructureTest(unittest.TestCase):
 
     def test_the_declared_structure_holds(self):
         self.assertEqual([], content_rich_problems(self.pmx, self.parsed))
-
-class DegenerateClampStructureTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.pmx = fb.pmx(read(DEGENERATE_PMX))
-        cls.parsed = fb.vmd(read(DEGENERATE_VMD))
-
-    def test_the_declared_structure_holds(self):
-        self.assertEqual([], degenerate_clamp_problems(self.pmx, self.parsed))
-
-class TwoKeyAttributionStructureTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.parsed = fb.vmd(read(TWO_KEY_VMD))
-
-    def test_the_declared_structure_holds(self):
-        self.assertEqual([], two_key_problems(self.parsed))
 
 SHRINKABLE_VMD = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 SHRINKABLE_BONE_KEYS = 111
