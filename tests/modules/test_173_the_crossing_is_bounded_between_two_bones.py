@@ -44,6 +44,14 @@ FAR_CM = 8.0
 #: 地板面朝下（它的里头是上方）、天花面朝上（里头是下方）、小片在两者之间：三根骨各带一片面。
 SANDWICH = """fixture sandwich
 
+symbol "model.shared-corner-across-parts" = "材質間共有頂点"
+symbol "bone.holder" = "受け骨"
+symbol "bone.sharer" = "共有骨"
+symbol "bone.skirt" = "スカート"
+symbol "material.holder" = "受け材質"
+symbol "material.sharer" = "共有材質"
+symbol "material.skirt" = "スカート地"
+
 pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="sandwich"
 
 bone name="bone.holder" name_en="floor" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)

@@ -294,6 +294,28 @@ class ASpecThatIsWrongFailsLoudlyTest(unittest.TestCase):
         self.assertIn(asked.replace(os.sep, "/"), log.replace(os.sep, "/"),
                       "the failure does not name the spec dir this call named (%s):\n%s" % (asked, log))
 
+    def test_a_name_the_language_owns_cannot_be_declared_again(self):
+        scene = scratch("standard-name")
+        specs = os.path.join(scene, "specs")
+        shutil.copytree(SPECS, specs)
+        path = os.path.join(specs, SAMPLE + ".spec")
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        declared = [number for number, line in enumerate(lines, start=1) if line.startswith("symbol ")]
+        self.assertTrue(declared, "the sample declares no name of its own")
+        lines.insert(declared[0] - 1, 'symbol "bone.center" = "center"')
+        seat = declared[0]
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(lines) + "\n")
+
+        out = os.path.join(scene, "out")
+        rc, log = run_specs(specs, out)
+        self.assertEqual(1, rc, "a spec declaring a standard name came back green:\n%s" % log)
+        self.assertIn('%s.spec:%d: the symbol "bone.center" is one of the language' % (SAMPLE, seat), log,
+                      "the failure does not name the line and the name the language already owns:\n%s" % log)
+        self.assertFalse(os.path.isfile(os.path.join(out, SAMPLE + ".pmx")),
+                         "a spec that failed to parse still left a model on disk")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

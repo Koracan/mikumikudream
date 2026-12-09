@@ -3,6 +3,12 @@
 # (PMX type 8); its offset moves one material's diffuse from where the asset put it toward red.
 fixture material-morph
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.material-morph" = "材質形態"
+symbol "material.bare" = "材質"
+symbol "material.blush" = "照れ"
+symbol "morph.blush" = "照れ"
+
 pmx version=2.1 model_name="model.material-morph" model_name_en="material morph"
 
 material name="material.bare" name_en="bare" diffuse=(0.8,0.8,0.8,1) ambient=(0.5,0.5,0.5) index_count=6

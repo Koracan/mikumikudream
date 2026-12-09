@@ -212,32 +212,6 @@ class TheHookJudgesTheCjkLiteralsOfThisCommitTest(unittest.TestCase):
                       "src/legacy.h lost its CJK literal: this case can no longer show anything")
 
 
-class TheHookJudgesTheSpecTextsOfThisCommitTest(unittest.TestCase):
-    """规格文本不进 clang-format，但同一条规则判它：只动规格的提交也要走到那一步。"""
-
-    def test_a_cjk_literal_in_a_spec_is_refused_by_file_and_line(self):
-        repo = make_repo("specs", hook=hook_text())
-        write(repo, "assets/specs/one.spec",
-              "fixture one\n"
-              "\n"
-              'pmx model_name="model.structure-group"\n')
-        rc, out = commit(repo, "clean: a spec text with nothing wrong in it", "assets/specs/one.spec")
-        self.assertEqual(rc, 0, "a spec-only commit with no CJK literal was refused:\n%s" % out)
-        self.assertNotIn("[pre-commit]", out, out)
-
-        write(repo, "assets/specs/one.spec",
-              "fixture one\n"
-              "\n"
-              'pmx model_name="\u30d6\u30ed\u30c3\u30af"\n')
-        rc, out = commit(repo, "violating: a CJK literal in a spec text", "assets/specs/one.spec")
-        self.assertNotEqual(rc, 0, "a CJK literal in a spec was let through:\n%s" % out)
-        self.assertIn("[pre-commit] refusing the commit", out, out)
-        self.assertIn("assets/specs/one.spec:3: cjk-literal:", out,
-                      "the refusal has to name the spec file and the line:\n%s" % out)
-        rc, log = git(repo, "log", "--format=%s")
-        self.assertNotIn("violating: a CJK literal in a spec text", log, log)
-
-
 class TheWholeTreeEntryRefusesToReadNothingTest(unittest.TestCase):
 
     def test_a_tree_that_is_too_small_is_red_not_green(self):
@@ -249,20 +223,6 @@ class TheWholeTreeEntryRefusesToReadNothingTest(unittest.TestCase):
                          "a whole-tree scan that found almost no file came back green:\n%s%s"
                          % (proc.stdout, proc.stderr))
         self.assertIn("a scan that read nothing is not a clean tree", proc.stderr, proc.stderr)
-
-    def test_a_tree_with_no_spec_text_is_red_not_green(self):
-        repo = make_repo("vacuum-specs", hook=hook_text())
-        for index in range(60):
-            write(repo, "src/generated_%02d.cpp" % index, "int f%d(void) { return %d; }\n" % (index, index))
-        script = os.path.join(repo, "scripts", "lint", "source_hygiene.py")
-        proc = subprocess.run([sys.executable, script, "--all"], cwd=repo, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
-        self.assertEqual(proc.returncode, 2,
-                         "a whole-tree scan that read no spec text at all came back green:\n%s%s"
-                         % (proc.stdout, proc.stderr))
-        self.assertIn("assets/specs", proc.stderr, proc.stderr)
-        self.assertIn("a scan that read nothing is not a clean tree", proc.stderr, proc.stderr)
-
 
 class TheHostToolMustRunNotMerelyExistTest(unittest.TestCase):
     """从界面起的 git 拿到的是机器 PATH，那里的 python.exe 应用执行别名只会打印"找不到"并退出 9009：

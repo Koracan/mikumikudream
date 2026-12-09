@@ -266,17 +266,27 @@ bool put_integers(const FieldRow &row, const Value &value, void *slot, std::stri
     return true;
 }
 
-bool symbol_name(const Value &value, const char *what, const char **name, std::string *why) {
+// 一个符号名落到那串文本上：这份规格自己声明的名字先说，语言自己的标准名后说；两处都没有就是个错。
+bool symbol_text(const SpecFile &spec, const Value &value, std::string *text, std::string *why) {
     if (!value.quoted) {
-        *why = std::string("a ") + what + " is one quoted symbol, e.g. \"bone.block\"";
+        *why = "a name is one quoted symbol, e.g. \"bone.center\" or a name this file declares";
         return false;
     }
-    *name = lookup_symbol(value.text);
-    if (*name == nullptr) {
-        *why = "no such symbol: \"" + value.text + "\" (the table has: " + symbol_names() + ")";
-        return false;
+    for (const SpecSymbol &declared : spec.symbols) {
+        if (declared.symbol != value.text)
+            continue;
+        *text = declared.text;
+        return true;
     }
-    return true;
+    if (const char *standard = standard_name(value.text)) {
+        *text = standard;
+        return true;
+    }
+    const std::string declared = declared_symbols(spec);
+    *why = "no such symbol: \"" + value.text + "\"" +
+           (declared.empty() ? std::string(" (this file declares none)") : " (this file declares: " + declared + ")") +
+           "; the language's standard names are: " + standard_names();
+    return false;
 }
 
 // 一个下标字段指的那条记录必须已经在上面写过：声明顺序就是写出顺序，所以没有第二遍解析去补前向引用。
@@ -327,17 +337,17 @@ bool resolve_ref(const SpecFile &spec, RefKind kind, const std::string &name, st
 bool put_ref(const FieldRow &row, const Value &value, void *slot, const SpecFile &spec, std::string *why) {
     std::int32_t index = -1;
     if (value.quoted) {
-        const char *name = lookup_symbol(value.text);
-        if (name == nullptr) {
-            *why = "no such symbol: \"" + value.text + "\" (the table has: " + symbol_names() + ")";
+        std::string name;
+        if (!symbol_text(spec, value, &name, why))
             return false;
-        }
         if (!resolve_ref(spec, row.ref, name, &index, why))
             return false;
     } else if (!value.tuple && value.numbers.empty() && value.text == "none") {
         index = -1;
     } else {
-        *why = "takes one quoted symbol (the record it points at), or the word none for -1, got " + describe(value);
+        *why = "takes one quoted symbol (the record it points at: a name declared above or a standard name), or the "
+               "word none for -1, got " +
+               describe(value);
         return false;
     }
     *static_cast<std::int32_t *>(slot) = index;
@@ -361,8 +371,8 @@ bool apply_field(const FieldRow &row, const Value &value, void *slot, SpecFile &
     case FieldKind::kUInt8:
         return put_integers<std::uint8_t>(row, value, slot, why, "one byte", 0.0, 255.0);
     case FieldKind::kName: {
-        const char *name = nullptr;
-        if (!symbol_name(value, "name", &name, why))
+        std::string name;
+        if (!symbol_text(spec, value, &name, why))
             return false;
         *static_cast<std::string *>(slot) = name;
         return true;
@@ -551,6 +561,33 @@ bool parse_spec_text(const std::string &path, const std::string &text, SpecFile 
                                 tokens[1] + "\"");
             fixture_line = line_number;
             out.id = tokens[1];
+            continue;
+        }
+        if (head == "symbol") {
+            if (tokens.size() != 4 || tokens[2] != "=")
+                return fail(error, path, line_number,
+                            "a symbol line names one alias and one text: symbol \"bone.block\" = \"block\"");
+            std::string why;
+            Value alias;
+            Value text;
+            if (!parse_value(tokens[1], &alias, &why) || !alias.quoted)
+                return fail(error, path, line_number, "symbol: the alias is one quoted symbol, e.g. \"bone.block\"");
+            if (!parse_value(tokens[3], &text, &why) || !text.quoted || text.text.empty())
+                return fail(error, path, line_number,
+                            "symbol: the text is one quoted and non-empty text, e.g. \"block\"");
+            if (standard_name(alias.text) != nullptr)
+                return fail(error, path, line_number,
+                            "the symbol \"" + alias.text +
+                                "\" is one of the language's standard names: that name has its text there, and a "
+                                "fixture declaring it again would give it two sources");
+            for (const SpecSymbol &declared : out.symbols) {
+                if (declared.symbol != alias.text)
+                    continue;
+                return fail(error, path, line_number,
+                            "the symbol \"" + alias.text + "\" is declared twice (the first one is line " +
+                                json::integer(declared.line) + ")");
+            }
+            out.symbols.push_back(SpecSymbol{alias.text, text.text, line_number});
             continue;
         }
         const RecordRow *record = find_record(head);

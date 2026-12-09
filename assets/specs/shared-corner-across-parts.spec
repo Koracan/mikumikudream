@@ -12,6 +12,13 @@
 
 fixture shared-corner-across-parts
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.shared-corner-across-parts" = "材質間共有頂点"
+symbol "bone.holder" = "受け骨"
+symbol "bone.sharer" = "共有骨"
+symbol "material.holder" = "受け材質"
+symbol "material.sharer" = "共有材質"
+
 pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="shared-corner-across-parts"
 
 bone name="bone.holder" name_en="holder" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)

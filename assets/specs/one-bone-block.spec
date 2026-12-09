@@ -1,10 +1,16 @@
 # one bone, one block and one still key: the smallest fixture this language writes.
 # declaration order is the write order; a field a record does not name keeps the POD's own default.
-# a name is a symbol in quotes (the table is in the language), a text value is quoted prose, and every
-# number lives in one slot: numbers, (x,y,z) tuples and words are all that v1 knows.
+# a name is a symbol in quotes: this file declares the ones it owns, and the MMD standard names are the
+# language's. a text value is quoted prose, and every number lives in one slot: numbers, (x,y,z) tuples
+# and words are all that v1 knows.
 # the vmd line declares what this motion is and what it measures (kind=model_motion, measures=bone):
 # a spec whose content does not agree with those two words is refused before a byte is written.
 fixture one-bone-block
+
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.structure-group" = "構造グループ"
+symbol "bone.block" = "ブロック"
+symbol "material.bare" = "材質"
 
 pmx model_name="model.structure-group" model_name_en="one-bone-block"
 

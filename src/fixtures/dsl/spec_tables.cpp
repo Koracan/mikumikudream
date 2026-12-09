@@ -9,27 +9,18 @@ namespace fixtures {
 namespace dsl {
 namespace {
 
-// 名字只有 mmd::names 一处：这张表只把 ASCII 符号名指过去，新增一个符号名是一行（新的日文名本身仍要在
-// names.h 里加一行，这一条不属于任何单个字段，所以它是这张表而不是字段表的一部分）。
+// 语言自己的名字只有 mmd::names 一处：这张表只把 ASCII 符号名指过去，新增一个标准名是一行（新的日文名本身
+// 仍要在 names.h 里加一行）。表里只许有 MMD 标准骨架、IK 骨与形变那一套：样机自己的名字归它自己的规格。
 struct SymbolRow {
     const char *symbol;
     const char *name;
 };
 
-const SymbolRow kSymbols[] = {
-    {"model.structure-group", mmd::names::kSampleModelStructureGroup},
-    {"model.camera", mmd::names::kSampleModelCamera},
-    {"model.all-sections", mmd::names::kSampleModelContentRich},
-    {"model.arms-without-ik", mmd::names::kSampleModelArmsWithoutIk},
-    {"model.leg-through-skirt", mmd::names::kSampleModelLegThroughSkirt},
-    {"model.shared-corner-across-parts", mmd::names::kSampleModelSharedCorner},
-    {"model.material-morph", mmd::names::kSampleModelMaterialMorph},
-    {"bone.block", mmd::names::kSampleBoneBlock},
+const SymbolRow kStandardNames[] = {
     {"bone.center", mmd::names::kMmdBoneCenter},
     {"bone.upper-body", mmd::names::kMmdBoneUpperBody},
     {"bone.neck", mmd::names::kMmdBoneNeck},
     {"bone.head", mmd::names::kMmdBoneHead},
-    {"bone.arm-ik", mmd::names::kSampleBoneArmRoot},
     {"bone.shoulder", mmd::names::kMmdBoneLeftShoulder},
     {"bone.shoulder-right", mmd::names::kMmdBoneRightShoulder},
     {"bone.arm", mmd::names::kMmdBoneLeftArm},
@@ -48,40 +39,11 @@ const SymbolRow kSymbols[] = {
     {"bone.knee-right", mmd::names::kMmdBoneRightKnee},
     {"bone.ankle", mmd::names::kMmdBoneLeftAnkle},
     {"bone.ankle-right", mmd::names::kMmdBoneRightAnkle},
-    {"bone.skirt", mmd::names::kSampleBoneSkirt},
-    {"bone.sleeve", mmd::names::kSampleBoneSleeve},
-    {"bone.cloth", mmd::names::kSampleBoneCloth},
-    {"bone.anchor", mmd::names::kSampleBoneAnchor},
-    {"bone.loose", mmd::names::kSampleBoneLoose},
-    {"bone.holder", mmd::names::kSampleBoneHolder},
-    {"bone.sharer", mmd::names::kSampleBoneSharer},
-    {"bone.append-parent", mmd::names::kSampleBoneTranslationAppendParent},
-    {"bone.named-like-a-controller", mmd::names::kSampleBoneNamedLikeAController},
-    {"bone.append-child", mmd::names::kSampleBoneTranslationAppendChild},
-    {"bone.rotation-append-child", mmd::names::kSampleBoneRotationAppendChild},
-    {"material.bare", mmd::names::kSampleMaterialBare},
-    {"material.skirt", mmd::names::kSampleMaterialSkirt},
-    {"material.leg", mmd::names::kSampleMaterialLeg},
-    {"material.holder", mmd::names::kSampleMaterialHolder},
-    {"material.sharer", mmd::names::kSampleMaterialSharer},
-    {"material.blush", mmd::names::kSampleMaterialBlush},
     {"morph.blink", mmd::names::kMmdMorphBlink},
     {"morph.blink2", mmd::names::kMmdMorphBlink2},
     {"morph.brow", mmd::names::kMmdMorphBrowUp},
     {"morph.a", mmd::names::kMmdMorphA},
     {"morph.flip", mmd::names::kMmdMorphFlip},
-    {"morph.impulse", mmd::names::kSampleMorphImpulse},
-    {"morph.blush", mmd::names::kSampleMorphBlush},
-    {"frame.body", mmd::names::kSampleFrameBody},
-    {"frame.expression", mmd::names::kSampleFrameExpression},
-    {"frame.legs", mmd::names::kSampleFrameLegs},
-    {"frame.physics", mmd::names::kSampleFramePhysics},
-    {"rigid-body.ball", mmd::names::kSampleRigidBodyBall},
-    {"rigid-body.capsule", mmd::names::kSampleRigidBodyCapsule},
-    {"rigid-body.plate", mmd::names::kSampleRigidBodyThinPlate},
-    {"joint.hinge", mmd::names::kSampleJointHinge},
-    {"joint.spring", mmd::names::kSampleJointSpring},
-    {"soft-body.cloth", mmd::names::kSampleSoftBody},
 };
 
 const RecordRow *const kRecordGroups[] = {kPmxBodyRecords, kPmxStructureRecords, kVmdRecords};
@@ -137,18 +99,25 @@ std::string record_keywords() {
     return out;
 }
 
-const char *lookup_symbol(const std::string &symbol) {
-    for (const SymbolRow &row : kSymbols) {
+const char *standard_name(const std::string &symbol) {
+    for (const SymbolRow &row : kStandardNames) {
         if (symbol == row.symbol)
             return row.name;
     }
     return nullptr;
 }
 
-std::string symbol_names() {
+std::string standard_names() {
     std::string out;
-    for (const SymbolRow &row : kSymbols)
+    for (const SymbolRow &row : kStandardNames)
         out = joined(out, row.symbol);
+    return out;
+}
+
+std::string declared_symbols(const SpecFile &spec) {
+    std::string out;
+    for (const SpecSymbol &declared : spec.symbols)
+        out = joined(out, declared.symbol);
     return out;
 }
 

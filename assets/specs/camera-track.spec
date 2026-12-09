@@ -7,6 +7,9 @@
 # declaration order is the write order: the keys below are the keys on disk, in this order.
 fixture camera-track
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.camera" = "カメラ"
+
 pmx model_name="model.camera" model_name_en="camera-track"
 
 vmd version=2 model_name="model.camera" kind=camera_motion measures=camera

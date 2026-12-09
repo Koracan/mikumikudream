@@ -48,7 +48,7 @@ struct Choice {
     std::int32_t value;
 };
 
-// 一个下标字段指向哪一类记录：符号名 → 下标的那张表，名字只来自 spec_tables.cpp 唯一的符号表。
+// 一个下标字段指向哪一类记录：符号名先落到一串文本，再在那类记录里按名字找下标。
 enum class RefKind : std::uint8_t { kNone, kBone, kMorph, kRigidBody, kMaterial, kFrame, kSoftBody };
 
 using SlotAccessor = void *(*)(void *base);
@@ -137,12 +137,23 @@ struct RecordLine {
     const std::vector<std::uint8_t> &named;
 };
 
+// 一份规格自己拥有的名字：左边是它在文本里的符号名，右边是它写进字节的那串文本。
+// MMD 标准骨架与形变的名字不在这里：那些名字是语言自己的，一份规格用它们不必声明。
+struct SpecSymbol {
+    std::string symbol;
+    std::string text;
+    // 声明所在的行号：同一个符号名第二次出现时，读数指向第一次。
+    int line = 0;
+};
+
 struct SpecFile {
     std::string id;
     io::PmxFile pmx;
     io::VmdFile vmd;
     bool has_pmx = false;
     bool has_vmd = false;
+    // 这份文本声明的名字，按声明顺序：解析时只认它，以及语言自己的那些标准名。
+    std::vector<SpecSymbol> symbols;
     // vmd 那一行的两条声明：词与 io/manifest 同源（model_motion/camera_motion，以及 bone/morph/camera/light/ik）。
     // 它们不是 POD 字段：一份规格是什么动作、它要测哪一段，只在这份文本里有。
     std::string motion_kind;
@@ -176,9 +187,11 @@ bool named_field(const RecordRow &row, const std::vector<std::uint8_t> &named, c
 const RecordRow *find_record(const std::string &keyword);
 std::string record_keywords();
 
-// 符号名的唯一一张表：值只来自 mmd::names，规格里出现的永远是这一格左边的那个 ASCII 词。
-const char *lookup_symbol(const std::string &symbol);
-std::string symbol_names();
+// 语言自己持有的名字：MMD 标准骨架、IK 骨与形变的那一套词。值只来自 mmd::names，
+// 一份规格用它们只写左边那个 ASCII 词；样机自己的名字由规格自己声明。
+const char *standard_name(const std::string &symbol);
+std::string standard_names();
+std::string declared_symbols(const SpecFile &spec);
 
 // 通道纪律：声明的类与段必须与写出来的内容相符。空串是干净，非空是那句理由（判定发生在解析之后、写第一份字节之前）。
 std::string channel_discipline_problem(const SpecFile &spec);

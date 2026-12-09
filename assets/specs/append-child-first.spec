@@ -5,6 +5,13 @@
 # the window and the child's own animation turns too, so a key taken from anywhere else lands somewhere else.
 fixture append-child-first
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.structure-group" = "構造グループ"
+symbol "bone.block" = "ブロック"
+symbol "bone.append-parent" = "付与親"
+symbol "bone.rotation-append-child" = "回転付与子"
+symbol "material.bare" = "材質"
+
 pmx version=2.0 model_name="model.structure-group" model_name_en="append child first"
 
 bone name="bone.center" name_en="center" position=(0,8,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)

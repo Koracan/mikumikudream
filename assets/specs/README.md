@@ -19,6 +19,12 @@ A name is a quoted symbol; an index field is a quoted symbol too, or the word `n
 for -1; an enum is one of the words of its table; flags are those words in a tuple; a field a record does
 not name keeps the POD default. `camera_key` is the one record that must name every field of its table.
 
+A fixture owns the names it writes. `symbol "bone.block" = "ブロック"` declares one, above the
+lines that use it, and the bytes carry the text. The words of the MMD standard skeleton and its morphs are
+not a fixture's: they are the language's, one table beside the parser, and a spec writes them (`bone.center`,
+`morph.blink`) without declaring anything. A fixture declaring one of those is refused: a name with two
+sources is a name that can disagree with itself.
+
 The `vmd` record names every field of its table, and two of them are declarations: `kind` is
 `model_motion` or `camera_motion`, and `measures` is the one section the fixture exists to judge
 (`bone`, `morph`, `camera`, `light` or `ik` -- the section names of the file). The writer refuses a spec whose

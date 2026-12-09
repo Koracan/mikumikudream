@@ -4,6 +4,14 @@
 # stays recognizable: neither chain covers the arm, the elbow or the wrist.
 fixture overlapping-ik
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.arms-without-ik" = "腕ＩＫ無し"
+symbol "bone.block" = "ブロック"
+symbol "bone.arm-ik" = "腕元"
+symbol "material.bare" = "材質"
+symbol "frame.body" = "体"
+symbol "frame.expression" = "表情"
+
 pmx version=2.0 model_name="model.arms-without-ik" model_name_en="overlapping ik"
 
 material name="material.bare" name_en="bare" diffuse=(0.8,0.4,0.2,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6

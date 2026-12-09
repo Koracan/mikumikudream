@@ -6,6 +6,23 @@
 # quietly change what every key below means.
 fixture leg-through-skirt
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.leg-through-skirt" = "スカート貫通"
+symbol "bone.skirt" = "スカート"
+symbol "bone.sleeve" = "袖"
+symbol "bone.cloth" = "布"
+symbol "bone.anchor" = "アンカー"
+symbol "bone.loose" = "未登録"
+symbol "material.skirt" = "スカート地"
+symbol "material.leg" = "脚"
+symbol "frame.body" = "体"
+symbol "frame.legs" = "足"
+symbol "frame.physics" = "物理"
+symbol "rigid-body.ball" = "球"
+symbol "rigid-body.capsule" = "カプセル"
+symbol "rigid-body.plate" = "薄板"
+symbol "joint.hinge" = "ヒンジ"
+
 pmx version=2.1 model_name="model.leg-through-skirt" model_name_en="leg-through-skirt"
 
 bone name="bone.skirt" name_en="skirt" position=(0,8,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)

@@ -58,6 +58,14 @@ PIN_KEPT_DEEPEST_CM = 5.28
 #: 三片面挂在三根骨上：斜的那一片在它自己的两端分别深 3.6 与 0.4 厘米，浅的那一片离面 0.8 厘米。
 THREE_PARTS = """fixture fold-of-three-parts
 
+symbol "model.shared-corner-across-parts" = "材質間共有頂点"
+symbol "bone.holder" = "受け骨"
+symbol "bone.sharer" = "共有骨"
+symbol "bone.skirt" = "スカート"
+symbol "material.holder" = "受け材質"
+symbol "material.sharer" = "共有材質"
+symbol "material.skirt" = "スカート地"
+
 pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="fold-of-three-parts"
 
 bone name="bone.holder" name_en="hold" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)
@@ -86,6 +94,12 @@ bone name="bone.skirt" name_en="near" position=(0,0,0) parent_index=none tail_of
 
 #: 一片 2×2 的地板面朝下，一枚 0.1×0.1 的小片浮在它的一角斜上方：小片的垂足全在地板之外。
 CORNER_NOT_UNDER_THE_FOOT = """fixture corner-not-under-the-foot
+
+symbol "model.shared-corner-across-parts" = "材質間共有頂点"
+symbol "bone.holder" = "受け骨"
+symbol "bone.skirt" = "スカート"
+symbol "material.holder" = "受け材質"
+symbol "material.skirt" = "スカート地"
 
 pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="corner-not-under-the-foot"
 

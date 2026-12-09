@@ -17,6 +17,22 @@
 #      segments behind it), and so would a measured segment the content does not carry.
 fixture all-sections
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.all-sections" = "内容豊富"
+symbol "bone.arm-ik" = "腕元"
+symbol "bone.append-parent" = "付与親"
+symbol "bone.append-child" = "移動付与子"
+symbol "material.bare" = "材質"
+symbol "morph.impulse" = "インパルス"
+symbol "frame.body" = "体"
+symbol "frame.expression" = "表情"
+symbol "rigid-body.ball" = "球"
+symbol "rigid-body.capsule" = "カプセル"
+symbol "rigid-body.plate" = "薄板"
+symbol "joint.hinge" = "ヒンジ"
+symbol "joint.spring" = "スプリング"
+symbol "soft-body.cloth" = "軟体"
+
 pmx version=2.1 model_name="model.all-sections" model_name_en="all-sections"
 
 material name="material.bare" name_en="bare" diffuse=(0.8,0.4,0.2,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6

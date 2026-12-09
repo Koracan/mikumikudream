@@ -62,6 +62,19 @@ DEPTH_TOLERANCE_CM = 1.0e-3
 #: 且里头朝下，于是小片与安静小片相隔 0.3 单位（2.4 厘米）却一个点都不相交。第二簇整体挪到 x=100。
 FAR_APART = """fixture two-crossings-far-apart
 
+symbol "model.shared-corner-across-parts" = "材質間共有頂点"
+symbol "bone.holder" = "受け骨"
+symbol "bone.sharer" = "共有骨"
+symbol "bone.skirt" = "スカート"
+symbol "bone.sleeve" = "袖"
+symbol "bone.cloth" = "布"
+symbol "bone.anchor" = "アンカー"
+symbol "material.holder" = "受け材質"
+symbol "material.sharer" = "共有材質"
+symbol "material.skirt" = "スカート地"
+symbol "material.leg" = "脚"
+symbol "material.bare" = "材質"
+
 pmx version=2.0 model_name="model.shared-corner-across-parts" model_name_en="two-crossings-far-apart"
 
 bone name="bone.holder" name_en="floor1" position=(0,0,0) parent_index=none tail_offset=(0,1,0) flags=(rotatable, movable, visible, controllable)

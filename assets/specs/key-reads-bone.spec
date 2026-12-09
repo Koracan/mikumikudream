@@ -5,6 +5,10 @@
 # declaration order is the write order; a field a record does not name keeps the POD's own default.
 fixture key-reads-bone
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.structure-group" = "構造グループ"
+symbol "material.bare" = "材質"
+
 pmx model_name="model.structure-group" model_name_en="key-reads-bone"
 
 bone name="bone.center" name_en="center" position=(0,8,0) parent_index=none tail_offset=(0,1,0)

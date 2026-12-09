@@ -9,6 +9,13 @@
 # so this sample carries two morphs and one expression frame that holds both of them.
 fixture arms-named-like-a-controller
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.arms-without-ik" = "腕ＩＫ無し"
+symbol "bone.named-like-a-controller" = "left_arm_ik"
+symbol "material.bare" = "材質"
+symbol "frame.body" = "体"
+symbol "frame.expression" = "表情"
+
 pmx version=2.0 model_name="model.arms-without-ik" model_name_en="arms-without-ik"
 
 material name="material.bare" name_en="bare" diffuse=(0.8,0.4,0.2,1) ambient=(0.5,0.5,0.5) edge_size=0.5 index_count=6

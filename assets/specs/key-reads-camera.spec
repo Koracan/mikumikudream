@@ -3,6 +3,9 @@
 # every key names all twelve fields of its record; a group holds (x1, y1, x2, y2), each a whole number in 0..255.
 fixture key-reads-camera
 
+# the names this fixture owns; the MMD standard bones and morphs it uses are the language's own
+symbol "model.camera" = "カメラ"
+
 pmx model_name="model.camera" model_name_en="key-reads-camera"
 
 vmd version=2 model_name="model.camera" kind=camera_motion measures=camera

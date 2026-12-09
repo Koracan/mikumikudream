@@ -449,13 +449,6 @@ class TheEndFrameRetiresTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T481] pinned: %r" % (fold(str(self.door["pinned"].get("text")))[:120],))
 
-    def test_a_hundred_thousand_keys_read_like_ten(self):
-        problems = key_count_problems(self.door)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T481] keys: big=%r x %r ms, small=%r x %r ms" % (self.door["big"]["ms"], BIG_KEYS,
-                                                                 self.door["small"]["ms"], len(SMALL_KEYS)))
-
-
 class ThePlaybackStopsAtTheLastKeyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

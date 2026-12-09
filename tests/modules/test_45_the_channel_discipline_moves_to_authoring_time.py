@@ -24,9 +24,11 @@ SPECS = os.path.join(ROOT, "assets", "specs")
 CAMERA_KEY = ("camera_key frame=0 distance=-25 position=(0,8,0) rotation=(0.1,0,0) fov=30 projection=0 "
               "curve_x=(20,20,107,107) curve_y=(20,20,107,107) curve_z=(20,20,107,107) "
               "curve_rotation=(20,20,107,107) curve_distance=(12,44,88,100) curve_fov=(20,20,107,107)")
+BONE_SYMBOL = 'symbol "bone.block" = "block"'
 BONE_KEY = 'bone_key bone_name="bone.block" frame=0'
 MORPH_KEY = 'morph_key morph_name="morph.blink" frame=0 weight=1'
 IK_KEY = "ik_key frame=0 visible=true"
+IK_SYMBOL = 'symbol "bone.arm-ik" = "arm ik"'
 IK_ENABLE = 'ik_enable bone="bone.arm-ik" enabled=true'
 
 # 正控拿规格声明的段对着字节读。
@@ -176,11 +178,12 @@ class ACameraMotionMayNotCarryTheModelChannelsTest(unittest.TestCase):
         return lines + extra
 
     def test_a_bone_key_a_morph_key_and_an_ik_key_are_each_refused(self):
-        for extra in ([BONE_KEY], [MORPH_KEY], [IK_KEY, IK_ENABLE]):
-            with self.subTest(extra=extra[0].split(" ")[0]):
+        for name, extra in (("bone_key", [BONE_SYMBOL, BONE_KEY]), ("morph_key", [MORPH_KEY]),
+                            ("ik_key", [IK_SYMBOL, IK_KEY, IK_ENABLE])):
+            with self.subTest(channel=name):
                 lines = self.camera_motion(extra)
                 seat = line_of(lines, "vmd ")
-                scene = scratch("camera-with-" + extra[0].split(" ")[0])
+                scene = scratch("camera-with-" + name)
                 specs = write_variant(scene, "camera-with", lines)
                 out = os.path.join(scene, "out")
                 rc, log = run_specs(specs, out)

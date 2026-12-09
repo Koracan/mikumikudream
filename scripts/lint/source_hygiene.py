@@ -9,8 +9,9 @@
 2 = 跑不起来（参数互斥、没有 git、读不到文件），空输出与"什么都没读到"在读数上分不开，所以扫到的文件少于
 下限就红。raw string 的正文四条都不看：那是数据，不在这些规则管的东西里；注释里的中文不管。
 
-前两条判整棵 src/ 与 assets/specs 下的规格文本。后两条各有一张目录表：加号那条护着已经迁干净的目录，
-闭集那条护着取值清单由名字表生成的目录。两张表各自推进，今天不一样长。仪器（自检与样机）不在任何一张表里。
+前两条判整棵 src/。规格文本是数据：它写出的名字归它自己，CJK 在那里是正事。后两条各有一张目录表：加号那条护着
+已经迁干净的目录，闭集那条护着取值清单由名字表生成的目录。两张表各自推进，今天不一样长。仪器（自检与样机）
+不在任何一张表里。
 
 text-plus 判两种词法：加号紧挨着字符串或字符字面量（含加号在一行末、字面量在下一行的断行写法），以及 += 的
 右边从字面量起头。它不判紧挨着的两个字面量——那是拼接，不是加号；也不判 operator+ 之类身边没有字面量的加号，
@@ -33,18 +34,11 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 #: 两条规则对它们都成立，而它们的注释是中文——中文注释合法，纳入不花任何代价。
 SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp", ".vert", ".frag")
 
-#: 规格文本不是源码，但里面的字面量同样按词法判。
-SPEC_ROOT = "assets/specs"
-SPEC_SUFFIXES = (".spec",)
-
 #: 唯一允许写 CJK 字面量的文件；表里多一行就是又开了一个洞。
 ALLOWED_FILES = ("src/mmd/names.h",)
 
 #: 扫到的文件少于这个数就红，免得扫了个空也算干净。
 MIN_FILES_ALL = 50
-
-#: 规格那一片的下界：目录搬走或后缀改名时，读数不许悄悄变成"干净"。
-MIN_SPEC_FILES_ALL = 1
 
 #: 加号那条规则护着的目录：一片迁干净，就把那一片写进这里。
 TEXT_PLUS_DIRS = (
@@ -96,10 +90,7 @@ CODE, COMMENT, STRING, RAWSTRING, CHAR = "code", "comment", "string", "rawstring
 
 
 def in_scope(path):
-
-    if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES):
-        return True
-    return path.startswith(SPEC_ROOT + "/") and path.endswith(SPEC_SUFFIXES)
+    return path.startswith("src/") and path.endswith(SOURCE_SUFFIXES)
 
 
 def guarded(path, dirs):
@@ -357,7 +348,6 @@ def main(argv):
                  if in_scope(path) and (mode == "staged" or os.path.isfile(os.path.join(ROOT, path)))]
         whole_tree = mode == "all" and not args.paths
         sources = [path for path in scope if path.startswith("src/")]
-        specs = [path for path in scope if path.startswith(SPEC_ROOT + "/")]
         boundary = [path for path in sources if guarded(path, BOUNDARY_DIRS)]
         empty = []
         if whole_tree and len(sources) < MIN_FILES_ALL:
@@ -367,9 +357,6 @@ def main(argv):
             empty.append("only %d source file(s) under %s were found (the operator chain and the readings"
                          " assembly are more than that): a scan that read nothing is not a clean tree"
                          % (len(boundary), " or ".join(BOUNDARY_DIRS)))
-        if whole_tree and len(specs) < MIN_SPEC_FILES_ALL:
-            empty.append("only %d spec file(s) under %s/ were found (the spec directory is part of this "
-                         "repository): a scan that read nothing is not a clean tree" % (len(specs), SPEC_ROOT))
         if empty:
             raise RuntimeError("; ".join(empty))
         hits = []
