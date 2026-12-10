@@ -6,10 +6,9 @@ Parent: ../spec.md
 
 **Blocked by:** 04, 07
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 内部条目在 mmdm.ops 上以 _ 开头，不在 __all__ 里，dir() 看得到
 - [ ] 可见的 63 个名字一个都没变
 - [ ] 包内内部文档只列 _ 名，与导出逐个对上
 - [ ] 驱动窗口、探针、验收那几类用例全绿
-
