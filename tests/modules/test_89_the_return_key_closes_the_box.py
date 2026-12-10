@@ -18,7 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                               # noqa: E402
 from control_port_support import Port, run_code                # noqa: E402
-from window_face_support import prelude as face_prelude  # noqa: E402
+from window_face_support import FIELD_PREFIX, prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t489-the-return-key-closes-the-box")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
@@ -30,6 +30,8 @@ TYPED_FRAME = 100
 MOVED_FRAME = 110
 #: 视口里那一回车的落点：键写在它上面。
 VIEWPORT_FRAME = 60
+#: 点进去的那一格：选中骨之后属性面板的第一格。
+CELL = FIELD_PREFIX + "px"
 MARK = "[T489] "
 
 SCRIPT = face_prelude() + """
@@ -116,6 +118,14 @@ ui.refresh_widgets()
 out["follows"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
 call("select_row", row="bone:0")
+ui.refresh_widgets()
+out["cell_click"] = face.data("window_focus", widget=__CELL__)
+keys_before_cell = timeline().get("max_key_frame")
+typed("0.5")
+out["cell_return"] = ui.press_key(key="return")
+ui.refresh_widgets()
+out["cell"] = {"focus": focus(), "keys": timeline().get("max_key_frame"), "keys_before": keys_before_cell}
+
 # 视口里那一回车仍然是写键的那条路：keypose 不点名骨，写的是选中的那几行。
 call("set_start_frame", frame=0)
 call("set_frame", frame=__VIEWPORT_FRAME__)
@@ -135,6 +145,7 @@ def script_of():
     body = body.replace("__FRAME_BOX__", repr(FRAME_BOX))
     body = body.replace("__TYPED_FRAME__", str(TYPED_FRAME)).replace("__MOVED_FRAME__", str(MOVED_FRAME))
     body = body.replace("__VIEWPORT_FRAME__", str(VIEWPORT_FRAME))
+    body = body.replace("__CELL__", repr(CELL))
     body = body.replace("__TMP__", repr(TMP)).replace("__MARK__", repr(MARK))
     return body
 
@@ -201,6 +212,20 @@ def follows_problems(block):
     return problems
 
 
+def cell_problems(block):
+    problems = []
+    click = block.get("cell_click") or {}
+    if click.get("focus") != CELL:
+        return ["the properties cell did not take the keyboard: %r" % (block.get("cell_click"),)]
+    seen = block.get("cell") or {}
+    if str(seen.get("focus") or "").startswith("mmdm_prop_"):
+        problems.append("属性格回车之后键盘还在那一格里（%r）" % (seen.get("focus"),))
+    if seen.get("keys") != seen.get("keys_before"):
+        problems.append("属性格回车之后最大有键帧从 %r 变成 %r：一次数值确认不该写键"
+                        % (seen.get("keys_before"), seen.get("keys")))
+    return problems
+
+
 def viewport_problems(block):
     seen = block.get("viewport") or {}
     if seen.get("keys") != VIEWPORT_FRAME:
@@ -233,6 +258,11 @@ class TheReturnKeyClosesTheBoxTest(unittest.TestCase):
         problems = follows_problems(self.block)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T489] follows: %r" % (self.block.get("follows"),))
+
+    def test_a_property_cell_lets_the_keyboard_go(self):
+        problems = cell_problems(self.block)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T489] cell: %r" % (self.block.get("cell"),))
 
     def test_the_return_in_the_viewport_still_writes_a_key(self):
         problems = viewport_problems(self.block)

@@ -21,6 +21,7 @@ import menu_row_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_cli, window_environment  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t168-the-physics-configuration-box")
 MARK = "[T168] "
@@ -75,7 +76,7 @@ out = {'unchanged': asked(READING, DRAFT),
 print(MARK + json.dumps(out, ensure_ascii=False))
 """
 
-BOX_DRIVER = """
+BOX_DRIVER = face_prelude() + """
 import json
 import os
 
@@ -248,7 +249,7 @@ out['a_reset'] = {'called': called[:], 'cells': the_cells(), 'enabled': box._res
 shown = {}
 words = {}
 for language in ('zh', 'en'):
-    _invoke('set_language', language=language)
+    face.data('set_language', language=language)
     os.reload_environ()
     a_box = dialog.PhysicsConfigDialog(_invoke('state')['data'], the_world())
     shown[language] = {'caption': a_box.windowTitle(), 'source': a_box._source.text(),

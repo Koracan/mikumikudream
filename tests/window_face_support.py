@@ -17,6 +17,7 @@ TESTS = os.path.dirname(os.path.abspath(__file__))
 #: The item the picture is drawn on, and the panel cells the properties panel hangs its fields on.
 VIEWPORT_ITEM = "mmdm_viewport"
 FIELD_PREFIX = "mmdm_prop_"
+CURVE_CELLS = ("curve_x1", "curve_y1", "curve_x2", "curve_y2")
 MENU_ITEMS = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
 MENU_KEYS = ("menu.file", "menu.edit", "menu.view", "menu.help")
 DOCKS = {"mmdm_dock_structure": "structureVisible", "mmdm_dock_properties": "propertiesVisible",
@@ -50,12 +51,30 @@ def scene():
     raise Refused("this run has no window on a display; nothing was read")
 
 
+def _walk(one):
+    #   The scene's own item tree, not the objects' QObject parents: a delegate a repeater or a layout built is an item
+    #   under its parent item, which is where a press lands.
+    yield one
+    for child in one.childItems():
+        yield from _walk(child)
+
+
+def _items():
+    root = scene().contentItem()
+    if root is None:
+        raise Refused("this window has not built its scene yet; nothing was read")
+    return _walk(root)
+
+
 def item(name):
     from PySide6.QtCore import QObject
     found = scene().findChild(QObject, name)
-    if found is None:
-        raise Refused("this scene carries no item named '%s'; nothing was read" % name)
-    return found
+    if found is not None:
+        return found
+    for one in _items():
+        if one.objectName() == name:
+            return one
+    raise Refused("this scene carries no item named '%s'; nothing was read" % name)
 
 
 def _box(one):
@@ -79,16 +98,56 @@ def box(name):
 def box_or_nothing(name):
     from PySide6.QtCore import QObject
     found = scene().findChild(QObject, name)
-    return {"x": 0, "y": 0, "width": 0, "height": 0, "visible": False} if found is None else _box(found)
+    if found is not None:
+        return _box(found)
+    for one in _items():
+        if one.objectName() == name:
+            return _box(one)
+    return {"x": 0, "y": 0, "width": 0, "height": 0, "visible": False}
 
 
 def named_boxes(prefix):
     from PySide6.QtCore import QObject
+    found = {}
+    for one in list(scene().findChildren(QObject)) + list(_items()):
+        found.setdefault(id(one), one)
     out = []
-    for one in scene().findChildren(QObject):
+    for one in found.values():
         name = one.objectName()
         if name.startswith(prefix):
             out.append(dict(_box(one), component=name[len(prefix):]))
+    return out
+
+
+def _polish(one):
+    #   The scene works a column's height out when it polishes the tree, and a refresh alone leaves rows that just
+    #   changed standing at their old height.
+    for child in one.childItems():
+        _polish(child)
+    one.polish()
+    one.ensurePolished()
+    above = one.parentItem()
+    while above is not None:
+        above.polish()
+        above.ensurePolished()
+        above = above.parentItem()
+
+
+def properties_scroll():
+    """The panel's body, the bar that scrolls it and the cells it hangs its fields on."""
+    from PySide6.QtCore import QObject
+    body = item("mmdm_properties_body")
+    _polish(body)
+    bar = dict(box_or_nothing("mmdm_properties_scrollbar"), size=0.0, position=0.0)
+    found = scene().findChild(QObject, "mmdm_properties_scrollbar")
+    if found is not None:
+        bar["size"] = float(found.property("size") or 0.0)
+        bar["position"] = float(found.property("position") or 0.0)
+    out = dict(_box(body), content_y=0, content_height=0, bar=bar, cells=named_boxes(FIELD_PREFIX))
+    content = body.property("contentItem")
+    if content is not None:
+        out["content_y"] = int(round(content.property("contentY") or 0.0))
+        out["content_height"] = int(round(content.property("contentHeight") or 0.0))
     return out
 
 
@@ -317,11 +376,12 @@ def curve():
     def prop(name):
         return section.property(name)
     page = box("mmdm_curve_page")
+    plot = box("mmdm_curve_plot")
     first = prop("point1")
     second = prop("point2")
     cursor = prop("cursorPoint")
     def placed(point):
-        return {"x": point.x() + page["x"], "y": point.y() + page["y"]}
+        return {"x": point.x() + plot["x"], "y": point.y() + plot["y"]}
     return {"visible": bool(prop("visible")),
             "editable": bool(prop("editable")),
             "plot_shown": bool(prop("plotShown")),
@@ -344,19 +404,47 @@ def curve():
             "paste": bool(prop("pasteEnabled")),
             "point1": placed(first),
             "point2": placed(second),
-            "cursor": {"shown": bool(prop("cursorShown")), "x": cursor.x() + page["x"],
-                       "y": cursor.y() + page["y"]},
+            "cursor": dict(placed(cursor), shown=bool(prop("cursorShown"))),
             "hit_radius": float(prop("hitRadius")),
-            "page": box("mmdm_curve_page"),
-            "plot": box("mmdm_curve_plot"),
+            "page": page,
+            "plot": plot,
             "switch": box("mmdm_curve_all"),
             "linear_button": box("mmdm_curve_linear"),
             "copy_button": box("mmdm_curve_copy"),
             "paste_button": box("mmdm_curve_paste"),
             "cells": [dict(one, text=str(item(FIELD_PREFIX + one["component"]).property("text")))
-                      for one in named_boxes(FIELD_PREFIX) if one["component"].startswith("curve_")],
+                      for one in named_boxes(FIELD_PREFIX) if one["component"] in CURVE_CELLS],
             "curves": [dict(one, **box_or_nothing("mmdm_curve_channel_" + one["name"]))
                        for one in (dict(entry) for entry in prop("channelList"))]}
+
+
+def curve_section():
+    section = window().property("curveSection")
+    if section is None:
+        raise Refused("this window has no curve section; nothing was read")
+    return section
+
+
+def properties_panel():
+    panel = window().property("propertiesPanel")
+    if panel is None:
+        raise Refused("this window has no properties panel; nothing was read")
+    return panel
+
+
+def curve_channels():
+    """Every channel's four numbers, read by standing the section on each and back on the one it showed."""
+    section = curve_section()
+    held = str(section.property("active"))
+    out = []
+    for entry in section.property("channelList") or []:
+        name = str(dict(entry)["name"])
+        section.choose_channel(name)
+        out.append({"name": name, "linear": bool(section.property("linear")),
+                    "x1": int(section.property("x1")), "y1": int(section.property("y1")),
+                    "x2": int(section.property("x2")), "y2": int(section.property("y2"))})
+    section.choose_channel(held)
+    return out
 
 
 def time_view():
@@ -394,7 +482,7 @@ def widgets():
     return {"main_key_row": key["row"],
             "main_key_frame": key["frame"],
             "properties": properties(),
-            "properties_scroll": {"cells": named_boxes(FIELD_PREFIX)},
+            "properties_scroll": properties_scroll(),
             "time_view": {"frame": view["frame"], "start_frame": view["start"], "end_frame": view["end"],
                           "rows": view["rows"], "filter": view["filter"], "zoom": view["zoom"],
                           "scroll_frame": view["scroll"], "scroll_row": view["scroll_row"],

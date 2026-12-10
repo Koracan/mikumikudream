@@ -63,6 +63,7 @@ def a_snapshot():
     data = widgets()
     view = face.data("time_view")
     return {"curve": data.get("curve") or {},
+            "channels": face.curve_channels(),
             "main_row": data.get("main_key_row"),
             "main_frame": data.get("main_key_frame"),
             "view": {key: view.get(key) for key in
@@ -213,8 +214,8 @@ def curve_problems(shot, subject):
     return problems
 
 
-def numbers_agree(curve, key_read):
-    """The curve carries the key's channels, and the numbers it shows are the key's own."""
+def numbers_agree(curve, key_read, channels):
+    """Every channel of the curve is the channel the key read answered with, four numbers and all."""
     problems = []
     names = [channel.get("name") for channel in curve.get("channel_list") or []]
     wanted = a_channel_map(key_read)
@@ -225,14 +226,16 @@ def numbers_agree(curve, key_read):
     if curve.get("channels") != len(wanted):
         problems.append("the curve counts %r channels and the key read answers %d"
                         % (curve.get("channels"), len(wanted)))
+    for channel in channels:
+        numbers = [channel.get(one) for one in ("x1", "y1", "x2", "y2")]
+        if numbers != list(wanted[channel.get("name")]):
+            problems.append("channel %r reads %r and the key read answers %r"
+                            % (channel.get("name"), numbers, wanted[channel.get("name")]))
     active = curve.get("active")
-    if active not in wanted:
-        problems.append("the curve's active channel is %r, which this key does not carry" % (active,))
-        return problems
-    for at, one in enumerate(("x1", "y1", "x2", "y2")):
-        if curve.get(one) != wanted[active][at]:
-            problems.append("the curve's %s reads %r and the key's channel %r answers %r"
-                            % (one, curve.get(one), active, wanted[active][at]))
+    for channel in curve.get("channel_list") or []:
+        if bool(channel.get("active")) != (channel.get("name") == active):
+            problems.append("the channel %r says active=%r while the curve's active channel is %r"
+                            % (channel.get("name"), channel.get("active"), active))
     return problems
 
 
@@ -270,7 +273,7 @@ class TheMainKeyCarriesTheCurveReadingTest(unittest.TestCase):
         arm = self.bone_arm()
         one = arm["one"]
         self.assertEqual(curve_problems(one, "bone"), [], fold(one["curve"]))
-        self.assertEqual(numbers_agree(one["curve"], arm["key_one"]), [], fold(one["curve"]))
+        self.assertEqual(numbers_agree(one["curve"], arm["key_one"], one["channels"]), [], fold(one["curve"]))
         self.assertIs(one["curve"].get("records"), 1, fold(one["curve"]))
         self.assertIs(one["curve"].get("editable"), True, fold(one["curve"]))
         print("[T490] bone curve: previous=%r channels=%r from_file=%r"
@@ -299,7 +302,7 @@ class TheMainKeyCarriesTheCurveReadingTest(unittest.TestCase):
         self.assertTrue(arm["select"].get("ok"), fold(arm["select"]))
         shot = arm["shot"]
         self.assertEqual(curve_problems(shot, "camera"), [], fold(shot["curve"]))
-        self.assertEqual(numbers_agree(shot["curve"], arm["key"]), [], fold(shot["curve"]))
+        self.assertEqual(numbers_agree(shot["curve"], arm["key"], shot["channels"]), [], fold(shot["curve"]))
         self.assertEqual(shot["curve"].get("channels"), 6, fold(shot["curve"]))
         self.assertEqual(shot["curve"].get("previous_key_frame"), CAMERA_FIRST, fold(shot["curve"]))
         print("[T490] camera curve: channels=%r previous=%r file_block=%r"
