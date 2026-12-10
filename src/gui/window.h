@@ -318,6 +318,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE QString putPaneAt(const QString &panel, int pixels);
     Q_INVOKABLE QString setLanguage(const QString &code);
     Q_INVOKABLE QStringList languages() const;
+    //   Which language this run speaks, as the code it was chosen by: the status bar carries the catalog's words, and a
+    //   script asking which one is on reads this cell.
+    Q_INVOKABLE QString languageCode() const;
     Q_INVOKABLE QString showHelpPage(const QString &page);
     Q_INVOKABLE QStringList widgetNames() const;
     Q_INVOKABLE QString graphicsApiName() const;

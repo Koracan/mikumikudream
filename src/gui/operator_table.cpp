@@ -1,7 +1,6 @@
 #include "gui/operator_table.h"
 
 #include "gui/image_decoder.h"
-#include "gui/interface_operators.h"
 #include "cpu_render/image_decode.h"
 #include "cpu_render/interface_layer_renderers.h"
 #include "cpu_render/renderer_registry.h"
@@ -24,7 +23,6 @@ void install_renderers() {
 void install_operators() {
     install_renderers();
     operators::register_every_family();
-    register_interface_operators();
 }
 
 }

@@ -111,13 +111,15 @@ void MainWindow::resetPhysics() {
 }
 
 void MainWindow::helpUsage() {
-    operators::Params params;
-    land_a_call("help_usage", params);
+    const QString refusal = showHelpPage(QStringLiteral("usage"));
+    if (!refusal.isEmpty())
+        say(refusal.toStdString(), ToastKind::Failure);
 }
 
 void MainWindow::helpAbout() {
-    operators::Params params;
-    land_a_call("help_about", params);
+    const QString refusal = showHelpPage(QStringLiteral("about"));
+    if (!refusal.isEmpty())
+        say(refusal.toStdString(), ToastKind::Failure);
 }
 
 //   The script at the end of the quit road is the only thing that knows whether this session may close: it asks, it saves

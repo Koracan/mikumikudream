@@ -184,16 +184,6 @@ const std::vector<std::string> &PropertiesPanel::components() {
     return names;
 }
 
-const std::vector<std::string> &PropertiesPanel::curve_components() {
-    static const std::vector<std::string> names = [] {
-        std::vector<std::string> out;
-        for (const char *one : kTheCurveComponents)
-            out.push_back(one);
-        return out;
-    }();
-    return names;
-}
-
 bool PropertiesPanel::is_a_curve_component(const std::string &component) {
     return ::mmdm::gui::is_a_curve_component(component);
 }

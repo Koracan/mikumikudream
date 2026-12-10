@@ -78,7 +78,7 @@ trouble = []
 for key, title in zip(MENU_KEYS, titles):
     if i18n.tr(key) != title:
         trouble.append({"key": key, "python": i18n.tr(key), "cpp": title})
-say(env=os.environ.get("MMDM_UI_LANG", ""), menus=titles,
+say(language=face.window().languageCode(), env=os.environ.get("MMDM_UI_LANG", ""), menus=titles,
     trouble=trouble,
     texts={key: i18n.tr(key) for key in SAMPLED})
 """
@@ -104,6 +104,8 @@ class TheTwoReadersTest(unittest.TestCase):
     def test_a_switch_moves_the_environment_cell_the_python_reader_reads(self):
         for language in ("zh", "en"):
             switched = self.readings[language]
+            self.assertEqual(switched["language"], language,
+                             "the switch left the window speaking %r for %r" % (switched["language"], language))
             self.assertEqual(switched["env"], language,
                              "the switch did not reach MMDM_UI_LANG: it carries %r" % switched["env"])
             self.assertEqual(self.readings[language + "-next"]["env"], language,

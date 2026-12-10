@@ -109,6 +109,8 @@ QStringList MainWindow::languages() const {
     return names;
 }
 
+QString MainWindow::languageCode() const { return QString::fromUtf8(language_code(language())); }
+
 //   The page's text goes into the cell this window owns, and the panel it stands in is switched on by the call that owns
 //   that switch: the two are one picture, and the publish that shows it is the caller's, as it is for every call.
 QString MainWindow::showHelpPage(const QString &page) {
