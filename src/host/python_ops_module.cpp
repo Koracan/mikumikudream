@@ -42,7 +42,6 @@ const char kOpsModuleDoc[] =
 //   declaration's parameters in the order that string names them.
 struct AnOperator {
     PyMethodDef definition{};
-    std::string registry_name;
     std::string name;
     std::string doc;
     std::string format;
@@ -78,15 +77,6 @@ std::string writes_sentence(const operators::Writes &writes) {
     return out.take();
 }
 
-//   The name mmdm.ops carries an operator under: a visible one is its own name, and an internal one is underscored,
-//   which is how a reader tells the promise from everything else.
-std::string exposed_name(const operators::Operator &op) {
-    if ((!op.name.empty() && op.name.front() == '_') ||
-        op.declaration.visibility == operators::OperatorVisibility::Visible)
-        return op.name;
-    return TextBuilder().literal("_").literal(op.name).take();
-}
-
 std::string doc_of(const operators::Operator &op) {
     TextBuilder out;
     out.literal(op.summary);
@@ -102,8 +92,7 @@ PyObject *call_one_operator(PyObject *self, PyObject *args, PyObject *kwargs);
 //   first because that is the order the interpreter reads them in, so a name the operator does not declare and a
 //   required one left out are both the interpreter's own TypeError.
 void fill_signature(AnOperator &one, const operators::Operator &op) {
-    one.name = exposed_name(op);
-    one.registry_name = op.name;
+    one.name = op.name;
     one.doc = doc_of(op);
     one.visible = op.declaration.visibility == operators::OperatorVisibility::Visible;
     for (const operators::OperatorParam &param : op.params) {
@@ -198,7 +187,7 @@ PyObject *call_one_operator(PyObject *self, PyObject *args, PyObject *kwargs) {
     const AnOperator *one = static_cast<const AnOperator *>(PyCapsule_GetPointer(self, kAnOperatorCapsule));
     if (one == nullptr)
         return nullptr;
-    const operators::Operator *op = operators::Registry::instance().find(one->registry_name);
+    const operators::Operator *op = operators::Registry::instance().find(one->name);
     if (op == nullptr) {
         PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", one->name.c_str());
         return nullptr;
@@ -235,7 +224,7 @@ PyObject *call_one_operator(PyObject *self, PyObject *args, PyObject *kwargs) {
     host::PythonSink written;
     operators::CallStatus status = operators::CallStatus::Ran;
     try {
-        status = operators::OperatorDoor::instance().call_in_script(one->registry_name, params, answer, &written);
+        status = operators::OperatorDoor::instance().call_in_script(one->name, params, answer, &written);
     } catch (const std::exception &thrown) {
         raise_a_throw(thrown.what(), g_operator_error);
         return nullptr;
