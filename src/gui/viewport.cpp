@@ -116,11 +116,6 @@ std::shared_ptr<const ViewportBatch> Viewport::batch_in_hand() const {
     return batch_;
 }
 
-bool Viewport::holds_batch(const std::string &key, const ViewportSite &site) const {
-    return !batch_key_.empty() && batch_key_ == key && batch_site_.width == site.width &&
-           batch_site_.height == site.height;
-}
-
 QSize Viewport::pixels() const {
     const int across = target_across_.load();
     const int down = target_down_.load();

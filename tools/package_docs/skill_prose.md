@@ -39,7 +39,7 @@ That is what lets a script experiment without moving the history: change somethi
 
 ## The picture and the window stand on their own beat
 
-The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat_viewport}}` walks that beat and answers with the picture after it - one call, one beat, the same beat the window's own clock makes.
+The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat}}` walks that beat and answers with the picture after it - one call, one beat, the same beat the window's own clock makes.
 
 The window's own cells (menu ticks, panels, the status line, the time view) are drawn once, when the script ends, so they show the session as the script found it; mmdm.ui.refresh_widgets() redraws them inside a script.
 

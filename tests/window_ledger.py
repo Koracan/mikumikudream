@@ -372,7 +372,7 @@ WINDOW_HOST_REASONS = {
         " window has no such program to ask, so this row stays on the window host and pays for its launches",
     "test_81_the_max_key_frame_is_the_last_key": "[window-run] one arm judges the window's own beat: the playback"
         " has to walk the cursor and stop at the last key, and the frame it stops on is the batch that beat assembled"
-        " (beat_viewport and the viewport widget exist only in the program that links the interface layer). A host"
+        " (beat and the viewport widget exist only in the program that links the interface layer). A host"
         " with no window has no beat to judge, so this row stays on the window host and pays for its one launch; the"
         " seven other criteria of that module read a host with no window",
     "test_72_run_all_subtree": "[window-run] it needs a real window process to kill: the run it judges has to hand a"

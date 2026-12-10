@@ -81,7 +81,7 @@ reading["key"] = ui.press_key(key="g")
 for step in range(6):
     ui.pointer(at="%%d,%%d" %% (380 + step * 25, 300 + step * 15), phase="move")
 reading["during"] = bones("during")
-reading["escape"] = call("viewport_key", key="escape")
+reading["escape"] = call("drag_key", key="escape")
 reading["after"] = bones("after")
 reading["undo_depth"] = call("state")["data"]["undo_depth"]
 reading["keys"] = [row.get("key_frames") for row in call("row_model")["data"]["rows"]
@@ -132,8 +132,8 @@ class ADragThatFollowsThePointer(unittest.TestCase):
     def test_the_g_key_reaches_its_own_door(self):
         arm = the_window_arm()
         self.assertTrue(arm["selected"], "the fixture carries the bone this drag stands on: %s" % arm["rows"])
-        self.assertEqual(arm["key"]["lands_on"], "viewport_key", arm["key"])
-        self.assertEqual(arm["key"]["landed"], "viewport_key", arm["key"])
+        self.assertEqual(arm["key"]["lands_on"], "drag_key", arm["key"])
+        self.assertEqual(arm["key"]["landed"], "drag_key", arm["key"])
 
     def test_a_hover_move_alone_moves_the_dragged_chain(self):
         arm = the_window_arm()
@@ -154,4 +154,3 @@ class ADragThatFollowsThePointer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

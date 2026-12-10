@@ -150,7 +150,7 @@ reading["parent_elsewhere"] = two_models()
 call("select_bone", index=1, model="#2")
 reading["loose_during"] = drag("loose-during")
 reading["loose_keys"] = cells()
-call("viewport_key", key="escape")
+call("drag_key", key="escape")
 reading["elsewhere_write"] = call("external_parent", node=FAR_BONE, frame=0, target_model="#1",
                                   target_bone="棒")
 call("select_bone", index=1, model="#2")

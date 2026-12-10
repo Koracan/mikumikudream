@@ -73,9 +73,9 @@ class Viewport : public QQuickRhiItem {
     void take_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
                     const std::vector<operators::HandleWire> &handles, const std::string &key,
                     const ViewportSite &site);
-    //   Whether the batch this item holds is the one a beat is about to ask for: a beat of the same picture on the
-    //   same pixels assembles nothing and hands nothing over.
-    bool holds_batch(const std::string &key, const ViewportSite &site) const;
+    //   The key of the batch this item holds, as the beat that assembled it spelled it: a beat that composes the same
+    //   key again has nothing to hand over and assembles nothing.
+    const std::string &batch_key() const { return batch_key_; }
 
     struct Report {
         //   The last round that reached the device drew a picture; a round that came back short says why here.

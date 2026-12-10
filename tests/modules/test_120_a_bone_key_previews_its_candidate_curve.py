@@ -87,7 +87,7 @@ def showed(frame):
     # 画面由钟的一拍画出来，而读数只在这个进程里：读之前让窗口走一拍。
     call("set_frame", frame=frame)
     ui.refresh_widgets()
-    call("beat_viewport")
+    call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
     return translation()
 
 

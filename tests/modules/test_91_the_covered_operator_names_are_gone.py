@@ -49,9 +49,9 @@ KEPT = {
         "params": ["frames:integer:1"],
         "data": ["from_frame","asked_frame","clamped","frame","start_frame","max_key_frame","written","hit","substeps","world_builds","came_from_frame","walked_frames","no_op"],
     },
-    "viewport_pointer": {
-        "params": ["phase:text:1","x:number:1","y:number:1","button:text:0","held:switch:0","ctrl:switch:0","shift:switch:0","alt:switch:0"],
-        "data": ["phase","button","pointer_x","pointer_y","pointer_events"],
+    "pointer_step": {
+        "params": ["phase:text:1","x:number:1","y:number:1","width:integer:0","height:integer:0","button:text:0","held:switch:0","ctrl:switch:0","shift:switch:0","alt:switch:0"],
+        "data": ["phase","camera","store_hit","moved_bones","axis","amount","snapped","controller","moved_camera"],
     },
 }
 

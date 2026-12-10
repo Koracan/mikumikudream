@@ -189,7 +189,7 @@ const std::vector<KeyRow> &keymap() {
     return rows;
 }
 
-const char *const viewport_key_call_name() { return "viewport_key"; }
+const char *const viewport_key_call_name() { return "drag_key"; }
 
 const char *landing_name(const KeyRow &row) {
     return row.landing == KeyLanding::ViewportKey ? viewport_key_call_name() : row.target;
@@ -287,11 +287,23 @@ void run_key_row(MainWindow &window, const KeyRow &row) {
         window.run_menu_row(row.target);
         return;
     }
+    const std::string name = landing_name(row);
     operators::Params params;
-    if (row.landing == KeyLanding::ViewportKey)
-        operators::put_param(params, landing_name(row), "key", row.key);
+    //   A key of the viewport stands on what the widget last saw: the drag a g or r key opens begins on the pixel the
+    //   pointer was at, and the handles it grabs are laid out for that canvas.
+    if (row.landing == KeyLanding::ViewportKey) {
+        operators::put_param(params, name, "key", row.key);
+        const Viewport *viewport = window.viewport();
+        if (viewport != nullptr) {
+            const QSize canvas = viewport->canvas();
+            operators::put_param(params, name, "x", viewport->last_pointer().x);
+            operators::put_param(params, name, "y", viewport->last_pointer().y);
+            operators::put_param(params, name, "width", static_cast<long long>(canvas.width()));
+            operators::put_param(params, name, "height", static_cast<long long>(canvas.height()));
+        }
+    }
     operators::OperatorResult answer;
-    (void)window.call(landing_name(row), params, answer);
+    (void)window.call(name, params, answer);
 }
 
 bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *event) {
