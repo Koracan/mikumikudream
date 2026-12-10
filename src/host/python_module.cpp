@@ -127,51 +127,86 @@ const char kRefusalTypes[] = "class FlagScopeError(RuntimeError):\n"
                              "    def __str__(self):\n"
                              "        return str(self.args[0]) if self.args else ''\n";
 
-const char kCommandApi[] = "import functools as _functools\n"
-                           "\n"
-                           "\n"
-                           "class _Scope:\n"
-                           "    \"\"\"One command's door: opened where it is entered, closed where it is left.\"\"\"\n"
-                           "\n"
-                           "    __slots__ = (\"_held\",)\n"
-                           "\n"
-                           "    def __enter__(self):\n"
-                           "        self._held = _open_a_scope()\n"
-                           "\n"
-                           "    def __exit__(self, kind, value, trace):\n"
-                           "        held = self._held\n"
-                           "        self._held = None\n"
-                           "        _close_a_scope(held, kind is not None)\n"
-                           "        return False\n"
-                           "\n"
-                           "\n"
-                           "def scope():\n"
-                           "    \"\"\"The operator door, held open for as long as this context manager is.\n"
-                           "\n"
-                           "    The calls made inside it land on the session this front end holds, exactly as a\n"
-                           "    script's do, so a function called after the script returned - a timer's callback -\n"
-                           "    reaches that session too. A scope inside a scope joins the door already open and\n"
-                           "    closes nothing of its own.\n"
-                           "    \"\"\"\n"
-                           "    return _Scope()\n"
-                           "\n"
-                           "\n"
-                           "def command(function):\n"
-                           "    \"\"\"Run one function in a scope of its own, and say so once if it fails.\n"
-                           "\n"
-                           "    The failure is the front end's to show: a refusal in its own bare words, any other\n"
-                           "    exception as 'failed: ' and its headline with the traceback on stderr. Nothing is\n"
-                           "    said about a function that returned, and its caller never sees an exception.\n"
-                           "    \"\"\"\n"
-                           "    @_functools.wraps(function)\n"
-                           "    def run(*args, **kwargs):\n"
-                           "        try:\n"
-                           "            with _Scope():\n"
-                           "                return function(*args, **kwargs)\n"
-                           "        except Exception as failure:\n"
-                           "            _report_a_command_failure(failure)\n"
-                           "            return None\n"
-                           "    return run\n";
+const char kCommandApi[] =
+    "import functools as _functools\n"
+    "\n"
+    "\n"
+    "class _Scope:\n"
+    "    \"\"\"One command's door: opened where it is entered, closed where it is left.\"\"\"\n"
+    "\n"
+    "    __slots__ = (\"_held\",)\n"
+    "\n"
+    "    def __enter__(self):\n"
+    "        self._held = _open_a_scope()\n"
+    "\n"
+    "    def __exit__(self, kind, value, trace):\n"
+    "        held = self._held\n"
+    "        self._held = None\n"
+    "        _close_a_scope(held, kind is not None)\n"
+    "        return False\n"
+    "\n"
+    "\n"
+    "def scope():\n"
+    "    \"\"\"The operator door, held open for as long as this context manager is.\n"
+    "\n"
+    "    The calls made inside it land on the session this front end holds, exactly as a\n"
+    "    script's do, so a function called after the script returned - a timer's callback -\n"
+    "    reaches that session too. A scope inside a scope joins the door already open and\n"
+    "    closes nothing of its own.\n"
+    "    \"\"\"\n"
+    "    return _Scope()\n"
+    "\n"
+    "\n"
+    "class _UndoGroup:\n"
+    "    \"\"\"One undo step: opened where it is entered, closed where it is left.\"\"\"\n"
+    "\n"
+    "    __slots__ = (\"_held\",)\n"
+    "\n"
+    "    def __enter__(self):\n"
+    "        held = _open_a_new_scope()\n"
+    "        if held is None:\n"
+    "            raise OperatorError(\n"
+    "                \"mmdm.undo_group(): one undo step is already open, so this one opened nothing\"\n"
+    "            )\n"
+    "        self._held = held\n"
+    "\n"
+    "    def __exit__(self, kind, value, trace):\n"
+    "        held = self._held\n"
+    "        self._held = None\n"
+    "        _close_a_scope(held, kind is not None)\n"
+    "        return False\n"
+    "\n"
+    "\n"
+    "def undo_group():\n"
+    "    \"\"\"One undo step, held open for as long as this context manager is.\n"
+    "\n"
+    "    The calls made inside it land on the session this front end holds, exactly as a\n"
+    "    script's do, and the writes inside one step go back together on the first undo.\n"
+    "\n"
+    "    A step opened inside a step is refused rather than joined, and that is on purpose: the\n"
+    "    wrapper that runs one function - the one menu rows and plugin rows use - joins the step\n"
+    "    already open, because a menu row, a plugin row and a script's own tail each stand in\n"
+    "    one already and it has no choice. A script that writes undo_group() by hand has one.\n"
+    "    \"\"\"\n"
+    "    return _UndoGroup()\n"
+    "\n"
+    "\n"
+    "def command(function):\n"
+    "    \"\"\"Run one function in a scope of its own, and say so once if it fails.\n"
+    "\n"
+    "    The failure is the front end's to show: a refusal in its own bare words, any other\n"
+    "    exception as 'failed: ' and its headline with the traceback on stderr. Nothing is\n"
+    "    said about a function that returned, and its caller never sees an exception.\n"
+    "    \"\"\"\n"
+    "    @_functools.wraps(function)\n"
+    "    def run(*args, **kwargs):\n"
+    "        try:\n"
+    "            with _Scope():\n"
+    "                return function(*args, **kwargs)\n"
+    "        except Exception as failure:\n"
+    "            _report_a_command_failure(failure)\n"
+    "            return None\n"
+    "    return run\n";
 
 const char kFlagScopeErrorName[] = "FlagScopeError";
 const char kInvalidParamsErrorName[] = "InvalidParamsError";
@@ -319,6 +354,16 @@ void close_a_command_scope(PyObject *held) {
 //   One command's scope, held by the object this answers with: the scope closes when that object is let go, so nothing
 //   on the Python side has to remember to close it. None is a scope this command joined, and letting go of it closes
 //   nothing.
+PyObject *a_held_scope(std::unique_ptr<operators::Scope> scope) {
+    if (scope == nullptr)
+        Py_RETURN_NONE;
+    operators::Scope *held = scope.release();
+    PyObject *capsule = PyCapsule_New(held, kACommandScope, close_a_command_scope);
+    if (capsule == nullptr)
+        delete held;
+    return capsule;
+}
+
 PyObject *py_open_a_scope(PyObject *, PyObject *) {
     CommandFront *front = the_command_front();
     if (front == nullptr) {
@@ -327,14 +372,19 @@ PyObject *py_open_a_scope(PyObject *, PyObject *) {
                         " open on; nothing was done");
         return nullptr;
     }
-    std::unique_ptr<operators::Scope> scope = front->open_a_scope();
-    if (scope == nullptr)
-        Py_RETURN_NONE;
-    operators::Scope *held = scope.release();
-    PyObject *capsule = PyCapsule_New(held, kACommandScope, close_a_command_scope);
-    if (capsule == nullptr)
-        delete held;
-    return capsule;
+    return a_held_scope(front->open_a_scope());
+}
+
+//   A layer nothing joins: None is a layer somebody else has open, and the step this call asked for was not opened.
+PyObject *py_open_a_new_scope(PyObject *, PyObject *) {
+    CommandFront *front = the_command_front();
+    if (front == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "mmdm.undo_group(): this run has no front end, so nothing names the session a step would be"
+                        " opened on; nothing was done");
+        return nullptr;
+    }
+    return a_held_scope(front->open_a_new_scope());
 }
 
 //   One command's layer, closed where the command left it: a command that raised is a layer that failed, and the
@@ -379,6 +429,8 @@ PyMethodDef kMethods[] = {
      METH_VARARGS | METH_KEYWORDS, "invoke_operator(name, **params) -> dict"},
     {"_open_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_scope)), METH_NOARGS,
      "_open_a_scope() -> a scope held until the answer is let go"},
+    {"_open_a_new_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_new_scope)), METH_NOARGS,
+     "_open_a_new_scope() -> a scope nothing joined, or None when one is already open"},
     {"_close_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_close_a_scope)), METH_VARARGS,
      "_close_a_scope(held, raised) -> None: one command's layer, failed when the command raised"},
     {"_report_a_command_failure",
@@ -456,6 +508,8 @@ const std::vector<PythonEntryDecl> &python_module_entries() {
         {"scope", true,
          "hold one operator door open for as long as a block runs, so a function called after the script returned"
          " can still call an operator"},
+        {"undo_group", true,
+         "hold one undo step open for as long as a block runs, so the writes inside it go back together on one undo"},
         {"command", true, "run one function in a scope of its own and report its failure once"},
     };
     return table;
