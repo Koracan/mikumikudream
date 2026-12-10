@@ -32,20 +32,20 @@ MODEL, MORPH = sys.argv[1], sys.argv[2]
 
 
 def identity():
-    return mmdm.invoke_operator("state")["data"]["edit_identity"]
+    return call("state")["data"]["edit_identity"]
 
 
 def morph_row():
-    for row in mmdm.invoke_operator("row_model")["data"]["rows"]:
+    for row in call("row_model")["data"]["rows"]:
         if row["kind"] == "morph":
             return row
     return None
 
 
 def fresh():
-    mmdm.invoke_operator("new_project")
-    mmdm.invoke_operator("add_model", path=MODEL)
-    mmdm.invoke_operator("row_model")
+    call("new_project")
+    call("add_model", path=MODEL)
+    call("row_model")
 
 
 report = {}
@@ -70,7 +70,7 @@ fresh()
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 call("motion_set_morph_key", morph=MORPH, frame=50, weight=0.6)
 call("select_key", row="model:0/morph:0", frame=40)
-selected = mmdm.invoke_operator("delete_key")["data"]
+selected = call("delete_key")["data"]
 by_selection = identity()
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 direct = call("motion_delete_morph_key", morph=MORPH, frame=40)

@@ -32,8 +32,8 @@ def asked(the_name, **params):
 
 
 def cells():
-    state = mmdm.invoke_operator("state")["data"]
-    look = mmdm.invoke_operator("appearance")["data"]
+    state = call("state")["data"]
+    look = call("appearance")["data"]
     return {"edit": state["edit_identity"], "history": state["history_cell_identity"],
             "view": look["view_key"], "depth": state["undo_depth"], "frame": state["frame"]}
 

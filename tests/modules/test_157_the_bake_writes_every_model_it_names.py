@@ -35,12 +35,7 @@ import mmdm
 
 
 def refused(name, **params):
-    try:
-        mmdm.invoke_operator(name, **params)
-        return ""
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return ((held or {}).get("error") if isinstance(held, dict) else None) or str(exc)[:400]
+    return call(name, **params)["error"]
 
 
 def data_of(name, **params):

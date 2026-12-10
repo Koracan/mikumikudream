@@ -14,6 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -26,7 +27,7 @@ CAMERA = "camera:0"
 ATTACH = "mmdm_action_view_attach"
 DELETE_MODEL = "delete_model"
 
-PRELUDE = face_prelude() + r'''
+PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import json
 import os
 import sys
@@ -56,7 +57,7 @@ def say(**cells):
 
 
 def invoke(operator, **params):
-    return mmdm.invoke_operator(operator, **params)
+    return call(operator, **params)
 
 
 def state():

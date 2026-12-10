@@ -14,6 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
@@ -25,7 +26,7 @@ ROWS = ("mmdm_action_new_project", "mmdm_action_import_pmx", "mmdm_action_import
         "mmdm_action_open_project", "mmdm_action_save_project", "mmdm_action_export_baked_vmd",
         "mmdm_action_quit")
 
-CODE = face_prelude() + r'''
+CODE = face_prelude() + operator_call_support.prelude() + r'''
 import json
 import os
 import sys
@@ -93,10 +94,10 @@ say(arm="rows", language=__LANGUAGE__, **words())
 '''
 
 NEW_ROW = r'''
-mmdm.invoke_operator("set_start_frame", frame=5)
-before = mmdm.invoke_operator("state")["data"]["dirty"]
+call("set_start_frame", frame=5)
+before = call("state")["data"]["dirty"]
 scene.findChild(QObject, "mmdm_action_new_project").trigger(None)
-after = mmdm.invoke_operator("state")["data"]["dirty"]
+after = call("state")["data"]["dirty"]
 say(arm="new row", dirty_before=before, dirty_after=after)
 '''
 

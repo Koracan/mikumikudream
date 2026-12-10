@@ -448,13 +448,13 @@ std::string the_call_this_names(const Params &params) {
     const bool names_cell = param_named(params, "translation");
     if (names_world && names_cell)
         return TextBuilder()
-            .literal("ik_solve: refusing: --goal_world and --translation are the same point said two ways, so a call"
+            .literal("ik_solve: refusing: goal_world and translation are the same point said two ways, so a call"
                      " names one of them and not both; nothing was done")
             .take();
     if (!names_world && !names_cell)
         return TextBuilder()
-            .literal("ik_solve: refusing: a call has to name the point the chain should reach, either as --goal_world"
-                     " (a world point) or as --translation (the value the chain's goal cell would carry); nothing was"
+            .literal("ik_solve: refusing: a call has to name the point the chain should reach, either as goal_world"
+                     " (a world point) or as translation (the value the chain's goal cell would carry); nothing was"
                      " done")
             .take();
     return std::string();
@@ -488,7 +488,7 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
     const std::string token{param_text(params, "chain")};
     if (token.empty()) {
         answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: no chain was named: --chain wants the name a reading lists, or that chain's constraint when"
+            ": refusing: no chain was named: chain wants the name a reading lists, or that chain's constraint when"
             " two chains share one name; nothing was read"));
         return answer;
     }

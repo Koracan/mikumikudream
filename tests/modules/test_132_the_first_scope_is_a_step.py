@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 
@@ -30,13 +31,13 @@ def _data_root():
 
 
 def _script(body):
-    return ("import json\nimport mmdm\n"
+    return (operator_call_support.prelude() + "import json\n"
             "from PySide6.QtGui import QGuiApplication\n"
             "from PySide6.QtQml import QQmlEngine\n"
             "from PySide6.QtQuick import QQuickWindow\n"
             "scene = [w for w in QGuiApplication.topLevelWindows() if isinstance(w, QQuickWindow)][0]\n"
             "def physics():\n"
-            "    return mmdm.invoke_operator('state')['data']['physics']\n"
+            "    return call('state')['data']['physics']\n"
             + body + "\nprint(%r + json.dumps(reading, sort_keys=True))\n" % MARK)
 
 
@@ -47,12 +48,12 @@ class FirstScopeTest(unittest.TestCase):
         try:
             born = run_code(port.port, _script("reading = {'born': physics()}"))
             wrote = run_code(port.port, _script(
-                "mmdm.invoke_operator('switch_physics', on=False)\n"
+                "call('switch_physics', on=False)\n"
                 "reading = {'wrote': physics()}"))
             back = run_code(port.port, _script(
-                "reading = {'undo': mmdm.invoke_operator('undo')['data']}\n"
+                "reading = {'undo': call('undo')['data']}\n"
                 "reading['after_undo'] = physics()\n"
-                "reading['redo'] = mmdm.invoke_operator('redo')['data']\n"
+                "reading['redo'] = call('redo')['data']\n"
                 "reading['after_redo'] = physics()"))
             readings = []
             for line in port.lines:

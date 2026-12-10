@@ -14,6 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import window_environment  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
@@ -25,7 +26,7 @@ GUARD_SENTENCE = "nobody could answer it"
 QUESTION = ["dialog.quit.title", "dialog.quit.question",
             [["save", "dialog.quit.save"], ["discard", "dialog.quit.discard"], ["cancel", "dialog.quit.cancel"]]]
 
-DRIVER = '''import json
+DRIVER = operator_call_support.prelude() + '''import json
 import os
 
 import mmdm
@@ -38,15 +39,7 @@ ANSWER = __ANSWER__
 SAVE_TO = __SAVE_TO__
 
 called = []
-_invoke = mmdm.invoke_operator
-
-
-def invoke(name, **params):
-    called.append(name)
-    return _invoke(name, **params)
-
-
-mmdm.invoke_operator = invoke
+_invoke = operator_call_support.observe(lambda one: called.append(one["name"]))
 
 asked = []
 

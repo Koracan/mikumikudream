@@ -33,7 +33,7 @@ BASE = 300000
 FAR = 400
 MARK = "[T481] "
 #: 钉住末尾那个参数被点名拒绝的样子。
-NO_SUCH_PARAM = "has no parameter --end"
+NO_SUCH_PARAM = "unexpected keyword argument 'end'"
 
 CALLS = operator_call_support.prelude() + """
 import json

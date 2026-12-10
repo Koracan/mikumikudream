@@ -26,6 +26,7 @@ from tools.portable import portable_common as common     # noqa: E402
 import portable_support as support   # noqa: E402
 from gui_shell_support import machine_has_a_display  # noqa: E402
 from door_support import door        # noqa: E402
+import operator_call_support  # noqa: E402
 from control_port_support import a_run_request, ask_the_wire   # noqa: E402
 import window_face_support as face  # noqa: E402
 
@@ -72,7 +73,7 @@ class TheWindowPathRunsUnderTheOneSyntaxTest(unittest.TestCase):
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
             rc, blob = check_portable.run_window_script(
-                root, ["mmdm.invoke_operator('state')"], cwd=work,
+                root, operator_call_support.prelude().splitlines() + ["call('state')"], cwd=work,
                 arguments=[check_portable.WINDOW_PATH_STRAY_ARGUMENT])
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -384,7 +385,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
         # 脚本要把结果写进全局 result；只算 ['data'] 会留下空读数。
-        code = "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
+        code = operator_call_support.prelude() + "result = call(%r%s)['data']\n" % (name, named)
         # 带 Windows 路径的脚本走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
         return self.call_ok(["run", "-"], stdin=code.encode("utf-8"))
 
@@ -424,7 +425,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                                " drives one (offscreen answers no such reading at all)"
                                % (cell, window.get(cell)))
         proc, result = self.call_ok(["run", "-"],
-                                    stdin=b"import mmdm\nresult = mmdm.invoke_operator('state')['data']['frame']\n")
+                                    stdin=(operator_call_support.prelude() + "result = call('state')['data']['frame']\n").encode("utf-8"))
         # 拒绝的那些都是 [FAIL] 开头的行；宿主报一句它用的是哪个解释器是正常的（那行在 stderr 上，不占 stdout 的 JSON）。
         said = proc.stderr.decode("utf-8", "replace")
         self.assertNotIn("[FAIL]", said, "the shim reached no window (it said: %s)" % said[-300:])

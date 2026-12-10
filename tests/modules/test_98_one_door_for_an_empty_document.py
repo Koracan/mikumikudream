@@ -42,13 +42,13 @@ GONE, NEVER = NAMES[0], NAMES[1]
 
 
 def identity():
-    return mmdm.invoke_operator("state")["data"]["edit_identity"]
+    return call("state")["data"]["edit_identity"]
 
 
 
 
 def saved(path):
-    mmdm.invoke_operator("save_project", path=path, encoding="text")
+    call("save_project", path=path, encoding="text")
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 
@@ -109,10 +109,10 @@ class OneDoorForAnEmptyDocument(unittest.TestCase):
     def test_calling_it_is_like_calling_a_name_that_never_existed(self):
         gone = self.report["gone"][GONE]
         never = self.report["gone"][NEVER]
-        self.assertNotEqual(never["raised"], "", "the probe did not raise for a name that never existed")
+        self.assertEqual(never["raised"], "AttributeError",
+                         "a name that never existed was not refused as an attribute: %r" % (never,))
         self.assertEqual(gone["raised"], never["raised"])
-        self.assertEqual(gone["exit_code"], never["exit_code"])
-        self.assertNotEqual(gone["exit_code"], 0, "a deleted name was answered with a green exit code")
+        self.assertIs(gone["ok"], False, "a deleted name was answered as one this build still has")
 
     def test_a_call_that_names_no_aspect_answers_exactly_the_same_cells(self):
         answer = self.report["default"]["answer"]

@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -43,7 +44,7 @@ TICKS = tuple(PANELS) + ("mmdm_action_view_attach", "mmdm_action_view_physics", 
                          "mmdm_action_view_preview_real_time", "mmdm_action_view_gizmo", "mmdm_action_view_grid",
                          "mmdm_action_view_axes", "mmdm_action_view_bones", "mmdm_action_play_pause")
 
-PRELUDE = face_prelude() + r'''
+PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import json
 import os
 import sys
@@ -88,11 +89,11 @@ def ticks():
 
 
 def state():
-    return mmdm.invoke_operator("state")["data"]
+    return call("state")["data"]
 
 
 def playing():
-    return mmdm.invoke_operator("playback")["data"]["playing"]
+    return call("playback")["data"]["playing"]
 
 
 def roster():
@@ -107,7 +108,7 @@ def panel_cells():
 def display(gizmo):
     #   The four display cells as they stand after a call that names one of them: naming the value that switch already
     #   carries is the call that changes nothing.
-    answer = mmdm.invoke_operator("render_display", gizmo=gizmo)["data"]
+    answer = call("render_display", gizmo=gizmo)["data"]
     return dict((name, answer[name]) for name in ("gizmo", "grid", "axes", "overlay"))
 
 
@@ -146,10 +147,10 @@ def the_words(language):
 '''
 
 REQUESTS = (
-    ("setup", 'mmdm.invoke_operator("new_project")\n'
-              'mmdm.invoke_operator("add_model", path=MODEL)\n'
-              'mmdm.invoke_operator("open_motion", path=MOTION)\n'
-              'mmdm.invoke_operator("set_frame", frame=20)\n'
+    ("setup", 'call("new_project")\n'
+              'call("add_model", path=MODEL)\n'
+              'call("open_motion", path=MOTION)\n'
+              'call("set_frame", frame=20)\n'
               'say(arm="step")\n'),
     ("words in zh", "words('zh')\n"),
     ("the rows in zh", "the_words('zh')\n"),
@@ -160,8 +161,8 @@ REQUESTS = (
                      '    row(name).trigger(None)\n'
                      'say(arm="clicks", label="the panel rows", before=before, after=ticks())\n'),
     ("after the panel clicks", 'say(arm="panels", label="the panel clicks", cells=panel_cells(), ticks=ticks())\n'),
-    ("panels through the operator", 'mmdm.invoke_operator("switch_panel", panel="timeline", on=True)\n'
-                                    'mmdm.invoke_operator("switch_panel", panel="structure", on=True)\n'
+    ("panels through the operator", 'call("switch_panel", panel="timeline", on=True)\n'
+                                    'call("switch_panel", panel="structure", on=True)\n'
                                     'say(arm="step")\n'),
     ("after the operator", 'say(arm="panels", label="the panels moved", cells=panel_cells(), ticks=ticks())\n'),
     ("display clicks", 'before = ticks()\n'
@@ -170,14 +171,14 @@ REQUESTS = (
                        '    row(name).trigger(None)\n'
                        'say(arm="clicks", label="the display rows", before=before, after=ticks())\n'),
     ("after the display clicks", 'say(arm="display", label="the display clicks", cells=display(False), ticks=ticks())\n'),
-    ("display through the operator", 'mmdm.invoke_operator("render_display", grid=True, axes=True)\nsay(arm="step")\n'),
+    ("display through the operator", 'call("render_display", grid=True, axes=True)\nsay(arm="step")\n'),
     ("after that operator", 'say(arm="display", label="the display moved", cells=display(False), ticks=ticks())\n'),
     ("physics click", 'before = ticks()\n'
                       'row("mmdm_action_view_physics").trigger(None)\n'
                       'say(arm="clicks", label="the physics row", before=before, after=ticks())\n'),
     ("after the physics click", 'say(arm="physics", label="after the physics row", on=state()["physics"],\n'
                                 '    tick=tick("mmdm_action_view_physics"))\n'),
-    ("physics through the operator", 'mmdm.invoke_operator("switch_physics", on=True)\nsay(arm="step")\n'),
+    ("physics through the operator", 'call("switch_physics", on=True)\nsay(arm="step")\n'),
     ("after the physics operator", 'say(arm="physics", label="the physics moved", on=state()["physics"],\n'
                                    '    tick=tick("mmdm_action_view_physics"))\n'),
     ("attach click", 'before = ticks()\n'
@@ -185,7 +186,7 @@ REQUESTS = (
                      'say(arm="clicks", label="the attach row", before=before, after=ticks())\n'),
     ("after the attach click", 'say(arm="attach", label="after the attach row", attached=state()["view_attached"],\n'
                                '    tick=tick("mmdm_action_view_attach"))\n'),
-    ("attach through the operator", 'mmdm.invoke_operator("attach_view", attached=False)\nsay(arm="step")\n'),
+    ("attach through the operator", 'call("attach_view", attached=False)\nsay(arm="step")\n'),
     ("after the attach operator", 'say(arm="attach", label="the attach moved", attached=state()["view_attached"],\n'
                                   '    tick=tick("mmdm_action_view_attach"))\n'),
     ("playing click", 'before = ticks()\n'
@@ -194,15 +195,15 @@ REQUESTS = (
                       '    after={"tick": tick("mmdm_action_play_pause")}, playing=playing())\n'),
     ("after the play row", 'say(arm="playing", label="after the play row", playing=playing(),\n'
                            '    tick=tick("mmdm_action_play_pause"))\n'),
-    ("the play row stops it", 'mmdm.invoke_operator("play_pause", playing=False)\nsay(arm="step")\n'),
+    ("the play row stops it", 'call("play_pause", playing=False)\nsay(arm="step")\n'),
     ("the play stopped", 'say(arm="playing", label="the play stopped", playing=playing(),\n'
                          '    tick=tick("mmdm_action_play_pause"))\n'),
-    ("playing through the operator", 'mmdm.invoke_operator("play_pause", playing=True)\n'
+    ("playing through the operator", 'call("play_pause", playing=True)\n'
                                      'say(arm="playing", label="the operator alone", playing=playing(),\n'
                                      '    tick=tick("mmdm_action_play_pause"))\n'),
     ("the play moved", 'say(arm="playing", label="the play moved", playing=playing(),\n'
                        '    tick=tick("mmdm_action_play_pause"))\n'
-                       'mmdm.invoke_operator("play_pause", playing=False)\n'),
+                       'call("play_pause", playing=False)\n'),
     ("preview: the chosen row again", 'before = ticks()\n'
                                       'row("mmdm_action_view_preview_export").trigger(None)\n'
                                       'say(arm="preview", label="the export row when it was already chosen",\n'
@@ -214,16 +215,16 @@ REQUESTS = (
     ("preview: the chosen row again once more", 'row("mmdm_action_view_preview_real_time").trigger(None)\n'
                                                 'say(arm="preview", label="the real-time row when it was already chosen",\n'
                                                 '    preview=state()["preview"], ticks=ticks())\n'),
-    ("preview through the operator", 'mmdm.invoke_operator("set_preview", name="export")\nsay(arm="step")\n'),
+    ("preview through the operator", 'call("set_preview", name="export")\nsay(arm="step")\n'),
     ("preview after the operator", 'say(arm="preview", label="the preview moved", preview=state()["preview"],\n'
                                    '    ticks=ticks())\n'),
-    ("steps", 'mmdm.invoke_operator("set_frame", frame=20)\n'
+    ("steps", 'call("set_frame", frame=20)\n'
               'out = {}\n'
               'for name in %r:\n'
               '    before = state()["frame"]\n'
               '    row(name).trigger(None)\n'
               '    out[name] = [before, state()["frame"]]\n'
-              'mmdm.invoke_operator("set_frame", frame=0)\n'
+              'call("set_frame", frame=0)\n'
               'before = state()["frame"]\n'
               'row("mmdm_action_step_back_one").trigger(None)\n'
               'out["the first frame"] = [before, state()["frame"]]\n'
@@ -233,17 +234,17 @@ REQUESTS = (
                       'window.refresh_widgets()\n'
                       'say(arm="reset", said=[one["text"] for one in window.toasts() if one["kind"] == "failure"],\n'
                       '    preview=state()["preview"])\n'),
-    ("keys", 'mmdm.invoke_operator("set_frame", frame=20)\n'
+    ("keys", 'call("set_frame", frame=20)\n'
              'out = {}\n'
              'for name, key in (("mmdm_action_step_back_one", "left"), ("mmdm_action_step_forward_one", "right"),\n'
              '                  ("mmdm_action_step_back_ten", "pageup"), ("mmdm_action_step_forward_ten", "pagedown")):\n'
-             '    mmdm.invoke_operator("set_frame", frame=20)\n'
+             '    call("set_frame", frame=20)\n'
              '    before = state()["frame"]\n'
              '    answer = window.press_key(key=key)\n'
              '    out[name] = {"lands_on": answer["lands_on"], "before": before, "after": state()["frame"]}\n'
              'answer = window.press_key(key="p", ctrl=True)\n'
              'out["mmdm_action_play_pause"] = {"lands_on": answer["lands_on"], "playing": playing()}\n'
-             'mmdm.invoke_operator("play_pause", playing=False)\n'
+             'call("play_pause", playing=False)\n'
              'before = display(False)\n'
              'answer = window.press_key(key="c")\n'
              'out["mmdm_action_view_bones"] = {"lands_on": answer["lands_on"],\n'

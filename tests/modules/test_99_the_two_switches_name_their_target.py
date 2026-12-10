@@ -64,11 +64,11 @@ def playing():
 
 
 def attached():
-    return mmdm.invoke_operator("state")["data"]["view_attached"]
+    return call("state")["data"]["view_attached"]
 
 
 def depth():
-    return mmdm.invoke_operator("state")["data"]["undo_depth"]
+    return call("state")["data"]["undo_depth"]
 
 
 def the_tick(name):

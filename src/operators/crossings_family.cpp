@@ -223,7 +223,7 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
     const std::size_t groups = named.groups;
     if (groups < 2) {
         out.refusal = TextBuilder()
-                          .literal("crossings: refusing: --groups is read between two different groups, so a call"
+                          .literal("crossings: refusing: groups is read between two different groups, so a call"
                                    " names at least two of them (got ")
                           .integer(static_cast<long long>(groups))
                           .literal("); nothing was done")
@@ -239,7 +239,7 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
             const BoneIndex bone = asset.skeleton.find(std::string(name));
             if (bone < 0) {
                 out.refusal = TextBuilder()
-                                  .literal("crossings: refusing: --groups names '")
+                                  .literal("crossings: refusing: groups names '")
                                   .literal(name)
                                   .literal("' in group ")
                                   .integer(static_cast<long long>(group + 1))
@@ -252,7 +252,7 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
                 continue;
             if (out.bone_group[index] >= 0) {
                 out.refusal = TextBuilder()
-                                  .literal("crossings: refusing: --groups names '")
+                                  .literal("crossings: refusing: groups names '")
                                   .literal(name)
                                   .literal("' in group ")
                                   .integer(static_cast<long long>(out.bone_group[index] + 1))
@@ -269,7 +269,7 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
         }
         if (summary.points == 0) {
             out.refusal = TextBuilder()
-                              .literal("crossings: refusing: --groups names no bone of group ")
+                              .literal("crossings: refusing: groups names no bone of group ")
                               .integer(static_cast<long long>(group + 1))
                               .literal(" that carries a vertex of this model's surface, so this group can never stand"
                                        " where a crossing is read; nothing was done")
@@ -278,7 +278,7 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
         }
         if (summary.triangles == 0) {
             out.refusal = TextBuilder()
-                              .literal("crossings: refusing: --groups names no bone of group ")
+                              .literal("crossings: refusing: groups names no bone of group ")
                               .integer(static_cast<long long>(group + 1))
                               .literal(" that carries a triangle of this model's surface, so this group can never be"
                                        " the surface a crossing is read against; nothing was done")
@@ -410,7 +410,7 @@ std::string the_call_this_names(const Params &params) {
     const double reach_cm = reach_of(params);
     if (!(reach_cm > 0.0))
         return TextBuilder()
-            .literal("crossings: refusing: --reach_cm is the distance past which a depth reads as zero, so it has to be"
+            .literal("crossings: refusing: reach_cm is the distance past which a depth reads as zero, so it has to be"
                      " greater than zero (got ")
             .number(reach_cm)
             .literal("); nothing was done")
@@ -418,15 +418,15 @@ std::string the_call_this_names(const Params &params) {
     const double min_depth_cm = min_depth_of(params);
     if (!(min_depth_cm >= 0.0))
         return TextBuilder()
-            .literal("crossings: refusing: --min_depth_cm is the depth below which a point does not read as a"
+            .literal("crossings: refusing: min_depth_cm is the depth below which a point does not read as a"
                      " crossing, so it is not negative (got ")
             .number(min_depth_cm)
             .literal("); nothing was done")
             .take();
     if (!(min_depth_cm < reach_cm))
         return TextBuilder()
-            .literal("crossings: refusing: --min_depth_cm is the depth below which a point does not read as a"
-                     " crossing and --reach_cm is the depth at or past which it reads as zero, so the band a"
+            .literal("crossings: refusing: min_depth_cm is the depth below which a point does not read as a"
+                     " crossing and reach_cm is the depth at or past which it reads as zero, so the band a"
                      " crossing stands in holds nothing (min_depth_cm ")
             .number(min_depth_cm)
             .literal(" against reach_cm ")
@@ -436,14 +436,14 @@ std::string the_call_this_names(const Params &params) {
     const long long pairs_at_most = param_integer(params, "k");
     if (pairs_at_most < 0)
         return TextBuilder()
-            .literal("crossings: refusing: --k is how many bone-pair records one pair list carries, so it is not"
+            .literal("crossings: refusing: k is how many bone-pair records one pair list carries, so it is not"
                      " negative (got ")
             .integer(pairs_at_most)
             .literal("); nothing was done")
             .take();
     if (pairs_at_most > kPairsAtMost)
         return TextBuilder()
-            .literal("crossings: refusing: --k carries at most ")
+            .literal("crossings: refusing: k carries at most ")
             .integer(kPairsAtMost)
             .literal(" bone-pair records per list (got ")
             .integer(pairs_at_most)

@@ -72,24 +72,16 @@ TARGET = __TARGET_MODEL__
 MENU = __MENU_ROW__
 
 
-_real_invoke = mmdm.invoke_operator
-
-
 def recording():
     #   One call list for the row's own command, so a criterion can say that a row which reached the dialog called
     #   nothing when nobody could answer it.
     seen = []
-
-    def watched(name, **params):
-        seen.append(name)
-        return _real_invoke(name, **params)
-
-    mmdm.invoke_operator = watched
+    operator_call_support.observe(lambda one: seen.append(one["name"]))
     return seen
 
 
 def stop_recording():
-    mmdm.invoke_operator = _real_invoke
+    operator_call_support.stop_observing()
 
 
 def widgets():
@@ -356,7 +348,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 #   十一、没有窗口的宿主：这一段脚本不站在任何窗口上，弹窗按名字拒绝，也不调任何算子。
-WINDOWLESS_DRIVER = r"""
+WINDOWLESS_DRIVER = operator_call_support.prelude() + r"""
 import json
 import os
 import sys
@@ -370,22 +362,14 @@ from mmdm_edit import external_parent_dialog
 MARK = __MARK__
 NODE = __NODE__
 
-mmdm.invoke_operator("new_project")
-mmdm.invoke_operator("add_model", path=__PROP__)
-for row in mmdm.invoke_operator("row_model")["data"]["rows"]:
+call("new_project")
+call("add_model", path=__PROP__)
+for row in call("row_model")["data"]["rows"]:
     if row.get("kind") == "bone" and row.get("name") == NODE:
-        mmdm.invoke_operator("select_row", row=row["identity"])
+        call("select_row", row=row["identity"])
         break
 called = []
-_real = mmdm.invoke_operator
-
-
-def watched(name, **params):
-    called.append(name)
-    return _real(name, **params)
-
-
-mmdm.invoke_operator = watched
+operator_call_support.observe(lambda one: called.append(one["name"]))
 print(MARK + json.dumps({"decision": external_parent_dialog.ask(), "called": called}, ensure_ascii=False))
 """
 

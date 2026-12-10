@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -28,7 +29,7 @@ CATALOG = os.path.join(PLUGIN, "catalog.tsv")
 ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
 LABEL = "plugin.mmd_pmm.import"
 
-DRIVER = face_prelude() + r'''
+DRIVER = face_prelude() + operator_call_support.prelude() + r'''
 import json
 import os
 
@@ -93,7 +94,7 @@ row.click()
 status_after = backend.property("statusText")
 failed_after = [one["text"] for one in window.toasts() if one["kind"] == "failure"]
 window.open_path = original
-state = mmdm.invoke_operator("state")["data"]
+state = call("state")["data"]
 say(ask=asked, status_before=status_before, status_after=status_after, failed_after=failed_after,
     state={key: state[key] for key in ("instances", "dirty", "project_path", "physics", "frame",
                                        "max_key_frame")})

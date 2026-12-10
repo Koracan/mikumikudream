@@ -282,17 +282,13 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
         names = [entry["name"] for entry in document["operators"]]
         self.assertNotIn("ik_takeover", names, "被删的名字不在表里")
         self.assertIn("ik_key", names, "新名字在表里")
-        declared = [entry for entry in document["python_module"]["refusals"]
-                    if entry["status"] == "UnknownOperator"]
-        self.assertEqual(len(declared), 1, fold(document["python_module"]["refusals"]))
         never = reading["never"]
         gone = reading["gone"]
         self.assertIs(never.get("ok"), False, "一个从不存在的名字要报错")
         for answer in (never, gone):
-            self.assertEqual(answer.get("exit_code"), declared[0]["exit_code"],
-                             "这个拒绝就是表里声明的那一条: %s" % fold(answer))
-            self.assertIn("unknown operator", (answer.get("text") or "").lower(), fold(answer))
-        self.assertEqual(gone.get("exit_code"), never.get("exit_code"),
+            self.assertEqual(answer.get("raised"), "AttributeError",
+                             "一个没有的名字要按属性拒绝: %s" % fold(answer))
+        self.assertEqual(gone.get("raised"), never.get("raised"),
                          "被删的名字与一个从不存在的名字分不开")
         self.assertEqual(run_mmdm("ik_takeover").returncode, run_mmdm(NEVER).returncode,
                          "命令行里被删的名字与从不存在的名字同一个退出码")

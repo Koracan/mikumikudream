@@ -79,7 +79,7 @@ def one(nodes_at, node):
 
 
 def fresh(*models):
-    mmdm.invoke_operator("new_project")
+    call("new_project")
     for path in models:
         call("add_model", path=path)
 
@@ -125,7 +125,7 @@ fresh(IK_MODEL, PENDULUM)
 call("external_parent", model="#1", node="全ての親", frame=7, target_model="#2", target_bone="支点")
 path = os.path.join(WORK, "the-binding.mmdmproj")
 out["save"] = call("save_project", path=path, encoding="text")
-mmdm.invoke_operator("new_project")
+call("new_project")
 out["open"] = call("open_project", path=path)
 out["after_open"] = {str(frame): nodes("#1", frame) for frame in (6, 7)}
 with open(path, encoding="utf-8", newline="") as handle:

@@ -15,22 +15,24 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe                                                 # noqa: E402
 from control_port_support import fold, run_code                    # noqa: E402
 from windowless_host_launcher import MMDM                          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow        # noqa: E402
 
-READING = ("import mmdm\n"
-           "seen = mmdm.invoke_operator('state')['data']\n"
+READING = (operator_call_support.prelude() +
+           "seen = call('state')['data']\n"
            "result = {'edit_identity': seen['edit_identity'], 'undo_depth': seen['undo_depth'],\n"
            "          'undo_cursor': seen['undo_cursor']}\n")
 
-WRITE = ("import mmdm\n"
-         "mmdm.invoke_operator('set_start_frame', frame=%d)\n")
+WRITE = (operator_call_support.prelude() +
+         "call('set_start_frame', frame=%d)\n")
 
-WRITE_THEN_THROW = ("import mmdm\n"
-                    "mmdm.invoke_operator('set_start_frame', frame=%d)\n"
-                    "mmdm.invoke_operator('fail_on_purpose')\n")
+WRITE_THEN_THROW = (operator_call_support.prelude() +
+                    "import mmdm\n"
+                    "call('set_start_frame', frame=%d)\n"
+                    "mmdm.ops.fail_on_purpose()\n")
 
 
 def told(answer):
