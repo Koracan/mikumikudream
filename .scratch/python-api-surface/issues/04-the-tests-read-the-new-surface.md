@@ -6,10 +6,9 @@ Parent: ../spec.md
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 用例树里不再出现 invoke_operator
 - [ ] 适配器对算子说了不与参数错都交出与今天等价的 ok=false 与句子
 - [ ] 拒绝句子里不再有命令行前缀
 - [ ] 168 个模块的断言未改，fast 档全绿
-
