@@ -5,6 +5,9 @@
 #include <string>
 #include <vector>
 
+struct _object;
+typedef struct _object PyObject;
+
 namespace mmdm {
 
 //   The module a script's interpreter embeds: one entry per name a script may reach, and one row per refusal it may
@@ -23,5 +26,9 @@ struct PythonRefusalDecl {
     operators::CallStatus status;
 };
 const std::vector<PythonRefusalDecl> &python_module_refusals();
+
+//   A call that threw: what it said becomes an exception of this class here, because no C++ exception may cross a
+//   CPython frame.
+void raise_a_throw(const std::string &said, PyObject *type);
 
 }
