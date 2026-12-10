@@ -26,15 +26,15 @@ def the_switch_cell():
 
 def switch(driven):
     cell = the_switch_cell()
-    written = call('ik_key', chain=cell['chain'], frame=cell['frame'], driven=driven)
+    written = call('ik_set_key', chain=cell['chain'], frame=cell['frame'], driven=driven)
     return {'chain': cell['chain'], 'frame': cell['frame'], 'driven': written['driven'],
             'written': bool(written.get('written'))}
 
 
-#   The record this frame carries is what this call takes out: ik_key with no driven takes it out, and the chain then
+#   The record this frame carries is what this call takes out: ik_set_key with no driven takes it out, and the chain then
 #   reads on from the records that are left.
 def clear():
     cell = the_switch_cell()
-    call('ik_key', chain=cell['chain'], frame=cell['frame'])
+    call('ik_set_key', chain=cell['chain'], frame=cell['frame'])
     return {'chain': cell['chain'], 'frame': cell['frame'],
             'frames': [frame for frame in cell['switch_keys'] if frame != cell['frame']]}

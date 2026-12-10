@@ -117,7 +117,7 @@ void register_ik_driving() {
         "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"
         " reads: the model's own PMX IK, or an arm chain this tool planned, whichever is switched on there and carries a"
         " goal value. It says whether a chain drives that bone (driven), which of the two sources it comes from, the name"
-        " a caller passes to ik_key, the constraint behind it, the goal it pulls to, and the bone whose IK track"
+        " a caller passes to ik_set_key, the constraint behind it, the goal it pulls to, and the bone whose IK track"
         " carries its switch; a bone no chain drives answers driven=false and empty names. Nothing is written";
     driving.params = {
         OperatorParam{"name", true, "the bone whose local rotation this call is about", "", ParamType::Text},

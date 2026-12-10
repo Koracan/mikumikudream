@@ -4,7 +4,7 @@
 
 模型值里不再有约束图那段文本，工程文件里也没有对应成员；读一份还带着这个字段的工程被点名拒绝。建图的两条门
 （build_ik_graph / build_controllers）与图的两条读数（ik_graph / controller_value）连同 set_controller_value
-一起消失：它们的职责已经在 ik_chains / ik_key 里。求值那一半读的是同一份链计划，所以冷启动的第一帧画面就是
+一起消失：它们的职责已经在 ik_chains / ik_set_key 里。求值那一半读的是同一份链计划，所以冷启动的第一帧画面就是
 解算的姿势。
 """
 import json
@@ -224,7 +224,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         names = [entry["name"] for entry in document["operators"]]
         for gone in GONE:
             self.assertNotIn(gone, names, "%s 还在表里" % gone)
-        for kept in ("ik_chains", "ik_key", "delete_key", "keypose"):
+        for kept in ("ik_chains", "ik_set_key", "delete_key", "keypose"):
             self.assertIn(kept, names, kept)
         reading = self.read()
         self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference"],

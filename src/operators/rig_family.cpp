@@ -717,7 +717,7 @@ void write_bones_data(OperatorData data, const BonesReading &bones) {
 }
 
 //   The IK switch cell the selection stands on: the chain whose goal is the selected bone, or the chain whose goal is
-//   the selected controller. Both read the plan the structure view and ik_key read. The bone a generated chain's record
+//   the selected controller. Both read the plan the structure view and ik_set_key read. The bone a generated chain's record
 //   lives on is its wrist, which is not its goal, so selecting that wrist carries no cell - one fact, one place.
 IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view, FrameIndex frame) {
     IkSwitchCellReading out;

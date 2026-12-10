@@ -105,8 +105,8 @@ out["drive_wrist_5"] = world_at(5).get(wrist)
 far = [40.0, 40.0, 40.0]
 call("motion_set_key", name=goal_name, frame=20, translation=far)
 out["far"] = chain_of(20, name)
-call("ik_key", chain=name, frame=10, driven=False)
-call("ik_key", chain=name, frame=20, driven=True)
+call("ik_set_key", chain=name, frame=10, driven=False)
+call("ik_set_key", chain=name, frame=20, driven=True)
 out["switch"] = {str(frame): chain_of(frame, name).get("driven") for frame in (10, 15, 19, 20)}
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))

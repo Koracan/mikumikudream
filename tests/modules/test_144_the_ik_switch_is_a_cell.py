@@ -194,7 +194,7 @@ out["on_reading"] = switch_cell()
 out["on_line"] = records_line()
 
 # 第二条记录落在远处的帧上：0 读开、远处的帧起读关，面板把两条都列出来，亮的是"无"（那一帧没有记录）。
-out["far_write"] = call("ik_key", chain=__CHAIN__, frame=__FAR__, driven=False)
+out["far_write"] = call("ik_set_key", chain=__CHAIN__, frame=__FAR__, driven=False)
 call("set_frame", frame=__FAR__ + 5)
 out["far_panel"] = panel_cell()
 out["far_line"] = records_line()

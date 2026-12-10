@@ -60,7 +60,7 @@ bool a_bone_takes_this_name(TextBuilder &line, const DeformSkeleton &skeleton, c
     return true;
 }
 
-//   A chain as a sentence names it: the name a caller passes to ik_key, and the constraint that carries it.
+//   A chain as a sentence names it: the name a caller passes to ik_set_key, and the constraint that carries it.
 void named_chain(TextBuilder &line, const IkConstraint &constraint) {
     line.literal("'")
         .literal(ik_constraint_controller_name(constraint))
@@ -381,7 +381,7 @@ std::string ik_chain_token(const IkChainList &chains, const IkChain &chain) {
 
 namespace {
 
-//   Whether the constraint's own switch says it drives this frame: the one record ik_key writes, and a track with no key
+//   Whether the constraint's own switch says it drives this frame: the one record ik_set_key writes, and a track with no key
 //   at all says on.
 bool switched_on(const ModelAsset &asset, const IkConstraint &constraint, const SampledIk &switches) {
     const BoneIndex bone = asset.skeleton.find(ik_switch_bone_name(constraint));

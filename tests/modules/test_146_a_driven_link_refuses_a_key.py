@@ -86,7 +86,7 @@ out["elbow_rotation_refused"] = call("motion_set_key", name=__ELBOW__, frame=__F
 out["arm_translation_lands"] = call("motion_set_key", name=__ARM__, frame=__FRAME__,
                                     translation=[1.6, 10.0, 0.0])
 out["arm_key_after_a_translation"] = bone_key(__ARM__, __FRAME__)
-out["switch_off"] = call("ik_key", chain=__ARM_CHAIN__, frame=__FRAME__, driven=False)
+out["switch_off"] = call("ik_set_key", chain=__ARM_CHAIN__, frame=__FRAME__, driven=False)
 out["arm_driving_after_the_switch_off"] = driving(__ARM__, __FRAME__)
 out["arm_rotation_after_the_switch_off"] = call("motion_set_key", name=__ARM__, frame=__FRAME__,
                                                 rotation=__ROTATION__)
@@ -95,7 +95,7 @@ out["one_frame_later"] = driving(__ARM__, __FRAME__ + 1)
 
 # 二、模型自带的 IK：同一条保护，话术指向同一次调用。
 out["knee_refused"] = call("motion_set_key", name=__KNEE__, frame=__FRAME__, rotation=__ROTATION__)
-out["leg_switch_off"] = call("ik_key", chain=__LEG_IK__, frame=__FRAME__, driven=False)
+out["leg_switch_off"] = call("ik_set_key", chain=__LEG_IK__, frame=__FRAME__, driven=False)
 out["knee_after_the_switch_off"] = call("motion_set_key", name=__KNEE__, frame=__FRAME__, rotation=__ROTATION__)
 
 # 三、规划期点名重叠：两条派生链够到同一根骨，以及一条派生链的目标站在生成链的链上骨子树里。

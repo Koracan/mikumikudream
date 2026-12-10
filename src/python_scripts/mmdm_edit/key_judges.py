@@ -92,7 +92,7 @@ def ik_locks(keys):
             hits.append((key['name'], answer['chain'], key['frame']))
     if hits:
         raise Refused("the local rotation of %s at %s is produced by the chain %s, which this motion has switched on"
-                      " there: switch that chain's IK off at those frames with ik_key, or leave those rows out of the"
+                      " there: switch that chain's IK off at those frames with ik_set_key, or leave those rows out of the"
                       " selection; nothing was written"
                       % (_quoted(sorted({one[0] for one in hits})),
                          _span(sorted({one[2] for one in hits})),

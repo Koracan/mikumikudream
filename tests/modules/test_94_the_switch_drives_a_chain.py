@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 09：ik_key 的第一半，一条链在一帧上的开关。
+"""票 09：ik_set_key 的第一半，一条链在一帧上的开关。
 
 一条动作里关着的链，写一次 driven=true 之后答复与 ik_chains 都说这一帧驱动；再写一次同样的状态是一个
 no_op，编辑数据逐字节不变也不压撤销格；写 driven=false 之后这条链这一帧不再被求解（合成链也一样，导出
@@ -104,7 +104,7 @@ out["a_before"] = chain_at(0)
 out["a_step_setup"] = call("push_checkpoint", label="setup")
 out["a_state_before"] = state()
 out["a_saved_before"] = call("save_project", path=__SAVED_BEFORE__, encoding="text")
-out["a_key_on"] = call("ik_key", chain=out["a_before"].get("name"), frame=0, driven=True)
+out["a_key_on"] = call("ik_set_key", chain=out["a_before"].get("name"), frame=0, driven=True)
 out["a_step_written"] = call("push_checkpoint", label="switch")
 out["a_state_written"] = state()
 out["a_after"] = chain_at(0)
@@ -113,7 +113,7 @@ out["a_bones_before"] = bone_keys(__SAVED_BEFORE__)
 out["a_bones_after"] = bone_keys(__SAVED_AFTER__)
 out["a_ik_before"] = ik_keys(__SAVED_BEFORE__)
 out["a_ik_after"] = ik_keys(__SAVED_AFTER__)
-out["a_key_again"] = call("ik_key", chain=out["a_before"].get("name"), frame=0, driven=True)
+out["a_key_again"] = call("ik_set_key", chain=out["a_before"].get("name"), frame=0, driven=True)
 out["a_step_again"] = call("push_checkpoint", label="again")
 out["a_state_noop"] = state()
 out["a_saved_again"] = call("save_project", path=__SAVED_AGAIN__, encoding="text")
@@ -136,11 +136,11 @@ for preview in ("export", "real-time"):
     call("select_row", row=row)
     out["b_on_props_" + preview] = call("properties")
     out["b_on_half_" + preview] = call("derived_store")["data"]["ik_half"]
-    out["b_off_key_" + preview] = call("ik_key", chain="left_arm_ik", frame=10, driven=False)
+    out["b_off_key_" + preview] = call("ik_set_key", chain="left_arm_ik", frame=10, driven=False)
     out["b_off_props_" + preview] = call("properties")
     out["b_off_half_" + preview] = call("derived_store")["data"]["ik_half"]
     out["b_off_chain_" + preview] = chain_at(10, "left_arm_ik")
-    out["b_on_key_" + preview] = call("ik_key", chain="left_arm_ik", frame=10, driven=True)
+    out["b_on_key_" + preview] = call("ik_set_key", chain="left_arm_ik", frame=10, driven=True)
     out["b_on_again_props_" + preview] = call("properties")
     out["b_on_again_half_" + preview] = call("derived_store")["data"]["ik_half"]
 
@@ -281,7 +281,7 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
         document = json.loads(table.stdout)
         names = [entry["name"] for entry in document["operators"]]
         self.assertNotIn("ik_takeover", names, "被删的名字不在表里")
-        self.assertIn("ik_key", names, "新名字在表里")
+        self.assertIn("ik_set_key", names, "新名字在表里")
         never = reading["never"]
         gone = reading["gone"]
         self.assertIs(never.get("ok"), False, "一个从不存在的名字要报错")
@@ -292,7 +292,7 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
                          "被删的名字与一个从不存在的名字分不开")
         self.assertEqual(run_mmdm("ik_takeover").returncode, run_mmdm(NEVER).returncode,
                          "命令行里被删的名字与从不存在的名字同一个退出码")
-        self.assertEqual(run_mmdm("ik_key").returncode, 3,
+        self.assertEqual(run_mmdm("ik_set_key").returncode, 3,
                          "仍然活着的算子名才是那个'这个名字是算子'的退出码")
 
 

@@ -346,7 +346,7 @@ std::string driven_link_refused(const std::string &op, const std::string &bone, 
             .literal(chain.switch_bone)
             .literal("'), which this motion has switched on at this frame. Key that chain's goal controller instead,"
                      " or");
-    return why.literal(" switch that chain's IK off at this frame with ik_key('")
+    return why.literal(" switch that chain's IK off at this frame with ik_set_key('")
         .literal(chain.chain)
         .literal("', frame, driven=false) and then write this key; nothing was written")
         .take();
