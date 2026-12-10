@@ -6,9 +6,8 @@ Parent: ../spec.md
 
 **Blocked by:** 04, 05
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 表里不再有 ik_key，新名字的参数与行为与原来逐条相同
 - [ ] 读 <名词>_key / 写 <名词>_set_key / 删 <名词>_delete_key 在 motion、morph、camera、ik 四条家族里不再有例外（命令类不算）
 - [ ] 涉及 IK 开关的用例与夹具全绿
-
