@@ -6,11 +6,10 @@ Parent: ../spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 脚本 from mmdm import window 之后，今天在 ui 与 dialogs 上的入口逐个同名可用
 - [ ] 没有窗口时每个入口仍打印一句 stderr、返回同一个答案，不抛
 - [ ] mmdm 下不再有 ui 与 dialogs
 - [ ] 涉及问话、按键、指针、控件刷新的用例全绿
 - [ ] ADR 0026 里那把把手叫 window
-
