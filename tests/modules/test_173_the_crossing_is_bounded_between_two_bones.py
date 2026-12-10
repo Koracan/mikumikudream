@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """穿插是一条读数：一次调用问一帧的一组候选转角，每个候选回一条记录；这一支判的是它的边界而不是它的几何。
 
-判据全部走同一条接缝——`mmdm.exe python` 里的一次 invoke_operator。判的是：--api-json 里的声明与版本、参数据此
+判据全部走同一条接缝——`mmdm.exe python` 里的一次算子调用。判的是：--api-json 里的声明与版本、参数据此
 解析；不点名帧、骨名不认识、四元数长度为零、三处上限（候选组、转角、k）、探距为零、下限为负或不在探距之下、
 组不足两组或一根骨落在两组里、以及预览不是导出——每一条都被具名拒绝、什么都没做；每个候选答这份姿态自己的
 代价（零转角是 0 度、0 根骨；0.2 弧度是 11.4591559 度，命名的正是被转的那一根）；零转角的那一组就是这一帧的
@@ -344,7 +344,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_a_call_that_names_no_floor_is_refused(self):
         text = a_refusal("no_floor")
         self.assertIn("min_depth_cm", text)
-        self.assertIn("requires", text)
+        self.assertIn("missing required", text)
 
     def test_a_floor_that_leaves_no_band_is_refused(self):
         self.assertIn("min_depth_cm", a_refusal("floor_negative"))
@@ -373,7 +373,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_a_call_that_names_no_frame_is_refused(self):
         text = a_refusal("no_frame")
         self.assertIn("frame", text)
-        self.assertIn("requires", text)
+        self.assertIn("missing required", text)
 
     def test_a_group_of_no_turns_is_the_zero_point_of_that_frame(self):
         zero = a_reading("zero_point")

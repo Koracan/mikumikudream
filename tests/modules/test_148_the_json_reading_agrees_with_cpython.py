@@ -21,6 +21,7 @@ TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(TESTS)
 if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -329,22 +330,16 @@ def a_disagreement(one, readings):
     return None
 
 
-PROBE = """import json
+PROBE = operator_call_support.prelude() + """import json
 import sys
-
-import mmdm
 
 with open(sys.argv[1], encoding="utf-8") as handle:
     corpus = json.load(handle)
 
 for one in corpus:
-    try:
-        answer = mmdm.invoke_operator("json_echo", hex=one["hex"])
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        error = held.get("error") if isinstance(held, dict) else None
-        print(json.dumps({"name": one["name"], "ok": False,
-                          "error": error if isinstance(error, str) else str(exc)}))
+    answer = call("json_echo", hex=one["hex"])
+    if not answer["ok"]:
+        print(json.dumps({"name": one["name"], "ok": False, "error": answer["error"]}))
         continue
     print(json.dumps({"name": one["name"], "ok": True, "error": "",
                       "document": answer["data"]["document"]}))

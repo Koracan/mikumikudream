@@ -13,6 +13,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_code  # noqa: E402
@@ -26,20 +27,20 @@ GONE = ("motion_restore_record", "motion_restore_morph_record")
 NEVER = "a_name_no_build_ever_had"
 MARK = "REPORT "
 
-SET_KEY = 'mmdm.invoke_operator("motion_set_morph_key", morph=%r, frame=20, weight=0.5)' % MORPH
+SET_KEY = 'call("motion_set_morph_key", morph=%r, frame=20, weight=0.5)' % MORPH
 BUILD = """
-mmdm.invoke_operator("new_project")
-mmdm.invoke_operator("add_model", path=%r)
-mmdm.invoke_operator("row_model")
+call("new_project")
+call("add_model", path=%r)
+call("row_model")
 """ % MODEL
 
 
 def script(body):
-    return "import json\nimport mmdm\n" + body + '\nprint("' + MARK + '" + json.dumps(report, sort_keys=True))\n'
+    return operator_call_support.prelude() + "import json\n" + body + '\nprint("' + MARK + '" + json.dumps(report, sort_keys=True))\n'
 
 
 def identity_line(tag):
-    return 'report[%r] = mmdm.invoke_operator("state")["data"]["edit_identity"]\n' % tag
+    return 'report[%r] = call("state")["data"]["edit_identity"]\n' % tag
 
 
 class TheRecordRestorersAreGone(unittest.TestCase):
@@ -52,28 +53,24 @@ class TheRecordRestorersAreGone(unittest.TestCase):
         with PortOnAHostWithNoWindow(label="t93-morph-delete-history") as port:
             cls.arm["before_any"] = cls.ask(port, "report = {}\n" + BUILD + identity_line("base"))
             cls.arm["with_the_key"] = cls.ask(port, "report = {}\n" + SET_KEY + "\n" + identity_line("key"))
-            cls.arm["deleted"] = cls.ask(port, 'report = {}\nmmdm.invoke_operator("select_key", row="morph:0", '
-                                               'frame=20)\nreport["keys"] = mmdm.invoke_operator("delete_key")'
+            cls.arm["deleted"] = cls.ask(port, 'report = {}\ncall("select_key", row="morph:0", '
+                                               'frame=20)\nreport["keys"] = call("delete_key")'
                                                '["data"]["keys"]\n' + identity_line("after"))
-            cls.arm["undone"] = cls.ask(port, 'report = {}\nreport["answer"] = mmdm.invoke_operator("undo")["data"]'
+            cls.arm["undone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("undo")["data"]'
                                               '\n' + identity_line("after"))
-            cls.arm["redone"] = cls.ask(port, 'report = {}\nreport["answer"] = mmdm.invoke_operator("redo")["data"]'
+            cls.arm["redone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("redo")["data"]'
                                               '\n' + identity_line("after"))
         with PortOnAHostWithNoWindow(label="t93-two-paths") as port:
             cls.arm["paths"] = cls.ask(port, "report = {}\n" + BUILD + SET_KEY +
-                                       '\nmmdm.invoke_operator("select_key", row="morph:0", frame=20)\n' +
-                                       "mmdm.invoke_operator(%r)\n" % "delete_key" +
+                                       '\ncall("select_key", row="morph:0", frame=20)\n' +
+                                       "call(%r)\n" % "delete_key" +
                                        identity_line("by_selection") + BUILD + SET_KEY +
-                                       "\nmmdm.invoke_operator(\"motion_delete_morph_key\", morph=%r, frame=20)\n" % MORPH +
+                                       "\ncall(\"motion_delete_morph_key\", morph=%r, frame=20)\n" % MORPH +
                                        identity_line("by_door"))
         with PortOnAHostWithNoWindow(label="t93-gone-names") as port:
             cls.arm["gone"] = cls.ask(port, "report = {}\n" + BUILD + """
 for name in json.loads(%r):
-    try:
-        mmdm.invoke_operator(name, bone="bone", morph=%r, frame=20, weight=0.5)
-        report[name] = {"raised": "", "exit_code": None}
-    except BaseException as exc:
-        report[name] = {"raised": type(exc).__name__, "exit_code": getattr(exc, "exit_code", None)}
+    report[name] = call(name, bone="bone", morph=%r, frame=20, weight=0.5)
 """ % (json.dumps(list(GONE) + [NEVER]), MORPH))
 
     @classmethod
@@ -92,11 +89,11 @@ for name in json.loads(%r):
 
     def test_calling_one_is_like_calling_a_name_that_never_existed(self):
         gone = self.arm["gone"]
-        self.assertNotEqual(gone[NEVER]["raised"], "", "the probe did not raise for a name that never existed")
+        self.assertEqual(gone[NEVER]["raised"], "AttributeError",
+                         "a name that never existed was not refused as an attribute: %r" % (gone[NEVER],))
         for name in GONE:
             self.assertEqual(gone[name]["raised"], gone[NEVER]["raised"], name)
-            self.assertEqual(gone[name]["exit_code"], gone[NEVER]["exit_code"], name)
-            self.assertNotEqual(gone[name]["exit_code"], 0, "a deleted name was answered with a green exit code")
+            self.assertIs(gone[name]["ok"], False, "a deleted name was answered as one this build still has")
 
     def test_deleting_a_morph_key_is_one_step_and_undo_brings_it_back(self):
         before = self.arm["before_any"]["base"]

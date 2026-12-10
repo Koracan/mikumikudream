@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import menu_row_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_cli, window_environment  # noqa: E402
@@ -76,7 +77,7 @@ out = {'unchanged': asked(READING, DRAFT),
 print(MARK + json.dumps(out, ensure_ascii=False))
 """
 
-BOX_DRIVER = face_prelude() + """
+BOX_DRIVER = face_prelude() + operator_call_support.prelude() + """
 import json
 import os
 
@@ -92,15 +93,8 @@ MODELS = __MODELS__
 MOTION = __MOTION__
 out = {}
 called = []
-_invoke = mmdm.invoke_operator
-
-
-def invoke(name, **params):
-    called.append({'name': name, 'params': json.loads(json.dumps(params))})
-    return _invoke(name, **params)
-
-
-mmdm.invoke_operator = invoke
+_invoke = operator_call_support.observe(
+    lambda one: called.append({'name': one['name'], 'params': json.loads(json.dumps(one['params']))}))
 
 
 def _beat():
@@ -134,12 +128,12 @@ def a_handle(curve):
     return answer['point1']['x'], answer['point1']['y']
 
 
-mmdm.invoke_operator('new_project')
+_invoke('new_project')
 for path in MODELS:
-    mmdm.invoke_operator('add_model', path=path)
-mmdm.invoke_operator('select_row', row='model:0')
-mmdm.invoke_operator('open_motion', path=MOTION)
-mmdm.invoke_operator('set_frame', frame=7)
+    _invoke('add_model', path=path)
+_invoke('select_row', row='model:0')
+_invoke('open_motion', path=MOTION)
+_invoke('set_frame', frame=7)
 
 opened = _invoke('state')['data']
 world_at_open = the_world()
@@ -164,7 +158,7 @@ box._blend.setValue(box._blend.value() + 40)
 box._blend.editingFinished.emit()
 out['a_length'] = {'called': called[:], 'cells': the_cells(), 'history': history()}
 out['a_length']['checkpoint'] = _invoke('push_checkpoint', label='a length')['data']
-mmdm.invoke_operator('undo')
+_invoke('undo')
 out['a_length']['undone'] = the_cells()
 
 again = dialog.PhysicsConfigDialog(_invoke('state')['data'], the_world())

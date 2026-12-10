@@ -360,7 +360,7 @@ std::string degenerate_rotation_refused(const std::string &op, const Vec4 &rotat
                   static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w);
     return TextBuilder()
         .literal(op)
-        .literal(": --rotation is degenerate (norm ")
+        .literal(": rotation is degenerate (norm ")
         .number(norm)
         .literal(" < ")
         .number(kRotationDegenerateNorm)
@@ -849,7 +849,7 @@ std::string flag_scope_refusal(const std::string &op, const Params &params, cons
         if (!param_text(params, key).empty())
             return TextBuilder()
                 .literal(op)
-                .literal(": --")
+                .literal(": ")
                 .literal(key)
                 .literal(" is not accepted by the interactive entry: the scene comes from the session and the product"
                          " is the host's to save, so the file you named would be silently ignored -- refusing instead")

@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins"))
 from mmd_pmm import pmm  # noqa: E402
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from mmd_pmm import tracks  # noqa: E402
 from mmd_pmm import vmd  # noqa: E402
@@ -35,7 +36,7 @@ LONG = "とても長い名前の骨"
 ANSWER = os.path.join(TMP, "answer.txt")
 STATE_FILE = os.path.join(TMP, "plan.json")
 
-PRELUDE = r'''
+PRELUDE = operator_call_support.prelude() + r'''
 import json
 import os
 
@@ -68,7 +69,7 @@ window.open_path = chosen
 
 CLICK = '''
 
-mmdm.invoke_operator("new_project")
+call("new_project")
 row.click()
 print("[CLICK] " + json.dumps({"done": True}))
 '''
@@ -82,7 +83,7 @@ print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
 
 STATE = '''
 
-print("[STATE] " + json.dumps(mmdm.invoke_operator("state")["data"], sort_keys=True))
+print("[STATE] " + json.dumps(call("state")["data"], sort_keys=True))
 '''
 
 _CACHE = {}

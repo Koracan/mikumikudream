@@ -63,9 +63,9 @@ def keys_of(_operator, **params):
     return {"ok": answer["ok"], "keys": sorted((answer["data"] or {}).keys()), "error": answer["error"]}
 
 
-mmdm.invoke_operator("new_project")
-mmdm.invoke_operator("add_model", path=MODEL)
-mmdm.invoke_operator("select_row", row="model:0")
+call("new_project")
+call("add_model", path=MODEL)
+call("select_row", row="model:0")
 out = {}
 out["select_bone"] = keys_of("select_bone", index=0)
 out["select_model"] = keys_of("select_model")

@@ -11,6 +11,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root                                           # noqa: E402
 from control_port_support import run_code                 # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -22,69 +23,69 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 BONE = 1
 FRAME = 3
-OPEN = (
-    "import mmdm\n"
-    "mmdm.invoke_operator('new_project')\n"
-    "mmdm.invoke_operator('add_model', path=%r)\n"
-    "mmdm.invoke_operator('select_row', row='model:0')\n"
-    "mmdm.invoke_operator('open_motion', path=%r)\n"
-    "mmdm.invoke_operator('select_bone', index=%d)\n"
-    "mmdm.invoke_operator('set_frame', frame=%d)\n" % (MODEL, MOTION, BONE, FRAME)
+OPEN = (operator_call_support.prelude() +
+    "call('new_project')\n"
+    "call('add_model', path=%r)\n"
+    "call('select_row', row='model:0')\n"
+    "call('open_motion', path=%r)\n"
+    "call('select_bone', index=%d)\n"
+    "call('set_frame', frame=%d)\n" % (MODEL, MOTION, BONE, FRAME)
 )
 MARK = "T431 "
 WRITES = 3
-WRITES_SCRIPT = '''
+WRITES_SCRIPT = operator_call_support.prelude() + '''
 import json
+
 import mmdm
 
 seen = []
 for value in (2.25, 2.5, 2.75):
     #   举候选不写编辑数据：落键的那一次 keypose 才是这一笔。
-    mmdm.invoke_operator('edit_pose', component='py', value=value)
-    mmdm.invoke_operator('keypose', bone=None, frame=-1)
-    cells = mmdm.invoke_operator('state')['data']
+    call('edit_pose', component='py', value=value)
+    call('keypose', bone=None, frame=-1)
+    cells = call('state')['data']
     seen.append({"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
                  "edit": cells["edit_identity"], "cell": cells["history_cell_identity"]})
 #   这一层还没收尾，就没有可退的一格：撤销按名拒绝，而不是自己先把这一笔压成一格再退。
 refused = ""
 try:
-    mmdm.invoke_operator('undo')
+    mmdm.ops.undo()
 except BaseException as exc:
     refused = str(exc)
 print(%r + json.dumps({"seen": seen, "refused": refused}))
 '''
 #: 净变化为零：写出去再写回进来时那一份。
-NET_ZERO_SCRIPT = '''
+NET_ZERO_SCRIPT = operator_call_support.prelude() + '''
 import json
-import mmdm
 
 for value in (2.5, 2.25):
-    mmdm.invoke_operator('edit_pose', component='py', value=value)
-    mmdm.invoke_operator('keypose', bone=None, frame=-1)
-print(%r + json.dumps({"state": mmdm.invoke_operator('state')['data'],
-                       "checkpoint": mmdm.invoke_operator('push_checkpoint').get('data')}))
+    call('edit_pose', component='py', value=value)
+    call('keypose', bone=None, frame=-1)
+print(%r + json.dumps({"state": call('state')['data'],
+                       "checkpoint": call('push_checkpoint').get('data')}))
 '''
 
 
-UNDO_REDO_SCRIPT = '''
+UNDO_REDO_SCRIPT = operator_call_support.prelude() + '''
 import json
+
 import mmdm
 
 
 def read():
-    cells = mmdm.invoke_operator("state")["data"]
+    cells = call("state")["data"]
     return {"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
             "edit": cells["edit_identity"], "cell": cells["history_cell_identity"],
             "frame": cells["frame"]}
 
 before = read()
-mmdm.invoke_operator("undo")
+call("undo")
 undone = read()
-mmdm.invoke_operator("redo")
+call("redo")
 redone = read()
 refused = ""
 try:
-    mmdm.invoke_operator("redo")
+    mmdm.ops.redo()
 except BaseException as exc:
     refused = str(exc)
 print(%r + json.dumps({"before": before, "undone": undone, "redone": redone, "refused": refused}))
@@ -97,7 +98,7 @@ def fold(text, limit=900):
 
 
 def run(port, code):
-    return run_code(port.port, "import mmdm\n" + code)
+    return run_code(port.port, operator_call_support.prelude() + code)
 
 
 def ran(answer, what):
@@ -107,7 +108,7 @@ def ran(answer, what):
 
 
 def state(port):
-    return ran(run(port, "result = mmdm.invoke_operator('state')['data']"), "state")
+    return ran(run(port, "result = call('state')['data']"), "state")
 
 
 def printed(answer, mark=MARK):
@@ -153,10 +154,10 @@ def the_net_zero_arm():
     try:
         # 净变化为零指开头与结尾是同一份值，不是从没有键到有键。
         #   先写一遍这两笔：脚本要回到的值，是"同一个键被替换过两次"之后的那一份。
-        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.5)\n"
-                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)\n"
-                      "mmdm.invoke_operator('edit_pose', component='py', value=2.25)\n"
-                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)"), "the value the net-zero scope returns to")
+        ran(run(port, "call('edit_pose', component='py', value=2.5)\n"
+                      "call('keypose', bone=None, frame=-1)\n"
+                      "call('edit_pose', component='py', value=2.25)\n"
+                      "call('keypose', bone=None, frame=-1)"), "the value the net-zero scope returns to")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, NET_ZERO_SCRIPT % MARK))
         arm["after"] = state(port)
@@ -171,10 +172,10 @@ def the_undo_redo_arm():
         return _ARMS["redo"]
     port = opened("t431-undo-and-redo")
     try:
-        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)\n"
-                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)\n"
-                      "mmdm.invoke_operator('edit_pose', component='py', value=2.5)\n"
-                      "mmdm.invoke_operator('keypose', bone=None, frame=-1)"), "two writes in one scope")
+        ran(run(port, "call('edit_pose', component='py', value=2.25)\n"
+                      "call('keypose', bone=None, frame=-1)\n"
+                      "call('edit_pose', component='py', value=2.5)\n"
+                      "call('keypose', bone=None, frame=-1)"), "two writes in one scope")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, UNDO_REDO_SCRIPT % MARK))
         arm["after"] = state(port)

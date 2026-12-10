@@ -16,6 +16,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -37,9 +38,9 @@ def export_schema():
 
 def save_project(slug, body):
     path = os.path.join(TMP, slug + ".json")
-    script = ("import mmdm\n"
-              "mmdm.invoke_operator('new_project')\n" + body +
-              "mmdm.invoke_operator('save_project', path=%r, encoding='text')\n" % path)
+    script = (operator_call_support.prelude() +
+              "call('new_project')\n" + body +
+              "call('save_project', path=%r, encoding='text')\n" % path)
     got = subprocess.run([MMDM, "python", "-"], input=script.encode("utf-8"), capture_output=True)
     if got.returncode != 0:
         raise AssertionError("saving %r exited %d: %s"
@@ -294,13 +295,13 @@ class TheExportedSchemaIsTheWrittenProjectTest(unittest.TestCase):
         cls.second = export_schema()
         cls.schema = json.loads(cls.first.decode("utf-8"))
         cls.empty = save_project("empty", "")
-        cls.modeled = save_project("modeled", "mmdm.invoke_operator('add_model', path=%r)\n" % MODEL) \
+        cls.modeled = save_project("modeled", "call('add_model', path=%r)\n" % MODEL) \
             if os.path.isfile(MODEL) else None
-        deep = ("mmdm.invoke_operator('add_model', path=%r)\n" % MODEL +
-                "rows = mmdm.invoke_operator('row_model')['data']['rows']\n"
+        deep = ("call('add_model', path=%r)\n" % MODEL +
+                "rows = call('row_model')['data']['rows']\n"
                 "bone = next(row['name'] for row in rows if row['kind'] == 'bone')\n"
-                "mmdm.invoke_operator('motion_set_key', name=bone, frame=12, translation=[1, 2, 3])\n"
-                "mmdm.invoke_operator('camera_set_key', frame=12)\n")
+                "call('motion_set_key', name=bone, frame=12, translation=[1, 2, 3])\n"
+                "call('camera_set_key', frame=12)\n")
         cls.deep = save_project("deep", deep) if os.path.isfile(MODEL) else None
 
     def test_the_export_is_a_schema(self):

@@ -16,6 +16,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -49,7 +50,7 @@ OTHER_ROADS = (SAVE_ROW,)
 SELECTION_ROWS = ("mmdm_action_select_all_keys",)
 
 
-PRELUDE = face_prelude() + r'''
+PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import json
 import os
 import sys
@@ -82,7 +83,7 @@ def say(**cells):
 
 
 def invoke(name, **params):
-    answer = mmdm.invoke_operator(name, **params)
+    answer = call(name, **params)
     if not answer["ok"]:
         raise RuntimeError("%s answered %r" % (name, answer["error"]))
     return answer["data"]

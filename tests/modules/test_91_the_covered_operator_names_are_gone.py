@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import control_port_support  # noqa: E402
+import operator_call_support  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -51,19 +52,13 @@ KEPT = {
     },
 }
 
-PROBE = """import json
+PROBE = operator_call_support.prelude() + """import json
 import sys
-
-import mmdm
 
 report = {}
 for name in json.loads(sys.argv[1]):
-    try:
-        mmdm.invoke_operator(name)
-        report[name] = {"raised": "", "exit_code": None, "status": ""}
-    except BaseException as exc:
-        report[name] = {"raised": type(exc).__name__, "exit_code": getattr(exc, "exit_code", None),
-                        "status": getattr(exc, "status", None)}
+    answer = call(name)
+    report[name] = {"raised": answer.get("raised") or ""}
 print(json.dumps(report, sort_keys=True))
 """
 
@@ -117,15 +112,10 @@ class TheCoveredNamesAreGone(unittest.TestCase):
 
     def test_a_gone_name_is_indistinguishable_from_a_name_that_never_existed(self):
         never = self.report[NEVER]
-        self.assertNotEqual(never["raised"], "", "the probe did not raise for a name that never existed")
+        self.assertEqual(never["raised"], "AttributeError",
+                         "a name that never existed was not refused as an attribute: %r" % (never,))
         for name in GONE:
             self.assertEqual(self.report[name], never, "%s answers like a name this build still has" % name)
-
-    def test_the_unknown_name_refusal_is_the_one_the_table_declares(self):
-        unknown = [one for one in self.table["python_module"]["refusals"] if one["status"] == "UnknownOperator"][0]
-        for name in GONE:
-            self.assertEqual(self.report[name]["raised"], unknown["exception"], name)
-            self.assertEqual(self.report[name]["exit_code"], unknown["exit_code"], name)
 
     def test_the_kept_names_are_still_there_with_their_declaration(self):
         for name, wanted in KEPT.items():

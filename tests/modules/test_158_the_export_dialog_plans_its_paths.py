@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root                                                          # noqa: E402
 from control_port_support import run_cli                                 # noqa: E402
 
@@ -26,7 +27,7 @@ MOTION = os.path.join(FIXTURES, "collision-pair.vmd")
 WITHOUT_AN_EXTENSION = os.path.join(TMP, "the-product-with-no-extension")
 MARK = "[T158] "
 
-DRIVER = """
+DRIVER = operator_call_support.prelude() + """
 import json
 import os
 
@@ -43,22 +44,22 @@ def planned(prefix, models, first=None, last=None, start=0, default_last=120):
     return {'paths': paths, 'problem': None if problem is None else problem[0]}
 
 
-mmdm.invoke_operator('new_project')
+call('new_project')
 for path in __MODELS__:
-    mmdm.invoke_operator('add_model', path=path)
-the_scene = mmdm.invoke_operator('state')['data']
+    call('add_model', path=path)
+the_scene = call('state')['data']
 
-mmdm.invoke_operator('new_project')
-mmdm.invoke_operator('add_model', path=__ONE_MODEL__)
-mmdm.invoke_operator('select_row', row='model:0')
-mmdm.invoke_operator('open_motion', path=__MOTION__)
-one = mmdm.invoke_operator('state')['data']
+call('new_project')
+call('add_model', path=__ONE_MODEL__)
+call('select_row', row='model:0')
+call('open_motion', path=__MOTION__)
+one = call('state')['data']
 paths, problem = export_dialog.plan(__WITHOUT_AN_EXTENSION__, one['models'], None, None, one['start_frame'],
                                          one['max_key_frame'])
-mmdm.invoke_operator('export_baked_vmd', models=[one['models'][0]['identity']], paths=paths)
+call('export_baked_vmd', models=[one['models'][0]['identity']], paths=paths)
 progress = {}
 for _ in range(200000):
-    progress = mmdm.invoke_operator('export_progress')['data']
+    progress = call('export_progress')['data']
     if progress.get('finished'):
         break
 

@@ -21,8 +21,6 @@ for _path in (HERE, ROOT):
         sys.path.insert(0, _path)
 
 from tools.common import process_identity  # noqa: E402
-from control_port_support import run_code             # noqa: E402
-import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 MMDM = product_exe.cli()
@@ -158,26 +156,6 @@ def await_gone(pid):
     while process_image_name(pid) != "":
         pass
     return True
-
-
-def entry_answer(port, name, params=None, with_state=False):
-    """One operator named once by the script; the cells below are what that script saw."""
-    code = operator_call_support.prelude() + "seen = call(%r, **%r)\n" % (name, dict(params or {}))
-    code += ("result['ok'] = seen['ok']\n"
-             "result['data'] = seen.get('data')\n"
-             "result['error'] = seen.get('raised')\n"
-             "result['text'] = seen.get('text') or ''\n"
-             "result['exit_code'] = seen.get('exit_code') if not seen['ok'] else 0\n")
-    if with_state:
-        code += "result['state'] = call('state')['data']\n"
-    seen = (run_code(port.port, code) or {}).get("result") or {}
-    if seen.get("ok"):
-        return {"ok": True, "exit_code": 0, "refused": False, "log": [],
-                "text": str(seen.get("error") or ""), "data": seen.get("data"),
-                "state": seen.get("state") or {}}
-    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
-            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
-            "state": seen.get("state") or {}}
 
 
 class StartedHost(object):

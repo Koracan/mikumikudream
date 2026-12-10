@@ -1,24 +1,26 @@
-"""从命令行跑一条算子的脚本：名字与参数交给脚本，它按算子的结论退出（0 成了 / 1 跑了但判定否 / 2 拒绝），答案的 data 写到 stdout，error 只在 stderr 留一句。"""
+"""从命令行跑一条算子的脚本：名字与参数交给脚本，它按算子的结论退出（0 成了 / 1 跑了但判定否 / 2 名字或参数没通过），答案的 data 写到 stdout，算子的句子只在 stderr 留一句。"""
 import json
 import os
 import subprocess
 
-import operator_call_support
 import tmp_root
 
 TMP = tmp_root.tmp_dir("operator-script")
 
-SCRIPT = operator_call_support.prelude() + (
+SCRIPT = (
     "import json, sys\n"
-    "def say(answer):\n"
-    "    print(json.dumps(answer['data'], ensure_ascii=False, sort_keys=True))\n"
-    "    if answer['error']:\n"
-    "        sys.stderr.write(answer['error'] + chr(10))\n"
-    "answer = call(sys.argv[1], **json.loads(sys.argv[2]))\n"
-    "say(answer)\n"
-    "code = answer.get('exit_code')\n"
-    "sys.exit(0 if answer['ok'] else (code if isinstance(code, int) else 1))\n"
+    "import mmdm\n"
+    "try:\n"
+    "    data = getattr(mmdm.ops, sys.argv[1])(**json.loads(sys.argv[2]))\n"
+    "except mmdm.OperatorError as failure:\n"
+    "    sys.stderr.write(str(failure) + chr(10))\n"
+    "    sys.exit(1)\n"
+    "except (TypeError, AttributeError, KeyError) as failure:\n"
+    "    sys.stderr.write(str(failure) + chr(10))\n"
+    "    sys.exit(2)\n"
+    "print(json.dumps(data, ensure_ascii=False, sort_keys=True))\n"
 )
+
 
 def script_path():
     os.makedirs(TMP, exist_ok=True)

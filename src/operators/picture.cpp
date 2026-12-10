@@ -142,7 +142,7 @@ const session::PickCandidate *candidate_that_won(const session::PickResult &pick
 //   build carries that renderer is the renderer table's answer, and that is asked of the table itself.
 std::string frame_call_names(const Params &params) {
     if (param_text(params, "output").empty())
-        return "render_frame: refusing: it has to name --output: a picture that is written nowhere is not a picture;"
+        return "render_frame: refusing: it has to name output: a picture that is written nowhere is not a picture;"
                " nothing was drawn";
     return {};
 }
@@ -436,7 +436,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
         answer.refuse(TextBuilder()
                           .literal("render_frame: refusing: this renderer ('")
                           .literal(device)
-                          .literal("') draws no part colours: --part_colours is one cell only the gpu renderer reads,"
+                          .literal("') draws no part colours: part_colours is one cell only the gpu renderer reads,"
                                    " while the cpu raster paints every material in one neutral grey, so a picture drawn"
                                    " here would show no group at all; nothing was drawn"));
         return answer;

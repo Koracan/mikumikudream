@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -30,7 +31,7 @@ ROWS = ("mmdm_action_undo", "mmdm_action_redo", "mmdm_action_keypose", "mmdm_act
 MENUS = ("mmdm_menu_edit", "mmdm_menu_help")
 CANCEL_SENTENCE = "the start frame was not changed"
 
-PRELUDE = face_prelude() + r'''
+PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import json
 import os
 import sys
@@ -65,7 +66,7 @@ def say(**cells):
 
 
 def history():
-    state = mmdm.invoke_operator("state")["data"]
+    state = call("state")["data"]
     return {"depth": state["undo_depth"], "cursor": state["undo_cursor"], "start": state["start_frame"]}
 
 
@@ -86,18 +87,18 @@ def history_arm(label):
 
 
 def select_a_bone():
-    for one in mmdm.invoke_operator("row_model")["data"]["rows"]:
+    for one in call("row_model")["data"]["rows"]:
         if one["kind"] == "bone":
-            mmdm.invoke_operator("select_row", row=one["identity"])
+            call("select_row", row=one["identity"])
             return one["identity"]
     return None
 
 
 def keys_arm(label):
     keys = {}
-    for one in mmdm.invoke_operator("row_model")["data"]["rows"]:
+    for one in call("row_model")["data"]["rows"]:
         keys[one["identity"]] = one["key_frames"]
-    say(arm="keys", label=label, frame=mmdm.invoke_operator("state")["data"]["frame"], keys=keys)
+    say(arm="keys", label=label, frame=call("state")["data"]["frame"], keys=keys)
 
 
 def the_keymap():
@@ -127,15 +128,15 @@ def the_words(language):
 '''
 
 STEPS = (
-    ("setup", 'mmdm.invoke_operator("new_project")\nsay(arm="step")\n'),
+    ("setup", 'call("new_project")\nsay(arm="step")\n'),
     ("empty history", "history_arm('empty history')\n"),
-    ("one edit", 'mmdm.invoke_operator("set_start_frame", frame=7)\nsay(arm="step")\n'),
+    ("one edit", 'call("set_start_frame", frame=7)\nsay(arm="step")\n'),
     ("after one edit", "history_arm('after one edit')\n"),
     ("undo row", 'mmdm_action_undo = row("mmdm_action_undo")\nmmdm_action_undo.trigger(None)\nsay(arm="step")\n'),
     ("after the undo row", "history_arm('after the undo row')\n"),
     ("redo row", 'row("mmdm_action_redo").trigger(None)\nsay(arm="step")\n'),
     ("after the redo row", "history_arm('after the redo row')\n"),
-    ("keys before", 'mmdm.invoke_operator("set_start_frame", frame=9)\nsay(arm="step")\n'),
+    ("keys before", 'call("set_start_frame", frame=9)\nsay(arm="step")\n'),
     ("key ctrl+z", 'before = history()\n'
                    'answer = window.press_key(key="z", ctrl=True)\n'
                    'say(arm="key", which="ctrl+z", answer=answer, before=before, after=history())\n'),
@@ -146,23 +147,23 @@ STEPS = (
     ("key ctrl+y", 'before = history()\n'
                    'answer = window.press_key(key="y", ctrl=True)\n'
                    'say(arm="key", which="ctrl+y", answer=answer, before=before, after=history())\n'),
-    ("keypose row", 'mmdm.invoke_operator("new_project")\n'
-                    'mmdm.invoke_operator("add_model", path=MODEL)\n'
+    ("keypose row", 'call("new_project")\n'
+                    'call("add_model", path=MODEL)\n'
                     'say(arm="bone", bone=select_a_bone())\n'
-                    'mmdm.invoke_operator("set_frame", frame=11)\n'
+                    'call("set_frame", frame=11)\n'
                     'keys_arm("before the keypose row")\n'
                     'row("mmdm_action_keypose").trigger(None)\n'
                     'keys_arm("after the keypose row")\n'),
-    ("keypose call", 'mmdm.invoke_operator("new_project")\n'
-                     'mmdm.invoke_operator("add_model", path=MODEL)\n'
+    ("keypose call", 'call("new_project")\n'
+                     'call("add_model", path=MODEL)\n'
                      'say(arm="bone", bone=select_a_bone())\n'
-                     'mmdm.invoke_operator("set_frame", frame=11)\n'
-                     'mmdm.invoke_operator("keypose", frame=11)\n'
+                     'call("set_frame", frame=11)\n'
+                     'call("keypose", frame=11)\n'
                      'keys_arm("after the keypose call")\n'),
-    ("the return key", 'mmdm.invoke_operator("new_project")\n'
-                       'mmdm.invoke_operator("add_model", path=MODEL)\n'
+    ("the return key", 'call("new_project")\n'
+                       'call("add_model", path=MODEL)\n'
                        'say(arm="bone", bone=select_a_bone())\n'
-                       'mmdm.invoke_operator("set_frame", frame=11)\n'
+                       'call("set_frame", frame=11)\n'
                        'say(arm="key", which="return", answer=window.press_key(key="return"))\n'
                        'keys_arm("after the return key")\n'),
     ("words in zh", "words('zh')\n"),
@@ -184,10 +185,10 @@ STEPS = (
                     '    return 37\n'
                     '\n'
                     'window.integer = answered\n'
-                    'before = mmdm.invoke_operator("state")["data"]["start_frame"]\n'
+                    'before = call("state")["data"]["start_frame"]\n'
                     'row("mmdm_action_edit_start_frame").trigger(None)\n'
                     'say(arm="start_frame", asked=asked, before=before,\n'
-                    '    after=mmdm.invoke_operator("state")["data"]["start_frame"], status=backend.property("statusText"))\n'),
+                    '    after=call("state")["data"]["start_frame"], status=backend.property("statusText"))\n'),
     ("start frame dismissed", 'asked = []\n'
                               '\n'
                               'def dismissed(*args, **kwargs):\n'
@@ -195,10 +196,10 @@ STEPS = (
                               '    return None\n'
                               '\n'
                               'window.integer = dismissed\n'
-                              'before = mmdm.invoke_operator("state")["data"]["start_frame"]\n'
+                              'before = call("state")["data"]["start_frame"]\n'
                               'row("mmdm_action_edit_start_frame").trigger(None)\n'
                               'say(arm="start_frame_dismissed", asked=asked, before=before,\n'
-                              '    after=mmdm.invoke_operator("state")["data"]["start_frame"])\n'),
+                              '    after=call("state")["data"]["start_frame"])\n'),
 )
 
 _READING = []

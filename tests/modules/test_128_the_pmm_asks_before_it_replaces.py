@@ -16,6 +16,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools"), os.path.join(ROOT, "plugins"))
 
 import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 
@@ -25,7 +26,7 @@ PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 SECOND = os.path.join(ROOT, "assets", "fixtures", "collision-pair.pmx")
 STATE_FILE = os.path.join(TMP, "answer.json")
 
-PRELUDE = r'''
+PRELUDE = operator_call_support.prelude() + r'''
 import json
 import os
 
@@ -71,15 +72,15 @@ window.save_path = save_path
 
 CLICK = '''
 
-mmdm.invoke_operator("new_project")
+call("new_project")
 if plan.get("dirty"):
-    mmdm.invoke_operator("add_model", path=plan["model"])
+    call("add_model", path=plan["model"])
 if plan.get("click", True):
     row.click()
-state = mmdm.invoke_operator("state")["data"]
+state = call("state")["data"]
 saved_to = plan.get("save_to")
 if saved_to:
-    mmdm.invoke_operator("save_project", path=saved_to, encoding="text")
+    call("save_project", path=saved_to, encoding="text")
 print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state["instances"],
                              "model_path": state["model_path"], "dirty": state["dirty"],
                              "project_path": state["project_path"], "save_to": saved_to}, sort_keys=True))

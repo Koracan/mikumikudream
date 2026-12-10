@@ -13,6 +13,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import menu_row_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_code  # noqa: E402
@@ -54,9 +55,9 @@ def the_project_file():
     os.makedirs(TMP, exist_ok=True)
     port = PortOnAHostWithNoWindow(label="t05-a-project-to-open")
     try:
-        answer = run_code(port.port, "import mmdm\n"
-                          "mmdm.invoke_operator('add_model', path=%r)\n"
-                          "mmdm.invoke_operator('save_project', path=%r, encoding='text')\n" % (MODEL, PROJECT))
+        answer = run_code(port.port, operator_call_support.prelude() +
+                          "call('add_model', path=%r)\n"
+                          "call('save_project', path=%r, encoding='text')\n" % (MODEL, PROJECT))
     finally:
         port.close()
     if answer.get("status") != "ok":

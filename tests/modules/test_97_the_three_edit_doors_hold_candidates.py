@@ -37,15 +37,15 @@ MORPH = %r
 
 
 def state():
-    return mmdm.invoke_operator("state")["data"]
+    return call("state")["data"]
 
 
 def properties():
-    return mmdm.invoke_operator("properties")["data"]
+    return call("properties")["data"]
 
 
 def rows(kind):
-    return [row for row in mmdm.invoke_operator("row_model")["data"]["rows"] if row["kind"] == kind]
+    return [row for row in call("row_model")["data"]["rows"] if row["kind"] == kind]
 
 
 def key_frames(kind):
@@ -53,9 +53,9 @@ def key_frames(kind):
 
 
 def fresh():
-    mmdm.invoke_operator("new_project")
-    mmdm.invoke_operator("add_model", path=MODEL)
-    mmdm.invoke_operator("select_row", row="model:0")
+    call("new_project")
+    call("add_model", path=MODEL)
+    call("select_row", row="model:0")
 
 
 def say(report):
@@ -65,21 +65,21 @@ def say(report):
 HOLDS = PREAMBLE + """
 report = {}
 fresh()
-mmdm.invoke_operator("select_row", row="bone:0")
+call("select_row", row="bone:0")
 base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
 held = call("edit_pose", component="py", value=5.0)
 report["edit_pose"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
                                                               "undo": state()["undo_depth"]},
                        "candidate": state()["candidate_poses"], "shown": properties()["pose"]["translation"][1]}
 fresh()
-mmdm.invoke_operator("select_row", row="morph:0")
+call("select_row", row="morph:0")
 base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
 held = call("edit_morph", morph=MORPH, weight=0.5)
 report["edit_morph"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
                                                                "undo": state()["undo_depth"]},
                         "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"]}
 fresh()
-mmdm.invoke_operator("select_row", row="camera:0")
+call("select_row", row="camera:0")
 base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
 held = call("edit_camera", component="camera_fov", value=40.0)
 report["edit_camera"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
@@ -91,22 +91,22 @@ say(report)
 LANDED = PREAMBLE + """
 report = {}
 fresh()
-mmdm.invoke_operator("select_row", row="bone:0")
+call("select_row", row="bone:0")
 call("edit_pose", component="py", value=5.0)
 landed = call("keypose", bone=None, frame=0)
 report["edit_pose"] = {"held": 5.0, "landed": landed, "keys": [row["key_frames"] for row in rows("bone") if row["key_frames"]],
                        "shown": properties()["pose"]["translation"][1], "candidate": state()["candidate_poses"]}
 fresh()
-mmdm.invoke_operator("select_row", row="morph:0")
+call("select_row", row="morph:0")
 call("edit_morph", morph=MORPH, weight=0.5)
 landed = call("keypose", bone=None, frame=0)
 report["edit_morph"] = {"held": 0.5, "landed": landed, "keys": [row["key_frames"] for row in rows("morph") if row["key_frames"]],
                         "shown": properties()["morph"]["weight"], "candidate": state()["candidate_morphs"]}
 fresh()
-mmdm.invoke_operator("select_row", row="camera:0")
+call("select_row", row="camera:0")
 call("edit_camera", component="camera_fov", value=40.0)
 landed = call("keypose", bone=None, frame=0)
-report["edit_camera"] = {"held": 40.0, "landed": landed, "keys": mmdm.invoke_operator("timeline")["data"]["camera_keys"],
+report["edit_camera"] = {"held": 40.0, "landed": landed, "keys": call("timeline")["data"]["camera_keys"],
                          "shown": properties()["camera"]}
 say(report)
 """
@@ -114,7 +114,7 @@ say(report)
 REFUSALS = PREAMBLE + """
 report = {}
 fresh()
-mmdm.invoke_operator("select_row", row="bone:0")
+call("select_row", row="bone:0")
 report["edit_pose"] = call("edit_pose", component="no-such-component", value=1.0)
 report["edit_morph"] = call("edit_morph", morph="no-such-morph", weight=0.5)
 report["edit_camera"] = call("edit_camera", component="no-such-number", value=1.0)
@@ -132,10 +132,10 @@ def typed_number(text):
         window.press_key(key="period" if char == "." else char)
 
 
-mmdm.invoke_operator("new_project")
-mmdm.invoke_operator("add_model", path=MODEL)
-mmdm.invoke_operator("select_row", row="model:0")
-mmdm.invoke_operator("select_row", row="morph:0")
+call("new_project")
+call("add_model", path=MODEL)
+call("select_row", row="model:0")
+call("select_row", row="morph:0")
 window.refresh_widgets()
 report = {"before": {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                      "keys": key_frames("morph"), "focus": face.data("window")["focus"]}}
