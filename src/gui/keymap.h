@@ -14,9 +14,9 @@ namespace gui {
 
 class MainWindow;
 
-//   Where a key's press lands: a row of this window's menus (the same entry a click on that row lands on), the
-//   viewport's own keyboard entry (the drags and the switches a gesture answers to), or one call with no parameters.
-enum class KeyLanding { MenuRow, ViewportKey, Call };
+//   Where a key's press lands: a row of this window's menus (the same entry a click on that row lands on), one drag
+//   call of the viewport (the drags a gesture answers to), or one call with no parameters.
+enum class KeyLanding { MenuRow, DragKey, Call };
 
 //   One row of the one table: the combination, where it lands, and the sentence a reader gets about it. A row that
 //   lands on a menu row also carries that combination beside the row, so the menu and the keyboard read one table.
@@ -33,7 +33,7 @@ struct KeyRow {
 const std::vector<KeyRow> &keymap();
 
 //   The one call the viewport's own keys go to: a row of that landing hands it the key's own name as its "key".
-const char *const viewport_key_call_name();
+const char *const drag_key_call_name();
 
 //   The name a press of this row lands on: the menu row it runs, the viewport's keyboard call, or a call by its name.
 const char *landing_name(const KeyRow &row);
@@ -88,8 +88,6 @@ void run_key_row(MainWindow &window, const KeyRow &row);
 //   when that item let a press go.
 bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *event);
 bool key_is_taken_after_focus(MainWindow &window, int key, int modifiers);
-
-void register_keymap_calls();
 
 }
 }

@@ -100,9 +100,6 @@ class PropertiesPanel : public QObject {
 
     //   The seven pose cells, then the two rows that are not a pose: the morph weight and the scene camera's numbers.
     static const std::vector<std::string> &components();
-    //   The four cells of the curve section, in the order the VMD block carries them. They are not cells a field call
-    //   drives: the key's write is the one road a curve takes, so they are named here and nowhere else.
-    static const std::vector<std::string> &curve_components();
     static bool is_a_curve_component(const std::string &component);
     static std::string field_object_name(const std::string &component);
     static bool is_a_camera_component(const std::string &component);

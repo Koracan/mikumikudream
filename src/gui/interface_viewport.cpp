@@ -1,22 +1,10 @@
-#include "gui/interface_support.h"
-
 #include "gui/viewport.h"
+
 #include "gui/window.h"
 
-#include "core/editor_camera.h"
 #include "core/text_builder.h"
-#include "operators/text_lists.h"
-#include "operators/scene_camera.h"
-#include "operators/values.h"
-#include "operators/gizmo_machine.h"
-#include "operators/gizmo_machine_detail.h"
-#include "operators/derived_store.h"
-#include "operators/rig_family.h"
-#include "operators/viewport_scene.h"
-#include "operators/world.h"
 #include "io/data_sink_text.h"
-#include "session/phase_ledger.h"
-#include "session/view_write.h"
+#include "operators/operator.h"
 
 #include <QtQuick/QQuickWindow>
 
@@ -28,10 +16,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-using operators::add_operator;
-using operators::Answer;
 using operators::OperatorData;
-using operators::Params;
 
 //   What this run handed the picture: the counters, the batch the item drew, the beat's own costs and the pointer the
 //   widget last saw.
@@ -140,31 +125,6 @@ QString Viewport::ledgerJson() const {
     OperatorData data(sink);
     write_ledger_data(data, ledger_facts_of(*this));
     return QString::fromStdString(sink.take());
-}
-
-void register_viewport_calls() {
-
-    add_operator(a_call_with_data(
-        "viewport_ledger", "the devices and the batches this run handed to the picture", {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            LedgerFacts facts;
-            facts.notes.push_back(std::string());
-            write_ledger_data(data, facts);
-        },
-        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("viewport_ledger", answer);
-            if (window == nullptr)
-                return answer;
-            const Viewport *viewport = window->viewport();
-            if (viewport == nullptr) {
-                answer.refuse("viewport_ledger: this window has no viewport widget; nothing was read");
-                return answer;
-            }
-            write_ledger_data(data, ledger_facts_of(*viewport));
-            return answer;
-        }));
 }
 
 }

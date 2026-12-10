@@ -1,14 +1,11 @@
 #include "gui/window.h"
 
-#include "gui/curve_calls.h"
 #include "gui/curve_section.h"
-#include "gui/interface_support.h"
 #include "gui/language.h"
 #include "gui/properties_panel.h"
 #include "gui/reading_text.h"
 
 #include "core/key_types.h"
-#include "core/text_builder.h"
 #include "eval/motion_edit.h"
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
@@ -16,9 +13,7 @@
 #include "operators/row_model.h"
 #include "operators/values.h"
 
-#include <QtCore/QPointF>
 #include <QtCore/QString>
-#include <QtQuick/QQuickItem>
 
 #include <string>
 #include <vector>
@@ -263,69 +258,6 @@ void MainWindow::drop_the_curve_draft_if_its_key_left() {
     if (keys.present() && keys.holds(main) && main.row == shown.row && static_cast<int>(main.frame) == shown.key_frame)
         return;
     section->abandon_draft();
-}
-
-namespace {
-
-CurveBox a_curve_box(const QQuickItem *item) {
-    CurveBox box;
-    if (item == nullptr)
-        return box;
-    box.present = item->isVisible();
-    const QPointF corner = item->mapToScene(QPointF(0.0, 0.0));
-    box.x = static_cast<int>(corner.x());
-    box.y = static_cast<int>(corner.y());
-    box.width = static_cast<int>(item->width());
-    box.height = static_cast<int>(item->height());
-    return box;
-}
-
-}
-
-//   What the scene adds to the section's own pixels: the place of the page and of the plot, the two handles and the
-//   cursor point moved from the plot's coordinates into the window's, and the four number cells. A script that presses
-//   the plot uses these pairs, so they are the window's pixels and not the panel's.
-CurveGeometry curve_geometry_of(const MainWindow &window, const CurveSection &section) {
-    CurveGeometry geometry;
-    QQuickItem *page = qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_page"));
-    if (page != nullptr) {
-        polish_a_tree(page);
-        polish_the_chain_above(page->parentItem());
-    }
-    geometry.page = a_curve_box(page);
-    const QQuickItem *plot = qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_plot"));
-    geometry.plot = a_curve_box(plot);
-    const QPointF origin = plot != nullptr ? plot->mapToScene(QPointF(0.0, 0.0)) : QPointF();
-    geometry.point1_x = origin.x() + section.point1().x();
-    geometry.point1_y = origin.y() + section.point1().y();
-    geometry.point2_x = origin.x() + section.point2().x();
-    geometry.point2_y = origin.y() + section.point2().y();
-    const QPointF cursor = section.cursor_point();
-    geometry.cursor_x = origin.x() + cursor.x();
-    geometry.cursor_y = origin.y() + cursor.y();
-    geometry.all_switch = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_all")));
-    geometry.linear_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_linear")));
-    geometry.copy_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_copy")));
-    geometry.paste_button = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named("mmdm_curve_paste")));
-    for (int at = 0; at < section.reading().channels; ++at) {
-        const std::string &channel = section.reading().curves[static_cast<std::size_t>(at)].name;
-        geometry.channels.push_back(a_curve_box(qobject_cast<QQuickItem *>(
-            window.widget_named(TextBuilder().literal("mmdm_curve_channel_").literal(channel).take()))));
-    }
-    for (const std::string &component : PropertiesPanel::curve_components()) {
-        CurveCellBox cell;
-        cell.component = component;
-        cell.box =
-            a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(PropertiesPanel::field_object_name(component))));
-        if (window.properties() != nullptr)
-            cell.text = window.properties()->field_text(component);
-        cell.step_left = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(
-            TextBuilder().literal(PropertiesPanel::field_object_name(component)).literal("_left").take())));
-        cell.step_right = a_curve_box(qobject_cast<QQuickItem *>(window.widget_named(
-            TextBuilder().literal(PropertiesPanel::field_object_name(component)).literal("_right").take())));
-        geometry.cells.push_back(std::move(cell));
-    }
-    return geometry;
 }
 
 void MainWindow::tell_curve(const TheProjection &, const TheProjection &now) {

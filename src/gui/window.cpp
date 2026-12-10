@@ -1,7 +1,6 @@
 #include "gui/window.h"
 
 #include "gui/curve_section.h"
-#include "gui/interface_support.h"
 #include "gui/key_widgets.h"
 #include "gui/keymap.h"
 #include "gui/language.h"
@@ -603,11 +602,17 @@ Viewport *MainWindow::viewport() const { return qobject_cast<Viewport *>(widget_
 
 bool MainWindow::modal_is_up() { return QApplication::activeModalWidget() != nullptr; }
 
-//   The pixel pair this window stands on is the one its viewport item draws: asked of the one place that answers it, so
-//   this window has no second way of working out a canvas from its own geometry.
 ViewportSite MainWindow::viewport_site() const {
-    std::string refusal;
-    return canvas_of_window(&refusal);
+    //   The item answers the pair, not the window: it is the one thing that knows which pixels a pointer's own
+    //   coordinates are in, and a second answer in the window would be a second source of one fact.
+    const Viewport *item = viewport();
+    ViewportSite site;
+    if (item == nullptr)
+        return site;
+    const QSize canvas = item->canvas();
+    site.width = canvas.width();
+    site.height = canvas.height();
+    return site;
 }
 
 //   One call of this window: the answer's typed values are written into a sink this scope owns, and what is left of
@@ -1460,11 +1465,13 @@ void MainWindow::close_panel(const QString &name) {
 }
 
 void MainWindow::language_pressed() {
-    operators::Params params;
-    operators::put_param(params, "set_language", "language",
-                         language_code(language() == Language::Chinese ? Language::English : Language::Chinese));
-    operators::OperatorResult answer;
-    call("set_language", params, answer);
+    const QString refusal = setLanguage(
+        QString::fromUtf8(language_code(language() == Language::Chinese ? Language::English : Language::Chinese)));
+    if (!refusal.isEmpty()) {
+        say(refusal.toStdString(), ToastKind::Failure);
+        return;
+    }
+    retranslate();
 }
 
 void MainWindow::progress_cancel_pressed() {

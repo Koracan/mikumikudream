@@ -1,145 +1,17 @@
-#include "gui/interface_support.h"
-
 #include "gui/time_view.h"
-#include "gui/window.h"
 
-#include "operators/row_model.h"
 #include "io/data_sink_text.h"
-#include "operators/values.h"
-
-#include "core/switch.h"
+#include "operators/operator.h"
 
 #include <QtCore/QRect>
 
 #include <string>
-#include <vector>
 
 namespace mmdm {
 namespace gui {
 namespace {
 
-using operators::add_operator;
-using operators::Answer;
 using operators::OperatorData;
-using operators::Params;
-
-//   The keys the grid paints red: the ones the selection holds that the motion still has. A held key whose motion
-//   row went away is still a cell of the value, but there is no diamond to paint.
-session::SelectedKeys selected_keys_rows_have(const session::KeySelection &keys, const values::RowModel &rows) {
-    session::SelectedKeys out;
-    keys.keys.for_each([&](const session::SelectedKey &key) {
-        const values::Row *row = values::find_row(rows, key.row);
-        if (row != nullptr && values::row_holds_a_key(*row, static_cast<int>(key.frame)))
-            out = out.push_back(key);
-    });
-    return out;
-}
-
-//   What the time view shows, cell by cell: the page it draws, the keys the session holds and the rectangle a drag
-//   covers. It is read off the widget once, so the two calls that answer it write one set of values.
-struct TimeViewFacts {
-    int zoom = 0;
-    int scroll = 0;
-    int scroll_row = 0;
-    std::string filter;
-    long long rows = 0;
-    int start = 0;
-    int end = 0;
-    int frame = 0;
-    bool playing = false;
-    int line_x = 0;
-    bool band_active = false;
-    QRect band;
-    std::vector<std::string> drawn;
-    session::SelectedKeys selected;
-    session::SelectedKeys shown;
-    session::SelectedKey main;
-    session::SelectedKey anchor;
-};
-
-void write_held_keys(OperatorData &data, const session::SelectedKeys &keys) {
-    data.begin_array();
-    keys.for_each([&data](const session::SelectedKey &key) {
-        data.begin_object();
-        data.key("row").text(key.row.text());
-        data.key("frame").integer(key.frame);
-        data.end_object();
-    });
-    data.end_array();
-}
-
-void write_time_view_data(OperatorData &data, const TimeViewFacts &facts) {
-    data.key("zoom").integer(facts.zoom);
-    data.key("scroll").integer(facts.scroll);
-    data.key("scroll_row").integer(facts.scroll_row);
-    data.key("filter").text(facts.filter);
-    data.key("rows").integer(facts.rows);
-    data.key("start").integer(facts.start);
-    data.key("end").integer(facts.end);
-    data.key("frame").integer(facts.frame);
-    data.key("playing").truth(facts.playing);
-    data.key("line_x").integer(facts.line_x);
-    data.key("band_active").truth(facts.band_active);
-    data.key("band_x").integer(facts.band.x());
-    data.key("band_y").integer(facts.band.y());
-    data.key("band_width").integer(facts.band.width());
-    data.key("band_height").integer(facts.band.height());
-    data.key("drawn").begin_array();
-    for (const std::string &identity : facts.drawn)
-        data.text(identity);
-    data.end_array();
-    data.key("selected_key_present").truth(!facts.selected.empty());
-    data.key("selected_key_row").text(facts.main.row.text());
-    data.key("selected_key_frame").integer(facts.main.frame);
-    data.key("selected_keys");
-    write_held_keys(data, facts.selected);
-    data.key("selected_keys_shown");
-    write_held_keys(data, facts.shown);
-    data.key("selected_key_anchor_row").text(facts.anchor.row.text());
-    data.key("selected_key_anchor_frame").integer(facts.anchor.frame);
-}
-
-TimeViewFacts time_view_facts_of(const TimeView &view, const session::KeySelection &keys,
-                                 const values::RowModel &rows) {
-    const TimeView::Display display = view.display();
-    TimeViewFacts facts;
-    facts.zoom = display.px_per_frame;
-    facts.scroll = display.scroll_frame;
-    facts.scroll_row = display.scroll_row;
-    facts.filter = row_filter_name(display.filter);
-    facts.rows = static_cast<long long>(view.drawn_count());
-    facts.start = view.start_frame();
-    facts.end = view.end_frame();
-    facts.frame = view.frame();
-    facts.playing = view.playing();
-    facts.line_x = view.line_x();
-    facts.band_active = view.band_active();
-    facts.band = view.band_rect();
-    facts.drawn.reserve(static_cast<std::size_t>(view.drawn_count()));
-    for (int slot = 0; slot < view.drawn_count(); ++slot)
-        facts.drawn.push_back(view.drawn_identity(slot));
-    facts.selected = keys.keys;
-    facts.shown = selected_keys_rows_have(keys, rows);
-    facts.main = keys.main();
-    facts.anchor = keys.anchor;
-    return facts;
-}
-
-//   A page with one row drawn and one key held: the declaration carries the fields of an element, which an empty list
-//   would leave out.
-TimeViewFacts a_time_view_with_a_row() {
-    TimeViewFacts facts;
-    facts.filter = row_filter_name(RowFilter::Selected);
-    facts.drawn.push_back(std::string());
-    session::SelectedKey key;
-    key.row = values::RowIdentity{values::RowKind::Bone, 0, values::RowGroup::None, 0};
-    key.frame = 0;
-    facts.selected = facts.selected.push_back(key);
-    facts.shown = facts.selected;
-    facts.main = key;
-    facts.anchor = key;
-    return facts;
-}
 
 const char *phase_name(TimeView::Gesture::Phase phase) {
     switch (phase) {
@@ -258,17 +130,6 @@ GestureFacts gesture_facts_of(const TimeView &view) {
     return facts;
 }
 
-GestureFacts a_gesture_on_a_key() {
-    GestureFacts facts;
-    facts.phase = phase_name(TimeView::Gesture::Phase::Press);
-    facts.region = region_name(TimeView::Gesture::Region::Grid);
-    facts.pointer = region_name(TimeView::Gesture::Region::Grid);
-    facts.from_row = "model:0/bone:0";
-    facts.to_row = "model:0/bone:0";
-    facts.key_frame = 0;
-    return facts;
-}
-
 }
 
 QString TimeView::gestureJson() const {
@@ -276,56 +137,6 @@ QString TimeView::gestureJson() const {
     operators::OperatorData data(sink);
     write_gesture_data(data, gesture_facts_of(*this));
     return QString::fromStdString(sink.take());
-}
-
-//   The two calls of this window's time surface: what it shows and the gesture the pointer is making. The widget behind
-//   them is this tree's, and the gesture is the call that answers and writes nothing.
-void register_time_calls() {
-    add_operator(a_call_with_data(
-        "time_view", "the rows, the columns and the keys the time view shows", {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_time_view_data(data, a_time_view_with_a_row());
-        },
-        [](const Params &, OperatorData data, const EditData &edit, const session::View &session_view,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("time_view", answer);
-            if (window == nullptr)
-                return answer;
-            const TimeView *view = window->time_view();
-            if (view == nullptr) {
-                answer.refuse("time_view: this window has no time view widget; nothing was read");
-                return answer;
-            }
-            write_time_view_data(data,
-                                 time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "time_gesture",
-        "the gesture the pointer is making over the time view, answered and not acted on: where the press landed, where"
-        " the pointer stands now, what those two cells name, the diamond under the press and the rectangle they cover",
-        {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_gesture_data(data, a_gesture_on_a_key());
-        },
-        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("time_gesture", answer);
-            if (window == nullptr)
-                return answer;
-            const TimeView *view = window->time_view();
-            if (view == nullptr) {
-                answer.refuse("time_gesture: this window has no time view widget, so there is no gesture to answer;"
-                              " nothing was done");
-                return answer;
-            }
-            write_gesture_data(data, gesture_facts_of(*view));
-            return answer;
-        }));
 }
 
 }

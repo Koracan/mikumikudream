@@ -1,10 +1,6 @@
 #include "gui/interface_help.h"
 
-#include "gui/interface_support.h"
-#include "gui/window.h"
-
 #include "core/text_builder.h"
-#include "operators/operator.h"
 
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>
@@ -15,20 +11,6 @@
 namespace mmdm {
 namespace gui {
 namespace {
-
-using operators::add_operator;
-using operators::Answer;
-using operators::AnswerWith;
-using operators::OperatorData;
-using operators::Params;
-
-//   One help page as this window answered it: which page it was and the text it put in the panel, whose length is the
-//   third value.
-void write_help_data(OperatorData data, const std::string &kind, const std::string &text) {
-    data.key("help").text(kind);
-    data.key("bytes").integer(static_cast<long long>(text.size()));
-    data.key("payload").text(text);
-}
 
 //   What this build is: the versions it was built with and the front end that holds this window.
 std::string help_about_text() {
@@ -60,8 +42,8 @@ std::string help_usage_text() {
         .take();
 }
 
-//   The pages this window shows, by the name an answer's cell carries: the reading, the refusal that lists them and the
-//   page a face puts up are this one table.
+//   The pages this window shows, by the name the face that puts one up spells: the reading, the refusal that lists them
+//   and the page itself are this one table.
 struct HelpPage {
     const char *name;
     std::string (*text)();
@@ -71,15 +53,6 @@ const HelpPage kTheHelpPages[] = {
     {"about", &help_about_text},
     {"usage", &help_usage_text},
 };
-
-//   The two help pages land the same way: the text this window shows and the panel it stands in are one write, so the
-//   call hands back the view the write door builds and the publish that follows opens the panel it names.
-operators::AnswerWith<session::View> a_help_page(operators::AnswerWith<session::View> answer, MainWindow &window,
-                                                 OperatorData data, const std::string &kind, const std::string &text) {
-    answer.view() = window.show_help(text);
-    write_help_data(data, kind, text);
-    return answer;
-}
 
 }
 
@@ -103,38 +76,6 @@ std::string help_page_names_text(const std::string &separator) {
         names.literal(one.name);
     }
     return names.take();
-}
-
-void register_help_calls() {
-    operators::Operator about = a_call(
-        "help_about",
-        "what this build is: the versions it was built with and the front end this window is. Its data names the page"
-        " it showed, the text it put there and that text's length",
-        {},
-        [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
-            AnswerWith<session::View> answer = a_view_write(view, std::string());
-            MainWindow *window = window_or_nothing("help_about", answer);
-            if (window == nullptr)
-                return answer;
-            return a_help_page(answer, *window, data, "about", help_about_text());
-        });
-    about.declares_data = [](io::DataSink &sink) { write_help_data(OperatorData(sink), std::string(), std::string()); };
-    add_operator(about);
-
-    operators::Operator usage = a_call(
-        "help_usage",
-        "the lines this front end takes on the command line. Its data names the page it showed, the text it put there"
-        " and that text's length",
-        {},
-        [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
-            AnswerWith<session::View> answer = a_view_write(view, std::string());
-            MainWindow *window = window_or_nothing("help_usage", answer);
-            if (window == nullptr)
-                return answer;
-            return a_help_page(answer, *window, data, "usage", help_usage_text());
-        });
-    usage.declares_data = [](io::DataSink &sink) { write_help_data(OperatorData(sink), std::string(), std::string()); };
-    add_operator(usage);
 }
 
 }

@@ -1,10 +1,8 @@
 #include "gui/keymap.h"
 
-#include "gui/interface_support.h"
 #include "gui/window.h"
 
 #include "core/text_builder.h"
-#include "operators/answer.h"
 #include "operators/operator.h"
 
 #include <QtCore/QKeyCombination>
@@ -22,7 +20,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-using operators::Answer;
 using operators::OperatorData;
 
 struct NamedKey {
@@ -111,7 +108,7 @@ void write_keymap_data(OperatorData data, const QQuickWindow *scene) {
     for (const KeyRow &row : keymap()) {
         const char *landing = row.landing == KeyLanding::MenuRow
                                   ? "menu_row"
-                                  : (row.landing == KeyLanding::ViewportKey ? "viewport_key" : "call");
+                                  : (row.landing == KeyLanding::DragKey ? "drag_key" : "call");
         data.begin_object();
         data.key("combination").text(key_combination_text(row));
         data.key("key").text(row.key);
@@ -159,9 +156,9 @@ const std::vector<KeyRow> &keymap() {
         {"a", true, false, false, KeyLanding::MenuRow, "mmdm_action_select_all_keys",
          "select every key on every frame of the rows the time view shows: which rows those are is the filter's"
          " answer (the selected rows, the rows with keys, or all rows)"},
-        {"escape", false, false, false, KeyLanding::ViewportKey, "escape",
+        {"escape", false, false, false, KeyLanding::DragKey, "escape",
          "drop the candidate pose a drag holds: nothing is written and the picture goes back on the keys"},
-        {"space", false, false, false, KeyLanding::ViewportKey, "space",
+        {"space", false, false, false, KeyLanding::DragKey, "space",
          "start or stop the playback: the cursor walks one frame per beat, and while it runs a write into a key is"
          " refused by name"},
         {"p", true, false, false, KeyLanding::MenuRow, "mmdm_action_play_pause",
@@ -176,23 +173,23 @@ const std::vector<KeyRow> &keymap() {
          "move the cursor forward ten frames, clamped to the last frame"},
         {"c", false, false, false, KeyLanding::MenuRow, "mmdm_action_view_bones",
          "show or hide the overlay layer: the selected model's bone markers and the scene camera's gizmo"},
-        {"g", false, false, false, KeyLanding::ViewportKey, "g",
+        {"g", false, false, false, KeyLanding::DragKey, "g",
          "start a translate drag on the bone, the controller or the scene camera this viewport has selected"},
-        {"r", false, false, false, KeyLanding::ViewportKey, "r", "start a rotate drag on that same subject"},
-        {"x", false, false, false, KeyLanding::ViewportKey, "x",
+        {"r", false, false, false, KeyLanding::DragKey, "r", "start a rotate drag on that same subject"},
+        {"x", false, false, false, KeyLanding::DragKey, "x",
          "lock the axis of the drag a g or r key runs to the x axis (a translate, or a turn around it)"},
-        {"y", false, false, false, KeyLanding::ViewportKey, "y", "lock that same drag to the y axis"},
-        {"z", false, false, false, KeyLanding::ViewportKey, "z", "lock that same drag to the z axis"},
+        {"y", false, false, false, KeyLanding::DragKey, "y", "lock that same drag to the y axis"},
+        {"z", false, false, false, KeyLanding::DragKey, "z", "lock that same drag to the z axis"},
         {"delete", false, false, false, KeyLanding::Call, "delete_key",
          "delete the key the time view has selected; the structure view only selects, so there it deletes nothing"},
     };
     return rows;
 }
 
-const char *const viewport_key_call_name() { return "drag_key"; }
+const char *const drag_key_call_name() { return "drag_key"; }
 
 const char *landing_name(const KeyRow &row) {
-    return row.landing == KeyLanding::ViewportKey ? viewport_key_call_name() : row.target;
+    return row.landing == KeyLanding::DragKey ? drag_key_call_name() : row.target;
 }
 
 const KeyRow *find_a_key_row(int key, bool ctrl, bool shift, bool alt) {
@@ -291,7 +288,7 @@ void run_key_row(MainWindow &window, const KeyRow &row) {
     operators::Params params;
     //   A key of the viewport stands on what the widget last saw: the drag a g or r key opens begins on the pixel the
     //   pointer was at, and the handles it grabs are laid out for that canvas.
-    if (row.landing == KeyLanding::ViewportKey) {
+    if (row.landing == KeyLanding::DragKey) {
         operators::put_param(params, name, "key", row.key);
         const Viewport *viewport = window.viewport();
         if (viewport != nullptr) {
@@ -335,26 +332,6 @@ bool key_is_taken_after_focus(MainWindow &window, int key, int modifiers) {
         return false;
     run_key_row(window, *row);
     return true;
-}
-
-void register_keymap_calls() {
-    operators::Operator keymap =
-        a_visible_call("keymap", {},
-                       "which key this window sends where: the shortcut table it answers to. Its data is the table"
-                       " itself, one row per combination: the keys it is made of, the landing it names and the call"
-                       " or menu row it lands on, and beside it every menu row a key lands on with whether this"
-                       " scene really writes that row",
-                       [](const operators::Params &, OperatorData data, const EditData &, const session::View &,
-                          const session::EditStack &) {
-                           Answer answer;
-                           MainWindow *window = window_or_nothing("keymap", answer);
-                           if (window == nullptr)
-                               return answer;
-                           write_keymap_data(data, window->window());
-                           return answer;
-                       });
-    keymap.declares_data = [](io::DataSink &sink) { write_keymap_data(OperatorData(sink), nullptr); };
-    add_operator(keymap);
 }
 
 }
