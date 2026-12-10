@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                                            # noqa: E402
 from control_port_support import Port, run_code, wait_for_a_reading        # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t135-elision-and-the-expand-key")
 MARK = "[T135] "
@@ -56,11 +57,11 @@ for _ in range(6):
 result = ui.toasts()
 '''
 
-STEP_ONE = r'''
+STEP_ONE = face_prelude() + r'''
 import mmdm
 from mmdm import ui
 
-size = mmdm.invoke_operator("window")["data"]
+size = face.data("window")
 short = ui.toast(__SHORT__, "failure")
 long_a = ui.toast(__LONG_A__, "failure")
 result = {"size": [size["width"], size["height"]], "short": short, "long_a": long_a,

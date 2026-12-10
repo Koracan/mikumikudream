@@ -16,6 +16,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t115-the-camera-rows-menu")
@@ -25,7 +26,7 @@ CAMERA = "camera:0"
 ATTACH = "mmdm_action_view_attach"
 DELETE_MODEL = "delete_model"
 
-PRELUDE = r'''
+PRELUDE = face_prelude() + r'''
 import json
 import os
 import sys
@@ -68,8 +69,8 @@ def row(name):
 
 def the_menu(row_identity, item=None):
     if item is None:
-        return invoke("structure_menu", row=row_identity)["data"]
-    return invoke("structure_menu", row=row_identity, item=item)["data"]
+        return face.data("structure_menu", row=row_identity)
+    return face.data("structure_menu", row=row_identity, item=item)
 
 
 def a_bone_row():
@@ -80,7 +81,7 @@ def a_bone_row():
 
 
 def words(language):
-    invoke("set_language", language=language)
+    face.data("set_language", language=language)
     os.reload_environ()
     return {"language": language,
             "expect_label": i18n.tr("action.view_attach"),

@@ -27,6 +27,7 @@ import portable_support as support   # noqa: E402
 from gui_shell_support import machine_has_a_display  # noqa: E402
 from door_support import door        # noqa: E402
 from control_port_support import a_run_request, ask_the_wire   # noqa: E402
+import window_face_support as face  # noqa: E402
 
 
 def package_parts(testcase):
@@ -383,7 +384,8 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
         # 脚本要把结果写进全局 result；只算 ['data'] 会留下空读数。
-        code = "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
+        code = ("import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
+                if name not in face.SHAPES else face.prelude() + "result = face.data(%r%s)\n" % (name, named))
         # 带 Windows 路径的脚本走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
         return self.call_ok(["run", "-"], stdin=code.encode("utf-8"))
 

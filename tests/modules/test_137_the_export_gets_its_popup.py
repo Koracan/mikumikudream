@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                                            # noqa: E402
 from control_port_support import Port, run_cli, run_code, wait_for_a_reading  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t137-the-export-gets-its-popup")
 MARK = "[T137] "
@@ -151,7 +152,7 @@ result = {"at": at, "escape": escape, "visible_after_escape": visible_after_esca
           "popup": ui.export_popup()}
 '''
 
-CONTROL = r'''
+CONTROL = face_prelude() + r'''
 import json, mmdm
 from mmdm import ui
 ui.pointer(at="640,300", phase="press", button="left")
@@ -160,7 +161,7 @@ before = mmdm.invoke_operator("state")["data"]
 key = ui.press_key(key="right")
 after = mmdm.invoke_operator("state")["data"]
 result = {"before": before, "after": after, "key": key,
-          "focus": mmdm.invoke_operator("window")["data"]["focus"]}
+          "focus": face.data("window")["focus"]}
 '''
 
 SUCCESS = r'''

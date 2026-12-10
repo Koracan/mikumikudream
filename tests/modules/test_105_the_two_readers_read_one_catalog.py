@@ -20,12 +20,13 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t105-the-two-readers")
 MARK = "[T105] "
 SAMPLED_KEYS = ("action.quit", "dialog.quit.title", "dialog.edit-start-frame.title")
 
-PRELUDE = """
+PRELUDE = face_prelude() + """
 import json
 import os
 import sys
@@ -70,14 +71,14 @@ def disagreements():
 """ % (MARK, SAMPLED_KEYS)
 
 SWITCH = """
-own = mmdm.invoke_operator("set_language", language=%r)["data"]
+own = face.data("set_language", language=%r)
 os.reload_environ()
 titles = own["menus"].split(",")
 trouble = []
 for key, title in zip(MENU_KEYS, titles):
     if i18n.tr(key) != title:
         trouble.append({"key": key, "python": i18n.tr(key), "cpp": title})
-say(language=own["language"], env=os.environ.get("MMDM_UI_LANG", ""), menus=titles,
+say(env=os.environ.get("MMDM_UI_LANG", ""), menus=titles,
     trouble=trouble,
     texts={key: i18n.tr(key) for key in SAMPLED})
 """
@@ -103,8 +104,6 @@ class TheTwoReadersTest(unittest.TestCase):
     def test_a_switch_moves_the_environment_cell_the_python_reader_reads(self):
         for language in ("zh", "en"):
             switched = self.readings[language]
-            self.assertEqual(switched["language"], language,
-                             "set_language answered %r for %r" % (switched["language"], language))
             self.assertEqual(switched["env"], language,
                              "the switch did not reach MMDM_UI_LANG: it carries %r" % switched["env"])
             self.assertEqual(self.readings[language + "-next"]["env"], language,

@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t113-the-view-rows")
@@ -42,7 +43,7 @@ TICKS = tuple(PANELS) + ("mmdm_action_view_attach", "mmdm_action_view_physics", 
                          "mmdm_action_view_preview_real_time", "mmdm_action_view_gizmo", "mmdm_action_view_grid",
                          "mmdm_action_view_axes", "mmdm_action_view_bones", "mmdm_action_play_pause")
 
-PRELUDE = r'''
+PRELUDE = face_prelude() + r'''
 import json
 import os
 import sys
@@ -95,7 +96,7 @@ def playing():
 
 
 def roster():
-    return dict((one["name"], one["visible"]) for one in mmdm.invoke_operator("widgets")["data"]["roster"])
+    return dict((one["name"], one["visible"]) for one in face.data("widgets")["roster"])
 
 
 def panel_cells():
@@ -123,14 +124,14 @@ def the_rows():
 
 def the_keymap():
     out = {}
-    for one in mmdm.invoke_operator("keymap")["data"]["rows"]:
+    for one in face.data("keymap")["rows"]:
         if one["landing"] == "menu_row" and one["lands_on"] not in out:
             out[one["lands_on"]] = one["combination"]
     return out
 
 
 def words(language):
-    mmdm.invoke_operator("set_language", language=language)
+    face.data("set_language", language=language)
     os.reload_environ()
     say(arm="words", language=language,
         expect_title=i18n.tr("menu.view"),

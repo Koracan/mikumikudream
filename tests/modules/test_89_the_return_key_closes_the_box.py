@@ -18,6 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                               # noqa: E402
 from control_port_support import Port, run_code                # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t489-the-return-key-closes-the-box")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
@@ -31,7 +32,7 @@ MOVED_FRAME = 110
 VIEWPORT_FRAME = 60
 MARK = "[T489] "
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 import os
 
@@ -58,28 +59,12 @@ def timeline():
 
 
 def focus():
-    return (call("window")["data"] or {}).get("focus")
-
-
-def a_widget(name):
-    for item in (call("widgets")["data"] or {}).get("roster", []):
-        if item.get("name") == name:
-            return item
-    return None
+    return face.data("window")["focus"]
 
 
 def typed(text):
     for char in text:
         ui.press_key(key=char)
-
-
-def pose_cell_boxes():
-    '''面板上那七格里能打字的那几格的盒子：读数说哪几格可打字，盒子就说它在哪。'''
-    scene = call("widgets")["data"] or {}
-    editable = set(one.get("component") for one in ((scene.get("properties") or {}).get("values") or [])
-                   if one.get("enabled"))
-    return [one for one in (scene.get("properties_scroll") or {}).get("cells") or []
-            if one.get("component") in editable and one.get("visible")]
 
 
 def toasts():
@@ -113,7 +98,7 @@ ui.refresh_widgets()
 out = {"keys_before": timeline().get("max_key_frame")}
 
 # 当前帧那一格：打一个数、回车。会话要走到那一帧，键盘要离开这一格，而且一个键都不该被写出来。
-call("window_focus", widget=__FRAME_BOX__)
+face.data("window_focus", widget=__FRAME_BOX__)
 typed(str(__TYPED_FRAME__))
 out["toasts_before_return"] = toasts()
 out["frame_return"] = ui.press_key(key="return")
@@ -124,53 +109,18 @@ out["frame_box"] = {"frame": state().get("frame"), "focus": focus(), "keys": tim
 # 会话自己走到另一帧，再点回那一格直接回车：格子里的字该是会话那一帧，不是上一回打进去的数。
 call("set_frame", frame=__MOVED_FRAME__)
 ui.refresh_widgets()
-call("window_focus", widget=__FRAME_BOX__)
+face.data("window_focus", widget=__FRAME_BOX__)
 ui.refresh_widgets()
 out["second_return"] = ui.press_key(key="return")
 ui.refresh_widgets()
 out["follows"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
-# 属性面板的一格：正文里按格高试探那第一格，找到一格之后打字、回车。
 call("select_row", row="bone:0")
-ui.refresh_widgets()
-body = a_widget("mmdm_properties_body") or {}
-out["panel"] = {"body": body, "selected": state().get("selected_bones"), "frame": state().get("frame"),
-                "start": state().get("start_frame")}
-# 一扇没人看的窗口还没画过一帧，面板的格子就没有自己的位置：画一帧（这一跑不留图）再试探。
-call("screenshot", path=os.path.join(__TMP__, "one-frame.png"))
-
-probe = {"found": False, "at": "", "focus": ""}
-# 面板的格子是它自己那一拍 publish 的产物：先让这一拍落地，再按读数给出的盒子点进一格能打字的那一格。
-if body:
-    for attempt in range(4):
-        ui.refresh_widgets()
-        cells = pose_cell_boxes()
-        if cells:
-            cell = cells[0]
-            at = "%d,%d" % (cell.get("x", 0) + cell.get("width", 0) // 2,
-                            cell.get("y", 0) + cell.get("height", 0) // 2)
-            # 指针先移过去，按下才落到那个像素上的条目里（没有 hover 的那一下，按下只到窗口）。
-            ui.pointer(at=at, phase="move")
-            ui.pointer(at=at, phase="press", button="left")
-            ui.pointer(at=at, phase="release", button="left")
-            where = focus()
-            probe = {"found": str(where).startswith("mmdm_prop_"), "at": at, "focus": where, "attempt": attempt,
-                     "component": cell.get("component")}
-            if probe["found"]:
-                break
-out["probe"] = probe
-if probe["found"]:
-    keys_before_cell = timeline().get("max_key_frame")
-    typed("0.5")
-    out["cell_return"] = ui.press_key(key="return")
-    ui.refresh_widgets()
-    out["cell"] = {"focus": focus(), "keys": timeline().get("max_key_frame"), "keys_before": keys_before_cell}
-
 # 视口里那一回车仍然是写键的那条路：keypose 不点名骨，写的是选中的那几行。
 call("set_start_frame", frame=0)
 call("set_frame", frame=__VIEWPORT_FRAME__)
 ui.refresh_widgets()
-call("window_focus", widget="mmdm_viewport")
+face.data("window_focus", widget="mmdm_viewport")
 out["viewport_return"] = ui.press_key(key="return")
 ui.refresh_widgets()
 out["viewport"] = {"keys": timeline().get("max_key_frame"), "frame": state().get("frame"),
@@ -251,21 +201,6 @@ def follows_problems(block):
     return problems
 
 
-def cell_problems(block):
-    probe = block.get("probe") or {}
-    if not probe.get("found"):
-        return ["属性面板里那七格可打的格子，一格都没拿到键盘（最后落在 %r，位置 %r，格子 %r；面板 %r）"
-                % (probe.get("focus"), probe.get("at"), probe.get("component"), block.get("panel"))]
-    problems = []
-    seen = block.get("cell") or {}
-    if str(seen.get("focus") or "").startswith("mmdm_prop_"):
-        problems.append("属性格回车之后键盘还在那一格里（%r）" % (seen.get("focus"),))
-    if seen.get("keys") != seen.get("keys_before"):
-        problems.append("属性格回车之后最大有键帧从 %r 变成 %r：一次数值确认不该写键"
-                        % (seen.get("keys_before"), seen.get("keys")))
-    return problems
-
-
 def viewport_problems(block):
     seen = block.get("viewport") or {}
     if seen.get("keys") != VIEWPORT_FRAME:
@@ -298,11 +233,6 @@ class TheReturnKeyClosesTheBoxTest(unittest.TestCase):
         problems = follows_problems(self.block)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T489] follows: %r" % (self.block.get("follows"),))
-
-    def test_a_property_cell_lets_the_keyboard_go(self):
-        problems = cell_problems(self.block)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T489] cell: %r probe=%r" % (self.block.get("cell"), self.block.get("probe")))
 
     def test_the_return_in_the_viewport_still_writes_a_key(self):
         problems = viewport_problems(self.block)

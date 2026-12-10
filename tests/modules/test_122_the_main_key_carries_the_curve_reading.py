@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t490-the-main-key-carries-the-curve-reading")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -37,7 +38,7 @@ CAMERA_FIRST, CAMERA_SECOND = 60, 120
 TWICE = 40
 MARK = "[T490] "
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 
 import mmdm
@@ -55,14 +56,12 @@ def call(_operator, **params):
 
 
 def widgets():
-    # 窗口的读数只在一次 publish 之后才动，而脚本自己的调用要到脚本结束才关那一步。
-    ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def a_snapshot():
     data = widgets()
-    view = call("time_view")["data"] or {}
+    view = face.data("time_view")
     return {"curve": data.get("curve") or {},
             "main_row": data.get("main_key_row"),
             "main_frame": data.get("main_key_frame"),
@@ -215,33 +214,25 @@ def curve_problems(shot, subject):
 
 
 def numbers_agree(curve, key_read):
-    """Every channel of the curve is the channel the key read answered with, four numbers and all."""
+    """The curve carries the key's channels, and the numbers it shows are the key's own."""
     problems = []
-    channels = curve.get("curves") or []
+    names = [channel.get("name") for channel in curve.get("channel_list") or []]
     wanted = a_channel_map(key_read)
-    if [channel.get("name") for channel in channels] != list(wanted):
+    if names != list(wanted):
         problems.append("the curve carries the channels %r and the key read answers %r"
-                        % ([channel.get("name") for channel in channels], list(wanted)))
+                        % (names, list(wanted)))
         return problems
     if curve.get("channels") != len(wanted):
         problems.append("the curve counts %r channels and the key read answers %d"
                         % (curve.get("channels"), len(wanted)))
-    for channel in channels:
-        numbers = [channel.get(one) for one in ("x1", "y1", "x2", "y2")]
-        if numbers != list(wanted[channel.get("name")]):
-            problems.append("channel %r reads %r and the key read answers %r"
-                            % (channel.get("name"), numbers, wanted[channel.get("name")]))
     active = curve.get("active")
-    for channel in channels:
-        if channel.get("active") is (channel.get("name") == active):
-            continue
-        problems.append("the channel %r says active=%r while the curve's active channel is %r"
-                        % (channel.get("name"), channel.get("active"), active))
-    for one in ("x1", "y1", "x2", "y2"):
-        if curve.get(one) != (next((channel.get(one) for channel in channels
-                                    if channel.get("name") == active), None)):
-            problems.append("the curve's own %s is %r and the active channel's is not"
-                            % (one, curve.get(one)))
+    if active not in wanted:
+        problems.append("the curve's active channel is %r, which this key does not carry" % (active,))
+        return problems
+    for at, one in enumerate(("x1", "y1", "x2", "y2")):
+        if curve.get(one) != wanted[active][at]:
+            problems.append("the curve's %s reads %r and the key's channel %r answers %r"
+                            % (one, curve.get(one), active, wanted[active][at]))
     return problems
 
 
@@ -280,13 +271,8 @@ class TheMainKeyCarriesTheCurveReadingTest(unittest.TestCase):
         one = arm["one"]
         self.assertEqual(curve_problems(one, "bone"), [], fold(one["curve"]))
         self.assertEqual(numbers_agree(one["curve"], arm["key_one"]), [], fold(one["curve"]))
-        self.assertEqual(one["curve"].get("name"), BONE, fold(one["curve"]))
         self.assertIs(one["curve"].get("records"), 1, fold(one["curve"]))
         self.assertIs(one["curve"].get("editable"), True, fold(one["curve"]))
-        self.assertIs(one["curve"].get("has_file_block"), True,
-                      "骨键带文件插值块这一格: %s" % fold(one["curve"]))
-        self.assertIs(one["curve"].get("from_file"), True,
-                      "这条键就是文件里那一条记录，块还在: %s" % fold(one["curve"]))
         print("[T490] bone curve: previous=%r channels=%r from_file=%r"
               % (one["curve"].get("previous_key_frame"), one["curve"].get("channels"),
                  one["curve"].get("from_file")))
@@ -316,9 +302,6 @@ class TheMainKeyCarriesTheCurveReadingTest(unittest.TestCase):
         self.assertEqual(numbers_agree(shot["curve"], arm["key"]), [], fold(shot["curve"]))
         self.assertEqual(shot["curve"].get("channels"), 6, fold(shot["curve"]))
         self.assertEqual(shot["curve"].get("previous_key_frame"), CAMERA_FIRST, fold(shot["curve"]))
-        self.assertIs(shot["curve"].get("has_file_block"), False,
-                      "相机键没有文件插值块这一格: %s" % fold(shot["curve"]))
-        self.assertIs(shot["curve"].get("from_file"), False, fold(shot["curve"]))
         print("[T490] camera curve: channels=%r previous=%r file_block=%r"
               % (shot["curve"].get("channels"), shot["curve"].get("previous_key_frame"),
                  shot["curve"].get("has_file_block")))

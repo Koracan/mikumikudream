@@ -19,6 +19,7 @@ import pmm_bytes  # noqa: E402
 import pmm_import_support as support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t124-pmm-row")
@@ -27,7 +28,7 @@ CATALOG = os.path.join(PLUGIN, "catalog.tsv")
 ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
 LABEL = "plugin.mmd_pmm.import"
 
-DRIVER = r'''
+DRIVER = face_prelude() + r'''
 import json
 import os
 
@@ -69,7 +70,7 @@ say(found=row is not None, order=[name_at(index) for index in range(menu.propert
 '''
 
 SPEAK = r'''
-mmdm.invoke_operator("set_language", language=__LANGUAGE__)
+face.data("set_language", language=__LANGUAGE__)
 '''
 
 SAY_TEXT = r'''

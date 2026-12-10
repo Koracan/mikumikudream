@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t99-two-switches")
@@ -29,7 +30,7 @@ ATTACH_ROW = "mmdm_action_view_attach"
 PLAY_BUTTON = "mmdm_time_view_play"
 MARK = "[T499] "
 
-PRELUDE = """
+PRELUDE = face_prelude() + """
 import json
 
 import mmdm
@@ -82,7 +83,7 @@ def the_tick(name):
 
 
 def roster():
-    return {item["name"]: item for item in (call("widgets")["data"] or {}).get("roster", [])}
+    return {item["name"]: item for item in face.data("widgets")["roster"]}
 
 
 def press_the_button():

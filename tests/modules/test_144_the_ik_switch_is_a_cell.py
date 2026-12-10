@@ -22,6 +22,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t4144-the-ik-switch-is-a-cell")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -37,7 +38,7 @@ BEYOND = 1000001
 ON, OFF, NONE = "ik_on", "ik_off", "ik_none"
 
 #   一行的读数、三格的盒子、一次鼠标点击与一个内置脚本的跑法，几条请求共用同一份。
-HELPERS = """
+HELPERS = face_prelude() + """
 import io
 import json
 import os
@@ -95,7 +96,7 @@ def row_identity(kind, name):
 
 def widgets():
     ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def cell_box(component):
@@ -234,7 +235,7 @@ call("set_frame", frame=__BEYOND__)
 ui.refresh_widgets()
 out["refused_before"] = panel_cell()
 out["refused_click"] = click(__OFF__)
-out["refused_problem"] = (call("widgets")["data"]["properties"] or {}).get("problem")
+out["refused_problem"] = face.data("widgets")["properties"].get("problem")
 out["refused_panel"] = panel_cell()
 
 # 正常编辑不弹提示：这些点击一句提示都没留下。

@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 import tmp_root  # noqa: E402
 from control_port_support import Port  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t110-the-file-rows")
 MARK = "[T110] "
@@ -24,7 +25,7 @@ ROWS = ("mmdm_action_new_project", "mmdm_action_import_pmx", "mmdm_action_import
         "mmdm_action_open_project", "mmdm_action_save_project", "mmdm_action_export_baked_vmd",
         "mmdm_action_quit")
 
-CODE = r'''
+CODE = face_prelude() + r'''
 import json
 import os
 import sys
@@ -46,7 +47,7 @@ scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(wi
 context = QQmlEngine.contextForObject(scene)
 backend = context.contextProperty("backend")
 menu = scene.findChild(QObject, "mmdm_menu_file")
-keymap = mmdm.invoke_operator("keymap")["data"]["rows"]
+keymap = face.data("keymap")["rows"]
 
 
 def say(**cells):
@@ -76,7 +77,7 @@ say(arm="setup", ready=backend.property("commandsReady"), keymap=keymap)
 
 SPEAK = r'''
 def speak(language):
-    mmdm.invoke_operator("set_language", language=language)
+    face.data("set_language", language=language)
     os.reload_environ()
     say(arm="speak", language=language,
         expected_title=i18n.tr("menu.file"),

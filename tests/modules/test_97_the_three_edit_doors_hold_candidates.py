@@ -16,6 +16,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t96-edit-holds-candidates")
@@ -25,7 +26,7 @@ MORPH = "\u30c6\u30b9\u30c8\u62bc\u4e0a"
 DOORS = ("edit_pose", "edit_morph", "edit_camera")
 MARK = "[T496] "
 
-PREAMBLE = """
+PREAMBLE = face_prelude() + """
 import json
 import mmdm
 from mmdm import ui
@@ -144,20 +145,20 @@ mmdm.invoke_operator("select_row", row="model:0")
 mmdm.invoke_operator("select_row", row="morph:0")
 ui.refresh_widgets()
 report = {"before": {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
-                     "keys": key_frames("morph"), "focus": (call("window")["data"] or {}).get("focus")}}
-call("window_focus", widget="mmdm_prop_morph")
-report["focused"] = (call("window")["data"] or {}).get("focus")
+                     "keys": key_frames("morph"), "focus": face.data("window")["focus"]}}
+face.data("window_focus", widget="mmdm_prop_morph")
+report["focused"] = face.data("window")["focus"]
 typed_number("0.5")
 ui.refresh_widgets()
 report["typed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                    "keys": key_frames("morph"),
                    "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"],
-                   "focus": (call("window")["data"] or {}).get("focus")}
+                   "focus": face.data("window")["focus"]}
 ui.press_key(key="return")
 ui.refresh_widgets()
 report["confirmed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                        "keys": key_frames("morph"), "shown": properties()["morph"]["weight"]}
-call("window_focus", widget="mmdm_viewport")
+face.data("window_focus", widget="mmdm_viewport")
 ui.press_key(key="return")
 ui.refresh_widgets()
 report["landed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
