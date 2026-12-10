@@ -16,6 +16,7 @@ if __package__ in (None, ""):
 
 from tools.package_docs import api_doc_internal
 from tools.package_docs import control_port_doc
+from tools.package_docs import ops_stub
 from tools.portable import portable_common as common
 from tools.package_docs import skill_doc
 
@@ -47,7 +48,8 @@ def packaged_api_exit(root, timeout=300):
 
 
 def check_text_files(root):
-    listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES}
+    #  stub 出自同一次出口、同一趟打包，所以它不写在部署白名单里：这个名字只有一处，判据自己把它收进来。
+    listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES} | {ops_stub.OPS_STUB_PATH}
     #   Qt's own plugins are deploy_qt's business; on Linux they sit under plugins/ as well, beside the app's.
     qt_files = {"%s/%s" % (directory, name) for directory, names in common.QT_PLUGIN_WHITELIST for name in names}
     present = set()
@@ -117,6 +119,46 @@ def check_api_doc(root, payload=None):
                         for entry in common.api_doc.visible_operators(payload)),
                     len([key for key in (common.api_doc.API_DOC_MODULE_KEY,) if key in payload]),
                     common.api_doc.API_DOC_MODULE_KEY, common.api_doc.DELETED_EXIT_KEY))
+    rc, more = check_ops_stub(root, payload)
+    return rc, lines + more
+
+
+def check_ops_stub(root, payload=None):
+    """包内 mmdm/ops.pyi：名字集合等于导出的可见名，且与同一份出口渲染出来的逐字节一致。-> (rc, [行])"""
+    lines = []
+    path = os.path.join(os.path.abspath(root), ops_stub.OPS_STUB_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- it is the one surface an editor completes mmdm.ops from, and it is"
+                   " rendered in the same packaging pass as %s" % (ops_stub.OPS_STUB_PATH,
+                                                                  common.api_doc.API_DOC_PATH)]
+    if payload is None:
+        payload, more = packaged_api_exit(root)
+        lines += more
+        if payload is None:
+            return 2, lines
+    with io.open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    problems = ops_stub.ops_stub_problems(payload, text)
+    if problems:
+        return 2, lines + ["[FAIL] %s" % problem for problem in problems]
+    expected = ops_stub.ops_stub_text(payload)
+    if text != expected:
+        differs = [number for number, (left, right) in enumerate(zip(text.splitlines(),
+                                                                    expected.splitlines()), 1)
+                   if left != right][:5]
+        lines.append("[FAIL] %s and the copy that exit renders are not the same bytes: they differ from line %s on"
+                     % (ops_stub.OPS_STUB_PATH, differs or ["the end"]))
+        return 2, lines
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if b"\r" in raw:
+        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must"
+                     " not vary with the platform)" % ops_stub.OPS_STUB_PATH)
+        return 2, lines
+    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operator signature(s), %d of"
+                 " their parameters, and not one internal name)"
+                 % (ops_stub.OPS_STUB_PATH, len(ops_stub.stub_names(text)),
+                    sum(len(entry.get("params") or []) for entry in common.api_doc.visible_operators(payload))))
     return 0, lines
 
 

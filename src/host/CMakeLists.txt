@@ -27,6 +27,8 @@ add_library(mmdm_python_host STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/python_script.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_host.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_module.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/python_ops_module.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/python_params.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/data_sink_python.cpp"
 )
 
