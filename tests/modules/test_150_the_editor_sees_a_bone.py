@@ -87,6 +87,15 @@ def panel():
     return (call("widgets")["data"] or {}).get("properties") or {}
 
 
+def the_cells(**typed):
+    \"\"\"The seven numbers the panel shows, with the ones given typed into their cell.
+
+    A hand types into one cell, and the call that holds a pose reads the seven the cells stand on.\"\"\"
+    cells = {one.get("component"): one.get("value") for one in (panel().get("values") or [])}
+    cells.update(typed)
+    return cells
+
+
 def curve():
     ui.refresh_widgets()
     return (call("widgets")["data"] or {}).get("curve") or {}
@@ -264,7 +273,7 @@ def report():
     out["pose_before"] = pose()
     out["panel_before"] = panel()
     out["wrist_before"] = head_of(world_of(WRIST))
-    out["typing"] = call("properties_field", component="px", phase="typing", text=str(TYPED_X))
+    out["typing"] = call("hold_pose", confirming=False, **the_cells(px=TYPED_X))
     out["pose_held"] = pose()
     out["wrist_held"] = head_of(world_of(WRIST))
     out["undo_held"] = {one: (call("state")["data"] or {}).get(one) for one in ("undo_depth", "undo_cursor")}
@@ -275,7 +284,7 @@ def report():
     out["panel_after_return"] = panel()
     out["wrist_rotation_before"] = turn_of(world_of(WRIST))
 
-    out["rotation_typing"] = call("properties_field", component="rz", phase="typing", text=str(TYPED_RZ))
+    out["rotation_typing"] = call("hold_pose", confirming=False, **the_cells(rz=TYPED_RZ))
     out["pose_rotation_held"] = pose()
     call("window_focus", widget="mmdm_viewport")
     out["rotation_return"] = ui.press_key(key="return")
@@ -285,14 +294,14 @@ def report():
     out["chain"] = [one for one in (call("ik_chains")["data"] or {}).get("chains") or []
                     if one.get("name") == GOAL]
 
-    call("properties_field", component="px", phase="typing", text="9.0")
+    call("hold_pose", confirming=False, **the_cells(px=9.0))
     out["pose_escape_held"] = pose()
     call("window_focus", widget="mmdm_viewport")
     out["escape"] = ui.press_key(key="escape")
     ui.refresh_widgets()
     out["pose_after_escape"] = pose()
 
-    call("properties_field", component="px", phase="typing", text="7.0")
+    call("hold_pose", confirming=False, **the_cells(px=7.0))
     call("set_frame", frame=NEXT)
     ui.refresh_widgets()
     call("beat_viewport")

@@ -21,6 +21,7 @@
 #include "operators/ledger_family.h"
 #include "operators/loaders_family.h"
 #include "operators/picture.h"
+#include "operators/pose_cells.h"
 #include "operators/rig_family.h"
 #include "operators/row_model.h"
 #include "operators/scene_family.h"
@@ -53,6 +54,7 @@ void register_every_family() {
     register_view_reads_family();
     register_picture_family();
     register_gesture_writes();
+    register_pose_cells_family();
     register_ik_writes();
     register_external_parents();
     register_ik_snapshot();

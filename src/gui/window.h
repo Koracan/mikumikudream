@@ -197,6 +197,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
                                operators::OperatorResult &answer);
+    //   The same call for a caller that reads the answer's typed values: the text the window keeps of every answer is
+    //   handed back to it, because it is that answer's own writer that spelled them.
+    operators::CallStatus call(const std::string &name, const operators::Params &params,
+                               operators::OperatorResult &answer, std::string *values);
 
     //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own Action, which is
     //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.

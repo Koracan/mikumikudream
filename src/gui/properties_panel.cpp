@@ -540,6 +540,13 @@ std::string PropertiesPanel::field_text(const std::string &component) const {
     return one != nullptr ? one->text : std::string();
 }
 
+std::array<double, static_cast<std::size_t>(PoseComponent::kCount)> PropertiesPanel::pose_cell_numbers() const {
+    std::array<double, static_cast<std::size_t>(PoseComponent::kCount)> out{};
+    for (std::size_t slot = 0; slot < out.size(); slot++)
+        out[slot] = a_number(field_text(pose_component_name(static_cast<PoseComponent>(slot))));
+    return out;
+}
+
 //   One cell's words land in the cell's own row and nowhere else: the scene is told when something other than the hand
 //   wrote them, because a cell holding the keyboard keeps what the hand put there.
 void PropertiesPanel::put_text(int row, const std::string &text, bool tell_scene) {
