@@ -213,11 +213,9 @@ steps = []
 
 
 def call(name, **params):
-    answer = mmdm.invoke_operator(name, **params)
-    steps.append({"name": name, "ok": bool(answer["ok"]),
-                  "data": answer.get("data") or {},
-                  "said": answer["error"]})
-    return answer
+    data = getattr(mmdm.ops, name)(**params)
+    steps.append({"name": name, "data": data})
+    return data
 
 
 try:
@@ -226,18 +224,18 @@ try:
     call("select_row", row="model:0")
     call("open_motion", path=motion)
     call("set_frame", frame=scrub)
-    before = call("digest", scope="edit_data")["data"]["value"]
+    before = call("digest", scope="edit_data")["value"]
     call("save_project", path=project)
     call("set_frame", frame=0)
     call("set_frame", frame=scrub)
-    back = call("digest", scope="edit_data")["data"]["value"]
+    back = call("digest", scope="edit_data")["value"]
     call("new_project")
     call("open_project", path=project)
     # 新建项目把视图重新出生一次，当前模型因此是空的：这份工程回来了不等于有一份模型站在选区里。
     call("select_row", row="model:0")
-    opened = call("state")["data"]
+    opened = call("state")
     call("set_frame", frame=scrub)
-    again = call("digest", scope="edit_data")["data"]["value"]
+    again = call("digest", scope="edit_data")["value"]
     print("[WINDOW-PATH] " + json.dumps({"steps": steps, "before": before, "back": back, "again": again,
                                         "opened": opened}, ensure_ascii=False))
 except Exception as exc:
@@ -288,16 +286,10 @@ def check_window_path(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
                                % (rc, one_line(blob))], blob
         steps = found.get("steps") or []
         note(rc == 0 and not found.get("stopped"),
-             "the script ran on the packaged window (rc=0): %d call(s), each answering ok=%s"
-             % (len(steps), sorted({step["ok"] for step in steps})),
-             "the window path stopped at %r (rc=%d): %s"
-             % (found.get("stopped") or "an unknown call", rc,
-                [(step["name"], step["ok"]) for step in steps]))
-        refused = [step["name"] for step in steps if not step["ok"]]
-        note(not refused,
-             "every call of that path answered ok (import the model, import the motion, scrub, save the project,"
-             " new, open the project): %d call(s)" % len(steps),
-             "these calls did not answer ok (its error is in the report line above): %s" % ", ".join(refused))
+             "the script ran on the packaged window (rc=0): every one of its %d calls returned"
+             " (import the model, import the motion, scrub, save the project, new, open the project)" % len(steps),
+             "the window path stopped at %r (rc=%d), after %d call(s): %s"
+             % (found.get("stopped") or "an unknown call", rc, len(steps), [step["name"] for step in steps]))
         note(os.path.isfile(project),
              "the project the window saved is on disk, outside the package: %s" % project,
              "the save the menu offers left no project on disk: %s" % project)
@@ -344,14 +336,11 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
             return 2, lines + ["[FAIL] cannot create a working directory outside the package and outside the"
                                " repository: %s" % "; ".join(tried)], ""
     try:
-        rc, blob = run_window_script(root, ["mmdm.invoke_operator('state')"], cwd=work_root, timeout=timeout)
+        rc, blob = run_window_script(root, ["mmdm.ops.state()"], cwd=work_root, timeout=timeout)
         note(rc == 0,
              "the entry name %s works (rc=0; the packaged binary accepts this argv[1])" % WINDOW_PATH_ENTRY,
              "the entry name %s does not work (rc=%s): %s" % (WINDOW_PATH_ENTRY, rc, one_line(blob)))
-        note("ok\": true" in blob.replace("'", "\"") or "ok=True" in blob or rc == 0,
-             "the call the window path is built on ran there (the reading of that run is above)",
-             "that run answered nothing: %s" % one_line(blob))
-        rc_extra, blob_extra = run_window_script(root, ["mmdm.invoke_operator('state')"],
+        rc_extra, blob_extra = run_window_script(root, ["mmdm.ops.state()"],
                                                  arguments=[WINDOW_PATH_STRAY_ARGUMENT], cwd=work_root,
                                                  timeout=timeout)
         note(rc_extra == 2 and WINDOW_PATH_STRAY_ARGUMENT in blob_extra,

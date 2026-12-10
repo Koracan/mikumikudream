@@ -20,7 +20,7 @@ import mmdm
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
-rows = mmdm.invoke_operator('row_model')['data']['rows']
+rows = mmdm.ops.row_model()['rows']
 bones = [row['identity'] for row in rows if row['kind'] == 'bone']
 if len(bones) < 2:
     raise SystemExit('this session has fewer than two bone rows, so there is no pair of row positions to click')
@@ -29,8 +29,8 @@ marked = {}
 
 
 def click(identity):
-    answer = mmdm.invoke_operator('select_row', row=identity, mode='replace')
-    marked[identity] = len(answer['data'].get('bones') or [])
+    answer = mmdm.ops.select_row(row=identity, mode='replace')
+    marked[identity] = len(answer.get('bones') or [])
     return answer
 
 
@@ -57,7 +57,7 @@ def rounds_of(call):
     return [[timed(call, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
 
 
-state = mmdm.invoke_operator('state')['data']
+state = mmdm.ops.state()
 result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
                                                       'frame', 'start_frame', 'end_frame', 'preview')},
           'row_model_rows': len(rows), 'bone_rows': len(bones),
@@ -80,7 +80,7 @@ UNIT = "us"
 
 
 def measure_script(model, motion, rounds, calls):
-    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_script(model, motion))
+    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_lines(model, motion))
             .replace("@RESULT@", RESULT_MARK)
             .replace("@WARMUP@", str(WARMUP_CALLS))
             .replace("@ROUNDS@", str(rounds))

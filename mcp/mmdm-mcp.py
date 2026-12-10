@@ -378,7 +378,7 @@ def shot_code(path):
     return ("import mmdm\n"
             "from mmdm import window\n"
             "from PySide6.QtGui import QGuiApplication\n"
-            "mmdm.invoke_operator('beat', width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])\n"
+            "mmdm.ops.beat(width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])\n"
             "window.refresh_widgets()\n"
             "scenes = [w for w in QGuiApplication.topLevelWindows() if w.isVisible()]\n"
             "if not scenes:\n"
