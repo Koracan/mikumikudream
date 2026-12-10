@@ -29,7 +29,6 @@
 
 #include <array>
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -266,8 +265,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   dock this window gains is named, matched and listed from the same line.
     static std::string dock_names_text(const std::string &separator);
     static bool dock_named(const std::string &name, session::AppPanel *out);
-    //   How many times this panel's close was asked for (a deferred close is one request, counted once).
-    long long closes_of(session::AppPanel panel) const;
     void panel_was_closed(session::AppPanel panel);
 
     //   Which item the keyboard goes to, by name. The names are the roster this window can hand it to right now.
@@ -294,6 +291,15 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void close_panel(const QString &name);
     Q_INVOKABLE void language_pressed();
     Q_INVOKABLE void progress_cancel_pressed();
+
+    //   The four window facilities a script reaches without an operator: one publish, one key pressed into the
+    //   item tree, one pointer event handed to it, and one line run in the console. Each answers the cells of the
+    //   call it replaced; a request this window cannot make answers one "error" entry holding the refusal sentence.
+    Q_INVOKABLE QVariantMap refresh_widgets();
+    Q_INVOKABLE QVariantMap press_key(const QString &key, bool ctrl, bool shift, bool alt);
+    Q_INVOKABLE QVariantMap pointer(const QString &at, const QString &phase, int notches, const QString &button,
+                                    bool held, bool ctrl, bool shift, bool alt);
+    Q_INVOKABLE QVariantMap console_line(const QString &code);
 
     //   The window's own commands as calls, each handed the target it writes: a menu row asks for something to be in
     //   a named state instead of working that state out of the one it finds. A row that holds a cell hands its own new
@@ -529,7 +535,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     bool commands_ready_ = false;
     bool quit_is_running_ = false;
     std::string commands_problem_;
-    std::map<session::AppPanel, long long> panel_closes_;
     bool in_beat_ = false;
     long long beats_ = 0;
 

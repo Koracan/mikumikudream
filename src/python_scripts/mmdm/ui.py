@@ -50,3 +50,32 @@ def export_popup():
     if window is None:
         return _no_window('export_popup')
     return dict(window.export_popup())
+
+
+def refresh_widgets():
+    window = _window()
+    if window is None:
+        return _no_window('refresh_widgets')
+    return dict(window.refresh_widgets())
+
+
+def press_key(key, ctrl=False, shift=False, alt=False):
+    window = _window()
+    if window is None:
+        return _no_window('press_key')
+    return dict(window.press_key(str(key), bool(ctrl), bool(shift), bool(alt)))
+
+
+def pointer(at, phase, notches=1, button='left', held=False, ctrl=False, shift=False, alt=False):
+    window = _window()
+    if window is None:
+        return _no_window('pointer')
+    return dict(window.pointer(str(at), str(phase), int(notches), str(button), bool(held), bool(ctrl),
+                              bool(shift), bool(alt)))
+
+
+def console(code):
+    window = _window()
+    if window is None:
+        return _no_window('console')
+    return dict(window.console_line(str(code)))

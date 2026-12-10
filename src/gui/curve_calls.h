@@ -31,7 +31,7 @@ struct CurveCellBox {
 };
 
 //   The pixels the scene's own items add to the section's: the plot's place in the window, and the two handles and the
-//   cursor point carried onto it. A script presses these pairs with window_pointer, so they are window coordinates.
+//   cursor point carried onto it. A script presses these pairs with mmdm.ui.pointer, so they are window coordinates.
 struct CurveGeometry {
     CurveBox page;
     CurveBox plot;
