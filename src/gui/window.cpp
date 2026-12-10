@@ -285,11 +285,6 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     });
     time_view_->set_play_pause_callback([this] { this->run_menu_row("mmdm_action_play_pause"); });
     time_view_->set_gesture_callback([this] { this->run_time_gesture(); });
-    time_view_->set_delete_pressed([this] {
-        operators::Params params;
-        operators::OperatorResult answer;
-        call("delete_key", params, answer);
-    });
     structure_->set_row_clicked([this](const values::RowIdentity &row, values::SelectMode mode) {
         operators::Params params;
         const std::string row_text = row.text();

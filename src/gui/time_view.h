@@ -146,9 +146,6 @@ class TimeView : public QObject {
     //   The one thing this view does with a gesture it has recorded: it tells the window, which runs the gesture's
     //   script. The view decides nothing itself - what a press means is the script's call, made from the answer below.
     void set_gesture_callback(std::function<void()> callback);
-    void set_delete_pressed(std::function<void()> callback);
-    bool send_key(int key);
-    long long delete_presses() const { return delete_presses_; }
 
     //   The rows this view shows, in the table's own order: how many the filter let through, and the identity the table
     //   gives the row one slot of that list stands on. A row's keys, its aggregate mark and the words beside it are read
@@ -329,7 +326,6 @@ class TimeView : public QObject {
     int grid_height_ = 0;
     int line_x_ = 0;
     int last_followed_frame_ = -1;
-    long long delete_presses_ = 0;
     int row_nodes_ = 0;
     int reported_row_nodes_ = 0;
     int reported_rows_ = 0;
@@ -341,7 +337,6 @@ class TimeView : public QObject {
     std::function<void(const std::string &)> problem_;
     std::function<void()> play_pause_;
     std::function<void()> gesture_happened_;
-    std::function<void()> delete_pressed_;
 };
 
 }
