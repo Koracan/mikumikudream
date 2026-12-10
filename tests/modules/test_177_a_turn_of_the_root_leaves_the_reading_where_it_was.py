@@ -30,6 +30,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import fixture_bytes  # noqa: E402
 import ground_truth as gt  # noqa: E402
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -48,24 +49,15 @@ DEPTH_TOLERANCE_CM = 0.5
 HITS_TOLERANCE = 0.05
 DEGREE = 0.017453292519943295
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import math
 import sys
 
-import mmdm
 
 MODEL, MOTION, OUT, PLAN = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
 FRAME, REACH_CM, K, DEGREE = PLAN["frame"], PLAN["reach_cm"], PLAN["k"], PLAN["degree"]
 MIN_DEPTH_CM = PLAN["min_depth_cm"]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": answer["ok"], "data": answer.get("data"), "error": answer.get("error", "")}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)}
 
 
 def turn(name, degrees):

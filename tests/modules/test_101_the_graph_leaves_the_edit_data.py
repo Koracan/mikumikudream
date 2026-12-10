@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                      # noqa: E402
 import tmp_root                                                   # noqa: E402
 from control_port_support import run_code                          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow         # noqa: E402
@@ -36,20 +37,8 @@ COLD_MARK = "[T101-COLD] "
 
 GONE = ("build_controllers", "build_ik_graph", "ik_graph", "controller_value", "set_controller_value")
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
-
-import mmdm
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "exit_code": getattr(exc, "exit_code", None), "text": str(exc)[:1600],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def state():
@@ -138,24 +127,13 @@ out["d_open"] = call("open_project", path=__OLD_PROJECT__)
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
-COLD_SCRIPT = """
+COLD_SCRIPT = operator_call_support.prelude() + """
 import json
 
-import mmdm
 
 MARK = __COLD_MARK__
 PROJECT = __PROJECT__
 WHERE = __WHERE__
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:300],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def worlds(path):

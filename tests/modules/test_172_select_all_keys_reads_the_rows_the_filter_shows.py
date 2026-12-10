@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -27,10 +28,9 @@ FIRST_KEYS = (0, 10)
 SECOND_KEY = 5
 SELECT_ALL_ROW = "mmdm_action_select_all_keys"
 
-PRELUDE = face_prelude() + '''
+PRELUDE = face_prelude() + operator_call_support.prelude() + '''
 import json
 
-import mmdm
 from mmdm import ui
 from PySide6.QtCore import QMetaObject, Qt
 from PySide6.QtGui import QGuiApplication
@@ -45,10 +45,10 @@ FILTERS = {"selected": "mmdm_time_view_filter", "with_keys": "mmdm_time_view_fil
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 
 
-def call(_operator, **params):
-    answer = mmdm.invoke_operator(_operator, **params)
+def data_of(_operator, **params):
+    answer = call(_operator, **params)
     if not answer["ok"]:
-        raise RuntimeError("%s: %r" % (_operator, answer.get("error")))
+        raise RuntimeError("%s: %r" % (_operator, answer["error"]))
     return answer["data"]
 
 
@@ -74,7 +74,7 @@ def choose_filter(name):
 
 
 def a_key(row, frame):
-    call("motion_set_key", name=row["name"], frame=frame, translation=[0.0, 0.0, 0.0])
+    data_of("motion_set_key", name=row["name"], frame=frame, translation=[0.0, 0.0, 0.0])
 
 
 def selected():
@@ -91,26 +91,26 @@ def press_select_all():
 binding = [one for one in face.data("keymap")["rows"] if one["lands_on"] == SELECT_ALL_ROW]
 binding = binding[0] if binding else {}
 
-call("new_project")
-call("add_model", path=MODEL)
-bones = [one for one in call("row_model")["rows"] if one["kind"] == "bone"]
+data_of("new_project")
+data_of("add_model", path=MODEL)
+bones = [one for one in data_of("row_model")["rows"] if one["kind"] == "bone"]
 first, second = bones[0], bones[1]
 for frame in __FIRST_KEYS__:
     a_key(first, frame)
 a_key(second, __SECOND_KEY__)
-call("select_row", row=first["identity"])
+data_of("select_row", row=first["identity"])
 
 cells = {}
 choose_filter("selected")
 ui.refresh_widgets()
-call("select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
+data_of("select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
 cells["selected_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["selected"] = selected()
 
 choose_filter("with_keys")
 ui.refresh_widgets()
-call("select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
+data_of("select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
 cells["with_keys_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["with_keys"] = selected()

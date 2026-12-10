@@ -12,6 +12,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from door_support import door_script  # noqa: E402
+import operator_call_support  # noqa: E402
 
 #: 第二份实例沿 x 挪开多少：两份叠在一起就分不出"这一拍动了哪一份"。
 SHIFT = "2.5"
@@ -92,7 +93,8 @@ def save_one_model_project(project, report, exe, model, motion, profile="none", 
         if not host.port:
             raise AssertionError("the background host published no control port, so the one-model project"
                                  " this setup needs cannot be saved")
-        code = door_script(model, motion) + "mmdm.invoke_operator('save_project', path=%r, encoding='text')\n" % project
+        code = operator_call_support.prelude() + door_script(model, motion)
+        code += "call('save_project', path=%r, encoding='text')\n" % project
         answer = run_code(host.port, "import mmdm\n" + code)
         if answer.get("status") != "ok" or not os.path.isfile(project):
             raise AssertionError("the product would not save the one-model project this setup needs: %s"

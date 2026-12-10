@@ -20,6 +20,7 @@ for _path in (HERE, ROOT):
 from gui_shell_support import gui_environment  # noqa: E402
 from tools.common import hashing                        # noqa: E402
 
+import operator_call_support                            # noqa: E402
 import product_exe                                      # noqa: E402
 import tmp_root
 
@@ -153,14 +154,14 @@ def wait_for_the_export(port, attempts=200000):
 
     The product lands when that reading says so - a decidable event, not a duration; when it never says so
     this raises and names the premise instead of hanging."""
-    code = ("import mmdm\n"
-            "result = {'finished': False, 'readings': 0, 'last': None}\n"
-            "for _ in range(%d):\n"
-            "    result['readings'] += 1\n"
-            "    result['last'] = mmdm.invoke_operator('export_progress')['data']\n"
-            "    if result['last'].get('finished'):\n"
-            "        result['finished'] = True\n"
-            "        break\n" % attempts)
+    code = operator_call_support.prelude() + (
+        "result = {'finished': False, 'readings': 0, 'last': None}\n"
+        "for _ in range(%d):\n"
+        "    result['readings'] += 1\n"
+        "    result['last'] = call('export_progress')['data']\n"
+        "    if result['last'].get('finished'):\n"
+        "        result['finished'] = True\n"
+        "        break\n" % attempts)
     answer = run_code(getattr(port, "port", port), code)
     result = (answer or {}).get("result") or {}
     if not result.get("finished"):

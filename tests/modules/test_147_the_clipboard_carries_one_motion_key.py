@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -57,14 +58,13 @@ DRIVEN = "a scene whose generated chain drives the arm"
 PRECHECK = "the precheck on that driven link"
 PACKAGED = "the packaged plugin carries a controller key like a bone key"
 
-PRELUDE = face_prelude() + r'''
+PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import io
 import json
 import os
 import runpy
 import sys
 
-import mmdm
 
 _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 for _path in (_scripts, __PLUGINS__):
@@ -77,15 +77,6 @@ FIXTURES = __FIXTURES__
 GOAL = __GOAL__
 ARM = __ARM__
 CENTER = __CENTER__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "error": (held or {}).get("error") or str(exc)}
 
 
 def state():

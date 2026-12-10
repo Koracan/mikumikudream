@@ -32,6 +32,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -118,23 +119,14 @@ bone_key bone_name="bone.holder" frame=0
 bone_key bone_name="bone.skirt" frame=0
 """
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import math
 import os
 import sys
 
-import mmdm
 
 MODEL, MOTION, SPECS, OUT, DUMP = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)}
 
 
 def crossings(**params):

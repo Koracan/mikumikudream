@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -31,15 +32,7 @@ TWO_PROJECT = os.path.join(TMP, "two-models.mmdm")
 BARE_PROJECT = os.path.join(TMP, "no-model.mmdm")
 MMDM = product_exe.cli()
 
-CALLS = '''
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": answer["ok"], "data": answer.get("data"), "error": answer.get("error", "")}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:1200]}
-
-
+CALLS = operator_call_support.prelude() + '''
 def seat():
     state = call("state")["data"] or {}
     chains = call("ik_chains")

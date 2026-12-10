@@ -21,6 +21,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                # noqa: E402
 import tmp_root                                             # noqa: E402
 from control_port_support import Port, run_code             # noqa: E402
 from gui_shell_support import DISPLAY_PLATFORM, machine_has_a_display  # noqa: E402
@@ -40,22 +41,13 @@ LOOK_AT = (0.0, 8.0, 0.0)
 ROTATION = (0.0, 1.0, 0.0, 0.0)
 DISTANCE = -6.0
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 
-import mmdm
 
 MODEL, MOTION, WORK, MARK, FRAME, WIDTH, HEIGHT = __MODEL__, __MOTION__, __WORK__, __MARK__, __FRAME__, __WIDTH__, __HEIGHT__
 LOOK_AT, ROTATION, DISTANCE = __LOOK_AT__, __ROTATION__, __DISTANCE__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:600]}
 
 
 def shot(tag, **params):
@@ -86,21 +78,12 @@ out["gpu_named"] = shot("named-gpu", device="gpu", part_colours=True)
 print(MARK + json.dumps(out, ensure_ascii=False, sort_keys=True))
 """
 
-WINDOWLESS_SCRIPT = """
+WINDOWLESS_SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 
-import mmdm
 
 MODEL, MOTION, WORK, MARK, WIDTH, HEIGHT = __MODEL__, __MOTION__, __WORK__, __MARK__, __WIDTH__, __HEIGHT__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:600]}
 
 
 out = {}

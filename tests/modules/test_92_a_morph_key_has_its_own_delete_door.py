@@ -13,6 +13,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -21,21 +22,13 @@ MMDM = product_exe.cli()
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MORPH = "\u30c6\u30b9\u30c8\u62bc\u4e0a"
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import sys
 
 import mmdm
 
 MODEL, MORPH = sys.argv[1], sys.argv[2]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)}
 
 
 def identity():

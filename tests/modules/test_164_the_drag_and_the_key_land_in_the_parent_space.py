@@ -14,6 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 
@@ -42,11 +43,10 @@ LEG_END = "左足首"
 #  控制器是它的链计划给它起的名字；它自己的一条轨，挂上去之后仍然按父骨空间里的偏移读。
 GOAL = "left_arm_ik"
 
-SCRIPT = r"""
+SCRIPT = operator_call_support.prelude() + r"""
 import json
 import os
 
-import mmdm
 from mmdm import ui
 
 PENDULUM = %r
@@ -63,14 +63,6 @@ GOAL = %r
 PARENT_OFFSET = %r
 ROD = %r
 LEG_GOAL = %r
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:300]}
 
 
 def bones(tag):

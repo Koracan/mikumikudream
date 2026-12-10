@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                           # noqa: E402
 import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
 
@@ -35,14 +36,13 @@ TOLERANCE = 1e-4
 #: 被绑节点自己的父骨离原点多远才算「逆乘这一下在这个场景里看得见」，单位是 MMD 的单位（约 8cm）。
 AWAY = 0.5
 
-CALLS = r"""
+CALLS = operator_call_support.prelude() + r"""
 import hashlib
 import json
 import os
 import struct
 import sys
 
-import mmdm
 
 PROP, CARRIER, WORK, MARK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 PRODUCTS = [os.path.join(WORK, name) for name in ("root-folded.vmd", "toe-folded.vmd", "carrier.vmd")]
@@ -50,13 +50,11 @@ PLAIN = os.path.join(WORK, "the-same-prop-unbound.vmd")
 LAST = 8
 
 
-def call(_operator, **params):
-    try:
-        return mmdm.invoke_operator(_operator, **params).get("data") or {}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        why = ((held or {}).get("error") if isinstance(held, dict) else None) or str(exc)[:600]
-        raise SystemExit("%s(%r) failed: %s" % (_operator, params, why))
+def data_of(_operator, **params):
+    answer = call(_operator, **params)
+    if not answer["ok"]:
+        raise SystemExit("%s(%r) failed: %s" % (_operator, params, answer["text"]))
+    return answer["data"] or {}
 
 
 def digest(path):
@@ -67,7 +65,7 @@ def digest(path):
 def wait():
     progress = {}
     for _ in range(200000):
-        progress = call("export_progress")
+        progress = data_of("export_progress")
         if progress.get("finished"):
             break
     return progress
@@ -75,7 +73,7 @@ def wait():
 
 def bones(tag):
     path = os.path.join(WORK, "bones-%s.jsonl" % tag)
-    call("dump_bones", output=path)
+    data_of("dump_bones", output=path)
     found = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
@@ -87,9 +85,9 @@ def bones(tag):
 def an_image(models):
     rows = {}
     for index in range(models):
-        call("select_row", row="model:%d" % index)
+        data_of("select_row", row="model:%d" % index)
         for frame in range(LAST + 1):
-            call("set_frame", frame=frame)
+            data_of("set_frame", frame=frame)
             rows["%d/%d" % (index, frame)] = bones("m%d-%d" % (index, frame))
     return rows
 
@@ -121,32 +119,32 @@ def manifest_of(path):
 """
 
 FOLDED = r"""
-call("new_project")
-call("switch_physics", on=False)
+data_of("new_project")
+data_of("switch_physics", on=False)
 for path in (PROP, PROP, CARRIER):
-    call("add_model", path=path)
-call("motion_set_key", model="#3", name="センター", frame=0, translation=[0.0, 0.0, 0.0])
-call("motion_set_key", model="#3", name="センター", frame=LAST, translation=[2.0, -1.0, 0.5])
-call("motion_set_key", model="#3", name="上半身", frame=LAST, rotation=[0.0, 0.2588190451, 0.0, 0.9659258263])
-call("motion_set_key", model="#2", name="全ての親", frame=0, translation=[0.3, 1.2, 0.25])
-call("external_parent", model="#1", node="全ての親", frame=0, target_model="#3", target_bone="左手首")
-call("external_parent", model="#2", node="左つま先", frame=0, target_model="#3", target_bone="右手首")
+    data_of("add_model", path=path)
+data_of("motion_set_key", model="#3", name="センター", frame=0, translation=[0.0, 0.0, 0.0])
+data_of("motion_set_key", model="#3", name="センター", frame=LAST, translation=[2.0, -1.0, 0.5])
+data_of("motion_set_key", model="#3", name="上半身", frame=LAST, rotation=[0.0, 0.2588190451, 0.0, 0.9659258263])
+data_of("motion_set_key", model="#2", name="全ての親", frame=0, translation=[0.3, 1.2, 0.25])
+data_of("external_parent", model="#1", node="全ての親", frame=0, target_model="#3", target_bone="左手首")
+data_of("external_parent", model="#2", node="左つま先", frame=0, target_model="#3", target_bone="右手首")
 before = {"prop": digest(PROP), "carrier": digest(CARRIER)}
-call("set_preview", name="export")
+data_of("set_preview", name="export")
 preview = an_image(3)
-call("export_baked_vmd", models=["#1", "#2", "#3"], paths=PRODUCTS, first_frame=0, last_frame=LAST)
+data_of("export_baked_vmd", models=["#1", "#2", "#3"], paths=PRODUCTS, first_frame=0, last_frame=LAST)
 progress = wait()
 after = {"prop": digest(PROP), "carrier": digest(CARRIER)}
 
 replay = {}
 for index, path in enumerate(PRODUCTS):
-    call("new_project")
-    call("switch_physics", on=False)
-    call("add_model", path=(PROP if index < 2 else CARRIER))
-    call("select_row", row="model:0")
-    call("open_motion", path=path)
+    data_of("new_project")
+    data_of("switch_physics", on=False)
+    data_of("add_model", path=(PROP if index < 2 else CARRIER))
+    data_of("select_row", row="model:0")
+    data_of("open_motion", path=path)
     for frame in range(LAST + 1):
-        call("set_frame", frame=frame)
+        data_of("set_frame", frame=frame)
         replay["%d/%d" % (index, frame)] = bones("r%d-%d" % (index, frame))
 
 out = {"ok": progress.get("ok"), "problem": progress.get("problem"), "pmx_unchanged": before == after,
@@ -198,11 +196,11 @@ print(MARK + json.dumps(out, ensure_ascii=False, sort_keys=True))
 """
 
 PLAIN_ARM = r"""
-call("new_project")
-call("switch_physics", on=False)
-call("add_model", path=PROP)
-call("motion_set_key", model="#1", name="全ての親", frame=0, translation=[0.3, 1.2, 0.25])
-call("export_baked_vmd", models=["#1"], paths=[PLAIN], first_frame=0, last_frame=LAST)
+data_of("new_project")
+data_of("switch_physics", on=False)
+data_of("add_model", path=PROP)
+data_of("motion_set_key", model="#1", name="全ての親", frame=0, translation=[0.3, 1.2, 0.25])
+data_of("export_baked_vmd", models=["#1"], paths=[PLAIN], first_frame=0, last_frame=LAST)
 progress = wait()
 manifest = manifest_of(PLAIN)
 out = {"ok": progress.get("ok"), "problem": progress.get("problem"),

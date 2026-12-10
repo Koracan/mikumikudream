@@ -18,6 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -32,26 +33,9 @@ KEY = 10
 BONE_KEY = 33
 COLLIDE_KEY = 7
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
-
-import mmdm
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "error": answer_error(held, exc)}
-
-
-def answer_error(held, exc):
-    if isinstance(held, dict) and held.get("error"):
-        return held["error"]
-    return str(exc)
 
 
 def rows():

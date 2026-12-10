@@ -16,6 +16,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -40,20 +41,12 @@ NON_FINITE_PATH = "project.scene.models[0].motion.bone_tracks[0].keys[0].transla
 #: 一个 float 装不下、但 double 装得下的数：算子的参数收得下，落盘时它已经是无穷。
 OVERFLOWING = 1e40
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 import zlib
 
 import mmdm
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:400]}
 
 
 def camera_reading():

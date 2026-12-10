@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                  # noqa: E402
 import tmp_root                                               # noqa: E402
 from control_port_support import run_code                      # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
@@ -24,20 +25,8 @@ MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "\u652f\u70b9"
 MARK = "[T486] "
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
-
-import mmdm
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 call("new_project")

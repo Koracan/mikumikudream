@@ -22,6 +22,7 @@ for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import window_environment  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
@@ -34,9 +35,8 @@ DIALOGS = {"open_path": ("mmdm.dialogs", "open_path"), "save_path": ("mmdm.dialo
            "ask": ("mmdm_file.export_dialog", "ask"),
            "physics_ask": ("mmdm_edit.physics_config_dialog", "ask")}
 
-DRIVER = '''import json
+DRIVER = operator_call_support.prelude() + '''import json
 
-import mmdm
 from mmdm import dialogs
 from mmdm import i18n
 from mmdm_edit import physics_config_dialog
@@ -55,15 +55,7 @@ MODULES = {'mmdm.dialogs': dialogs, 'mmdm_file.export_dialog': export_dialog,
            'mmdm_edit.physics_config_dialog': physics_config_dialog}
 
 called = []
-_invoke = mmdm.invoke_operator
-
-
-def invoke(name, **params):
-    called.append(name)
-    return _invoke(name, **params)
-
-
-mmdm.invoke_operator = invoke
+_invoke = operator_call_support.observe(lambda recorded: called.append(recorded['name']))
 
 asked = []
 

@@ -11,11 +11,6 @@ if _ROOT not in sys.path:
 from tools.session.door import door, door_lines as door_script, wait_for_the_export  # noqa: E402,F401
 
 
-def call(the_operator, **params):
-    """One operator call written as the argument list a script line takes: the name, then its parameters."""
-    return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
-
-
 def door_calls(model, motion=None):
     return [", ".join(["%r" % name] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
             for name, params in door(model, motion)]
