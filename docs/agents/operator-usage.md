@@ -6,7 +6,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
 
 ## 1. 窗口刷新
 
-控件与视口不随算子调用立即刷新：脚本收尾时窗口发布一次，视口按窗口自己的拍子走。脚本中途要最新的控件调 `mmdm.ui.refresh_widgets()`，要视口调 `beat_viewport`。
+控件与视口不随算子调用立即刷新：脚本收尾时窗口发布一次，视口按窗口自己的拍子走。脚本中途要最新的控件调 `mmdm.ui.refresh_widgets()`，要视口调 `beat`。
 
 ## 2. 取表
 
@@ -14,7 +14,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
     ./build/mmdm_gui.exe --api-json > build/api.json      # Windows 上带 .exe
     ./build/mmdm.exe --api-json > build/api-cli.json
 
-以 GUI 那一份为准：它报全部层，是 `mmdm.exe` 的超集，包内 `docs/PYTHON-API.md` 也由它渲染。表来自这份二进制的注册表而不是源码扫描：怀疑它落后于 `src/` 就重建。GUI 启动前 Qt 要在 `PATH`（见 AGENTS.md），缺了它 DLL 加载失败且没有任何输出。
+包内 `docs/PYTHON-API.md` 由 GUI 那一份渲染。两份表只差 `render_frame` 的 `device` 可取值：GPU 渲染器只在链了界面层的版本里，所以 `mmdm.exe` 那一份少一格。两份表都没有窗口自己的算子——窗口的事实走窗口对象的 Qt 面，不在表里。表来自这份二进制的注册表而不是源码扫描：怀疑它落后于 `src/` 就重建。GUI 启动前 Qt 要在 `PATH`（见 AGENTS.md），缺了它 DLL 加载失败且没有任何输出。
 
 ## 3. --api-json 的格式
 
