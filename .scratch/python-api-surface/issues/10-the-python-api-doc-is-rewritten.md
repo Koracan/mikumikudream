@@ -6,11 +6,10 @@ Parent: ../spec.md
 
 **Blocked by:** 02, 05, 06, 08, 09
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 散文里不再出现 invoke_operator、scope、command、退出码表、九种参数类型、可写面这个词的解释、调用口 / 宿主 / 前端 / 模块入口 / 作业
 - [ ] 每条算子那一段有一句它写什么，答案形状用 Python 类型写
 - [ ] 入口表三行且没有要会话那列；拒绝表一行
 - [ ] 包内 PYTHON-API.md 由这一份渲染，打包文档判据绿，散文不超过 60 行
 - [ ] SKILL.md 的章节索引按首句自动跟，没有手改
-
