@@ -110,8 +110,8 @@ void register_panel_calls() {
             return answer;
         }));
 
-    //   The language is one cell of the projection, so this call moves that cell and publishes: every panel reads the
-    //   catalog again off the same publish, and the menu titles in the answer are read off the same catalog.
+    //   The language is one cell of the projection, so this call moves that cell; the publish the closing scope brings
+    //   makes every panel read the catalog again, and the menu titles in the answer are read off the same catalog.
     add_operator(a_visible_call_with_data(
         "set_language",
         {
@@ -142,7 +142,6 @@ void register_panel_calls() {
                 return answer;
             }
             choose_language(chosen);
-            window->retranslate();
             write_language_data(data, language_code(language()), menu_titles_text());
             return answer;
         }));
