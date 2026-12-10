@@ -27,3 +27,4 @@
 - [0023](0023-the-runtime-data-root-and-the-extension-surfaces.md)：运行期贴 exe，数据根可退，用户的包装进一格，插件同级信任
 - [0024](0024-readings-criteria-and-fixtures.md)：读数不进答案，样机只提交不重造，bench 只交读数不判红
 - [0025](0025-a-material-morph-rewrites-this-beats-colours.md)：材质形态只改颜色那几格，颜色进每拍那一半，灰模不动
+- [0026](0026-window-only-facilities-live-on-the-window-handle.md)：只有窗口才成立的东西住 mmdm.ui 这把把手，算子表只留原语与窗口真作答的读写；全选走脚本，语言由收尾的发布重译
