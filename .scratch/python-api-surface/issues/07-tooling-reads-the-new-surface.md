@@ -6,7 +6,7 @@ Parent: ../spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 开场调用串、打包验收、mcp、benchmark、vendor harness 里不再出现 invoke_operator
 - [ ] 开场调用串生成的脚本在新表单下跑得通
