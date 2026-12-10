@@ -39,7 +39,7 @@ MARK = "[C121] "
 SCRIPT = operator_call_support.prelude() + """
 import json
 
-from mmdm import ui
+from mmdm import window
 
 MODEL = __MODEL__
 PREV = __PREV__
@@ -73,8 +73,8 @@ def a_key(frame):
 
 def showed_pose(frame):
     call("set_frame", frame=frame)
-    ui.refresh_widgets()
-    call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
+    window.refresh_widgets()
+    call("beat", width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])
     props = call("properties")["data"] or {}
     return {"translation": (props.get("pose") or {}).get("translation"),
             "camera": (props.get("camera") or {}).get("distance"),
@@ -109,8 +109,8 @@ def two_models():
 def showed(frame):
     # 画面由钟的一拍画出来，而读数只在这个进程里：读之前让窗口走一拍。
     call("set_frame", frame=frame)
-    ui.refresh_widgets()
-    call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
+    window.refresh_widgets()
+    call("beat", width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])
     return framing()
 
 

@@ -97,8 +97,8 @@ def _camera_file(project, directory):
 def _may_replace(say):
     if not _state()['dirty']:
         return True
-    from mmdm import dialogs
-    answer = dialogs.choice('plugin.mmd_pmm.replace.title', 'plugin.mmd_pmm.replace.question',
+    from mmdm import window
+    answer = window.choice('plugin.mmd_pmm.replace.title', 'plugin.mmd_pmm.replace.question',
                                  REPLACE_BUTTONS)
     if answer == 'save':
         import commands

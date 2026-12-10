@@ -58,7 +58,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -104,12 +104,12 @@ def select_a_bone():
 def settle():
     #   A checkable row hands the window the tick it carries, and inside one request the publish of a scope close has not
     #   run yet: this asks for that publish, then stops the playback the arm may have started.
-    ui.refresh_widgets()
+    window.refresh_widgets()
     invoke("play_pause", playing=False)
 
 
 def reset():
-    ui.refresh_widgets()
+    window.refresh_widgets()
     #   The motion lands as far as the cursor stands, so the cursor goes to the first frame before it is read in.
     invoke("new_project")
     invoke("add_model", path=MODEL)
@@ -120,11 +120,11 @@ def reset():
     invoke("set_frame", frame=20)
     #   A checkable row hands the window the tick it carries, so the cells the ticks hang on have to be published
     #   before the row is pressed or clicked: inside one request the publish of a scope close has not run yet.
-    ui.refresh_widgets()
+    window.refresh_widgets()
 
 
 def press(one):
-    return ui.press_key(key=one["key"], ctrl=one["ctrl"], shift=one["shift"], alt=one["alt"])
+    return window.press_key(key=one["key"], ctrl=one["ctrl"], shift=one["shift"], alt=one["alt"])
 
 
 def the_menu_rows():
@@ -243,9 +243,9 @@ REQUESTS = (
      'before = cells()\n'
      'answer = press(C_KEY)\n'
      'after = cells()\n'
-     'ui.refresh_widgets()\n'
+     'window.refresh_widgets()\n'
      'status = backend.property("statusText")\n'
-     'said = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]\n'
+     'said = [one["text"] for one in window.toasts() if one["kind"] == "failure"]\n'
      'invoke("set_frame", frame=20)\n'
      'other = press(RIGHT)\n'
      'moved = invoke("state")["frame"]\n'

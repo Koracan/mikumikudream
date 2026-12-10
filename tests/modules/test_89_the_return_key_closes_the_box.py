@@ -39,7 +39,7 @@ SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 import os
 
-from mmdm import ui
+from mmdm import window
 
 
 def state():
@@ -56,7 +56,7 @@ def focus():
 
 def typed(text):
     for char in text:
-        ui.press_key(key=char)
+        window.press_key(key=char)
 
 
 def toasts():
@@ -85,7 +85,7 @@ call("new_project")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 call("motion_set_key", name=__BONE__, frame=0, translation=[0.0, 0.0, 0.0])
-ui.refresh_widgets()
+window.refresh_widgets()
 
 out = {"keys_before": timeline().get("max_key_frame")}
 
@@ -93,36 +93,36 @@ out = {"keys_before": timeline().get("max_key_frame")}
 face.data("window_focus", widget=__FRAME_BOX__)
 typed(str(__TYPED_FRAME__))
 out["toasts_before_return"] = toasts()
-out["frame_return"] = ui.press_key(key="return")
-ui.refresh_widgets()
+out["frame_return"] = window.press_key(key="return")
+window.refresh_widgets()
 out["toasts_after_return"] = toasts()
 out["frame_box"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
 # 会话自己走到另一帧，再点回那一格直接回车：格子里的字该是会话那一帧，不是上一回打进去的数。
 call("set_frame", frame=__MOVED_FRAME__)
-ui.refresh_widgets()
+window.refresh_widgets()
 face.data("window_focus", widget=__FRAME_BOX__)
-ui.refresh_widgets()
-out["second_return"] = ui.press_key(key="return")
-ui.refresh_widgets()
+window.refresh_widgets()
+out["second_return"] = window.press_key(key="return")
+window.refresh_widgets()
 out["follows"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
 call("select_row", row="bone:0")
-ui.refresh_widgets()
+window.refresh_widgets()
 out["cell_click"] = face.data("window_focus", widget=__CELL__)
 keys_before_cell = timeline().get("max_key_frame")
 typed("0.5")
-out["cell_return"] = ui.press_key(key="return")
-ui.refresh_widgets()
+out["cell_return"] = window.press_key(key="return")
+window.refresh_widgets()
 out["cell"] = {"focus": focus(), "keys": timeline().get("max_key_frame"), "keys_before": keys_before_cell}
 
 # 视口里那一回车仍然是写键的那条路：keypose 不点名骨，写的是选中的那几行。
 call("set_start_frame", frame=0)
 call("set_frame", frame=__VIEWPORT_FRAME__)
-ui.refresh_widgets()
+window.refresh_widgets()
 face.data("window_focus", widget="mmdm_viewport")
-out["viewport_return"] = ui.press_key(key="return")
-ui.refresh_widgets()
+out["viewport_return"] = window.press_key(key="return")
+window.refresh_widgets()
 out["viewport"] = {"keys": timeline().get("max_key_frame"), "frame": state().get("frame"),
                    "selected": state().get("selected_bones")}
 

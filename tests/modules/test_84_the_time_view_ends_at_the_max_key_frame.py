@@ -32,12 +32,12 @@ MARK = "[T482] "
 SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 
-from mmdm import ui
+from mmdm import window
 
 
 def widgets():
     # 窗口的格子只在一次 publish 之后才动，而脚本自己的调用要到脚本结束才关那一步：读之前先让窗口刷新一次。
-    ui.refresh_widgets()
+    window.refresh_widgets()
     return face.data("widgets")
 
 

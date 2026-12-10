@@ -2,7 +2,7 @@ import os
 
 from keyedit import key_actions
 from keyedit import key_keys
-from mmdm import dialogs
+from mmdm import window
 from mmdm import i18n
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QMessageBox
@@ -46,7 +46,7 @@ def _asked_to_overwrite(count):
 
 
 def move_keys_in_time():
-    delta = dialogs.integer('plugin.keyedit.move.title', 'plugin.keyedit.move.label', 0,
+    delta = window.integer('plugin.keyedit.move.title', 'plugin.keyedit.move.label', 0,
                                  -_ANY_INTEGER, _ANY_INTEGER)
     if delta is None:
         print('the keys were not moved: nobody answered')
@@ -62,7 +62,7 @@ def move_keys_in_time():
 
 
 def scale_keys_in_time():
-    percent = dialogs.integer('plugin.keyedit.scale.title', 'plugin.keyedit.scale.label', 100, 1,
+    percent = window.integer('plugin.keyedit.scale.title', 'plugin.keyedit.scale.label', 100, 1,
                                    _ANY_INTEGER)
     if percent is None:
         print('the keys were not scaled: nobody answered')
@@ -78,7 +78,7 @@ def reverse_keys_in_time():
 
 
 def sample_keys_in_time():
-    step = dialogs.integer('plugin.keyedit.sample.title', 'plugin.keyedit.sample.label', 5, 1,
+    step = window.integer('plugin.keyedit.sample.title', 'plugin.keyedit.sample.label', 5, 1,
                                 _ANY_INTEGER)
     if step is None:
         print('the keys were not sampled: nobody answered')

@@ -40,8 +40,8 @@ import json
 import os
 
 import mmdm
-from mmdm import dialogs
-from mmdm import ui
+from mmdm import window
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -63,7 +63,7 @@ def chosen(caption, filters):
         return handle.read().strip()
 
 
-dialogs.open_path = chosen
+window.open_path = chosen
 '''
 
 CLICK = '''
@@ -76,7 +76,7 @@ print("[CLICK] " + json.dumps({"done": True}))
 STATUS = '''
 
 print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
-                                  "said": [str(one["text"]) for one in ui.toasts()]},
+                                  "said": [str(one["text"]) for one in window.toasts()]},
                                  ensure_ascii=False))
 '''
 

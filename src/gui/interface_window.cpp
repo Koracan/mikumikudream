@@ -230,7 +230,7 @@ QVariantMap MainWindow::press_key(const QString &key, bool ctrl, bool shift, boo
     int code = 0;
     if (!key_named(name, &code)) {
         put_error(facts, TextBuilder()
-                             .literal("mmdm.ui.press_key: refusing: '")
+                             .literal("mmdm.window.press_key: refusing: '")
                              .literal(name)
                              .literal("' is not a key this call can press (")
                              .literal(key_names_text())
@@ -240,7 +240,7 @@ QVariantMap MainWindow::press_key(const QString &key, bool ctrl, bool shift, boo
     }
     QQuickWindow *scene = window();
     if (scene == nullptr) {
-        put_error(facts, "mmdm.ui.press_key: refusing: this run has no window on a display to hand the key to;"
+        put_error(facts, "mmdm.window.press_key: refusing: this run has no window on a display to hand the key to;"
                          " nothing was done");
         return facts;
     }
@@ -278,7 +278,7 @@ QVariantMap MainWindow::pointer(const QString &at, const QString &phase, int not
     QVariantMap facts;
     QQuickWindow *scene = window();
     if (scene == nullptr) {
-        put_error(facts, "mmdm.ui.pointer: refusing: this run has no window on a display to hand the pointer to;"
+        put_error(facts, "mmdm.window.pointer: refusing: this run has no window on a display to hand the pointer to;"
                          " nothing was done");
         return facts;
     }
@@ -286,7 +286,7 @@ QVariantMap MainWindow::pointer(const QString &at, const QString &phase, int not
     QPointF point;
     if (!a_window_point(spelling, &point)) {
         put_error(facts, TextBuilder()
-                             .literal("mmdm.ui.pointer: refusing: '")
+                             .literal("mmdm.window.pointer: refusing: '")
                              .literal(spelling)
                              .literal("' is not a pixel of this window (a pixel is two numbers, x then y,"
                                       " separated by a comma); nothing was done")
@@ -297,7 +297,7 @@ QVariantMap MainWindow::pointer(const QString &at, const QString &phase, int not
     ViewPointerButton named_button = ViewPointerButton::Left;
     if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &named_button)) {
         put_error(facts, TextBuilder()
-                             .literal("mmdm.ui.pointer: refusing: '")
+                             .literal("mmdm.window.pointer: refusing: '")
                              .literal(spelled_button)
                              .literal("' is not a button of a mouse (")
                              .literal(pointer_button_values(", "))
@@ -309,7 +309,7 @@ QVariantMap MainWindow::pointer(const QString &at, const QString &phase, int not
     ViewPointerPhase named_phase = ViewPointerPhase::Press;
     if (!view_pointer_phase_from(spelled_phase, &named_phase)) {
         put_error(facts, TextBuilder()
-                             .literal("mmdm.ui.pointer: refusing: '")
+                             .literal("mmdm.window.pointer: refusing: '")
                              .literal(spelled_phase)
                              .literal("' is not a phase of a pointer (")
                              .literal(phase_values(", "))

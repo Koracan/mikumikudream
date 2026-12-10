@@ -35,7 +35,7 @@ PRELUDE = face_prelude() + operator_call_support.prelude() + """
 import json
 
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -83,9 +83,9 @@ def press_the_button():
     button = roster().get(PLAY_BUTTON) or {}
     at = "%%d,%%d" %% (int(button.get("x", 0)) + int(button.get("width", 0)) // 2,
                        int(button.get("y", 0)) + int(button.get("height", 0)) // 2)
-    move = ui.pointer(at=at, phase="move")
-    press = ui.pointer(at=at, phase="press", button="left")
-    release = ui.pointer(at=at, phase="release", button="left")
+    move = window.pointer(at=at, phase="move")
+    press = window.pointer(at=at, phase="press", button="left")
+    release = window.pointer(at=at, phase="release", button="left")
     return {"at": at, "geometry": button, "move": move, "press": press, "release": release}
 """ % {"model": MODEL, "play": PLAY_ROW, "attach": ATTACH_ROW, "button": PLAY_BUTTON, "mark": MARK}
 
@@ -107,7 +107,7 @@ say(doors={
 """),
     ("key", """
 before = {"playing": playing(), "tick": the_tick(PLAY_ROW)}
-answer = ui.press_key(key="p", ctrl=True)
+answer = window.press_key(key="p", ctrl=True)
 say(key={"answer": answer, "before": before, "playing": playing()}, depth_before=depth())
 """),
     ("settle", """

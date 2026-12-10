@@ -1,7 +1,6 @@
 import mmdm
-from mmdm import dialogs
 from mmdm import i18n
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QPainter, QPalette, QPen
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel,
@@ -42,7 +41,7 @@ def words():
 
 def _beat_the_picture():
     """One beat of the picture on the canvas the window draws: the box reads the world after a drag, and the"""
-    width, height = ui.viewport_canvas()
+    width, height = window.viewport_canvas()
     mmdm.invoke_operator('beat', width=width, height=height)
 
 
@@ -434,12 +433,12 @@ def ask():
     if open_box() is not None:
         print('nothing was changed: a physics configuration box is already open')
         return False
-    if dialogs._nobody_can_answer('physics configuration'):
+    if window._nobody_can_answer('physics configuration'):
         return False
     reading = mmdm.invoke_operator('state')['data']
     _beat_the_picture()
     diagnostics = mmdm.invoke_operator('world_diagnostics')['data']
     dialog = PhysicsConfigDialog(reading, diagnostics)
-    dialogs._stand_over_the_main_window(dialog)
+    window._stand_over_the_main_window(dialog)
     dialog.exec()
     return True

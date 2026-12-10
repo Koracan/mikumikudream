@@ -18,14 +18,14 @@ import sys
 import time
 
 import mmdm
-from mmdm import ui
+from mmdm import window
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
 WALK = @WALK@
 counts = {}
 #   The pixel pair is read once, outside every timed stretch: the beat it is handed to is what this measures.
-WIDTH, HEIGHT = ui.viewport_canvas()
+WIDTH, HEIGHT = window.viewport_canvas()
 
 
 def beat():

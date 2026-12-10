@@ -1,5 +1,5 @@
 import mmdm
-from mmdm import dialogs
+from mmdm import window
 from mmdm import i18n
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
@@ -170,14 +170,14 @@ class ExternalParentDialog(QDialog):
 
 def ask():
     """What the person decided, as the arguments of one external_parent call, or None when nobody answered."""
-    if _no_window() or dialogs._nobody_can_answer('external parent'):
+    if _no_window() or window._nobody_can_answer('external parent'):
         return None
     cell = mmdm.invoke_operator('properties')['data']['external_parent']
     if not cell.get('selected'):
         print('nothing was written: %s' % (cell.get('problem') or 'no node of this model can carry a record'))
         return None
     dialog = ExternalParentDialog(cell, bones_of(cell.get('models')))
-    dialogs._stand_over_the_main_window(dialog)
+    window._stand_over_the_main_window(dialog)
     if dialog.exec() != QDialog.Accepted:
         return None
     return dialog.decision()

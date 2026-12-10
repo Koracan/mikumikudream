@@ -53,7 +53,7 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
 from mmdm import i18n
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -230,8 +230,8 @@ REQUESTS = (
               'say(arm="steps", frames=out, start=state()["start_frame"], max=state()["max_key_frame"])\n' % (
                   tuple(STEPS),)),
     ("reset physics", 'row("mmdm_action_view_reset_physics").trigger(None)\n'
-                      'ui.refresh_widgets()\n'
-                      'say(arm="reset", said=[one["text"] for one in ui.toasts() if one["kind"] == "failure"],\n'
+                      'window.refresh_widgets()\n'
+                      'say(arm="reset", said=[one["text"] for one in window.toasts() if one["kind"] == "failure"],\n'
                       '    preview=state()["preview"])\n'),
     ("keys", 'mmdm.invoke_operator("set_frame", frame=20)\n'
              'out = {}\n'
@@ -239,13 +239,13 @@ REQUESTS = (
              '                  ("mmdm_action_step_back_ten", "pageup"), ("mmdm_action_step_forward_ten", "pagedown")):\n'
              '    mmdm.invoke_operator("set_frame", frame=20)\n'
              '    before = state()["frame"]\n'
-             '    answer = ui.press_key(key=key)\n'
+             '    answer = window.press_key(key=key)\n'
              '    out[name] = {"lands_on": answer["lands_on"], "before": before, "after": state()["frame"]}\n'
-             'answer = ui.press_key(key="p", ctrl=True)\n'
+             'answer = window.press_key(key="p", ctrl=True)\n'
              'out["mmdm_action_play_pause"] = {"lands_on": answer["lands_on"], "playing": playing()}\n'
              'mmdm.invoke_operator("play_pause", playing=False)\n'
              'before = display(False)\n'
-             'answer = ui.press_key(key="c")\n'
+             'answer = window.press_key(key="c")\n'
              'out["mmdm_action_view_bones"] = {"lands_on": answer["lands_on"],\n'
              '                                 "before": before, "after": display(False)}\n'
              'say(arm="keys", keys=out)\n'),

@@ -33,8 +33,8 @@ import json
 import os
 
 import mmdm
-from mmdm import dialogs
-from mmdm import ui
+from mmdm import window
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlContext, QQmlEngine, QQmlExpression
@@ -86,13 +86,13 @@ def answered(caption, filters):
     return PMM
 
 
-original = dialogs.open_path
-dialogs.open_path = answered
+original = window.open_path
+window.open_path = answered
 status_before = backend.property("statusText")
 row.click()
 status_after = backend.property("statusText")
-failed_after = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]
-dialogs.open_path = original
+failed_after = [one["text"] for one in window.toasts() if one["kind"] == "failure"]
+window.open_path = original
 state = mmdm.invoke_operator("state")["data"]
 say(ask=asked, status_before=status_before, status_after=status_after, failed_after=failed_after,
     state={key: state[key] for key in ("instances", "dirty", "project_path", "physics", "frame",

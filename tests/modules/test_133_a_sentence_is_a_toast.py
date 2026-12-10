@@ -24,12 +24,12 @@ from window_face_support import prelude as face_prelude  # noqa: E402
 TMP = tmp_root.tmp_dir("t133-a-toast-at-the-lower-left")
 MARK = "[T133] "
 
-#: 一句话由脚本写、由同一段脚本读回：写走 mmdm.ui.toast，读走 mmdm.ui.toasts()。
+#: 一句话由脚本写、由同一段脚本读回：写走 mmdm.window.toast，读走 mmdm.window.toasts()。
 HELPERS = face_prelude() + r'''
 import json
 
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject, QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -40,16 +40,16 @@ layer = scene.findChild(QObject, "mmdm_toasts")
 size = face.data("window")
 
 
-#   mmdm.ui.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#   mmdm.window.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
 #   只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 def double_click(item_id):
-    row = [one for one in ui.toasts() if one["id"] == item_id][0]
+    row = [one for one in window.toasts() if one["id"] == item_id][0]
     QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                       QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
 
 
 def row(item_id):
-    return [one for one in ui.toasts() if one["id"] == item_id][0]
+    return [one for one in window.toasts() if one["id"] == item_id][0]
 
 
 def borders(node, out, depth=0):
@@ -77,20 +77,20 @@ SAY = HELPERS + r'''
 #   The window starts with a failure of its own on a data root that has no commands module, and a place it took is a
 #   place these three sentences would not get.
 for _ in range(6):
-    started_with = ui.toasts()
+    started_with = window.toasts()
     if not started_with:
         break
     double_click(started_with[-1]["id"])
 
 
 report = {"size": [size["width"], size["height"]]}
-failure = ui.toast("the first row is a failure", "failure")
+failure = window.toast("the first row is a failure", "failure")
 report["failure"] = row(failure)
 report["failure_keys"] = sorted(report["failure"])
-second = ui.toast("the row that came after it", "failure")
+second = window.toast("the row that came after it", "failure")
 report["second"] = row(second)
 report["failure_after"] = row(failure)
-note = ui.toast("a passing note", "info")
+note = window.toast("a passing note", "info")
 report["note"] = row(note)
 seen = {}
 borders(layer, seen)
@@ -119,35 +119,35 @@ result = {"en": kind_word(layer, NOTE), "failure_en": kind_word(layer, FAILURE),
 
 #: 一段时间之后同一个把手读出什么：不读像素，也不为它新开算子。
 READ = r'''
-from mmdm import ui
+from mmdm import window
 result = [[one["id"], one["kind"], one["x"], one["y"], one["width"], one["height"]]
-          for one in ui.toasts()]
+          for one in window.toasts()]
 '''
 
 #: 一次点击什么都不做，两次才关：中间那一次读数就是这条判据的正脸。
 CLOSE = r'''
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = [one for one in ui.toasts() if one["id"] == __ID__][0]
+row = [one for one in window.toasts() if one["id"] == __ID__][0]
 x, y = int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)
 for phase in ("press", "release"):
-    ui.pointer(at="%d,%d" % (x, y), phase=phase, button="left")
-one_click = [one["id"] for one in ui.toasts()]
+    window.pointer(at="%d,%d" % (x, y), phase=phase, button="left")
+one_click = [one["id"] for one in window.toasts()]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
-result = {"one_click": one_click, "two": [one["id"] for one in ui.toasts()]}
+result = {"one_click": one_click, "two": [one["id"] for one in window.toasts()]}
 '''
 
 NO_WINDOW = r'''
-from mmdm import ui
+from mmdm import window
 
-print("toast=%s" % (ui.toast("a sentence with no window to stand in"),))
-print("read=%s" % (ui.toasts(),))
+print("toast=%s" % (window.toast("a sentence with no window to stand in"),))
+print("read=%s" % (window.toasts(),))
 '''
 
 _ARM = {}

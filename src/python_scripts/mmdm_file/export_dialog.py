@@ -1,7 +1,7 @@
 import os
 
 import mmdm
-from mmdm import dialogs
+from mmdm import window
 from mmdm import i18n
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel, QLineEdit,
@@ -134,7 +134,7 @@ class ExportBakedVmdDialog(QDialog):
         return group
 
     def _browse(self):
-        chosen = dialogs.save_path('dialog.export-baked-vmd.caption', [('dialog.filter.motion', '*.vmd')])
+        chosen = window.save_path('dialog.export-baked-vmd.caption', [('dialog.filter.motion', '*.vmd')])
         if chosen is not None:
             self._path.setText(chosen)
 
@@ -178,12 +178,12 @@ class ExportBakedVmdDialog(QDialog):
 
 def ask():
     """What the person decided, as the arguments of one export call, or None when nobody answered."""
-    if dialogs._nobody_can_answer('export'):
+    if window._nobody_can_answer('export'):
         return None
     state = mmdm.invoke_operator('state')['data']
     dialog = ExportBakedVmdDialog(state['models'], state.get('model_index'), state['start_frame'],
                                   state['max_key_frame'])
-    dialogs._stand_over_the_main_window(dialog)
+    window._stand_over_the_main_window(dialog)
     if dialog.exec() != QDialog.Accepted:
         return None
     return dialog.decision()

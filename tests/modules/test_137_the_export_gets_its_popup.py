@@ -38,13 +38,13 @@ POPUP_BUTTON = "mmdm_export_popup_button"
 
 POLL = r'''
 import json, mmdm
-from mmdm import ui
-result = {"popup": ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
+from mmdm import window
+result = {"popup": window.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
 GEOMETRY = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -57,9 +57,9 @@ result = {"window": [win.width(), win.height()],
 
 SETUP = r'''
 import json, mmdm
-from mmdm import ui
-before = ui.export_popup()
-toasts_before = ui.toasts()
+from mmdm import window
+before = window.export_popup()
+toasts_before = window.toasts()
 
 
 @mmdm.command
@@ -68,23 +68,23 @@ def a_refused_export():
 
 
 a_refused_export()
-result = {"before": before, "after": ui.export_popup(),
-          "toasts_before": toasts_before, "toasts_after": ui.toasts()}
+result = {"before": before, "after": window.export_popup(),
+          "toasts_before": toasts_before, "toasts_after": window.toasts()}
 '''
 
 START = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 mmdm.invoke_operator("add_model", path=__MODEL__)
 mmdm.invoke_operator("select_row", row="model:0")
 mmdm.invoke_operator("open_motion", path=__MOTION__)
 mmdm.invoke_operator("export_baked_vmd", paths=[__PRODUCT__], last_frame=600001)
-result = {"popup": ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
+result = {"popup": window.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
 BLOCK = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -92,21 +92,21 @@ win = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuic
 menu = win.findChild(QObject, "mmdm_menu_file")
 mmdm.invoke_operator("set_frame", frame=3)
 before = mmdm.invoke_operator("state")["data"]
-pointer = ui.pointer(at="20,10", phase="press", button="left")
-release = ui.pointer(at="20,10", phase="release", button="left")
-key = ui.press_key(key="right")
-escape = ui.press_key(key="escape")
+pointer = window.pointer(at="20,10", phase="press", button="left")
+release = window.pointer(at="20,10", phase="release", button="left")
+key = window.press_key(key="right")
+escape = window.press_key(key="escape")
 after = mmdm.invoke_operator("state")["data"]
 result = {"before": before, "after": after, "pointer": pointer, "release": release,
           "key": key, "escape": escape,
           "menu_visible": None if menu is None else menu.property("visible"),
-          "popup": ui.export_popup()}
+          "popup": window.export_popup()}
 '''
 
 SECOND = r'''
 import json, mmdm
-from mmdm import ui
-before = ui.toasts()
+from mmdm import window
+before = window.toasts()
 
 
 @mmdm.command
@@ -115,12 +115,12 @@ def a_second_export():
 
 
 a_second_export()
-result = {"popup": ui.export_popup(), "toasts_before": before, "toasts_after": ui.toasts()}
+result = {"popup": window.export_popup(), "toasts_before": before, "toasts_after": window.toasts()}
 '''
 
 CANCEL = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject, QPointF
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -128,15 +128,15 @@ win = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuic
 button = win.findChild(QObject, "mmdm_export_popup_button")
 point = button.mapToScene(QPointF(button.width() / 2.0, button.height() / 2.0))
 at = "%d,%d" % (point.x(), point.y())
-before = ui.export_popup()
+before = window.export_popup()
 for phase in ("press", "release"):
-    ui.pointer(at=at, phase=phase, button="left")
-result = {"at": at, "popup_before": before, "popup_after": ui.export_popup()}
+    window.pointer(at=at, phase=phase, button="left")
+result = {"at": at, "popup_before": before, "popup_after": window.export_popup()}
 '''
 
 CLOSE = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject, QPointF
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -144,21 +144,21 @@ win = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuic
 button = win.findChild(QObject, "mmdm_export_popup_button")
 point = button.mapToScene(QPointF(button.width() / 2.0, button.height() / 2.0))
 at = "%d,%d" % (point.x(), point.y())
-escape = ui.press_key(key="escape")
-visible_after_escape = ui.export_popup()["visible"]
+escape = window.press_key(key="escape")
+visible_after_escape = window.export_popup()["visible"]
 for phase in ("press", "release"):
-    ui.pointer(at=at, phase=phase, button="left")
+    window.pointer(at=at, phase=phase, button="left")
 result = {"at": at, "escape": escape, "visible_after_escape": visible_after_escape,
-          "popup": ui.export_popup()}
+          "popup": window.export_popup()}
 '''
 
 CONTROL = face_prelude() + r'''
 import json, mmdm
-from mmdm import ui
-ui.pointer(at="640,300", phase="press", button="left")
-ui.pointer(at="640,300", phase="release", button="left")
+from mmdm import window
+window.pointer(at="640,300", phase="press", button="left")
+window.pointer(at="640,300", phase="release", button="left")
 before = mmdm.invoke_operator("state")["data"]
-key = ui.press_key(key="right")
+key = window.press_key(key="right")
 after = mmdm.invoke_operator("state")["data"]
 result = {"before": before, "after": after, "key": key,
           "focus": face.data("window")["focus"]}
@@ -166,42 +166,42 @@ result = {"before": before, "after": after, "key": key,
 
 SUCCESS = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 mmdm.invoke_operator("export_baked_vmd", paths=[__PRODUCT__], last_frame=6001)
-result = {"popup": ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
+result = {"popup": window.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
 BATCH = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 mmdm.invoke_operator("add_model", path=__SECOND_MODEL__)
 mmdm.invoke_operator("export_baked_vmd", models=["#1", "#2"], paths=__BATCH_PRODUCTS__, last_frame=6001)
-result = {"popup": ui.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
+result = {"popup": window.export_popup(), "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
 BAD_WINDOW = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 error = ""
 try:
     mmdm.invoke_operator("export_baked_vmd", paths=[__FAIL_PRODUCT__], first_frame=-1, last_frame=10)
 except Exception as caught:
     error = str(caught)[:200]
-result = {"error": error, "popup": ui.export_popup(),
+result = {"error": error, "popup": window.export_popup(),
           "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
 FAIL_START = r'''
 import json, mmdm
-from mmdm import ui
+from mmdm import window
 start = mmdm.invoke_operator("export_baked_vmd", paths=[__FAIL_PRODUCT__], first_frame=0, last_frame=50001)
-result = {"start": start["data"], "popup": ui.export_popup(),
+result = {"start": start["data"], "popup": window.export_popup(),
           "progress": mmdm.invoke_operator("export_progress")["data"]}
 '''
 
 NO_WINDOW = r'''
-from mmdm import ui
-print("export_popup=%s" % (ui.export_popup(),))
+from mmdm import window
+print("export_popup=%s" % (window.export_popup(),))
 '''
 
 _ARM = {}

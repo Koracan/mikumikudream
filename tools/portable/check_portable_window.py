@@ -140,13 +140,13 @@ def run_window_script(root, script, arguments=(), cwd=None, timeout=WINDOW_PATH_
 
 def window_face_script():
     return """import json
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 
-window = ui.window()
-if isinstance(window, str):
-    print(%r + json.dumps({"problem": window}, ensure_ascii=False))
+handle = window.window()
+if isinstance(handle, str):
+    print(%r + json.dumps({"problem": handle}, ensure_ascii=False))
 else:
     canvas = None
     for top in QGuiApplication.topLevelWindows():
@@ -154,13 +154,13 @@ else:
         if canvas is not None:
             break
     reading = {
-        "widgets": [str(name) for name in window.widgetNames()],
-        "languages": [str(name) for name in window.languages()],
-        "keymap": json.loads(window.keymapJson()),
-        "structure": json.loads(window.property("structureView").liveReadingJson()),
-        "gesture": json.loads(window.property("timeView").gestureJson()),
-        "properties": json.loads(window.property("propertiesPanel").liveFieldsJson()),
-        "console": int(window.property("consolePanel").property("lineCount")),
+        "widgets": [str(name) for name in handle.widgetNames()],
+        "languages": [str(name) for name in handle.languages()],
+        "keymap": json.loads(handle.keymapJson()),
+        "structure": json.loads(handle.property("structureView").liveReadingJson()),
+        "gesture": json.loads(handle.property("timeView").gestureJson()),
+        "properties": json.loads(handle.property("propertiesPanel").liveFieldsJson()),
+        "console": int(handle.property("consolePanel").property("lineCount")),
         "viewport": json.loads(canvas.ledgerJson()) if canvas is not None else None,
     }
     print(%r + json.dumps(reading, ensure_ascii=False))
@@ -432,7 +432,7 @@ def check_the_window_face(root, timeout=WINDOW_PATH_TIMEOUT):
         return 2, lines
     refused = reading.get("problem")
     if refused:
-        return 2, lines + ["[FAIL] the packaged window handed no window to a script: mmdm.ui.window() said %r" % refused]
+        return 2, lines + ["[FAIL] the packaged window handed no window to a script: mmdm.window.window() said %r" % refused]
     widgets = [name for name in (reading.get("widgets") or []) if isinstance(name, str) and name]
     if not widgets:
         return 2, lines + ["[FAIL] the packaged window names no widget at all: the tree it builds cannot be judged"]

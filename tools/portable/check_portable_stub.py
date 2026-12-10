@@ -30,7 +30,7 @@ STUB_TIMEOUT = 300
 STUB_MARKER_NAME = "mmdm_user_site_marker"
 STUB_MARKER_VALUE = "from-the-user-site"
 STUB_FACTS = ("python", "prefix", "path", "usersite", "leaked", "qversion", "shiboken6", "widgets",
-              "mmdm", "ui", "window")
+              "mmdm", "mmdm-window", "window")
 
 #: 问解释器自己它的用户站在哪：APPDATA 已经是判据造的那一份，所以答案就是这一趟要种标记的地方。
 USER_SITE_PROBE = "import site;print(site.getusersitepackages() or '')"
@@ -45,7 +45,7 @@ STUB_PROBE = ("import sys\n"
               "    print('[STUB] leaked ' + " + STUB_MARKER_NAME + ".VALUE)\n"
               "import encodings\n"
               "from mmdm import i18n\n"
-              "from mmdm import ui\n"
+              "from mmdm import window\n"
               "import shiboken6\n"
               "from PySide6 import QtCore, QtWidgets\n"
               "print('[STUB] python ' + sys.version.split()[0])\n"
@@ -56,8 +56,8 @@ STUB_PROBE = ("import sys\n"
               "print('[STUB] shiboken6 ' + shiboken6.__version__)\n"
               "print('[STUB] widgets ' + QtWidgets.QLabel.__name__)\n"
               "print('[STUB] mmdm ' + i18n.__file__)\n"
-              "print('[STUB] ui ' + ui.__file__)\n"
-              "print('[STUB] window ' + str(ui.window()))\n")
+              "print('[STUB] mmdm-window ' + window.__file__)\n"
+              "print('[STUB] window ' + str(window.window()))\n")
 
 
 def stub_path(package_root):
@@ -155,7 +155,7 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     if facts["shiboken6"] != verify_pyside6.PIN:
         lines.append("[FAIL] the stub interpreter imports shiboken6 %s and the pin is %s"
                      % (facts["shiboken6"], verify_pyside6.PIN))
-    for key in ("prefix", "mmdm", "ui"):
+    for key in ("prefix", "mmdm", "mmdm-window"):
         if not common.is_inside(facts[key], root):
             lines.append("[FAIL] what the stub interpreter reports as its %s is %s, which is not inside the package %s: "
                          "something outside the package answered" % (key, facts[key], root))

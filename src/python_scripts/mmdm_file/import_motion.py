@@ -1,9 +1,9 @@
-from mmdm import dialogs
+from mmdm import window
 from mmdm_file import opening
 
 
 def main():
-    path = dialogs.open_path('dialog.open-vmd.caption', [opening.MOTION_FILTER])
+    path = window.open_path('dialog.open-vmd.caption', [opening.MOTION_FILTER])
     if path is None:
         print('no VMD was imported: nobody answered')
         return

@@ -236,7 +236,7 @@ WINDOW_COLD_START_BUDGETS = {
         " click writes are one window's own session and one panel: a second launch would be another panel, another row"
         " and another session"),
     "test_142_a_script_that_fails_lands_nothing": (1, "ONE control port carries every arm that needs a window: a"
-        " console line (mmdm.ui.console) answers only where a window stands, and the window's own run has to be judged"
+        " console line (mmdm.window.console) answers only where a window stands, and the window's own run has to be judged"
         " against the command line's on the same failing script. A second launch would be another session whose reading"
         " the next arm would inherit, so one window serves the whole module (one launch; the number is the bound)"),
     "test_150_the_editor_sees_a_bone": (1, "ONE control port carries the whole string (one model, two controller keys,"

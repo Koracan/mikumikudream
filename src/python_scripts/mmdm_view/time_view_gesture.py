@@ -1,7 +1,7 @@
 import json
 
 import mmdm
-from mmdm import ui
+from mmdm import window
 
 AGGREGATE = ('group', 'model')
 #   The cell a key selection stands on when the window publishes no row for its anchor or its main key: the model row
@@ -30,8 +30,8 @@ def index_of(rows, identity):
 def selection():
     #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
     #   previous one unless it asks for the publish here.
-    ui.refresh_widgets()
-    model = ui.window().property('rowsModel')
+    window.refresh_widgets()
+    model = window.window().property('rowsModel')
     named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
     held = []
     anchor = NO_ANCHOR
@@ -125,7 +125,7 @@ def ruler(gesture):
         call('set_frame', frame=gesture['from_frame'])
 
 
-gesture = json.loads(ui.window().property('timeView').gestureJson())
+gesture = json.loads(window.window().property('timeView').gestureJson())
 if gesture['region'] == 'ruler':
     ruler(gesture)
 elif gesture['region'] == 'grid' and gesture['phase'] == 'release':

@@ -1,5 +1,5 @@
 import mmdm
-from mmdm import ui
+from mmdm import window
 
 BONE = 'bone'
 MORPH = 'morph'
@@ -94,13 +94,13 @@ def rows():
 
 
 def selection():
-    window = ui.window()
-    if isinstance(window, str):
+    handle = window.window()
+    if isinstance(handle, str):
         return []
     #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
     #   previous one unless it asks for the publish here.
-    ui.refresh_widgets()
-    model = window.property('rowsModel')
+    window.refresh_widgets()
+    model = handle.property('rowsModel')
     named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
     chosen = []
     for at in range(model.rowCount()):
@@ -110,7 +110,7 @@ def selection():
             continue
         identity = str(model.data(index, named['identity']))
         chosen += [(identity, int(frame)) for frame in frames]
-    held = int(window.property('curveSection').property('selectedKeys'))
+    held = int(handle.property('curveSection').property('selectedKeys'))
     if len(chosen) != held:
         raise Refused("the selection holds %d key(s) and the row table this window publishes carries %d of them (the"
                       " rest stand on a row or a frame this session no longer has, and a key stays selected after it is"

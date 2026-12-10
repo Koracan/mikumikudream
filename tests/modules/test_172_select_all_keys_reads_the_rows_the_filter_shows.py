@@ -31,7 +31,7 @@ SELECT_ALL_ROW = "mmdm_action_select_all_keys"
 PRELUDE = face_prelude() + operator_call_support.prelude() + '''
 import json
 
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QMetaObject, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -82,7 +82,7 @@ def selected():
 
 
 def press_select_all():
-    answer = ui.press_key(key="a", ctrl=True)
+    answer = window.press_key(key="a", ctrl=True)
     if answer.get("lands_on") != SELECT_ALL_ROW or not answer.get("bound"):
         raise RuntimeError("ctrl+a answered %r" % (answer,))
     return answer
@@ -102,21 +102,21 @@ data_of("select_row", row=first["identity"])
 
 cells = {}
 choose_filter("selected")
-ui.refresh_widgets()
+window.refresh_widgets()
 data_of("select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
 cells["selected_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["selected"] = selected()
 
 choose_filter("with_keys")
-ui.refresh_widgets()
+window.refresh_widgets()
 data_of("select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
 cells["with_keys_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["with_keys"] = selected()
 
 choose_filter("all")
-ui.refresh_widgets()
+window.refresh_widgets()
 cells["all_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["all"] = selected()

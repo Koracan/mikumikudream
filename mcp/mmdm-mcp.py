@@ -376,10 +376,10 @@ def shot_code(path):
     """那段固定代码：整窗由 scene 自己的 grabWindow 写成 PNG，result 只留路径与两格尺寸。"""
     literal = json.dumps(path, ensure_ascii=False)
     return ("import mmdm\n"
-            "from mmdm import ui\n"
+            "from mmdm import window\n"
             "from PySide6.QtGui import QGuiApplication\n"
-            "mmdm.invoke_operator('beat', width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])\n"
-            "ui.refresh_widgets()\n"
+            "mmdm.invoke_operator('beat', width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])\n"
+            "window.refresh_widgets()\n"
             "scenes = [w for w in QGuiApplication.topLevelWindows() if w.isVisible()]\n"
             "if not scenes:\n"
             "    raise RuntimeError('this run has no window on a display; nothing was written')\n"

@@ -30,8 +30,8 @@ import json
 import os
 
 import mmdm
-from mmdm import dialogs
-from mmdm import ui
+from mmdm import window
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -64,9 +64,9 @@ def save_path(caption, filters):
     return plan["save"]
 
 
-dialogs.open_path = open_path
-dialogs.choice = choice
-dialogs.save_path = save_path
+window.open_path = open_path
+window.choice = choice
+window.save_path = save_path
 '''
 
 CLICK = '''
@@ -88,7 +88,7 @@ print("[ARM] " + json.dumps({"asked": asked, "saved": saved, "instances": state[
 STATUS = '''
 
 print("[STATUS] " + json.dumps({"status": str(backend.property("statusText")),
-                                  "said": [[str(one["kind"]), str(one["text"])] for one in ui.toasts()]},
+                                  "said": [[str(one["kind"]), str(one["text"])] for one in window.toasts()]},
                                  ensure_ascii=False))
 '''
 

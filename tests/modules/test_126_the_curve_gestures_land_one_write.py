@@ -46,7 +46,7 @@ MARK = "[T126] "
 SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 
-from mmdm import ui
+from mmdm import window
 
 MODEL = __MODEL__
 MOTION = __MOTION__
@@ -69,7 +69,7 @@ def checkpoint(label):
 
 
 def widgets():
-    ui.refresh_widgets()
+    window.refresh_widgets()
     return face.data("widgets")
 
 

@@ -30,7 +30,7 @@ MARK = "[T496] "
 PREAMBLE = face_prelude() + operator_call_support.prelude() + """
 import json
 import mmdm
-from mmdm import ui
+from mmdm import window
 
 MODEL = %r
 MORPH = %r
@@ -124,36 +124,36 @@ say(report)
 WINDOW = PREAMBLE + """
 def typed(text):
     for char in text:
-        ui.press_key(key=char)
+        window.press_key(key=char)
 
 
 def typed_number(text):
     for char in text:
-        ui.press_key(key="period" if char == "." else char)
+        window.press_key(key="period" if char == "." else char)
 
 
 mmdm.invoke_operator("new_project")
 mmdm.invoke_operator("add_model", path=MODEL)
 mmdm.invoke_operator("select_row", row="model:0")
 mmdm.invoke_operator("select_row", row="morph:0")
-ui.refresh_widgets()
+window.refresh_widgets()
 report = {"before": {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                      "keys": key_frames("morph"), "focus": face.data("window")["focus"]}}
 face.data("window_focus", widget="mmdm_prop_morph")
 report["focused"] = face.data("window")["focus"]
 typed_number("0.5")
-ui.refresh_widgets()
+window.refresh_widgets()
 report["typed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                    "keys": key_frames("morph"),
                    "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"],
                    "focus": face.data("window")["focus"]}
-ui.press_key(key="return")
-ui.refresh_widgets()
+window.press_key(key="return")
+window.refresh_widgets()
 report["confirmed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                        "keys": key_frames("morph"), "shown": properties()["morph"]["weight"]}
 face.data("window_focus", widget="mmdm_viewport")
-ui.press_key(key="return")
-ui.refresh_widgets()
+window.press_key(key="return")
+window.refresh_widgets()
 report["landed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                     "keys": key_frames("morph"), "candidate": state()["candidate_morphs"],
                     "shown": properties()["morph"]["weight"], "frame": state()["frame"]}

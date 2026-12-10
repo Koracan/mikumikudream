@@ -46,7 +46,7 @@ import os
 import runpy
 import sys
 
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 
@@ -85,7 +85,7 @@ def row_identity(kind, name):
 
 
 def widgets():
-    ui.refresh_widgets()
+    window.refresh_widgets()
     return face.data("widgets")
 
 
@@ -102,8 +102,8 @@ def named(name):
 
 
 def press(at):
-    ui.pointer(at=at, phase="press", button="left")
-    return ui.pointer(at=at, phase="release", button="left")
+    window.pointer(at=at, phase="press", button="left")
+    return window.pointer(at=at, phase="release", button="left")
 
 
 def click(component):
@@ -141,12 +141,12 @@ def chain():
 
 
 def newest_toast():
-    ids = [int(one.get("id") or 0) for one in ui.toasts()]
+    ids = [int(one.get("id") or 0) for one in window.toasts()]
     return max(ids) if ids else 0
 
 
 def toasts_since(mark):
-    return [one.get("text") or "" for one in ui.toasts() if int(one.get("id") or 0) > mark]
+    return [one.get("text") or "" for one in window.toasts() if int(one.get("id") or 0) > mark]
 """
 
 SCRIPT = HELPERS + """
@@ -211,7 +211,7 @@ out["none_line"] = records_line()
 
 # 没有链以它为目标的行：这一行根本不在面板上，三个脚本都按名字拒绝，什么都不写。
 call("select_row", row=out["spine_row"])
-ui.refresh_widgets()
+window.refresh_widgets()
 out["spine_box"] = cell_box(__ON__)
 out["spine_live"] = panel_cell()
 out["spine_reading"] = switch_cell()
@@ -222,7 +222,7 @@ for name in ("mmdm_ik.ik_switch_on", "mmdm_ik.ik_switch_off", "mmdm_ik.ik_switch
 call("select_row", row=__GOAL__)
 call("switch_physics", on=False)
 call("set_frame", frame=__BEYOND__)
-ui.refresh_widgets()
+window.refresh_widgets()
 out["refused_before"] = panel_cell()
 out["refused_click"] = click(__OFF__)
 out["refused_problem"] = face.data("widgets")["properties"].get("problem")
@@ -238,7 +238,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 CLICK_ONCE = HELPERS + """
 call("select_row", row=__GOAL__)
 call("set_frame", frame=__FRAME__)
-ui.refresh_widgets()
+window.refresh_widgets()
 out = {"depth_before": call("state")["data"]["undo_depth"]}
 click(__ON__)
 out.update({"reading": switch_cell(), "chain": chain()})
