@@ -24,6 +24,7 @@ if __package__ in (None, ""):
 from tools.package_docs import api_doc_internal
 from tools.portable import check_portable
 from tools.package_docs import control_port_doc
+from tools.package_docs import ops_stub
 from tools.runtime import deploy_crt
 from tools.runtime import deploy_pyside6
 from tools.runtime import deploy_qt
@@ -446,6 +447,23 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})
+    #  模块那一面由程序在初始化时按注册表造；这一面是同一份出口给编辑器与类型检查器的纸，档案里没有它就不完整。
+    if payload is None:
+        payload, more = api_exit(exe, library_dirs)
+        lines += more
+        if payload is None:
+            return 2, lines, records
+    stub_path = os.path.join(stage, ops_stub.OPS_STUB_PATH.replace("/", os.sep))
+    os.makedirs(os.path.dirname(stub_path), exist_ok=True)
+    with io.open(stub_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(ops_stub.ops_stub_text(payload))
+    lines.append("[INFO] %s <- generated:%s (%d bytes; the same registry exit, one signature per visible operator)"
+                 % (ops_stub.OPS_STUB_PATH, ops_stub.GENERATED_OPS_STUB,
+                    sum(len(entry.get("params") or [])
+                        for entry in common.api_doc.visible_operators(payload))))
+    records.append({"path": ops_stub.OPS_STUB_PATH, "origin": "generated:" + ops_stub.GENERATED_OPS_STUB,
+                    "sha256": common.sha256_file(stub_path), "size": os.path.getsize(stub_path),
+                    "component": "app", "why": ops_stub.STUB_WHY})
     write_staging_attributes(stage_root, lines)
     return 0, lines, records
 
@@ -659,7 +677,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                 "toolset_version": deploy_crt.toolset_version(build_dir=exe_dir)},
         "licenses": license_records + [{"path": "licenses/Qt-SOURCE-OFFER.txt"},
                                        {"path": common.README_NAME}],
-        "text_files": [dict(record, why=common.text_file_entry(record["path"])["why"])
+        "text_files": [dict(record, why=record.get("why") or common.text_file_entry(record["path"])["why"])
                        for record in text_records],
         "files": files,
         "reproducible": {"archive": common.ARCHIVE_SUFFIX.lstrip("."),
