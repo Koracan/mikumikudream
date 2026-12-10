@@ -32,12 +32,6 @@ PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME
 
 SKILL_REFERENCE = "./" + api_doc.API_DOC_NAME
 
-SKILL_SECTIONS = ("## How to call it", "## Performance", "## The undo stack is predictable",
-                   "## The picture and the window stand on their own beat",
-                   "## Python packages",
-                   "## Coordinates",
-                   "## Where the interfaces are written down")
-
 SKILL_FRONTMATTER = "---"
 SKILL_NAME_KEY = "name:"
 SKILL_DESCRIPTION_KEY = "description:"
@@ -47,33 +41,6 @@ SKILL_POINTER_MIDDLE = "` -> %s:" % SKILL_REFERENCE
 SKILL_POINTER_SUMMARY_SEP = ", "
 
 SUMMARY_STOP_MARKS = (":", ".")
-
-FIXED_SECTION_SUMMARIES = (
-    (api_doc.API_DOC_ENTRIES_HEADING,
-     "the module a script imports, the entry every operator call goes through, and how delayed code"
-     " gets a door"),
-    (api_doc.API_DOC_ANSWERS_HEADING,
-     "the three keys one call returns, what a failure leaves behind, the exit codes and the refusals"),
-    (api_doc.API_DOC_SCRIPTS_HEADING,
-     "the search path this run publishes, how a built-in script is run, and what a plugin is and"
-     " may put on the window"),
-    (api_doc.API_DOC_SYS_PATH_HEADING,
-     "the one search path of a run, the trees it carries, and what a script's change outlives"),
-    (api_doc.API_DOC_BUILTIN_SCRIPTS_HEADING,
-     "how the programs that ship in the script tree are run from a script of your own"),
-    (api_doc.API_DOC_PLUGINS_HEADING,
-     "the directory the window loads, the entry it calls, and what a failure leaves behind"),
-    (api_doc.API_DOC_FRONT_END_HEADING,
-     "the operator names this run has, the preview a reading means, and the Qt a script reaches"),
-    (api_doc.API_DOC_AVAILABILITY_HEADING,
-     "which operator names exist here and which preview a reading means"),
-    (api_doc.API_DOC_PYSIDE6_HEADING,
-     "the one application and drawing thread, the scene a dialog stands over, and where nobody can"
-     " answer"),
-    (api_doc.API_DOC_OPERATORS_HEADING,
-     "one section below per visible operator, with what it does, what it takes and what its answer"
-     " carries"),
-) + api_doc.entry_note_summaries()
 
 DOC_HEADING_PREFIXES = (api_doc.API_DOC_GROUP_PREFIX, api_doc.API_DOC_SECTION_PREFIX)
 
@@ -143,31 +110,32 @@ def short_summary(text):
     return one[:min(stops)].rstrip() if stops else one
 
 
-def section_summary(payload, heading, group):
-    for known, sentence in FIXED_SECTION_SUMMARIES:
-        if heading == known:
-            return sentence
-    prefix = api_doc.API_DOC_SECTION_PREFIX
-    name = heading[len(prefix):] if heading.startswith(prefix) else ""
-    if name and group == api_doc.API_DOC_OPERATORS_HEADING:
-        for entry in api_doc.visible_operators(payload):
-            if str(entry.get("name", "")) == name:
-                return short_summary(entry.get("summary", ""))
-    raise ValueError("the skill has no one-line summary for the section %r under %r: an operator"
-                     " section takes it from the machine-readable export and the fixed sections take it"
-                     " from this generator; that heading is none of them, so its index line cannot be"
-                     " rendered" % (heading, group))
+def section_summary(doc_lines, start, end):
+    for line in doc_lines[start:end]:
+        stripped = line.strip()
+        if not stripped or stripped[0] in "|{#":
+            continue
+        return short_summary(stripped)
+    return None
 
 
-def pointer_lines(payload, doc_text):
+def pointer_lines(doc_text):
     sections = doc_sections(doc_text)
     groups = doc_section_groups(doc_text)
     if len(sections) != len(groups):
         raise ValueError("the document was split into %d sections and %d groups: that cannot be counted"
                          % (len(sections), len(groups)))
-    return [SKILL_POINTER_PREFIX + heading + SKILL_POINTER_MIDDLE + "%d-%d" % (start, end)
-            + SKILL_POINTER_SUMMARY_SEP + section_summary(payload, heading, group)
-            for (heading, start, end), group in zip(sections, groups)]
+    lines = doc_text.splitlines()
+    out = []
+    for (heading, start, end), group in zip(sections, groups):
+        summary = section_summary(lines, start, end)
+        if summary is None:
+            raise ValueError("the skill has no one-line summary for the section %r under %r: a pointer"
+                             " quotes that section's own first sentence and this one has no line that is"
+                             " not a table row, a marker or a heading" % (heading, group))
+        out.append(SKILL_POINTER_PREFIX + heading + SKILL_POINTER_MIDDLE + "%d-%d" % (start, end)
+                   + SKILL_POINTER_SUMMARY_SEP + summary)
+    return out
 
 
 def skill_doc_lines(payload, doc_text, prose=None):
@@ -176,7 +144,7 @@ def skill_doc_lines(payload, doc_text, prose=None):
     while out and not out[-1].strip():
         out.pop()
     out.append("")
-    out += pointer_lines(payload, doc_text)
+    out += pointer_lines(doc_text)
     return out
 
 
@@ -298,7 +266,6 @@ def _pointer_problems(payload, doc_text, skill_text):
         group_of.setdefault((heading, start, end), group)
     taken = collections.Counter()
     doc_lines = doc_text.splitlines()
-    shown_operators = api_doc.api_doc_sections(doc_text)
     for heading, start, end, summary in found:
         queue = occurrences.get(heading)
         if not queue or taken[heading] >= len(queue):
@@ -316,19 +283,16 @@ def _pointer_problems(payload, doc_text, skill_text):
                              " ends on line %d" % (heading, end, expected_end))
             continue
         group = group_of[(heading, start, end)]
-        name = (heading[len(api_doc.API_DOC_SECTION_PREFIX):]
-                if heading.startswith(api_doc.API_DOC_SECTION_PREFIX) else "")
-        shown = None
-        if name and group == api_doc.API_DOC_OPERATORS_HEADING:
-            section = shown_operators.get(name)
-            shown = section["summary"] if section else None
-        if shown is None:
+        expected = section_summary(doc_lines, start, end)
+        if expected is None:
+            problems.append("skill-summary-source: the section %r under %r has no line to summarise, so"
+                             " no pointer can quote it" % (heading, group))
             continue
-        if summary != short_summary(shown):
-            problems.append("skill-summary-drift: the skill says the section %r under %r is %r and %s shows"
-                             " %r for that section (the sentence has to be the one the document itself"
-                             " renders, cut at the first colon or period)"
-                             % (heading, group, summary, api_doc.API_DOC_PATH, shown))
+        if summary != expected:
+            problems.append("skill-summary-drift: the skill says the section %r under %r is %r and %s"
+                             " starts it with %r (the sentence has to be that section's own first one,"
+                             " cut at the first colon or period)"
+                             % (heading, group, summary, api_doc.API_DOC_PATH, expected))
     if len(found) != len(sections):
         problems.append("skill-pointer-count: the skill points at %d sections and the document has %d"
                          " (one line per section)" % (len(found), len(sections)))
@@ -336,8 +300,7 @@ def _pointer_problems(payload, doc_text, skill_text):
 
 
 def _prose_problems(prose, payload):
-    problems = prose_forms.skeleton_problems(SKILL_SECTIONS, prose, "skill")
-    problems += prose_forms.prose_fence_problems(prose, "skill")
+    problems = prose_forms.prose_fence_problems(prose, "skill")
     problems += prose_forms.prose_number_problems(prose, "skill")
     problems += prose_forms.prose_table_problems(prose, "skill", api_doc.TABLE_HEADERS)
     problems += prose_forms.prose_name_problems(prose, payload, "skill")

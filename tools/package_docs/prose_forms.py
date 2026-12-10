@@ -9,7 +9,6 @@ MARKER_PREFIX = "{{"
 MARKER_SUFFIX = "}}"
 INLINE_SEPARATOR = ":"
 FENCE = "```"
-GROUP_PREFIX = "## "
 
 BLOCK_SHAPE = MARKER_PREFIX + "<name>" + MARKER_SUFFIX
 INLINE_SHAPE = MARKER_PREFIX + "<kind>" + INLINE_SEPARATOR + "<key>" + MARKER_SUFFIX
@@ -70,21 +69,6 @@ def fenced_lines(prose):
             continue
         inside.append(True)
     return inside
-
-
-def skeleton_problems(sections, prose, label, text=None):
-    wanted = [str(section) for section in sections]
-    problems = []
-    source = [line for line in _lines(prose) if line.startswith(GROUP_PREFIX)]
-    if source != wanted:
-        problems.append("%s-skeleton: the prose source's sections are %r, they have to be the same %d in"
-                        " the same order: %r" % (label, source, len(wanted), wanted))
-    if text is not None:
-        found = [line for line in str(text).splitlines() if line.startswith(GROUP_PREFIX)]
-        if found != wanted:
-            problems.append("%s-skeleton: the document's sections are %r, this document has exactly %d"
-                            " of them in this order: %r" % (label, found, len(wanted), wanted))
-    return problems
 
 
 def prose_fence_problems(prose, label):

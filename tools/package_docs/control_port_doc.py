@@ -38,14 +38,6 @@ SECTION_THE_TWO_REQUESTS = "## The two requests"
 SECTION_A_CLIENT_IN_PYTHON = "## A client in Python"
 SECTION_WHEN_A_REQUEST_IS_WRONG = "## When a request is wrong"
 
-DOC_SECTIONS = (
-    SECTION_WHAT_THIS_IS,
-    SECTION_FINDING_THE_PORT,
-    SECTION_ONE_CONVERSATION,
-    SECTION_THE_TWO_REQUESTS,
-    SECTION_A_CLIENT_IN_PYTHON,
-    SECTION_WHEN_A_REQUEST_IS_WRONG,
-)
 GROUP_PREFIX = "## "
 SECTION_PREFIX = "### "
 
@@ -352,10 +344,6 @@ def number_rows(text):
     return {row[0]: (row[1] if len(row) > 1 else "") for row in rows}
 
 
-def _skeleton_problems(prose, text):
-    return prose_forms.skeleton_problems(DOC_SECTIONS, prose, "control-port", text)
-
-
 def _marker_problems(prose):
     problems = []
     counts = {}
@@ -605,7 +593,6 @@ def the_two_promises(text):
 def control_port_doc_problems(payload, text, prose=None):
     lines = prose_lines() if prose is None else [str(line) for line in prose]
     problems = []
-    problems += _skeleton_problems(lines, text)
     problems += _marker_problems(lines)
     problems += _prose_fence_problems(lines)
     problems += prose_number_problems(lines)

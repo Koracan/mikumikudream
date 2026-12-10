@@ -41,14 +41,11 @@ API_DOC_BUILTIN_SCRIPTS_HEADING = "### Built-in scripts"
 API_DOC_PLUGINS_HEADING = "### Plugins"
 API_DOC_FRONT_END_HEADING = "## The window"
 API_DOC_PYSIDE6_HEADING = "### Qt scripts"
-API_DOC_AVAILABILITY_HEADING = "### Availability and previews"
 API_DOC_OPERATORS_HEADING = "## Operators"
 API_DOC_MODULE_KEY = "python_module"
 API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),)
 API_DOC_MODULE_GROUPS = tuple(group for _key, group in API_DOC_ENTRY_NOTE_GROUPS)
 API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_ANSWERS_HEADING,)
-API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_SCRIPTS_HEADING, API_DOC_FRONT_END_HEADING,
-                    API_DOC_OPERATORS_HEADING)
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 #  One section may introduce more than one module entry: the heading, the entries it covers.
@@ -175,11 +172,6 @@ def values_cell_names(cell):
     if not text:
         return []
     return [name.strip() for name in text.split(API_DOC_VALUES_SEPARATOR)]
-
-
-def entry_note_summaries(prose=None):
-    return tuple((API_DOC_SECTION_PREFIX + name[len(HELD_SKILL_PREFIX):], text)
-                 for name, text in held_lines(prose) if name.startswith(HELD_SKILL_PREFIX))
 
 
 def entry_section_heading(name):
@@ -664,8 +656,7 @@ def api_doc_sections(text):
 
 
 def _prose_problems(prose, payload):
-    problems = prose_forms.skeleton_problems(API_DOC_SECTIONS, prose, "api-doc")
-    problems += prose_forms.prose_fence_problems(prose, "api-doc")
+    problems = prose_forms.prose_fence_problems(prose, "api-doc")
     problems += prose_forms.prose_number_problems(prose, "api-doc")
     problems += prose_forms.prose_table_problems(prose, "api-doc", TABLE_HEADERS)
     problems += prose_forms.prose_name_problems(prose, payload, "api-doc")

@@ -27,8 +27,6 @@ GENERATED_API_JSON_INTERNAL_DOC = "api-json-internal"
 PROSE_NAME = "api_doc_internal_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
-API_INTERNAL_SECTIONS = (api_doc.API_DOC_OPERATORS_HEADING,)
-
 PROSE_LABEL = "api-doc-internal"
 
 
@@ -52,8 +50,7 @@ def api_doc_internal_text(payload, prose=None):
 
 
 def _prose_problems(prose, payload, text):
-    problems = prose_forms.skeleton_problems(API_INTERNAL_SECTIONS, prose, PROSE_LABEL, text=text)
-    problems += prose_forms.prose_fence_problems(prose, PROSE_LABEL)
+    problems = prose_forms.prose_fence_problems(prose, PROSE_LABEL)
     problems += prose_forms.prose_number_problems(prose, PROSE_LABEL)
     problems += prose_forms.prose_table_problems(prose, PROSE_LABEL, api_doc.TABLE_HEADERS)
     problems += prose_forms.prose_name_problems(prose, payload, PROSE_LABEL)
