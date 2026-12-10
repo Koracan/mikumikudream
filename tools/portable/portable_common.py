@@ -431,13 +431,13 @@ PACKAGE_TEXT_FILES = (
          component="docs",
          why="the Python API document inside the package: the rendered result of the machine-readable exit of the window program in the package"
              "(MikuMikuDream.exe --api-json), which is the copy that reports every layer this version has -- the module"
-             " surface (how a call is written, one section per entry, the four refusals and the exit-code semantics), the window program's own module, what"
-             " an ordinary answer carries, the two previews, plus **one section per visible operator**. A user can read it"
-             " right after unpacking, without going online."),
+             " surface (how a call is written, the three entries and the one refusal), the window program's own module,"
+             " the two previews, plus one section per visible operator: its sentence, its parameter table, what it"
+             " writes and the shape of its answer. A user can read it right after unpacking, without going online."),
     dict(path=api_doc_internal.API_INTERNAL_DOC_PATH,
          origin="generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
          component="docs",
-         why="the list of the operators this build registers without listing them, in the same directory and the same shape as the Python API document: the heading, the sentence, the parameter table and one line that says which inputs a call may write, all rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the three documents beside it. It is not a compatibility promise: those names may be renamed or removed without the export's schema number moving, so a script may not lean on it across a version -- a reader who needs a promise reads ./PYTHON-API.md, and a developer who wants this list without packaging it runs mise run api-internal."),
+         why="the list of the operators this build registers without listing them, in the same directory and the same shape as the Python API document: the heading, the sentence, the parameter table, the sentence saying what it writes and the shape of its answer, all rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the three documents beside it. It is not a compatibility promise: those names may be renamed or removed without the export's schema number moving, so a script may not lean on it across a version -- a reader who needs a promise reads ./PYTHON-API.md, and a developer who wants this list without packaging it runs mise run api-internal."),
 ) + (
     dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
          component="docs",

@@ -6,7 +6,6 @@
 #include "io/data_sink_declaring.h"
 #include "core/text_builder.h"
 #include "mmdm_version.h"
-#include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 
@@ -229,10 +228,7 @@ void write_python_module(TextBuilder &out) {
     for (std::size_t i = 0; i < refusals.size(); ++i) {
         out.literal("      {\"exception\": ").text(refusals[i].exception_name);
         out.literal(", \"base_class\": ").text(refusals[i].base_class);
-        out.literal(", \"status\": ").text(operators::call_status_name(refusals[i].status));
-        out.literal(", \"exit_code\": ")
-            .integer(operators::exit_code_of(refusals[i].status, operators::OperatorResult()))
-            .literal("}");
+        out.literal(", \"when\": ").text(refusals[i].when).literal("}");
         out.literal((i + 1 == refusals.size()) ? "\n" : ",\n");
     }
     out.literal("    ]\n");

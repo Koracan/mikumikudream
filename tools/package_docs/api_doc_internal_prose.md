@@ -17,7 +17,7 @@ a window can be driven without opening the source.
 ## Operators
 
 One section per internal entry, in the order the export reports them: the heading is the
-operator's name, then the sentence it carries, its parameter table, the line that says
-which inputs a call may write, and the shape of the data its answer carries.
+operator's name, then the sentence it carries, its parameter table, the sentence saying what
+it writes, and the shape of its answer in Python types.
 <!-- values/open: (any value) -->
 {{operators}}

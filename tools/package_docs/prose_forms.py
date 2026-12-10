@@ -201,7 +201,6 @@ INLINE_KIND_VALUE = "value"
 INLINE_KIND_OP = "op"
 INLINE_KIND_REQUEST_FIELD = "request_field"
 INLINE_KIND_FIELD = "field"
-INLINE_KIND_EXIT_CODE = "exit_code"
 
 
 def _module_blocks(payload):
@@ -302,15 +301,6 @@ def _inline_field(payload, key):
     return None
 
 
-def _inline_exit_code(payload, key):
-    payload = payload if isinstance(payload, dict) else {}
-    for entry in _rows(payload.get("exit_codes")):
-        outcomes = [part.strip() for part in str(entry.get("outcomes", "")).split("|")]
-        if key in outcomes:
-            return str(entry.get("code", ""))
-    return None
-
-
 INLINE_LOOKUPS = (
     (INLINE_KIND_MODULE, _inline_module, False),
     (INLINE_KIND_MODULE_ENTRY, _inline_module_entry, False),
@@ -320,7 +310,6 @@ INLINE_LOOKUPS = (
     (INLINE_KIND_OP, _inline_op, False),
     (INLINE_KIND_REQUEST_FIELD, _inline_request_field, False),
     (INLINE_KIND_FIELD, _inline_field, False),
-    (INLINE_KIND_EXIT_CODE, _inline_exit_code, True),
 )
 
 

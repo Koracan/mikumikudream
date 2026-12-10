@@ -2,7 +2,7 @@
 
 ## 0. 用法
 
-Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmdm`、`invoke_operator(name, **params)`、参数值怎么拼、四种拒绝、答案里的 `data`、sys.path 与内置脚本/插件、两种 preview、脚本里怎么用 PySide6 操作窗口。它同时是渲染包内 `docs/PYTHON-API.md` 的散文源：散文给骨架，逐条算子那几节由 `--api-json` 注入。
+Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmdm`、算子在 `mmdm.ops` 下按名字取、参数值怎么拼、一种拒绝、答案就是那次调用的 data、sys.path 与内置脚本/插件、两种 preview、脚本里怎么用 PySide6 操作窗口。它同时是渲染包内 `docs/PYTHON-API.md` 的散文源：散文给骨架，逐条算子那几节由 `--api-json` 注入。
 
 ## 1. 窗口刷新
 
@@ -28,7 +28,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
   "python_module": {
     "name": string,   // mmdm
     "entries": [{"name":string, "needs_context":bool, "summary":string}],   // needs_context = 要前端手里的 session 才跑得动
-    "refusals": [{"exception":string, "base_class":string, "status":string, "exit_code":number}]   // 四种拒绝与它的退出码
+    "refusals": [{"exception":string, "base_class":string, "when":string}]   // 一种拒绝与它在什么情况下抛
   },
   "operators": [{
     "name": string,
@@ -57,4 +57,4 @@ exitCode = {"name":string, "code":number, "outcomes":string, "meaning":string}
 field    = {"name":string, "type":string, "optional":bool, "help":string, "fields":[field]}
 ```
 
-`data` 那一格是声明：包内文档 `writes:` 之后那行 `data:` 由它渲染，字段名一个都不手写。这份声明就是答案自己的 writer，门把同一个函数对着真的 sink 跑一遍得到答案，所以声明与答案之间没有第二份事实可对；渲染出来的文档与声明是否一致由 `api_doc_problems` 对账，偏了报 `data-drift`。
+`data` 那一格是声明：包内文档每条算子那一段最后那行答案形状由它渲染，键名与类型一个都不手写。这份声明就是答案自己的 writer，门把同一个函数对着真的 sink 跑一遍得到答案，所以声明与答案之间没有第二份事实可对；渲染出来的文档与声明是否一致由 `api_doc_problems` 对账，偏了报 `answer-drift`。

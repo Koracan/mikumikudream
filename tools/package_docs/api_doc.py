@@ -28,19 +28,9 @@ GENERATED_API_JSON_DOC = "api-json"
 PROSE_NAME = "api_doc_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
-API_DOC_TITLE = "# MikuMikuDream Python API"
 API_DOC_ENTRIES_HEADING = "## Calling from Python"
-API_DOC_ANSWERS_HEADING = "### Answers and failures"
-#  The exit-code table and the refusals table both sit in the answers section: their rows are told apart
-#  by their first cell, so one heading locates both and no third heading is needed for them.
-API_DOC_CODES_HEADING = API_DOC_ANSWERS_HEADING
+API_DOC_ANSWERS_HEADING = "### When a call is refused"
 API_DOC_REFUSALS_HEADING = API_DOC_ANSWERS_HEADING
-API_DOC_SCRIPTS_HEADING = "## Scripts and plugins"
-API_DOC_SYS_PATH_HEADING = "### sys.path"
-API_DOC_BUILTIN_SCRIPTS_HEADING = "### Built-in scripts"
-API_DOC_PLUGINS_HEADING = "### Plugins"
-API_DOC_FRONT_END_HEADING = "## The window"
-API_DOC_PYSIDE6_HEADING = "### Qt scripts"
 API_DOC_OPERATORS_HEADING = "## Operators"
 API_DOC_MODULE_KEY = "python_module"
 API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),)
@@ -49,36 +39,42 @@ API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_ANSWERS_HEADING,)
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 #  One section may introduce more than one module entry: the heading, the entries it covers.
-API_DOC_ENTRY_SECTIONS = ((API_DOC_SECTION_PREFIX + "scope and callback", ("scope", "undo_group", "callback")),)
+API_DOC_ENTRY_SECTIONS = ((API_DOC_SECTION_PREFIX + "How a call is written",
+                           ("ops", "undo_group", "callback")),)
 API_DOC_VERSION_PREFIX = "- tool version: "
-API_DOC_WRITES_PREFIX = "writes: "
-API_DOC_WRITES_KEY = "writes"
-API_DOC_DATA_PREFIX = "data: "
-API_DOC_DATA_KEY = "data"
-API_DOC_DATA_NO_CELL = "(no data cell)"
-API_DOC_DATA_SHAPELESS_PREFIX = "(no fixed keys: "
-API_DOC_DATA_TWO_KINDS_PREFIX = " (one key is written as two kinds: "
-API_DOC_DATA_REASON_CLOSE = ")"
-API_DOC_DATA_OPTIONAL = "?"
-API_DOC_DATA_SEPARATOR = ", "
-API_DOC_DATA_OBJECT_OPEN = chr(123)
-API_DOC_DATA_OBJECT_CLOSE = chr(125)
-API_DOC_DATA_LIST_OPEN = "["
-API_DOC_DATA_LIST_CLOSE = "]"
-API_DOC_DATA_KEY_SEPARATOR = ":"
 API_DOC_PARAM_HEADER = "| parameter | required | type | values | help |"
 API_DOC_PARAM_RULE = "|---|---|---|---|---|"
 API_DOC_VALUES_SEPARATOR = ", "
-API_DOC_MODULE_HEADER = "| entry | needs the session | what it does |"
-API_DOC_MODULE_RULE = "|---|---|---|"
-API_DOC_CODE_HEADER = "| code | name | outcome | meaning |"
-API_DOC_CODE_RULE = "|---|---|---|---|"
-API_DOC_REFUSAL_HEADER = "| exception | raised when | exit code |"
-API_DOC_REFUSAL_RULE = "|---|---|---|"
+API_DOC_MODULE_HEADER = "| entry | what it does |"
+API_DOC_MODULE_RULE = "|---|---|"
+API_DOC_REFUSAL_HEADER = "| exception | raised when |"
+API_DOC_REFUSAL_RULE = "|---|---|"
 API_DOC_NO_PARAMETERS = "(no parameters)"
+#  What a call writes: one clause per part of the session its declaration names, so a reader can tell whether the
+#  document goes dirty.
+API_DOC_WRITES_KEY = "writes"
+API_DOC_WRITES_CLAUSES = {"document": "edits the document", "view": "moves the view",
+                          "history": "edits the history"}
+API_DOC_WRITES_READS = "Reads."
+API_DOC_WRITES_JOIN = ", "
+API_DOC_WRITES_LAST_JOIN = " and "
+#  What the answer carries: a Python dict of key to type, so the shape is read with the same rules the call is
+#  written by.
+API_DOC_ANSWER_KEY = "data"
+API_DOC_ANSWER_TYPES = {"object": "dict", "list": "list", "string": "str", "int": "int",
+                        "number": "float", "bool": "bool", "null": "None"}
+API_DOC_ANSWER_OBJECT_OPEN = chr(123)
+API_DOC_ANSWER_OBJECT_CLOSE = chr(125)
+API_DOC_ANSWER_LIST_OPEN = "list["
+API_DOC_ANSWER_LIST_CLOSE = "]"
+API_DOC_ANSWER_QUOTE = chr(34)
+API_DOC_ANSWER_KEY_MARK = ": "
+API_DOC_ANSWER_SEPARATOR = ", "
+#  A cell that declares no fixed keys is a dict whose keys the run decides.
+API_DOC_ANSWER_OPEN_KEYS = "dict"
 #  The prose is the part a person reads in one sitting: everything one operator does is rendered under the
 #  operators heading, so the hand-written half stays short enough to be read whole.
-API_DOC_PROSE_MAX_LINES = 120
+API_DOC_PROSE_MAX_LINES = 60
 API_DOC_CODE_FENCE = "```"
 API_DOC_CODE_FENCE_LANG = API_DOC_CODE_FENCE + "python"
 
@@ -88,11 +84,10 @@ MARKER_SUFFIX = prose_forms.MARKER_SUFFIX
 MARKER_VERSION = "version"
 MARKER_SCHEMA = "schema"
 MARKER_MODULE_ENTRIES = "module_entries"
-MARKER_EXIT_CODES = "exit_codes"
 MARKER_MODULE_REFUSALS = "module_refusals"
 MARKER_OPERATORS = "operators"
-MARKERS = (MARKER_VERSION, MARKER_SCHEMA, MARKER_MODULE_ENTRIES, MARKER_EXIT_CODES,
-           MARKER_MODULE_REFUSALS, MARKER_OPERATORS)
+MARKERS = (MARKER_VERSION, MARKER_SCHEMA, MARKER_MODULE_ENTRIES, MARKER_MODULE_REFUSALS,
+           MARKER_OPERATORS)
 
 API_DOC_SCHEMA_PREFIX = "- machine-readable exit schema: "
 
@@ -160,6 +155,17 @@ def declared_values(param):
     return [str(value) for value in ((param or {}).get("values") or [])]
 
 
+def param_annotation(param):
+    from tools.package_docs import ops_stub
+    type_name = str((param or {}).get("type", ""))
+    annotation = ops_stub.PARAM_ANNOTATIONS.get(type_name)
+    if annotation is None:
+        raise ValueError("the export reports the parameter type %r and this renderer has no Python"
+                         " annotation for it (ops_stub.PARAM_ANNOTATIONS knows: %s)"
+                         % (type_name, ", ".join(sorted(ops_stub.PARAM_ANNOTATIONS))))
+    return annotation
+
+
 def param_values_cell(param, prose=None):
     values = declared_values(param)
     if values:
@@ -213,14 +219,12 @@ def _table(header, rule, rows):
 
 
 def _module_rows(block):
-    return [(entry.get("name", ""), "yes" if entry.get("needs_context") else "no",
-             entry.get("summary", ""))
+    return [(entry.get("name", ""), entry.get("summary", ""))
             for entry in (block.get("entries") or [])]
 
 
 def _refusal_rows(module_name, block):
-    return [(module_name + "." + str(row.get("exception", "")), row.get("status", ""),
-             str(row.get("exit_code", "")))
+    return [(module_name + "." + str(row.get("exception", "")), row.get("when", ""))
             for row in (block.get("refusals") or [])]
 
 
@@ -258,11 +262,6 @@ def _marker_lines(payload, name, prose=None, keep=None):
         return [API_DOC_SCHEMA_PREFIX + "%s" % payload.get("schema", "")]
     if name == MARKER_MODULE_ENTRIES:
         return _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(module))
-    if name == MARKER_EXIT_CODES:
-        return _table(API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
-                      [(row.get("code", ""), row.get("name", ""), row.get("outcomes", ""),
-                        row.get("meaning", ""))
-                       for row in (payload.get("exit_codes") or [])])
     if name == MARKER_MODULE_REFUSALS:
         return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
                       _refusal_rows(str(module.get("name") or ""), module))
@@ -273,197 +272,63 @@ def _marker_lines(payload, name, prose=None, keep=None):
                      % (MARKER_PREFIX, name, MARKER_SUFFIX, ", ".join(MARKERS)))
 
 
-def writes_cell(entry):
+def writes_sentence(entry):
     name = str((entry or {}).get("name", ""))
     if API_DOC_WRITES_KEY not in (entry or {}):
-        raise ValueError("the machine-readable export reports no %s cell for the operator %s: the"
-                         " section says which inputs one call may write, and that cell is the"
-                         " only source of it (the prose source carries no second table of which operator"
-                         " reads and which one acts, and no name list may stand in for it)"
+        raise ValueError("the machine-readable export reports no %s cell for the operator %s: that line"
+                         " says what one call writes, and the cell is the only source of it"
                          % (API_DOC_WRITES_KEY, name))
-    return "{%s}" % ",".join(str(part) for part in (entry.get(API_DOC_WRITES_KEY) or []))
+    clauses = []
+    for part in (entry.get(API_DOC_WRITES_KEY) or []):
+        clause = API_DOC_WRITES_CLAUSES.get(str(part))
+        if clause is None:
+            raise ValueError("the export reports the write %r of %s and this renderer has no clause for it"
+                             " (it knows: %s)" % (part, name,
+                                                  ", ".join(sorted(API_DOC_WRITES_CLAUSES))))
+        clauses.append(clause)
+    if not clauses:
+        return API_DOC_WRITES_READS
+    head = API_DOC_WRITES_JOIN.join(clauses[:-1])
+    written = clauses[-1] if not head else head + API_DOC_WRITES_LAST_JOIN + clauses[-1]
+    return written.capitalize() + "."
 
 
-def data_cell(entry):
+def answer_shape(entry):
     name = str((entry or {}).get("name", ""))
-    if API_DOC_DATA_KEY not in (entry or {}):
-        raise ValueError("the machine-readable export reports no %s cell for the operator %s: the section says"
-                         " which keys that answer's data cell carries, and that cell is the only source of it"
-                         % (API_DOC_DATA_KEY, name))
-    cell = entry.get(API_DOC_DATA_KEY) or {}
-    shapeless = str(cell.get("shapeless") or "")
-    if shapeless:
-        return API_DOC_DATA_SHAPELESS_PREFIX + shapeless + API_DOC_DATA_REASON_CLOSE
-    fields = cell.get("fields") or []
-    if not fields:
-        return API_DOC_DATA_NO_CELL
-    rendered = _data_fields_text(fields)
-    kinds = str(cell.get("one_key_two_kinds") or "")
-    return rendered if not kinds else rendered + API_DOC_DATA_TWO_KINDS_PREFIX + kinds + API_DOC_DATA_REASON_CLOSE
+    if API_DOC_ANSWER_KEY not in (entry or {}):
+        raise ValueError("the machine-readable export reports no %s cell for the operator %s: that line"
+                         " says what the answer carries, and the cell is the only source of it"
+                         % (API_DOC_ANSWER_KEY, name))
+    cell = entry.get(API_DOC_ANSWER_KEY) or {}
+    if str(cell.get("shapeless") or ""):
+        return API_DOC_ANSWER_OPEN_KEYS
+    return _answer_fields_text(cell.get("fields") or [])
 
 
-def _data_fields_text(fields):
-    written = []
-    for field in fields:
-        written.append(_data_field_text(field))
-    return API_DOC_DATA_OBJECT_OPEN + API_DOC_DATA_SEPARATOR.join(written) + API_DOC_DATA_OBJECT_CLOSE
+def _answer_fields_text(fields):
+    written = [_answer_field_text(field) for field in fields]
+    return (API_DOC_ANSWER_OBJECT_OPEN + API_DOC_ANSWER_SEPARATOR.join(written)
+            + API_DOC_ANSWER_OBJECT_CLOSE)
 
 
-def _data_field_text(field):
-    name = str((field or {}).get("name", ""))
-    if (field or {}).get("optional"):
-        name += API_DOC_DATA_OPTIONAL
-    return name + API_DOC_DATA_KEY_SEPARATOR + _data_type_text(field)
+def _answer_field_text(field):
+    return (API_DOC_ANSWER_QUOTE + str((field or {}).get("name", "")) + API_DOC_ANSWER_QUOTE
+            + API_DOC_ANSWER_KEY_MARK + _answer_type_text(field))
 
 
-def _data_type_text(field):
+def _answer_type_text(field):
     kind = str((field or {}).get("type", ""))
-    fields = (field or {}).get("fields") or []
-    if kind == "object":
-        return _data_fields_text(fields)
-    if kind == "list":
-        inner = _data_fields_text(fields) if fields else ""
-        return API_DOC_DATA_LIST_OPEN + inner + API_DOC_DATA_LIST_CLOSE
-    return kind
-
-
-def declared_data_paths(cell):
-    """字段树 -> {路径: (类型, 是否可选)}；列表元素写成 a[].b。"""
-    paths = {}
-
-    def walk(fields, prefix):
-        for field in fields or []:
-            name = str((field or {}).get("name", ""))
-            path = name if not prefix else prefix + "." + name
-            paths[path] = (str(field.get("type", "")), bool(field.get("optional")))
-            walk(field.get("fields") or [], path + "[]" if str(field.get("type", "")) == "list" else path)
-
-    walk(((cell or {}).get("fields") or []), "")
-    return paths
-
-
-class _DataTreeReader:
-
-    def __init__(self, text):
-        self.text = text
-        self.at = 0
-
-    def read(self):
-        paths = {}
-        self._walk(paths, "")
-        if self.at != len(self.text):
-            raise ValueError("the data cell line reads as a tree of keys and carries more after it: %r"
-                             % self.text[self.at:])
-        return paths
-
-    def _walk(self, paths, prefix):
-        self._expect(API_DOC_DATA_OBJECT_OPEN)
-        if self._peek() == API_DOC_DATA_OBJECT_CLOSE:
-            self.at += 1
-            return
-        while True:
-            name = self._name()
-            optional = name.endswith(API_DOC_DATA_OPTIONAL)
-            if optional:
-                name = name[:-1]
-            self._expect(API_DOC_DATA_KEY_SEPARATOR)
-            path = name if not prefix else prefix + "." + name
-            if self._peek() == API_DOC_DATA_OBJECT_OPEN:
-                paths[path] = ("object", optional)
-                self._walk(paths, path)
-            elif self._peek() == API_DOC_DATA_LIST_OPEN:
-                paths[path] = ("list", optional)
-                self.at += 1
-                if self._peek() == API_DOC_DATA_LIST_CLOSE:
-                    self.at += 1
-                else:
-                    self._walk(paths, path + "[]")
-                    self._expect(API_DOC_DATA_LIST_CLOSE)
-            else:
-                paths[path] = (self._name(), optional)
-            if self._peek() == API_DOC_DATA_SEPARATOR.strip():
-                self.at += 1
-                self._expect(" ")
-                continue
-            self._expect(API_DOC_DATA_OBJECT_CLOSE)
-            return
-
-    def _name(self):
-        start = self.at
-        while self.at < len(self.text) and self.text[self.at] not in (
-                API_DOC_DATA_KEY_SEPARATOR, API_DOC_DATA_SEPARATOR.strip(), API_DOC_DATA_OBJECT_CLOSE,
-                API_DOC_DATA_LIST_OPEN):
-            self.at += 1
-        if self.at == start:
-            raise ValueError("the data cell line carries no name at %d" % start)
-        return self.text[start:self.at]
-
-    def _peek(self):
-        return self.text[self.at:self.at + 1]
-
-    def _expect(self, character):
-        if self._peek() != character:
-            raise ValueError("the data cell line does not read at %d: expected %r, found %r"
-                             % (self.at, character, self._peek()))
-        self.at += 1
-
-
-def parse_data_cell(text):
-    written = str(text or "")
-    if written == API_DOC_DATA_NO_CELL:
-        return {}, {"shapeless": "", "one_key_two_kinds": ""}
-    if written.startswith(API_DOC_DATA_SHAPELESS_PREFIX) and written.endswith(API_DOC_DATA_REASON_CLOSE):
-        reason = written[len(API_DOC_DATA_SHAPELESS_PREFIX):-1]
-        return {}, {"shapeless": reason, "one_key_two_kinds": ""}
-    kinds = ""
-    tree = written
-    at = written.find(API_DOC_DATA_TWO_KINDS_PREFIX)
-    if at >= 0:
-        tree = written[:at]
-        kinds = written[at + len(API_DOC_DATA_TWO_KINDS_PREFIX):]
-        if kinds.endswith(API_DOC_DATA_REASON_CLOSE):
-            kinds = kinds[:-1]
-    paths = _DataTreeReader(tree).read()
-    return paths, {"shapeless": "", "one_key_two_kinds": kinds}
-
-
-def data_cell_problems(name, cell, text):
-    claimed = cell or {}
-    try:
-        got_paths, read = parse_data_cell(text)
-    except ValueError as exc:
-        return ["data-drift: %s carries a %s line this reader cannot read (%s): %r"
-                % (name, API_DOC_DATA_KEY, exc, text)]
-    problems = []
-    for reason in ("shapeless", "one_key_two_kinds"):
-        want = str(claimed.get(reason) or "")
-        got = read.get(reason, "")
-        if want == got:
-            continue
-        if want:
-            problems.append("data-drift: %s is documented with the %s reason %r, expected %r"
-                            % (name, reason, got, want))
-        else:
-            problems.append("data-extra: %s is documented with the %s reason %r, and this exit says none"
-                            % (name, reason, got))
-    want_paths = declared_data_paths(claimed)
-    for path in sorted(want_paths):
-        if path not in got_paths:
-            problems.append("data-drift: %s does not render the data cell key %r, expected it in the %r line"
-                            % (name, path, API_DOC_DATA_PREFIX))
-            continue
-        if got_paths[path] != want_paths[path]:
-            problems.append("data-drift: %s renders the data cell key %r as %r, expected %r (type, optional)"
-                            % (name, path, got_paths[path], want_paths[path]))
-    for path in sorted(set(got_paths) - set(want_paths)):
-        problems.append("data-extra: %s renders the data cell key %r, which this exit does not declare"
-                        % (name, path))
-    return problems
-
-
-def data_cell_problems_of(entry, cell_text):
-    return data_cell_problems(str((entry or {}).get("name", "")),
-                              (entry or {}).get(API_DOC_DATA_KEY) or {}, cell_text)
+    inner = (field or {}).get("fields") or []
+    if kind == "object" and inner:
+        return _answer_fields_text(inner)
+    if kind == "list" and inner:
+        return API_DOC_ANSWER_LIST_OPEN + _answer_fields_text(inner) + API_DOC_ANSWER_LIST_CLOSE
+    written = API_DOC_ANSWER_TYPES.get(kind)
+    if written is None:
+        raise ValueError("the export reports the answer type %r of one field and this renderer has no"
+                         " Python type for it (it knows: %s)"
+                         % (kind, ", ".join("%s -> %s" % pair for pair in sorted(API_DOC_ANSWER_TYPES.items()))))
+    return written
 
 
 def _operator_section_lines(payload, prose=None, keep=None):
@@ -479,15 +344,15 @@ def _operator_section_lines(payload, prose=None, keep=None):
             out += _table(API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE,
                           [(str(param.get("name", "")),
                             "yes" if param.get("required") else "no",
-                            str(param.get("type", "")),
+                            param_annotation(param),
                             param_values_cell(param, prose),
                             param.get("help", ""))
                            for param in params])
         else:
             out.append(API_DOC_NO_PARAMETERS)
         out.append("")
-        out.append(API_DOC_WRITES_PREFIX + writes_cell(entry))
-        out.append(API_DOC_DATA_PREFIX + data_cell(entry))
+        out.append(writes_sentence(entry))
+        out.append(answer_shape(entry))
     return out
 
 
@@ -521,8 +386,7 @@ def api_doc_text(payload, prose=None, keep=None):
 
 
 TABLE_HEADERS = (API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE, API_DOC_MODULE_HEADER,
-                 API_DOC_MODULE_RULE, API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
-                 API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE)
+                 API_DOC_MODULE_RULE, API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE)
 
 
 def _split_row(line):
@@ -624,20 +488,17 @@ def api_doc_sections(text):
         name = state["name"]
         if name is None:
             return
-        summary, writes, data, params = "", "", None, {}
-        for line in state["block"]:
-            if line.startswith(API_DOC_WRITES_PREFIX):
-                writes = line[len(API_DOC_WRITES_PREFIX):].strip()
-            elif line.startswith(API_DOC_DATA_PREFIX):
-                data = line[len(API_DOC_DATA_PREFIX):].strip()
-            elif line.strip().startswith("|"):
-                continue
-            elif line.strip() and not summary:
-                summary = line.strip()
+        prose = [line.strip() for line in state["block"]
+                 if line.strip() and not line.strip().startswith("|")
+                 and line.strip() != API_DOC_NO_PARAMETERS]
+        params = {}
         for cells in _rows_of(state["block"]):
             if len(cells) >= 4:
                 params[cells[0]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
-        sections[name] = {"summary": summary, "writes": writes, "data": data, "params": params}
+        sections[name] = {"summary": prose[0] if prose else "",
+                          "writes": prose[1] if len(prose) > 1 else None,
+                          "answer": prose[2] if len(prose) > 2 else None,
+                          "params": params}
 
     in_operators = False
     for line in text.splitlines():
@@ -691,13 +552,6 @@ def _module_problems(payload, text):
         if not seen:
             problems.append("entry-missing: the document does not document the module entry %s,"
                              " expected one row in %r" % (want, API_DOC_MODULE_HEADER))
-            continue
-        row = seen[0]
-        want_session = "yes" if entry.get("needs_context") else "no"
-        got_session = row[1] if len(row) > 1 else ""
-        if got_session != want_session:
-            problems.append("entry-session: %s is documented as needing the session %r,"
-                             " expected %r" % (want, got_session, want_session))
     rows = _table_after(text, API_DOC_REFUSALS_HEADING) or []
     for refusal in (module.get("refusals") or []):
         want = name + "." + str(refusal.get("exception", ""))
@@ -707,26 +561,11 @@ def _module_problems(payload, text):
                              " expected one row in %r" % (want, API_DOC_REFUSAL_HEADER))
             continue
         row = seen[0]
-        got = (row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "")
-        expected = (str(refusal.get("status", "")), str(refusal.get("exit_code", "")))
+        got = row[1] if len(row) > 1 else ""
+        expected = str(refusal.get("when", ""))
         if got != expected:
-            problems.append("refusal-semantics: %s is documented as (raised when, exit code) = %r,"
-                             " expected %r" % (want, got, expected))
-    rows = _table_after(text, API_DOC_CODES_HEADING) or []
-    for entry in (payload.get("exit_codes") or []):
-        want = str(entry.get("code", ""))
-        seen = [row for row in rows if row and row[0] == want]
-        if not seen:
-            problems.append("exit-code-missing: the document has no row for exit code %s" % want)
-            continue
-        row = seen[0]
-        got = (row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "",
-               row[3] if len(row) > 3 else "")
-        expected = (str(entry.get("name", "")), str(entry.get("outcomes", "")),
-                    str(entry.get("meaning", "")))
-        if got != expected:
-            problems.append("exit-code-meaning: exit code %s is documented as (name, outcome, meaning)"
-                             " = %r, expected %r" % (want, got, expected))
+            problems.append("refusal-when: %s is documented as raised when %r, expected %r"
+                             % (want, got, expected))
     return problems
 
 
@@ -875,27 +714,28 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
             problems.append("summary-drift: %s is documented with a different one-sentence summary"
                              " (%r)" % (name, section["summary"][:60]))
         if API_DOC_WRITES_KEY not in entry:
-            problems.append("writes-cell-missing: the exit reports no %s cell for the operator %s"
-                             " (that line has no source without it)"
+            problems.append("writes-line-missing: the exit reports no %s cell for the operator %s"
+                             " (the sentence saying what it writes has no source without it)"
                              % (API_DOC_WRITES_KEY, name))
-        elif section["writes"] != writes_cell(entry):
-            problems.append("writes-drift: %s is documented with the writes cell %r, expected %r"
-                             " (that line holds the cell this exit declares for the operator)"
-                             % (name, section["writes"], writes_cell(entry)))
-        if API_DOC_DATA_KEY not in entry:
-            problems.append("data-cell-missing: the exit reports no %s cell for the operator %s"
-                            " (that line has no source without it)" % (API_DOC_DATA_KEY, name))
-        elif section["data"] is None:
-            problems.append("data-cell-missing: %s carries no %s line, and this exit declares a data cell for"
-                            " that operator" % (name, API_DOC_DATA_PREFIX.strip()))
-        else:
-            problems += data_cell_problems_of(entry, section["data"])
+        elif section["writes"] != writes_sentence(entry):
+            problems.append("writes-drift: %s is documented as writing %r, expected %r"
+                             " (that sentence is the cell this exit declares)"
+                             % (name, section["writes"], writes_sentence(entry)))
+        if API_DOC_ANSWER_KEY not in entry:
+            problems.append("answer-missing: the exit reports no %s cell for the operator %s"
+                            " (the answer shape has no source without it)" % (API_DOC_ANSWER_KEY, name))
+        elif section["answer"] is None:
+            problems.append("answer-missing: %s carries no line saying the shape of its answer, and this"
+                            " exit declares a %s cell for that operator" % (name, API_DOC_ANSWER_KEY))
+        elif section["answer"] != answer_shape(entry):
+            problems.append("answer-drift: %s documents the answer shape %r, and this exit declares %r"
+                             % (name, section["answer"], answer_shape(entry)))
         want_params = {}
         want_values = {}
         want_declared = {}
         for param in (entry.get("params") or []):
             key = str(param.get("name", ""))
-            want_params[key] = ("yes" if param.get("required") else "no", str(param.get("type", "")))
+            want_params[key] = ("yes" if param.get("required") else "no", param_annotation(param))
             want_values[key] = param_values_cell(param, prose)
             want_declared[key] = declared_values(param)
         for param in sorted(set(want_params) - set(section["params"])):
