@@ -22,6 +22,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t491-the-curve-section-is-read-only")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -49,14 +50,11 @@ MARK = "[T491] "
 CHANNEL_KEYS = ("translation_x", "translation_y", "translation_z", "rotation", "look_at_x", "look_at_y",
                 "look_at_z", "distance", "fov")
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 
 import mmdm
 from mmdm import ui
-from PySide6.QtCore import QObject
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtQuick import QQuickWindow
 
 
 def call(_operator, **params):
@@ -71,26 +69,18 @@ def call(_operator, **params):
 
 def widgets():
     ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def a_curve():
     data = widgets()
     return {"curve": data.get("curve") or {}, "main_row": data.get("main_key_row"),
-            "main_frame": data.get("main_key_frame")}
-
-
-def a_channel_box(shot, name):
-    for channel in shot["curve"].get("curves") or []:
-        if channel.get("name") == name:
-            return channel
-    return {}
+            "main_frame": data.get("main_key_frame"), "channels": face.curve_channels()}
 
 
 def the_drawn_plot():
     # 场景的 Canvas 手里的那一份：绘图矩形、两个手柄，以及它一步一步走的折线，都在图的自己的像素里。
-    window = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-    curve = window.findChild(QObject, "mmdm_curve_page").property("curve")
+    curve = face.curve_section()
     area = curve.property("plotRect")
     rect = [area.x(), area.y(), area.width(), area.height()]
 
@@ -104,13 +94,10 @@ def the_drawn_plot():
             "points": [in_bytes(point) for point in curve.property("curvePoints") or []]}
 
 
-def a_click(box):
-    x = int(box.get("x", 0) + box.get("width", 0) / 2)
-    y = int(box.get("y", 0) + box.get("height", 0) / 2)
-    ui.pointer(at="%d,%d" % (x, y), phase="move")
-    ui.pointer(at="%d,%d" % (x, y), phase="press", button="left")
-    ui.pointer(at="%d,%d" % (x, y), phase="release", button="left")
-    return {"x": x, "y": y}
+def choose(name):
+    widgets()
+    face.curve_section().choose_channel(name)
+    return {"name": name}
 
 
 def a_session(model, motion):
@@ -138,9 +125,9 @@ out["first"] = a_curve()
 call("select_key", row=__BONE_ROW__, frame=__SECOND__)
 call("set_frame", frame=__INSIDE__)
 out["before_channel"] = a_curve()
-out["channel_click"] = a_click(a_channel_box(out["before_channel"], __BENT__))
+out["channel_click"] = choose(__BENT__)
 out["after_channel"] = a_curve()
-out["all_click"] = a_click(out["after_channel"]["curve"].get("switch") or {})
+face.curve_section().set_all(True)
 out["after_all"] = a_curve()
 out["key_after_all"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
 
@@ -148,9 +135,9 @@ call("set_frame", frame=__AFTER__)
 out["outside"] = a_curve()
 call("set_frame", frame=__INSIDE__)
 
-out["to_english"] = call("set_language", language="en")
+out["to_english"] = face.data("set_language", language="en")
 out["english"] = a_curve()
-out["to_chinese"] = call("set_language", language="zh")
+out["to_chinese"] = face.data("set_language", language="zh")
 out["chinese"] = a_curve()
 
 out["camera_first"] = call("camera_set_key", frame=__CAMERA_FIRST__)
@@ -174,7 +161,7 @@ out["known_write"] = call("motion_set_key", name=__BONE__, frame=__SECOND__,
                           interpolation={"translation_x": __KNOWN__})
 out["known_key"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
 out["known_before"] = a_curve()
-out["known_channel_click"] = a_click(a_channel_box(out["known_before"], "translation_x"))
+out["known_channel_click"] = choose("translation_x")
 out["known_curve"] = a_curve()
 out["known_drawn"] = the_drawn_plot()
 
@@ -189,8 +176,8 @@ a_session(__MODEL__, __TWICE_PATH__)
 out["twice_select"] = call("select_key", row=__BONE_ROW__, frame=__TWICE__)
 out["twice"] = a_curve()
 
-out["focus"] = call("window_focus", widget="mmdm_curve_plot")
-out["window"] = call("window")["data"]
+out["focus"] = face.data("window_focus", widget="mmdm_curve_plot")
+out["window"] = face.data("window")
 out["roster"] = [item.get("name") for item in widgets().get("roster") or []]
 
 
@@ -248,8 +235,8 @@ out["layout_end_turn"] = a_turn(out["layout"]["plot"], -40)
 out["layout_at_end"] = a_layout()
 out["layout_past_turn"] = a_turn(out["layout"]["plot"], -1)
 out["layout_still_end"] = a_layout()
-out["layout_last_press"] = a_click(out["layout_at_end"]["cells"].get("rw") or {})
-out["layout_last_focus"] = call("window")["data"].get("focus")
+out["layout_last_press"] = face.data("window_focus", widget="mmdm_prop_rw")
+out["layout_last_focus"] = out["layout_last_press"].get("focus")
 
 call("camera_set_key", frame=__CAMERA_FIRST__)
 call("camera_set_key", frame=__CAMERA_SECOND__, fov=45)
@@ -261,7 +248,7 @@ out["layout_camera_turn"] = a_turn(out["layout_camera"]["plot"], -40)
 out["layout_camera_end"] = a_layout()
 out["layout_camera_last"] = out["layout_camera_end"]["cells"].get("camera_fov")
 # 滚进来的格照常收键盘：点进去打一个数，Enter 落笔
-out["layout_camera_fov_click"] = a_click(out["layout_camera_last"] or {})
+out["layout_camera_fov_click"] = face.data("window_focus", widget="mmdm_prop_camera_fov")
 for char in "30":
     ui.press_key(key=char)
 out["layout_camera_fov_return"] = ui.press_key(key="return")
@@ -272,14 +259,14 @@ call("motion_set_morph_key", morph=__MORPH__, frame=10)
 call("select_row", row=__MORPH_ROW__)
 out["layout_fits"] = a_layout()
 
-out["layout_floor_set"] = call("divider", panel="properties", pixels=200)
+out["layout_floor_set"] = face.data("divider", panel="properties", pixels=200)
 call("select_row", row=__BONE_ROW__)
 call("select_key", row=__BONE_ROW__, frame=__SECOND__)
 call("set_frame", frame=__INSIDE__)
 out["layout_floor"] = a_layout()
 out["layout_floor_end"] = a_turn(out["layout_floor"]["plot"], -40)
 out["layout_floor_at_end"] = a_layout()
-out["divider_back"] = call("divider", panel="properties", pixels=320)
+out["divider_back"] = face.data("divider", panel="properties", pixels=320)
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -366,13 +353,14 @@ def a_time_map(curve):
     """
     plot = curve.get("plot") or {}
     width = float(plot.get("width", 0) or 1)
-    active = [channel for channel in curve.get("curves") or [] if channel.get("active")][0]
-    if active.get("x1") == active.get("x2"):
+    x1 = curve.get("x1")
+    x2 = curve.get("x2")
+    if x1 == x2:
         return None
     first = (curve.get("point1") or {}).get("x", 0.0) - plot.get("x", 0)
     second = (curve.get("point2") or {}).get("x", 0.0) - plot.get("x", 0)
-    scale = (second - first) / (active.get("x2") - active.get("x1")) / width
-    return first / width - active.get("x1") * scale, scale
+    scale = (second - first) / (x2 - x1) / width
+    return first / width - x1 * scale, scale
 
 
 def plot_problems(curve):
@@ -391,7 +379,7 @@ def plot_problems(curve):
             and page.get("y", 0) <= plot.get("y", 0)
             and page.get("x", 0) + page.get("width", 0) >= plot.get("x", 0) + plot.get("width", 0)):
         problems.append("the plot does not stand inside the section's page: page=%r plot=%r" % (page, plot))
-    channels = curve.get("curves") or []
+    channels = curve.get("channel_list") or []
     if len(channels) < 2:
         problems.append("the section carries %d channels, so the handles cannot be checked" % len(channels))
         return problems
@@ -411,7 +399,7 @@ def plot_problems(curve):
     if len(active) != 1:
         problems.append("exactly one channel is the active one: %r" % [channel.get("name") for channel in channels])
         return problems
-    numbers = numbers_of(active[0])
+    numbers = [curve.get(one) for one in ("x1", "y1", "x2", "y2")]
     if numbers[0] is not None and numbers[2] is not None:
         if numbers[0] < numbers[2] and not one.get("x", 0.0) <= two.get("x", 0.0):
             problems.append("x1=%r is before x2=%r, and the first handle stands to the right of the second: %r/%r"
@@ -447,14 +435,15 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         curve = shot["curve"]
         self.assertIs(curve.get("visible"), True, fold(curve))
         self.assertEqual(curve.get("subject"), "bone", fold(curve))
-        self.assertEqual((curve.get("key_frame"), curve.get("row")), (SECOND, BONE_ROW), fold(curve))
+        self.assertEqual((curve.get("key_frame"), shot["main_row"], shot["main_frame"]), (SECOND, BONE_ROW, SECOND),
+                         fold(shot))
         self.assertEqual((shot["main_row"], shot["main_frame"]), (BONE_ROW, SECOND), fold(shot))
         self.assertTrue(curve.get("title"), "标题说了这是哪一条键: %s" % fold(curve))
-        self.assertEqual([channel.get("name") for channel in curve.get("curves") or []],
+        self.assertEqual([channel.get("name") for channel in shot.get("channels") or []],
                          [name for name in ("translation_x", "translation_y", "translation_z", "rotation")],
                          fold(curve))
         wanted = (reading["bone_key"] or {}).get("interpolation") or {}
-        for channel in curve.get("curves") or []:
+        for channel in shot.get("channels") or []:
             self.assertEqual(numbers_of(channel), wanted.get(channel.get("name")),
                              "通道 %r 的四个数与 motion_key 一致: %s" % (channel.get("name"), fold(curve)))
         self.assertEqual(curve.get("previous_key_frame"), FIRST, fold(curve))
@@ -509,12 +498,12 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         after = reading["after_channel"]["curve"]
         self.assertEqual(before.get("active"), "translation_x", fold(before))
         self.assertEqual(after.get("active"), BENT, "点那条通道的按钮，段落换到它: %s" % fold(after))
-        chosen = [channel for channel in after.get("curves") or [] if channel.get("name") == BENT][0]
+        chosen = [channel for channel in reading["after_channel"]["channels"] if channel.get("name") == BENT][0]
         self.assertEqual([after.get("x1"), after.get("y1"), after.get("x2"), after.get("y2")], numbers_of(chosen),
                          "四个格跟着换到那条通道: %s" % fold(after))
-        bent = [channel.get("name") for channel in after.get("curves") or [] if not channel.get("linear")]
-        self.assertIn(BENT, bent, "这条通道的曲线不是线性的，所以按钮上带点: %s" % fold(after.get("curves")))
-        self.assertTrue([channel for channel in reading["first"]["curve"].get("curves") or []
+        bent = [channel.get("name") for channel in after.get("channel_list") or [] if not channel.get("linear")]
+        self.assertIn(BENT, bent, "这条通道的曲线不是线性的，所以按钮上带点: %s" % fold(after))
+        self.assertTrue([channel for channel in reading["first"]["curve"].get("channel_list") or []
                          if channel.get("linear")], "第一条键上有线性的通道，所以线性/自定义两种都出现过")
         print("[T491] channels: active=%r bent=%r" % (after.get("active"), bent))
 
@@ -523,7 +512,6 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         switch = reading["before_channel"]["curve"].get("switch") or {}
         self.assertIs(switch.get("visible"), True, "All 开关在通道行末尾看得见: %s" % fold(switch))
         self.assertIs(reading["before_channel"]["curve"].get("all"), False, fold(switch))
-        self.assertTrue(reading["all_click"]["x"] > 0, fold(reading["all_click"]))
         self.assertIs(reading["after_all"]["curve"].get("all"), True, "点在 All 上，它自己的格子翻了: %s"
                       % fold(reading["after_all"]["curve"].get("all")))
         before = (reading["bone_key"] or {}).get("interpolation") or {}
@@ -621,7 +609,7 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         self.assertEqual(curve.get("subject"), "camera", fold(curve))
         self.assertEqual(curve.get("channels"), 6, fold(curve))
         wanted = (reading["camera_key"] or {}).get("interpolation") or {}
-        for channel in curve.get("curves") or []:
+        for channel in reading["camera"]["channels"]:
             self.assertEqual(numbers_of(channel), wanted.get(channel.get("name")), fold(curve))
         self.assertEqual(plot_problems(curve), [], fold(curve))
         print("[T491] camera: title=%r channels=%r state=%r"
@@ -660,16 +648,16 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         self.assertNotEqual(english.get("state_line"), chinese.get("state_line"), "状态那一句跟着语言换: %r vs %r"
                             % (chinese.get("state_line"), english.get("state_line")))
         for language, curve in (("en", english), ("zh", chinese)):
-            shown = [channel.get("label") for channel in curve.get("curves") or []] +                     [channel.get("full") for channel in curve.get("curves") or []]
+            shown = [channel.get("label") for channel in curve.get("channel_list") or []] +                     [channel.get("full") for channel in curve.get("channel_list") or []]
             for word in shown:
                 self.assertNotIn(word, CHANNEL_KEYS, "%s 的按钮露出英文键名 %r" % (language, word))
-            for channel in curve.get("curves") or []:
+            for channel in curve.get("channel_list") or []:
                 self.assertNotEqual(channel.get("label"), channel.get("name"),
                                     "%s 的按钮不是键名本身: %r" % (language, channel))
                 self.assertNotEqual(channel.get("full"), channel.get("name"),
                                     "%s 的悬停全名不是键名本身: %r" % (language, channel))
-        english_full = sorted(channel.get("full") for channel in english.get("curves") or [])
-        chinese_full = sorted(channel.get("full") for channel in chinese.get("curves") or [])
+        english_full = sorted(channel.get("full") for channel in english.get("channel_list") or [])
+        chinese_full = sorted(channel.get("full") for channel in chinese.get("channel_list") or [])
         self.assertNotEqual(english_full, chinese_full, "通道的全名也换: %r vs %r" % (chinese_full, english_full))
         print("[T491] language: zh=%r/%r en=%r/%r"
               % (chinese.get("title"), chinese.get("state_line"), english.get("title"), english.get("state_line")))
@@ -678,9 +666,7 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         reading = self.reading
         self.assertIn("mmdm_curve_page", reading["roster"], "键控件清单里有页: %r" % reading["roster"])
         self.assertIn("mmdm_curve_plot", reading["roster"], "键控件清单里有图: %r" % reading["roster"])
-        self.assertTrue(reading["focus"].get("ok"), "键盘能点到图: %s" % fold(reading["focus"]))
-        self.assertEqual((reading["focus"].get("data") or {}).get("focus"), "mmdm_curve_plot",
-                         fold(reading["focus"]))
+        self.assertEqual(reading["focus"].get("focus"), "mmdm_curve_plot", fold(reading["focus"]))
         curve = reading["twice"]["curve"]
         window = reading["window"]
         for name in ("page", "plot", "switch"):

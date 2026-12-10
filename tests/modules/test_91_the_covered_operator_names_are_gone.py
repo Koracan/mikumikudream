@@ -37,14 +37,6 @@ KEPT = {
         "params": ["width:integer:0","height:integer:0"],
         "data": ["selected","can_translate","can_rotate","families_drawn","translate_drawn","rotate_drawn","translate","rotate","editor_camera","view_attached","view_frame","camera_source","scene_camera_source","pivot","yaw","pitch","distance","assembly_camera_sha256","picking_camera_sha256","view_scene_camera_sha256","cameras_matched","camera_gizmo_selected","camera_gizmo_drawn","camera_gizmo_frame","camera_gizmo_ok","camera_gizmo_problem","dragging","camera_gizmo_pixel","camera_gizmo_radius","edit_digest"],
     },
-    "screenshot": {
-        "params": ["path:text:1"],
-        "data": ["width","height","outputs"],
-    },
-    "time_view": {
-        "params": [],
-        "data": ["zoom","scroll","scroll_row","filter","rows","start","end","frame","playing","line_x","band_active","band_x","band_y","band_width","band_height","drawn","selected_key_present","selected_key_row","selected_key_frame","selected_keys","selected_keys_shown","selected_key_anchor_row","selected_key_anchor_frame"],
-    },
     "step_frame": {
         "params": ["frames:integer:1"],
         "data": ["from_frame","asked_frame","clamped","frame","start_frame","max_key_frame","written","hit","substeps","world_builds","came_from_frame","walked_frames","no_op"],

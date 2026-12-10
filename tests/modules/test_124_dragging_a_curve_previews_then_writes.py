@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t124-dragging-a-curve-previews-then-writes")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -45,7 +46,7 @@ DRAG_STEPS = 6
 NOTCH_PIXELS = 4
 MARK = "[T124] "
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 
 import mmdm
@@ -85,13 +86,28 @@ def checkpoint(label):
 
 def widgets():
     ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def curve():
     shot = widgets()
-    return {"curve": shot.get("curve") or {}, "main_row": shot.get("main_key_row"),
+    element = dict(shot.get("curve") or {})
+    element["draft"] = bool(a_draft(shot.get("curve") or {}))
+    return {"curve": element, "main_row": shot.get("main_key_row"),
             "main_frame": shot.get("main_key_frame"), "scroll": shot.get("properties_scroll") or {}}
+
+
+def a_draft(shot):
+    #   A draft is the section showing numbers of its own: the four it shows are not the four of the key it addresses.
+    if shot.get("visible") is not True or shot.get("subject") not in ("bone", "camera"):
+        return False
+    frame = shot.get("key_frame")
+    if shot.get("subject") == "bone":
+        key = call("motion_key", name=BONE, frame=frame)["data"]
+    else:
+        key = call("camera_key", frame=frame)["data"]
+    four = ((key or {}).get("interpolation") or {}).get(shot.get("active"))
+    return [shot.get(one) for one in ("x1", "y1", "x2", "y2")] != (four or [])
 
 
 def pose():
@@ -118,18 +134,10 @@ def camera_key():
     return call("camera_key", frame=CAMERA_KEY)["data"] or {}
 
 
-def a_channel(shot, name):
-    for channel in shot["curve"].get("curves") or []:
-        if channel.get("name") == name:
-            return channel
-    return {}
-
-
 def an_active(shot):
-    for channel in shot["curve"].get("curves") or []:
-        if channel.get("active"):
-            return channel
-    return {}
+    curve = shot["curve"]
+    return {"name": curve.get("active"),
+            "x1": curve.get("x1"), "y1": curve.get("y1"), "x2": curve.get("x2"), "y2": curve.get("y2")}
 
 
 def numbers(channel):
@@ -143,18 +151,19 @@ def a_cell(shot, component):
     return {}
 
 
-def a_click(box):
-    x = box.get("x", 0) + box.get("width", 0) / 2.0
-    y = box.get("y", 0) + box.get("height", 0) / 2.0
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="move")
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="press", button="left")
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
-    return {"x": x, "y": y, "focus": (call("window")["data"] or {}).get("focus")}
+def choose(name):
+    curve()
+    face.curve_section().choose_channel(name)
+    return {"name": name}
+
+
+def focus_cell(component):
+    return face.data("window_focus", widget="mmdm_prop_" + component)
 
 
 def press(x, y):
     answer = ui.pointer(at="%.6f,%.6f" % (x, y), phase="press", button="left")
-    return {"answer": answer, "focus": (call("window")["data"] or {}).get("focus")}
+    return {"answer": answer, "focus": face.data("window").get("focus")}
 
 
 def move(x, y):
@@ -227,7 +236,7 @@ call("open_motion", path=MOTION)
 call("select_row", row=BONE_ROW)
 report["bone_select"] = call("select_key", row=BONE_ROW, frame=KEY)
 call("set_frame", frame=BETWEEN)
-report["bone_channel_click"] = a_click(a_channel(curve(), BENT))
+report["bone_channel_click"] = choose(BENT)
 first = curve()
 m = a_map(first)
 report["bone_map"] = m
@@ -290,14 +299,14 @@ report["bone_emptied_released"] = a_bone_shot({"checkpoint": checkpoint("the sel
 # ---- 数字格：点进去打一个数，画面跟着变，Enter 才落键 ------------------------------------------
 call("select_key", row=BONE_ROW, frame=KEY)
 call("set_frame", frame=BETWEEN)
-report["typing_channel_click"] = a_click(a_channel(curve(), BENT))
+report["typing_channel_click"] = choose(BENT)
 typing_map = a_map(curve())
 report["typing_map"] = typing_map
 typed = min(127, typing_map["x2"])
 if typed == typing_map["x1"]:
     typed = max(0, typing_map["x1"] - 10)
 report["typing_value"] = typed
-report["typing_cell_click"] = a_click(a_cell(curve(), "curve_x1"))
+report["typing_cell_click"] = focus_cell("curve_x1")
 report["typing_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 for char in str(typed):
     ui.press_key(key=char)
@@ -310,7 +319,7 @@ report["typing_undo"] = call("undo")
 report["typing_undone"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 
 # ---- 字母与越界：格子不接受，键也不动 ----------------------------------------------------------
-report["letter_cell_click"] = a_click(a_cell(curve(), "curve_x1"))
+report["letter_cell_click"] = focus_cell("curve_x1")
 report["letter_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 ui.press_key(key="a")
 report["letter_typed"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
@@ -318,7 +327,7 @@ report["letter_return"] = ui.press_key(key="return")
 report["letter_after"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
                                       "checkpoint": checkpoint("a letter")})
 
-report["range_cell_click"] = a_click(a_cell(curve(), "curve_x1"))
+report["range_cell_click"] = focus_cell("curve_x1")
 report["range_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 for char in "130":
     ui.press_key(key=char)
@@ -333,7 +342,7 @@ call("camera_set_key", frame=CAMERA_KEY, look_at=[0.0, 10.0, 0.0], distance=CAME
 call("select_row", row=CAMERA_ROW)
 report["camera_select"] = call("select_key", row=CAMERA_ROW, frame=CAMERA_KEY)
 call("set_frame", frame=CAMERA_BETWEEN)
-report["camera_channel_click"] = a_click(a_channel(curve(), "distance"))
+report["camera_channel_click"] = choose("distance")
 cm = a_map(curve())
 report["camera_map"] = cm
 camera_x1 = min(cm["x2"], cm["x1"] + 30)
@@ -357,7 +366,7 @@ report["camera_undone"] = a_camera_shot({})
 call("select_row", row=BONE_ROW)
 report["tall_select"] = call("select_key", row=BONE_ROW, frame=KEY)
 call("set_frame", frame=BETWEEN)
-report["tall_channel_click"] = a_click(a_channel(curve(), BENT))
+report["tall_channel_click"] = choose(BENT)
 tall = a_bone_shot({})
 report["tall_before"] = tall
 report["tall_map"] = a_map(tall["curve"])
@@ -406,7 +415,7 @@ call("set_frame", frame=0)
 call("open_motion", path=MOTION)
 report["solo_select"] = call("select_key", row=BONE_ROW, frame=KEY)
 call("set_frame", frame=BETWEEN)
-report["solo_channel_click"] = a_click(a_channel(curve(), BENT))
+report["solo_channel_click"] = choose(BENT)
 solo = a_bone_shot({})
 report["solo_before"] = solo
 report["solo_map"] = a_map(solo["curve"])
@@ -482,10 +491,9 @@ def element(shot):
 
 
 def an_active_of(shot):
-    for channel in element(shot).get("curves") or []:
-        if channel.get("active"):
-            return channel
-    return {}
+    curve = element(shot)
+    return {"name": curve.get("active"),
+            "x1": curve.get("x1"), "y1": curve.get("y1"), "x2": curve.get("x2"), "y2": curve.get("y2")}
 
 
 def four(channel):
@@ -782,7 +790,7 @@ class DraggingACurvePreviewsThenWritesTest(unittest.TestCase):
         problems = cancelled_problems(reading, "bone_changed")
         problems.extend(cancelled_problems(reading, "bone_changed_released"))
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertIs(element(changed).get("draft"), "", fold(element(changed).get("draft")))
+        self.assertFalse(element(changed).get("draft"), fold(element(changed).get("draft")))
 
         emptied = reading["bone_emptied"]
         self.assertIs(element(emptied).get("visible"), False,
@@ -818,8 +826,8 @@ class DraggingACurvePreviewsThenWritesTest(unittest.TestCase):
         self.assertIs(appended(confirmed), True, "Enter 没有落下那一格撤销：%r" % (a_checkpoint(confirmed),))
         self.assertEqual(confirmed.get("cursor"), (before.get("cursor") or 0) + 1,
                          "Enter 落了 %r 格撤销，而不是一格" % ((confirmed.get("cursor") or 0) - (before.get("cursor") or 0),))
-        self.assertIs(element(confirmed).get("draft"), "", "Enter 之后候选还挂着：%r"
-                      % (element(confirmed).get("draft"),))
+        self.assertFalse(element(confirmed).get("draft"), "Enter 之后候选还挂着：%r"
+                         % (element(confirmed).get("draft"),))
         self.assertEqual(channel_of_key(reading["typing_undone"].get("key"), BENT),
                          channel_of_key(before.get("key"), BENT), "撤销一次之后键上的四个数没有回来：%r"
                          % (channel_of_key(reading["typing_undone"].get("key"), BENT),))

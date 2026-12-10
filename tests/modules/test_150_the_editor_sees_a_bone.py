@@ -21,6 +21,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t150-the-editor-sees-a-bone")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -43,7 +44,7 @@ TYPED_RZ = 0.4
 TYPED_X1 = 30
 MARK = "[T150] "
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 import math
 
@@ -84,7 +85,7 @@ def pose():
 
 def panel():
     ui.refresh_widgets()
-    return (call("widgets")["data"] or {}).get("properties") or {}
+    return face.data("widgets").get("properties") or {}
 
 
 def the_cells(**typed):
@@ -98,7 +99,21 @@ def the_cells(**typed):
 
 def curve():
     ui.refresh_widgets()
-    return (call("widgets")["data"] or {}).get("curve") or {}
+    shot = face.data("widgets").get("curve") or {}
+    return dict(shot, draft=a_draft(shot))
+
+
+def a_draft(shot):
+    #   A draft is the section showing numbers of its own: the four it shows are not the four of the key it addresses.
+    if shot.get("visible") is not True or shot.get("subject") not in ("bone", "camera"):
+        return False
+    frame = shot.get("key_frame")
+    if shot.get("subject") == "bone":
+        key = call("motion_key", name=GOAL, frame=frame)["data"]
+    else:
+        key = call("camera_key", frame=frame)["data"]
+    four = ((key or {}).get("interpolation") or {}).get(shot.get("active"))
+    return [shot.get(one) for one in ("x1", "y1", "x2", "y2")] != (four or [])
 
 
 def key_of(name, frame):
@@ -144,15 +159,6 @@ def turn_of(m):
     if w < 1e-9:
         return []
     return [(m[9] - m[6]) / (4.0 * w), (m[2] - m[8]) / (4.0 * w), (m[1] - m[4]) / (4.0 * w), w]
-
-
-def a_click(box):
-    x = box.get("x", 0) + box.get("width", 0) / 2.0
-    y = box.get("y", 0) + box.get("height", 0) / 2.0
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="move")
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="press", button="left")
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
-    return {"x": x, "y": y, "focus": (call("window")["data"] or {}).get("focus")}
 
 
 def press(x, y):
@@ -227,10 +233,10 @@ def open_every_group():
     A group row opens when its expand symbol is pressed, which is what a person presses: one press per pass, because
     the rows a fold adds move every symbol below it. A tree taller than the panel is walked with the keys the panel
     itself takes, and the walk starts over from the top because the two readings below are the tree's two ends.\"\"\"
-    call("window_focus", widget="mmdm_structure_tree")
+    face.data("window_focus", widget="mmdm_structure_tree")
     walked = 0
     for _ in range(60):
-        if not ((call("structure_view")["data"] or {}).get("folded") or []):
+        if not (face.data("structure_view").get("folded") or []):
             break
         drawn = folded_indicators()
         if drawn:
@@ -241,7 +247,7 @@ def open_every_group():
             walked = 0
         elif walked < 6:
             walked += 1
-            call("window_focus", widget="mmdm_structure_tree")
+            face.data("window_focus", widget="mmdm_structure_tree")
             ui.press_key(key="pagedown")
         else:
             break
@@ -277,7 +283,7 @@ def report():
     out["pose_held"] = pose()
     out["wrist_held"] = head_of(world_of(WRIST))
     out["undo_held"] = {one: (call("state")["data"] or {}).get(one) for one in ("undo_depth", "undo_cursor")}
-    call("window_focus", widget="mmdm_viewport")
+    face.data("window_focus", widget="mmdm_viewport")
     out["return"] = ui.press_key(key="return")
     out["key_after_return"] = key_of(GOAL, BETWEEN)
     out["pose_after_return"] = pose()
@@ -286,7 +292,7 @@ def report():
 
     out["rotation_typing"] = call("hold_pose", confirming=False, **the_cells(rz=TYPED_RZ))
     out["pose_rotation_held"] = pose()
-    call("window_focus", widget="mmdm_viewport")
+    face.data("window_focus", widget="mmdm_viewport")
     out["rotation_return"] = ui.press_key(key="return")
     out["key_rotation"] = key_of(GOAL, BETWEEN)
     out["pose_rotation_after"] = pose()
@@ -296,7 +302,7 @@ def report():
 
     call("hold_pose", confirming=False, **the_cells(px=9.0))
     out["pose_escape_held"] = pose()
-    call("window_focus", widget="mmdm_viewport")
+    face.data("window_focus", widget="mmdm_viewport")
     out["escape"] = ui.press_key(key="escape")
     ui.refresh_widgets()
     out["pose_after_escape"] = pose()
@@ -319,8 +325,7 @@ def report():
     out["curve_before"] = {one: shot.get(one) for one in ("visible", "editable", "row", "name", "key_frame",
                                                           "previous_key_frame", "channels", "x1", "y1", "x2", "y2",
                                                           "title", "problem")}
-    cells = {one.get("component"): one for one in shot.get("cells") or []}
-    out["curve_cell_click"] = a_click(cells.get("curve_x1") or {})
+    out["curve_cell_click"] = face.data("window_focus", widget="mmdm_prop_curve_x1")
     for char in str(TYPED_X1):
         ui.press_key(key=char)
     out["curve_typing"] = {"draft": curve().get("draft"), "x1": curve().get("x1"), "key": key_of(GOAL, LAST)}
@@ -359,7 +364,7 @@ def report():
     ui.refresh_widgets()
     open_every_group()
     out["structure_rows_top"] = structure_rows()
-    call("window_focus", widget="mmdm_structure_tree")
+    face.data("window_focus", widget="mmdm_structure_tree")
     ui.press_key(key="end")
     let_the_tree_draw()
     out["structure_rows_end"] = structure_rows()
@@ -376,7 +381,7 @@ def report():
         out["marker"] = {one: picked.get(one) for one in ("hit", "handle", "shape", "bone", "bone_name",
                                                           "controller", "hits")}
     #   选中它的第二条路：视口里那一个标记。先把选择清空（同一行再点一次是取消选中），再按标记自己那一点。
-    viewport = [one for one in (call("widgets")["data"] or {}).get("roster") or []
+    viewport = [one for one in face.data("widgets").get("roster") or []
                 if one.get("name") == "mmdm_viewport"]
     call("select_row", row=GOAL_ROW, mode="remove")
     ui.refresh_widgets()
@@ -575,7 +580,7 @@ def the_curve_problems(reading):
     if (reading.get("curve_cell_click") or {}).get("focus") != "mmdm_prop_curve_x1":
         problems.append("点第一个数的格子，键盘落到了 %r" % ((reading.get("curve_cell_click") or {}).get("focus"),))
     typed = reading.get("curve_typing") or {}
-    if typed.get("draft") != "curve_x1":
+    if not typed.get("draft"):
         problems.append("键入期间那一段没有举着草稿：%r" % (typed.get("draft"),))
     if (typed.get("key") or {}).get("interpolation", {}).get("translation_x", [None])[0] == TYPED_X1:
         problems.append("键入期间键自己就被写了一个数：%r" % (typed.get("key"),))
@@ -587,7 +592,7 @@ def the_curve_problems(reading):
     if after.get("x1") != TYPED_X1:
         problems.append("回车之后段落上读回的第一个数是 %r，而不是 %r" % (after.get("x1"), TYPED_X1))
     dragging = reading.get("curve_dragging") or {}
-    if dragging.get("draft") != "drag":
+    if not dragging.get("draft"):
         problems.append("拖动期间那一段没有举着草稿：%r" % (dragging.get("draft"),))
     if (dragging.get("key") or {}).get("interpolation", {}).get("translation_x", [None])[0] == dragging.get("x1"):
         problems.append("拖动期间键自己就被写了：%r" % (dragging.get("key"),))

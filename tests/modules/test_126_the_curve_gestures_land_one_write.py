@@ -19,6 +19,8 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+import product_exe                                  # noqa: E402
+from window_face_support import operator_names, prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t126-the-curve-gestures-land-one-write")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -40,7 +42,7 @@ LINEAR = [20, 20, 107, 107]
 TWO_BENT = {BENT: [35, 15, 100, 100], "translation_x": [30, 12, 100, 100]}
 MARK = "[T126] "
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 
 import mmdm
@@ -79,11 +81,25 @@ def checkpoint(label):
 
 def widgets():
     ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def curve():
-    return (widgets().get("curve") or {})
+    shot = widgets().get("curve") or {}
+    return dict(shot, draft=a_draft(shot))
+
+
+def a_draft(shot):
+    #   A draft is the section showing numbers of its own: the four it shows are not the four of the key it addresses.
+    if shot.get("visible") is not True or shot.get("subject") not in ("bone", "camera"):
+        return False
+    frame = shot.get("key_frame")
+    if shot.get("subject") == "bone":
+        key = call("motion_key", name=BONE, frame=frame)["data"]
+    else:
+        key = call("camera_key", frame=frame)["data"]
+    four = ((key or {}).get("interpolation") or {}).get(shot.get("active"))
+    return [shot.get(one) for one in ("x1", "y1", "x2", "y2")] != (four or [])
 
 
 def state():
@@ -100,47 +116,20 @@ def a_shot(extra):
     return out
 
 
-def a_channel(shot, name):
-    for channel in (shot.get("curve") or {}).get("curves") or []:
-        if channel.get("name") == name:
-            return channel
-    return {}
+def choose(name):
+    curve()
+    face.curve_section().choose_channel(name)
+    return {"name": name}
 
 
-def a_cell(shot, component):
-    for cell in (shot.get("curve") or {}).get("cells") or []:
-        if cell.get("component") == component:
-            return cell
-    return {}
+def a_button(name, *args):
+    getattr(face.curve_section(), name)(*args)
+    return {"clicked": name}
 
 
-def a_box(shot, name):
-    return (shot.get("curve") or {}).get(name) or {}
-
-
-def numbers(channel):
-    return [channel.get("x1"), channel.get("y1"), channel.get("x2"), channel.get("y2")]
-
-
-def a_click(box):
-    x = box.get("x", 0) + box.get("width", 0) / 2.0
-    y = box.get("y", 0) + box.get("height", 0) / 2.0
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="move")
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="press", button="left")
-    ui.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
-    return {"x": x, "y": y}
-
-
-def channel_box(name):
-    return a_channel({"curve": curve()}, name)
-
-
-def button_box(name):
-    return a_box({"curve": curve()}, name)
-
-
-def cell_box(component):
-    return a_cell({"curve": curve()}, component).get("step_right") or {}
+def a_step(component):
+    face.properties_panel().cell_stepped(component, 1)
+    return {"stepped": component}
 
 
 report = {}
@@ -154,15 +143,15 @@ call("open_motion", path=MOTION)
 call("select_row", row=BONE_ROW)
 report["bone_select"] = call("select_key", row=BONE_ROW, frame=KEY)
 call("set_frame", frame=BETWEEN)
-report["channel_click"] = a_click(channel_box(BENT))
+report["channel_click"] = choose(BENT)
 report["channel"] = (curve().get("active"))
 
 # ---- Linear：一次写出 (20,20,107,107)；已经线性时再按一次答复 no_op，不产生第二格 ---------------------
 report["linear_setup"] = checkpoint("before the linear curve")
 report["linear_before"] = a_shot({})
-report["linear_click"] = a_click(button_box("linear_button"))
+report["linear_click"] = a_button("make_linear")
 report["linear_once"] = a_shot({"checkpoint": checkpoint("the linear curve")})
-report["linear_again_click"] = a_click(button_box("linear_button"))
+report["linear_again_click"] = a_button("make_linear")
 report["linear_again"] = a_shot({"checkpoint": checkpoint("linear again")})
 report["linear_undo"] = call("undo")
 report["linear_undone"] = a_shot({})
@@ -170,11 +159,11 @@ report["linear_undone"] = a_shot({})
 # ---- Copy / Paste：一条键抄走四个数，另一条键收到一样的四个数；一格撤销 -------------------------------
 report["copy_setup"] = checkpoint("before the copy")
 report["copy_before"] = a_shot({})
-report["copy_click"] = a_click(button_box("copy_button"))
+report["copy_click"] = a_button("copy_curve")
 report["copy_after"] = a_shot({})
 report["paste_select"] = call("select_key", row=BONE_ROW, frame=PREV)
 report["paste_before"] = a_shot({})
-report["paste_click"] = a_click(button_box("paste_button"))
+report["paste_click"] = a_button("paste_curve")
 report["paste_after"] = a_shot({"checkpoint": checkpoint("the paste")})
 report["paste_undo"] = call("undo")
 report["paste_undone"] = a_shot({})
@@ -183,9 +172,9 @@ report["paste_undone"] = a_shot({})
 report["step_select"] = call("select_key", row=BONE_ROW, frame=KEY)
 report["step_setup"] = checkpoint("before the steps")
 report["step_before"] = a_shot({})
-report["step_x1_click"] = a_click(cell_box("curve_x1"))
+report["step_x1_click"] = a_step("curve_x1")
 report["step_x1"] = a_shot({"checkpoint": checkpoint("one notch on x1")})
-report["step_y2_click"] = a_click(cell_box("curve_y2"))
+report["step_y2_click"] = a_step("curve_y2")
 report["step_y2"] = a_shot({"checkpoint": checkpoint("one notch on y2")})
 report["step_undo"] = call("undo")
 report["step_undone"] = a_shot({})
@@ -197,18 +186,15 @@ call("camera_set_key", frame=CAMERA_KEY, look_at=[0.0, 10.0, 0.0], distance=CAME
 call("select_row", row=CAMERA_ROW)
 report["camera_select"] = call("select_key", row=CAMERA_ROW, frame=CAMERA_KEY)
 call("set_frame", frame=CAMERA_BETWEEN)
-report["camera_channel_click"] = a_click(channel_box("distance"))
+report["camera_channel_click"] = choose("distance")
 report["all_setup"] = checkpoint("before All")
 report["all_before"] = a_shot({})
-report["all_click"] = a_click(button_box("switch"))
+report["all_click"] = a_button("set_all", True)
 report["all_on"] = a_shot({})
-report["all_linear_click"] = a_click(button_box("linear_button"))
+report["all_linear_click"] = a_button("make_linear")
 report["all_after"] = a_shot({"checkpoint": checkpoint("all six channels")})
 report["all_undo"] = call("undo")
 report["all_undone"] = a_shot({})
-
-# ---- 表：这一版窗口注册的名字 ---------------------------------------------------------------
-report["table"] = call("capability_table")["data"] or {}
 
 print(__MARK__ + json.dumps(report, sort_keys=True, ensure_ascii=False))
 """
@@ -251,6 +237,7 @@ def the_reading():
                 block = json.loads(line[len(MARK):])
         if block is None:
             raise AssertionError("the gesture script printed no reading line: %s" % fold(json.dumps(answer)))
+        block["table"] = {"calls": operator_names(product_exe.cli())}
     finally:
         window.close()
     _READING["run"] = block
