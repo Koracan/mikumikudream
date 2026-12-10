@@ -35,8 +35,8 @@ class Refused(Exception):
 
 
 def window():
-    from mmdm import ui
-    found = ui.window()
+    import mmdm
+    found = mmdm.window.window()
     if found is None or found == "no window":
         raise Refused("this run has no window; nothing was read")
     return found
@@ -240,10 +240,10 @@ def screenshot(path):
 
 def window_data():
     from PySide6.QtGui import QGuiApplication
-    from mmdm import ui
+    import mmdm
     main = window()
     shown = scene()
-    canvas = ui.viewport_canvas()
+    canvas = mmdm.window.viewport_canvas()
     wilting = QGuiApplication.platformName()
     return {"name": shown.objectName(),
             "title": main.property("title"),
@@ -349,8 +349,8 @@ def _menu_items(view):
 
 
 def refresh():
-    from mmdm import ui
-    told = dict(ui.refresh_widgets())
+    import mmdm
+    told = dict(mmdm.window.refresh_widgets())
     from PySide6.QtCore import QCoreApplication
     QCoreApplication.processEvents()
     return told

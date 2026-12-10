@@ -1,10 +1,10 @@
 import mmdm
-from mmdm import dialogs
+from mmdm import window
 from mmdm_file import project_files
 
 
 def main():
-    path = dialogs.open_path('dialog.open-project.caption', project_files.FILTERS)
+    path = window.open_path('dialog.open-project.caption', project_files.FILTERS)
     if path is None:
         print('no project was opened: nobody answered')
         return

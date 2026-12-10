@@ -1,12 +1,12 @@
 import mmdm
-from mmdm import dialogs
+from mmdm import window
 from mmdm_file import project_files
 
 
 def main():
     path = mmdm.invoke_operator('state')['data']['project_path']
     if not path:
-        path = dialogs.save_path('dialog.save-project.caption', project_files.FILTERS)
+        path = window.save_path('dialog.save-project.caption', project_files.FILTERS)
         if path is None:
             print('nothing was saved: nobody answered the save dialog')
             return

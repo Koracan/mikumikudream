@@ -1,5 +1,5 @@
 import mmdm
-from mmdm import ui
+from mmdm import window
 
 AGGREGATE = ('group', 'model')
 
@@ -9,7 +9,7 @@ def call(name, **params):
 
 
 def time_view():
-    return ui.window().property('timeView')
+    return window.window().property('timeView')
 
 
 #   The rows the time view draws, in the order it draws them: its own filter over the one row table, which is what the
@@ -17,7 +17,7 @@ def time_view():
 def drawn_identities():
     #   The rows the view draws are its last publish, so a script that changed the filter in this same run sees the
     #   previous page unless it asks for the publish here.
-    ui.refresh_widgets()
+    window.refresh_widgets()
     model = time_view().property('rowsModel')
     named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
     return [str(model.data(model.index(at, 0), named['identity'])) for at in range(model.rowCount())]

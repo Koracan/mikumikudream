@@ -70,7 +70,7 @@ def a_named_answer(*args, **kwargs):
     return %(named)s
 
 
-dialogs.save_path = a_named_answer
+window.save_path = a_named_answer
 _invoke('new_project')
 asked_named = len(asked)
 called_named = len(called)

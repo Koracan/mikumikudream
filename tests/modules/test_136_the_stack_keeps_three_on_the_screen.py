@@ -23,11 +23,11 @@ TMP = tmp_root.tmp_dir("t136-three-on-screen")
 MARK = "[T136] "
 
 #: 窗口一起来就有的那几句（这一跑的数据目录里没有 commands 模块）先双击点掉，后面的读数从空屏幕算起。
-#: mmdm.ui.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#: mmdm.window.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
 #: 只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -36,91 +36,91 @@ from PySide6.QtTest import QTest
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 
 for _ in range(6):
-    rows = ui.toasts()
+    rows = window.toasts()
     if not rows:
         break
     row = rows[-1]
     QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                       QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = ui.toasts()
+result = window.toasts()
 '''
 
 #: 同一句话两个类别：类别是句子的一部分，所以它是第二条。
 SAME_WORDS = r'''
-from mmdm import ui
+from mmdm import window
 
 words = "the same words in the two kinds"
-info = ui.toast(words, "info")
-failure = ui.toast(words, "failure")
-result = {"info": info, "failure": failure, "rows": ui.toasts()}
+info = window.toast(words, "info")
+failure = window.toast(words, "failure")
+result = {"info": info, "failure": failure, "rows": window.toasts()}
 '''
 
 #: 连起四条：前三条在屏上，第四条在排队；再起那两句已经有的，屏上与队列都不该增加。
 FOUR = r'''
-from mmdm import ui
+from mmdm import window
 
 names = ["the first row",
          "the second row",
          "the third row",
          "the fourth row"]
-ids = [ui.toast(text, "failure") for text in names]
-rows = ui.toasts()
+ids = [window.toast(text, "failure") for text in names]
+rows = window.toasts()
 result = {
     "names": names,
     "ids": ids,
     "rows": rows,
     "keys": sorted(rows[0]) if rows else [],
-    "again": ui.toast(names[0], "failure"),
-    "waiting_again": ui.toast(names[3], "failure"),
-    "after_the_duplicates": ui.toasts(),
+    "again": window.toast(names[0], "failure"),
+    "waiting_again": window.toast(names[3], "failure"),
+    "after_the_duplicates": window.toasts(),
 }
 '''
 
 #: 一个句子的时钟腾出格子，队首接手同一个位置。
 CLOCKS = r'''
-from mmdm import ui
+from mmdm import window
 
-ids = [ui.toast("a failure that stays", "failure"),
-       ui.toast("another failure that stays", "failure"),
-       ui.toast("a note that leaves on its own", "info"),
-       ui.toast("a note that waits its turn", "info")]
-result = {"ids": ids, "rows": ui.toasts()}
+ids = [window.toast("a failure that stays", "failure"),
+       window.toast("another failure that stays", "failure"),
+       window.toast("a note that leaves on its own", "info"),
+       window.toast("a note that waits its turn", "info")]
+result = {"ids": ids, "rows": window.toasts()}
 '''
 
 READ = r'''
-from mmdm import ui
-result = ui.toasts()
+from mmdm import window
+result = window.toasts()
 '''
 
 #: 点掉一条：按读数里的矩形中心双击，不读像素。
 CLICK = r'''
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = [one for one in ui.toasts() if one["id"] == __ID__][0]
+row = [one for one in window.toasts() if one["id"] == __ID__][0]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                   QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = ui.toasts()
+result = window.toasts()
 '''
 
 CLICK_THE_LOWEST = r'''
 import mmdm
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
-row = ui.toasts()[-1]
+row = window.toasts()[-1]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                   QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-result = ui.toasts()
+result = window.toasts()
 '''
 
 _ARM = {}

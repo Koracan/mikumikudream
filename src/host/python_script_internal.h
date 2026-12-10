@@ -25,7 +25,7 @@ void program_directories_on_path();
 std::vector<std::string> program_script_directories();
 
 //  The library's home: one mmdm/ beside that python_scripts directory, so import mmdm.i18n and from mmdm import
-//  dialogs resolve the way every other module of this program does.
+//  window resolve the way every other module of this program does.
 void give_mmdm_its_path(PyObject *module);
 
 }

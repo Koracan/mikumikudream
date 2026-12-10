@@ -2,7 +2,7 @@ import os
 import sys
 
 from mmdm import i18n
-from mmdm import ui
+from mmdm import window
 from mmdm_file import opening
 
 
@@ -12,7 +12,7 @@ def _stderr(text):
 
 def _no_door(name):
     _stderr('the dropped path %s is not one this window opens' % name)
-    ui.toast(i18n.tr('toast.problem.drop_unknown') % name, 'failure')
+    window.toast(i18n.tr('toast.problem.drop_unknown') % name, 'failure')
 
 
 def _why(failure):
@@ -24,26 +24,26 @@ def _why(failure):
 def _refused(path, failure):
     why = _why(failure)
     _stderr('the dropped file %s could not be opened: %s' % (path, why))
-    ui.toast(i18n.tr('toast.problem.drop_failed') % (path, why), 'failure')
+    window.toast(i18n.tr('toast.problem.drop_failed') % (path, why), 'failure')
 
 
 def _landed(door, path, data):
     """What one dropped file that landed says: the door that took it, and the counts that door counted."""
     name = os.path.basename(path)
     if door == 'add_model':
-        ui.toast(i18n.tr('toast.drop.model') % (name, data['bones']))
+        window.toast(i18n.tr('toast.drop.model') % (name, data['bones']))
     elif door == 'open_motion' and data['skipped_camera_keys']:
         left_out = (name, data['bone_keys'], data['morph_keys'], data['skipped_camera_keys'])
-        ui.toast(i18n.tr('toast.drop.motion_left_out') % left_out)
+        window.toast(i18n.tr('toast.drop.motion_left_out') % left_out)
     elif door == 'open_motion':
-        ui.toast(i18n.tr('toast.drop.motion') % (name, data['bone_keys'], data['morph_keys']))
+        window.toast(i18n.tr('toast.drop.motion') % (name, data['bone_keys'], data['morph_keys']))
     elif door == 'open_camera' and (data['skipped_bone_keys'] or data['skipped_morph_keys']):
         left_out = (name, data['camera_keys'], data['skipped_bone_keys'], data['skipped_morph_keys'])
-        ui.toast(i18n.tr('toast.drop.camera_left_out') % left_out)
+        window.toast(i18n.tr('toast.drop.camera_left_out') % left_out)
     elif door == 'open_camera':
-        ui.toast(i18n.tr('toast.drop.camera') % (name, data['camera_keys']))
+        window.toast(i18n.tr('toast.drop.camera') % (name, data['camera_keys']))
     else:
-        ui.toast(i18n.tr('toast.drop.project') % (name, data['instances']))
+        window.toast(i18n.tr('toast.drop.project') % (name, data['instances']))
 
 
 def open_dropped(urls):

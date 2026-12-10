@@ -5,7 +5,7 @@ import traceback
 
 import mmdm
 from mmdm import i18n
-from mmdm import ui
+from mmdm import window
 from PySide6.QtCore import QObject, QUrl, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlContext, QQmlEngine, QQmlExpression
@@ -51,11 +51,12 @@ def _report(plugin, directory, what, key, failure):
     english = "plugin '%s' at %s: %s: %s" % (plugin, directory, what, reason)
     _stderr(english)
     _stderr(''.join(traceback.format_exception(failure)).rstrip('\n'))
-    ui.toast(_told(key, english, plugin, directory, reason), 'failure')
+    window.toast(_told(key, english, plugin, directory, reason), 'failure')
 
 
 def _the_scene():
-    scene = next((window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)), None)
+    scene = next((candidate for candidate in QGuiApplication.topLevelWindows()
+                  if isinstance(candidate, QQuickWindow)), None)
     if scene is None:
         raise RuntimeError('the scene has no window to hang a plugin row on')
     return scene

@@ -29,7 +29,7 @@ DRIVER = '''import json
 import os
 
 import mmdm
-from mmdm import dialogs
+from mmdm import window
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
@@ -68,10 +68,10 @@ def save_path(caption, filters):
 
 if ANSWER is not None:
     for name in ('open_path', 'save_path', 'integer', 'choice'):
-        setattr(dialogs, name, unexpected)
-    setattr(dialogs, 'choice', answered)
+        setattr(window, name, unexpected)
+    setattr(window, 'choice', answered)
     if SAVE_TO:
-        setattr(dialogs, 'save_path', save_path)
+        setattr(window, 'save_path', save_path)
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 out = {'visible_before': scene.isVisible()}

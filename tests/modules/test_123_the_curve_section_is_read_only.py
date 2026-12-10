@@ -54,11 +54,11 @@ CHANNEL_KEYS = ("translation_x", "translation_y", "translation_z", "rotation", "
 SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 
-from mmdm import ui
+from mmdm import window
 
 
 def widgets():
-    ui.refresh_widgets()
+    window.refresh_widgets()
     return face.data("widgets")
 
 
@@ -158,7 +158,7 @@ out["known_drawn"] = the_drawn_plot()
 # ---- 一条线性曲线：四个数落在对角线上，画出来的折线也就落在对角线上 ----------------------------------
 out["linear_write"] = call("motion_set_key", name=__BONE__, frame=__SECOND__,
                            interpolation={"translation_x": __LINEAR__})
-ui.refresh_widgets()
+window.refresh_widgets()
 out["linear_curve"] = a_curve()
 out["linear_drawn"] = the_drawn_plot()
 
@@ -201,7 +201,7 @@ def a_layout():
 
 def a_turn(box, notches):
     at = "%d,%d" % (int(box.get("x", 0) + box.get("width", 0) / 2), int(box.get("y", 0) + box.get("height", 0) / 2))
-    return ui.pointer(at=at, phase="wheel", notches=notches)
+    return window.pointer(at=at, phase="wheel", notches=notches)
 
 
 call("new_project")
@@ -240,8 +240,8 @@ out["layout_camera_last"] = out["layout_camera_end"]["cells"].get("camera_fov")
 # 滚进来的格照常收键盘：点进去打一个数，Enter 落笔
 out["layout_camera_fov_click"] = face.data("window_focus", widget="mmdm_prop_camera_fov")
 for char in "30":
-    ui.press_key(key=char)
-out["layout_camera_fov_return"] = ui.press_key(key="return")
+    window.press_key(key=char)
+out["layout_camera_fov_return"] = window.press_key(key="return")
 out["layout_camera_fov"] = [one.get("value") for one in a_layout()["camera_values"]
                             if one.get("component") == "camera_fov"]
 

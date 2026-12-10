@@ -89,9 +89,9 @@ def a_console_line_that_fails():
 def a_console_line_that_fails_inside_a_run():
     return a_script(
         "import mmdm",
-        "from mmdm import ui",
+        "from mmdm import window",
         "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
-        "ui.console(%s)" % json.dumps(a_console_line_that_fails()),
+        "window.console(%s)" % json.dumps(a_console_line_that_fails()),
         "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
     )
 

@@ -51,7 +51,7 @@ SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 
 import mmdm
-from mmdm import ui
+from mmdm import window
 
 MODEL = __MODEL__
 MOTION = __MOTION__
@@ -75,7 +75,7 @@ def checkpoint(label):
 
 
 def widgets():
-    ui.refresh_widgets()
+    window.refresh_widgets()
     return face.data("widgets")
 
 
@@ -152,16 +152,16 @@ def focus_cell(component):
 
 
 def press(x, y):
-    answer = ui.pointer(at="%.6f,%.6f" % (x, y), phase="press", button="left")
+    answer = window.pointer(at="%.6f,%.6f" % (x, y), phase="press", button="left")
     return {"answer": answer, "focus": face.data("window").get("focus")}
 
 
 def move(x, y):
-    return ui.pointer(at="%.6f,%.6f" % (x, y), phase="move", button="left", held=True)
+    return window.pointer(at="%.6f,%.6f" % (x, y), phase="move", button="left", held=True)
 
 
 def release(x, y):
-    return ui.pointer(at="%.6f,%.6f" % (x, y), phase="release", button="left")
+    return window.pointer(at="%.6f,%.6f" % (x, y), phase="release", button="left")
 
 
 def a_map(shot):
@@ -243,11 +243,11 @@ report["bone_before"] = a_bone_shot({})
 report["bone_press"] = press(m["point1"][0], m["point1"][1])
 report["bone_pressed"] = a_bone_shot({})
 move(px, py)
-# 拖动到一半：这一格只可能是候选写的；mmdm.ui 的刷新与钟的一拍都不许把手里的草稿覆盖掉。
+# 拖动到一半：这一格只可能是候选写的；mmdm.window 的刷新与钟的一拍都不许把手里的草稿覆盖掉。
 report["bone_dragging"] = a_bone_shot({"checkpoint": checkpoint("the drag in hand"),
-                                      "refresh": ui.refresh_widgets(),
-                                      "beat": call("beat", width=ui.viewport_canvas()[0],
-                                                    height=ui.viewport_canvas()[1])})
+                                      "refresh": window.refresh_widgets(),
+                                      "beat": call("beat", width=window.viewport_canvas()[0],
+                                                    height=window.viewport_canvas()[1])})
 release(px, py)
 report["bone_released"] = a_bone_shot({"checkpoint": checkpoint("the drag")})
 report["bone_undo"] = call("undo")
@@ -299,10 +299,10 @@ report["typing_value"] = typed
 report["typing_cell_click"] = focus_cell("curve_x1")
 report["typing_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 for char in str(typed):
-    ui.press_key(key=char)
+    window.press_key(key=char)
 report["typing_during"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
                                       "checkpoint": checkpoint("the number in hand")})
-report["typing_return"] = ui.press_key(key="return")
+report["typing_return"] = window.press_key(key="return")
 report["typing_confirmed"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
                                           "checkpoint": checkpoint("the typed number")})
 report["typing_undo"] = call("undo")
@@ -311,18 +311,18 @@ report["typing_undone"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 # ---- 字母与越界：格子不接受，键也不动 ----------------------------------------------------------
 report["letter_cell_click"] = focus_cell("curve_x1")
 report["letter_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
-ui.press_key(key="a")
+window.press_key(key="a")
 report["letter_typed"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
-report["letter_return"] = ui.press_key(key="return")
+report["letter_return"] = window.press_key(key="return")
 report["letter_after"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
                                       "checkpoint": checkpoint("a letter")})
 
 report["range_cell_click"] = focus_cell("curve_x1")
 report["range_before"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
 for char in "130":
-    ui.press_key(key=char)
+    window.press_key(key=char)
 report["range_typed"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1")})
-report["range_return"] = ui.press_key(key="return")
+report["range_return"] = window.press_key(key="return")
 report["range_after"] = a_bone_shot({"cell": a_cell(curve(), "curve_x1"),
                                      "checkpoint": checkpoint("a number past 127")})
 
@@ -346,7 +346,7 @@ report["camera_before"] = a_camera_shot({})
 report["camera_press"] = press(cm["point1"][0], cm["point1"][1])
 move(cpx, cpy)
 report["camera_dragging"] = a_camera_shot({"checkpoint": checkpoint("the camera drag in hand"),
-                                          "refresh": ui.refresh_widgets()})
+                                          "refresh": window.refresh_widgets()})
 release(cpx, cpy)
 report["camera_released"] = a_camera_shot({"checkpoint": checkpoint("the camera drag")})
 report["camera_undo"] = call("undo")
@@ -529,7 +529,7 @@ def preview_problems(reading, subject, bent):
     if element(dragging).get("point1") == element(before).get("point1"):
         problems.append("拖动中间第一个控制点还站在原处：%r" % (element(dragging).get("point1"),))
     if (dragging.get("refresh") or {}).get("error"):
-        problems.append("拖动中间 mmdm.ui 的刷新被拒绝了：%r" % (fold(str(dragging.get("refresh"))),))
+        problems.append("拖动中间 mmdm.window 的刷新被拒绝了：%r" % (fold(str(dragging.get("refresh"))),))
     return problems
 
 

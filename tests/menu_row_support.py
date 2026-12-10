@@ -2,14 +2,14 @@
 """Drive one real menu row of the window program with one dialog function replaced.
 
 A criterion that needs an answer a person would give replaces one of the dialog functions in sys.modules (the
-four mmdm.dialogs answers for a path, a number or a question, and the export row's own dialog) and triggers the
+four mmdm.window answers for a path, a number or a question, and the export row's own dialog) and triggers the
 row that asks for it; the row's script calls the function by its qualified name, so the fake answers. Every
 operator the row calls is recorded, which is what lets a criterion say that a dismissed dialog called no
 operator at all.
 
 The row itself is the scene's own: a row the scene writes as an Action is found by its object name and
 triggered, exactly as a click does. The driver is a file outside the app's python_scripts directory, run by the
-program's own python entry, so it also shows that mmdm.dialogs and mmdm.i18n are importable from anywhere.
+program's own python entry, so it also shows that mmdm.window and mmdm.i18n are importable from anywhere.
 """
 import json
 import os
@@ -30,14 +30,14 @@ from gui_shell_support import gui_environment  # noqa: E402
 TMP = tmp_root.tmp_dir("menu-row-dialogs")
 MARK = "[ROW] "
 #: 每一个可以被假答复顶掉的弹窗函数，以及它住在哪个模块：前四个是那个共用的弹窗助手，导出行的那台与物理配置那台各自住。
-DIALOGS = {"open_path": ("mmdm.dialogs", "open_path"), "save_path": ("mmdm.dialogs", "save_path"),
-           "integer": ("mmdm.dialogs", "integer"), "choice": ("mmdm.dialogs", "choice"),
+DIALOGS = {"open_path": ("mmdm.window", "open_path"), "save_path": ("mmdm.window", "save_path"),
+           "integer": ("mmdm.window", "integer"), "choice": ("mmdm.window", "choice"),
            "ask": ("mmdm_file.export_dialog", "ask"),
            "physics_ask": ("mmdm_edit.physics_config_dialog", "ask")}
 
 DRIVER = operator_call_support.prelude() + '''import json
 
-from mmdm import dialogs
+from mmdm import window
 from mmdm import i18n
 from mmdm_edit import physics_config_dialog
 from mmdm_file import export_dialog
@@ -51,7 +51,7 @@ MODULE = __MODULE__
 ANSWER = json.loads(__ANSWER__)
 MARK = __MARK__
 DIALOGS = __DIALOGS__
-MODULES = {'mmdm.dialogs': dialogs, 'mmdm_file.export_dialog': export_dialog,
+MODULES = {'mmdm.window': window, 'mmdm_file.export_dialog': export_dialog,
            'mmdm_edit.physics_config_dialog': physics_config_dialog}
 
 called = []
@@ -85,7 +85,7 @@ def trigger_the_row():
 
 
 __BEFORE__
-out = {'asked': asked, 'called': called, 'modules': [dialogs.__file__, i18n.__file__],
+out = {'asked': asked, 'called': called, 'modules': [window.__file__, i18n.__file__],
        'row_found': row is not None,
        'row_text': None if row is None else row.property('text'),
        'row_enabled': None if row is None else row.property('enabled'),

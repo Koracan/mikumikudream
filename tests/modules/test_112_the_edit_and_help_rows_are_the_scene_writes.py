@@ -39,8 +39,8 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-from mmdm import ui
-from mmdm import dialogs
+from mmdm import window
+from mmdm import window
 from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -137,14 +137,14 @@ STEPS = (
     ("after the redo row", "history_arm('after the redo row')\n"),
     ("keys before", 'mmdm.invoke_operator("set_start_frame", frame=9)\nsay(arm="step")\n'),
     ("key ctrl+z", 'before = history()\n'
-                   'answer = ui.press_key(key="z", ctrl=True)\n'
+                   'answer = window.press_key(key="z", ctrl=True)\n'
                    'say(arm="key", which="ctrl+z", answer=answer, before=before, after=history())\n'),
     ("key the undo row", 'before = history()\n'
                          'row("mmdm_action_undo").trigger(None)\n'
                          'say(arm="key", which="the undo row", answer={"landed": "", "lands_on": "", "bound": False},\n'
                          '    before=before, after=history())\n'),
     ("key ctrl+y", 'before = history()\n'
-                   'answer = ui.press_key(key="y", ctrl=True)\n'
+                   'answer = window.press_key(key="y", ctrl=True)\n'
                    'say(arm="key", which="ctrl+y", answer=answer, before=before, after=history())\n'),
     ("keypose row", 'mmdm.invoke_operator("new_project")\n'
                     'mmdm.invoke_operator("add_model", path=MODEL)\n'
@@ -163,7 +163,7 @@ STEPS = (
                        'mmdm.invoke_operator("add_model", path=MODEL)\n'
                        'say(arm="bone", bone=select_a_bone())\n'
                        'mmdm.invoke_operator("set_frame", frame=11)\n'
-                       'say(arm="key", which="return", answer=ui.press_key(key="return"))\n'
+                       'say(arm="key", which="return", answer=window.press_key(key="return"))\n'
                        'keys_arm("after the return key")\n'),
     ("words in zh", "words('zh')\n"),
     ("the rows in zh", "the_words('zh')\n"),
@@ -173,7 +173,7 @@ STEPS = (
              'for name in ("usage", "about"):\n'
              '    answer = face.data("help_" + name)\n'
              '    row("mmdm_action_help_" + name).trigger(None)\n'
-             '    ui.refresh_widgets()\n'
+             '    window.refresh_widgets()\n'
              '    page[name] = {"payload": answer["payload"], "shown": backend.property("helpText"),\n'
              '                  "panel": backend.property("helpVisible")}\n'
              'say(arm="help", page=page)\n'),
@@ -183,7 +183,7 @@ STEPS = (
                     '    asked.append([json.loads(json.dumps(one)) for one in args])\n'
                     '    return 37\n'
                     '\n'
-                    'dialogs.integer = answered\n'
+                    'window.integer = answered\n'
                     'before = mmdm.invoke_operator("state")["data"]["start_frame"]\n'
                     'row("mmdm_action_edit_start_frame").trigger(None)\n'
                     'say(arm="start_frame", asked=asked, before=before,\n'
@@ -194,7 +194,7 @@ STEPS = (
                               '    asked.append([json.loads(json.dumps(one)) for one in args])\n'
                               '    return None\n'
                               '\n'
-                              'dialogs.integer = dismissed\n'
+                              'window.integer = dismissed\n'
                               'before = mmdm.invoke_operator("state")["data"]["start_frame"]\n'
                               'row("mmdm_action_edit_start_frame").trigger(None)\n'
                               'say(arm="start_frame_dismissed", asked=asked, before=before,\n'

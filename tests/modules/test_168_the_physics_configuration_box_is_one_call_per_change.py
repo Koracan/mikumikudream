@@ -104,8 +104,8 @@ mmdm.invoke_operator = invoke
 
 
 def _beat():
-    from mmdm import ui
-    width, height = ui.viewport_canvas()
+    from mmdm import window
+    width, height = window.viewport_canvas()
     _invoke('beat', width=width, height=height)
 
 
@@ -319,9 +319,9 @@ def a_row(dialog=None, answer=None, probe="", before=""):
 
 _OPEN_BOX = """
 from mmdm_edit import physics_config_dialog
-from mmdm import ui
+from mmdm import window
 
-_beat_width, _beat_height = ui.viewport_canvas()
+_beat_width, _beat_height = window.viewport_canvas()
 _invoke('beat', width=_beat_width, height=_beat_height)
 the_open_box = physics_config_dialog.PhysicsConfigDialog(_invoke('state')['data'],
                                                         _invoke('world_diagnostics')['data'])

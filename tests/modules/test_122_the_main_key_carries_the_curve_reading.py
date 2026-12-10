@@ -42,7 +42,7 @@ MARK = "[T490] "
 SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 
-from mmdm import ui
+from mmdm import window
 
 
 def widgets():

@@ -72,18 +72,18 @@ class TheStartFrameRowTest(unittest.TestCase):
     def test_the_driver_imports_the_app_modules_from_outside_their_directory(self):
         run = the_answered_arm()
         reading = run.the_reading()
-        dialogs, i18n = reading["modules"]
-        self.assertEqual(os.path.basename(dialogs), "dialogs.py",
-                         "the driver did not read the dialogs helper from the app's library: %r" % (dialogs,))
+        window, i18n = reading["modules"]
+        self.assertEqual(os.path.basename(window), "window.py",
+                         "the driver did not read the window helper from the app's library: %r" % (window,))
         self.assertEqual(os.path.basename(i18n), "i18n.py",
                          "the driver did not read the text reader from the app's library: %r" % (i18n,))
-        self.assertEqual(os.path.basename(os.path.dirname(os.path.abspath(dialogs))), "mmdm",
-                         "the dialogs helper is not the module of the library's own package: %r" % (dialogs,))
-        self.assertEqual(os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(dialogs)))),
+        self.assertEqual(os.path.basename(os.path.dirname(os.path.abspath(window))), "mmdm",
+                         "the window helper is not the module of the library's own package: %r" % (window,))
+        self.assertEqual(os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(window)))),
                          "python_scripts",
-                         "the library was not read from the program's python_scripts directory: %r" % (dialogs,))
+                         "the library was not read from the program's python_scripts directory: %r" % (window,))
         self.assertNotEqual(os.path.dirname(os.path.abspath(run.driver)),
-                            os.path.dirname(os.path.abspath(dialogs)),
+                            os.path.dirname(os.path.abspath(window)),
                             "the driver sits in the very directory whose import it was meant to prove: %r"
                             % (run.driver,))
         print("%s imported: %r" % (MARK, reading["modules"]))

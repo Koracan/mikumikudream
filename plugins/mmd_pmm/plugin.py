@@ -8,8 +8,8 @@ _HOST = None
 
 
 def import_pmm():
-    from mmdm import dialogs
-    path = dialogs.open_path('plugin.mmd_pmm.open.caption', [('plugin.mmd_pmm.filter', '*.pmm')])
+    from mmdm import window
+    path = window.open_path('plugin.mmd_pmm.open.caption', [('plugin.mmd_pmm.filter', '*.pmm')])
     if path is None:
         print('no MMD project was imported: nobody answered')
         return
