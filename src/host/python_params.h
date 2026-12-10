@@ -20,10 +20,5 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
                        const operators::OperatorParam &spec, PyObject *value, operators::Params &out,
                        const RefuseAParameter &refuse);
 
-//   The keyword arguments of one call read against the declaration: a key the declaration does not carry is refused by
-//   name, None is this call not naming the parameter at all, and every other value goes through the one conversion.
-bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, operators::Params &out,
-                        const RefuseAParameter &refuse);
-
 }
 }

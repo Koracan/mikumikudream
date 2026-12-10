@@ -113,7 +113,7 @@ std::string why_the_run_did_not_complete(const ScriptReport &report);
 std::string the_last_line_of(const std::string &text);
 
 //  One failed command, in the two places its reader looks: the line the front end shows and the traceback stderr gets.
-//  A refusal keeps its own bare text and leaves no traceback; any other failure is the word 'failed' and its headline.
+//  The line is the word 'failed' and the headline; the traceback is everything the failure left behind.
 struct CommandFailure {
     std::string line;
     std::string traceback;
@@ -121,9 +121,9 @@ struct CommandFailure {
 CommandFailure failure_of_a_command(PyObject *failure);
 
 //  The failure the interpreter is holding, read without consuming it: the headline the exception names itself with, the
-//  traceback it left behind, and the exit code a refusal among them carries. It is put back exactly where it was, so the
-//  caller's own print and the rc it ends on stay the ones they were.
-int read_the_pending_failure(std::string *headline, std::string *traceback);
+//  traceback it left behind. It is put back exactly where it was, so the caller's own print and the rc it ends on stay
+//  the ones they were.
+void read_the_pending_failure(std::string *headline, std::string *traceback);
 
 class ScriptInterpreter {
   public:

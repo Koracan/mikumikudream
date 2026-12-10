@@ -338,7 +338,7 @@ class ScriptStreamPause {
 
 namespace {
 
-int classify_exception(PyObject *type, PyObject *value, PyObject *trace, std::string *headline, std::string *text) {
+void classify_exception(PyObject *type, PyObject *value, PyObject *trace, std::string *headline, std::string *text) {
     if (headline != nullptr) {
         headline->clear();
         if (value != nullptr) {
@@ -351,22 +351,6 @@ int classify_exception(PyObject *type, PyObject *value, PyObject *trace, std::st
             } else {
                 PyErr_Clear();
             }
-        }
-    }
-    int code = 0;
-    if (value != nullptr && g_refusal_types != nullptr) {
-        const int matches = PyObject_IsInstance(value, g_refusal_types);
-        if (matches > 0) {
-            PyObject *attr = PyObject_GetAttrString(value, "exit_code");
-            if (attr != nullptr && PyLong_Check(attr)) {
-                const long number = PyLong_AsLong(attr);
-                if (number > 0 && PyErr_Occurred() == nullptr)
-                    code = static_cast<int>(number);
-            }
-            Py_XDECREF(attr);
-            PyErr_Clear();
-        } else {
-            PyErr_Clear();
         }
     }
     PyObject *module = PyImport_ImportModule("traceback");
@@ -401,31 +385,28 @@ int classify_exception(PyObject *type, PyObject *value, PyObject *trace, std::st
             }
         }
     }
-    return code;
 }
 
 // 一次 fetch 取三样并先清错误指示器，否则 import traceback 在已有错的状态下失败，traceback 变空。
 
-int classify_pending(std::string *headline, std::string *text) {
-    const int code = read_the_pending_failure(headline, text);
+void classify_pending(std::string *headline, std::string *text) {
+    read_the_pending_failure(headline, text);
     if (PyErr_Occurred() != nullptr)
         PyErr_Clear();
-    return code;
 }
 
 }
 
-int read_the_pending_failure(std::string *headline, std::string *traceback) {
+void read_the_pending_failure(std::string *headline, std::string *traceback) {
     if (PyErr_Occurred() == nullptr)
-        return 0;
+        return;
     PyObject *type = nullptr;
     PyObject *value = nullptr;
     PyObject *trace = nullptr;
     PyErr_Fetch(&type, &value, &trace);
     PyErr_NormalizeException(&type, &value, &trace);
-    const int code = classify_exception(type, value, trace, headline, traceback);
+    classify_exception(type, value, trace, headline, traceback);
     PyErr_Restore(type, value, trace);
-    return code;
 }
 
 std::string the_last_line_of(const std::string &text) {
@@ -479,20 +460,8 @@ CommandFailure failure_of_a_command(PyObject *failure) {
     }
     PyObject *trace = PyException_GetTraceback(failure);
     std::string headline;
-    const int refusal =
-        classify_exception(reinterpret_cast<PyObject *>(Py_TYPE(failure)), failure, trace, &headline, &out.traceback);
+    classify_exception(reinterpret_cast<PyObject *>(Py_TYPE(failure)), failure, trace, &headline, &out.traceback);
     Py_XDECREF(trace);
-    if (refusal > 0) {
-        //  A refusal is said in the very words a script's report is said in, so this line comes from that one rule.
-        ScriptReport report;
-        report.ran = true;
-        report.refused = true;
-        report.exit_code = refusal;
-        report.refusal = headline;
-        out.line = text_of_a_report(report);
-        out.traceback.clear();
-        return out;
-    }
     //  An exception that says nothing is named by its class: a line reading 'failed:' and nothing after it would say
     //  only that something happened.
     const char *kind = Py_TYPE(failure)->tp_name;
@@ -792,17 +761,10 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         if (object == nullptr) {
             crashed = true;
             const ScriptStreamPause pause;
-            std::string headline;
-            const int refusal_code = classify_pending(&headline, &report.traceback);
+            classify_pending(nullptr, &report.traceback);
             report.ran = true;
             report.text = text();
-            if (refusal_code > 0) {
-                report.refused = true;
-                report.exit_code = refusal_code;
-                report.refusal = headline;
-            } else {
-                report.exit_code = operators::kJudgedNo;
-            }
+            report.exit_code = operators::kJudgedNo;
         } else {
             Py_DECREF(object);
             report.ran = true;
