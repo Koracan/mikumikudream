@@ -1,5 +1,7 @@
 #pragma once
 
+#include "operators/answer.h"
+
 #include <string>
 #include <vector>
 
@@ -53,6 +55,11 @@ struct KeyTarget {
     bool found = false;
 };
 std::vector<KeyTarget> key_targets(const QQuickWindow *scene);
+
+//   One reading of the table: the rows, and beside them every menu row a key lands on with whether this scene really
+//   writes that row. The call and the window's own face are the same reading, and a scene not loaded yet answers no
+//   menu row. The window, the reading and a refusal of a combination all name the same landing and the same sentence.
+void write_keymap_data(operators::OperatorData data, const QQuickWindow *scene);
 
 //   The sentence a key whose row this scene never wrote is told with: the pass once the scene is up says it of every
 //   such key, and a press of that key says it again.

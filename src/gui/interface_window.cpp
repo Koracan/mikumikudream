@@ -11,6 +11,7 @@
 
 #include "core/editor_camera.h"
 #include "core/text_builder.h"
+#include "io/data_sink_text.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -503,6 +504,13 @@ void put_error(QVariantMap &facts, const std::string &sentence) {
     facts.insert(QStringLiteral("error"), QString::fromStdString(sentence));
 }
 
+}
+
+QString PropertiesPanel::liveFieldsJson() const {
+    io::TextSink sink;
+    operators::OperatorData data(sink);
+    write_properties_panel(data, live_fields());
+    return QString::fromStdString(sink.take());
 }
 
 //   The three calls this window owes its own scene: the shot of it, the end of it, and one panel's close button pressed

@@ -4,6 +4,7 @@
 #include "gui/window.h"
 
 #include "operators/row_model.h"
+#include "io/data_sink_text.h"
 #include "operators/values.h"
 
 #include "core/switch.h"
@@ -268,6 +269,13 @@ GestureFacts a_gesture_on_a_key() {
     return facts;
 }
 
+}
+
+QString TimeView::gestureJson() const {
+    io::TextSink sink;
+    operators::OperatorData data(sink);
+    write_gesture_data(data, gesture_facts_of(*this));
+    return QString::fromStdString(sink.take());
 }
 
 //   The two calls of this window's time surface: what it shows and the gesture the pointer is making. The widget behind

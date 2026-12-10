@@ -20,6 +20,7 @@
 #include "operators/rig_family.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"
+#include "io/data_sink_text.h"
 #include "session/phase_ledger.h"
 #include "session/view_write.h"
 
@@ -237,6 +238,44 @@ void write_ledger_data(OperatorData &data, const LedgerFacts &facts) {
     }
 }
 
+//   The cells one ledger answer holds, read off the widget and the window that owns it: the drawing round's own report
+//   and cost, the counters beside them, and the beat the window is on.
+LedgerFacts ledger_facts_of(const Viewport &viewport) {
+    MainWindow *window = window_of_this_run();
+    const PointerEvent &pointer = viewport.last_pointer();
+    const Viewport::Report report = viewport.report();
+    const Viewport::BeatCost cost = viewport.beat_cost();
+    const QQuickWindow *quick_window = viewport.window();
+    LedgerFacts facts;
+    facts.handovers = viewport.handovers();
+    facts.pointer_events = viewport.pointer_events();
+    if (window != nullptr) {
+        facts.beats = window->beats();
+        facts.beats_due = window->beats_due();
+        facts.beat_lag_ms = window->beat_lag_ms();
+        facts.beats_dropped = window->beats_dropped();
+        facts.cursor = window->session().view().cursor();
+    }
+    facts.picture = viewport.last_picture();
+    facts.frame = viewport.last_frame();
+    facts.instances = viewport.last_instances();
+    facts.pixels = TextBuilder().integer(report.pixels.width()).literal("x").integer(report.pixels.height()).take();
+    facts.draws = report.frames;
+    facts.drawn = report.ok;
+    facts.draw_failure = report.failure;
+    facts.marker_segments = static_cast<long long>(report.marker_segments);
+    facts.cost_rounds = viewport.beat_rounds();
+    facts.round_us = cost.round_us;
+    facts.hand_over_us = cost.hand_over_us;
+    facts.upload_us = cost.upload_us;
+    facts.draw_us = cost.draw_us;
+    facts.device_pixel_ratio = quick_window != nullptr ? quick_window->devicePixelRatio() : 1.0;
+    facts.last_phase = pointer.phase;
+    facts.mouse_tracking = viewport.acceptHoverEvents();
+    facts.notes = report.notes;
+    return facts;
+}
+
 //   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
 //   world position it was drawn at.
 void write_pixel_of_data(OperatorData &data, const operators::BonePixel &where) {
@@ -322,6 +361,13 @@ bool a_phase_this_call_takes(std::string_view text, ViewPointerPhase *out) {
 
 }
 
+QString Viewport::ledgerJson() const {
+    io::TextSink sink;
+    OperatorData data(sink);
+    write_ledger_data(data, ledger_facts_of(*this));
+    return QString::fromStdString(sink.take());
+}
+
 void register_viewport_calls() {
 
     add_operator(a_call_with_data(
@@ -332,7 +378,7 @@ void register_viewport_calls() {
             facts.notes.push_back(std::string());
             write_ledger_data(data, facts);
         },
-        [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
+        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("viewport_ledger", answer);
             if (window == nullptr)
@@ -342,37 +388,7 @@ void register_viewport_calls() {
                 answer.refuse("viewport_ledger: this window has no viewport widget; nothing was read");
                 return answer;
             }
-            const PointerEvent &pointer = viewport->last_pointer();
-            const Viewport::Report report = viewport->report();
-            const Viewport::BeatCost cost = viewport->beat_cost();
-            const QQuickWindow *quick_window = viewport->window();
-            LedgerFacts facts;
-            facts.handovers = viewport->handovers();
-            facts.pointer_events = viewport->pointer_events();
-            facts.beats = window->beats();
-            facts.beats_due = window->beats_due();
-            facts.beat_lag_ms = window->beat_lag_ms();
-            facts.beats_dropped = window->beats_dropped();
-            facts.picture = viewport->last_picture();
-            facts.frame = viewport->last_frame();
-            facts.instances = viewport->last_instances();
-            facts.pixels =
-                TextBuilder().integer(report.pixels.width()).literal("x").integer(report.pixels.height()).take();
-            facts.draws = report.frames;
-            facts.drawn = report.ok;
-            facts.draw_failure = report.failure;
-            facts.marker_segments = static_cast<long long>(report.marker_segments);
-            facts.cost_rounds = viewport->beat_rounds();
-            facts.round_us = cost.round_us;
-            facts.hand_over_us = cost.hand_over_us;
-            facts.upload_us = cost.upload_us;
-            facts.draw_us = cost.draw_us;
-            facts.device_pixel_ratio = quick_window != nullptr ? quick_window->devicePixelRatio() : 1.0;
-            facts.last_phase = pointer.phase;
-            facts.mouse_tracking = viewport->acceptHoverEvents();
-            facts.cursor = view.cursor();
-            facts.notes = report.notes;
-            write_ledger_data(data, facts);
+            write_ledger_data(data, ledger_facts_of(*viewport));
             return answer;
         }));
 

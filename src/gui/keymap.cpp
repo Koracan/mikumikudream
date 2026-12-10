@@ -69,38 +69,6 @@ Qt::KeyboardModifiers modifiers_of(const KeyRow &row) {
     return modifiers;
 }
 
-//   The rows one reading spells, in the order the table holds them: the window, the reading and a refusal of a
-//   combination all name the same landing and the same sentence. Beside them stand the menu rows those keys land on,
-//   each asked of the scene by name, so a key whose row never arrived is readable and not only audible.
-void write_keymap_data(OperatorData data, const QQuickWindow *scene) {
-    data.key("rows").begin_array();
-    for (const KeyRow &row : keymap()) {
-        const char *landing = row.landing == KeyLanding::MenuRow
-                                  ? "menu_row"
-                                  : (row.landing == KeyLanding::ViewportKey ? "viewport_key" : "call");
-        data.begin_object();
-        data.key("combination").text(key_combination_text(row));
-        data.key("key").text(row.key);
-        data.key("ctrl").truth(row.ctrl);
-        data.key("shift").truth(row.shift);
-        data.key("alt").truth(row.alt);
-        data.key("landing").text(landing);
-        data.key("lands_on").text(landing_name(row));
-        data.key("what").text(row.what);
-        data.end_object();
-    }
-    data.end_array();
-    data.key("menu_targets").begin_array();
-    for (const KeyTarget &target : key_targets(scene)) {
-        data.begin_object();
-        data.key("combination").text(target.combination);
-        data.key("target").text(target.target);
-        data.key("found").truth(target.found);
-        data.end_object();
-    }
-    data.end_array();
-}
-
 //   A menu of this window standing open is on top of the scene: it answers the arrows, the return and the escape of
 //   its own rows, so the table keeps out of the way while one of them is up. The menus are the window's own popups and
 //   the ones it registers by name.
@@ -133,6 +101,38 @@ bool table_keeps_out(MainWindow &window, const QQuickWindow *quick_window) {
            keyboard_is_in_a_text_input(quick_window);
 }
 
+}
+
+//   The rows one reading spells, in the order the table holds them: the window, the reading and a refusal of a
+//   combination all name the same landing and the same sentence. Beside them stand the menu rows those keys land on,
+//   each asked of the scene by name, so a key whose row never arrived is readable and not only audible.
+void write_keymap_data(OperatorData data, const QQuickWindow *scene) {
+    data.key("rows").begin_array();
+    for (const KeyRow &row : keymap()) {
+        const char *landing = row.landing == KeyLanding::MenuRow
+                                  ? "menu_row"
+                                  : (row.landing == KeyLanding::ViewportKey ? "viewport_key" : "call");
+        data.begin_object();
+        data.key("combination").text(key_combination_text(row));
+        data.key("key").text(row.key);
+        data.key("ctrl").truth(row.ctrl);
+        data.key("shift").truth(row.shift);
+        data.key("alt").truth(row.alt);
+        data.key("landing").text(landing);
+        data.key("lands_on").text(landing_name(row));
+        data.key("what").text(row.what);
+        data.end_object();
+    }
+    data.end_array();
+    data.key("menu_targets").begin_array();
+    for (const KeyTarget &target : key_targets(scene)) {
+        data.begin_object();
+        data.key("combination").text(target.combination);
+        data.key("target").text(target.target);
+        data.key("found").truth(target.found);
+        data.end_object();
+    }
+    data.end_array();
 }
 
 const std::vector<KeyRow> &keymap() {

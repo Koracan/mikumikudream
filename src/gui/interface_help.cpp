@@ -60,6 +60,18 @@ std::string help_usage_text() {
         .take();
 }
 
+//   The pages this window shows, by the name an answer's cell carries: the reading, the refusal that lists them and the
+//   page a face puts up are this one table.
+struct HelpPage {
+    const char *name;
+    std::string (*text)();
+};
+
+const HelpPage kTheHelpPages[] = {
+    {"about", &help_about_text},
+    {"usage", &help_usage_text},
+};
+
 //   The two help pages land the same way: the text this window shows and the panel it stands in are one write, so the
 //   call hands back the view the write door builds and the publish that follows opens the panel it names.
 operators::AnswerWith<session::View> a_help_page(operators::AnswerWith<session::View> answer, MainWindow &window,
@@ -69,6 +81,28 @@ operators::AnswerWith<session::View> a_help_page(operators::AnswerWith<session::
     return answer;
 }
 
+}
+
+bool a_help_page_text(const std::string &page, std::string *text) {
+    if (text == nullptr)
+        return false;
+    for (const HelpPage &one : kTheHelpPages) {
+        if (page != one.name)
+            continue;
+        *text = one.text();
+        return true;
+    }
+    return false;
+}
+
+std::string help_page_names_text(const std::string &separator) {
+    TextBuilder names;
+    for (const HelpPage &one : kTheHelpPages) {
+        if (names.value().size() != 0)
+            names.literal(separator);
+        names.literal(one.name);
+    }
+    return names.take();
 }
 
 void register_help_calls() {
