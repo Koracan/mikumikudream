@@ -28,3 +28,4 @@
 - [0024](0024-readings-criteria-and-fixtures.md)：读数不进答案，样机只提交不重造，bench 只交读数不判红
 - [0025](0025-a-material-morph-rewrites-this-beats-colours.md)：材质形态只改颜色那几格，颜色进每拍那一半，灰模不动
 - [0026](0026-window-only-facilities-live-on-the-window-handle.md)：只有窗口才成立的东西住 mmdm.ui 这把把手，算子表只留原语与窗口真作答的读写；全选走脚本，语言由收尾的发布重译
+- [0027](0027-operators-hold-the-sessions-facts.md)：算子只有会话的事实，界面层不注册算子；窗口的能力在它的 Qt 面上，两样都要的实现拆两半、拆不干净才留
