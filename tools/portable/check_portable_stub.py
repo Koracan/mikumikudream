@@ -29,7 +29,8 @@ STUB_LINE_PREFIX = "[STUB] "
 STUB_TIMEOUT = 300
 STUB_MARKER_NAME = "mmdm_user_site_marker"
 STUB_MARKER_VALUE = "from-the-user-site"
-STUB_FACTS = ("python", "prefix", "path", "usersite", "leaked", "qversion", "shiboken6", "widgets", "mmdm")
+STUB_FACTS = ("python", "prefix", "path", "usersite", "leaked", "qversion", "shiboken6", "widgets",
+              "mmdm", "ui", "window")
 
 #: 问解释器自己它的用户站在哪：APPDATA 已经是判据造的那一份，所以答案就是这一趟要种标记的地方。
 USER_SITE_PROBE = "import site;print(site.getusersitepackages() or '')"
@@ -44,6 +45,7 @@ STUB_PROBE = ("import sys\n"
               "    print('[STUB] leaked ' + " + STUB_MARKER_NAME + ".VALUE)\n"
               "import encodings\n"
               "from mmdm import i18n\n"
+              "from mmdm import ui\n"
               "import shiboken6\n"
               "from PySide6 import QtCore, QtWidgets\n"
               "print('[STUB] python ' + sys.version.split()[0])\n"
@@ -53,7 +55,9 @@ STUB_PROBE = ("import sys\n"
               "print('[STUB] qversion ' + QtCore.qVersion())\n"
               "print('[STUB] shiboken6 ' + shiboken6.__version__)\n"
               "print('[STUB] widgets ' + QtWidgets.QLabel.__name__)\n"
-              "print('[STUB] mmdm ' + i18n.__file__)\n")
+              "print('[STUB] mmdm ' + i18n.__file__)\n"
+              "print('[STUB] ui ' + ui.__file__)\n"
+              "print('[STUB] window ' + str(ui.window()))\n")
 
 
 def stub_path(package_root):
@@ -151,7 +155,7 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     if facts["shiboken6"] != verify_pyside6.PIN:
         lines.append("[FAIL] the stub interpreter imports shiboken6 %s and the pin is %s"
                      % (facts["shiboken6"], verify_pyside6.PIN))
-    for key in ("prefix", "mmdm"):
+    for key in ("prefix", "mmdm", "ui"):
         if not common.is_inside(facts[key], root):
             lines.append("[FAIL] what the stub interpreter reports as its %s is %s, which is not inside the package %s: "
                          "something outside the package answered" % (key, facts[key], root))
@@ -162,9 +166,11 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     if lines:
         return 2, lines
     lines.append("[OK] the packaged stub interpreter runs in the purified environment: Python %s imports encodings, "
-                 "PySide6 %s (QtCore and the QtWidgets the dialogs draw with), shiboken6 %s and the mmdm library, it "
-                 "cannot "
-                 "import %s from the user site-packages it was handed (site's user site is off), and its whole search "
-                 "path is inside the package (%s)"
-                 % (facts["python"], facts["qversion"], facts["shiboken6"], STUB_MARKER_NAME, facts["path"]))
+                 "PySide6 %s (QtCore and the QtWidgets the dialogs draw with), shiboken6 %s and the mmdm library with "
+                 "its window handle, it cannot "
+                 "import %s from the user site-packages it was handed (site's user site is off), it tells a script "
+                 "that asks for a window there is none (%r) instead of raising, and its whole search path is inside "
+                 "the package (%s)"
+                 % (facts["python"], facts["qversion"], facts["shiboken6"], STUB_MARKER_NAME, facts["window"],
+                    facts["path"]))
     return 0, lines

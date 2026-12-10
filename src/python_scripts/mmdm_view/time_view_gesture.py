@@ -1,6 +1,12 @@
+import json
+
 import mmdm
+from mmdm import ui
 
 AGGREGATE = ('group', 'model')
+#   The cell a key selection stands on before any key was picked: the model row at frame -1. The window publishes the
+#   main key of a set that holds one, so this is the only anchor a reader has to know by itself.
+NO_ANCHOR = ('model:0', -1)
 
 
 def call(name, **params):
@@ -18,8 +24,31 @@ def index_of(rows, identity):
     return -1
 
 
+#   The keys the selection holds, row by row, and the main one of them: the two cells the window publishes about its
+#   own key selection, read off the one row table both the structure view and the time view stand on.
+def selection():
+    #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
+    #   previous one unless it asks for the publish here.
+    ui.refresh_widgets()
+    model = ui.window().property('rowsModel')
+    named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
+    held = []
+    main = NO_ANCHOR
+    for at in range(model.rowCount()):
+        index = model.index(at, 0)
+        frames = [int(frame) for frame in model.data(index, named['selectedKeyFrames'])]
+        frame = int(model.data(index, named['mainKeyFrame']))
+        if not frames and frame < 0:
+            continue
+        identity = str(model.data(index, named['identity']))
+        held += [(identity, one) for one in frames]
+        if frame >= 0:
+            main = (identity, frame)
+    return held, main
+
+
 def held_keys():
-    return [(one['row'], one['frame']) for one in call('time_view')['data']['selected_keys']]
+    return selection()[0]
 
 
 def block(rows, anchor, clicked):
@@ -46,9 +75,7 @@ def add_key(key):
 
 
 def a_block_from_anchor(clicked):
-    shown = call('time_view')['data']
-    anchor = (shown['selected_key_anchor_row'], shown['selected_key_anchor_frame'])
-    keys = block(rows(), anchor, clicked)
+    keys = block(rows(), selection()[1], clicked)
     for key in keys:
         if key != clicked:
             add_key(key)
@@ -93,7 +120,7 @@ def ruler(gesture):
         call('set_frame', frame=gesture['from_frame'])
 
 
-gesture = call('time_gesture')['data']
+gesture = json.loads(ui.window().property('timeView').gestureJson())
 if gesture['region'] == 'ruler':
     ruler(gesture)
 elif gesture['region'] == 'grid' and gesture['phase'] == 'release':

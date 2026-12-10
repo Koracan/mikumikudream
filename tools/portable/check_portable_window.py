@@ -17,6 +17,7 @@ if __package__ in (None, ""):
 from tools.pmx import pmx_strict_parser
 from tools.runtime import deploy_pyside6
 from tools.portable import portable_common as common
+from tools.portable.check_portable_docs import packaged_api_exit
 from tools.runtime import verify_pyside6
 
 #: 走 argv[1] 的入口名，不是 flag。
@@ -39,8 +40,11 @@ VMD_IK_HEAD = 9
 VMD_IK_ENABLE_STRIDE = 21
 VMD_NAME_IN_KEY = 15
 
-WIDGETS_CELL = "widgets"
-CAPABILITY_LINE_PREFIX = "[CAPABILITY] "
+#   The window's own Qt face: what one run of the packaged window prints about its own tree, and the primitives the
+#   scripts inside the package call to pick rows, keys and frames.
+WINDOW_FACE_LINE_PREFIX = "[WINDOW-FACE] "
+PRIMITIVE_CALLS = ("row_model", "select_key", "select_keys", "clear_key_selection", "set_frame")
+VIEWPORT_ITEM = "mmdm_viewport"
 
 
 def vmd_end_frame(path):
@@ -134,40 +138,63 @@ def run_window_script(root, script, arguments=(), cwd=None, timeout=WINDOW_PATH_
                               script="import mmdm\n" + "".join(line + "\n" for line in script))
 
 
-def capability_table_script():
-    return ("import json\n"
-            "import mmdm\n"
-            "print(%r + json.dumps(mmdm.invoke_operator('capability_table')['data'], ensure_ascii=False))\n"
-            % CAPABILITY_LINE_PREFIX)
+def window_face_script():
+    return """import json
+from mmdm import ui
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QGuiApplication
+
+window = ui.window()
+if isinstance(window, str):
+    print(%r + json.dumps({"problem": window}, ensure_ascii=False))
+else:
+    canvas = None
+    for top in QGuiApplication.topLevelWindows():
+        canvas = top.findChild(QObject, %r)
+        if canvas is not None:
+            break
+    reading = {
+        "widgets": [str(name) for name in window.widgetNames()],
+        "languages": [str(name) for name in window.languages()],
+        "keymap": json.loads(window.keymapJson()),
+        "structure": json.loads(window.property("structureView").liveReadingJson()),
+        "gesture": json.loads(window.property("timeView").gestureJson()),
+        "properties": json.loads(window.property("propertiesPanel").liveFieldsJson()),
+        "console": int(window.property("consolePanel").property("lineCount")),
+        "viewport": json.loads(canvas.ledgerJson()) if canvas is not None else None,
+    }
+    print(%r + json.dumps(reading, ensure_ascii=False))
+""" % (WINDOW_FACE_LINE_PREFIX, VIEWPORT_ITEM, WINDOW_FACE_LINE_PREFIX)
 
 
-def read_the_capability_table(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    """一次进程读一次能力表：它说的是这个包里的窗口树能做什么。-> (表, [失败行])"""
+def read_the_window_face(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
+    """One run reads the packaged window's own Qt face: the widgets it built, the languages it speaks, and what its
+    panels answer. -> (reading, [failure lines])"""
     made = work_root is None
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(root))
         if work_root is None:
             return None, ["[FAIL] cannot create a working directory outside the package and outside the repository"
-                          " (reading the capability table means running that exe there): %s" % "; ".join(tried)]
+                          " (reading the window's face means running that exe there): %s" % "; ".join(tried)]
     try:
         rc, blob = run_in_the_package(root, [], cwd=work_root, timeout=timeout, env=common.purified_env(),
-                                      script=capability_table_script())
+                                      script=window_face_script())
     finally:
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
     if rc != 0:
-        return None, ["[FAIL] %s python - (reading its capability table) will not run (rc=%d): %s"
+        return None, ["[FAIL] %s python - (reading its own window face) will not run (rc=%d): %s"
                       % (common.GUI_PACKAGE_NAME, rc, one_line(blob)[:400])]
     for line in str(blob).splitlines():
-        if not line.startswith(CAPABILITY_LINE_PREFIX):
+        if not line.startswith(WINDOW_FACE_LINE_PREFIX):
             continue
-        text = line[len(CAPABILITY_LINE_PREFIX):]
+        text = line[len(WINDOW_FACE_LINE_PREFIX):]
         try:
             return json.loads(text), []
         except ValueError as exc:
             return None, ["[FAIL] the reading of that call is not JSON (%s): %s" % (exc, one_line(text)[:400])]
-    return None, ["[FAIL] that run printed no capability table (%s<json>): %s"
-                  % (CAPABILITY_LINE_PREFIX.strip(), one_line(blob)[:400])]
+    return None, ["[FAIL] that run printed no window face (%s<json>): %s"
+                  % (WINDOW_FACE_LINE_PREFIX.strip(), one_line(blob)[:400])]
 
 
 def one_line(text, limit=400):
@@ -389,24 +416,67 @@ def catalog_rows(path):
     return table
 
 
-def check_the_capability_table(root, timeout=WINDOW_PATH_TIMEOUT):
+#   The five panels answer their own reading: the structure view's rows, the time view's gesture, the properties
+#   panel's fields, the viewport item's ledger and the window's keyboard table. Each of them is the writer the call
+#   behind it answered with, so a panel that answers nothing is a half of the window that did not come up.
+PANEL_READINGS = (("structure", "the structure view"), ("gesture", "the time view"),
+                  ("properties", "the properties panel"), ("viewport", "the viewport item"))
+
+
+def check_the_window_face(root, timeout=WINDOW_PATH_TIMEOUT):
     root = os.path.abspath(root)
     lines = []
-    table, problems = read_the_capability_table(root, timeout=timeout)
+    reading, problems = read_the_window_face(root, timeout=timeout)
     lines += problems
-    if table is None:
+    if reading is None:
         return 2, lines
-    widgets = [one for one in (table.get(WIDGETS_CELL) or []) if isinstance(one, dict)]
+    refused = reading.get("problem")
+    if refused:
+        return 2, lines + ["[FAIL] the packaged window handed no window to a script: mmdm.ui.window() said %r" % refused]
+    widgets = [name for name in (reading.get("widgets") or []) if isinstance(name, str) and name]
     if not widgets:
-        return 2, lines + ["[FAIL] the capability table of the packaged window lists no widget at all: the tree it"
-                           " builds cannot be judged"]
-    absent = [one.get("name") for one in widgets if not one.get("present")]
-    if absent:
-        return 2, lines + ["[FAIL] these key widgets are not in the tree the packaged window builds (%d of %d"
-                           " missing): %s" % (len(absent), len(widgets), ", ".join(absent))]
-    lines.append("[OK] the packaged window builds its widget tree (%d of %d key widgets present)"
-                 % (len(widgets), len(widgets)))
+        return 2, lines + ["[FAIL] the packaged window names no widget at all: the tree it builds cannot be judged"]
+    lines.append("[OK] the packaged window builds its item tree and names %d widget(s) of it" % len(widgets))
+    spoken = [str(name) for name in (reading.get("languages") or [])]
+    declared = list(common.package_languages())
+    if spoken != declared:
+        return 2, lines + ["[FAIL] the packaged window speaks %s and the catalog the package carries declares %s: one"
+                           " of the two moved without the other" % (spoken, declared)]
+    lines.append("[OK] the packaged window speaks exactly the languages its own catalog declares (%s)"
+                 % ", ".join(spoken))
+    for cell, what in PANEL_READINGS:
+        answered = reading.get(cell)
+        if not isinstance(answered, dict) or not answered:
+            return 2, lines + ["[FAIL] %s answers no reading of its own (%r): its half of the window did not come up"
+                               % (what, answered)]
+    lines.append("[OK] %s answer their own readings" % ", ".join(what for _cell, what in PANEL_READINGS))
+    console = reading.get("console")
+    if not isinstance(console, int) or isinstance(console, bool):
+        return 2, lines + ["[FAIL] the console panel answers no line count (%r)" % (console,)]
+    keyboard = reading.get("keymap") if isinstance(reading.get("keymap"), dict) else {}
+    rows = keyboard.get("rows")
+    if not isinstance(rows, list) or not rows:
+        return 2, lines + ["[FAIL] the keyboard table of the packaged window names no row at all: the keys a person"
+                           " presses and the keys a script presses are one table, so an empty one answers nothing"]
+    lines.append("[OK] the packaged window's own keyboard table names %d row(s) and its console %d line(s)"
+                 % (len(rows), console))
     return 0, lines
+
+
+def check_the_primitive_calls(root, timeout=WINDOW_PATH_TIMEOUT):
+    """The operator table the package reports names every primitive the scripts inside it call. -> (rc, lines)"""
+    payload, problems = packaged_api_exit(root, timeout=timeout)
+    if payload is None:
+        return 2, problems
+    named = sorted({str(one.get("name")) for one in payload.get("operators") or [] if isinstance(one, dict)})
+    absent = [name for name in PRIMITIVE_CALLS if name not in named]
+    if absent:
+        return 2, ["[FAIL] the operator table of the packaged program does not name %s, and the scripts inside it call"
+                   " exactly those to pick the rows, the keys and the frame (the table names %d operator(s))"
+                   % (", ".join(absent), len(named))]
+    return 0, ["[OK] the operator table the package reports names every primitive its own scripts call (%s; %d"
+               " operator(s) in all)" % (", ".join(PRIMITIVE_CALLS), len(named))]
+
 
 BINDINGS_LINE_PREFIX = "[BINDINGS] "
 BINDINGS_IMPORT = ("PySide6", "shiboken6")
