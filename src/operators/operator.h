@@ -146,9 +146,10 @@ struct GivenParam {
 inline constexpr std::uint8_t kParamsAtMost = 12;
 
 //   One call's parameters: no key is owned here (a name is a view, and a text value is a view), so a copy of this
-//   allocates nothing and copies no text.
+//   allocates nothing and copies no text. An entry the call never filled is never read either, so the twelve are left
+//   unset: zeroing them is the one fixed cost a call pays whatever alternative it carries, and it outweighs them all.
 struct Params {
-    std::array<GivenParam, kParamsAtMost> entries{};
+    std::array<GivenParam, kParamsAtMost> entries;
     std::uint8_t count = 0;
 };
 
