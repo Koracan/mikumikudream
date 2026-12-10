@@ -6,10 +6,9 @@ Parent: ../spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 用例树里从算子答复取 ok / data / error 的适配器只有一份
 - [ ] 上面 6 处不再自己碰 invoke_operator
 - [ ] 适配器交出的键覆盖各文件今天用到的那些（ok、data、error，失败时带句子），没有旁路
 - [ ] 168 个模块的断言未改，fast 档全绿
-
