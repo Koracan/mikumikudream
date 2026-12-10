@@ -17,6 +17,7 @@ struct ExportFlight {
     std::mutex mutex;
     ExportProgress report;
     std::atomic<bool> cancel{false};
+    //   The worker thread's own end: later than the record's finished, and read only by whoever joins it.
     std::atomic<bool> done{false};
     //   The files this flight would install into, in product order, and how many of them were files before the bake
     //   began: a cancel says what was left alone, and which of those files it left alone was already there is half of

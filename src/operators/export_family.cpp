@@ -50,8 +50,8 @@ struct ExportTarget {
     bool existed = false;
 };
 
-//   The table's own bookkeeping, in one place: every reader takes the table's mutex, and the flights are joined
-//   there too, so a finished flight never stays in the table for longer than the next reader.
+//   The table's own bookkeeping, in one place: every reader takes the table's mutex, and the threads are joined there
+//   too.
 
 //   A flight whose worker has reached its own end is joined and let go of here: the table holds threads, and a
 //   thread nobody joins is one the process would end under.
@@ -70,7 +70,12 @@ void reap_finished_flights(ExportTable &table) {
 std::shared_ptr<ExportFlight> one_in_flight(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_finished_flights(table);
-    return table.flying.empty() ? nullptr : table.flying.back();
+    for (const std::shared_ptr<ExportFlight> &flight : table.flying) {
+        std::lock_guard<std::mutex> flight_lock(flight->mutex);
+        if (!flight->report.finished)
+            return flight;
+    }
+    return nullptr;
 }
 
 ExportProgress last_report(ExportTable &table) {
