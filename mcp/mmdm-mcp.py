@@ -373,13 +373,20 @@ def cmd_run(root, rest, whole):
 # ============================ 动词：shot ============================
 
 def shot_code(path):
-    """那段固定代码：调那一条截图算子，把窗口写进这个路径，并把它的读数留给 result。"""
+    """那段固定代码：整窗由 scene 自己的 grabWindow 写成 PNG，result 只留路径与两格尺寸。"""
+    literal = json.dumps(path, ensure_ascii=False)
     return ("import mmdm\n"
             "from mmdm import ui\n"
+            "from PySide6.QtGui import QGuiApplication\n"
             "mmdm.invoke_operator('beat', width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])\n"
             "ui.refresh_widgets()\n"
-            "result = mmdm.invoke_operator('screenshot', path=%s)['data']\n"
-            % json.dumps(path, ensure_ascii=False))
+            "scenes = [w for w in QGuiApplication.topLevelWindows() if w.isVisible()]\n"
+            "if not scenes:\n"
+            "    raise RuntimeError('this run has no window on a display; nothing was written')\n"
+            "pixels = scenes[0].grabWindow()\n"
+            "if pixels.isNull() or not pixels.save(" + literal + ", 'PNG'):\n"
+            "    raise RuntimeError('the picture cannot be written as a PNG; nothing was written')\n"
+            "result = {'path': " + literal + ", 'width': pixels.width(), 'height': pixels.height()}\n")
 
 
 def clear_the_older_file(path):
