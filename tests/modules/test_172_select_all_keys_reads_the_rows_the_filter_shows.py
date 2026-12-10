@@ -103,14 +103,14 @@ data_of("select_row", row=first["identity"])
 cells = {}
 choose_filter("selected")
 window.refresh_widgets()
-data_of("select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
+data_of("_select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
 cells["selected_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["selected"] = selected()
 
 choose_filter("with_keys")
 window.refresh_widgets()
-data_of("select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
+data_of("_select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
 cells["with_keys_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["with_keys"] = selected()

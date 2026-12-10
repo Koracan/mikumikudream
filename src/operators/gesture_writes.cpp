@@ -125,7 +125,7 @@ AnswerWith<View> pose_component_written(const Params &params, OperatorData data,
     const std::string component{param_text(params, "component")};
     const double value = param_number(params, "value");
     const std::string what = TextBuilder()
-                                 .literal("edit_pose: refusing: hold number (")
+                                 .literal("_edit_pose: refusing: hold number (")
                                  .literal(component)
                                  .literal(" = ")
                                  .number(value)
@@ -251,7 +251,7 @@ AnswerWith<View> camera_number_written(const Params &params, OperatorData data, 
     const std::string component{param_text(params, "component")};
     const double value = param_number(params, "value");
     const std::string what = TextBuilder()
-                                 .literal("edit_camera: refusing: hold a camera number (")
+                                 .literal("_edit_camera: refusing: hold a camera number (")
                                  .literal(component)
                                  .literal(" = ")
                                  .number(value)
@@ -295,7 +295,7 @@ AnswerWith<View> morph_weight_written(const Params &params, OperatorData data, c
     const std::string morph{param_text(params, "morph")};
     const double asked = param_number(params, "weight");
     const std::string what = TextBuilder()
-                                 .literal("edit_morph: refusing: hold morph weight ('")
+                                 .literal("_edit_morph: refusing: hold morph weight ('")
                                  .literal(morph)
                                  .literal("' = ")
                                  .number(asked)
@@ -436,7 +436,7 @@ View without_a_candidate_curve(const View &view) {
 //   it names at exactly the section they cover. The key itself is untouched, so nothing enters the undo history.
 AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                  const session::EditStack &) {
-    const std::string op = "hold_bone_curve";
+    const std::string op = "_hold_bone_curve";
     CurveHeld held;
     CurvePhase phase = CurvePhase::Hold;
     AnswerWith<View> refused;
@@ -500,7 +500,7 @@ AnswerWith<View> bone_curve_held(const Params &params, OperatorData data, const 
 //   are left exactly as they were. A framing a gesture holds stays the framing the picture looks through.
 AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                    const session::EditStack &) {
-    const std::string op = "hold_camera_curve";
+    const std::string op = "_hold_camera_curve";
     CurveHeld held;
     CurvePhase phase = CurvePhase::Hold;
     AnswerWith<View> refused;
@@ -551,7 +551,7 @@ AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, cons
 //   this cell and leaves the pose, the framing, the weights and the key's curve where they are.
 AnswerWith<View> preroll_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                     const session::EditStack &) {
-    const std::string op = "hold_preroll_curve";
+    const std::string op = "_hold_preroll_curve";
     CurveHeld held;
     CurvePhase phase = CurvePhase::Hold;
     AnswerWith<View> refused;
@@ -656,7 +656,7 @@ template <class Implementation> Operator a_component_write(const char *name, Imp
 }
 
 void register_gesture_writes() {
-    Operator pose = a_component_write("edit_pose", pose_component_written);
+    Operator pose = a_component_write("_edit_pose", pose_component_written);
     pose.summary =
         "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate. The"
         " evaluation reads the candidate over the motion, so the picture moves and no key is written; one Return"
@@ -676,7 +676,7 @@ void register_gesture_writes() {
     };
     add_operator(pose);
 
-    Operator camera = a_component_write("edit_camera", camera_number_written);
+    Operator camera = a_component_write("_edit_camera", camera_number_written);
     camera.summary =
         "hold one number of the scene camera's framing as the gesture candidate. The"
         " framing this frame already reads with that one number replaced is what the assembly, the picking and the"
@@ -698,7 +698,7 @@ void register_gesture_writes() {
     };
     add_operator(camera);
 
-    Operator morph = a_component_write("edit_morph", morph_weight_written);
+    Operator morph = a_component_write("_edit_morph", morph_weight_written);
     morph.summary =
         "hold one morph weight as the gesture candidate. The evaluation reads the"
         " candidate after the motion's own sampled weight, so the picture moves and no key is written; one Return"
@@ -719,7 +719,7 @@ void register_gesture_writes() {
     };
     add_operator(morph);
 
-    Operator bone_curve = a_component_write("hold_bone_curve", bone_curve_held);
+    Operator bone_curve = a_component_write("_hold_bone_curve", bone_curve_held);
     bone_curve.summary =
         "hold or drop the candidate curve of one bone key."
         " The evaluation reads the channels it names on that key's own section, so the picture follows the draft while"
@@ -731,7 +731,7 @@ void register_gesture_writes() {
     };
     add_operator(bone_curve);
 
-    Operator camera_curve = a_component_write("hold_camera_curve", camera_curve_held);
+    Operator camera_curve = a_component_write("_hold_camera_curve", camera_curve_held);
     camera_curve.summary =
         "hold or drop the candidate curve of one camera key. The scene"
         " camera reads it for that key's own section, a framing a gesture holds still wins over it, and drop clears the"
@@ -743,7 +743,7 @@ void register_gesture_writes() {
     };
     add_operator(camera_curve);
 
-    Operator preroll_curve = a_component_write("hold_preroll_curve", preroll_curve_held);
+    Operator preroll_curve = a_component_write("_hold_preroll_curve", preroll_curve_held);
     preroll_curve.summary =
         "hold or drop the candidate curve of the pre-roll's blend segment. The world the"
         " picture reads is seeded with the four numbers while they are in hand, so a drag moves the picture and not one"

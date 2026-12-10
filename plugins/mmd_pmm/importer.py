@@ -127,7 +127,7 @@ def _import_model(model, directory, work, index, notes, say):
     imported = Imported()
     imported.identity = added['identity']
     _call('set_frame', frame=0)
-    _call('select_model')
+    _call('_select_model')
     imported.bone_names_over = tracks.names_over(model)
     if imported.bone_names_over:
         english = ('%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
@@ -207,7 +207,7 @@ def import_project(path, say=None):
             ik_keys += landed.ik_keys
         camera_path, camera_keys = _camera_file(project, work)
         _call('open_camera', path=camera_path)
-        _call('switch_physics', on=project.physics_on)
+        _call('_switch_physics', on=project.physics_on)
         _call('set_frame', frame=0)
     finally:
         shutil.rmtree(work, ignore_errors=True)

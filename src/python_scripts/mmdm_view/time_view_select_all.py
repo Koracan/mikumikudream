@@ -33,10 +33,10 @@ def select_every_shown_key():
     call('clear_key_selection')
     for row in rows:
         #   An aggregate row's key frames are the union of the rows under it, so its diamonds stand for no key a
-        #   selection could hold and select_keys refuses them by name.
+        #   selection could hold and _select_keys refuses them by name.
         if row['kind'] in AGGREGATE:
             continue
-        call('select_keys', row=row['identity'], first_frame=start, mode='add')
+        call('_select_keys', row=row['identity'], first_frame=start, mode='add')
 
 
 select_every_shown_key()

@@ -69,8 +69,8 @@ report["door"] = {"two_keys": two_keys, "after_first": after_first, "first": fir
 fresh()
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 call("motion_set_morph_key", morph=MORPH, frame=50, weight=0.6)
-call("select_key", row="model:0/morph:0", frame=40)
-selected = call("delete_key")["data"]
+call("_select_key", row="model:0/morph:0", frame=40)
+selected = call("_delete_key")["data"]
 by_selection = identity()
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 direct = call("motion_delete_morph_key", morph=MORPH, frame=40)
@@ -158,7 +158,7 @@ class TheMorphDeleteDoor(unittest.TestCase):
         self.assertTrue(selection["direct"]["ok"], selection["direct"]["error"])
         self.assertEqual(selection["direct"]["data"]["keys_left"], 1)
         self.assertTrue(selection["same_identity"],
-                        "delete_key and the door left different values behind")
+                        "_delete_key and the door left different values behind")
         self.assertEqual(selection["keys_after"], [50])
 
     def test_the_bone_and_camera_doors_kept_their_answer(self):

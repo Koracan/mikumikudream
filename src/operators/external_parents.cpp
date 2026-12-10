@@ -333,7 +333,7 @@ void write_external_parent_targets_data(OperatorData data, const ExternalParentT
 Answer external_parent_targets_of_one_model(const Params &params, OperatorData data, const EditData &edit,
                                             const session::View &view, const session::EditStack &) {
     Answer answer;
-    const std::string op = "external_parent_targets";
+    const std::string op = "_external_parent_targets";
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
@@ -550,7 +550,7 @@ void register_external_parents() {
     };
     add_operator(read);
 
-    Operator targets = a_binding_operator("external_parent_targets", OperatorVisibility::Internal,
+    Operator targets = a_binding_operator("_external_parent_targets", OperatorVisibility::Internal,
                                           external_parent_targets_of_one_model);
     targets.summary =
         "the bones one model offers a node to hang on: that model's identity, its name and every bone its skeleton"

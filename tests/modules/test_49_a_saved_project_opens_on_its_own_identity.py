@@ -67,7 +67,7 @@ def build(model, motion, camera):
         call("open_motion", path=motion)
     if camera is not None:
         call("open_camera", path=camera)
-    call("switch_physics", on=True)
+    call("_switch_physics", on=True)
     call("set_preview", name="export")
     call("set_frame", frame=__FRAME__)
 

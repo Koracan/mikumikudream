@@ -122,7 +122,7 @@ BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells
 //   the plan's name for a value, so dropping an empty one takes nothing away.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
 EditData controller_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &name);
-//   The one morph-key deletion, and the only thing the door and delete_key's morph row both call: the key at that frame
+//   The one morph-key deletion, and the only thing the door and _delete_key's morph row both call: the key at that frame
 //   goes, a track that loses its last key goes with it, and the refusal is answered as a sentence.
 std::string morph_key_taken_away(const EditData &edit, std::size_t model, const std::string &morph, FrameIndex frame,
                                  EditData *landing);

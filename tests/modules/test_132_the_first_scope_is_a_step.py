@@ -48,7 +48,7 @@ class FirstScopeTest(unittest.TestCase):
         try:
             born = run_code(port.port, _script("reading = {'born': physics()}"))
             wrote = run_code(port.port, _script(
-                "call('switch_physics', on=False)\n"
+                "call('_switch_physics', on=False)\n"
                 "reading = {'wrote': physics()}"))
             back = run_code(port.port, _script(
                 "reading = {'undo': call('undo')['data']}\n"

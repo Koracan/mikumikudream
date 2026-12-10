@@ -338,7 +338,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
     ViewPointerPhase phase = ViewPointerPhase::Press;
     if (!a_phase_this_call_takes(spelled_phase, &phase)) {
         answer.refuse(TextBuilder()
-                          .literal("pointer_step: refusing: '")
+                          .literal("_pointer_step: refusing: '")
                           .literal(spelled_phase)
                           .literal("' is not a phase of a pointer (")
                           .literal(phase_values(", "))
@@ -350,7 +350,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
     ViewPointerButton button = ViewPointerButton::Left;
     if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &button)) {
         answer.refuse(TextBuilder()
-                          .literal("pointer_step: refusing: '")
+                          .literal("_pointer_step: refusing: '")
                           .literal(spelled_button)
                           .literal("' is not a button of a mouse (")
                           .literal(button_values(", "))
@@ -359,7 +359,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
         return answer;
     }
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "pointer_step", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, "_pointer_step", &no_canvas);
     if (!site.known()) {
         answer.refuse(no_canvas);
         return answer;
@@ -438,7 +438,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
     }
     answer.view() = step.view;
     if (!step.ok && !step.problem.empty()) {
-        answer.refuse(TextBuilder().literal("pointer_step: ").literal(step.problem));
+        answer.refuse(TextBuilder().literal("_pointer_step: ").literal(step.problem));
         return answer;
     }
     write_pointer_step_data(data, phase_name, false, step);
@@ -450,12 +450,12 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
 //   pixel, so a call that gives neither places the drag nowhere.
 std::string a_drag_stands_on_a_pixel_of_a_canvas(const Params &params, const std::string &key, ViewportSite *site) {
     std::string no_canvas;
-    *site = canvas_a_call_names(params, "drag_key", &no_canvas);
+    *site = canvas_a_call_names(params, "_drag_key", &no_canvas);
     const bool pixel = param_named(params, "x") && param_named(params, "y");
     if (site->known() && pixel)
         return std::string();
     TextBuilder why;
-    why.literal("drag_key: refusing: the '")
+    why.literal("_drag_key: refusing: the '")
         .literal(key)
         .literal("' drag stands on a pointer pixel of a canvas, and this call gives ");
     if (!pixel && !site->known())
@@ -480,7 +480,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
     ViewportKey pressed = ViewportKey::Translate;
     if (!a_viewport_key(key, &pressed)) {
         answer.refuse(TextBuilder()
-                          .literal("drag_key: refusing: '")
+                          .literal("_drag_key: refusing: '")
                           .literal(key)
                           .literal("' is not a key of this viewport (")
                           .literal(viewport_key_values_text(", "))
@@ -499,7 +499,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         if (view.selection().main_bone() < 0 && view.selection().main_morph().empty() &&
             view.selection().controller.empty() && !view.selection().on_scene_camera) {
             answer.refuse(TextBuilder()
-                              .literal("drag_key: refusing: nothing is selected, so the '")
+                              .literal("_drag_key: refusing: nothing is selected, so the '")
                               .literal(key)
                               .literal("' drag has no subject; nothing was done")
                               .take());
@@ -565,7 +565,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         return answer;
     }
     if (pressed == ViewportKey::HandOver) {
-        answer.refuse("drag_key: refusing: the candidate pose is written by the key pose"
+        answer.refuse("_drag_key: refusing: the candidate pose is written by the key pose"
                       " call (keypose), not by this key: Return hands the key over and"
                       " writes nothing here; nothing was done");
         return answer;
@@ -622,7 +622,7 @@ void register_viewport_steps_family() {
     add_operator(beat);
 
     Operator pointer = a_viewport_step(
-        "pointer_step", OperatorVisibility::Internal,
+        "_pointer_step", OperatorVisibility::Internal,
         {
             OperatorParam{"phase", true, "which phase of the pointer this is", phase_values(","), ParamType::Text,
                           false},
@@ -659,7 +659,7 @@ void register_viewport_steps_family() {
     add_operator(pointer);
 
     Operator drag = a_viewport_step(
-        "drag_key", OperatorVisibility::Internal,
+        "_drag_key", OperatorVisibility::Internal,
         {
             OperatorParam{"key", true, "which key to type (the values cell lists the eight)",
                           viewport_key_values_text(","), ParamType::Text, false},

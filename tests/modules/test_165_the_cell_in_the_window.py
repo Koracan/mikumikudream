@@ -170,13 +170,13 @@ def plans(cell):
 #   一、场景立起来、选中道具那一侧的根骨：面板上没有外部親这一行（没绑着），菜单行是可用的，弹窗的模型下拉只有别的那份模型。
 SESSION = HELPERS + r"""
 call("new_project")
-call("switch_physics", on=False)
+call("_switch_physics", on=False)
 call("add_model", path=__PROP__)
 call("add_model", path=__FIGURE__)
 out = {"before": depth(), "selected": select_the_node()}
 out["line"] = line()
 out["models"] = [one.get("model") for one in out["line"]["cell"].get("models") or []]
-out["bones"] = call("external_parent_targets", model=TARGET)["data"]["bones"]
+out["bones"] = call("_external_parent_targets", model=TARGET)["data"]["bones"]
 out["plans"] = plans(out["line"]["cell"])
 out["menu"] = the_menu_row()
 out["gone_controls"] = {name: named("mmdm_prop_external_parent_" + name)
@@ -186,7 +186,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 
 #   二、没选中节点（这一份模型只被选中自己）：面板那一行不出现，菜单行置灰，并说得出为什么。
 NOTHING_SELECTED = HELPERS + r"""
-call("select_model")
+call("_select_model")
 out = {"before": depth(), "line": line(), "menu": the_menu_row()}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -194,7 +194,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 #   三、选中一根 IK 链解着的骨：它不能被这一格索引，菜单行置灰，理由说的是 IK。
 IK_BONE = HELPERS + r"""
 out = {"before": depth(), "found": []}
-for bone in call("external_parent_targets", model=HANGING)["data"]["bones"]:
+for bone in call("_external_parent_targets", model=HANGING)["data"]["bones"]:
     identity = row_identity("bone", bone)
     if not identity:
         continue

@@ -13,7 +13,7 @@
 下四个点都读作里面、最深 5.63；探距收到 5.5 厘米时最远的那一个掉出去而其余三个留着——它们到平面的垂直距离都是
 4.0 厘米，两个探距都够，于是探距量的是到三角形的距离，不是到平面的距离。
 
-样机由 generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
+样机由 _generate_fixtures 从本用例自己写的 .spec 生成到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。
 
 候选是一份姿态：一张骨名到「这根骨的键会带的那份绝对旋转」（x,y,z,w）的表。这一帧这几根骨自己读的都是单位旋转，
 于是绕 +x 轴转 0.2 弧度写作 [sin(0.1),0,0,cos(0.1)]。下限不再有默认值，每次调用都点名它：这份用例一律点名 0，于是
@@ -140,7 +140,7 @@ def a_turn(name, radians):
 
 
 out = {}
-out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": OUT})
+out["generated"] = call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": OUT})
 FOLD = os.path.join(OUT, "fold-of-three-parts.pmx")
 FOLD_MOTION = os.path.join(OUT, "fold-of-three-parts.vmd")
 ONE = os.path.join(OUT, "fold-of-one-part.pmx")
@@ -155,18 +155,18 @@ call("add_model", path=MODEL)
 call("open_motion", path=MOTION)
 call("set_frame", frame=0)
 call("set_preview", name="export")
-out["ledger_before"] = call("derived_store")
+out["ledger_before"] = call("_derived_store")
 call("select_row", row="model:0")
 out["first"] = crossings(frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
-out["ledger_first"] = call("derived_store")
+out["ledger_first"] = call("_derived_store")
 out["again"] = crossings(frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
-out["ledger_again"] = call("derived_store")
+out["ledger_again"] = call("_derived_store")
 call("select_row", row="model:1")
 out["other_instance"] = crossings(frame=0, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
-out["ledger_other_instance"] = call("derived_store")
+out["ledger_other_instance"] = call("_derived_store")
 call("set_frame", frame=12)
 out["elsewhere"] = crossings(frame=12, reach_cm=8, min_depth_cm=0, k=16, candidates=[{}])
-out["ledger_other_frame"] = call("derived_store")
+out["ledger_other_frame"] = call("_derived_store")
 
 # 二、一次调用里的多组候选与逐组调用。
 call("select_row", row="model:0")

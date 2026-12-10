@@ -91,7 +91,7 @@ AnswerWith<session::View> pose_refused(const session::View &view, const std::str
 //   that writes keys is keypose, which reads this candidate first.
 AnswerWith<session::View> pose_held(const Params &params, OperatorData data, const EditData &edit,
                                     const session::View &view, const session::EditStack &) {
-    const char *op = "hold_pose";
+    const char *op = "_hold_pose";
     const ModelAsset *asset = gizmo_detail::standing_asset(edit, view);
     if (asset == nullptr)
         return pose_refused(view, TextBuilder()
@@ -168,7 +168,7 @@ static_assert(!touches_state_of_implementation<PoseHeldCall>);
 }
 
 void register_pose_cells_family() {
-    Operator pose{"hold_pose", OperatorVisibility::Internal};
+    Operator pose{"_hold_pose", OperatorVisibility::Internal};
     pose.summary =
         "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
         " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"

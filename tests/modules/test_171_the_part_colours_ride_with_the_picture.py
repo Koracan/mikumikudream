@@ -61,7 +61,7 @@ def shot(tag, **params):
 
 out = {}
 call("new_project")
-call("switch_physics", on=False)
+call("_switch_physics", on=False)
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
 call("open_motion", path=MOTION)

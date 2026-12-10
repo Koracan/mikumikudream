@@ -120,7 +120,7 @@ def manifest_of(path):
 
 FOLDED = r"""
 data_of("new_project")
-data_of("switch_physics", on=False)
+data_of("_switch_physics", on=False)
 for path in (PROP, PROP, CARRIER):
     data_of("add_model", path=path)
 data_of("motion_set_key", model="#3", name="センター", frame=0, translation=[0.0, 0.0, 0.0])
@@ -139,7 +139,7 @@ after = {"prop": digest(PROP), "carrier": digest(CARRIER)}
 replay = {}
 for index, path in enumerate(PRODUCTS):
     data_of("new_project")
-    data_of("switch_physics", on=False)
+    data_of("_switch_physics", on=False)
     data_of("add_model", path=(PROP if index < 2 else CARRIER))
     data_of("select_row", row="model:0")
     data_of("open_motion", path=path)
@@ -197,7 +197,7 @@ print(MARK + json.dumps(out, ensure_ascii=False, sort_keys=True))
 
 PLAIN_ARM = r"""
 data_of("new_project")
-data_of("switch_physics", on=False)
+data_of("_switch_physics", on=False)
 data_of("add_model", path=PROP)
 data_of("motion_set_key", model="#1", name="全ての親", frame=0, translation=[0.3, 1.2, 0.25])
 data_of("export_baked_vmd", models=["#1"], paths=[PLAIN], first_frame=0, last_frame=LAST)

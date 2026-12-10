@@ -38,7 +38,7 @@ KEPT = {
         "params": ["frame:integer:1","look_at:numbers:0","rotation:numbers:0","distance:number:0","fov:number:0","perspective:switch:0","interpolation:curves:0"],
         "data": ["frame","look_at","rotation","distance","fov","perspective","interpolation","action","no_op"],
     },
-    "handles": {
+    "_handles": {
         "params": ["width:integer:0","height:integer:0"],
         "data": ["selected","can_translate","can_rotate","families_drawn","translate_drawn","rotate_drawn","translate","rotate","editor_camera","view_attached","view_frame","camera_source","scene_camera_source","pivot","yaw","pitch","distance","assembly_camera_sha256","picking_camera_sha256","view_scene_camera_sha256","cameras_matched","camera_gizmo_selected","camera_gizmo_drawn","camera_gizmo_frame","camera_gizmo_ok","camera_gizmo_problem","dragging","camera_gizmo_pixel","camera_gizmo_radius","edit_digest"],
     },
@@ -46,7 +46,7 @@ KEPT = {
         "params": ["frames:integer:1"],
         "data": ["from_frame","asked_frame","clamped","frame","start_frame","max_key_frame","written","hit","substeps","world_builds","came_from_frame","walked_frames","no_op"],
     },
-    "pointer_step": {
+    "_pointer_step": {
         "params": ["phase:text:1","x:number:1","y:number:1","width:integer:0","height:integer:0","button:text:0","held:switch:0","ctrl:switch:0","shift:switch:0","alt:switch:0"],
         "data": ["phase","camera","store_hit","moved_bones","axis","amount","snapped","controller","moved_camera"],
     },

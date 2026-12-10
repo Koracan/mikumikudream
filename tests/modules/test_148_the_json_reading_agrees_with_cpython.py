@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: the json_echo operator of build/mmdm.exe -- the case corpus and the CPython judge are the
+# SELF-TEST-MODULE: the _json_echo operator of build/mmdm.exe -- the case corpus and the CPython judge are the
 # test machine's own evidence: what they judge is whether one reading of one text agrees with an independent
 # implementation, and the corpus is data a ticket has to be able to flip, not a product behaviour.
 """One JSON case corpus and its judge.
@@ -7,7 +7,7 @@
 Cases are the bytes of one text. The judge is CPython's json, an implementation that is not ours: an agreed case
 must read the same on both sides (or be refused by both), and a stricter row is one this build refuses on purpose,
 with a sentence that says where the text breaks.
-The product answers through the internal json_echo operator, one call per case, so nothing here reads src/.
+The product answers through the internal _json_echo operator, one call per case, so nothing here reads src/.
 """
 import json
 import os
@@ -27,7 +27,7 @@ import tmp_root  # noqa: E402
 
 MMDM = product_exe.cli()
 WORK = tmp_root.tmp_dir("json-corpus")
-OPERATOR = "json_echo"
+OPERATOR = "_json_echo"
 
 AGREE = "agree"
 STRICTER = "stricter"
@@ -337,7 +337,7 @@ with open(sys.argv[1], encoding="utf-8") as handle:
     corpus = json.load(handle)
 
 for one in corpus:
-    answer = call("json_echo", hex=one["hex"])
+    answer = call("_json_echo", hex=one["hex"])
     if not answer["ok"]:
         print(json.dumps({"name": one["name"], "ok": False, "error": answer["error"]}))
         continue

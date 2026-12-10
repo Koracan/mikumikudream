@@ -68,7 +68,7 @@ def plan(reading, draft, action=WRITE):
     the cells in effect exactly as they stand asks for no call at all.
     """
     if action == DROP:
-        return ('hold_preroll_curve', {'phase': 'drop'}), None
+        return ('_hold_preroll_curve', {'phase': 'drop'}), None
     if action == RESET:
         if (reading or {}).get('preroll_source') == PROFILE:
             return None, ('problem.profile', ())
@@ -78,7 +78,7 @@ def plan(reading, draft, action=WRITE):
         named = ', '.join(str(one) for one in (draft.get('curve') or ()))
         return None, ('problem.curve', (named,))
     if action == HOLD:
-        return ('hold_preroll_curve', {'phase': 'hold', 'curve': curve}), None
+        return ('_hold_preroll_curve', {'phase': 'hold', 'curve': curve}), None
     seed = draft.get('seed')
     if seed not in SEEDS:
         return None, ('problem.seed', (seed,))
@@ -388,7 +388,7 @@ class PhysicsConfigDialog(QDialog):
     def _read_the_session_again(self):
         self._reading = mmdm.ops.state()
         _beat_the_picture()
-        self._diagnostics = mmdm.ops.world_diagnostics()
+        self._diagnostics = mmdm.ops._world_diagnostics()
         self._fill()
 
     def held(self):
@@ -434,7 +434,7 @@ def ask():
         return False
     reading = mmdm.ops.state()
     _beat_the_picture()
-    diagnostics = mmdm.ops.world_diagnostics()
+    diagnostics = mmdm.ops._world_diagnostics()
     dialog = PhysicsConfigDialog(reading, diagnostics)
     window._stand_over_the_main_window(dialog)
     dialog.exec()

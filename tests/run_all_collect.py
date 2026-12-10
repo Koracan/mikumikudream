@@ -270,7 +270,7 @@ SELF_TEST_ONLY = {
         " it is here rather than in the fast tier because what it lands is the evidence that the sweep's guard still"
         " catches what it caught on the day it was written",
     "test_148_the_json_reading_agrees_with_cpython": "the JSON case corpus and its judge: the texts the RFC 8259"
-        " corners are made of, the differential judgement against CPython's json through the internal json_echo"
+        " corners are made of, the differential judgement against CPython's json through the internal _json_echo"
         " operator (the judge is an implementation that is not ours), and the stricter rows a later ticket flips from"
         " recorded to enforced refusals. What it holds is the case set and the judge themselves -- the acceptance"
         " evidence for one reading of one text -- and not a product behaviour: no product change can turn it red"

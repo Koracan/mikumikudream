@@ -194,7 +194,7 @@ out["on_reading"] = switch_cell()
 out["on_line"] = records_line()
 
 # 第二条记录落在远处的帧上：0 读开、远处的帧起读关，面板把两条都列出来，亮的是"无"（那一帧没有记录）。
-out["far_write"] = call("ik_key", chain=__CHAIN__, frame=__FAR__, driven=False)
+out["far_write"] = call("ik_set_key", chain=__CHAIN__, frame=__FAR__, driven=False)
 call("set_frame", frame=__FAR__ + 5)
 out["far_panel"] = panel_cell()
 out["far_line"] = records_line()
@@ -220,7 +220,7 @@ for name in ("mmdm_ik.ik_switch_on", "mmdm_ik.ik_switch_off", "mmdm_ik.ik_switch
 
 # 一次被拒绝的写：这一帧在时间轴能表示的界外，写门按名字拒绝，面板上那句说清了，亮着的那一格仍是原来那一格。
 call("select_row", row=__GOAL__)
-call("switch_physics", on=False)
+call("_switch_physics", on=False)
 call("set_frame", frame=__BEYOND__)
 window.refresh_widgets()
 out["refused_before"] = panel_cell()

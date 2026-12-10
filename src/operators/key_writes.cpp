@@ -327,7 +327,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
 //   one does not. The rows keep the order their first key was picked in, which is the order the answer lists them in.
 AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, const EditData &edit,
                                           const session::View &view, const session::EditStack &) {
-    const std::string op = "delete_key";
+    const std::string op = "_delete_key";
     const auto refused = [&](const TextBuilder &why) { return keep_document(AnswerWith<EditData>{}, edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
     if (selected.empty())

@@ -19,7 +19,7 @@ namespace operators {
 
 namespace {
 
-//   The one cell an ik_key call writes, as the table spells it. A call that names no cell at all takes this frame's
+//   The one cell an ik_set_key call writes, as the table spells it. A call that names no cell at all takes this frame's
 //   switch record out.
 constexpr const char *kDrivenCell = "driven";
 
@@ -62,7 +62,7 @@ void write_ik_key_data(OperatorData &data, const IkKeyReading &reading) {
 //   reports as its switch bone.
 AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, const EditData &edit,
                                     const session::View &view, const session::EditStack &) {
-    const std::string op = "ik_key";
+    const std::string op = "ik_set_key";
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
@@ -190,7 +190,7 @@ template <class Implementation> Operator a_rule_write(const char *name, Implemen
 }
 
 void register_ik_writes() {
-    Operator key = a_rule_write("ik_key", ik_key_written);
+    Operator key = a_rule_write("ik_set_key", ik_key_written);
     key.summary =
         "write this frame's switch of one IK chain: driven=true makes that frame IK driven, driven=false switches it off,"
         " and a call that names no driven takes this frame's switch record out, so the chain reads on from there the way"

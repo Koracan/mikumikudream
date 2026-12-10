@@ -27,7 +27,7 @@ struct ArmSideNames {
 };
 
 //   The three names one side's planned chain answers with: the constraint it carries and the two controllers its goal
-//   and its pole stand on. A caller passes them to ik_key and the motion keeps them, so they are spelled once, here.
+//   and its pole stand on. A caller passes them to ik_set_key and the motion keeps them, so they are spelled once, here.
 ArmSideNames arm_side_names(ArmSide side);
 
 // 认出来的一条手臂链：链根是腕、末端是手首，肩在链之外；名字含捩的骨留在层级里，但不进链。

@@ -47,7 +47,7 @@ CASES = (
     {"name": "an-append-host-under-physics", "model": "append-physics-host", "motion": "append-physics-host",
      "push": None, "first": 0, "last": 30, "frame": 20},
     {"name": "an-arm-a-controller-drives", "model": "arms-without-ik", "motion": "arms-without-ik",
-     "push": [("ik_key", {"chain": ARM_CHAIN, "frame": 0, "driven": True}),
+     "push": [("ik_set_key", {"chain": ARM_CHAIN, "frame": 0, "driven": True}),
               ("motion_set_key", {"name": ARM_CHAIN, "frame": 0, "translation": [2.4, 7.4, 0.5]}),
               ("motion_set_key", {"name": ARM_CHAIN, "frame": 20, "translation": [0.8, 7.6, -0.6]})],
      "first": 0, "last": 30, "frame": 15},

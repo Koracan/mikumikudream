@@ -106,7 +106,7 @@ def together(*turns):
 
 
 out = {}
-out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
+out["generated"] = call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
 call("new_project")
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
@@ -116,11 +116,11 @@ out["bones"] = call("dump_bones", output=BONES_OUT, format="json")
 out["digest_before"] = call("digest", scope="edit_data")
 out["checkpoint_before"] = call("push_checkpoint", label="before")
 out["zero_point"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
-out["world_after_first"] = call("world_diagnostics")
+out["world_after_first"] = call("_world_diagnostics")
 out["zero_angle"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8,
                          candidates=[{"__LEG__": [0.0, 0.0, 0.0, 1.0]}])
 out["same_frame_again"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
-out["world_after_second"] = call("world_diagnostics")
+out["world_after_second"] = call("_world_diagnostics")
 out["k_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=0, candidates=[a_turn("__LEG__", 0.2)])
 #   不点名下限的调用在这一版里被拒：带子就是读数，尺子由调用方给。
 out["no_floor"] = call("crossings", frame=0, reach_cm=4, candidates=[{}])
@@ -157,7 +157,7 @@ out["frame12_wide"] = call("crossings", frame=12, reach_cm=10, min_depth_cm=0, k
 out["floor_under"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=1.0, k=8, candidates=[{}])
 out["floor_over"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=2.5, k=8, candidates=[{}])
 out["floor_zero"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
-out["world_after_frame12"] = call("world_diagnostics")
+out["world_after_frame12"] = call("_world_diagnostics")
 out["digest_after"] = call("digest", scope="edit_data")
 out["checkpoint_after"] = call("push_checkpoint", label="after")
 out["frame_below"] = call("crossings", frame=-1, reach_cm=4, min_depth_cm=0)

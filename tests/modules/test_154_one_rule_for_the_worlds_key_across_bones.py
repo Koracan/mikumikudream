@@ -44,12 +44,12 @@ BONE = __BONE__
 
 
 out = {"new": call("new_project"), "add": call("add_model", path=MODEL),
-       "physics": call("switch_physics", on=True), "row": call("select_row", row="model:0")}
+       "physics": call("_switch_physics", on=True), "row": call("select_row", row="model:0")}
 out["first"] = call("set_frame", frame=__FRAME__)
-out["before"] = call("world_diagnostics")
+out["before"] = call("_world_diagnostics")
 out["write"] = call("motion_set_key", name=BONE, frame=__FRAME__, translation=__AT__)
 out["after_read"] = call("set_frame", frame=__FRAME__)
-out["after"] = call("world_diagnostics")
+out["after"] = call("_world_diagnostics")
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 

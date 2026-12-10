@@ -513,7 +513,7 @@ Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const E
     Answer answer;
     const int bone = static_cast<int>(param_integer(params, "bone"));
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "pixel_of", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, "_pixel_of", &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
         return answer;
@@ -521,7 +521,7 @@ Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const E
     const BonePixel where = pixel_of_a_bone(edit, view, site, bone);
     if (!where.ok) {
         answer.refuse(
-            TextBuilder().literal("pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
+            TextBuilder().literal("_pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
         return answer;
     }
     write_pixel_of_data(data, where);
@@ -670,7 +670,7 @@ void register_picture_family() {
     };
     add_operator(frame);
 
-    Operator pixel = a_picture_operator("pixel_of", OperatorVisibility::Internal, pixel_one_bone_stands_on);
+    Operator pixel = a_picture_operator("_pixel_of", OperatorVisibility::Internal, pixel_one_bone_stands_on);
     pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
     pixel.params = {OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
                     OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},

@@ -33,7 +33,7 @@ def asked(the_name, **params):
 
 def cells():
     state = call("state")["data"]
-    look = call("appearance")["data"]
+    look = call("_appearance")["data"]
     return {"edit": state["edit_identity"], "history": state["history_cell_identity"],
             "view": look["view_key"], "depth": state["undo_depth"], "frame": state["frame"]}
 
@@ -92,25 +92,25 @@ asked("select_row", row="model:0")
 STORE_FIRST = script('''
 asked("state")
 asked("row_model")
-first = asked("derived_store")
-second = asked("derived_store")
+first = asked("_derived_store")
+second = asked("_derived_store")
 say({"first": first, "second": second})
 ''')
 STORE_CAP = script('''
-say({"cap": asked("derived_store_budget", bytes=__HELD__)})
+say({"cap": asked("_derived_store_budget", bytes=__HELD__)})
 ''')
 STORE_AFTER = script('''
-after = asked("derived_store")
-back = asked("derived_store_budget", bytes=__DEFAULT__)
+after = asked("_derived_store")
+back = asked("_derived_store_budget", bytes=__DEFAULT__)
 say({"after": after, "back": back})
 ''')
 
 WORLD_OPEN = script('''
-fresh = asked("world_diagnostics")
+fresh = asked("_world_diagnostics")
 asked("new_project")
 asked("new_project")
 asked("add_model", path=__CHAIN__)
-stood = asked("world_diagnostics")
+stood = asked("_world_diagnostics")
 asked("set_preview", name="real-time")
 nothing = asked("reset_physics")
 asked("set_preview", name="export")
@@ -118,34 +118,34 @@ say({"fresh": fresh, "stood": stood, "nothing": nothing})
 ''')
 WORLD_WALK = script('''
 asked("set_frame", frame=10)
-tenth = asked("world_diagnostics")
+tenth = asked("_world_diagnostics")
 in_export = asked("reset_physics")
 asked("set_frame", frame=5)
-rewound = asked("world_diagnostics")
+rewound = asked("_world_diagnostics")
 refused = asked("set_frame", frame=-1)
 say({"tenth": tenth, "in_export": in_export, "rewound": rewound, "refused": refused, "standing": cells()})
 ''')
 WORLD_FILL = script('''
 asked("state")
 asked("row_model")
-say({"store": asked("derived_store")})
+say({"store": asked("_derived_store")})
 ''')
 WORLD_CAP = script('''
-say({"cap": asked("derived_store_budget", bytes=1)})
+say({"cap": asked("_derived_store_budget", bytes=1)})
 ''')
 WORLD_SETTLED = script('''
-say({"settled": asked("derived_store"), "back": asked("derived_store_budget", bytes=__DEFAULT__)})
+say({"settled": asked("_derived_store"), "back": asked("_derived_store_budget", bytes=__DEFAULT__)})
 ''')
 WORLD_REAL_TIME = script('''
 asked("set_preview", name="real-time")
 reset = asked("reset_physics")
-dropped = asked("world_diagnostics")
+dropped = asked("_world_diagnostics")
 went = asked("set_frame", frame=11)
-rebuilt = asked("world_diagnostics")
+rebuilt = asked("_world_diagnostics")
 asked("set_frame", frame=11)
-hit = asked("world_diagnostics")
+hit = asked("_world_diagnostics")
 asked("step_frame", frames=1)
-stepped = asked("world_diagnostics")
+stepped = asked("_world_diagnostics")
 say({"reset": reset, "dropped": dropped, "went": went, "rebuilt": rebuilt, "hit": hit, "stepped": stepped,
      "standing": cells()})
 ''')
@@ -197,14 +197,14 @@ written("keypose", bone=bone, frame=11)
 written("camera_set_key", frame=30, look_at=[0, 10, 0], rotation=[0, 0, 0, 1], distance=-30, fov=30)
 written("camera_delete_key", frame=30)
 before_the_switch = asked("state")["data"]
-written("switch_physics", on=False)
+written("_switch_physics", on=False)
 after_the_switch = asked("state")["data"]
 written("set_profile", profile="stable")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
 asked("push_checkpoint")
 written("motion_delete_key", name=bone, frame=10)
-asked("select_key", row="morph:0", frame=20)
-written("delete_key")
+asked("_select_key", row="morph:0", frame=20)
+written("_delete_key")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
 written("motion_delete_morph_key", morph=morph, frame=20)
 say({"report": report, "bone": bone, "morph": morph, "physics": [before_the_switch["physics"],
@@ -448,7 +448,7 @@ def edit_problems(arm):
         if item["view_moved"]:
             problems.append("%r moved the view's picture key where its face says the view is not written" % (item["name"],))
     if arm["physics"][0] is not True or arm["physics"][1] is not False:
-        problems.append("switch_physics off left the document's physics cell at %r -> %r" % tuple(arm["physics"]))
+        problems.append("_switch_physics off left the document's physics cell at %r -> %r" % tuple(arm["physics"]))
     return problems
 
 

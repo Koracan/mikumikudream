@@ -102,7 +102,7 @@ def selection():
 def select(keys):
     call('clear_key_selection')
     for key in keys:
-        call('select_key', row=key['row'], frame=key['frame'], mode='add')
+        call('_select_key', row=key['row'], frame=key['frame'], mode='add')
 
 
 def land(keys):

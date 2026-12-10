@@ -57,7 +57,7 @@ def at(frame, path):
 """
 
 PREVIEW = CALLS + """
-out = {"new": call("new_project"), "physics": call("switch_physics", on=False),
+out = {"new": call("new_project"), "physics": call("_switch_physics", on=False),
        "add": call("add_model", path=__MODEL__), "row": call("select_row", row="model:0")}
 out["still_bones"], out["still_dump"] = at(__REST__, __STILL_OUT__)
 out["rest"] = call("motion_set_key", name=__ROOT__, frame=__REST__, translation=__REST_AT__)
@@ -69,7 +69,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 BAKE = CALLS + """
-out = {"new": call("new_project"), "physics": call("switch_physics", on=False),
+out = {"new": call("new_project"), "physics": call("_switch_physics", on=False),
        "add": call("add_model", path=__MODEL__), "row": call("select_row", row="model:0")}
 out["rest"] = call("motion_set_key", name=__ROOT__, frame=__REST__, translation=__REST_AT__)
 out["placed"] = call("motion_set_key", name=__ROOT__, frame=__PLACED__, translation=__PLACED_AT__)

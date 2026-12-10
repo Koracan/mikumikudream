@@ -73,7 +73,7 @@ constexpr int kTheCalibrationTries = 3;
 //   The two calls this window's own two entries make, and the names it asks the table for before it makes them: the
 //   clock's beat of the picture, and one phase of a pointer.
 const char *const kThePictureCallName = "beat";
-const char *const kThePointerCallName = "pointer_step";
+const char *const kThePointerCallName = "_pointer_step";
 
 //   The export this window shows: the call that starts it, the reading its popup is filled from, and how often that
 //   reading is taken while the bake runs.
@@ -956,21 +956,21 @@ void show_confirmed_pose(PropertiesPanel &panel, const std::string &component, d
 bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
     const bool typing = phase == EditPhase::Typing;
     operators::Params params;
-    const char *entry = "hold_pose";
+    const char *entry = "_hold_pose";
     double confirmed = value;
     bool show_it = false;
     bool a_pose_held = false;
     //   A parameter's text is a view of what this call wrote, so the text below has to outlive the call itself.
     std::string morph;
     if (component == PropertiesPanel::morph_component()) {
-        entry = "edit_morph";
+        entry = "_edit_morph";
         morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
         operators::put_param(params, entry, "morph", morph);
         confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
         operators::put_param(params, entry, "weight", confirmed);
         show_it = !typing;
     } else if (PropertiesPanel::is_a_camera_component(component)) {
-        entry = "edit_camera";
+        entry = "_edit_camera";
         show_it = !typing;
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
@@ -1257,12 +1257,12 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
         widget->note_pointer(event);
         const QSize canvas = widget->canvas();
         operators::Params params;
-        operators::put_param(params, "move_view", "gesture", "zoom");
-        operators::put_param(params, "move_view", "steps", static_cast<long long>(event.steps));
-        operators::put_param(params, "move_view", "width", static_cast<long long>(canvas.width()));
-        operators::put_param(params, "move_view", "height", static_cast<long long>(canvas.height()));
+        operators::put_param(params, "_move_view", "gesture", "zoom");
+        operators::put_param(params, "_move_view", "steps", static_cast<long long>(event.steps));
+        operators::put_param(params, "_move_view", "width", static_cast<long long>(canvas.width()));
+        operators::put_param(params, "_move_view", "height", static_cast<long long>(canvas.height()));
         operators::OperatorResult answer;
-        call("move_view", params, answer);
+        call("_move_view", params, answer);
         return;
     }
     const session::GizmoGesture &gesture = host_.session().view().gesture();

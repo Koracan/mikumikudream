@@ -88,7 +88,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 
 READ_BACK = CALLS + """
 def read(model_path, product, output):
-    out = {"new": call("new_project"), "physics": call("switch_physics", on=False),
+    out = {"new": call("new_project"), "physics": call("_switch_physics", on=False),
            "add": call("add_model", path=model_path), "row": call("select_row", row="model:0")}
     out["zero"] = call("set_frame", frame=__FIRST__)
     out["open"] = call("open_motion", path=product)

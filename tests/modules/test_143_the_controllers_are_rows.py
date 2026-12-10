@@ -4,7 +4,7 @@
 
 一条链不再出两行（目标、开关）。骨仍然只有它自己那一行，一根骨一行；链的非骨控制器 —— 目标是控制器的那种链，
 以及每一档极向量 —— 在控制器那一组里各有一行，身份是计划里的名字。落在控制器行上的 Return 写的就是那条链的
-那一格（目标或极向量），走 ik_key 同一个写门；开关不是行，是属性面板上的一格（另一个模块量那一格）。
+那一格（目标或极向量），走 ik_set_key 同一个写门；开关不是行，是属性面板上的一格（另一个模块量那一格）。
 """
 import json
 import os
@@ -83,16 +83,16 @@ out["pole_row_after"] = row_of("controller", __POLE__)
 out["goal_row_after_pole"] = row_of("controller", __GOAL__)
 out["chain_after_pole"] = chain_named(__GOAL__)
 
-# 一次 delete_key 跨骨与 morph 两行仍是一步撤销：删键那一侧随链行一起去掉了两档写门，骨与 morph 两档还在。
+# 一次 _delete_key 跨骨与 morph 两行仍是一步撤销：删键那一侧随链行一起去掉了两档写门，骨与 morph 两档还在。
 call("motion_set_key", name=__SPINE__, frame=__MULTI_FRAME__, translation=[0.0, 0.0, 0.0])
 call("motion_set_morph_key", morph=__MORPH__, frame=__MULTI_FRAME__, weight=0.5)
 out["multi_bone_before"] = row_of("bone", __SPINE__)
 out["multi_morph_before"] = row_of("morph", __MORPH__)
-call("select_key", row=out["multi_bone_before"].get("identity") or "", frame=__MULTI_FRAME__)
-call("select_key", row=out["multi_morph_before"].get("identity") or "", frame=__MULTI_FRAME__, mode="add")
+call("_select_key", row=out["multi_bone_before"].get("identity") or "", frame=__MULTI_FRAME__)
+call("_select_key", row=out["multi_morph_before"].get("identity") or "", frame=__MULTI_FRAME__, mode="add")
 call("push_checkpoint", label="before the delete")
 out["multi_state_before"] = (call("state")["data"] or {})
-out["multi_delete"] = call("delete_key")
+out["multi_delete"] = call("_delete_key")
 call("push_checkpoint", label="after the delete")
 out["multi_state_after"] = (call("state")["data"] or {})
 out["multi_bone_after"] = row_of("bone", __SPINE__)
@@ -106,7 +106,7 @@ out["multi_morph_undone"] = row_of("morph", __MORPH__)
 out["wrist_rows"] = [row.get("identity") for row in rows() if row.get("kind") == "bone" and row.get("name") == __WRIST__]
 out["goal_identity_is_a_row"] = call("select_row", row="ik_goal:0")
 out["switch_identity_is_a_row"] = call("select_row", row="ik_switch:0")
-out["chain_key_is_a_row"] = call("select_key", row="ik_goal:0", frame=0)
+out["chain_key_is_a_row"] = call("_select_key", row="ik_goal:0", frame=0)
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """

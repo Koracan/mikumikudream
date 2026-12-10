@@ -389,7 +389,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
     Answer answer;
     const std::string output_dir{param_text(params, "output-dir")};
     if (output_dir.empty())
-        return refused_answer(answer, TextBuilder().literal("generate_fixtures: refusing: this call names no output"
+        return refused_answer(answer, TextBuilder().literal("_generate_fixtures: refusing: this call names no output"
                                                             " directory, and the samples are written into one - name it"
                                                             " (nothing was written)"));
     std::string spec_dir{param_text(params, "spec-dir")};
@@ -398,7 +398,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
     if (!directory_exists(spec_dir))
         return refused_answer(
             answer, TextBuilder()
-                        .literal("generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
+                        .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
                         .literal(spec_dir)
                         .literal(param_named(params, "spec-dir")
                                      ? " (the directory this call named)"
@@ -410,7 +410,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         return refused_answer(
             answer,
             TextBuilder()
-                .literal("generate_fixtures: refusing: the output directory ")
+                .literal("_generate_fixtures: refusing: the output directory ")
                 .literal(io::quote(output_dir))
                 .literal(" cannot be created")
                 .literal(error ? TextBuilder().literal(":").literal(system_error_text(error)).take() : std::string())
@@ -418,7 +418,7 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
     const std::vector<std::string> names = spec_names(spec_dir);
     if (names.empty())
         return refused_answer(answer, TextBuilder()
-                                          .literal("generate_fixtures: refusing: no .spec file in ")
+                                          .literal("_generate_fixtures: refusing: no .spec file in ")
                                           .literal(spec_dir)
                                           .literal(" (the directory holds the spec texts, one per fixture);"
                                                    " nothing was written"));
@@ -540,7 +540,7 @@ void register_writing_family() {
     };
     add_operator(camera);
 
-    Operator fixtures = a_writing_operator("generate_fixtures", OperatorVisibility::Internal, generate_fixtures);
+    Operator fixtures = a_writing_operator("_generate_fixtures", OperatorVisibility::Internal, generate_fixtures);
     fixtures.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
                        " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
                        " it produced with role, path, bytes, sha256 and whether this call had to write them) and"

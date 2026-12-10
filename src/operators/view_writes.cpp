@@ -324,7 +324,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("move_view: refusing: --gesture '")
+                             .literal("_move_view: refusing: --gesture '")
                              .literal(asked)
                              .literal("' is not one of ")
                              .literal(mmdm::editor_camera_gesture_names_text(" / "))
@@ -337,34 +337,34 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (!wanted.dx && has_dx)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("move_view: refusing: --dx belongs to orbit and to pan, and this is ")
+                             .literal("_move_view: refusing: --dx belongs to orbit and to pan, and this is ")
                              .literal(which)
                              .literal("; nothing was done"));
     if (!wanted.dy && has_dy)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("move_view: refusing: --dy belongs to orbit and to pan, and this is ")
+                             .literal("_move_view: refusing: --dy belongs to orbit and to pan, and this is ")
                              .literal(which)
                              .literal("; nothing was done"));
     if (!wanted.steps && has_steps)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("move_view: refusing: --steps belongs to zoom, and this is ")
+                             .literal("_move_view: refusing: --steps belongs to zoom, and this is ")
                              .literal(which)
                              .literal("; nothing was done"));
     if ((wanted.dx && !has_dx) || (wanted.dy && !has_dy))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("move_view: refusing: --gesture ")
+                             .literal("_move_view: refusing: --gesture ")
                              .literal(which)
                              .literal(" needs --dx and --dy (the pixel delta that was dragged); nothing was done"));
     if (wanted.steps && !has_steps)
         return keep_view(
             std::move(answer), view,
-            TextBuilder().literal("move_view: refusing: --gesture zoom needs --steps (the wheel notch count);"
+            TextBuilder().literal("_move_view: refusing: --gesture zoom needs --steps (the wheel notch count);"
                                   " nothing was done"));
     std::string no_canvas;
-    const ViewportSite canvas = canvas_a_call_names(params, "move_view", &no_canvas);
+    const ViewportSite canvas = canvas_a_call_names(params, "_move_view", &no_canvas);
     if (!no_canvas.empty())
         return keep_view(std::move(answer), view, TextBuilder().literal(no_canvas));
     const int height = canvas.height;
@@ -374,7 +374,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (wanted.steps && steps == 0)
         return keep_view(
             std::move(answer), view,
-            TextBuilder().literal("move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a"
+            TextBuilder().literal("_move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a"
                                   " dolly); nothing was done"));
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     if (view.attached()) {
@@ -484,11 +484,12 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
     AnswerWith<View> answer;
     const long long index = param_integer(params, "index");
     if (index < 0)
-        return keep_view(std::move(answer), view,
-                         TextBuilder()
-                             .literal("operator 'select_bone': refusing: --index must be a non-negative integer (got '")
-                             .integer(index)
-                             .literal("'); nothing was done"));
+        return keep_view(
+            std::move(answer), view,
+            TextBuilder()
+                .literal("operator '_select_bone': refusing: --index must be a non-negative integer (got '")
+                .integer(index)
+                .literal("'); nothing was done"));
     if (edit.models() == 0)
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -501,7 +502,7 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
         return keep_view(
             std::move(answer), view,
-            TextBuilder().literal("select_bone: refusing: ").literal(refusal).literal("; nothing was done"));
+            TextBuilder().literal("_select_bone: refusing: ").literal(refusal).literal("; nothing was done"));
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr)
@@ -575,7 +576,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     AnswerWith<View> answer;
     values::RowIdentity identity;
     TextBuilder why;
-    const values::Row *found = a_row_a_key_call_names("select_key", params, edit, &identity, &why);
+    const values::Row *found = a_row_a_key_call_names("_select_key", params, edit, &identity, &why);
     if (found == nullptr)
         return keep_view(std::move(answer), view, why);
     const long long frame = param_integer(params, "frame");
@@ -583,7 +584,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     if (!values::row_holds_a_key(*found, frame))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("select_key: refusing: the row '")
+                             .literal("_select_key: refusing: the row '")
                              .literal(asked)
                              .literal("' has no key at frame ")
                              .integer(frame)
@@ -595,7 +596,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("select_key: refusing: --mode must be one of ")
+                             .literal("_select_key: refusing: --mode must be one of ")
                              .literal(values::select_mode_list())
                              .literal(" (got '")
                              .literal(mode_text)
@@ -617,7 +618,7 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
     AnswerWith<View> answer;
     values::RowIdentity identity;
     TextBuilder why;
-    const values::Row *found = a_row_a_key_call_names("select_keys", params, edit, &identity, &why);
+    const values::Row *found = a_row_a_key_call_names("_select_keys", params, edit, &identity, &why);
     if (found == nullptr)
         return keep_view(std::move(answer), view, why);
     const long long first = param_integer(params, "first_frame");
@@ -626,7 +627,7 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
     if (bounded && last < first)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("select_keys: refusing: the window cannot end at frame ")
+                             .literal("_select_keys: refusing: the window cannot end at frame ")
                              .integer(last)
                              .literal(", which is before the frame it begins at (")
                              .integer(first)
@@ -636,7 +637,7 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("select_keys: refusing: --mode must be one of ")
+                             .literal("_select_keys: refusing: --mode must be one of ")
                              .literal(values::select_mode_list())
                              .literal(" (got '")
                              .literal(mode_text)
@@ -1098,7 +1099,7 @@ void register_view_writes() {
     };
     add_operator(set_view);
 
-    Operator move = a_view_write("move_view", OperatorVisibility::Internal, camera_this_call_moves);
+    Operator move = a_view_write("_move_view", OperatorVisibility::Internal, camera_this_call_moves);
     move.summary =
         "move the camera the view is looking through by one navigation and say what it did. The canvas is the pair the"
         " caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of"
@@ -1154,7 +1155,7 @@ void register_view_writes() {
     };
     add_operator(playback);
 
-    Operator bone = a_view_write("select_bone", OperatorVisibility::Internal, bone_this_call_names);
+    Operator bone = a_view_write("_select_bone", OperatorVisibility::Internal, bone_this_call_names);
     bone.summary =
         "select a bone by index. The selection is a set of bones in the order they were"
         " clicked, and the last one is the main selection (the one the handle is drawn over and the properties panel"
@@ -1177,7 +1178,7 @@ void register_view_writes() {
     };
     add_operator(bone);
 
-    Operator key = a_view_write("select_key", OperatorVisibility::Internal, key_this_call_names);
+    Operator key = a_view_write("_select_key", OperatorVisibility::Internal, key_this_call_names);
     key.summary =
         "select the key that row holds at that frame and leave the cursor where it stands. A click on a diamond in the"
         " time view ends here, and none of these calls moves the playhead, because"
@@ -1185,7 +1186,7 @@ void register_view_writes() {
         " file), and they are what the key-writing calls act on. The mode says how this one key changes the set:"
         " replace clears it and selects this key, add puts it in (an existing copy moves to the main place and is not"
         " doubled), remove takes it out. One key a call: a block of one row's keys inside one frame window is"
-        " select_keys, the same picks in one write. Its data is the row, the frame, the mode, how many keys the"
+        " _select_keys, the same picks in one write. Its data is the row, the frame, the mode, how many keys the"
         " key selection holds afterwards, and whether the view moved, written when the pick left a set that is not the"
         " one it came in with, no_op when the set already stood that way";
     //   The syntax a row is addressed by is written once, in the session layer: a parameter that reads a row quotes
@@ -1215,7 +1216,7 @@ void register_view_writes() {
     };
     add_operator(key);
 
-    Operator block = a_view_write("select_keys", OperatorVisibility::Internal, key_block_this_call_names);
+    Operator block = a_view_write("_select_keys", OperatorVisibility::Internal, key_block_this_call_names);
     block.summary =
         "select every key one row holds inside one frame window, in one write: the same set the same clicks would leave,"
         " the window's keys in frame order, the key it ends on as the main one and as the anchor. A dense motion is why"
@@ -1264,9 +1265,9 @@ void register_view_writes() {
     };
     add_operator(clear);
 
-    Operator model = a_view_write("select_model", OperatorVisibility::Internal, model_selection_stands_on);
+    Operator model = a_view_write("_select_model", OperatorVisibility::Internal, model_selection_stands_on);
     model.summary =
-        "select the model itself (no bone): select_model. The bone items are cleared and the current model stays where"
+        "select the model itself (no bone): _select_model. The bone items are cleared and the current model stays where"
         " it is (cancelling a selection never changes the model you stand on). It is the view's own: not a byte of a"
         " project file. Its data is every cell of the selection it left behind (model, bones, main_bone,"
         " morphs, controller, camera, keys) and whether the view moved, written when the selection it leaves is not"

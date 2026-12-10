@@ -43,7 +43,7 @@ VMD_NAME_IN_KEY = 15
 #   The window's own Qt face: what one run of the packaged window prints about its own tree, and the primitives the
 #   scripts inside the package call to pick rows, keys and frames.
 WINDOW_FACE_LINE_PREFIX = "[WINDOW-FACE] "
-PRIMITIVE_CALLS = ("row_model", "select_key", "select_keys", "clear_key_selection", "set_frame")
+PRIMITIVE_CALLS = ("row_model", "_select_key", "_select_keys", "clear_key_selection", "set_frame")
 VIEWPORT_ITEM = "mmdm_viewport"
 
 

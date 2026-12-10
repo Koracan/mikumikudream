@@ -28,7 +28,7 @@ OPEN = (operator_call_support.prelude() +
     "call('add_model', path=%r)\n"
     "call('select_row', row='model:0')\n"
     "call('open_motion', path=%r)\n"
-    "call('select_bone', index=%d)\n"
+    "call('_select_bone', index=%d)\n"
     "call('set_frame', frame=%d)\n" % (MODEL, MOTION, BONE, FRAME)
 )
 MARK = "T431 "
@@ -41,7 +41,7 @@ import mmdm
 seen = []
 for value in (2.25, 2.5, 2.75):
     #   举候选不写编辑数据：落键的那一次 keypose 才是这一笔。
-    call('edit_pose', component='py', value=value)
+    call('_edit_pose', component='py', value=value)
     call('keypose', bone=None, frame=-1)
     cells = call('state')['data']
     seen.append({"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
@@ -59,7 +59,7 @@ NET_ZERO_SCRIPT = operator_call_support.prelude() + '''
 import json
 
 for value in (2.5, 2.25):
-    call('edit_pose', component='py', value=value)
+    call('_edit_pose', component='py', value=value)
     call('keypose', bone=None, frame=-1)
 print(%r + json.dumps({"state": call('state')['data'],
                        "checkpoint": call('push_checkpoint').get('data')}))
@@ -154,9 +154,9 @@ def the_net_zero_arm():
     try:
         # 净变化为零指开头与结尾是同一份值，不是从没有键到有键。
         #   先写一遍这两笔：脚本要回到的值，是"同一个键被替换过两次"之后的那一份。
-        ran(run(port, "call('edit_pose', component='py', value=2.5)\n"
+        ran(run(port, "call('_edit_pose', component='py', value=2.5)\n"
                       "call('keypose', bone=None, frame=-1)\n"
-                      "call('edit_pose', component='py', value=2.25)\n"
+                      "call('_edit_pose', component='py', value=2.25)\n"
                       "call('keypose', bone=None, frame=-1)"), "the value the net-zero scope returns to")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, NET_ZERO_SCRIPT % MARK))
@@ -172,9 +172,9 @@ def the_undo_redo_arm():
         return _ARMS["redo"]
     port = opened("t431-undo-and-redo")
     try:
-        ran(run(port, "call('edit_pose', component='py', value=2.25)\n"
+        ran(run(port, "call('_edit_pose', component='py', value=2.25)\n"
                       "call('keypose', bone=None, frame=-1)\n"
-                      "call('edit_pose', component='py', value=2.5)\n"
+                      "call('_edit_pose', component='py', value=2.5)\n"
                       "call('keypose', bone=None, frame=-1)"), "two writes in one scope")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, UNDO_REDO_SCRIPT % MARK))

@@ -24,7 +24,7 @@ TMP = tmp_root.tmp_dir("t96-edit-holds-candidates")
 MMDM = product_exe.cli()
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MORPH = "\u30c6\u30b9\u30c8\u62bc\u4e0a"
-DOORS = ("edit_pose", "edit_morph", "edit_camera")
+DOORS = ("_edit_pose", "_edit_morph", "_edit_camera")
 MARK = "[T496] "
 
 PREAMBLE = face_prelude() + operator_call_support.prelude() + """
@@ -67,22 +67,22 @@ report = {}
 fresh()
 call("select_row", row="bone:0")
 base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
-held = call("edit_pose", component="py", value=5.0)
-report["edit_pose"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
+held = call("_edit_pose", component="py", value=5.0)
+report["_edit_pose"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
                                                               "undo": state()["undo_depth"]},
                        "candidate": state()["candidate_poses"], "shown": properties()["pose"]["translation"][1]}
 fresh()
 call("select_row", row="morph:0")
 base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
-held = call("edit_morph", morph=MORPH, weight=0.5)
-report["edit_morph"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
+held = call("_edit_morph", morph=MORPH, weight=0.5)
+report["_edit_morph"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
                                                                "undo": state()["undo_depth"]},
                         "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"]}
 fresh()
 call("select_row", row="camera:0")
 base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
-held = call("edit_camera", component="camera_fov", value=40.0)
-report["edit_camera"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
+held = call("_edit_camera", component="camera_fov", value=40.0)
+report["_edit_camera"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
                                                                 "undo": state()["undo_depth"]},
                          "shown": properties()["camera"]}
 say(report)
@@ -92,21 +92,21 @@ LANDED = PREAMBLE + """
 report = {}
 fresh()
 call("select_row", row="bone:0")
-call("edit_pose", component="py", value=5.0)
+call("_edit_pose", component="py", value=5.0)
 landed = call("keypose", bone=None, frame=0)
-report["edit_pose"] = {"held": 5.0, "landed": landed, "keys": [row["key_frames"] for row in rows("bone") if row["key_frames"]],
+report["_edit_pose"] = {"held": 5.0, "landed": landed, "keys": [row["key_frames"] for row in rows("bone") if row["key_frames"]],
                        "shown": properties()["pose"]["translation"][1], "candidate": state()["candidate_poses"]}
 fresh()
 call("select_row", row="morph:0")
-call("edit_morph", morph=MORPH, weight=0.5)
+call("_edit_morph", morph=MORPH, weight=0.5)
 landed = call("keypose", bone=None, frame=0)
-report["edit_morph"] = {"held": 0.5, "landed": landed, "keys": [row["key_frames"] for row in rows("morph") if row["key_frames"]],
+report["_edit_morph"] = {"held": 0.5, "landed": landed, "keys": [row["key_frames"] for row in rows("morph") if row["key_frames"]],
                         "shown": properties()["morph"]["weight"], "candidate": state()["candidate_morphs"]}
 fresh()
 call("select_row", row="camera:0")
-call("edit_camera", component="camera_fov", value=40.0)
+call("_edit_camera", component="camera_fov", value=40.0)
 landed = call("keypose", bone=None, frame=0)
-report["edit_camera"] = {"held": 40.0, "landed": landed, "keys": call("timeline")["data"]["camera_keys"],
+report["_edit_camera"] = {"held": 40.0, "landed": landed, "keys": call("timeline")["data"]["camera_keys"],
                          "shown": properties()["camera"]}
 say(report)
 """
@@ -115,9 +115,9 @@ REFUSALS = PREAMBLE + """
 report = {}
 fresh()
 call("select_row", row="bone:0")
-report["edit_pose"] = call("edit_pose", component="no-such-component", value=1.0)
-report["edit_morph"] = call("edit_morph", morph="no-such-morph", weight=0.5)
-report["edit_camera"] = call("edit_camera", component="no-such-number", value=1.0)
+report["_edit_pose"] = call("_edit_pose", component="no-such-component", value=1.0)
+report["_edit_morph"] = call("_edit_morph", morph="no-such-morph", weight=0.5)
+report["_edit_camera"] = call("_edit_camera", component="no-such-number", value=1.0)
 say(report)
 """
 
@@ -234,26 +234,26 @@ class TheThreeEditDoorsHoldCandidatesOnly(unittest.TestCase):
             self.assertTrue(arm["answer"]["data"].get("held"), "%s did not answer held: %r" % (name, arm["answer"]["data"]))
             self.assertEqual(arm["after"]["identity"], arm["base"]["identity"], "%s moved the edit data" % name)
             self.assertEqual(arm["after"]["undo"], arm["base"]["undo"], "%s moved the undo depth" % name)
-        self.assertEqual(holds["edit_pose"]["candidate"], 1, "the pose candidate is not the one the call held")
-        self.assertAlmostEqual(holds["edit_pose"]["shown"], 5.0, places=5)
-        self.assertEqual(holds["edit_morph"]["candidate"], 1, "the morph candidate is not the one the call held")
-        self.assertAlmostEqual(holds["edit_morph"]["shown"], 0.5, places=6)
-        self.assertEqual(holds["edit_camera"]["shown"]["source"], "candidate",
+        self.assertEqual(holds["_edit_pose"]["candidate"], 1, "the pose candidate is not the one the call held")
+        self.assertAlmostEqual(holds["_edit_pose"]["shown"], 5.0, places=5)
+        self.assertEqual(holds["_edit_morph"]["candidate"], 1, "the morph candidate is not the one the call held")
+        self.assertAlmostEqual(holds["_edit_morph"]["shown"], 0.5, places=6)
+        self.assertEqual(holds["_edit_camera"]["shown"]["source"], "candidate",
                          "the camera reading is not the framing the candidate holds")
-        self.assertAlmostEqual(holds["edit_camera"]["shown"]["fov_degrees"], 40.0, places=6)
+        self.assertAlmostEqual(holds["_edit_camera"]["shown"]["fov_degrees"], 40.0, places=6)
 
     def test_the_key_lands_on_the_number_the_candidate_shows(self):
         landed = on_a_host_with_no_window()["landed"]
         for name in DOORS:
             self.assertTrue(landed[name]["landed"]["ok"], "%s: keypose refused: %r" % (name, landed[name]["landed"]))
-        self.assertEqual(landed["edit_pose"]["keys"], [[0]], "the pose key did not land on the held frame")
-        self.assertAlmostEqual(landed["edit_pose"]["shown"], 5.0, places=5)
-        self.assertEqual(landed["edit_pose"]["candidate"], 0, "the pose candidate survived the key")
-        self.assertEqual(landed["edit_morph"]["keys"], [[0]], "the morph key did not land on the held frame")
-        self.assertAlmostEqual(landed["edit_morph"]["shown"], landed["edit_morph"]["held"], places=6)
-        self.assertEqual(landed["edit_morph"]["candidate"], 0, "the morph candidate survived the key")
-        self.assertEqual(landed["edit_camera"]["keys"], 1, "the camera key was not written")
-        self.assertAlmostEqual(landed["edit_camera"]["shown"]["fov_degrees"], landed["edit_camera"]["held"], places=6)
+        self.assertEqual(landed["_edit_pose"]["keys"], [[0]], "the pose key did not land on the held frame")
+        self.assertAlmostEqual(landed["_edit_pose"]["shown"], 5.0, places=5)
+        self.assertEqual(landed["_edit_pose"]["candidate"], 0, "the pose candidate survived the key")
+        self.assertEqual(landed["_edit_morph"]["keys"], [[0]], "the morph key did not land on the held frame")
+        self.assertAlmostEqual(landed["_edit_morph"]["shown"], landed["_edit_morph"]["held"], places=6)
+        self.assertEqual(landed["_edit_morph"]["candidate"], 0, "the morph candidate survived the key")
+        self.assertEqual(landed["_edit_camera"]["keys"], 1, "the camera key was not written")
+        self.assertAlmostEqual(landed["_edit_camera"]["shown"]["fov_degrees"], landed["_edit_camera"]["held"], places=6)
 
     def test_a_refusal_names_only_the_door_that_was_called(self):
         refused = on_a_host_with_no_window()["refused"]
@@ -285,7 +285,7 @@ class TheThreeEditDoorsHoldCandidatesOnly(unittest.TestCase):
         landed = on_a_host_with_no_window()["landed"]
         arm = on_a_real_window()
         self.assertEqual(arm["landed"]["keys"], [0], "the window landed the key on another frame than the operator arm")
-        self.assertAlmostEqual(arm["landed"]["shown"], landed["edit_morph"]["shown"], places=6)
+        self.assertAlmostEqual(arm["landed"]["shown"], landed["_edit_morph"]["shown"], places=6)
 
 
 if __name__ == "__main__":

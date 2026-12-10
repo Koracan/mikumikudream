@@ -130,7 +130,7 @@ call("select_row", row="model:0")
 call("set_frame", frame=0)
 call("open_motion", path=MOTION)
 call("select_row", row=BONE_ROW)
-report["bone_select"] = call("select_key", row=BONE_ROW, frame=KEY)
+report["bone_select"] = call("_select_key", row=BONE_ROW, frame=KEY)
 call("set_frame", frame=BETWEEN)
 report["channel_click"] = choose(BENT)
 report["channel"] = (curve().get("active"))
@@ -150,7 +150,7 @@ report["copy_setup"] = checkpoint("before the copy")
 report["copy_before"] = a_shot({})
 report["copy_click"] = a_button("copy_curve")
 report["copy_after"] = a_shot({})
-report["paste_select"] = call("select_key", row=BONE_ROW, frame=PREV)
+report["paste_select"] = call("_select_key", row=BONE_ROW, frame=PREV)
 report["paste_before"] = a_shot({})
 report["paste_click"] = a_button("paste_curve")
 report["paste_after"] = a_shot({"checkpoint": checkpoint("the paste")})
@@ -158,7 +158,7 @@ report["paste_undo"] = call("undo")
 report["paste_undone"] = a_shot({})
 
 # ---- 步进箭头：每按一次只改一个数，并且直接落一次键，候选不挂着 -------------------------------------
-report["step_select"] = call("select_key", row=BONE_ROW, frame=KEY)
+report["step_select"] = call("_select_key", row=BONE_ROW, frame=KEY)
 report["step_setup"] = checkpoint("before the steps")
 report["step_before"] = a_shot({})
 report["step_x1_click"] = a_step("curve_x1")
@@ -173,7 +173,7 @@ call("camera_set_key", frame=CAMERA_PREV, look_at=[0.0, 10.0, 0.0], distance=CAM
 call("camera_set_key", frame=CAMERA_KEY, look_at=[0.0, 10.0, 0.0], distance=CAMERA_FAR, fov=30,
      interpolation={"distance": [50, 120, 107, 127], "look_at_x": [30, 12, 100, 100]})
 call("select_row", row=CAMERA_ROW)
-report["camera_select"] = call("select_key", row=CAMERA_ROW, frame=CAMERA_KEY)
+report["camera_select"] = call("_select_key", row=CAMERA_ROW, frame=CAMERA_KEY)
 call("set_frame", frame=CAMERA_BETWEEN)
 report["camera_channel_click"] = choose("distance")
 report["all_setup"] = checkpoint("before All")
@@ -416,12 +416,12 @@ def table_problems(reading):
     calls = (reading.get("table") or {}).get("calls") or []
     if not calls:
         return ["窗口没有报出它注册的名字：%r" % ((reading.get("table") or {}),)]
-    for name in ("motion_set_key", "camera_set_key", "hold_bone_curve", "hold_camera_curve", "hold_preroll_curve",
+    for name in ("motion_set_key", "camera_set_key", "_hold_bone_curve", "_hold_camera_curve", "_hold_preroll_curve",
                  "curve_plot"):
         if name not in calls:
             problems.append("这一版窗口的表里没有 %r" % (name,))
     curve_names = sorted(name for name in calls if "curve" in name)
-    if curve_names != ["curve_plot", "hold_bone_curve", "hold_camera_curve", "hold_preroll_curve"]:
+    if curve_names != ["_hold_bone_curve", "_hold_camera_curve", "_hold_preroll_curve", "curve_plot"]:
         problems.append("表里带 curve 的名字是 %r，而只有三条候选（只写视图）与一条读（什么都不写）" % (curve_names,))
     return problems
 

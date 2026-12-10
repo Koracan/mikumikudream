@@ -178,7 +178,7 @@ REQUESTS = (
                       'say(arm="clicks", label="the physics row", before=before, after=ticks())\n'),
     ("after the physics click", 'say(arm="physics", label="after the physics row", on=state()["physics"],\n'
                                 '    tick=tick("mmdm_action_view_physics"))\n'),
-    ("physics through the operator", 'call("switch_physics", on=True)\nsay(arm="step")\n'),
+    ("physics through the operator", 'call("_switch_physics", on=True)\nsay(arm="step")\n'),
     ("after the physics operator", 'say(arm="physics", label="the physics moved", on=state()["physics"],\n'
                                    '    tick=tick("mmdm_action_view_physics"))\n'),
     ("attach click", 'before = ticks()\n'

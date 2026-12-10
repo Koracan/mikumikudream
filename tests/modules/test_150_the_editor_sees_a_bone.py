@@ -269,7 +269,7 @@ def report():
     out["pose_before"] = pose()
     out["panel_before"] = panel()
     out["wrist_before"] = head_of(world_of(WRIST))
-    out["typing"] = call("hold_pose", confirming=False, **the_cells(px=TYPED_X))
+    out["typing"] = call("_hold_pose", confirming=False, **the_cells(px=TYPED_X))
     out["pose_held"] = pose()
     out["wrist_held"] = head_of(world_of(WRIST))
     out["undo_held"] = {one: (call("state")["data"] or {}).get(one) for one in ("undo_depth", "undo_cursor")}
@@ -280,7 +280,7 @@ def report():
     out["panel_after_return"] = panel()
     out["wrist_rotation_before"] = turn_of(world_of(WRIST))
 
-    out["rotation_typing"] = call("hold_pose", confirming=False, **the_cells(rz=TYPED_RZ))
+    out["rotation_typing"] = call("_hold_pose", confirming=False, **the_cells(rz=TYPED_RZ))
     out["pose_rotation_held"] = pose()
     face.data("window_focus", widget="mmdm_viewport")
     out["rotation_return"] = window.press_key(key="return")
@@ -290,14 +290,14 @@ def report():
     out["chain"] = [one for one in (call("ik_chains")["data"] or {}).get("chains") or []
                     if one.get("name") == GOAL]
 
-    call("hold_pose", confirming=False, **the_cells(px=9.0))
+    call("_hold_pose", confirming=False, **the_cells(px=9.0))
     out["pose_escape_held"] = pose()
     face.data("window_focus", widget="mmdm_viewport")
     out["escape"] = window.press_key(key="escape")
     window.refresh_widgets()
     out["pose_after_escape"] = pose()
 
-    call("hold_pose", confirming=False, **the_cells(px=7.0))
+    call("_hold_pose", confirming=False, **the_cells(px=7.0))
     call("set_frame", frame=NEXT)
     window.refresh_widgets()
     call("beat", width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])
@@ -310,7 +310,7 @@ def report():
     call("select_row", row=GOAL_ROW)
     out["controller_line"] = panel().get("pose_line")
 
-    call("select_key", row=GOAL_ROW, frame=LAST)
+    call("_select_key", row=GOAL_ROW, frame=LAST)
     shot = curve()
     out["curve_before"] = {one: shot.get(one) for one in ("visible", "editable", "row", "name", "key_frame",
                                                           "previous_key_frame", "channels", "x1", "y1", "x2", "y2",
@@ -342,10 +342,10 @@ def report():
         out["key_after_drag"] = key_of(GOAL, LAST)
         out["curve_dragged"] = {one: curve().get(one) for one in ("x1", "y1", "x2", "y2", "draft", "problem")}
 
-    out["select_key"] = call("select_key", row=GOAL_ROW, frame=BETWEEN)
-    out["delete_key"] = checkpoint("before the delete")
+    out["_select_key"] = call("_select_key", row=GOAL_ROW, frame=BETWEEN)
+    out["_delete_key"] = checkpoint("before the delete")
     out["delete_before"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
-    out["delete"] = call("delete_key")
+    out["delete"] = call("_delete_key")
     out["delete_after"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
     out["undo"] = checkpoint("after the delete")
     out["undo_answer"] = call("undo")
@@ -363,7 +363,7 @@ def report():
     call("motion_set_key", name=GOAL, frame=PREV, translation=[2.0, 0.0, 0.0])
     window.refresh_widgets()
     call("beat", width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])
-    handles = call("handles", width=716, height=540)["data"]
+    handles = call("_handles", width=716, height=540)["data"]
     pivot = (handles.get("translate") or {}).get("pivot_screen") or []
     out["marker_pivot"] = pivot
     if len(pivot) == 2:

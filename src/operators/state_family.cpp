@@ -344,7 +344,7 @@ Answer phase_ledger(const Params &params, OperatorData data, const EditData &, c
     const long long samples = param_integer(params, "samples");
     if (samples < 0) {
         answer.refuse(
-            TextBuilder().literal("phases: refusing: 'samples' is how many of each phase's latest durations to answer"
+            TextBuilder().literal("_phases: refusing: 'samples' is how many of each phase's latest durations to answer"
                                   " and cannot be below zero; nothing was read"));
         return answer;
     }
@@ -419,7 +419,7 @@ void register_state_family() {
     };
     add_operator(state);
 
-    Operator phases = a_state_reading("phases", OperatorVisibility::Internal, phase_ledger);
+    Operator phases = a_state_reading("_phases", OperatorVisibility::Internal, phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                      " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
                      " for through (--samples), oldest first, which is what a median or a p95 is read from";
@@ -434,7 +434,7 @@ void register_state_family() {
     };
     add_operator(phases);
 
-    Operator appearance = a_state_reading("appearance", OperatorVisibility::Internal, picture);
+    Operator appearance = a_state_reading("_appearance", OperatorVisibility::Internal, picture);
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";

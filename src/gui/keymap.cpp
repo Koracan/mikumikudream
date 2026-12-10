@@ -108,7 +108,7 @@ void write_keymap_data(OperatorData data, const QQuickWindow *scene) {
     for (const KeyRow &row : keymap()) {
         const char *landing = row.landing == KeyLanding::MenuRow
                                   ? "menu_row"
-                                  : (row.landing == KeyLanding::DragKey ? "drag_key" : "call");
+                                  : (row.landing == KeyLanding::DragKey ? "_drag_key" : "call");
         data.begin_object();
         data.key("combination").text(key_combination_text(row));
         data.key("key").text(row.key);
@@ -180,13 +180,13 @@ const std::vector<KeyRow> &keymap() {
          "lock the axis of the drag a g or r key runs to the x axis (a translate, or a turn around it)"},
         {"y", false, false, false, KeyLanding::DragKey, "y", "lock that same drag to the y axis"},
         {"z", false, false, false, KeyLanding::DragKey, "z", "lock that same drag to the z axis"},
-        {"delete", false, false, false, KeyLanding::Call, "delete_key",
+        {"delete", false, false, false, KeyLanding::Call, "_delete_key",
          "delete the key the time view has selected; the structure view only selects, so there it deletes nothing"},
     };
     return rows;
 }
 
-const char *const drag_key_call_name() { return "drag_key"; }
+const char *const drag_key_call_name() { return "_drag_key"; }
 
 const char *landing_name(const KeyRow &row) {
     return row.landing == KeyLanding::DragKey ? drag_key_call_name() : row.target;

@@ -76,7 +76,7 @@ struct IkDrivingChain {
     std::string constraint;
     //   Where that chain pulls to: the IK bone's target, or the controller the planned chain solves towards.
     std::string goal;
-    //   The bone whose IK track carries this chain's switch, which is the record a caller clears with ik_key.
+    //   The bone whose IK track carries this chain's switch, which is the record a caller clears with ik_set_key.
     std::string switch_bone;
 };
 //   The plan is the one the evaluator solves with; nullptr answers the model's own half alone, which is the whole answer

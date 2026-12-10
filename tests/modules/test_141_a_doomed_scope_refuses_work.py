@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A layer that already failed refuses what comes next: the call after it writes nothing, and says so.
 
-The layer is doomed by the internal 'fail_on_purpose', whose throw the script catches; what is judged is the answer
+The layer is doomed by the internal '_fail_on_purpose', whose throw the script catches; what is judged is the answer
 of the calls that follow it - a refused call and the sentence naming the rollback - together with the
 session read back after the layer closed: the whole edit identity, the undo depth and the cursor.
 """
@@ -34,7 +34,7 @@ DOOMED_THEN_THE_CALLS = (operator_call_support.prelude() +
                          "import mmdm\n"
                          "call('set_start_frame', frame=20)\n"
                          "try:\n"
-                         "    mmdm.ops.fail_on_purpose()\n"
+                         "    mmdm.ops._fail_on_purpose()\n"
                          "except Exception:\n"
                          "    pass\n"
                          "tried = {}\n"
