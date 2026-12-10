@@ -503,25 +503,17 @@ namespace mmdm {
 
 const std::vector<PythonEntryDecl> &python_module_entries() {
     static const std::vector<PythonEntryDecl> table = {
-        {"invoke_operator", true,
-         "run one operator on the session this front end holds; a script run by 'mmdm python' gets a session of its"
-         " own"},
-        {"scope", true,
-         "hold one operator door open for as long as a block runs, so a function called after the script returned"
-         " can still call an operator"},
+        {"ops", true, "one function per operator this build registers"},
         {"undo_group", true,
          "hold one undo step open for as long as a block runs, so the writes inside it go back together on one undo"},
-        {"callback", true, "run one function in a scope of its own and report its failure once"},
+        {"callback", true, "wrap one function something else calls later, and report its failure once"},
     };
     return table;
 }
 
 const std::vector<PythonRefusalDecl> &python_module_refusals() {
     static const std::vector<PythonRefusalDecl> table = {
-        {"UnknownOperatorError", "KeyError", operators::CallStatus::UnknownOperator},
-        {"InvalidParamsError", "KeyError", operators::CallStatus::InvalidParams},
-        {"FlagScopeError", "RuntimeError", operators::CallStatus::FlagScopeRefused},
-        {"ContextRefusedError", "RuntimeError", operators::CallStatus::ContextRefused},
+        {"OperatorError", "RuntimeError", "the operator took the call and judged no: it answered that it did nothing"},
     };
     return table;
 }

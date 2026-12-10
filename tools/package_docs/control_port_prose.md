@@ -57,7 +57,7 @@ def ask(host, request):
 
 with open("C:/path/to/the/config/directory/control-port.json", encoding="utf-8") as handle:
     host = json.load(handle)
-code = "import mmdm\nresult = mmdm.invoke_operator('state')"
+code = "import mmdm\nresult = mmdm.ops.state()"
 print(ask(host, {"type": "run_script", "code": code}))
 ```
 

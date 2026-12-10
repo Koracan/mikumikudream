@@ -1,7 +1,5 @@
 #pragma once
 
-#include "operators/answer.h"
-
 #include <string>
 #include <vector>
 
@@ -23,7 +21,7 @@ const std::vector<PythonEntryDecl> &python_module_entries();
 struct PythonRefusalDecl {
     std::string exception_name;
     std::string base_class;
-    operators::CallStatus status;
+    std::string when;
 };
 const std::vector<PythonRefusalDecl> &python_module_refusals();
 
