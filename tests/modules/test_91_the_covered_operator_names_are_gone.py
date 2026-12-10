@@ -21,7 +21,11 @@ import tmp_root  # noqa: E402
 TMP = tmp_root.tmp_dir("t90-covered-names")
 
 GONE = ("content_digest", "motion_set_camera_key", "camera_gizmo", "viewport_picture_shot", "time_display", "play",
-        "view_mouse", "gizmo_mouse", "refresh_widgets", "window_key", "window_pointer", "console")
+        "view_mouse", "gizmo_mouse", "refresh_widgets", "window_key", "window_pointer", "console",
+        #   The window's own calls: they answer on its Qt face now, and the table has no window in it.
+        "window", "widgets", "window_focus", "capability_table", "screenshot", "structure_view",
+        "structure_display", "structure_key", "structure_menu", "time_view", "time_gesture", "viewport_ledger",
+        "divider", "set_language", "help_about", "help_usage", "keymap")
 NEVER = "a_name_no_build_ever_had"
 
 KEPT = {
