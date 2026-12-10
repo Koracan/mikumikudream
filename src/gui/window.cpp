@@ -36,7 +36,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <map>
 #include <vector>
 
 #ifdef _WIN32
@@ -864,7 +863,6 @@ QVariantMap MainWindow::dock_titles() const {
 //   A panel's close was asked for: the panel it stands for is switched off by the call the View menu row makes, so
 //   the View is written and the refresh that follows reads the panel as closed.
 void MainWindow::panel_was_closed(session::AppPanel panel) {
-    ++panel_closes_[panel];
     //   A call that is running lands the view it hands back when it returns, and a write made inside it would be gone,
     //   so a close such a call caused waits for the event loop it returns to.
     if (operators::OperatorDoor::instance().a_scope_is_open()) {
@@ -883,11 +881,6 @@ void MainWindow::shut_panel(session::AppPanel panel) {
     operators::put_param(params, "switch_panel", "on", false);
     operators::OperatorResult answer;
     call("switch_panel", params, answer);
-}
-
-long long MainWindow::closes_of(session::AppPanel panel) const {
-    const auto found = panel_closes_.find(panel);
-    return found == panel_closes_.end() ? 0 : found->second;
 }
 
 //   The docks this window carries: one name and the cell that name stands for. The one table behind every question a

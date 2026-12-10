@@ -104,7 +104,7 @@ def register(host):
 
 Only the GUI program links Qt, and a script reaches that same Qt through PySide6, so there is one application object and one copy of Qt. Scripts run on the drawing thread, so a modal dialog blocks the script until it is answered. The scene is a QQuickWindow and not a QWidget: give a dialog the scene as its transient parent. mmdm.dialogs holds the program's question shapes, already translated through mmdm.i18n.tr and already standing over the scene, and it gives up where nobody can answer; mmdm.ui is the rest of what a script says to the window and reads back from it, and where there is no window it prints to stderr instead, because the sentence is not what the script was for.
 
-Parts of the window are QObjects with stable object names: find one with `findChild`, or walk the scene and read what it carries. A menu's rows carry their own names too, so no list of them is needed here. Do not synthesize input: `{{operator:window_key}}` and `{{operator:window_pointer}}` press and click through the window's own path and answer where it landed.
+Parts of the window are QObjects with stable object names: find one with `findChild`, or walk the scene and read what it carries. A menu's rows carry their own names too, so no list of them is needed here. Do not synthesize input: mmdm.ui.press_key and mmdm.ui.pointer press and click through the window's own path and answer where it landed; a request they cannot make answers one error entry holding the sentence that says why.
 
 ### Availability and previews
 

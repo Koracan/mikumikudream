@@ -15,12 +15,12 @@
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/text_lists.h"
-#include "session/view_write.h"
 
 #include <QtCore/QMetaEnum>
 #include <QtCore/QPointF>
 #include <QtCore/QRectF>
 #include <QtCore/QString>
+#include <QtCore/QVariantMap>
 #include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QHoverEvent>
@@ -47,7 +47,6 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
-using operators::AnswerWith;
 using operators::OperatorData;
 using operators::Params;
 
@@ -484,57 +483,6 @@ void write_window_data(OperatorData &data, const WindowFacts &facts) {
     data.key("time_view_height").integer(facts.time_view_height);
 }
 
-//   One dock's close: which dock, which panel it is, how it was closed, the panel cells on both sides of it and the
-//   counters of the close.
-struct DockCloseFacts {
-    std::string dock;
-    std::string panel;
-    bool was_visible = false;
-    long long closes_before = 0;
-    long long closes_after = 0;
-    bool visible = false;
-    session::AppViewFlags before;
-    session::AppViewFlags after;
-};
-
-void write_dock_close_data(OperatorData &data, const DockCloseFacts &facts) {
-    data.key("dock").text(facts.dock);
-    data.key("panel").text(facts.panel);
-    data.key("how").text("button");
-    data.key("was_visible").truth(facts.was_visible);
-    data.key("closes_before").integer(facts.closes_before);
-    data.key("closes_after").integer(facts.closes_after);
-    data.key("visible").truth(facts.visible);
-    data.key("before").begin_object();
-    write_panel_switches(data, facts.before);
-    data.end_object();
-    data.key("after").begin_object();
-    write_panel_switches(data, facts.after);
-    data.end_object();
-}
-
-//   One key pressed into the window: the press, the focus it found and left, the row of the key table it is bound by,
-//   the call it landed on and whether the item that holds the keyboard took it.
-struct KeyPressFacts {
-    std::string key;
-    std::string focus_before;
-    std::string focus_after;
-    bool bound = false;
-    std::string lands_on;
-    std::string landed;
-    bool accepted = false;
-};
-
-void write_key_press_data(OperatorData &data, const KeyPressFacts &facts) {
-    data.key("key").text(facts.key);
-    data.key("focus_before").text(facts.focus_before);
-    data.key("focus_after").text(facts.focus_after);
-    data.key("bound").truth(facts.bound);
-    data.key("lands_on").text(facts.lands_on);
-    data.key("landed").text(facts.landed);
-    data.key("accepted").truth(facts.accepted);
-}
-
 //   The four phases a pointer of this window can be in, as the declaration's value list spells them.
 std::string phase_values(std::string_view separator) {
     TextBuilder values;
@@ -550,31 +498,9 @@ Qt::MouseButton a_mouse_button(ViewPointerButton button) {
     return Qt::LeftButton;
 }
 
-//   One pointer event handed to the item tree: the item it landed on, the pixel it stood on in both spellings, where
-//   the keyboard stands after it, and the shape the pointer carries there.
-struct WindowPointerFacts {
-    bool on_an_item = false;
-    std::string item;
-    double x = 0.0;
-    double y = 0.0;
-    long long device_x = 0;
-    long long device_y = 0;
-    std::string focus;
-    std::string cursor;
-};
-
-void write_window_pointer_data(OperatorData &data, const WindowPointerFacts &facts) {
-    data.key("item");
-    if (facts.on_an_item)
-        data.text(facts.item);
-    else
-        data.null();
-    data.key("x").number(facts.x);
-    data.key("y").number(facts.y);
-    data.key("device_x").integer(facts.device_x);
-    data.key("device_y").integer(facts.device_y);
-    data.key("focus").text(facts.focus);
-    data.key("cursor").text(facts.cursor);
+//   A request this window cannot answer is one cell, so a script reads a wrong name the same way whatever it asked for.
+void put_error(QVariantMap &facts, const std::string &sentence) {
+    facts.insert(QStringLiteral("error"), QString::fromStdString(sentence));
 }
 
 }
@@ -633,55 +559,6 @@ void register_window_calls() {
                 return answer;
             }
             write_picture_file_data(data, file, shot.width(), shot.height());
-            return answer;
-        }));
-
-    //   The declaration is what a script reads, and the sentence a person reads has no business differing between the
-    //   two windows. The implementation is this window's: the close it presses waits for the scope it was asked in.
-    add_operator(a_call_with_data(
-        "dock_close",
-        "close one dock the way its title bar's close button does, and answer the panel cells before and after it",
-        {
-            {"dock", true,
-             "which dock to close by its title bar (one name per dock: the structure view, the properties, the help"
-             " text and the console)",
-             MainWindow::dock_names_text(","), operators::ParamType::Text},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            DockCloseFacts facts;
-            write_dock_close_data(data, facts);
-        },
-        [](const Params &params, OperatorData data, const EditData &, const session::View &view,
-           const session::EditStack &) {
-            //   The write face this row declares is the view's: the cell that really moves is written by the
-            //   switch_panel call the close waits for, and this answer hands the view back untouched.
-            AnswerWith<session::View> answer = a_view_write(view);
-            MainWindow *window = window_or_nothing("dock_close", answer);
-            if (window == nullptr)
-                return answer;
-            const std::string name{operators::param_text(params, "dock")};
-            session::AppPanel cell = session::AppPanel::Console;
-            if (!MainWindow::dock_named(name, &cell)) {
-                answer.refuse(TextBuilder()
-                                  .literal("dock_close: refusing: this window carries no dock named '")
-                                  .literal(name)
-                                  .literal("' (")
-                                  .literal(MainWindow::dock_names_text(", "))
-                                  .literal("); nothing was done"));
-                return answer;
-            }
-            DockCloseFacts facts;
-            facts.dock = name;
-            facts.panel = session::app_panel_name(cell);
-            facts.was_visible = window->pane_is_shown(cell);
-            facts.closes_before = window->closes_of(cell);
-            window->close_panel(QString::fromStdString(name));
-            facts.closes_after = window->closes_of(cell);
-            facts.visible = window->pane_is_shown(cell);
-            facts.before = view.panels();
-            facts.after = window->session().view().panels();
-            write_dock_close_data(data, facts);
             return answer;
         }));
 
@@ -830,27 +707,6 @@ void register_window_calls() {
             return answer;
         }));
 
-    //   The one name the old front end's scripts call after a write: it forces a publish and the publish says only what
-    //   moved. A window that already holds the session is told nothing at all, and the count is the same count the
-    //   widgets reading answers with.
-    add_operator(a_visible_call_with_data(
-        "refresh_widgets", {}, "force one publish of this window and answer how many it has made",
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            data.key("refreshes").integer(0);
-            data.key("status").text(std::string());
-        },
-        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("refresh_widgets", answer);
-            if (window == nullptr)
-                return answer;
-            window->catch_up();
-            data.key("refreshes").integer(window->refreshes());
-            data.key("status").text(window->status_text());
-            return answer;
-        }));
-
     add_operator(a_call_with_data(
         "window_focus", "put the keyboard into one widget of this window",
         {
@@ -904,226 +760,177 @@ void register_window_calls() {
             write_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names());
             return answer;
         }));
+}
 
-    //   One press handed to the item that holds the keyboard, and the answer says where it went and whether that item
-    //   took it. This call names no meaning of its own: which combination does what is the window's key entry, and it
-    //   answers no row of that table yet, so both cells that would name one are empty.
-    add_operator(a_visible_call_with_data(
-        "window_key",
-        {
-            {"key", true,
-             "which key to press, by name (a single letter, or one of the named keys the refusal"
-             " lists)",
-             "", operators::ParamType::Text},
-            {"ctrl", false, "true = the control key is held down with this press", "true,false",
-             operators::ParamType::Switch},
-            {"shift", false, "true = the shift key is held down with this press", "true,false",
-             operators::ParamType::Switch},
-            {"alt", false, "true = the alt key is held down with this press", "true,false",
-             operators::ParamType::Switch},
-        },
-        "press one key with the modifiers held and answer the widget it landed on",
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_key_press_data(data, KeyPressFacts{});
-        },
-        [](const Params &params, OperatorData data, const EditData &, const session::View &,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("window_key", answer);
-            if (window == nullptr)
-                return answer;
-            const std::string name{operators::param_text(params, "key")};
-            int key = 0;
-            if (!key_named(name, &key)) {
-                answer.refuse(TextBuilder()
-                                  .literal("window_key: refusing: '")
-                                  .literal(name)
-                                  .literal("' is not a key this call can press (")
-                                  .literal(key_names_text())
-                                  .literal("); nothing was done"));
-                return answer;
-            }
-            QQuickWindow *quick_window = window->window();
-            if (quick_window == nullptr) {
-                answer.refuse("window_key: refusing: this run has no window on a display to hand the key to;"
-                              " nothing was done");
-                return answer;
-            }
-            const bool ctrl = operators::param_switch(params, "ctrl");
-            const bool shift = operators::param_switch(params, "shift");
-            const bool alt = operators::param_switch(params, "alt");
-            Qt::KeyboardModifiers modifiers;
-            if (ctrl)
-                modifiers |= Qt::ControlModifier;
-            if (shift)
-                modifiers |= Qt::ShiftModifier;
-            if (alt)
-                modifiers |= Qt::AltModifier;
-            KeyPressFacts facts;
-            facts.key = name;
-            facts.focus_before = window->focus_name();
-            const std::string command_before = window->last_answer_command();
-            //   The press goes to the window, not to the item that holds the keyboard: the window's own delivery (the
-            //   focused item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a
-            //   press and never a side road around it.
-            QKeyEvent press(QEvent::KeyPress, key, modifiers, typed_text_of(key, shift));
-            QCoreApplication::sendEvent(quick_window, &press);
-            //   The two cells below read the window's one key table, not what this press happened to do: a combination
-            //   the table names is bound whether or not the item that holds the keyboard took the press for itself.
-            const KeyRow *row = find_a_key_row(key, ctrl, shift, alt);
-            facts.focus_after = window->focus_name();
-            facts.bound = row != nullptr;
-            facts.lands_on = row != nullptr ? landing_name(*row) : std::string();
-            facts.landed =
-                command_before == window->last_answer_command() ? std::string() : window->last_answer_command();
-            facts.accepted = press.isAccepted();
-            write_key_press_data(data, facts);
-            return answer;
-        }));
+//   The window facilities a script reaches without an operator: each answers the cells of the call it replaced, and a
+//   request this window cannot make answers one "error" entry instead of a door's refusal.
+QVariantMap MainWindow::refresh_widgets() {
+    catch_up();
+    QVariantMap facts;
+    facts.insert(QStringLiteral("refreshes"), QVariant::fromValue(refreshes()));
+    facts.insert(QStringLiteral("status"), QString::fromStdString(status_text()));
+    return facts;
+}
 
-    //   The one door a script has to the item tree this window carries: the event is built at a window pixel and handed
-    //   to the window, whose own delivery finds the item a hand's press would find. No system input is sent and the
-    //   desktop pointer does not move, so an unattended run can press a control without touching the machine.
-    add_operator(a_visible_call_with_data(
-        "window_pointer",
-        {
-            {"at", true, "the pixel the pointer is at, in window coordinates: two numbers, x then y, in logical pixels",
-             "", operators::ParamType::Text},
-            {"phase", true,
-             "which phase of the pointer this is: a wheel phase turns the wheel at that pixel by 'notches' and"
-             " carries no button",
-             phase_values(","), operators::ParamType::Text},
-            {"notches", false, "how many notches the wheel turns, positive away from the person (the wheel phase)", "",
-             operators::ParamType::Integer},
-            {"button", false, "which button this event is about (a move with no button held carries none)",
-             pointer_button_values(","), operators::ParamType::Text},
-            {"held", false, "true = that button stays down during a move", "true,false", operators::ParamType::Switch},
-            {"ctrl", false, "true = the control key is held with this event", "true,false",
-             operators::ParamType::Switch},
-            {"shift", false, "true = the shift key is held with this event", "true,false",
-             operators::ParamType::Switch},
-            {"alt", false, "true = the alt key is held with this event", "true,false", operators::ParamType::Switch},
-        },
-        "send one real mouse event at one pixel of this window, into the item tree it carries: a press, a move, a"
-        " release or a turn of the wheel; no system input is sent and the desktop pointer does not move",
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_window_pointer_data(data, WindowPointerFacts{});
-        },
-        [](const Params &params, OperatorData data, const EditData &, const session::View &,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("window_pointer", answer);
-            if (window == nullptr)
-                return answer;
-            QQuickWindow *scene = window->window();
-            if (scene == nullptr) {
-                answer.refuse("window_pointer: refusing: this run has no window on a display to hand the pointer to;"
-                              " nothing was done");
-                return answer;
-            }
-            const std::string spelling{operators::param_text(params, "at")};
-            QPointF at;
-            if (!a_window_point(spelling, &at)) {
-                answer.refuse(TextBuilder()
-                                  .literal("window_pointer: refusing: '")
-                                  .literal(spelling)
-                                  .literal("' is not a pixel of this window (a pixel is two numbers, x then y,"
-                                           " separated by a comma); nothing was done"));
-                return answer;
-            }
-            const std::string_view spelled_button{operators::param_text(params, "button")};
-            ViewPointerButton named = ViewPointerButton::Left;
-            if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &named)) {
-                answer.refuse(TextBuilder()
-                                  .literal("window_pointer: refusing: '")
-                                  .literal(spelled_button)
-                                  .literal("' is not a button of a mouse (")
-                                  .literal(pointer_button_values(", "))
-                                  .literal("); nothing was done"));
-                return answer;
-            }
-            const Qt::MouseButton button = a_mouse_button(named);
-            const std::string_view spelled_phase{operators::param_text(params, "phase")};
-            ViewPointerPhase phase = ViewPointerPhase::Press;
-            if (!view_pointer_phase_from(spelled_phase, &phase)) {
-                answer.refuse(TextBuilder()
-                                  .literal("window_pointer: refusing: '")
-                                  .literal(spelled_phase)
-                                  .literal("' is not a phase of a pointer (")
-                                  .literal(phase_values(", "))
-                                  .literal("); nothing was done"));
-                return answer;
-            }
-            QEvent::Type type = QEvent::MouseMove;
-            Qt::MouseButton event_button = Qt::NoButton;
-            Qt::MouseButtons held = Qt::NoButton;
-            int notches = 1;
-            if (phase == ViewPointerPhase::Press) {
-                type = QEvent::MouseButtonPress;
-                event_button = button;
-                held = button;
-            } else if (phase == ViewPointerPhase::Release) {
-                type = QEvent::MouseButtonRelease;
-                event_button = button;
-            } else if (phase == ViewPointerPhase::Move) {
-                if (operators::param_switch(params, "held"))
-                    held = button;
-            } else if (phase == ViewPointerPhase::Wheel) {
-                type = QEvent::Wheel;
-                if (operators::param_named(params, "notches"))
-                    notches = static_cast<int>(operators::param_integer(params, "notches"));
-            }
-            Qt::KeyboardModifiers modifiers;
-            if (operators::param_switch(params, "ctrl"))
-                modifiers |= Qt::ControlModifier;
-            if (operators::param_switch(params, "shift"))
-                modifiers |= Qt::ShiftModifier;
-            if (operators::param_switch(params, "alt"))
-                modifiers |= Qt::AltModifier;
-            const QPointF global(scene->mapToGlobal(at.toPoint()));
-            //   The wheel carries no button and its own delta, so it is an event of its own kind: one notch is the one
-            //   step a wheel's own angle delta names, which is the step the grid counts its rows in.
-            QWheelEvent turning(at, global, QPoint(), QPoint(0, notches * 120), held, modifiers, Qt::NoScrollPhase,
-                                false);
-            std::optional<QMouseEvent> pressed;
-            if (type != QEvent::Wheel)
-                pressed.emplace(type, at, global, event_button, held, modifiers);
-            QEvent *event = type == QEvent::Wheel ? static_cast<QEvent *>(&turning) : static_cast<QEvent *>(&*pressed);
-            //   A phase is answered with the item that took it, which is the one holding the pointer after a press, the
-            //   one that held it before a release, and (a move with no button down and a wheel, whose events the scene
-            //   gives to no one) the item the pixel stands on.
-            const QQuickItem *grabbed_before = scene->mouseGrabberItem();
-            QCoreApplication::sendEvent(scene, event);
-            const QQuickItem *grabbed_after = scene->mouseGrabberItem();
-            const QQuickItem *landed = type == QEvent::MouseButtonPress ? grabbed_after : grabbed_before;
-            if (landed == nullptr && (type == QEvent::MouseMove || type == QEvent::Wheel)) {
-                const QQuickItem *content = scene->contentItem();
-                if (content != nullptr && content->contains(at))
-                    landed = deepest_item_at(*content, at);
-            }
-            const qreal ratio = scene->devicePixelRatio();
-            //   The scene takes the pointer's shape from the item under it, and it takes it on a hover: a move with no
-            //   button held is the event that carries one, so this call hands the scene the hover a hand would, at the
-            //   same pixel, and reads the shape the window then carries.
-            if (type == QEvent::MouseMove && held == Qt::NoButton) {
-                QHoverEvent hover(QEvent::HoverMove, at, global, at, modifiers);
-                QCoreApplication::sendEvent(scene, &hover);
-            }
-            WindowPointerFacts facts;
-            facts.on_an_item = landed != nullptr;
-            if (landed != nullptr)
-                facts.item = name_of(landed);
-            facts.x = at.x();
-            facts.y = at.y();
-            facts.device_x = static_cast<long long>(std::llround(at.x() * ratio));
-            facts.device_y = static_cast<long long>(std::llround(at.y() * ratio));
-            facts.focus = window->focus_name();
-            facts.cursor = cursor_shape_text(scene->cursor());
-            write_window_pointer_data(data, facts);
-            return answer;
-        }));
+QVariantMap MainWindow::press_key(const QString &key, bool ctrl, bool shift, bool alt) {
+    QVariantMap facts;
+    const std::string name = key.toStdString();
+    int code = 0;
+    if (!key_named(name, &code)) {
+        put_error(facts, TextBuilder()
+                             .literal("mmdm.ui.press_key: refusing: '")
+                             .literal(name)
+                             .literal("' is not a key this call can press (")
+                             .literal(key_names_text())
+                             .literal("); nothing was done")
+                             .take());
+        return facts;
+    }
+    QQuickWindow *scene = window();
+    if (scene == nullptr) {
+        put_error(facts, "mmdm.ui.press_key: refusing: this run has no window on a display to hand the key to;"
+                         " nothing was done");
+        return facts;
+    }
+    Qt::KeyboardModifiers modifiers;
+    if (ctrl)
+        modifiers |= Qt::ControlModifier;
+    if (shift)
+        modifiers |= Qt::ShiftModifier;
+    if (alt)
+        modifiers |= Qt::AltModifier;
+    const std::string focus_before = focus_name();
+    const std::string command_before = last_answer_command();
+    //   The press goes to the window, not to the item that holds the keyboard: the window's own delivery (the focused
+    //   item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a press.
+    QKeyEvent press(QEvent::KeyPress, code, modifiers, typed_text_of(code, shift));
+    QCoreApplication::sendEvent(scene, &press);
+    //   The two cells below read the window's one key table, not what this press happened to do: a combination the
+    //   table names is bound whether or not the item that holds the keyboard took the press for itself.
+    const KeyRow *row = find_a_key_row(code, ctrl, shift, alt);
+    const std::string command_after = last_answer_command();
+    facts.insert(QStringLiteral("key"), key);
+    facts.insert(QStringLiteral("focus_before"), QString::fromStdString(focus_before));
+    facts.insert(QStringLiteral("focus_after"), QString::fromStdString(focus_name()));
+    facts.insert(QStringLiteral("bound"), row != nullptr);
+    facts.insert(QStringLiteral("lands_on"),
+                 QString::fromStdString(row != nullptr ? landing_name(*row) : std::string()));
+    facts.insert(QStringLiteral("landed"),
+                 QString::fromStdString(command_before == command_after ? std::string() : command_after));
+    facts.insert(QStringLiteral("accepted"), press.isAccepted());
+    return facts;
+}
+
+QVariantMap MainWindow::pointer(const QString &at, const QString &phase, int notches, const QString &button, bool held,
+                                bool ctrl, bool shift, bool alt) {
+    QVariantMap facts;
+    QQuickWindow *scene = window();
+    if (scene == nullptr) {
+        put_error(facts, "mmdm.ui.pointer: refusing: this run has no window on a display to hand the pointer to;"
+                         " nothing was done");
+        return facts;
+    }
+    const std::string spelling = at.toStdString();
+    QPointF point;
+    if (!a_window_point(spelling, &point)) {
+        put_error(facts, TextBuilder()
+                             .literal("mmdm.ui.pointer: refusing: '")
+                             .literal(spelling)
+                             .literal("' is not a pixel of this window (a pixel is two numbers, x then y,"
+                                      " separated by a comma); nothing was done")
+                             .take());
+        return facts;
+    }
+    const std::string spelled_button = button.toStdString();
+    ViewPointerButton named_button = ViewPointerButton::Left;
+    if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &named_button)) {
+        put_error(facts, TextBuilder()
+                             .literal("mmdm.ui.pointer: refusing: '")
+                             .literal(spelled_button)
+                             .literal("' is not a button of a mouse (")
+                             .literal(pointer_button_values(", "))
+                             .literal("); nothing was done")
+                             .take());
+        return facts;
+    }
+    const std::string spelled_phase = phase.toStdString();
+    ViewPointerPhase named_phase = ViewPointerPhase::Press;
+    if (!view_pointer_phase_from(spelled_phase, &named_phase)) {
+        put_error(facts, TextBuilder()
+                             .literal("mmdm.ui.pointer: refusing: '")
+                             .literal(spelled_phase)
+                             .literal("' is not a phase of a pointer (")
+                             .literal(phase_values(", "))
+                             .literal("); nothing was done")
+                             .take());
+        return facts;
+    }
+    const Qt::MouseButton the_button = a_mouse_button(named_button);
+    QEvent::Type type = QEvent::MouseMove;
+    Qt::MouseButton event_button = Qt::NoButton;
+    Qt::MouseButtons down = Qt::NoButton;
+    if (named_phase == ViewPointerPhase::Press) {
+        type = QEvent::MouseButtonPress;
+        event_button = the_button;
+        down = the_button;
+    } else if (named_phase == ViewPointerPhase::Release) {
+        type = QEvent::MouseButtonRelease;
+        event_button = the_button;
+    } else if (named_phase == ViewPointerPhase::Move) {
+        if (held)
+            down = the_button;
+    } else if (named_phase == ViewPointerPhase::Wheel) {
+        type = QEvent::Wheel;
+    }
+    Qt::KeyboardModifiers modifiers;
+    if (ctrl)
+        modifiers |= Qt::ControlModifier;
+    if (shift)
+        modifiers |= Qt::ShiftModifier;
+    if (alt)
+        modifiers |= Qt::AltModifier;
+    const QPointF global(scene->mapToGlobal(point.toPoint()));
+    //   The wheel carries no button and its own delta, so it is an event of its own kind: one notch is the one step a
+    //   wheel's own angle delta names, which is the step the grid counts its rows in.
+    QWheelEvent turning(point, global, QPoint(), QPoint(0, notches * 120), down, modifiers, Qt::NoScrollPhase, false);
+    std::optional<QMouseEvent> pressed;
+    if (type != QEvent::Wheel)
+        pressed.emplace(type, point, global, event_button, down, modifiers);
+    QEvent *event = type == QEvent::Wheel ? static_cast<QEvent *>(&turning) : static_cast<QEvent *>(&*pressed);
+    //   A phase is answered with the item that took it, which is the one holding the pointer after a press, the one that
+    //   held it before a release, and (a move with no button down and a wheel, whose events the scene gives to no one)
+    //   the item the pixel stands on.
+    const QQuickItem *grabbed_before = scene->mouseGrabberItem();
+    QCoreApplication::sendEvent(scene, event);
+    const QQuickItem *grabbed_after = scene->mouseGrabberItem();
+    const QQuickItem *landed = type == QEvent::MouseButtonPress ? grabbed_after : grabbed_before;
+    if (landed == nullptr && (type == QEvent::MouseMove || type == QEvent::Wheel)) {
+        const QQuickItem *content = scene->contentItem();
+        if (content != nullptr && content->contains(point))
+            landed = deepest_item_at(*content, point);
+    }
+    const qreal ratio = scene->devicePixelRatio();
+    //   The scene takes the pointer's shape from the item under it, and it takes it on a hover: a move with no button
+    //   held is the event that carries one, so this call hands the scene the hover a hand would, at the same pixel.
+    if (type == QEvent::MouseMove && down == Qt::NoButton) {
+        QHoverEvent hover(QEvent::HoverMove, point, global, point, modifiers);
+        QCoreApplication::sendEvent(scene, &hover);
+    }
+    facts.insert(QStringLiteral("item"),
+                 landed != nullptr ? QVariant(QString::fromStdString(name_of(landed))) : QVariant());
+    facts.insert(QStringLiteral("x"), point.x());
+    facts.insert(QStringLiteral("y"), point.y());
+    facts.insert(QStringLiteral("device_x"), static_cast<qlonglong>(std::llround(point.x() * ratio)));
+    facts.insert(QStringLiteral("device_y"), static_cast<qlonglong>(std::llround(point.y() * ratio)));
+    facts.insert(QStringLiteral("focus"), QString::fromStdString(focus_name()));
+    facts.insert(QStringLiteral("cursor"), QString::fromStdString(cursor_shape_text(scene->cursor())));
+    return facts;
+}
+
+QVariantMap MainWindow::console_line(const QString &code) {
+    QVariantMap facts;
+    facts.insert(QStringLiteral("output"), QString::fromStdString(run_console_line(code.toStdString())));
+    return facts;
 }
 
 }

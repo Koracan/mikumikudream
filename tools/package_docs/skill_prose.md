@@ -41,7 +41,7 @@ That is what lets a script experiment without moving the history: change somethi
 
 The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat_viewport}}` walks that beat and answers with the picture after it - one call, one beat, the same beat the window's own clock makes.
 
-The window's own cells (menu ticks, panels, the status line, the time view) are drawn once, when the script ends, so they show the session as the script found it; `{{operator:refresh_widgets}}` redraws them inside a script.
+The window's own cells (menu ticks, panels, the status line, the time view) are drawn once, when the script ends, so they show the session as the script found it; mmdm.ui.refresh_widgets() redraws them inside a script.
 
 Neither exists in a host with no window, and such a host publishes no beat: its pictures are the batch it started with. For a picture of what the person sees, ask the window they see.
 

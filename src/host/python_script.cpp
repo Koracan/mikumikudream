@@ -30,6 +30,20 @@ namespace {
 //  这里只记「这一条跑着的时候有人提过」。
 std::atomic<bool> g_interrupt_requested{false};
 
+//   PySide lets go of the interpreter's lock while a script stands inside a C++ method, so a run that hands control
+//   back to the interpreter takes it again: the window's own event loop already holds it, and taking it twice costs
+//   nothing.
+class HoldTheInterpreter {
+  public:
+    HoldTheInterpreter() : state_(PyGILState_Ensure()) {}
+    ~HoldTheInterpreter() { PyGILState_Release(state_); }
+    HoldTheInterpreter(const HoldTheInterpreter &) = delete;
+    HoldTheInterpreter &operator=(const HoldTheInterpreter &) = delete;
+
+  private:
+    PyGILState_STATE state_;
+};
+
 }
 
 // sys.stdout 必须写穿到真的 stdout：脚本入口的判据钉着 READ/SCRUB/SELECT/KEYPOSE/UNDO 那几行出现在进程 stdout 上。
@@ -718,6 +732,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         report.text = host_->problem();
         return report;
     }
+    const HoldTheInterpreter hold;
     program_directories_on_path();
     if (globals_ == nullptr) {
         globals_ = host_->fresh_globals();

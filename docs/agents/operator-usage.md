@@ -6,7 +6,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
 
 ## 1. 窗口刷新
 
-控件与视口不随算子调用立即刷新：脚本收尾时 `refresh_widgets` 与 `beat_viewport` 各被自动调一次。脚本中途要最新的控件或视口，自己调这两个算子。
+控件与视口不随算子调用立即刷新：脚本收尾时窗口发布一次，视口按窗口自己的拍子走。脚本中途要最新的控件调 `mmdm.ui.refresh_widgets()`，要视口调 `beat_viewport`。
 
 ## 2. 取表
 
