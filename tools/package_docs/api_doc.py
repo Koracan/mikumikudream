@@ -49,7 +49,7 @@ API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_ANSWERS_HEADING,)
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 #  One section may introduce more than one module entry: the heading, the entries it covers.
-API_DOC_ENTRY_SECTIONS = ((API_DOC_SECTION_PREFIX + "scope and command", ("scope", "command")),)
+API_DOC_ENTRY_SECTIONS = ((API_DOC_SECTION_PREFIX + "scope and command", ("scope", "undo_group", "command")),)
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_WRITES_PREFIX = "writes: "
 API_DOC_WRITES_KEY = "writes"

@@ -639,6 +639,8 @@ operators::CallStatus MainWindow::call(const std::string &name, const operators:
 
 std::unique_ptr<operators::Scope> MainWindow::open_a_scope() { return host_.open_a_scope(); }
 
+std::unique_ptr<operators::Scope> MainWindow::open_a_new_scope() { return host_.open_a_new_scope(); }
+
 void MainWindow::command_failed(const std::string &line) {
     say(mmdm::gui::tr("toast.problem.command_line").arg(QString::fromStdString(line)).toStdString(),
         ToastKind::Failure);
