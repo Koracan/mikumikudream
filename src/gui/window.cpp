@@ -5,6 +5,8 @@
 #include "gui/key_widgets.h"
 #include "gui/keymap.h"
 #include "gui/language.h"
+#include "gui/panel_fields.h"
+#include "gui/reading_text.h"
 
 #include "core/app_paths.h"
 #include "core/log_line.h"
@@ -305,12 +307,10 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_->set_step_callback([this](const std::string &component, double notches, std::string *problem) {
         return this->step_a_field(component, notches, problem);
     });
-    properties_->set_cancel_callback([this](const std::string &component) {
+    properties_->set_cancel_callback([this](const std::string &) {
         operators::Params params;
-        operators::put_param(params, "properties_field", "component", component);
-        operators::put_param(params, "properties_field", "phase", edit_phase_name(EditPhase::Cancel));
         operators::OperatorResult answer;
-        call("properties_field", params, answer);
+        call("discard_candidate_pose", params, answer);
     });
     properties_->curve()->set_candidate_callback(
         [this](const std::string &channel, InterpolationCurve curve, bool all, CurvePhase phase, std::string *problem) {
@@ -611,10 +611,17 @@ ViewportSite MainWindow::viewport_site() const {
 //   them is the text the panels and the last answer hand on. The window learns no key of any answer that way.
 operators::CallStatus MainWindow::call(const std::string &name, const operators::Params &params,
                                        operators::OperatorResult &answer) {
+    return call(name, params, answer, nullptr);
+}
+
+operators::CallStatus MainWindow::call(const std::string &name, const operators::Params &params,
+                                       operators::OperatorResult &answer, std::string *values) {
     io::TextSink sink;
     const operators::CallStatus status = host_.call(name, params, answer, &sink);
     last_answer_command_ = name;
     last_answer_text_ = sink.take();
+    if (values != nullptr)
+        *values = last_answer_text_;
     if (!answer.ok && !answer.error.empty()) {
         std::fprintf(stderr, "[FAIL] %s\n", answer.error.c_str());
         std::fflush(stderr);
@@ -917,15 +924,34 @@ std::string MainWindow::dock_names_text(const std::string &separator) {
     return text.take();
 }
 
+//   The cells a pose confirm writes back: a rotation is one number in four cells, and making it unit (or projecting it
+//   onto the fixed axis) moves all four, so the whole quaternion the answer carries is shown and not only the cell that
+//   was typed. A translation cell is its own number and shows the one it landed.
+void show_confirmed_pose(PropertiesPanel &panel, const std::string &component, double typed,
+                         const std::string &answer) {
+    PanelField field;
+    const bool a_rotation = panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose &&
+                            pose_component_is_a_rotation(field.pose);
+    const std::vector<double> rotation = a_rotation ? Reading(answer).numbers_cell("rotation") : std::vector<double>();
+    if (rotation.size() != 4) {
+        panel.show_confirmed(component, typed);
+        return;
+    }
+    panel.show_confirmed(pose_component_name(PoseComponent::Rx), rotation[0]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Ry), rotation[1]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rz), rotation[2]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rw), rotation[3]);
+}
+
 bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
     const bool typing = phase == EditPhase::Typing;
     operators::Params params;
-    const char *entry = "properties_field";
+    const char *entry = "hold_pose";
     double confirmed = value;
     bool show_it = false;
-    //   A parameter's text is a view of what this call wrote, so the two texts below have to outlive the call itself.
+    bool a_pose_held = false;
+    //   A parameter's text is a view of what this call wrote, so the text below has to outlive the call itself.
     std::string morph;
-    std::string text;
     if (component == PropertiesPanel::morph_component()) {
         entry = "edit_morph";
         morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
@@ -939,47 +965,38 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
         operators::put_param(params, entry, "component", component);
         operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
     } else {
-        operators::put_param(params, entry, "component", component);
-        operators::put_param(params, entry, "phase", edit_phase_name(phase));
-        text = io::number_text(value);
-        if (!typing)
-            operators::put_param(params, entry, "text", text);
+        if (properties_ == nullptr) {
+            if (problem != nullptr)
+                *problem = "this run has no properties panel, so there are no pose cells to hold";
+            return false;
+        }
+        const auto cells = properties_->pose_cell_numbers();
+        for (std::size_t at = 0; at < cells.size(); at++)
+            operators::put_param(params, entry, pose_component_name(static_cast<PoseComponent>(at)), cells[at]);
+        const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
+        operators::put_param(params, entry, "confirming", confirming);
+        a_pose_held = confirming;
     }
     operators::OperatorResult answer;
-    const operators::CallStatus status = call(entry, params, answer);
+    std::string answer_text;
+    const operators::CallStatus status = call(entry, params, answer, &answer_text);
     if (status != operators::CallStatus::Ran || !answer.ok) {
         if (problem != nullptr)
             *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
         return false;
     }
-    if (show_it && properties_ != nullptr)
+    if (a_pose_held && properties_ != nullptr)
+        show_confirmed_pose(*properties_, component, value, answer_text);
+    else if (show_it && properties_ != nullptr)
         properties_->show_confirmed(component, confirmed);
     return true;
 }
 
-//   A step lands on the door the cell already has: a pose cell is the properties call's step phase, which takes how
-//   many notches this is, and a weight or a framing number is the panel's own arithmetic handed to the door that holds
-//   that number. The panel is where a notch is added, so both roads move a cell by the one table it keeps.
+//   A step lands on the door the cell already has: the panel adds the notches, and the number it landed on is held by
+//   the door that holds that cell.
 bool MainWindow::step_a_field(const std::string &component, double notches, std::string *problem) {
     if (PropertiesPanel::is_a_curve_component(component))
         return curve() != nullptr && curve()->step_a_number(component, notches, problem);
-    const bool a_pose_cell =
-        component != PropertiesPanel::morph_component() && !PropertiesPanel::is_a_camera_component(component);
-    if (a_pose_cell) {
-        operators::Params params;
-        operators::put_param(params, "properties_field", "component", component);
-        operators::put_param(params, "properties_field", "phase", edit_phase_name(EditPhase::Step));
-        const std::string notches_text = io::number_text(notches);
-        operators::put_param(params, "properties_field", "text", notches_text);
-        operators::OperatorResult answer;
-        const operators::CallStatus status = call("properties_field", params, answer);
-        if (status != operators::CallStatus::Ran || !answer.ok) {
-            if (problem != nullptr)
-                *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
-            return false;
-        }
-        return true;
-    }
     double landed = 0.0;
     if (properties_ == nullptr || !properties_->step_cell(component, notches, &landed)) {
         if (problem != nullptr)

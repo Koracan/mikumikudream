@@ -10,6 +10,7 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <utility>
@@ -196,6 +197,9 @@ class PropertiesPanel : public QObject {
 
     std::string selected_morph() const;
     std::string field_text(const std::string &component) const;
+    //   The seven pose cells as the numbers they stand on, in the components' own order: the one reading a call that
+    //   holds a whole pose starts from.
+    std::array<double, static_cast<std::size_t>(PoseComponent::kCount)> pose_cell_numbers() const;
     void type_into(const std::string &component, const std::string &text);
     //   What a confirm landed, shown in the cell it was typed in: the box's own six decimals, and past the gate that
     //   keeps a refresh out of a cell holding the keyboard, because this is that confirm and not a refresh.
