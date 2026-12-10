@@ -235,6 +235,7 @@ class StructureView : public QObject {
     RowMenu open_menu(const values::RowIdentity &identity, int item);
 
     LiveReading live_reading(int panel_inset) const;
+    Q_INVOKABLE QString liveReadingJson() const;
 
     QString current_row_text() const { return QString::fromStdString(current_row()); }
     int current_visible_index() const;

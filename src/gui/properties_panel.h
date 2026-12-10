@@ -192,6 +192,7 @@ class PropertiesPanel : public QObject {
     void retranslate();
 
     LiveFields live_fields() const;
+    Q_INVOKABLE QString liveFieldsJson() const;
 
     std::string selected_morph() const;
     std::string field_text(const std::string &component) const;

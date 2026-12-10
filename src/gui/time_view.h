@@ -189,6 +189,7 @@ class TimeView : public QObject {
         bool names_a_row() const { return from_slot >= 0; }
     };
     const Gesture &gesture() const { return gesture_; }
+    Q_INVOKABLE QString gestureJson() const;
     std::string range_text() const;
     std::string time_text() const;
 

@@ -17,6 +17,7 @@ class ConsolePanel : public QObject {
     Q_PROPERTY(QString prompt READ prompt_text NOTIFY language_changed)
     Q_PROPERTY(QString hint READ hint_text NOTIFY language_changed)
     Q_PROPERTY(QString runLabel READ run_label NOTIFY language_changed)
+    Q_PROPERTY(int lineCount READ line_count NOTIFY output_changed)
 
   public:
     explicit ConsolePanel(QObject *parent = nullptr);
@@ -35,6 +36,7 @@ class ConsolePanel : public QObject {
     void set_line_entered(std::function<void(const std::string &)> callback);
     Q_INVOKABLE void hand_typed_line_over(const QString &code);
     long long lines() const { return lines_; }
+    int line_count() const { return static_cast<int>(lines_); }
 
     QString output_text_q() const { return QString::fromStdString(output_text()); }
     QString prompt_text() const;

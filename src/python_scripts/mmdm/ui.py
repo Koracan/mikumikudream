@@ -27,6 +27,13 @@ def _no_window(entry):
     return NO_WINDOW
 
 
+def window():
+    found = _window()
+    if found is None:
+        return _no_window('window')
+    return found
+
+
 def toast(text, kind='info'):
     if kind not in _KEYS:
         raise ValueError("toast: kind must be one of %s" % ', '.join(_KEYS))

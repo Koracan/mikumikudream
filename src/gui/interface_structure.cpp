@@ -5,6 +5,7 @@
 #include "gui/window.h"
 
 #include "core/text_builder.h"
+#include "io/data_sink_text.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>
@@ -172,6 +173,15 @@ void write_menu_data(OperatorData &data, const std::string &row, const RowMenu &
     data.key("landed").text(menu.landed);
 }
 
+}
+
+QString StructureView::liveReadingJson() const {
+    io::TextSink sink;
+    operators::OperatorData data(sink);
+    const MainWindow *window = window_of_this_run();
+    write_structure_view_data(data, live_reading(window != nullptr ? window->panel_inset() : MainWindow::kPanelInset),
+                              window != nullptr, top_level_rows());
+    return QString::fromStdString(sink.take());
 }
 
 void register_structure_calls() {

@@ -8,6 +8,7 @@
 #include "operators/viewport_scene.h"
 
 #include <QtCore/QSize>
+#include <QtCore/QString>
 #include <QtQuick/QQuickRhiItem>
 #include <QtQuick/QQuickWindow>
 #include <rhi/qrhi.h>
@@ -100,6 +101,7 @@ class Viewport : public QQuickRhiItem {
     };
     BeatCost beat_cost() const;
     long long beat_rounds() const;
+    Q_INVOKABLE QString ledgerJson() const;
 
     Report report() const;
     const std::string &last_picture() const { return identity_; }

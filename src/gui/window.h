@@ -22,6 +22,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtGui/QColor>
@@ -128,11 +129,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
     Q_PROPERTY(QObject *toasts READ toasts CONSTANT)
     Q_PROPERTY(QVariantMap exportPopup READ export_popup NOTIFY export_popup_changed)
-    Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
-    Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
-    Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
-    Q_PROPERTY(CurveSection *curveSection READ curve CONSTANT)
-    Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
+    Q_PROPERTY(QObject *structureView READ structure CONSTANT)
+    Q_PROPERTY(QObject *timeView READ time_view CONSTANT)
+    Q_PROPERTY(QObject *propertiesPanel READ properties CONSTANT)
+    Q_PROPERTY(QObject *curveSection READ curve CONSTANT)
+    Q_PROPERTY(QObject *consolePanel READ console CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
     Q_PROPERTY(QColor colorDisabledText READ color_disabled_text CONSTANT)
@@ -300,6 +301,23 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE QVariantMap pointer(const QString &at, const QString &phase, int notches, const QString &button,
                                     bool held, bool ctrl, bool shift, bool alt);
     Q_INVOKABLE QVariantMap console_line(const QString &code);
+
+    //   The cells a script reads off this window itself, one question each: which item holds the keyboard and where it
+    //   may be sent, what one pane is and how many pixels it takes, what this run speaks and draws with. They answer the
+    //   same facts their calls answer, and they are the road that stays when those calls are not in the table.
+    //   The four that move something answer the refusal their call would have said, and the empty string when they
+    //   landed: a sentence a script cannot read is a sentence lost once the call behind it is gone.
+    Q_INVOKABLE QString focusWidget(const QString &name);
+    Q_INVOKABLE QString focusName() const;
+    Q_INVOKABLE int panePixels(const QString &panel) const;
+    Q_INVOKABLE QVariantMap paneExtent(const QString &panel) const;
+    Q_INVOKABLE QString putPaneAt(const QString &panel, int pixels);
+    Q_INVOKABLE QString setLanguage(const QString &code);
+    Q_INVOKABLE QStringList languages() const;
+    Q_INVOKABLE QString showHelpPage(const QString &page);
+    Q_INVOKABLE QStringList widgetNames() const;
+    Q_INVOKABLE QString graphicsApiName() const;
+    Q_INVOKABLE QString keymapJson() const;
 
     //   The window's own commands as calls, each handed the target it writes: a menu row asks for something to be in
     //   a named state instead of working that state out of the one it finds. A row that holds a cell hands its own new
