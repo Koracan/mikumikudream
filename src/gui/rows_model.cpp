@@ -112,18 +112,27 @@ QVariant RowsModel::data(const QModelIndex &index, int role) const {
         return cell.aggregate;
     case MainKeyFrameRole:
         return cell.main_key_frame;
+    case AnchorKeyFrameRole:
+        return cell.anchor_key_frame;
     default:
         return QVariant();
     }
 }
 
 QHash<int, QByteArray> RowsModel::roleNames() const {
-    return {{IdentityRole, "identity"},   {NameRole, "name"},
-            {KindTextRole, "kindText"},   {IndentRole, "indent"},
-            {ExpandedRole, "expanded"},   {MarkedRole, "marked"},
-            {MainRole, "main"},           {HasChildrenRole, "hasChildren"},
-            {KeyFramesRole, "keyFrames"}, {SelectedKeyFramesRole, "selectedKeyFrames"},
-            {AggregateRole, "aggregate"}, {MainKeyFrameRole, "mainKeyFrame"}};
+    return {{IdentityRole, "identity"},
+            {NameRole, "name"},
+            {KindTextRole, "kindText"},
+            {IndentRole, "indent"},
+            {ExpandedRole, "expanded"},
+            {MarkedRole, "marked"},
+            {MainRole, "main"},
+            {HasChildrenRole, "hasChildren"},
+            {KeyFramesRole, "keyFrames"},
+            {SelectedKeyFramesRole, "selectedKeyFrames"},
+            {AggregateRole, "aggregate"},
+            {MainKeyFrameRole, "mainKeyFrame"},
+            {AnchorKeyFrameRole, "anchorKeyFrame"}};
 }
 
 void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values::RowIdentity> &marked,
@@ -132,6 +141,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values
     keys.keys.for_each([&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
     const session::SelectedKey main_key = keys.main();
     const bool a_main_key_stands = keys.present() && keys.holds(main_key);
+    const session::SelectedKey anchor_key = keys.anchor;
+    const bool an_anchor_stands = anchor_key.frame >= 0;
     std::unordered_set<values::RowIdentity, values::RowIdentityHash> marked_set(marked.begin(), marked.end());
     std::vector<Cell> next;
     next.reserve(rows.rows.size());
@@ -154,6 +165,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values
         cell.main = main && *main == cell.identity;
         cell.main_key_frame =
             a_main_key_stands && cell.identity == main_key.row ? static_cast<int>(main_key.frame) : -1;
+        cell.anchor_key_frame =
+            an_anchor_stands && cell.identity == anchor_key.row ? static_cast<int>(anchor_key.frame) : -1;
         for (const FrameIndex frame : row.key_frames) {
             cell.key_frames.push_back(static_cast<int>(frame));
             if (held.count({cell.identity, static_cast<int>(frame)}) != 0)
@@ -208,6 +221,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<values
             moved.push_back(SelectedKeyFramesRole);
         if (now.main_key_frame != was.main_key_frame)
             moved.push_back(MainKeyFrameRole);
+        if (now.anchor_key_frame != was.anchor_key_frame)
+            moved.push_back(AnchorKeyFrameRole);
         cells_[at] = now;
         if (!moved.isEmpty()) {
             const QModelIndex at_row = index(static_cast<int>(at), 0);

@@ -4,8 +4,8 @@ import mmdm
 from mmdm import ui
 
 AGGREGATE = ('group', 'model')
-#   The cell a key selection stands on before any key was picked: the model row at frame -1. The window publishes the
-#   main key of a set that holds one, so this is the only anchor a reader has to know by itself.
+#   The cell a key selection stands on when the window publishes no row for its anchor or its main key: the model row
+#   at frame -1.
 NO_ANCHOR = ('model:0', -1)
 
 
@@ -24,8 +24,9 @@ def index_of(rows, identity):
     return -1
 
 
-#   The keys the selection holds, row by row, and the main one of them: the two cells the window publishes about its
-#   own key selection, read off the one row table both the structure view and the time view stand on.
+#   The keys the selection holds, row by row, the cell a block starts from and the main one of them: the three cells
+#   the window publishes about its own key selection, read off the one row table both the structure view and the time
+#   view stand on.
 def selection():
     #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
     #   previous one unless it asks for the publish here.
@@ -33,18 +34,22 @@ def selection():
     model = ui.window().property('rowsModel')
     named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
     held = []
+    anchor = NO_ANCHOR
     main = NO_ANCHOR
     for at in range(model.rowCount()):
         index = model.index(at, 0)
         frames = [int(frame) for frame in model.data(index, named['selectedKeyFrames'])]
         frame = int(model.data(index, named['mainKeyFrame']))
-        if not frames and frame < 0:
+        anchor_frame = int(model.data(index, named['anchorKeyFrame']))
+        if not frames and frame < 0 and anchor_frame < 0:
             continue
         identity = str(model.data(index, named['identity']))
         held += [(identity, one) for one in frames]
+        if anchor_frame >= 0:
+            anchor = (identity, anchor_frame)
         if frame >= 0:
             main = (identity, frame)
-    return held, main
+    return held, anchor, main
 
 
 def held_keys():
