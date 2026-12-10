@@ -76,7 +76,7 @@ def turn(name, degrees):
 out = {"cases": {}}
 call("new_project")
 call("add_model", path=MODEL)
-call("switch_physics", on=True)
+call("_switch_physics", on=True)
 call("open_motion", path=MOTION)
 call("set_frame", frame=FRAME)
 call("set_preview", name="export")

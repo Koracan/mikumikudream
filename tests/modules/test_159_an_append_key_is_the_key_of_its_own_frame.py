@@ -82,7 +82,7 @@ for one in (1, 2):
     out["baked"][key]["add"] = call("add_model", path=MODEL)
     call("select_row", row="model:0")
     out["baked"][key]["open"] = call("open_motion", path=out["bakes"][key]["path"])
-    out["baked"][key]["physics"] = call("switch_physics", on=False)
+    out["baked"][key]["physics"] = call("_switch_physics", on=False)
     for frame in FRAMES:
         out["baked"][key]["frame%d" % frame] = call("set_frame", frame=frame)
         name = "baked-%d-%d" % (one, frame)
@@ -111,7 +111,7 @@ def the_fixture():
         shutil.rmtree(path, ignore_errors=True)
     os.makedirs(specs)
     shutil.copyfile(os.path.join(SPECS, SAMPLE + ".spec"), os.path.join(specs, SAMPLE + ".spec"))
-    proc = operator_script_support.run(MMDM, "generate_fixtures", {"spec-dir": specs, "output-dir": out})
+    proc = operator_script_support.run(MMDM, "_generate_fixtures", {"spec-dir": specs, "output-dir": out})
     if proc.returncode != 0:
         raise AssertionError("%s.spec did not generate (rc=%d): %s"
                              % (SAMPLE, proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))

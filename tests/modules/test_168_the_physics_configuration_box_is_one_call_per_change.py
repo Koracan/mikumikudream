@@ -115,7 +115,7 @@ def the_cells():
 
 def the_world():
     _beat()
-    return _invoke('world_diagnostics')['data']
+    return _invoke('_world_diagnostics')['data']
 
 
 def history():
@@ -318,7 +318,7 @@ from mmdm import window
 _beat_width, _beat_height = window.viewport_canvas()
 _invoke('beat', width=_beat_width, height=_beat_height)
 the_open_box = physics_config_dialog.PhysicsConfigDialog(_invoke('state')['data'],
-                                                        _invoke('world_diagnostics')['data'])
+                                                        _invoke('_world_diagnostics')['data'])
 the_open_box.show()
 del called[:]
 """
@@ -375,9 +375,9 @@ class ThePlanTest(unittest.TestCase):
                          "a document that declares a pre-roll was not reset by one call: %r"
                          % (reading["reset_of_a_document"],))
         self.assertEqual(reading["hold"]["call"],
-                         ["hold_preroll_curve", {"phase": "hold", "curve": [20, 20, 107, 107]}],
+                         ["_hold_preroll_curve", {"phase": "hold", "curve": [20, 20, 107, 107]}],
                          "a drag mid-air is not the one candidate call: %r" % (reading["hold"],))
-        self.assertEqual(reading["drop"], {"call": ["hold_preroll_curve", {"phase": "drop"}], "problem": None},
+        self.assertEqual(reading["drop"], {"call": ["_hold_preroll_curve", {"phase": "drop"}], "problem": None},
                          "letting go of a candidate is not the one drop call: %r" % (reading["drop"],))
         print("%s one call per change: %r" % (MARK, {key: reading[key]["call"] for key in
                                                     ("a_length_moved", "a_seed_taken", "reset_of_a_document",
@@ -504,7 +504,7 @@ class TheBoxTest(unittest.TestCase):
         arm = the_box_arm()
         opened = arm["opened"]
         drag = arm["a_drag"]
-        self.assertIn("hold_preroll_curve", [one["name"] for one in drag["called"]],
+        self.assertIn("_hold_preroll_curve", [one["name"] for one in drag["called"]],
                       "a drag move asked for %r" % ([one["name"] for one in drag["called"]],))
         self.assertNotIn("set_preroll", [one["name"] for one in drag["called"]],
                          "a drag move wrote the document: %r" % ([one["name"] for one in drag["called"]],))
@@ -531,7 +531,7 @@ class TheBoxTest(unittest.TestCase):
         cancel = arm["a_cancel"]
         during = [one["name"] for one in cancel["during"]]
         after = [one["name"] for one in cancel["dropped"]]
-        self.assertIn("hold_preroll_curve", during, "the drag in the air asked for %r" % (during,))
+        self.assertIn("_hold_preroll_curve", during, "the drag in the air asked for %r" % (during,))
         self.assertNotIn("set_preroll", during + after,
                          "a cancelled drag wrote the document: %r" % (during + after,))
         self.assertEqual([one["params"].get("phase") for one in cancel["dropped"]], ["drop"],

@@ -115,11 +115,11 @@ def showed(frame):
 
 
 def hold(frame=KEY, curve=STRONG):
-    return call("hold_camera_curve", phase="hold", frame=frame, interpolation={"distance": curve})
+    return call("_hold_camera_curve", phase="hold", frame=frame, interpolation={"distance": curve})
 
 
 def drop():
-    return call("hold_camera_curve", phase="drop", frame=KEY)
+    return call("_hold_camera_curve", phase="drop", frame=KEY)
 
 
 def a_scene():
@@ -163,7 +163,7 @@ report["outside_dropped"] = showed(OUTSIDE)
 # 相机的姿态候选压过曲线候选：整份取景是它，曲线候选只在那份取景之下。
 a_scene()
 report["pose_before"] = showed(BETWEEN)
-report["pose_hold_answer"] = call("edit_camera", component="camera_distance", value=HELD_POSE)
+report["pose_hold_answer"] = call("_edit_camera", component="camera_distance", value=HELD_POSE)
 report["pose_held"] = showed(BETWEEN)
 report["pose_curve_answer"] = hold()
 report["pose_with_curve"] = showed(BETWEEN)
@@ -186,7 +186,7 @@ call("select_row", row="model:0")
 call("select_row", row="bone:2")
 call("set_frame", frame=BETWEEN)
 report["model_base"] = showed_pose(BETWEEN)
-report["model_edit_answer"] = call("edit_pose", component="px", value=HELD_BONE)
+report["model_edit_answer"] = call("_edit_pose", component="px", value=HELD_BONE)
 report["model_held_on_one"] = showed_pose(BETWEEN)
 call("select_row", row="model:1")
 call("select_row", row="model:1/bone:2")

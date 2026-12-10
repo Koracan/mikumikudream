@@ -60,7 +60,7 @@ def bones(path):
     return rows, written
 
 
-out = {"new": call("new_project"), "physics": call("switch_physics", on=False),
+out = {"new": call("new_project"), "physics": call("_switch_physics", on=False),
        "add": call("add_model", path=MODEL), "model": call("select_row", row="model:0")}
 out["frame"] = call("set_frame", frame=__FRAME__)
 out["rest_bones"], out["rest_dump"] = bones(OUT + ".rest.jsonl")

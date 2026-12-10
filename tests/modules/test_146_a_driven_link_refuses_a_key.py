@@ -58,7 +58,7 @@ def opened(model, motion):
 
 
 def driving(name, frame):
-    return call("ik_driving", name=name, frame=frame)["data"] or {}
+    return call("_ik_driving", name=name, frame=frame)["data"] or {}
 
 
 def bone_key(name, frame):
@@ -66,7 +66,7 @@ def bone_key(name, frame):
 
 
 out = {}
-call("generate_fixtures", **{"spec-dir": __SPECS__, "output-dir": __OUT__})
+call("_generate_fixtures", **{"spec-dir": __SPECS__, "output-dir": __OUT__})
 ARMS = os.path.join(__OUT__, "arms-without-ik.pmx")
 ARMS_MOTION = os.path.join(__OUT__, "arms-without-ik.vmd")
 OVERLAPPING = os.path.join(__OUT__, "overlapping-ik.pmx")

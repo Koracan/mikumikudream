@@ -26,10 +26,10 @@ if not keyed:
     raise SystemExit('this session has no bone row that holds a key, so the key set stays empty')
 row = keyed[0]['identity']
 frame = keyed[0]['key_frames'][0]
-mmdm.ops.select_key(row=row, frame=frame)
-before = mmdm.ops.appearance()
+mmdm.ops._select_key(row=row, frame=frame)
+before = mmdm.ops._appearance()
 began = time.perf_counter()
-identities = [mmdm.ops.appearance() for _index in range(@CALLS@)]
+identities = [mmdm.ops._appearance() for _index in range(@CALLS@)]
 elapsed = [(time.perf_counter() - began) * 1000000.0]
 state = mmdm.ops.state()
 result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',

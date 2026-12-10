@@ -69,8 +69,8 @@ def run_import(path, use_say=False):
     return {"printed": printed.getvalue(), "said": said, "failure": failure}
 
 
-RECORDED = ("new_project", "add_model", "set_frame", "select_model", "open_motion", "open_camera",
-            "switch_physics")
+RECORDED = ("new_project", "add_model", "set_frame", "_select_model", "open_motion", "open_camera",
+            "_switch_physics")
 calls = []
 
 

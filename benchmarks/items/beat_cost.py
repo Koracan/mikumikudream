@@ -82,7 +82,7 @@ result['last'] = {'assembled': last.get('assembled'), 'frame': last.get('frame')
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
-OPENING_TAIL = ("mmdm.ops.switch_physics(on=False)\n"
+OPENING_TAIL = ("mmdm.ops._switch_physics(on=False)\n"
                 "mmdm.ops.set_preview(name='export')\n"
                 "mmdm.ops.set_frame(frame=0)\n")
 

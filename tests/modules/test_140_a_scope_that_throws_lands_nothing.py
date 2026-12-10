@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A layer that fails lands nothing: a script that writes and then throws leaves the session where it started.
 
-The one call that throws is the internal 'fail_on_purpose'; what is judged is the session read back afterwards - the
+The one call that throws is the internal '_fail_on_purpose'; what is judged is the session read back afterwards - the
 whole edit identity, the undo depth and the cursor - and that the next ordinary write still pushes exactly one cell.
 """
 import json
@@ -32,7 +32,7 @@ WRITE = (operator_call_support.prelude() +
 WRITE_THEN_THROW = (operator_call_support.prelude() +
                     "import mmdm\n"
                     "call('set_start_frame', frame=%d)\n"
-                    "mmdm.ops.fail_on_purpose()\n")
+                    "mmdm.ops._fail_on_purpose()\n")
 
 
 def told(answer):

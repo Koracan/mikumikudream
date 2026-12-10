@@ -797,7 +797,7 @@ Answer handles_over_selection(const Params &params, OperatorData data, const Edi
                               const session::EditStack &) {
     Answer answer;
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "handles", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, "_handles", &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
         return answer;
@@ -876,7 +876,7 @@ void register_rig_family() {
     };
     add_operator(properties);
 
-    Operator handles = a_rig_reading("handles", OperatorVisibility::Internal, handles_over_selection);
+    Operator handles = a_rig_reading("_handles", OperatorVisibility::Internal, handles_over_selection);
     handles.summary =
         "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space"
         " geometry of each family (its pivot, every candidate's two points and radius, and whether it is degenerate),"
@@ -891,7 +891,7 @@ void register_rig_family() {
     };
     add_operator(handles);
 
-    Operator model_usage = a_rig_reading("model_usage", OperatorVisibility::Internal, cost_of_each_model);
+    Operator model_usage = a_rig_reading("_model_usage", OperatorVisibility::Internal, cost_of_each_model);
     model_usage.summary =
         "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler"
         " bound to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are"

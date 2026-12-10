@@ -135,14 +135,14 @@ for preview in ("export", "real-time"):
     out["b_row_" + preview] = row
     call("select_row", row=row)
     out["b_on_props_" + preview] = call("properties")
-    out["b_on_half_" + preview] = call("derived_store")["data"]["ik_half"]
+    out["b_on_half_" + preview] = call("_derived_store")["data"]["ik_half"]
     out["b_off_key_" + preview] = call("ik_set_key", chain="left_arm_ik", frame=10, driven=False)
     out["b_off_props_" + preview] = call("properties")
-    out["b_off_half_" + preview] = call("derived_store")["data"]["ik_half"]
+    out["b_off_half_" + preview] = call("_derived_store")["data"]["ik_half"]
     out["b_off_chain_" + preview] = chain_at(10, "left_arm_ik")
     out["b_on_key_" + preview] = call("ik_set_key", chain="left_arm_ik", frame=10, driven=True)
     out["b_on_again_props_" + preview] = call("properties")
-    out["b_on_again_half_" + preview] = call("derived_store")["data"]["ik_half"]
+    out["b_on_again_half_" + preview] = call("_derived_store")["data"]["ik_half"]
 
 # C：这个名字与一个从不存在的名字分不开。
 out["gone"] = call("ik_takeover", chain=out["a_before"].get("name"), frame=0)

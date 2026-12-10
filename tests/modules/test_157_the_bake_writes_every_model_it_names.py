@@ -70,7 +70,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 MOTIONLESS_SCRIPT = CALLS + """
 def poses_at(product, output):
     data_of("new_project")
-    data_of("switch_physics", on=False)
+    data_of("_switch_physics", on=False)
     data_of("add_model", path=__MODELS__[1])
     data_of("select_row", row="model:0")
     data_of("open_motion", path=product)

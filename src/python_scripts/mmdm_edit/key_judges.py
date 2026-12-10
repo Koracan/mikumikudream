@@ -77,7 +77,7 @@ def the_row_of_a_key(key, current, held):
                   % (current, key['kind'], key['name'], key['model']))
 
 
-#   The batch asks the one judgement the write gate asks, per key, before the first one lands: ik_driving answers which
+#   The batch asks the one judgement the write gate asks, per key, before the first one lands: _ik_driving answers which
 #   chain produces that bone's local rotation on that frame, whichever of the two sources it comes from. A controller is
 #   not a bone of the model, so no chain drives one and none is asked about here.
 def ik_locks(keys):
@@ -87,7 +87,7 @@ def ik_locks(keys):
         return
     hits = []
     for key in moving:
-        answer = key_writes.call('ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
+        answer = key_writes.call('_ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
         if answer['driven']:
             hits.append((key['name'], answer['chain'], key['frame']))
     if hits:

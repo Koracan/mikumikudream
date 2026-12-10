@@ -44,7 +44,7 @@ def at(x, y, phase, button=None):
 
 
 call("new_project")
-call("switch_physics", on=False)
+call("_switch_physics", on=False)
 call("add_model", path=MODEL)
 call("select_row", row="bone:2")
 call("set_frame", frame=0)

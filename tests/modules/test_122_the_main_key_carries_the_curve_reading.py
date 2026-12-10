@@ -67,15 +67,15 @@ def a_bone_arm():
     call("open_motion", path=__MOTION__)
     call("motion_set_key", name=__BONE__, frame=__THIRD__, translation=[0.2, 0.0, 0.0])
     out = {}
-    out["select_one"] = call("select_key", row=__BONE_ROW__, frame=__SECOND__)
+    out["select_one"] = call("_select_key", row=__BONE_ROW__, frame=__SECOND__)
     out["one"] = a_snapshot()
     out["key_one"] = call("motion_key", name=__BONE__, frame=__SECOND__)["data"]
-    out["select_two"] = call("select_key", row=__BONE_ROW__, frame=__THIRD__, mode="add")
+    out["select_two"] = call("_select_key", row=__BONE_ROW__, frame=__THIRD__, mode="add")
     out["two"] = a_snapshot()
     out["key_two"] = call("motion_key", name=__BONE__, frame=__THIRD__)["data"]
-    out["select_back"] = call("select_key", row=__BONE_ROW__, frame=__SECOND__, mode="add")
+    out["select_back"] = call("_select_key", row=__BONE_ROW__, frame=__SECOND__, mode="add")
     out["back"] = a_snapshot()
-    call("select_key", row=__BONE_ROW__, frame=__FIRST__)
+    call("_select_key", row=__BONE_ROW__, frame=__FIRST__)
     out["first"] = a_snapshot()
     out["key_first"] = call("motion_key", name=__BONE__, frame=__FIRST__)["data"]
     return out
@@ -85,7 +85,7 @@ def a_camera_arm():
     call("select_row", row="model:0")
     call("camera_set_key", frame=__CAMERA_FIRST__)
     call("camera_set_key", frame=__CAMERA_SECOND__, fov=45)
-    out = {"select": call("select_key", row=__CAMERA_ROW__, frame=__CAMERA_SECOND__)}
+    out = {"select": call("_select_key", row=__CAMERA_ROW__, frame=__CAMERA_SECOND__)}
     out["shot"] = a_snapshot()
     out["key"] = call("camera_key", frame=__CAMERA_SECOND__)["data"]
     return out
@@ -93,7 +93,7 @@ def a_camera_arm():
 
 def a_morph_arm():
     call("motion_set_morph_key", morph=__MORPH__, frame=10, weight=0.25)
-    out = {"select": call("select_key", row=__MORPH_ROW__, frame=10)}
+    out = {"select": call("_select_key", row=__MORPH_ROW__, frame=10)}
     out["shot"] = a_snapshot()
     return out
 
@@ -103,7 +103,7 @@ def a_two_record_arm():
     call("add_model", path=__MODEL__)
     call("select_row", row="model:0")
     out = {"open": call("open_motion", path=__TWICE_PATH__)}
-    out["select"] = call("select_key", row=__BONE_ROW__, frame=__TWICE__)
+    out["select"] = call("_select_key", row=__BONE_ROW__, frame=__TWICE__)
     out["shot"] = a_snapshot()
     out["key"] = call("motion_key", name=__BONE__, frame=__TWICE__)["data"]
     return out

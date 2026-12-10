@@ -173,7 +173,7 @@ def delete_one(key):
 def select(keys):
     call('clear_key_selection')
     for key in keys:
-        call('select_key', row=key['row'], frame=key['frame'], mode='add')
+        call('_select_key', row=key['row'], frame=key['frame'], mode='add')
 
 
 def select_rows(rows):
@@ -277,7 +277,7 @@ def carries_a_rotation(key):
     return 'rotation' in key['value'] or not key['value']
 
 
-#   The batch asks the one judgement the write gate asks, per key, before the first one lands: ik_driving answers which
+#   The batch asks the one judgement the write gate asks, per key, before the first one lands: _ik_driving answers which
 #   chain produces that bone's local rotation on that frame, whichever of the two sources it comes from.
 def ik_locks(keys):
     moving = [key for key in keys if carries_a_rotation(key) and not stands_where_it_was(key)]
@@ -285,7 +285,7 @@ def ik_locks(keys):
         return
     hits = []
     for key in moving:
-        answer = call('ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
+        answer = call('_ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
         if answer['driven']:
             hits.append((key['name'], answer['chain'], key['frame']))
     if hits:

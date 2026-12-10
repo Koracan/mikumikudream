@@ -21,7 +21,7 @@
    个都不动：真工程上同一帧 k=16 与 k=0 各问一次，`frame_hits` 与 `frame_deepest_cm` 逐格相同，空转候选的记录
    数分别是 16 与 0，其余候选的记录数是 `min(pairs_touched, k)`。
 
-样机由 generate_fixtures 从本用例自己写下的 .spec 造到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。两簇各自
+样机由 _generate_fixtures 从本用例自己写下的 .spec 造到 .tmp，仓库里那份 assets/fixtures 一个字节都不碰。两簇各自
 三根骨（面、扎进面里的小片、离小片 2.4 厘米但一片都不相交的安静小片），两簇相距 100 单位：两个候选各转一簇的那
 枚小片，于是两条 `pairs[]` 不相交；而每簇那枚安静小片既不进任何 `pairs[]`——碰到与否是三角形三个角的权重与探距
 说的，不是「这根骨动了，所以它旁边的对都算碰到」说的。
@@ -141,10 +141,10 @@ def a_turn(name, degrees, frame):
 
 
 out = {}
-out["generated"] = call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
+out["generated"] = call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
 call("new_project")
 call("add_model", path=MODEL)
-call("switch_physics", on=True)
+call("_switch_physics", on=True)
 call("open_motion", path=MOTION)
 call("set_preview", name="export")
 for frame in PLAN["frames"]:

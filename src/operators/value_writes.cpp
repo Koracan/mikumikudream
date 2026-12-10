@@ -98,7 +98,7 @@ AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const 
 
 AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, const EditData &edit,
                                       const session::View &, const session::EditStack &) {
-    const std::string op = "switch_physics";
+    const std::string op = "_switch_physics";
     const bool on = param_switch(params, "on");
     const ProjectSessionOptions &options = edit.project().session();
     if (options.physics == on) {

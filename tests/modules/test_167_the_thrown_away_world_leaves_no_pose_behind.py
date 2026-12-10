@@ -66,7 +66,7 @@ def scene(preview):
     data_of("new_project")
     data_of("add_model", path=MODEL)
     data_of("open_motion", path=MOTION)
-    data_of("switch_physics", on=True)
+    data_of("_switch_physics", on=True)
     data_of("set_preview", name=preview)
 
 
@@ -83,7 +83,7 @@ data_of("set_frame", frame=FRAME)
 out["first_build"] = bones("first-build")
 
 scene("real-time")
-data_of("switch_physics", on=False)
+data_of("_switch_physics", on=False)
 data_of("set_frame", frame=FRAME)
 out["animation"] = bones("animation")
 

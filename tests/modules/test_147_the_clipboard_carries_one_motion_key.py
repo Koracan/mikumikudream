@@ -122,7 +122,7 @@ def a_scene():
 
 
 def select_key(row, frame):
-    return call("select_key", row=row, frame=frame, mode="replace")
+    return call("_select_key", row=row, frame=frame, mode="replace")
 
 
 def a_key_written(name, frame, translation):
@@ -136,7 +136,7 @@ def say(**cells):
 
 REQUESTS = (
     (SCENE,
-     'call("generate_fixtures", **{"spec-dir": SPECS, "output-dir": FIXTURES})\n'
+     'call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": FIXTURES})\n'
      'model = a_scene()\n'
      'a_key_written(GOAL, __FRAME__, __COPIED__)\n'
      'a_key_written(GOAL, __OTHER_FRAME__, __ELSEWHERE__)\n'
@@ -161,8 +161,8 @@ REQUESTS = (
      '    after_kept=key(GOAL, __FRAME__), depth=state()["undo_depth"], cursor=state()["undo_cursor"])\n'),
     (MIXED,
      'call("clear_key_selection")\n'
-     'call("select_key", row=row_of("controller", GOAL)["identity"], frame=__FRAME__, mode="add")\n'
-     'call("select_key", row=row_of("bone", CENTER)["identity"], frame=__FRAME__, mode="add")\n'
+     'call("_select_key", row=row_of("controller", GOAL)["identity"], frame=__FRAME__, mode="add")\n'
+     'call("_select_key", row=row_of("bone", CENTER)["identity"], frame=__FRAME__, mode="add")\n'
      'call("set_frame", frame=__FRAME__)\n'
      'copied = a_script("mmdm_edit.copy_keys")\n'
      'call("set_frame", frame=__PASTED_TO__)\n'
@@ -185,7 +185,7 @@ REQUESTS = (
      'back = a_script("mmdm_edit.paste_keys")\n'
      'restored = key(GOAL, __FRAME__)\n'
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
-     'deleted = call("delete_key")\n'
+     'deleted = call("_delete_key")\n'
      'say(cut_lines=cut, gone=gone, paste_lines=back, restored=restored, deleted=deleted,\n'
      '    after_delete=key(GOAL, __FRAME__), row_after=row_of("controller", GOAL))\n'),
     (COPIED_OUT,
@@ -212,7 +212,7 @@ REQUESTS = (
     (DRIVEN,
      'a_scene()\n'
      'a_key_written(GOAL, 0, [2.0, 6.0, 0.0])\n'
-     'say(driving=call("ik_driving", name=ARM, frame=__DRIVEN_FRAME__)["data"], arm_row=row_of("bone", ARM),\n'
+     'say(driving=call("_ik_driving", name=ARM, frame=__DRIVEN_FRAME__)["data"], arm_row=row_of("bone", ARM),\n'
      '    arm_at=key(ARM, 0))\n'),
     (PRECHECK,
      'select_key(row_of("bone", ARM)["identity"], 0)\n'
@@ -248,8 +248,8 @@ REQUESTS = (
      'moved = key_actions.move_keys(__MOVED_BY__)\n'
      'after_move = {"at": key(GOAL, __FRAME__ + __MOVED_BY__), "left": key(GOAL, __FRAME__)}\n'
      'call("clear_key_selection")\n'
-     'call("select_key", row=row_of("controller", GOAL)["identity"], frame=__FRAME__ + __MOVED_BY__, mode="add")\n'
-     'call("select_key", row=row_of("controller", GOAL)["identity"], frame=30, mode="add")\n'
+     'call("_select_key", row=row_of("controller", GOAL)["identity"], frame=__FRAME__ + __MOVED_BY__, mode="add")\n'
+     'call("_select_key", row=row_of("controller", GOAL)["identity"], frame=30, mode="add")\n'
      'turned = key_actions.reverse_keys()\n'
      'say(kinds=kinds, moved=moved, after_move=after_move, turned=turned,\n'
      '    frames=row_of("controller", GOAL)["key_frames"],\n'

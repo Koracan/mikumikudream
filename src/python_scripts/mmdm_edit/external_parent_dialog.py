@@ -63,7 +63,7 @@ def bones_of(models):
         identity = one.get('model') or ''
         if not identity:
             continue
-        out[identity] = mmdm.ops.external_parent_targets(model=identity)['bones']
+        out[identity] = mmdm.ops._external_parent_targets(model=identity)['bones']
     return out
 
 

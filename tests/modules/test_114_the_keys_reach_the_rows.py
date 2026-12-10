@@ -90,7 +90,7 @@ def invoke(name, **params):
 
 
 def cells():
-    return {"state": invoke("state"), "display": invoke("display_switches"), "playback": invoke("playback")}
+    return {"state": invoke("state"), "display": invoke("_display_switches"), "playback": invoke("playback")}
 
 
 def select_a_bone():
@@ -139,7 +139,7 @@ def a_selected_key():
     for one in invoke("row_model")["rows"]:
         if one["kind"] == "bone" and one["key_frames"]:
             frame = one["key_frames"][0]
-            invoke("select_key", row=one["identity"], frame=frame, mode="replace")
+            invoke("_select_key", row=one["identity"], frame=frame, mode="replace")
             invoke("set_frame", frame=frame)
             return {"row": one["identity"], "frame": frame}
     return None
@@ -149,7 +149,7 @@ def a_landing_ready(apart):
     #   A paste is a no-op where the keys already stand, so the key is taken out of the motion first and the cursor is
     #   put where the paste should land: the anchor is the frame the clipboard was copied at, which is the first key's.
     chosen = a_selected_key()
-    invoke("delete_key")
+    invoke("_delete_key")
     invoke("set_frame", frame=chosen["frame"] + apart)
     return chosen
 
@@ -254,7 +254,7 @@ REQUESTS = (
      'back = press(C_KEY)\n'
      'say(arm="renamed", target=target, before=before, after=after, status=status, said=said,\n'
      '    landed=answer["landed"], other_key={"lands_on": other["lands_on"], "frame": moved},\n'
-     '    back={"lands_on": back["lands_on"], "display": invoke("display_switches")})\n'),
+     '    back={"lands_on": back["lands_on"], "display": invoke("_display_switches")})\n'),
     ("the key rows",
      'arms = []\n'
      'for name in KEY_ROWS:\n'

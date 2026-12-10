@@ -100,13 +100,13 @@ def two_models(second=PENDULUM):
     '''#1 是父模型：根骨转过四分之一圈、并挪到被绑的那根骨本来站的那一点上（于是挂上去之后指针的支点不变），
     #2 是要挂上去的那一份；交回 #1 的骨。'''
     call("new_project")
-    call("switch_physics", on=False)
+    call("_switch_physics", on=False)
     call("add_model", path=PENDULUM)
     call("add_model", path=second)
-    call("select_bone", index=0, model="#1")
-    call("edit_pose", component="py", value=PARENT_OFFSET[1])
-    call("edit_pose", component="rz", value=QUARTER_TURN)
-    call("edit_pose", component="rw", value=QUARTER_TURN)
+    call("_select_bone", index=0, model="#1")
+    call("_edit_pose", component="py", value=PARENT_OFFSET[1])
+    call("_edit_pose", component="rz", value=QUARTER_TURN)
+    call("_edit_pose", component="rw", value=QUARTER_TURN)
     call("keypose", frame=0)
     return bones("parent")
 
@@ -115,7 +115,7 @@ reading = {}
 
 # 一、没绑的那根骨：拖一段、落键，读数与今天一样（世界动多少，键就动多少）。
 reading["parent_alone"] = two_models()
-call("select_bone", index=1, model="#2")
+call("_select_bone", index=1, model="#2")
 reading["alone_before"] = bones("alone-before")
 reading["alone_keys_before"] = cells()
 reading["alone_during"] = drag("alone-during")
@@ -125,10 +125,10 @@ reading["alone_landed"] = bones("alone-landed")
 
 # 二、挂到那根转过的父骨上：拖同样的像素，键与画面都落在父骨空间里。
 reading["parent_bound"] = two_models()
-call("select_bone", index=1, model="#2")
+call("_select_bone", index=1, model="#2")
 reading["bound_write"] = call("external_parent", node=HANGING_BONE, frame=0, target_model="#1",
                               target_bone=PARENT_BONE)
-call("select_bone", index=1, model="#2")
+call("_select_bone", index=1, model="#2")
 reading["bound_before"] = bones("bound-before")
 reading["bound_keys_before"] = cells()
 reading["bound_during"] = drag("bound-during")
@@ -139,20 +139,20 @@ reading["bound_key"] = call("motion_key", name=HANGING_BONE, frame=0, model="#2"
 
 # 三、同一份场景里另加一条别处的绑定：没绑的那根骨拖出来的数一个字节也不变。
 reading["parent_elsewhere"] = two_models()
-call("select_bone", index=1, model="#2")
+call("_select_bone", index=1, model="#2")
 reading["loose_during"] = drag("loose-during")
 reading["loose_keys"] = cells()
-call("drag_key", key="escape")
+call("_drag_key", key="escape")
 reading["elsewhere_write"] = call("external_parent", node=FAR_BONE, frame=0, target_model="#1",
                                   target_bone="棒")
-call("select_bone", index=1, model="#2")
+call("_select_bone", index=1, model="#2")
 reading["beside_during"] = drag("beside-during")
 reading["beside_keys"] = cells()
 
 # 四、绑定的那一端是控制器：手柄与标记画在它真正站着的地方，拖它记的是父骨空间里的偏移。
 def controller_of_a_model(second):
     call("new_project")
-    call("switch_physics", on=False)
+    call("_switch_physics", on=False)
     call("add_model", path=PENDULUM)
     call("add_model", path=second)
     rows = (call("row_model").get("data") or {}).get("rows") or []
@@ -161,7 +161,7 @@ def controller_of_a_model(second):
 
 
 def handle_pixel():
-    family = (call("handles", width=1280, height=800).get("data") or {}).get("translate") or {}
+    family = (call("_handles", width=1280, height=800).get("data") or {}).get("translate") or {}
     return family.get("pivot_screen")
 
 
@@ -173,9 +173,9 @@ def marker_at(pixel):
 
 
 def turned_parent():
-    call("select_bone", index=0, model="#1")
-    call("edit_pose", component="rz", value=QUARTER_TURN)
-    call("edit_pose", component="rw", value=QUARTER_TURN)
+    call("_select_bone", index=0, model="#1")
+    call("_edit_pose", component="rz", value=QUARTER_TURN)
+    call("_edit_pose", component="rw", value=QUARTER_TURN)
     call("keypose", frame=0)
     return bones("turned-parent")
 
@@ -229,13 +229,13 @@ def goal_worlds():
 
 def leg_scene(bound):
     call("new_project")
-    call("switch_physics", on=False)
+    call("_switch_physics", on=False)
     call("add_model", path=PENDULUM)
     call("add_model", path=LEG)
-    call("select_bone", index=0, model="#1")
-    call("edit_pose", component="py", value=PARENT_OFFSET[1])
-    call("edit_pose", component="rz", value=QUARTER_TURN)
-    call("edit_pose", component="rw", value=QUARTER_TURN)
+    call("_select_bone", index=0, model="#1")
+    call("_edit_pose", component="py", value=PARENT_OFFSET[1])
+    call("_edit_pose", component="rz", value=QUARTER_TURN)
+    call("_edit_pose", component="rw", value=QUARTER_TURN)
     call("keypose", frame=0)
     out = {"write": None}
     if bound:

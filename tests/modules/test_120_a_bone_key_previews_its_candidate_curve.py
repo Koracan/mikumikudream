@@ -84,11 +84,11 @@ def hold(frame=KEY, curve=STRONG, model=None):
     params = {"phase": "hold", "frame": frame, "bone": BONE, "interpolation": {"translation_x": curve}}
     if model is not None:
         params["model"] = model
-    return call("hold_bone_curve", **params)
+    return call("_hold_bone_curve", **params)
 
 
 def drop():
-    return call("hold_bone_curve", phase="drop", frame=KEY, bone=BONE)
+    return call("_hold_bone_curve", phase="drop", frame=KEY, bone=BONE)
 
 
 def a_key_on(bone, frame, end, model=None):

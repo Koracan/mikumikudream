@@ -100,11 +100,11 @@ def spent_on(frame, candidates, by_groups=False):
     return (time.perf_counter() - began) * 1000000.0, data
 
 
-cold = mmdm.ops.derived_store()
+cold = mmdm.ops._derived_store()
 #   The one call every later one reads for free: the export preview's world walked over the whole range, and the first
 #   placement of this asset's surface. It is timed here, it is reported on its own line, and it is in no sample below.
 one_time, _answer = spent_on(frames[0], None)
-warm = mmdm.ops.derived_store()
+warm = mmdm.ops._derived_store()
 samples = {name: [] for name, _candidates, _by_groups in ARMS}
 answers = {name: {} for name, _candidates, _by_groups in ARMS}
 groups_of = {}
@@ -143,7 +143,7 @@ result = {'samples': samples,
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
-OPENING_TAIL = ("mmdm.ops.switch_physics(on=True)\n"
+OPENING_TAIL = ("mmdm.ops._switch_physics(on=True)\n"
                 "mmdm.ops.set_preview(name='export')\n"
                 "mmdm.ops.set_frame(frame=frames[0])\n"
                 "mmdm.ops.dump_bones(output=bones_path)\n")

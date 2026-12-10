@@ -108,7 +108,7 @@ out["b_rows_after"] = [{key: row.get(key) for key in ("identity", "kind", "name"
                        if row.get("kind") in ("controller", "group")]
 
 # C：逐格账上不再有图的格子，链计划那一格在。
-ledger = call("derived_store")["data"] or {}
+ledger = call("_derived_store")["data"] or {}
 out["c_held"] = sorted((ledger.get("held") or {}).keys())
 out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
 
@@ -151,7 +151,7 @@ call("select_row", row="model:0")
 for frame in (9, 10):
     call("set_frame", frame=frame)
     out["dump_%d" % frame] = call("dump_bones", output=WHERE + "/bones-%d.jsonl" % frame)
-    out["half_%d" % frame] = ((call("derived_store")["data"] or {}).get("ik_half") or {})
+    out["half_%d" % frame] = ((call("_derived_store")["data"] or {}).get("ik_half") or {})
 out["chain"] = next((chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
                      if chain.get("name") == "left_arm_ik"), {})
 out["at_ten"] = worlds(WHERE + "/bones-10.jsonl")
@@ -224,7 +224,7 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         names = [entry["name"] for entry in document["operators"]]
         for gone in GONE:
             self.assertNotIn(gone, names, "%s 还在表里" % gone)
-        for kept in ("ik_chains", "ik_set_key", "delete_key", "keypose"):
+        for kept in ("ik_chains", "ik_set_key", "_delete_key", "keypose"):
             self.assertIn(kept, names, kept)
         reading = self.read()
         self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference"],

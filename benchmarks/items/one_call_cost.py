@@ -34,11 +34,11 @@ written = [0]
 
 
 def call_no_op(index):
-    return mmdm.ops.no_op()
+    return mmdm.ops._no_op()
 
 
 def call_select_key(index):
-    return mmdm.ops.select_key(row=row, frame=frame, mode='replace')
+    return mmdm.ops._select_key(row=row, frame=frame, mode='replace')
 
 
 def call_set_frame(index):
@@ -51,7 +51,7 @@ def call_motion_set_key(index):
                                    translation=[0.01 + written[0] * 1e-6, 0.0, 0.0])
 
 
-ARMS = (('no_op', call_no_op), ('select_key', call_select_key),
+ARMS = (('_no_op', call_no_op), ('_select_key', call_select_key),
         ('motion_set_key', call_motion_set_key), ('set_frame', call_set_frame))
 
 
@@ -77,22 +77,22 @@ for name, call in ARMS:
     if name == 'set_frame':
         #   The door is the physics cell off on the frame the cursor already stands on: what a move of this
         #   frame costs (evaluation, physics, the world identity) belongs to the frame, not to the call.
-        mmdm.ops.switch_physics(on=False)
+        mmdm.ops._switch_physics(on=False)
         mmdm.ops.set_frame(frame=frame)
         result['arms'][name] = rounds_of(call)
-        mmdm.ops.switch_physics(on=True)
+        mmdm.ops._switch_physics(on=True)
         continue
     result['arms'][name] = rounds_of(call)
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
-OPENING_TAIL = ("mmdm.ops.switch_physics(on=True)\n"
+OPENING_TAIL = ("mmdm.ops._switch_physics(on=True)\n"
                 "mmdm.ops.set_preview(name='export')\n"
                 "mmdm.ops.set_frame(frame=0)\n")
 
 NOTES = {
-    "no_op": "an empty call: it reaches the door and returns, the floor every other arm is read against",
-    "select_key": "one select_key on a bone row that holds a key at that frame",
+    "_no_op": "an empty call: it reaches the door and returns, the floor every other arm is read against",
+    "_select_key": "one _select_key on a bone row that holds a key at that frame",
     "set_frame": "the door: set_frame with the physics cell off on the frame the cursor already stands on",
     "motion_set_key": "one motion_set_key that writes a new translation on every call",
 }

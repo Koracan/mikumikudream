@@ -113,6 +113,6 @@ Export preview is for readings you compare: it replays from the start frame to t
 
 ## Operators
 
-Each visible operator has a generated section with its summary, parameters, writes and data. Internal operators are callable but deliberately absent and are not a compatibility promise; see ./PYTHON-API-INTERNAL.md.
+Each visible operator has a generated section with its summary, parameters, writes and data. The operators whose names begin with an underscore are internal: callable, not promised, and listed in ./PYTHON-API-INTERNAL.md.
 <!-- values/open: (any value) -->
 {{operators}}

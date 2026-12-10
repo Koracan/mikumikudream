@@ -4,7 +4,7 @@ import os
 
 NAME = "key_delete_cost"
 SURFACE = "cli"
-WHY = ("one delete_key over a whole dense action: the call deletes every selected key in one step, so its cost is the"
+WHY = ("one _delete_key over a whole dense action: the call deletes every selected key in one step, so its cost is the"
        " set and not the key")
 PARAMS = {"frames": 1200, "rounds": 3}
 
@@ -67,11 +67,11 @@ for _round in range(rounds):
     open_a_session(motion)
     keys = 0
     for index, row in enumerate(bone_rows):
-        answer = mmdm.ops.select_keys(row=row["identity"], first_frame=0,
+        answer = mmdm.ops._select_keys(row=row["identity"], first_frame=0,
                                       last_frame=frames_per_bone - 1, mode="replace" if index == 0 else "add")
         keys = answer.get("keys", keys)
     began = time.perf_counter()
-    answer = mmdm.ops.delete_key()
+    answer = mmdm.ops._delete_key()
     samples.append((time.perf_counter() - began) * 1000.0)
     keys_answered.append(answer.get("keys"))
     identities.append(mmdm.ops.state().get("edit_identity"))
@@ -121,7 +121,7 @@ def measure(env):
     code, stdout, stderr = env.run_product(["python", path, "--", model, out_dir, frames, rounds])
     payload = payload_of(code, stdout, stderr)
     arm = {"unit": "ms",
-           "note": "one delete_key that deletes every key of a dense action, its motion reopened before each round",
+           "note": "one _delete_key that deletes every key of a dense action, its motion reopened before each round",
            "rounds": []}
     for index, value in enumerate(payload["ms"]):
         arm["rounds"].append({"round": index + 1, "calls": 1, "values": [value]})
@@ -130,4 +130,4 @@ def measure(env):
                 "selected_keys": payload.get("keys"),
                 "keys_answered": payload.get("answered"),
                 "edit_identity": payload.get("identities")}
-    return {"arms": {"delete_key": arm}, "readings": readings}
+    return {"arms": {"_delete_key": arm}, "readings": readings}

@@ -47,7 +47,7 @@ void write_ik_driving_data(OperatorData data, const IkDrivingReading &reading) {
 //   sentence about the same chain.
 Answer which_chain_drives_one_bone(const Params &params, OperatorData data, const EditData &edit,
                                    const session::View &view, const session::EditStack &) {
-    const std::string op = "ik_driving";
+    const std::string op = "_ik_driving";
     Answer answer;
     std::size_t model = 0;
     std::string refusal;
@@ -111,7 +111,7 @@ static_assert(!touches_state_of_implementation<IkDrivingRead>);
 }
 
 void register_ik_driving() {
-    Operator driving{"ik_driving", OperatorVisibility::Internal};
+    Operator driving{"_ik_driving", OperatorVisibility::Internal};
     driving.set_implementation(which_chain_drives_one_bone);
     driving.summary =
         "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"

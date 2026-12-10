@@ -43,7 +43,7 @@ def run_generate(out_dir, spec_dir=None):
     params = {"output-dir": out_dir}
     if spec_dir is not None:
         params["spec-dir"] = spec_dir
-    proc = operator_script_support.run(MMDM, "generate_fixtures", params)
+    proc = operator_script_support.run(MMDM, "_generate_fixtures", params)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

@@ -82,8 +82,8 @@ void MainWindow::setDisplay(const QString &name, bool on) {
 
 void MainWindow::setPhysics(bool on) {
     operators::Params params;
-    operators::put_param(params, "switch_physics", "on", on);
-    land_a_call("switch_physics", params);
+    operators::put_param(params, "_switch_physics", "on", on);
+    land_a_call("_switch_physics", params);
 }
 
 void MainWindow::setAttached(bool on) {

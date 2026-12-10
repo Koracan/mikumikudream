@@ -93,7 +93,7 @@ def pose(tag):
 
 
 def diag():
-    return call("world_diagnostics")
+    return call("_world_diagnostics")
 
 
 def rebuilt_world(tag):

@@ -56,7 +56,7 @@ enum class ViewGesture { Select, Orbit, Pan, Zoom, None };
 
 const char *view_gesture_name(ViewGesture gesture);
 
-//   move_view 的 --gesture 闭集就是这三个，名字全部取自 view_gesture_name。
+//   _move_view 的 --gesture 闭集就是这三个，名字全部取自 view_gesture_name。
 enum class EditorCameraGesture { Orbit, Pan, Zoom };
 //   这一条手势要哪几个数值参数：算子的拒绝与界面层的 op 串读的都是这一份。
 struct EditorCameraGestureNumbers {

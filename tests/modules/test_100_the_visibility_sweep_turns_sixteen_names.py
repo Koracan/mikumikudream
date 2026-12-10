@@ -31,19 +31,19 @@ TURNED_VISIBLE = ("beat", "properties", "playback", "timeline",
 #: 窗口自己拿着、不再进表的这几个名字。
 NO_LONGER_IN_THE_TABLE = ("refresh_widgets", "window_key", "window_pointer", "console")
 #: 表里报 internal 的这些条。
-TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage", "appearance",
-                   "pixel_of", "edit_pose", "edit_camera", "edit_morph")
+TURNED_INTERNAL = ("_select_bone", "_select_model", "_switch_physics", "_model_usage", "_appearance",
+                   "_pixel_of", "_edit_pose", "_edit_camera", "_edit_morph")
 #: 这几条各自的答复字段，按表读到的那一份钉住。
 DECLARED = {
-    "select_bone": ["row", "kind", "mode", "bone", "bone_index", "morph", "model", "bones", "bone_count",
+    "_select_bone": ["row", "kind", "mode", "bone", "bone_index", "morph", "model", "bones", "bone_count",
                     "main_bone", "main_bone_name", "morphs", "morph_count", "main_morph", "controller", "camera",
                     "keys", "written"],
-    "select_model": ["model", "bones", "bone_count", "main_bone", "main_bone_name", "morphs", "morph_count",
+    "_select_model": ["model", "bones", "bone_count", "main_bone", "main_bone_name", "morphs", "morph_count",
                      "main_morph", "controller", "camera", "keys", "written", "no_op"],
-    "switch_physics": ["on", "profile", "substeps", "written", "no_op"],
-    "model_usage": ["model_usage_rows", "columns", "runtime_builds", "sampler_builds", "skins",
+    "_switch_physics": ["on", "profile", "substeps", "written", "no_op"],
+    "_model_usage": ["model_usage_rows", "columns", "runtime_builds", "sampler_builds", "skins",
                     "world_matrix_updates", "after_physics_world_matrix_updates", "notes"],
-    "appearance": ["frame", "edit_identity", "view_key", "pose_sha256", "physics_advanced"],
+    "_appearance": ["frame", "edit_identity", "view_key", "pose_sha256", "physics_advanced"],
     "dump_bones": ["outputs", "frame", "bones", "path"],
 }
 MARK = "[T4100] "
@@ -67,11 +67,11 @@ call("new_project")
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
 out = {}
-out["select_bone"] = keys_of("select_bone", index=0)
-out["select_model"] = keys_of("select_model")
-out["switch_physics"] = keys_of("switch_physics", on=True)
-out["model_usage"] = keys_of("model_usage")
-out["appearance"] = keys_of("appearance")
+out["_select_bone"] = keys_of("_select_bone", index=0)
+out["_select_model"] = keys_of("_select_model")
+out["_switch_physics"] = keys_of("_switch_physics", on=True)
+out["_model_usage"] = keys_of("_model_usage")
+out["_appearance"] = keys_of("_appearance")
 out["dump_bones"] = keys_of("dump_bones", output=os.path.join(WHERE, "bones.json"))
 print(%r + json.dumps(out, sort_keys=True))
 """ % (MODEL, TMP, MARK)

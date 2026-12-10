@@ -53,8 +53,8 @@ class TheRecordRestorersAreGone(unittest.TestCase):
         with PortOnAHostWithNoWindow(label="t93-morph-delete-history") as port:
             cls.arm["before_any"] = cls.ask(port, "report = {}\n" + BUILD + identity_line("base"))
             cls.arm["with_the_key"] = cls.ask(port, "report = {}\n" + SET_KEY + "\n" + identity_line("key"))
-            cls.arm["deleted"] = cls.ask(port, 'report = {}\ncall("select_key", row="morph:0", '
-                                               'frame=20)\nreport["keys"] = call("delete_key")'
+            cls.arm["deleted"] = cls.ask(port, 'report = {}\ncall("_select_key", row="morph:0", '
+                                               'frame=20)\nreport["keys"] = call("_delete_key")'
                                                '["data"]["keys"]\n' + identity_line("after"))
             cls.arm["undone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("undo")["data"]'
                                               '\n' + identity_line("after"))
@@ -62,8 +62,8 @@ class TheRecordRestorersAreGone(unittest.TestCase):
                                               '\n' + identity_line("after"))
         with PortOnAHostWithNoWindow(label="t93-two-paths") as port:
             cls.arm["paths"] = cls.ask(port, "report = {}\n" + BUILD + SET_KEY +
-                                       '\ncall("select_key", row="morph:0", frame=20)\n' +
-                                       "call(%r)\n" % "delete_key" +
+                                       '\ncall("_select_key", row="morph:0", frame=20)\n' +
+                                       "call(%r)\n" % "_delete_key" +
                                        identity_line("by_selection") + BUILD + SET_KEY +
                                        "\ncall(\"motion_delete_morph_key\", morph=%r, frame=20)\n" % MORPH +
                                        identity_line("by_door"))
@@ -121,7 +121,7 @@ for name in json.loads(%r):
         paths = self.arm["paths"]
         self.assertTrue(paths["by_selection"], "the selection arm landed no value")
         self.assertEqual(paths["by_selection"], paths["by_door"],
-                         "delete_key and motion_delete_morph_key left different values behind")
+                         "_delete_key and motion_delete_morph_key left different values behind")
 
 
 if __name__ == "__main__":

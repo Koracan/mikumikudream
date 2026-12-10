@@ -188,7 +188,7 @@ bool MainWindow::hold_the_candidate_curve(CurvePhase phase, const std::string &c
             *problem = "no key stands on this row, so there is no curve to hold";
         return false;
     }
-    const char *entry = four_curves ? "hold_bone_curve" : "hold_camera_curve";
+    const char *entry = four_curves ? "_hold_bone_curve" : "_hold_camera_curve";
     operators::Params params;
     operators::put_param(params, entry, "phase", operators::curve_phase_name(phase));
     operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));

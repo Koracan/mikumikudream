@@ -49,7 +49,7 @@ def shot(tag, **params):
 
 out = {}
 call("new_project")
-call("switch_physics", on=False)
+call("_switch_physics", on=False)
 call("add_model", path=MODEL)
 call("set_frame", frame=FRAME)
 out["at_birth"] = call("state")["data"].get("render_device")

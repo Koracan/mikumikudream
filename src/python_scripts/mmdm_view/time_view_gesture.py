@@ -76,7 +76,7 @@ def block(rows, anchor, clicked):
 
 
 def add_key(key):
-    call('select_key', row=key[0], frame=key[1], mode='add')
+    call('_select_key', row=key[0], frame=key[1], mode='add')
 
 
 def a_block_from_anchor(clicked):
@@ -95,11 +95,11 @@ def a_click(gesture):
     clicked = (gesture['from_row'], gesture['key_frame'])
     if gesture['ctrl']:
         mode = 'remove' if clicked in held_keys() else 'add'
-        call('select_key', row=clicked[0], frame=clicked[1], mode=mode)
+        call('_select_key', row=clicked[0], frame=clicked[1], mode=mode)
     elif gesture['shift']:
         a_block_from_anchor(clicked)
     else:
-        call('select_key', row=clicked[0], frame=clicked[1], mode='replace')
+        call('_select_key', row=clicked[0], frame=clicked[1], mode='replace')
 
 
 def a_rectangle(gesture):
