@@ -1,4 +1,5 @@
 import mmdm
+from mmdm import ui
 
 AGGREGATE = ('group', 'model')
 
@@ -7,10 +8,24 @@ def call(name, **params):
     return mmdm.invoke_operator(name, **params)
 
 
+def time_view():
+    return ui.window().property('timeView')
+
+
+#   The rows the time view draws, in the order it draws them: its own filter over the one row table, which is what the
+#   grid paints and what select-all selects.
+def drawn_identities():
+    #   The rows the view draws are its last publish, so a script that changed the filter in this same run sees the
+    #   previous page unless it asks for the publish here.
+    ui.refresh_widgets()
+    model = time_view().property('rowsModel')
+    named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
+    return [str(model.data(model.index(at, 0), named['identity'])) for at in range(model.rowCount())]
+
+
 def shown_rows():
-    shown = call('time_view')['data']
     rows = {row['identity']: row for row in call('row_model')['data']['rows']}
-    return shown['start'], [rows[identity] for identity in shown['drawn'] if identity in rows]
+    return int(time_view().property('startFrame')), [rows[one] for one in drawn_identities() if one in rows]
 
 
 def select_every_shown_key():

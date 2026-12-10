@@ -42,7 +42,8 @@ from tools.portable.check_portable_window import (
     fixture_facts, model_facts, run_in_the_package, run_window_script,
     window_path_script, check_window_path,
     check_window_path_entry_name, catalog_rows, CATALOG_MENU_KEYS,
-    check_catalog_keys, check_the_capability_table, check_the_bindings, BINDINGS_LINE_PREFIX
+    check_catalog_keys, check_the_window_face, check_the_primitive_calls, check_the_bindings,
+    BINDINGS_LINE_PREFIX
 )
 from tools.portable.check_portable_host import (
     PORT_LINE_RE, PORT_PREFERENCE_FILE, PORT_PUBLISHED_FILE, PORT_TIMEOUT,
@@ -74,7 +75,7 @@ __all__ = [
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
     "check_manifest", "check_no_machine_paths", "check_readme_language_scope",
     "check_readmes", "check_required", "check_skill_doc",
-    "check_the_bindings", "check_the_capability_table", "check_text_files",
+    "check_the_bindings", "check_the_window_face", "check_the_primitive_calls", "check_text_files",
     "STUB_EXE_NAME", "STUB_LINE_PREFIX", "STUB_MARKER_NAME", "STUB_TIMEOUT", "check_the_stub_interpreter", "stub_path",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
@@ -135,7 +136,11 @@ def check_tree(root, closure=True, needles=None):
     lines += more
     if rc != 0:
         return rc, lines, manifest
-    rc, more = check_the_capability_table(root)
+    rc, more = check_the_window_face(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    rc, more = check_the_primitive_calls(root)
     lines += more
     if rc != 0:
         return rc, lines, manifest

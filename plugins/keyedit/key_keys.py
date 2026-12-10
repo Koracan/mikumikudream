@@ -1,4 +1,5 @@
 import mmdm
+from mmdm import ui
 
 BONE = 'bone'
 MORPH = 'morph'
@@ -93,7 +94,29 @@ def rows():
 
 
 def selection():
-    return [(one['row'], one['frame']) for one in call('time_view')['selected_keys']]
+    window = ui.window()
+    if isinstance(window, str):
+        return []
+    #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
+    #   previous one unless it asks for the publish here.
+    ui.refresh_widgets()
+    model = window.property('rowsModel')
+    named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
+    chosen = []
+    for at in range(model.rowCount()):
+        index = model.index(at, 0)
+        frames = model.data(index, named['selectedKeyFrames'])
+        if not frames:
+            continue
+        identity = str(model.data(index, named['identity']))
+        chosen += [(identity, int(frame)) for frame in frames]
+    held = int(window.property('curveSection').property('selectedKeys'))
+    if len(chosen) != held:
+        raise Refused("the selection holds %d key(s) and the row table this window publishes carries %d of them (the"
+                      " rest stand on a row or a frame this session no longer has, and a key stays selected after it is"
+                      " deleted), so what this action would write is not the set that was picked; pick the keys again;"
+                      " nothing was written" % (held, len(chosen)))
+    return chosen
 
 
 def model_identity_of(identity, kind):
