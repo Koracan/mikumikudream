@@ -262,19 +262,13 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 const bool held = candidate != nullptr && candidate->holds();
                 if (held)
                     weight = candidate->weight;
-                const Operator &morph_op = operator_named("motion_set_morph_key");
-                const std::string identity = model_identity_cell(edit, cells.index);
-                Params key;
-                put_param(key, morph_op, "morph", morph);
-                put_param(key, morph_op, "frame", static_cast<long long>(at));
-                put_param(key, morph_op, "weight", weight);
-                put_param(key, morph_op, "model", identity);
-                AnswerWith<EditData> written = morph_key_set(key, OperatorData{}, landing, view, history);
+                MorphKeyOutcome written = morph_key_written(landing, cells, morph, static_cast<long long>(at), weight);
                 if (!written.ok)
-                    return refused(TextBuilder().literal(written.error));
-                changed = changed || written.edit().identity() != landing.identity();
+                    return refused(TextBuilder().literal(written.refusal));
+                changed = changed || written.changed;
                 rows.push_back(RowWritten{"morph", morph, at, held});
-                landing = std::move(written.edit());
+                if (written.changed)
+                    landing = std::move(*written.value);
             }
         }
         //   The controller's own seven cells, written into its own track: the numbers are what this frame reads, and

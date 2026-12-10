@@ -48,14 +48,10 @@ void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::si
 }
 
 //   ---- one morph key -----------------------------------------------------------------------------------------
-AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, const EditData &edit,
-                                   const session::View &view, const session::EditStack &) {
+MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells, const std::string &morph,
+                                  long long frame, double weight) {
     const std::string op = "motion_set_morph_key";
-    ModelCells cells;
-    std::string why;
-    if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const std::string morph{param_text(params, "morph")};
+    MorphKeyOutcome outcome;
     if (!model_carries_morph(*cells.asset, morph)) {
         TextBuilder why;
         why.literal(op)
@@ -67,19 +63,23 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
             .integer(static_cast<long long>(cells.asset->morphs.size()))
             .literal(" morph(s): ");
         write_morph_name_list(why, cells.asset);
-        return keep_document(AnswerWith<EditData>{}, edit,
-                             why.literal("); refusing instead of writing a key nothing can reach (VMD tracks are"
-                                         " matched by name, and creating a morph is a separate operation)"));
+        outcome.refusal = why.literal("); refusing instead of writing a key nothing can reach (VMD tracks are"
+                                      " matched by name, and creating a morph is a separate operation)")
+                              .take();
+        return outcome;
     }
-    const long long frame = param_integer(params, "frame");
-    if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
-        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outside));
-    const double weight = param_number(params, "weight");
-    if (!std::isfinite(weight))
-        return keep_document(
-            AnswerWith<EditData>{}, edit,
-            TextBuilder().literal(op).literal(": refusing: the weight is not a finite number, and a morph key has to"
-                                              " carry one -- nothing was written"));
+    if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty()) {
+        outcome.refusal = outside;
+        return outcome;
+    }
+    if (!std::isfinite(weight)) {
+        outcome.refusal = TextBuilder()
+                              .literal(op)
+                              .literal(": refusing: the weight is not a finite number, and a morph key has to"
+                                       " carry one -- nothing was written")
+                              .take();
+        return outcome;
+    }
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(static_cast<FrameIndex>(frame)) : 0;
     if (at >= 2) {
@@ -93,20 +93,21 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
                 records.literal("record (inserted)");
             }
         });
-        return keep_document(AnswerWith<EditData>{}, edit,
-                             TextBuilder()
-                                 .literal(op)
-                                 .literal(": refusing: morph '")
-                                 .literal(morph)
-                                 .literal("' has ")
-                                 .integer(static_cast<long long>(at))
-                                 .literal(" records at frame ")
-                                 .integer(frame)
-                                 .literal(" (")
-                                 .literal(records.value())
-                                 .literal("). The key at this frame is AMBIGUOUS (the sampler takes the frame's first"
-                                          " record in canonical order), so this operator refuses instead of picking for"
-                                          " you -- nothing was written"));
+        outcome.refusal = TextBuilder()
+                              .literal(op)
+                              .literal(": refusing: morph '")
+                              .literal(morph)
+                              .literal("' has ")
+                              .integer(static_cast<long long>(at))
+                              .literal(" records at frame ")
+                              .integer(frame)
+                              .literal(" (")
+                              .literal(records.value())
+                              .literal("). The key at this frame is AMBIGUOUS (the sampler takes the frame's first"
+                                       " record in canonical order), so this operator refuses instead of picking for"
+                                       " you -- nothing was written")
+                              .take();
+        return outcome;
     }
     MorphKeyframe key;
     bool changed = true;
@@ -121,8 +122,9 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
         key.file_record = -1;
     }
     if (!changed) {
-        write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, false, false);
-        return an_answer_that_moved_nothing(edit);
+        outcome.ok = true;
+        outcome.weight = key.weight;
+        return outcome;
     }
     MorphKeyWrite write;
     write.model = cells.index;
@@ -131,15 +133,40 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     write.has_key = true;
     write.key = key;
     WrittenEdit written = a_morph_key_written(edit, write);
-    if (!written.landed())
-        return keep_document(AnswerWith<EditData>{}, edit,
-                             TextBuilder()
-                                 .literal(op)
-                                 .literal(": refusing: ")
-                                 .literal(written.problem)
-                                 .literal("; nothing was written"));
-    write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, true, at == 0);
-    return an_answer(std::move(written));
+    if (!written.landed()) {
+        outcome.refusal = TextBuilder()
+                              .literal(op)
+                              .literal(": refusing: ")
+                              .literal(written.problem)
+                              .literal("; nothing was written")
+                              .take();
+        return outcome;
+    }
+    outcome.ok = true;
+    outcome.changed = true;
+    outcome.inserted = at == 0;
+    outcome.weight = key.weight;
+    outcome.value = std::move(written.value);
+    return outcome;
+}
+
+AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, const EditData &edit,
+                                   const session::View &view, const session::EditStack &) {
+    const std::string op = "motion_set_morph_key";
+    ModelCells cells;
+    std::string why;
+    if (!model_of_this_call(params, edit, view, &cells, &why))
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
+    const std::string morph{param_text(params, "morph")};
+    const long long frame = param_integer(params, "frame");
+    MorphKeyOutcome outcome = morph_key_written(edit, cells, morph, frame, param_number(params, "weight"));
+    if (!outcome.ok)
+        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
+    write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), outcome.weight, outcome.changed,
+                         outcome.inserted);
+    if (!outcome.changed)
+        return an_answer_that_moved_nothing(edit);
+    return an_answer(std::move(*outcome.value));
 }
 
 //   A run of one morph track's keys, gone in one write: a track that keeps no key goes with the last one, and the value

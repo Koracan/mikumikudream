@@ -148,6 +148,17 @@ bool camera_framing_of_a_call(const std::string &op, const Params &, const Camer
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &, OperatorData, const EditData &,
                                         const session::EditStack &);
 
+struct MorphKeyOutcome {
+    bool ok = false;
+    std::string refusal;
+    std::optional<EditData> value;
+    bool changed = false;
+    bool inserted = false;
+    float weight = 0;
+};
+MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells, const std::string &morph,
+                                  long long frame, double weight);
+
 //   The eleven doors, one per name they are registered under. Each takes the sink the front end supplied and writes
 //   the facts of its answer into it: no door builds a sentence.
 AnswerWith<EditData> named_key_set(const Params &, OperatorData, const EditData &, const session::View &,
