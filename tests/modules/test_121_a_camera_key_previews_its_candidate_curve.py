@@ -39,6 +39,7 @@ SCRIPT = """
 import json
 
 import mmdm
+from mmdm import ui
 
 MODEL = __MODEL__
 PREV = __PREV__
@@ -83,7 +84,7 @@ def a_key(frame):
 
 def showed_pose(frame):
     call("set_frame", frame=frame)
-    call("refresh_widgets")
+    ui.refresh_widgets()
     call("beat_viewport")
     props = call("properties")["data"] or {}
     return {"translation": (props.get("pose") or {}).get("translation"),
@@ -119,7 +120,7 @@ def two_models():
 def showed(frame):
     # 画面由钟的一拍画出来，而读数只在这个进程里：读之前让窗口走一拍。
     call("set_frame", frame=frame)
-    call("refresh_widgets")
+    ui.refresh_widgets()
     call("beat_viewport")
     return framing()
 

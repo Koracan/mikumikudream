@@ -32,6 +32,7 @@ ARM = """
 import json
 
 import mmdm
+from mmdm import ui
 
 MODEL = __MODEL__
 ROOTS = __ROOTS__
@@ -53,7 +54,7 @@ def at(x, y, phase, button=None):
     params = {"at": "%d,%d" % (x, y), "phase": phase}
     if button:
         params["button"] = button
-    return call("window_pointer", **params)
+    return ui.pointer(**params)
 
 
 def bones(path):
@@ -80,10 +81,10 @@ for number, name in enumerate(ROOTS):
 out["selected"] = rows
 out["selection"] = call("state")
 out["hover"] = at(AT[0], AT[1], "move")
-out["grab"] = call("window_key", key="g")
+out["grab"] = ui.press_key(key="g")
 out["first_move"] = at(AT[0] + 40, AT[1], "move", "left")
 out["press"] = at(AT[0] + 40, AT[1], "press", "left")
-out["grab_again"] = call("window_key", key="g")
+out["grab_again"] = ui.press_key(key="g")
 out["second_move"] = at(AT[0] + 80, AT[1], "move", "left")
 out["held"] = call("properties")
 out["land"] = call("keypose", bone=None, frame=__FRAME__)

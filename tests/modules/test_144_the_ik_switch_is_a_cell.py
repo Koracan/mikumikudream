@@ -94,7 +94,7 @@ def row_identity(kind, name):
 
 
 def widgets():
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return call("widgets")["data"] or {}
 
 
@@ -111,8 +111,8 @@ def named(name):
 
 
 def press(at):
-    call("window_pointer", at=at, phase="press", button="left")
-    return call("window_pointer", at=at, phase="release", button="left")
+    ui.pointer(at=at, phase="press", button="left")
+    return ui.pointer(at=at, phase="release", button="left")
 
 
 def click(component):
@@ -220,7 +220,7 @@ out["none_line"] = records_line()
 
 # 没有链以它为目标的行：这一行根本不在面板上，三个脚本都按名字拒绝，什么都不写。
 call("select_row", row=out["spine_row"])
-call("refresh_widgets")
+ui.refresh_widgets()
 out["spine_box"] = cell_box(__ON__)
 out["spine_live"] = panel_cell()
 out["spine_reading"] = switch_cell()
@@ -231,7 +231,7 @@ for name in ("mmdm_ik.ik_switch_on", "mmdm_ik.ik_switch_off", "mmdm_ik.ik_switch
 call("select_row", row=__GOAL__)
 call("switch_physics", on=False)
 call("set_frame", frame=__BEYOND__)
-call("refresh_widgets")
+ui.refresh_widgets()
 out["refused_before"] = panel_cell()
 out["refused_click"] = click(__OFF__)
 out["refused_problem"] = (call("widgets")["data"]["properties"] or {}).get("problem")
@@ -247,7 +247,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 CLICK_ONCE = HELPERS + """
 call("select_row", row=__GOAL__)
 call("set_frame", frame=__FRAME__)
-call("refresh_widgets")
+ui.refresh_widgets()
 out = {"depth_before": call("state")["data"]["undo_depth"]}
 click(__ON__)
 out.update({"reading": switch_cell(), "chain": chain()})

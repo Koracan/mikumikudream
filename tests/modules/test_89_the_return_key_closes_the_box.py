@@ -36,6 +36,7 @@ import json
 import os
 
 import mmdm
+from mmdm import ui
 
 
 def call(_operator, **params):
@@ -69,7 +70,7 @@ def a_widget(name):
 
 def typed(text):
     for char in text:
-        call("window_key", key=char)
+        ui.press_key(key=char)
 
 
 def pose_cell_boxes():
@@ -107,7 +108,7 @@ call("new_project")
 call("add_model", path=__MODEL__)
 call("select_row", row="model:0")
 call("motion_set_key", name=__BONE__, frame=0, translation=[0.0, 0.0, 0.0])
-call("refresh_widgets")
+ui.refresh_widgets()
 
 out = {"keys_before": timeline().get("max_key_frame")}
 
@@ -115,23 +116,23 @@ out = {"keys_before": timeline().get("max_key_frame")}
 call("window_focus", widget=__FRAME_BOX__)
 typed(str(__TYPED_FRAME__))
 out["toasts_before_return"] = toasts()
-out["frame_return"] = call("window_key", key="return")
-call("refresh_widgets")
+out["frame_return"] = ui.press_key(key="return")
+ui.refresh_widgets()
 out["toasts_after_return"] = toasts()
 out["frame_box"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
 # 会话自己走到另一帧，再点回那一格直接回车：格子里的字该是会话那一帧，不是上一回打进去的数。
 call("set_frame", frame=__MOVED_FRAME__)
-call("refresh_widgets")
+ui.refresh_widgets()
 call("window_focus", widget=__FRAME_BOX__)
-call("refresh_widgets")
-out["second_return"] = call("window_key", key="return")
-call("refresh_widgets")
+ui.refresh_widgets()
+out["second_return"] = ui.press_key(key="return")
+ui.refresh_widgets()
 out["follows"] = {"frame": state().get("frame"), "focus": focus(), "keys": timeline().get("max_key_frame")}
 
 # 属性面板的一格：正文里按格高试探那第一格，找到一格之后打字、回车。
 call("select_row", row="bone:0")
-call("refresh_widgets")
+ui.refresh_widgets()
 body = a_widget("mmdm_properties_body") or {}
 out["panel"] = {"body": body, "selected": state().get("selected_bones"), "frame": state().get("frame"),
                 "start": state().get("start_frame")}
@@ -142,16 +143,16 @@ probe = {"found": False, "at": "", "focus": ""}
 # 面板的格子是它自己那一拍 publish 的产物：先让这一拍落地，再按读数给出的盒子点进一格能打字的那一格。
 if body:
     for attempt in range(4):
-        call("refresh_widgets")
+        ui.refresh_widgets()
         cells = pose_cell_boxes()
         if cells:
             cell = cells[0]
             at = "%d,%d" % (cell.get("x", 0) + cell.get("width", 0) // 2,
                             cell.get("y", 0) + cell.get("height", 0) // 2)
             # 指针先移过去，按下才落到那个像素上的条目里（没有 hover 的那一下，按下只到窗口）。
-            call("window_pointer", at=at, phase="move")
-            call("window_pointer", at=at, phase="press", button="left")
-            call("window_pointer", at=at, phase="release", button="left")
+            ui.pointer(at=at, phase="move")
+            ui.pointer(at=at, phase="press", button="left")
+            ui.pointer(at=at, phase="release", button="left")
             where = focus()
             probe = {"found": str(where).startswith("mmdm_prop_"), "at": at, "focus": where, "attempt": attempt,
                      "component": cell.get("component")}
@@ -161,17 +162,17 @@ out["probe"] = probe
 if probe["found"]:
     keys_before_cell = timeline().get("max_key_frame")
     typed("0.5")
-    out["cell_return"] = call("window_key", key="return")
-    call("refresh_widgets")
+    out["cell_return"] = ui.press_key(key="return")
+    ui.refresh_widgets()
     out["cell"] = {"focus": focus(), "keys": timeline().get("max_key_frame"), "keys_before": keys_before_cell}
 
 # 视口里那一回车仍然是写键的那条路：keypose 不点名骨，写的是选中的那几行。
 call("set_start_frame", frame=0)
 call("set_frame", frame=__VIEWPORT_FRAME__)
-call("refresh_widgets")
+ui.refresh_widgets()
 call("window_focus", widget="mmdm_viewport")
-out["viewport_return"] = call("window_key", key="return")
-call("refresh_widgets")
+out["viewport_return"] = ui.press_key(key="return")
+ui.refresh_widgets()
 out["viewport"] = {"keys": timeline().get("max_key_frame"), "frame": state().get("frame"),
                    "selected": state().get("selected_bones")}
 

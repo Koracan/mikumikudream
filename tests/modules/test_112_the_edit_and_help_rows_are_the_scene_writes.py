@@ -38,6 +38,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
+from mmdm import ui
 from mmdm import dialogs
 from mmdm import i18n
 from PySide6.QtCore import QObject
@@ -112,12 +113,16 @@ def words(language):
     mmdm.invoke_operator("set_language", language=language)
     os.reload_environ()
     say(arm="words", language=language,
-        titles=dict((name, scene.findChild(QObject, name).property("title")) for name in MENUS),
-        rows=the_rows(),
         expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_titles=dict((name, i18n.tr("menu." + name[len("mmdm_menu_"):])) for name in MENUS),
         keymap=the_keymap())
+
+
+def the_words(language):
+    say(arm="words_rows", language=language,
+        titles=dict((name, scene.findChild(QObject, name).property("title")) for name in MENUS),
+        rows=the_rows())
 '''
 
 STEPS = (
@@ -131,14 +136,14 @@ STEPS = (
     ("after the redo row", "history_arm('after the redo row')\n"),
     ("keys before", 'mmdm.invoke_operator("set_start_frame", frame=9)\nsay(arm="step")\n'),
     ("key ctrl+z", 'before = history()\n'
-                   'answer = mmdm.invoke_operator("window_key", key="z", ctrl=True)["data"]\n'
+                   'answer = ui.press_key(key="z", ctrl=True)\n'
                    'say(arm="key", which="ctrl+z", answer=answer, before=before, after=history())\n'),
     ("key the undo row", 'before = history()\n'
                          'row("mmdm_action_undo").trigger(None)\n'
                          'say(arm="key", which="the undo row", answer={"landed": "", "lands_on": "", "bound": False},\n'
                          '    before=before, after=history())\n'),
     ("key ctrl+y", 'before = history()\n'
-                   'answer = mmdm.invoke_operator("window_key", key="y", ctrl=True)["data"]\n'
+                   'answer = ui.press_key(key="y", ctrl=True)\n'
                    'say(arm="key", which="ctrl+y", answer=answer, before=before, after=history())\n'),
     ("keypose row", 'mmdm.invoke_operator("new_project")\n'
                     'mmdm.invoke_operator("add_model", path=MODEL)\n'
@@ -157,14 +162,17 @@ STEPS = (
                        'mmdm.invoke_operator("add_model", path=MODEL)\n'
                        'say(arm="bone", bone=select_a_bone())\n'
                        'mmdm.invoke_operator("set_frame", frame=11)\n'
-                       'say(arm="key", which="return", answer=mmdm.invoke_operator("window_key", key="return")["data"])\n'
+                       'say(arm="key", which="return", answer=ui.press_key(key="return"))\n'
                        'keys_arm("after the return key")\n'),
-    ("words", "words('zh')\nwords('en')\n"),
+    ("words in zh", "words('zh')\n"),
+    ("the rows in zh", "the_words('zh')\n"),
+    ("words in en", "words('en')\n"),
+    ("the rows in en", "the_words('en')\n"),
     ("help", 'page = {}\n'
              'for name in ("usage", "about"):\n'
              '    answer = mmdm.invoke_operator("help_" + name)["data"]\n'
              '    row("mmdm_action_help_" + name).trigger(None)\n'
-             '    mmdm.invoke_operator("refresh_widgets")\n'
+             '    ui.refresh_widgets()\n'
              '    page[name] = {"payload": answer["payload"], "shown": backend.property("helpText"),\n'
              '                  "panel": backend.property("helpVisible")}\n'
              'say(arm="help", page=page)\n'),
@@ -219,6 +227,8 @@ def the_reading():
                 arm = block.pop("arm")
                 if arm == "words":
                     seen["words_" + block["language"]] = block
+                elif arm == "words_rows":
+                    seen["words_" + block["language"]].update(block)
                 elif arm == "history":
                     seen[block["label"]] = block
                 elif arm == "keys":

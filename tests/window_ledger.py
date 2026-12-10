@@ -235,10 +235,10 @@ WINDOW_COLD_START_BUDGETS = {
         " third selection whose bone switches nothing) because the box, the reading that fills it and the record each"
         " click writes are one window's own session and one panel: a second launch would be another panel, another row"
         " and another session"),
-    "test_142_a_script_that_fails_lands_nothing": (1, "ONE control port carries every arm that needs a window: the"
-        " console operator answers only where a window stands, and the window's own run has to be judged against the"
-        " command line's on the same failing script. A second launch would be another session whose reading the next arm"
-        " would inherit, so one window serves the whole module (one launch; the number is the bound)"),
+    "test_142_a_script_that_fails_lands_nothing": (1, "ONE control port carries every arm that needs a window: a"
+        " console line (mmdm.ui.console) answers only where a window stands, and the window's own run has to be judged"
+        " against the command line's on the same failing script. A second launch would be another session whose reading"
+        " the next arm would inherit, so one window serves the whole module (one launch; the number is the bound)"),
     "test_150_the_editor_sees_a_bone": (1, "ONE control port carries the whole string (one model, two controller keys,"
         " the typing into the panel's cells, the returns that land them, the escape and the frame change that drop the"
         " candidate, one click into a curve cell, one drag of the plot's handle, the time view's delete with its undo,"
@@ -493,7 +493,7 @@ WINDOW_HOST_REASONS = {
         " that same window's own visibility afterwards. A host with no window carries no scene and has no window to"
         " close, so this row stays on the window host and pays for its five launches",
     "test_142_a_script_that_fails_lands_nothing": "[window-run] two of its arms read the window itself: the console"
-        " operator runs a line on that window's session and answers only where a window stands, and one arm is the"
+        " line runs a line on that window's session and answers only where a window stands, and one arm is the"
         " window's own control port answering a run that raised, read back through that window's session. A host with no"
         " window refuses the console call and has no window run to compare with the command line's, so this row stays on"
         " the window host and pays for its one launch",
@@ -525,9 +525,9 @@ WINDOW_HOST_REASONS = {
         " stays on the window host and pays for its one launch",
     "test_172_select_all_keys_reads_the_rows_the_filter_shows": "[window-run] what it judges is a window's own time"
         " view: which rows it draws is that scene's filter cell, what those rows hold is that process's session, the"
-        " key is that window's key entry, and the selection it leaves is read back out of that same window. A host with"
-        " no window has no time view, no filter cell and no key entry, so this row stays on the window host and pays"
-        " for its one launch",
+        " key is the Edit menu's select-all row the keymap sends ctrl+a to, and the selection it leaves is read back out"
+        " of that same window. A host with no window has no time view, no filter cell and no key entry, so this row"
+        " stays on the window host and pays for its one launch",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。

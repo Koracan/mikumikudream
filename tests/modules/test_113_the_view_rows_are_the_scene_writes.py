@@ -133,12 +133,15 @@ def words(language):
     mmdm.invoke_operator("set_language", language=language)
     os.reload_environ()
     say(arm="words", language=language,
-        title=scene.findChild(QObject, MENU).property("title"),
         expect_title=i18n.tr("menu.view"),
-        rows=the_rows(),
         expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
         keymap=the_keymap())
+
+
+def the_words(language):
+    say(arm="words_rows", language=language,
+        title=scene.findChild(QObject, MENU).property("title"), rows=the_rows())
 '''
 
 REQUESTS = (
@@ -147,7 +150,10 @@ REQUESTS = (
               'mmdm.invoke_operator("open_motion", path=MOTION)\n'
               'mmdm.invoke_operator("set_frame", frame=20)\n'
               'say(arm="step")\n'),
-    ("words", "words('zh')\nwords('en')\n"),
+    ("words in zh", "words('zh')\n"),
+    ("the rows in zh", "the_words('zh')\n"),
+    ("words in en", "words('en')\n"),
+    ("the rows in en", "the_words('en')\n"),
     ("panel clicks", 'before = ticks()\n'
                      'for name in PANELS:\n'
                      '    row(name).trigger(None)\n'
@@ -223,7 +229,7 @@ REQUESTS = (
               'say(arm="steps", frames=out, start=state()["start_frame"], max=state()["max_key_frame"])\n' % (
                   tuple(STEPS),)),
     ("reset physics", 'row("mmdm_action_view_reset_physics").trigger(None)\n'
-                      'mmdm.invoke_operator("refresh_widgets")\n'
+                      'ui.refresh_widgets()\n'
                       'say(arm="reset", said=[one["text"] for one in ui.toasts() if one["kind"] == "failure"],\n'
                       '    preview=state()["preview"])\n'),
     ("keys", 'mmdm.invoke_operator("set_frame", frame=20)\n'
@@ -232,13 +238,13 @@ REQUESTS = (
              '                  ("mmdm_action_step_back_ten", "pageup"), ("mmdm_action_step_forward_ten", "pagedown")):\n'
              '    mmdm.invoke_operator("set_frame", frame=20)\n'
              '    before = state()["frame"]\n'
-             '    answer = mmdm.invoke_operator("window_key", key=key)["data"]\n'
+             '    answer = ui.press_key(key=key)\n'
              '    out[name] = {"lands_on": answer["lands_on"], "before": before, "after": state()["frame"]}\n'
-             'answer = mmdm.invoke_operator("window_key", key="p", ctrl=True)["data"]\n'
+             'answer = ui.press_key(key="p", ctrl=True)\n'
              'out["mmdm_action_play_pause"] = {"lands_on": answer["lands_on"], "playing": playing()}\n'
              'mmdm.invoke_operator("play_pause", playing=False)\n'
              'before = display(False)\n'
-             'answer = mmdm.invoke_operator("window_key", key="c")["data"]\n'
+             'answer = ui.press_key(key="c")\n'
              'out["mmdm_action_view_bones"] = {"lands_on": answer["lands_on"],\n'
              '                                 "before": before, "after": display(False)}\n'
              'say(arm="keys", keys=out)\n'),
@@ -272,6 +278,8 @@ def the_reading():
                 arm = block.pop("arm")
                 if arm == "words":
                     seen["words_" + block["language"]] = block
+                elif arm == "words_rows":
+                    seen["words_" + block["language"]].update(block)
                 elif arm == "clicks":
                     seen["clicks"][block["label"]] = block
                 elif arm == "step":

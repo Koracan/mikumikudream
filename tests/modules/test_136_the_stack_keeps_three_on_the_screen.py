@@ -23,7 +23,7 @@ TMP = tmp_root.tmp_dir("t136-three-on-screen")
 MARK = "[T136] "
 
 #: 窗口一起来就有的那几句（这一跑的数据目录里没有 commands 模块）先双击点掉，后面的读数从空屏幕算起。
-#: window_pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#: mmdm.ui.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
 #: 只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm

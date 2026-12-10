@@ -56,6 +56,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
+from mmdm import ui
 from mmdm_edit import external_parent_dialog
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -100,7 +101,7 @@ def stop_recording():
 
 
 def widgets():
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return call("widgets")["data"] or {}
 
 

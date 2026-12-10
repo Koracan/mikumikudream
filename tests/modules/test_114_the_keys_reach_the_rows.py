@@ -43,6 +43,9 @@ LANDS_APART = {PASTE_ROW_RELATIVELY: 20}
 #   The history rows move a stack nothing has filled yet and the save row moves a file rather than the session, so each
 #   is driven by an arm of its own: this loop keeps the rows whose effect is the session itself.
 OTHER_ROADS = (SAVE_ROW,)
+#   The select-all row moves the time view's own key selection, which is no cell of the session this loop compares the
+#   two roads on: the subject stands in the module that judges that selection.
+SELECTION_ROWS = ("mmdm_action_select_all_keys",)
 
 
 PRELUDE = r'''
@@ -100,12 +103,12 @@ def select_a_bone():
 def settle():
     #   A checkable row hands the window the tick it carries, and inside one request the publish of a scope close has not
     #   run yet: this asks for that publish, then stops the playback the arm may have started.
-    invoke("refresh_widgets")
+    ui.refresh_widgets()
     invoke("play_pause", playing=False)
 
 
 def reset():
-    invoke("refresh_widgets")
+    ui.refresh_widgets()
     #   The motion lands as far as the cursor stands, so the cursor goes to the first frame before it is read in.
     invoke("new_project")
     invoke("add_model", path=MODEL)
@@ -116,11 +119,11 @@ def reset():
     invoke("set_frame", frame=20)
     #   A checkable row hands the window the tick it carries, so the cells the ticks hang on have to be published
     #   before the row is pressed or clicked: inside one request the publish of a scope close has not run yet.
-    invoke("refresh_widgets")
+    ui.refresh_widgets()
 
 
 def press(one):
-    return invoke("window_key", key=one["key"], ctrl=one["ctrl"], shift=one["shift"], alt=one["alt"])
+    return ui.press_key(key=one["key"], ctrl=one["ctrl"], shift=one["shift"], alt=one["alt"])
 
 
 def the_menu_rows():
@@ -162,6 +165,7 @@ def the_project_file():
 HISTORY_ROWS = __HISTORY__
 SAVE_ROW = __SAVE__
 OTHER_ROADS = __OTHER__
+SELECTION_ROWS = __SELECTION__
 KEY_ROWS = __KEY_ROWS__
 PASTE_ROWS = __PASTE_ROWS__
 LANDS_APART = __LANDS_APART__
@@ -196,12 +200,16 @@ REQUESTS = (
      'skipped = []\n'
      'other_roads = []\n'
      'key_rows = []\n'
+     'selection_rows = []\n'
      'for one in the_menu_rows():\n'
      '    if one["lands_on"] in HISTORY_ROWS:\n'
      '        skipped.append(one["lands_on"])\n'
      '        continue\n'
      '    if one["lands_on"] in OTHER_ROADS:\n'
      '        other_roads.append(one["lands_on"])\n'
+     '        continue\n'
+     '    if one["lands_on"] in SELECTION_ROWS:\n'
+     '        selection_rows.append(one["lands_on"])\n'
      '        continue\n'
      '    if one["lands_on"] in KEY_ROWS:\n'
      '        key_rows.append(one["lands_on"])\n'
@@ -225,7 +233,8 @@ REQUESTS = (
      '                  "ticks": {"before_click": tick_before_click, "before_key": tick_before_key,\n'
      '                            "after_key": tick_after_key},\n'
      '                  "answer": {"lands_on": answer["lands_on"], "landed": answer["landed"]}})\n'
-     'say(arm="pairs", pairs=pairs, history_rows=skipped, other_roads=other_roads, key_rows=key_rows)\n'),
+     'say(arm="pairs", pairs=pairs, history_rows=skipped, other_roads=other_roads, key_rows=key_rows,\n'
+     '    selection_rows=selection_rows)\n'),
     ("a row that moved",
      'mine = row(__BONES__)\n'
      'mine.setObjectName(__BONES__ + "_moved")\n'
@@ -233,7 +242,7 @@ REQUESTS = (
      'before = cells()\n'
      'answer = press(C_KEY)\n'
      'after = cells()\n'
-     'invoke("refresh_widgets")\n'
+     'ui.refresh_widgets()\n'
      'status = backend.property("statusText")\n'
      'said = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]\n'
      'invoke("set_frame", frame=20)\n'
@@ -337,6 +346,7 @@ def the_reading():
                .replace("__PROJECT__", repr(os.path.join(TMP, "the-save-row.json")))
                .replace("__SAVE__", repr(SAVE_ROW)).replace("__OTHER__", repr(OTHER_ROADS))
                .replace("__KEY_ROWS__", repr(KEY_ROWS)).replace("__PASTE_ROWS__", repr(PASTE_ROWS))
+               .replace("__SELECTION__", repr(SELECTION_ROWS))
                .replace("__LANDS_APART__", repr(LANDS_APART)))
     seen = {}
     with Port(label="t114-the-keys-reach-the-rows", env={"MMDM_DATA_DIR": exe_dir}) as port:
@@ -349,6 +359,7 @@ def the_reading():
                 seen[arm] = block["greyed"] if arm == "greyed" else block
         seen["pairs_other_roads"] = seen["pairs"]["other_roads"]
         seen["pairs_key_rows"] = seen["pairs"]["key_rows"]
+        seen["pairs_selection_rows"] = seen["pairs"]["selection_rows"]
         seen["pairs"] = seen["pairs"]["pairs"]
         seen["history"] = {}
         for label, code in HISTORY_REQUESTS:
@@ -440,6 +451,9 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
         self.assertEqual(reading["pairs_other_roads"], [SAVE_ROW],
                          "the rows whose effect is not the session were %r: only the save row is one of them"
                          % (reading["pairs_other_roads"],))
+        self.assertEqual(reading["pairs_selection_rows"], list(SELECTION_ROWS),
+                         "the rows whose effect is the time view's selection were %r"
+                         % (reading["pairs_selection_rows"],))
         print("%s pairs %r" % (MARK, [(one["key"], one["lands_on"]) for one in reading["pairs"]]))
 
     def test_the_four_clipboard_rows_move_the_session_on_both_roads(self):

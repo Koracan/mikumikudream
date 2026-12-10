@@ -91,13 +91,13 @@ win = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuic
 menu = win.findChild(QObject, "mmdm_menu_file")
 mmdm.invoke_operator("set_frame", frame=3)
 before = mmdm.invoke_operator("state")["data"]
-pointer = mmdm.invoke_operator("window_pointer", at="20,10", phase="press", button="left")
-release = mmdm.invoke_operator("window_pointer", at="20,10", phase="release", button="left")
-key = mmdm.invoke_operator("window_key", key="right")
-escape = mmdm.invoke_operator("window_key", key="escape")
+pointer = ui.pointer(at="20,10", phase="press", button="left")
+release = ui.pointer(at="20,10", phase="release", button="left")
+key = ui.press_key(key="right")
+escape = ui.press_key(key="escape")
 after = mmdm.invoke_operator("state")["data"]
-result = {"before": before, "after": after, "pointer": pointer["data"], "release": release["data"],
-          "key": key["data"], "escape": escape["data"],
+result = {"before": before, "after": after, "pointer": pointer, "release": release,
+          "key": key, "escape": escape,
           "menu_visible": None if menu is None else menu.property("visible"),
           "popup": ui.export_popup()}
 '''
@@ -129,7 +129,7 @@ point = button.mapToScene(QPointF(button.width() / 2.0, button.height() / 2.0))
 at = "%d,%d" % (point.x(), point.y())
 before = ui.export_popup()
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+    ui.pointer(at=at, phase=phase, button="left")
 result = {"at": at, "popup_before": before, "popup_after": ui.export_popup()}
 '''
 
@@ -143,22 +143,23 @@ win = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuic
 button = win.findChild(QObject, "mmdm_export_popup_button")
 point = button.mapToScene(QPointF(button.width() / 2.0, button.height() / 2.0))
 at = "%d,%d" % (point.x(), point.y())
-escape = mmdm.invoke_operator("window_key", key="escape")
+escape = ui.press_key(key="escape")
 visible_after_escape = ui.export_popup()["visible"]
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
-result = {"at": at, "escape": escape["data"], "visible_after_escape": visible_after_escape,
+    ui.pointer(at=at, phase=phase, button="left")
+result = {"at": at, "escape": escape, "visible_after_escape": visible_after_escape,
           "popup": ui.export_popup()}
 '''
 
 CONTROL = r'''
 import json, mmdm
-mmdm.invoke_operator("window_pointer", at="640,300", phase="press", button="left")
-mmdm.invoke_operator("window_pointer", at="640,300", phase="release", button="left")
+from mmdm import ui
+ui.pointer(at="640,300", phase="press", button="left")
+ui.pointer(at="640,300", phase="release", button="left")
 before = mmdm.invoke_operator("state")["data"]
-key = mmdm.invoke_operator("window_key", key="right")
+key = ui.press_key(key="right")
 after = mmdm.invoke_operator("state")["data"]
-result = {"before": before, "after": after, "key": key["data"],
+result = {"before": before, "after": after, "key": key,
           "focus": mmdm.invoke_operator("window")["data"]["focus"]}
 '''
 

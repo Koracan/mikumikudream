@@ -41,7 +41,7 @@ ROWS = (
      "dialog": ["dialog.open-vmd.caption", [["dialog.filter.vmd", "*.vmd"]]],
      # the selected scene camera takes the camera half, and no model cell changes
      "answer": "camera", "sentence": "no VMD was imported", "cell": None,
-     "before": "_invoke('structure_row', row='camera:0')"},
+     "before": "_invoke('select_row', row='camera:0')"},
     {"action": "mmdm_action_open_project", "calls": ("open_project",),
      "dialog": ["dialog.open-project.caption", [["dialog.filter.project-binary", "*.mmdm"],
                                                 ["dialog.filter.project-text", "*.json"]]],

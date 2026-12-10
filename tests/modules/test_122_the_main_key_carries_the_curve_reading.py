@@ -41,6 +41,7 @@ SCRIPT = """
 import json
 
 import mmdm
+from mmdm import ui
 
 
 def call(_operator, **params):
@@ -55,7 +56,7 @@ def call(_operator, **params):
 
 def widgets():
     # 窗口的读数只在一次 publish 之后才动，而脚本自己的调用要到脚本结束才关那一步。
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return call("widgets")["data"] or {}
 
 
