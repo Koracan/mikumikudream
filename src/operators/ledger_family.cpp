@@ -15,16 +15,11 @@ namespace operators {
 
 namespace {
 
-//   Which edition of this reading a reader is looking at: the cells it names and what each of them holds. A number that
-//   never moves would leave two runs of the program comparing two different accounts as if they were one.
-constexpr long long kTheLedgerVersion = 20;
-
 //   The store's own account: the cells it holds, what each of them costs now, what a cap has dropped of it, the cap
 //   itself, the total, the four counts a byte figure cannot say, and the controller half of the IK read on the frame in
 //   hand. A call that moved the cap says so as written.
 void write_ledger_data(OperatorData &data, const DerivedStore &store, bool written) {
     const DerivedStore::Account account = store.account();
-    data.key("version").integer(kTheLedgerVersion);
     data.key("budget_bytes").integer(store.budget_bytes);
     data.key("held_bytes").integer(account.total());
     data.key("held").begin_object();

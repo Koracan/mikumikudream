@@ -120,7 +120,6 @@ out["b_rows_after"] = [{key: row.get(key) for key in ("identity", "kind", "name"
 
 # C：逐格账上不再有图的格子，链计划那一格在。
 ledger = call("derived_store")["data"] or {}
-out["c_version"] = ledger.get("version")
 out["c_held"] = sorted((ledger.get("held") or {}).keys())
 out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
 
@@ -287,7 +286,6 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
 
     def test_the_ledger_keeps_the_chain_plan_and_no_graph_cell(self):
         reading = self.read()
-        self.assertEqual(reading["c_version"], 20, "逐格账的版本号跟着格子走")
         self.assertIn("chain_plans", reading["c_held"])
         for gone in ("parsed_graphs", "derived_graphs", "controller_graph"):
             self.assertNotIn(gone, reading["c_held"], gone)
