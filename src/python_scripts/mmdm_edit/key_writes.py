@@ -8,10 +8,7 @@ class Refused(Exception):
 
 
 def call(_operator, **params):
-    answer = mmdm.invoke_operator(_operator, **params)
-    if answer['error']:
-        raise Refused(answer['error'])
-    return answer['data']
+    return getattr(mmdm.ops, _operator)(**params)
 
 
 def state():

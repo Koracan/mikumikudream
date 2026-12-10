@@ -63,7 +63,7 @@ def bones_of(models):
         identity = one.get('model') or ''
         if not identity:
             continue
-        out[identity] = mmdm.invoke_operator('external_parent_targets', model=identity)['data']['bones']
+        out[identity] = mmdm.ops.external_parent_targets(model=identity)['bones']
     return out
 
 
@@ -172,7 +172,7 @@ def ask():
     """What the person decided, as the arguments of one external_parent call, or None when nobody answered."""
     if _no_window() or window._nobody_can_answer('external parent'):
         return None
-    cell = mmdm.invoke_operator('properties')['data']['external_parent']
+    cell = mmdm.ops.properties()['external_parent']
     if not cell.get('selected'):
         print('nothing was written: %s' % (cell.get('problem') or 'no node of this model can carry a record'))
         return None

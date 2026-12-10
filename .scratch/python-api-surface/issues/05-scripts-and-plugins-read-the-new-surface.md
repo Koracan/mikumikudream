@@ -6,9 +6,8 @@ Parent: ../spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 内置脚本树与插件里不再出现 invoke_operator 与 mmdm.command
 - [ ] 菜单行触发的脚本仍按一步撤销落地，失败在窗口报一次
 - [ ] 插件行与插件加载相关的用例全绿
-

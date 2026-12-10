@@ -180,7 +180,7 @@ def ask():
     """What the person decided, as the arguments of one export call, or None when nobody answered."""
     if window._nobody_can_answer('export'):
         return None
-    state = mmdm.invoke_operator('state')['data']
+    state = mmdm.ops.state()
     dialog = ExportBakedVmdDialog(state['models'], state.get('model_index'), state['start_frame'],
                                   state['max_key_frame'])
     window._stand_over_the_main_window(dialog)

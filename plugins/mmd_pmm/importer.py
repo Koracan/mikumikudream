@@ -27,7 +27,7 @@ class Imported:
 
 
 def _call(name, **params):
-    return mmdm.invoke_operator(name, **params)['data']
+    return getattr(mmdm.ops, name)(**params)
 
 
 def _state():

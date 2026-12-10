@@ -180,7 +180,7 @@ class PluginHost(QObject):
             except Exception as failure:
                 raise RuntimeError("plugin '%s': row '%s' failed: %s" % (plugin, row, failure)) from failure
 
-        return mmdm.command(invoke)
+        return mmdm.callback(invoke)
 
 
 class PluginApi:

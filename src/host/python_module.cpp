@@ -71,7 +71,7 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "  then - a timer's callback - needs one of its own. Scopes nest: one inside\n"
                           "  another joins the door already open and closes nothing of its own.\n"
                           "\n"
-                          "command(function) -> a function that runs in a scope of its own\n"
+                          "callback(function) -> a function that runs in a scope of its own\n"
                           "  The wrapped function reaches operators wherever it is called from, and a\n"
                           "  failure of it is said once by the front end this run has: a refusal in its\n"
                           "  own bare words, any other exception as 'failed: <headline>' with the\n"
@@ -132,7 +132,7 @@ const char kCommandApi[] =
     "\n"
     "\n"
     "class _Scope:\n"
-    "    \"\"\"One command's door: opened where it is entered, closed where it is left.\"\"\"\n"
+    "    \"\"\"One callback's door: opened where it is entered, closed where it is left.\"\"\"\n"
     "\n"
     "    __slots__ = (\"_held\",)\n"
     "\n"
@@ -184,14 +184,15 @@ const char kCommandApi[] =
     "    script's do, and the writes inside one step go back together on the first undo.\n"
     "\n"
     "    A step opened inside a step is refused rather than joined, and that is on purpose: the\n"
-    "    wrapper that runs one function - the one menu rows and plugin rows use - joins the step\n"
-    "    already open, because a menu row, a plugin row and a script's own tail each stand in\n"
-    "    one already and it has no choice. A script that writes undo_group() by hand has one.\n"
+    "    @mmdm.callback wrapper around one function - the one menu rows and plugin rows use -\n"
+    "    joins the step already open, because a menu row, a plugin row and a script's own tail\n"
+    "    each stand in one already and it has no choice. A script that writes undo_group() by\n"
+    "    hand has one.\n"
     "    \"\"\"\n"
     "    return _UndoGroup()\n"
     "\n"
     "\n"
-    "def command(function):\n"
+    "def callback(function):\n"
     "    \"\"\"Run one function in a scope of its own, and say so once if it fails.\n"
     "\n"
     "    The failure is the front end's to show: a refusal in its own bare words, any other\n"
@@ -510,7 +511,7 @@ const std::vector<PythonEntryDecl> &python_module_entries() {
          " can still call an operator"},
         {"undo_group", true,
          "hold one undo step open for as long as a block runs, so the writes inside it go back together on one undo"},
-        {"command", true, "run one function in a scope of its own and report its failure once"},
+        {"callback", true, "run one function in a scope of its own and report its failure once"},
     };
     return table;
 }

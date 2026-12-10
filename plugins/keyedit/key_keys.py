@@ -33,10 +33,7 @@ class Collision(Refused):
 
 
 def call(_operator, **params):
-    answer = mmdm.invoke_operator(_operator, **params)
-    if answer['error']:
-        raise Refused(answer['error'])
-    return answer['data']
+    return getattr(mmdm.ops, _operator)(**params)
 
 
 def a_key(kind, name, model, row, frame, data):
