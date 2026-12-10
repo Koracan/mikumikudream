@@ -21,6 +21,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -80,7 +81,7 @@ PIN_TO_FLOOR_CM = 1.0
 PIN_TO_CEILING_CM = 4.0
 FLOOR_TO_CEILING_CM = 5.0
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import math
 import os
@@ -89,14 +90,6 @@ import sys
 import mmdm
 
 MODEL, MOTION, BONES_OUT, OUT, SPECS, GENERATED = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": answer["ok"], "data": answer.get("data"), "error": answer.get("error", "")}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc), "exit_code": getattr(exc, "exit_code", None)}
 
 
 def a_turn(name, radians):

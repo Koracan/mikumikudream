@@ -363,13 +363,13 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
             shutil.rmtree(cls.work, ignore_errors=True)
 
 
-    def call(self, argv, data_dir=None, stdin=None, shim=MCP_SHIM, tree=None):
+    def shim_run(self, argv, data_dir=None, stdin=None, shim=MCP_SHIM, tree=None):
         if shim == MCP_SHIM_PS1:
             return run_ps_shim(tree or self.copy, argv, self.work, data_dir=data_dir, stdin=stdin)
         return run_bash_shim(tree or self.copy, argv, self.work, data_dir=data_dir, stdin=stdin)
 
     def call_ok(self, argv, data_dir=None, stdin=None, shim=MCP_SHIM, tree=None):
-        proc = self.call(argv, data_dir=data_dir, stdin=stdin, shim=shim, tree=tree)
+        proc = self.shim_run(argv, data_dir=data_dir, stdin=stdin, shim=shim, tree=tree)
         self.assertEqual(proc.returncode, 0, "%s was refused or failed (rc=%s): %s / %s"
                          % (argv, proc.returncode, proc.stderr.decode("utf-8", "replace")[-400:],
                             proc.stdout.decode("utf-8", "replace")[-300:]))

@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                # noqa: E402
 import tmp_root                                             # noqa: E402
 from control_port_support import Port, run_code             # noqa: E402
 from gui_shell_support import DISPLAY_PLATFORM, machine_has_a_display  # noqa: E402
@@ -30,21 +31,12 @@ MARK = "[T169] "
 FRAME = 10
 CANVAS = (320, 240)
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 
-import mmdm
 
 MODEL, WORK, MARK, FRAME, WIDTH, HEIGHT = __MODEL__, __WORK__, __MARK__, __FRAME__, __WIDTH__, __HEIGHT__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:400]}
 
 
 def shot(tag, **params):

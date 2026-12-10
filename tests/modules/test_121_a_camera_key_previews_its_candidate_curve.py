@@ -13,6 +13,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
 
@@ -35,10 +36,9 @@ SECOND_END = 100.0
 BONE = "\u68d2"
 MARK = "[C121] "
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 
-import mmdm
 from mmdm import ui
 
 MODEL = __MODEL__
@@ -55,17 +55,6 @@ HELD_BONE = __HELD_BONE__
 FIRST_END = __FIRST_END__
 SECOND_END = __SECOND_END__
 BONE = "\u68d2"
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None,
-                "error": (held or {}).get("error") if isinstance(held, dict) else None,
-                "text": str(exc)[:400]}
 
 
 def state():

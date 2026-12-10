@@ -18,6 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes                                # noqa: E402
+import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import run_code           # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -32,19 +33,8 @@ PLACED_FRAME = 30
 PLACED_AT = [1.5, -2.0, 3.25]
 ENCODINGS = ("text", "binary")
 
-CALLS = """
+CALLS = operator_call_support.prelude() + """
 import json
-
-import mmdm
-
-
-def call(_operator, **params):
-    try:
-        return {"ok": True, "data": mmdm.invoke_operator(_operator, **params).get("data"), "error": ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def bones(path):

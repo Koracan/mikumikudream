@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_cli, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -48,7 +49,7 @@ DISMISSED_SENTENCE = "the external parent dialog was not answered"
 
 #   几条请求共用同一批读法：调一次算子、逼一次发布、读面板那一行、读弹窗的纯函数、按骨名选一行。一格撤销要跨请求才看得
 #   出来（一段脚本自己是一层，层在脚本收尾时才进历史），所以每一段都把开头那一眼的深度写下来，判据拿相邻两段比。
-HELPERS = face_prelude() + r"""
+HELPERS = face_prelude() + operator_call_support.prelude() + r"""
 import json
 import os
 import sys
@@ -69,16 +70,6 @@ CENTER = __CENTER__
 HANGING = __HANGING_MODEL__
 TARGET = __TARGET_MODEL__
 MENU = __MENU_ROW__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:800],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 _real_invoke = mmdm.invoke_operator

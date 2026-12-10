@@ -13,6 +13,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -28,7 +29,7 @@ TODAY = {"instances": 0, "camera_keys": 0, "start_frame": 0, "max_key_frame": 0,
 #: 空文档自己的宽高比：new_project 不给这一格时，落盘的就是它。
 DEFAULT_ASPECT = 1.6
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 import sys
@@ -38,15 +39,6 @@ import mmdm
 WHERE = sys.argv[1]
 NAMES = json.loads(sys.argv[2])
 GONE, NEVER = NAMES[0], NAMES[1]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": "", "raised": "", "exit_code": None}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc), "raised": type(exc).__name__,
-                "exit_code": getattr(exc, "exit_code", None)}
 
 
 def identity():

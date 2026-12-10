@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -38,14 +39,13 @@ BEYOND = 1000001
 ON, OFF, NONE = "ik_on", "ik_off", "ik_none"
 
 #   一行的读数、三格的盒子、一次鼠标点击与一个内置脚本的跑法，几条请求共用同一份。
-HELPERS = face_prelude() + """
+HELPERS = face_prelude() + operator_call_support.prelude() + """
 import io
 import json
 import os
 import runpy
 import sys
 
-import mmdm
 from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -53,16 +53,6 @@ from PySide6.QtGui import QGuiApplication
 _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:800],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def a_script(name):

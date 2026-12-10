@@ -14,6 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                             # noqa: E402
 import tmp_root                                                          # noqa: E402
 from control_port_support import run_cli                                 # noqa: E402
 
@@ -28,13 +29,9 @@ BATCH = (os.path.join(TMP, "a.vmd"), os.path.join(TMP, "b.vmd"))
 MOTIONLESS = os.path.join(TMP, "the-motionless-one.vmd")
 MISMATCH = os.path.join(TMP, "a-mismatch.vmd")
 
-CALLS = """
+CALLS = operator_call_support.prelude() + """
 import json
 import mmdm
-
-
-def call(name, **params):
-    return mmdm.invoke_operator(name, **params).get("data") or {}
 
 
 def refused(name, **params):
@@ -46,19 +43,23 @@ def refused(name, **params):
         return ((held or {}).get("error") if isinstance(held, dict) else None) or str(exc)[:400]
 
 
+def data_of(name, **params):
+    return call(name, **params)["data"] or {}
+
+
 def a_scene():
-    call("new_project")
+    data_of("new_project")
     for index, path in enumerate(__MODELS__):
-        last = call("add_model", path=path)
-        call("select_row", row="model:%d" % index)
-        call("open_motion", path=__MOTION__)
+        last = data_of("add_model", path=path)
+        data_of("select_row", row="model:%d" % index)
+        data_of("open_motion", path=__MOTION__)
     return last
 
 
 def wait():
     progress = {}
     for _ in range(200000):
-        progress = call("export_progress")
+        progress = data_of("export_progress")
         if progress.get("finished"):
             break
     return progress
@@ -66,22 +67,22 @@ def wait():
 
 BATCH_SCRIPT = CALLS + """
 a_scene()
-answer = call("export_baked_vmd", models=["#1", "#2"], paths=__PRODUCTS__, first_frame=0, last_frame=__LAST__)
+answer = data_of("export_baked_vmd", models=["#1", "#2"], paths=__PRODUCTS__, first_frame=0, last_frame=__LAST__)
 out = {"answer": answer, "progress": wait()}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 MOTIONLESS_SCRIPT = CALLS + """
 def poses_at(product, output):
-    call("new_project")
-    call("switch_physics", on=False)
-    call("add_model", path=__MODELS__[1])
-    call("select_row", row="model:0")
-    call("open_motion", path=product)
+    data_of("new_project")
+    data_of("switch_physics", on=False)
+    data_of("add_model", path=__MODELS__[1])
+    data_of("select_row", row="model:0")
+    data_of("open_motion", path=product)
     rows = {}
     for frame in (0, __LAST__):
-        call("set_frame", frame=frame)
-        written = call("dump_bones", output=output + ".%d" % frame)
+        data_of("set_frame", frame=frame)
+        written = data_of("dump_bones", output=output + ".%d" % frame)
         if not written:
             continue
         with open(output + ".%d" % frame, encoding="utf-8") as handle:
@@ -90,7 +91,7 @@ def poses_at(product, output):
 
 
 a_scene()
-answer = call("export_baked_vmd", models=["#2"], paths=[__PRODUCT__], first_frame=0, last_frame=__LAST__)
+answer = data_of("export_baked_vmd", models=["#2"], paths=[__PRODUCT__], first_frame=0, last_frame=__LAST__)
 out = {"answer": answer, "progress": wait()}
 out["poses"] = poses_at(__PRODUCT__, __POSES__)
 print(__MARK__ + json.dumps(out, ensure_ascii=False))

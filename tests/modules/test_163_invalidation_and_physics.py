@@ -23,6 +23,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes                                                # noqa: E402
+import operator_call_support                                        # noqa: E402
 import product_exe                                                  # noqa: E402
 import tmp_root                                                     # noqa: E402
 
@@ -45,26 +46,15 @@ CONTROL_AT = [7.0, 0.0, 0.0]
 PREVIEW_FRAME = 10
 START_FRAME = 10
 
-SCRIPT = r"""
+SCRIPT = operator_call_support.prelude() + r"""
 import json
 import os
 import sys
 
-import mmdm
 
 HOST, WORK, MARK = sys.argv[1], sys.argv[2], sys.argv[3]
 CHILD_NODE, PARENT_TARGET, OTHER_TARGET = "root", "move_child", "rotate_child"
 FAR, NEAR, LATER, CONTROL_AT = [10.0, 0.0, 0.0], [9.0, 0.0, 0.0], [-4.0, 0.0, 0.0], [7.0, 0.0, 0.0]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:600],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def fresh():

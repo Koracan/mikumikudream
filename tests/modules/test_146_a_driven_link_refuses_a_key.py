@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -43,27 +44,10 @@ OTHER_ROTATION = [0.0, 0.0, -0.2, 0.979796]
 FRAME = 40
 MOVED_TO = 45
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 import sys
-
-import mmdm
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "error": answer_error(held, exc)}
-
-
-def answer_error(held, exc):
-    if isinstance(held, dict) and held.get("error"):
-        return held["error"]
-    return str(exc)
 
 
 def opened(model, motion):

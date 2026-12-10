@@ -13,6 +13,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 
@@ -21,20 +22,12 @@ MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MARK = "[T140] "
 TOLERANCE = 1e-3
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 
-import mmdm
 from mmdm import ui
 
 MODEL = %r
-
-
-def call(_operator, **params):
-    try:
-        return {"ok": True, "data": mmdm.invoke_operator(_operator, **params).get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:300]}
 
 
 def pose():

@@ -23,6 +23,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes                                                   # noqa: E402
+import operator_call_support                                           # noqa: E402
 import operator_script_support                                         # noqa: E402
 import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
@@ -38,26 +39,15 @@ LAST = 30
 TOLERANCE = 1e-5
 MARK = "[T157] "
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import os
 import sys
 
-import mmdm
 
 MODEL, MOTION, WORK, MARK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 FRAMES = __FRAMES__
 FIRST, LAST = __FIRST__, __LAST__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def wait_for_the_bake():

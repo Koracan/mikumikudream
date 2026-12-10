@@ -14,6 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                           # noqa: E402
 import tmp_root                                                        # noqa: E402
 from control_port_support import run_code, wait_for_the_export          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow             # noqa: E402
@@ -58,21 +59,9 @@ LONG = os.path.join(TMP, "a-long-window.vmd")
 PRODUCTS = (FULL, AT_THE_START, WINDOWED, NARROW, PAST_KEYS, REFUSED_BEFORE_START, REFUSED_BACKWARDS,
             FAR_REFUSED, FAR_ACCEPTED, LONG)
 
-CALLS = """
+CALLS = operator_call_support.prelude() + """
 import json
 import os
-
-import mmdm
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def temp_entries():

@@ -17,6 +17,7 @@ for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -40,7 +41,7 @@ PLUGINS = os.path.join(ROOT, "plugins")
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MARK = "[PMM] "
 
-PREAMBLE = '''import contextlib
+PREAMBLE = operator_call_support.prelude() + '''import contextlib
 import io
 import json
 import os
@@ -51,17 +52,8 @@ sys.path.insert(0, __PLUGINS__)
 import mmdm
 
 
-def call(_operator, **params):
-    try:
-        return {"ok": True, "data": mmdm.invoke_operator(_operator, **params)["data"], "error": ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else str(exc)}
-
-
 def state():
-    return mmdm.invoke_operator("state")["data"]
+    return call("state")["data"]
 
 
 def run_import(path, use_say=False):
@@ -80,17 +72,14 @@ def run_import(path, use_say=False):
 RECORDED = ("new_project", "add_model", "set_frame", "select_model", "open_motion", "open_camera",
             "switch_physics")
 calls = []
-_invoke = mmdm.invoke_operator
 
 
-def spy(name, **params):
-    answer = _invoke(name, **params)
-    if name in RECORDED:
-        calls.append({"name": name, "params": params, "data": answer.get("data")})
-    return answer
+def noting(recorded):
+    if recorded["name"] in RECORDED:
+        calls.append(recorded)
 
 
-mmdm.invoke_operator = spy
+operator_call_support.observe(noting)
 
 
 def report(payload):
@@ -205,4 +194,3 @@ def data_root_beside(label):
     shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data)
     return data
-

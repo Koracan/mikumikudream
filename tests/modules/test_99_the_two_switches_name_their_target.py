@@ -18,6 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -30,7 +31,7 @@ ATTACH_ROW = "mmdm_action_view_attach"
 PLAY_BUTTON = "mmdm_time_view_play"
 MARK = "[T499] "
 
-PRELUDE = face_prelude() + """
+PRELUDE = face_prelude() + operator_call_support.prelude() + """
 import json
 
 import mmdm
@@ -48,14 +49,6 @@ MARK = %(mark)r
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:300]}
 
 
 def row(name):

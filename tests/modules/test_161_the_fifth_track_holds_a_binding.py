@@ -20,6 +20,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                           # noqa: E402
 import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
 
@@ -43,7 +44,7 @@ REFUSAL_NAMES = {
     "physics": "physics bone",
 }
 
-SCRIPT = r"""
+SCRIPT = operator_call_support.prelude() + r"""
 import json
 import os
 import re
@@ -52,16 +53,6 @@ import sys
 import mmdm
 
 IK_MODEL, PENDULUM, ARMS, IK_MOTION, WORK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:600],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def nodes(model, frame=None):

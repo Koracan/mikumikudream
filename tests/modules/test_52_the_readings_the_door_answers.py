@@ -11,6 +11,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                              # noqa: E402
 import tmp_root                                           # noqa: E402
 from control_port_support import run_code                 # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -20,17 +21,14 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")
 MARK = "T432 "
 DEFAULT_BUDGET = 268435456
-CALLS = '''
+CALLS = operator_call_support.prelude() + '''
 import json
 import mmdm
 
 
-def call(the_name, **params):
-    try:
-        answer = mmdm.invoke_operator(the_name, **params)
-        return {"ok": True, "data": answer.get("data"), "refusal": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "refusal": str(exc)[:400]}
+def asked(the_name, **params):
+    answer = call(the_name, **params)
+    return {"ok": answer["ok"], "data": answer["data"], "refusal": answer["error"] or ""}
 
 
 def cells():
@@ -85,69 +83,69 @@ def script(body):
 
 
 BUILD = '''
-call("new_project")
-call("new_project")
-call("add_model", path=__CHAIN__)
-call("select_row", row="model:0")
+asked("new_project")
+asked("new_project")
+asked("add_model", path=__CHAIN__)
+asked("select_row", row="model:0")
 '''
 
 STORE_FIRST = script('''
-call("state")
-call("row_model")
-first = call("derived_store")
-second = call("derived_store")
+asked("state")
+asked("row_model")
+first = asked("derived_store")
+second = asked("derived_store")
 say({"first": first, "second": second})
 ''')
 STORE_CAP = script('''
-say({"cap": call("derived_store_budget", bytes=__HELD__)})
+say({"cap": asked("derived_store_budget", bytes=__HELD__)})
 ''')
 STORE_AFTER = script('''
-after = call("derived_store")
-back = call("derived_store_budget", bytes=__DEFAULT__)
+after = asked("derived_store")
+back = asked("derived_store_budget", bytes=__DEFAULT__)
 say({"after": after, "back": back})
 ''')
 
 WORLD_OPEN = script('''
-fresh = call("world_diagnostics")
-call("new_project")
-call("new_project")
-call("add_model", path=__CHAIN__)
-stood = call("world_diagnostics")
-call("set_preview", name="real-time")
-nothing = call("reset_physics")
-call("set_preview", name="export")
+fresh = asked("world_diagnostics")
+asked("new_project")
+asked("new_project")
+asked("add_model", path=__CHAIN__)
+stood = asked("world_diagnostics")
+asked("set_preview", name="real-time")
+nothing = asked("reset_physics")
+asked("set_preview", name="export")
 say({"fresh": fresh, "stood": stood, "nothing": nothing})
 ''')
 WORLD_WALK = script('''
-call("set_frame", frame=10)
-tenth = call("world_diagnostics")
-in_export = call("reset_physics")
-call("set_frame", frame=5)
-rewound = call("world_diagnostics")
-refused = call("set_frame", frame=-1)
+asked("set_frame", frame=10)
+tenth = asked("world_diagnostics")
+in_export = asked("reset_physics")
+asked("set_frame", frame=5)
+rewound = asked("world_diagnostics")
+refused = asked("set_frame", frame=-1)
 say({"tenth": tenth, "in_export": in_export, "rewound": rewound, "refused": refused, "standing": cells()})
 ''')
 WORLD_FILL = script('''
-call("state")
-call("row_model")
-say({"store": call("derived_store")})
+asked("state")
+asked("row_model")
+say({"store": asked("derived_store")})
 ''')
 WORLD_CAP = script('''
-say({"cap": call("derived_store_budget", bytes=1)})
+say({"cap": asked("derived_store_budget", bytes=1)})
 ''')
 WORLD_SETTLED = script('''
-say({"settled": call("derived_store"), "back": call("derived_store_budget", bytes=__DEFAULT__)})
+say({"settled": asked("derived_store"), "back": asked("derived_store_budget", bytes=__DEFAULT__)})
 ''')
 WORLD_REAL_TIME = script('''
-call("set_preview", name="real-time")
-reset = call("reset_physics")
-dropped = call("world_diagnostics")
-went = call("set_frame", frame=11)
-rebuilt = call("world_diagnostics")
-call("set_frame", frame=11)
-hit = call("world_diagnostics")
-call("step_frame", frames=1)
-stepped = call("world_diagnostics")
+asked("set_preview", name="real-time")
+reset = asked("reset_physics")
+dropped = asked("world_diagnostics")
+went = asked("set_frame", frame=11)
+rebuilt = asked("world_diagnostics")
+asked("set_frame", frame=11)
+hit = asked("world_diagnostics")
+asked("step_frame", frames=1)
+stepped = asked("world_diagnostics")
 say({"reset": reset, "dropped": dropped, "went": went, "rebuilt": rebuilt, "hit": hit, "stepped": stepped,
      "standing": cells()})
 ''')
@@ -158,7 +156,7 @@ report = []
 
 def written(the_name, **params):
     before = cells()
-    answer = call(the_name, **params)
+    answer = asked(the_name, **params)
     after = cells()
     report.append({"name": the_name, "ok": answer["ok"], "refusal": answer["refusal"],
                    "edit_moved": before["edit"] != after["edit"],
@@ -169,16 +167,16 @@ def written(the_name, **params):
 
 def refused(the_name, **params):
     before = cells()
-    answer = call(the_name, **params)
+    answer = asked(the_name, **params)
     after = cells()
     report.append({"name": the_name, "refused": not answer["ok"], "ok": answer["ok"],
                    "refusal": answer["refusal"], "edit_same": before["edit"] == after["edit"]})
     return answer
 
 
-call("new_project")
-call("add_model", path=__CHAIN__)
-call("select_row", row="model:0")
+asked("new_project")
+asked("add_model", path=__CHAIN__)
+asked("select_row", row="model:0")
 refused("motion_set_key", name="no-such-bone", frame=10, translation=[0, 0, 0])
 bone = ""
 morph = ""
@@ -198,14 +196,14 @@ written("motion_set_key", name=bone, frame=10, interpolation={"rotation": [10, 2
 written("keypose", bone=bone, frame=11)
 written("camera_set_key", frame=30, look_at=[0, 10, 0], rotation=[0, 0, 0, 1], distance=-30, fov=30)
 written("camera_delete_key", frame=30)
-before_the_switch = call("state")["data"]
+before_the_switch = asked("state")["data"]
 written("switch_physics", on=False)
-after_the_switch = call("state")["data"]
+after_the_switch = asked("state")["data"]
 written("set_profile", profile="stable")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
-call("push_checkpoint")
+asked("push_checkpoint")
 written("motion_delete_key", name=bone, frame=10)
-call("select_key", row="morph:0", frame=20)
+asked("select_key", row="morph:0", frame=20)
 written("delete_key")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
 written("motion_delete_morph_key", morph=morph, frame=20)
@@ -214,15 +212,15 @@ say({"report": report, "bone": bone, "morph": morph, "physics": [before_the_swit
 ''')
 
 DIGEST = script('''
-call("new_project")
+asked("new_project")
 fresh = cells()
-timeline = call("timeline")["data"]
-edit = call("digest", scope="edit_data")
-again = call("digest", scope="edit_data")
-batch = call("digest", scope="viewport_batch")
-call("new_project")
-call("set_start_frame", frame=10)
-opened = call("timeline")["data"]
+timeline = asked("timeline")["data"]
+edit = asked("digest", scope="edit_data")
+again = asked("digest", scope="edit_data")
+batch = asked("digest", scope="viewport_batch")
+asked("new_project")
+asked("set_start_frame", frame=10)
+opened = asked("timeline")["data"]
 say({"fresh": fresh, "timeline": timeline, "edit": edit, "again": again, "batch": batch, "opened": opened})
 ''')
 

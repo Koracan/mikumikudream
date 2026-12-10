@@ -14,6 +14,7 @@ for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_code  # noqa: E402
@@ -47,7 +48,7 @@ DECLARED = {
 }
 MARK = "[T4100] "
 
-CALLS = """
+CALLS = operator_call_support.prelude() + """
 import json
 import os
 
@@ -57,24 +58,21 @@ MODEL = %r
 WHERE = %r
 
 
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "keys": sorted((answer.get("data") or {}).keys()), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "keys": [], "error": str(exc)[:300]}
+def keys_of(_operator, **params):
+    answer = call(_operator, **params)
+    return {"ok": answer["ok"], "keys": sorted((answer["data"] or {}).keys()), "error": answer["error"]}
 
 
 mmdm.invoke_operator("new_project")
 mmdm.invoke_operator("add_model", path=MODEL)
 mmdm.invoke_operator("select_row", row="model:0")
 out = {}
-out["select_bone"] = call("select_bone", index=0)
-out["select_model"] = call("select_model")
-out["switch_physics"] = call("switch_physics", on=True)
-out["model_usage"] = call("model_usage")
-out["appearance"] = call("appearance")
-out["dump_bones"] = call("dump_bones", output=os.path.join(WHERE, "bones.json"))
+out["select_bone"] = keys_of("select_bone", index=0)
+out["select_model"] = keys_of("select_model")
+out["switch_physics"] = keys_of("switch_physics", on=True)
+out["model_usage"] = keys_of("model_usage")
+out["appearance"] = keys_of("appearance")
+out["dump_bones"] = keys_of("dump_bones", output=os.path.join(WHERE, "bones.json"))
 print(%r + json.dumps(out, sort_keys=True))
 """ % (MODEL, TMP, MARK)
 

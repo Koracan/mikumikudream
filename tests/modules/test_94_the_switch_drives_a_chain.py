@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                      # noqa: E402
 import tmp_root                                                   # noqa: E402
 from control_port_support import run_code                          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow         # noqa: E402
@@ -36,21 +37,10 @@ SAVED_AGAIN = os.path.join(TMP, "again.mmdm.json")
 MARK = "[T492] "
 NEVER = "a_name_no_build_ever_had"
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 
 import mmdm
-
-
-def call(op, **params):
-    try:
-        answer = mmdm.invoke_operator(op, **params)
-        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "exit_code": getattr(exc, "exit_code", None),
-                "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def state():

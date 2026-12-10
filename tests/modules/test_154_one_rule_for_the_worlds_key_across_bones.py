@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes                                # noqa: E402
+import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import run_code           # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -34,22 +35,12 @@ ROOT_BONE = "root"
 NON_ROOT_BONE = "host"
 OUT_OF_REACH_BONE = "move_child"
 
-ARM = """
+ARM = operator_call_support.prelude() + """
 import json
 
-import mmdm
 
 MODEL = __MODEL__
 BONE = __BONE__
-
-
-def call(_operator, **params):
-    try:
-        return {"ok": True, "data": mmdm.invoke_operator(_operator, **params).get("data"), "error": ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None, "text": str(exc)[:400],
-                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 out = {"new": call("new_project"), "add": call("add_model", path=MODEL),

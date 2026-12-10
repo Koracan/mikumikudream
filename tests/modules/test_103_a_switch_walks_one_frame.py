@@ -19,6 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import tmp_root  # noqa: E402
 from control_port_support import run_code  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -33,17 +34,8 @@ MARK = "[T103] "
 FAR = 7000
 EXPORT_FAR = 300
 
-CALLS = """
+CALLS = operator_call_support.prelude() + """
 import json
-import mmdm
-
-
-def call(verb, **params):
-    try:
-        answer = mmdm.invoke_operator(verb, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)[:400]}
 """
 
 SESSION = CALLS + """

@@ -20,6 +20,7 @@ for _path in (TESTS,):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                           # noqa: E402
 import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
 
@@ -31,31 +32,28 @@ MOTION = os.path.join(FIXTURES, "chain-pinned.vmd")
 MARK = "[T167] "
 FRAME = 60
 
-CALLS = r"""
+CALLS = operator_call_support.prelude() + r"""
 import json
 import os
 import sys
 
-import mmdm
 
 MODEL, MOTION, WORK, MARK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 FRAME = 60
 
 
-def call(_operator, **params):
-    try:
-        return mmdm.invoke_operator(_operator, **params).get("data") or {}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        why = ((held or {}).get("error") if isinstance(held, dict) else None) or str(exc)[:600]
-        raise SystemExit("%s(%r) failed: %s" % (_operator, params, why))
+def data_of(_operator, **params):
+    answer = call(_operator, **params)
+    if not answer["ok"]:
+        raise SystemExit("%s(%r) failed: %s" % (_operator, params, answer["text"]))
+    return answer["data"] or {}
 
 
 def bones(tag):
     path = os.path.join(WORK, "bones-%s.jsonl" % tag)
     if os.path.isfile(path):
         os.remove(path)
-    call("dump_bones", output=path)
+    data_of("dump_bones", output=path)
     found = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
@@ -65,50 +63,50 @@ def bones(tag):
 
 
 def scene(preview):
-    call("new_project")
-    call("add_model", path=MODEL)
-    call("open_motion", path=MOTION)
-    call("switch_physics", on=True)
-    call("set_preview", name=preview)
+    data_of("new_project")
+    data_of("add_model", path=MODEL)
+    data_of("open_motion", path=MOTION)
+    data_of("switch_physics", on=True)
+    data_of("set_preview", name=preview)
 
 
 def carried(preview):
     scene(preview)
     for frame in range(0, FRAME + 1):
-        call("set_frame", frame=frame)
+        data_of("set_frame", frame=frame)
 
 
 out = {}
 
 scene("real-time")
-call("set_frame", frame=FRAME)
+data_of("set_frame", frame=FRAME)
 out["first_build"] = bones("first-build")
 
 scene("real-time")
-call("switch_physics", on=False)
-call("set_frame", frame=FRAME)
+data_of("switch_physics", on=False)
+data_of("set_frame", frame=FRAME)
 out["animation"] = bones("animation")
 
 carried("real-time")
 out["carried"] = bones("carried")
-out["thrown"] = call("reset_physics")
+out["thrown"] = data_of("reset_physics")
 out["right_after_the_throw"] = bones("right-after-the-throw")
-call("set_frame", frame=FRAME)
+data_of("set_frame", frame=FRAME)
 out["rebuilt"] = bones("rebuilt")
-out["thrown_again"] = call("reset_physics")
-call("set_frame", frame=FRAME)
+out["thrown_again"] = data_of("reset_physics")
+data_of("set_frame", frame=FRAME)
 out["rebuilt_again"] = bones("rebuilt-again")
 
 scene("export")
-call("set_frame", frame=FRAME)
+data_of("set_frame", frame=FRAME)
 out["export_one"] = bones("export-one")
-call("set_frame", frame=FRAME)
+data_of("set_frame", frame=FRAME)
 out["export_again"] = bones("export-again")
 
 carried("real-time")
-call("reset_physics")
-call("set_preview", name="export")
-call("set_frame", frame=FRAME)
+data_of("reset_physics")
+data_of("set_preview", name="export")
+data_of("set_frame", frame=FRAME)
 out["export_after_the_throw"] = bones("export-after-the-throw")
 
 out["driven"] = sorted(name for name in out["carried"]
@@ -116,46 +114,43 @@ out["driven"] = sorted(name for name in out["carried"]
 print(MARK + json.dumps(out, ensure_ascii=False))
 """
 
-BAKE = r"""
+BAKE = operator_call_support.prelude() + r"""
 import json
 import os
 import sys
 
-import mmdm
 
 MODEL, MOTION, WORK, ARM, MARK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 FRAME = 60
 
 
-def call(_operator, **params):
-    try:
-        return mmdm.invoke_operator(_operator, **params).get("data") or {}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        why = ((held or {}).get("error") if isinstance(held, dict) else None) or str(exc)[:600]
-        raise SystemExit("%s(%r) failed: %s" % (_operator, params, why))
+def data_of(_operator, **params):
+    answer = call(_operator, **params)
+    if not answer["ok"]:
+        raise SystemExit("%s(%r) failed: %s" % (_operator, params, answer["text"]))
+    return answer["data"] or {}
 
 
 def wait():
     progress = {}
     for _ in range(200000):
-        progress = call("export_progress")
+        progress = data_of("export_progress")
         if progress.get("finished"):
             break
     return progress
 
 
-call("new_project")
-call("add_model", path=MODEL)
-call("open_motion", path=MOTION)
+data_of("new_project")
+data_of("add_model", path=MODEL)
+data_of("open_motion", path=MOTION)
 if ARM != "untouched":
-    call("set_preview", name="real-time")
+    data_of("set_preview", name="real-time")
     for frame in range(0, FRAME + 1):
-        call("set_frame", frame=frame)
+        data_of("set_frame", frame=frame)
 if ARM == "thrown":
-    call("reset_physics")
+    data_of("reset_physics")
 product = os.path.join(WORK, "baked-%s.vmd" % ARM)
-call("export_baked_vmd", paths=[product], first_frame=0, last_frame=FRAME)
+data_of("export_baked_vmd", paths=[product], first_frame=0, last_frame=FRAME)
 progress = wait()
 landed = (progress.get("products") or [{}])[0]
 out = {"arm": ARM, "finished": progress.get("finished") is True, "bytes": landed.get("bytes") or 0,

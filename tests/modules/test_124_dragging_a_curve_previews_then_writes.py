@@ -18,6 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
 from window_face_support import prelude as face_prelude  # noqa: E402
@@ -46,7 +47,7 @@ DRAG_STEPS = 6
 NOTCH_PIXELS = 4
 MARK = "[T124] "
 
-SCRIPT = face_prelude() + """
+SCRIPT = face_prelude() + operator_call_support.prelude() + """
 import json
 
 import mmdm
@@ -66,17 +67,6 @@ CAMERA_BETWEEN = __CAMERA_BETWEEN__
 CAMERA_NEAR = __CAMERA_NEAR__
 CAMERA_FAR = __CAMERA_FAR__
 BENT = __BENT__
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": True, "data": answer.get("data"), "error": ""}
-    except BaseException as exc:
-        held = getattr(exc, "result", None)
-        return {"ok": False, "data": None,
-                "error": (held or {}).get("error") if isinstance(held, dict) else None,
-                "text": str(exc)[:400]}
 
 
 def checkpoint(label):

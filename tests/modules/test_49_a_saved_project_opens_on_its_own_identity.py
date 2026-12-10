@@ -11,6 +11,7 @@ for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support                                                # noqa: E402
 from tools.common import hashing                                            # noqa: E402
 import tmp_root                                           # noqa: E402
 from control_port_support import run_code                 # noqa: E402
@@ -38,14 +39,7 @@ def fold(text, limit=900):
     return joined[:limit]
 
 
-PREAMBLE = '''
-import mmdm
-
-
-def call(operator, **params):
-    return mmdm.invoke_operator(operator, **params)
-
-
+PREAMBLE = operator_call_support.prelude() + '''
 def identity():
     return call("digest", scope="edit_data", frame=None, start_frame=None, preview=None)["data"]["value"]
 

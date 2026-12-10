@@ -26,6 +26,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -47,7 +48,7 @@ TURN = [0.05, 0.0, 0.0, 0.99875]
 DEGREE_TOLERANCE = 1.0e-3
 DEPTH_TOLERANCE_CM = 1.0e-3
 
-SCRIPT = """
+SCRIPT = operator_call_support.prelude() + """
 import json
 import sys
 
@@ -57,14 +58,6 @@ MODEL, MOTION, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 BONES = ["左足", "左ひざ", "左足首", "左つま先"]
 FRAMES = [0, 5, 20, 25]
 TURN = [0.05, 0.0, 0.0, 0.99875]
-
-
-def call(_operator, **params):
-    try:
-        answer = mmdm.invoke_operator(_operator, **params)
-        return {"ok": answer["ok"], "data": answer.get("data"), "error": answer.get("error", "")}
-    except BaseException as exc:
-        return {"ok": False, "data": None, "error": str(exc)}
 
 
 out = {}
