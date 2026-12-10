@@ -211,7 +211,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.ok = false;
         out.refusal = TextBuilder()
                           .literal(op)
-                          .literal(": refusing: --scope is required and it names which bytes to digest (it declares: ")
+                          .literal(": refusing: scope is required and it names which bytes to digest (it declares: ")
                           .literal(names_of_scopes(" / "))
                           .literal("); nothing was computed")
                           .take();
@@ -224,7 +224,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
                           .literal(op)
                           .literal(": refusing: '")
                           .literal(named)
-                          .literal("' is not one of the scopes this operator digests (--scope declares: ")
+                          .literal("' is not one of the scopes this operator digests (scope declares: ")
                           .literal(names_of_scopes(" / "))
                           .literal(") - an unknown name is refused by name rather than guessed; nothing was computed")
                           .take();
@@ -234,7 +234,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     long long pin = 0;
     if (a_pinned_number(params, "frame", &pin) && pin != standing) {
         TextBuilder why;
-        why.literal(op).literal(": refusing: --frame says ").integer(pin).literal(" but this session says ");
+        why.literal(op).literal(": refusing: frame says ").integer(pin).literal(" but this session says ");
         if (standing < 0)
             why.literal("(no frame has been evaluated yet)");
         else
@@ -246,7 +246,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     if (a_pinned_number(params, "start_frame", &pin) && pin != static_cast<long long>(edit.start_frame())) {
         TextBuilder why;
         why.literal(op)
-            .literal(": refusing: --start_frame says ")
+            .literal(": refusing: start_frame says ")
             .integer(pin)
             .literal(" but this session says ")
             .integer(edit.start_frame());
@@ -258,7 +258,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
         TextBuilder why;
         why.literal(op)
-            .literal(": refusing: --preview says ")
+            .literal(": refusing: preview says ")
             .literal(pinned_preview)
             .literal(" but this session says ")
             .literal(view.preview());

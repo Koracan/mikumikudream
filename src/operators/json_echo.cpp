@@ -158,7 +158,7 @@ Answer json_echo(const Params &params, OperatorData data, const EditData &, cons
     Answer answer;
     if (!bytes_of_hex(param_text(params, "hex"), &bytes)) {
         answer.refuse(TextBuilder()
-                          .literal("_json_echo: refusing: --hex must be the text's bytes spelled as an even run of"
+                          .literal("_json_echo: refusing: hex must be the text's bytes spelled as an even run of"
                                    " hex digits, two per byte and no separators; nothing was read")
                           .take());
         return answer;

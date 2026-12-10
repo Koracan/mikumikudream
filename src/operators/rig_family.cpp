@@ -359,7 +359,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
     }
     if (!format.empty() && format != kTheOneShapeTheBoneExitWrites) {
         out.problem = TextBuilder()
-                          .literal("the bone exit: --format '")
+                          .literal("the bone exit: format '")
                           .literal(format)
                           .literal("' is not the one shape this entry writes ('")
                           .literal(kTheOneShapeTheBoneExitWrites)
@@ -391,7 +391,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         out.problem = TextBuilder()
                           .literal("the bone exit ")
                           .literal(io::quote(path))
-                          .literal(": --model names ")
+                          .literal(": model names ")
                           .literal(io::quote(model_pin))
                           .literal(", which is not the model this session stands on (")
                           .literal(io::quote(standing))

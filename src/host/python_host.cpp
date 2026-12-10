@@ -26,48 +26,6 @@ namespace mmdm {
 
 namespace {
 
-int refusal_exit_code(PyObject *exc) {
-    if (exc == nullptr || g_refusal_types == nullptr)
-        return 0;
-    const int matches = PyObject_IsInstance(exc, g_refusal_types);
-    if (matches <= 0) {
-        if (matches < 0)
-            PyErr_Clear();
-        return 0;
-    }
-    PyObject *code = PyObject_GetAttrString(exc, "exit_code");
-    if (code == nullptr) {
-        PyErr_Clear();
-        return 0;
-    }
-    long value = 0;
-    if (PyLong_Check(code))
-        value = PyLong_AsLong(code);
-    if (PyErr_Occurred() != nullptr)
-        PyErr_Clear();
-    Py_DECREF(code);
-    return value > 0 ? static_cast<int>(value) : 0;
-}
-
-int uncaught_refusal_exit_code() {
-    if (PyObject *pending = PyErr_Occurred())
-        return refusal_exit_code(pending);
-    PyObject *sys_module = PyImport_ImportModule("sys");
-    if (sys_module == nullptr) {
-        PyErr_Clear();
-        return 0;
-    }
-    PyObject *last = PyObject_GetAttrString(sys_module, "last_exc");
-    Py_DECREF(sys_module);
-    if (last == nullptr) {
-        PyErr_Clear();
-        return 0;
-    }
-    const int code = refusal_exit_code(last);
-    Py_DECREF(last);
-    return code;
-}
-
 std::FILE *open_script(const std::string &path) {
     std::FILE *fp = nullptr;
 #ifdef _WIN32
@@ -393,20 +351,14 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         std::fclose(fp);
     }
     if (rc == -1) {
-        const int refusal = uncaught_refusal_exit_code();
         if (PyErr_Occurred() != nullptr) {
-            std::string headline;
             std::string left_behind;
-            (void)read_the_pending_failure(&headline, &left_behind);
-            if (report != nullptr) {
+            read_the_pending_failure(nullptr, &left_behind);
+            if (report != nullptr)
                 report->traceback = left_behind;
-                report->refused = refusal > 0;
-                if (refusal > 0)
-                    report->refusal = headline;
-            }
             PyErr_Print();
         }
-        rc = refusal > 0 ? refusal : 1;
+        rc = operators::kJudgedNo;
     }
     if (report != nullptr)
         report->exit_code = rc;

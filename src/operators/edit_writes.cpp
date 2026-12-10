@@ -881,7 +881,7 @@ template <class Implementation> Operator a_write(const char *name, Implementatio
 void register_edit_writes_family() {
     Operator set_key = a_write("motion_set_key", named_key_set);
     set_key.summary =
-        "insert or replace one key at (--name, --frame), leaving every other key untouched: a name that is a bone of"
+        "insert or replace one key at (name, frame), leaving every other key untouched: a name that is a bone of"
         " the model writes that bone's key, and a name the model's chain plan names writes that controller's own key -"
         " one record either way, with the same four curves. This call writes the key's translation, its rotation and any"
         " number of its channel curves, and a part it leaves out keeps what the key already reads - a frame with no key"
@@ -923,7 +923,7 @@ void register_edit_writes_family() {
     add_operator(set_key);
 
     Operator delete_key_row = a_write("motion_delete_key", named_key_deleted);
-    delete_key_row.summary = "delete one key at (--name, --frame), leaving every other key untouched: a name that is a"
+    delete_key_row.summary = "delete one key at (name, frame), leaving every other key untouched: a name that is a"
                              " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
                              " that controller's own key, and deleting the last key of a track takes the track with it";
     delete_key_row.params = {
@@ -966,7 +966,7 @@ void register_edit_writes_family() {
     add_operator(pose);
 
     Operator morph_delete = a_write("motion_delete_morph_key", morph_key_deleted);
-    morph_delete.summary = "delete one morph key at (--morph, --frame), leaving every other key untouched: deleting the"
+    morph_delete.summary = "delete one morph key at (morph, frame), leaving every other key untouched: deleting the"
                            " last key of a track takes the track with it";
     morph_delete.params = {a_param("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
                            a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
@@ -990,7 +990,7 @@ void register_edit_writes_family() {
     add_operator(selected);
 
     Operator morph = a_write("motion_set_morph_key", morph_key_set);
-    morph.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched: a name"
+    morph.summary = "insert or replace one morph key at (morph, frame), leaving every other key untouched: a name"
                     " this model does not carry is refused by name, because a write never creates a morph. Its data"
                     " says what happened: no_op means the key already carried exactly this weight, so nothing was"
                     " written; written means the key was written, and action says whether it"
@@ -1029,7 +1029,7 @@ void register_edit_writes_family() {
     add_operator(fold);
 
     Operator camera_delete = a_write("camera_delete_key", camera_key_deleted);
-    camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"
+    camera_delete.summary = "delete one camera key of this scene's track at (frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
     camera_delete.params = {a_param("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
     camera_delete.declares_data = [](io::DataSink &sink) {

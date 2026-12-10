@@ -76,7 +76,7 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     if (token.empty())
         return a_refusal(edit, TextBuilder()
                                    .literal(op)
-                                   .literal(": refusing: no chain was named: --chain wants the name a reading lists,"
+                                   .literal(": refusing: no chain was named: chain wants the name a reading lists,"
                                             " or that chain's constraint when two chains share one name; nothing was"
                                             " written")
                                    .take());

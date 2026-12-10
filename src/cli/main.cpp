@@ -63,8 +63,8 @@ void print_usage(std::ostream &os) {
     os << "MikuMikuDream CLI\n\nusage:\n";
     for (const Row &row : rows)
         os << "  mmdm " << row.spelling << "  " << row.what << "\n";
-    os << "\noperators are not commands: a script is the way to one, and the module it imports has one entry,\n"
-          "invoke_operator(name, **params).\n\n";
+    os << "\noperators are not commands: a script is the way to one, and it calls them as mmdm.ops.<name>(**params)\n"
+          "(a number in a string takes getattr(mmdm.ops, name)).\n\n";
     print_exit_codes(os);
 }
 
@@ -111,7 +111,7 @@ int an_operator_is_not_a_command(const std::string &name) {
     mmdm::TextBuilder why;
     why.literal("'").literal(name).literal(
         "' is an operator, not one of this command line's gestures: run it in a script ('python "
-        "<script.py>', where mmdm.invoke_operator reaches it)");
+        "<script.py>', where mmdm.ops reaches it)");
     std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
     return mmdm::operators::kNoSuchName;
 }

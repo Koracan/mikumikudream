@@ -183,7 +183,7 @@ Answer a_key_read(const Params &params, OperatorData data, const EditData &edit,
         return answer;
     }
     const long long frame = param_integer(params, "frame");
-    if (const std::string outside = frame_refused(op, "--frame", frame); !outside.empty()) {
+    if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
@@ -205,7 +205,7 @@ Answer a_morph_key_read(const Params &params, OperatorData data, const EditData 
         return answer;
     }
     const long long frame = param_integer(params, "frame");
-    if (const std::string outside = frame_refused(op, "--frame", frame); !outside.empty()) {
+    if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
@@ -221,7 +221,7 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
     const std::string op = "camera_key";
     Answer answer;
     const long long frame = param_integer(params, "frame");
-    if (const std::string outside = frame_refused(op, "--frame", frame); !outside.empty()) {
+    if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }

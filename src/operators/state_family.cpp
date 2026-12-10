@@ -422,7 +422,7 @@ void register_state_family() {
     Operator phases = a_state_reading("_phases", OperatorVisibility::Internal, phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                      " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
-                     " for through (--samples), oldest first, which is what a median or a p95 is read from";
+                     " for through (samples), oldest first, which is what a median or a p95 is read from";
     phases.params = {OperatorParam{"samples", false,
                                    "how many of each phase's latest durations to answer, oldest first (the"
                                    " ledger caps them; left out answers none)",

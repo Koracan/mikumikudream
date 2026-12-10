@@ -459,11 +459,11 @@ std::string a_drag_stands_on_a_pixel_of_a_canvas(const Params &params, const std
         .literal(key)
         .literal("' drag stands on a pointer pixel of a canvas, and this call gives ");
     if (!pixel && !site->known())
-        why.literal("no pixel (--x and --y) and no canvas (--width and --height)");
+        why.literal("no pixel (x and y) and no canvas (width and height)");
     else if (!pixel)
-        why.literal("no pixel (--x and --y)");
+        why.literal("no pixel (x and y)");
     else
-        why.literal("no canvas (--width and --height, a pair both greater than 0)");
+        why.literal("no canvas (width and height, a pair both greater than 0)");
     why.literal("; nothing was done");
     return why.take();
 }
@@ -668,8 +668,8 @@ void register_viewport_steps_family() {
                           " space, escape and return need no pixel, and g, r, x, y and z are refused by name without"
                           " one",
                           "", ParamType::Number, false},
-            OperatorParam{"y", false, "the pixel the pointer last stood at, vertical, beside --x", "",
-                          ParamType::Number, false},
+            OperatorParam{"y", false, "the pixel the pointer last stood at, vertical, beside x", "", ParamType::Number,
+                          false},
             OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
             OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
         },

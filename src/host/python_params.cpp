@@ -564,50 +564,5 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
     return true;
 }
 
-bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, operators::Params &out,
-                        const RefuseAParameter &refuse) {
-    if (kwargs == nullptr)
-        return true;
-    const operators::Operator *op = operators::Registry::instance().find(operator_name);
-    if (op == nullptr)
-        return true;
-    PyObject *key = nullptr;
-    PyObject *value = nullptr;
-    Py_ssize_t pos = 0;
-    while (PyDict_Next(kwargs, &pos, &key, &value)) {
-        if (!PyUnicode_Check(key)) {
-            PyErr_SetString(PyExc_TypeError, "parameter names must be str");
-            return false;
-        }
-        Py_ssize_t name_size = 0;
-        const char *name = PyUnicode_AsUTF8AndSize(key, &name_size);
-        if (name == nullptr)
-            return false;
-        const std::string_view given(name, static_cast<std::size_t>(name_size));
-        const operators::OperatorParam *spec = nullptr;
-        for (const operators::OperatorParam &param : op->params) {
-            if (param.name == given) {
-                spec = &param;
-                break;
-            }
-        }
-        if (spec == nullptr) {
-            refuse(TextBuilder()
-                       .literal("operator '")
-                       .literal(operator_name)
-                       .literal("' has no parameter --")
-                       .literal(given)
-                       .take());
-            return false;
-        }
-        //   None is this call not naming the parameter at all: an optional one stays as it is, and a required one is
-        //   refused by the door it always was.
-        if (value == Py_None)
-            continue;
-        if (!put_one_parameter(operator_name, *op, *spec, value, out, refuse))
-            return false;
-    }
-    return true;
-}
 }
 }

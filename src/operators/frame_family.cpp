@@ -157,7 +157,7 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
         AnswerWith<session::View> answer;
         answer.view() = view;
         answer.refuse(
-            TextBuilder().literal("step_frame: refusing: --frames 0 walks nowhere (a press that changes nothing is"
+            TextBuilder().literal("step_frame: refusing: frames 0 walks nowhere (a press that changes nothing is"
                                   " refused rather than counted as a step); nothing was done"));
         return answer;
     }

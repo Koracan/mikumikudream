@@ -397,13 +397,13 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))
         return refused_answer(
-            answer, TextBuilder()
-                        .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
-                        .literal(spec_dir)
-                        .literal(param_named(params, "spec-dir")
-                                     ? " (the directory this call named)"
-                                     : " (it sits next to the executable when --spec-dir is absent)")
-                        .literal(", and there is no such directory; nothing was written"));
+            answer,
+            TextBuilder()
+                .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
+                .literal(spec_dir)
+                .literal(param_named(params, "spec-dir") ? " (the directory this call named)"
+                                                         : " (it sits next to the executable when spec-dir is absent)")
+                .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
     if (!directory_exists(output_dir))

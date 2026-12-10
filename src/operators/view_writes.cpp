@@ -324,7 +324,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_move_view: refusing: --gesture '")
+                             .literal("_move_view: refusing: gesture '")
                              .literal(asked)
                              .literal("' is not one of ")
                              .literal(mmdm::editor_camera_gesture_names_text(" / "))
@@ -337,32 +337,31 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (!wanted.dx && has_dx)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_move_view: refusing: --dx belongs to orbit and to pan, and this is ")
+                             .literal("_move_view: refusing: dx belongs to orbit and to pan, and this is ")
                              .literal(which)
                              .literal("; nothing was done"));
     if (!wanted.dy && has_dy)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_move_view: refusing: --dy belongs to orbit and to pan, and this is ")
+                             .literal("_move_view: refusing: dy belongs to orbit and to pan, and this is ")
                              .literal(which)
                              .literal("; nothing was done"));
     if (!wanted.steps && has_steps)
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_move_view: refusing: --steps belongs to zoom, and this is ")
+                             .literal("_move_view: refusing: steps belongs to zoom, and this is ")
                              .literal(which)
                              .literal("; nothing was done"));
     if ((wanted.dx && !has_dx) || (wanted.dy && !has_dy))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_move_view: refusing: --gesture ")
+                             .literal("_move_view: refusing: gesture ")
                              .literal(which)
-                             .literal(" needs --dx and --dy (the pixel delta that was dragged); nothing was done"));
+                             .literal(" needs dx and dy (the pixel delta that was dragged); nothing was done"));
     if (wanted.steps && !has_steps)
-        return keep_view(
-            std::move(answer), view,
-            TextBuilder().literal("_move_view: refusing: --gesture zoom needs --steps (the wheel notch count);"
-                                  " nothing was done"));
+        return keep_view(std::move(answer), view,
+                         TextBuilder().literal("_move_view: refusing: gesture zoom needs steps (the wheel notch count);"
+                                               " nothing was done"));
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "_move_view", &no_canvas);
     if (!no_canvas.empty())
@@ -374,7 +373,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (wanted.steps && steps == 0)
         return keep_view(
             std::move(answer), view,
-            TextBuilder().literal("_move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a"
+            TextBuilder().literal("_move_view: refusing: steps 0 scrolls nowhere (a zero notch count is not a"
                                   " dolly); nothing was done"));
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     if (view.attached()) {
@@ -484,12 +483,11 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
     AnswerWith<View> answer;
     const long long index = param_integer(params, "index");
     if (index < 0)
-        return keep_view(
-            std::move(answer), view,
-            TextBuilder()
-                .literal("operator '_select_bone': refusing: --index must be a non-negative integer (got '")
-                .integer(index)
-                .literal("'); nothing was done"));
+        return keep_view(std::move(answer), view,
+                         TextBuilder()
+                             .literal("operator '_select_bone': refusing: index must be a non-negative integer (got '")
+                             .integer(index)
+                             .literal("'); nothing was done"));
     if (edit.models() == 0)
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -596,7 +594,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_select_key: refusing: --mode must be one of ")
+                             .literal("_select_key: refusing: mode must be one of ")
                              .literal(values::select_mode_list())
                              .literal(" (got '")
                              .literal(mode_text)
@@ -637,7 +635,7 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("_select_keys: refusing: --mode must be one of ")
+                             .literal("_select_keys: refusing: mode must be one of ")
                              .literal(values::select_mode_list())
                              .literal(" (got '")
                              .literal(mode_text)
@@ -709,7 +707,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
             if (at < edit.models())
                 return keep_view(std::move(answer), view,
                                  TextBuilder()
-                                     .literal("select_row: refusing: --row '")
+                                     .literal("select_row: refusing: row '")
                                      .literal(text)
                                      .literal("' is a model's identity, and a row is addressed by its structure: the"
                                               " model '")
@@ -724,7 +722,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
         }
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("select_row: refusing: --row '")
+                             .literal("select_row: refusing: row '")
                              .literal(text)
                              .literal("' is not a row identity (")
                              .literal(values::row_identity_syntax_text())
@@ -735,7 +733,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("select_row: refusing: --mode must be one of ")
+                             .literal("select_row: refusing: mode must be one of ")
                              .literal(values::select_mode_list())
                              .literal(" (got '")
                              .literal(mode_text)
@@ -895,7 +893,7 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
     if (!session::app_panel_from_name(which, &panel))
         return keep_view(std::move(answer), view,
                          TextBuilder()
-                             .literal("switch_panel: refusing: --panel '")
+                             .literal("switch_panel: refusing: panel '")
                              .literal(which)
                              .literal("' is not one of ")
                              .literal(session::app_panel_names_text(" / "))
@@ -935,11 +933,10 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
     const bool named = param_named(params, "gizmo") || param_named(params, "grid") || param_named(params, "axes") ||
                        param_named(params, "overlay");
     if (!named)
-        return keep_view(
-            std::move(answer), view,
-            TextBuilder().literal("render_display: refusing: it has to name at least one of --gizmo / --grid /"
-                                  " --axes / --overlay (a call that changes nothing is refused rather than"
-                                  " counted as a press); nothing was done"));
+        return keep_view(std::move(answer), view,
+                         TextBuilder().literal("render_display: refusing: it has to name at least one of gizmo / grid /"
+                                               " axes / overlay (a call that changes nothing is refused rather than"
+                                               " counted as a press); nothing was done"));
     const View written = session::write_display(view, wanted, overlay);
     write_display_data(data, wanted.gizmo, wanted.grid, wanted.axes, overlay, written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);

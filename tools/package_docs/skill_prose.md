@@ -33,7 +33,7 @@ MikuMikuDream uses persistent data structures, so an operator call is cheap: a t
 
 ## The undo stack is predictable
 
-{{operator:push_checkpoint}} is the only operator that pushes a checkpoint, and it does nothing when the document is still the value the stack holds: it appends no cell and answers no_op. Closing an outermost scope calls it once, and a script is one outermost scope, so a script that wrote and returns has already had its checkpoint pushed for it.
+{{operator:push_checkpoint}} is the only operator that pushes a checkpoint, and it does nothing when the document is still the value the stack holds: it appends no cell and answers no_op. Closing an outermost undo step calls it once, and a script is one outermost undo step, so a script that wrote and returns has already had its checkpoint pushed for it.
 
 That is what lets a script experiment without moving the history: change something, push a checkpoint, measure, undo, round after round. The push of one round takes the place of the cell the undo before it stepped off, so the stack stops where it started, and the checkpoint the close pushes is a no_op for the same reason. The person is left with the history they had.
 

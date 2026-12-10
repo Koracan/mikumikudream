@@ -3,7 +3,7 @@ import mmdm
 
 #   A refusal is the one answer both a person and a caller can act on: the script writes nothing, and the sentence it says
 #   is the line the window shows and the code 'mmdm python' leaves behind, the same way an operator's own refusal is.
-Refused = mmdm.ContextRefusedError
+Refused = mmdm.OperatorError
 
 
 def call(_operator, **params):
