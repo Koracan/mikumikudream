@@ -384,8 +384,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
         # 脚本要把结果写进全局 result；只算 ['data'] 会留下空读数。
-        code = ("import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
-                if name not in face.SHAPES else face.prelude() + "result = face.data(%r%s)\n" % (name, named))
+        code = "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
         # 带 Windows 路径的脚本走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
         return self.call_ok(["run", "-"], stdin=code.encode("utf-8"))
 
@@ -411,7 +410,9 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         _state_proc, state = self.call_operator("state")
         self.assertNotIn("has_window", state,
                          "the session state document still carries the window cell: %r" % state)
-        _window_proc, window = self.call_operator("window")
+        _window_proc, window = self.call_ok(
+            ["run", "-"],
+            stdin=(face.prelude() + "result = face.data('window')\n").encode("utf-8"))
         self.assertIsInstance(window, dict, "the window reading is not one block: %r" % (window,))
         self.assertIs(window.get("has_window"), True,
                       "the window reading did not say this host has a real window: %r (an offscreen shell"
