@@ -209,7 +209,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void run_time_gesture();
     //   The time view's other gesture, the keyboard's ctrl+a: the same road, and the script reads the rows the view
     //   shows and the keys on them. False says the script did not land.
-    bool select_all_keys();
+    Q_INVOKABLE bool select_all_keys();
     //   The same road for the IK switch's three cells: the script decides which chain the selection is the goal of and
     //   what its frame's record is, and this window only runs it and says what it said when it did not land.
     void run_ik_script(const std::string &module);

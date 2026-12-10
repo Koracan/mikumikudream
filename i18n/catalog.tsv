@@ -47,6 +47,8 @@ action.redo	en	Redo
 action.redo	zh	重做
 action.save_project	en	Save Project
 action.save_project	zh	保存工程
+action.select_all_keys	en	Select All Keys
+action.select_all_keys	zh	全选键
 action.step_back_one	en	Previous Frame
 action.step_back_one	zh	上一帧
 action.step_back_ten	en	Back 10 Frames
@@ -123,6 +125,8 @@ action_tip.redo	en	Edit: redo
 action_tip.redo	zh	Edit：重做
 action_tip.save_project	en	File: save the project file
 action_tip.save_project	zh	File：保存工程
+action_tip.select_all_keys	en	Edit: select every key on every frame of the rows the time view shows
+action_tip.select_all_keys	zh	Edit：选中时间视图所示行上所有帧的键
 action_tip.step_back_one	en	View: move the cursor back one frame
 action_tip.step_back_one	zh	View：游标后退一帧
 action_tip.step_back_ten	en	View: move the cursor back ten frames

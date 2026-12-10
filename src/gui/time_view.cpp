@@ -797,17 +797,6 @@ void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pa
 
 void TimeView::set_gesture_callback(std::function<void()> callback) { gesture_happened_ = std::move(callback); }
 
-void TimeView::set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
-
-bool TimeView::send_key(int key) {
-    if (key != Qt::Key_Delete)
-        return false;
-    ++delete_presses_;
-    if (delete_pressed_)
-        delete_pressed_();
-    return true;
-}
-
 QString TimeView::filter_name_q() const { return QString::fromUtf8(row_filter_name(filter_)); }
 
 QString TimeView::play_label() const {

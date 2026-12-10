@@ -29,8 +29,8 @@ marked = {}
 
 
 def click(identity):
-    answer = mmdm.invoke_operator('structure_row', row=identity, mode='replace')
-    marked[identity] = len(answer['data'].get('marked') or [])
+    answer = mmdm.invoke_operator('select_row', row=identity, mode='replace')
+    marked[identity] = len(answer['data'].get('bones') or [])
     return answer
 
 
