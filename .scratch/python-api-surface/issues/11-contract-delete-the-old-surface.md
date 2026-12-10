@@ -6,11 +6,10 @@ Parent: ../spec.md
 
 **Blocked by:** 03, 04, 05, 06, 07, 08, 09, 10
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] mmdm 上没有 invoke_operator，调它报 AttributeError
 - [ ] 自有异常类只剩 OperatorError，异常上没有 exit_code 与 result
 - [ ] --api-json 的 schema 是 mmdm.api/2，两份二进制的表逐名相同
 - [ ] fast 与 full 两档全绿
 - [ ] 一次人工核对：dir(mmdm.ops) 的公开名与导出的可见名、docstring 首句与 summary
-
