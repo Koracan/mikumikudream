@@ -15,14 +15,8 @@ def _no_door(name):
     window.toast(i18n.tr('toast.problem.drop_unknown') % name, 'failure')
 
 
-def _why(failure):
-    #   算子自己的那句判词就在异常带着的 answer 里，比 str(failure) 少一层「operator 'x' failed:」的包装。
-    answer = getattr(failure, 'result', None)
-    return answer['error'] if isinstance(answer, dict) and answer.get('error') else str(failure)
-
-
 def _refused(path, failure):
-    why = _why(failure)
+    why = str(failure)
     _stderr('the dropped file %s could not be opened: %s' % (path, why))
     window.toast(i18n.tr('toast.problem.drop_failed') % (path, why), 'failure')
 

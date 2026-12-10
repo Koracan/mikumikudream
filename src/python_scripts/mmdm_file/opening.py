@@ -23,9 +23,9 @@ def open_a_path(path):
     if kind is None:
         raise ValueError('there is no door in this window for %s' % path)
     if kind == 'model':
-        return 'add_model', mmdm.invoke_operator('add_model', path=path)['data']
+        return 'add_model', mmdm.ops.add_model(path=path)
     if kind == 'project':
-        return 'open_project', mmdm.invoke_operator('open_project', path=path)['data']
-    camera = mmdm.invoke_operator('state')['data']['selected_camera']
+        return 'open_project', mmdm.ops.open_project(path=path)
+    camera = mmdm.ops.state()['selected_camera']
     door = 'open_camera' if camera else 'open_motion'
-    return door, mmdm.invoke_operator(door, path=path)['data']
+    return door, getattr(mmdm.ops, door)(path=path)

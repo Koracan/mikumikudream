@@ -4,10 +4,8 @@ FRAMES = (0, 1, 2, 30)
 
 
 def call(name, **params):
-    answer = mmdm.invoke_operator(name, **params)
-    print(answer['data'])
-    if answer['error']:
-        print(answer['error'])
+    answer = getattr(mmdm.ops, name)(**params)
+    print(answer)
     return answer
 
 

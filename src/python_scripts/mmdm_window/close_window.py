@@ -5,7 +5,7 @@ QUIT_BUTTONS = (('save', 'dialog.quit.save'), ('discard', 'dialog.quit.discard')
 
 
 def main():
-    if not mmdm.invoke_operator('state')['data']['dirty']:
+    if not mmdm.ops.state()['dirty']:
         return True
     answer = window.choice('dialog.quit.title', 'dialog.quit.question', QUIT_BUTTONS)
     if answer is None:
@@ -16,7 +16,7 @@ def main():
     if answer == 'save':
         import commands
         commands.the_commands.save_project()
-        if mmdm.invoke_operator('state')['data']['dirty']:
+        if mmdm.ops.state()['dirty']:
             print('the window was left open: the project was not saved')
             return False
     return True

@@ -10,11 +10,11 @@ NO_ANCHOR = ('model:0', -1)
 
 
 def call(name, **params):
-    return mmdm.invoke_operator(name, **params)
+    return getattr(mmdm.ops, name)(**params)
 
 
 def rows():
-    return call('row_model')['data']['rows']
+    return call('row_model')['rows']
 
 
 def index_of(rows, identity):

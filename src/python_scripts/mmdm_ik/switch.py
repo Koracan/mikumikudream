@@ -5,20 +5,12 @@ import mmdm
 #   is the line the window shows and the code 'mmdm python' leaves behind, the same way an operator's own refusal is.
 Refused = mmdm.ContextRefusedError
 
-_REFUSALS = (mmdm.ContextRefusedError, mmdm.FlagScopeError, mmdm.InvalidParamsError, mmdm.UnknownOperatorError)
-
 
 def call(_operator, **params):
     try:
-        answer = mmdm.invoke_operator(_operator, **params)
-    except _REFUSALS:
-        raise
-    except RuntimeError as failure:
-        held = getattr(failure, 'result', None)
-        raise Refused(held.get('error') or str(failure)) from None
-    if answer['error']:
-        raise Refused(answer['error'])
-    return answer['data']
+        return getattr(mmdm.ops, _operator)(**params)
+    except mmdm.OperatorError as failure:
+        raise Refused(str(failure)) from None
 
 
 #   The switch cell the properties reading carries for the selection: the chain whose goal the selection is, the frame

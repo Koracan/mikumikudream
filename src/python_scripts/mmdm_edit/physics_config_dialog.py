@@ -42,7 +42,7 @@ def words():
 def _beat_the_picture():
     """One beat of the picture on the canvas the window draws: the box reads the world after a drag, and the"""
     width, height = window.viewport_canvas()
-    mmdm.invoke_operator('beat', width=width, height=height)
+    mmdm.ops.beat(width=width, height=height)
 
 
 def _a_curve(curve):
@@ -213,7 +213,7 @@ class CurvePage(QWidget):
             params['point'] = (float(point[0]), float(point[1]))
         if handle:
             params['handle'] = handle
-        return mmdm.invoke_operator('curve_plot', **params)['data']
+        return mmdm.ops.curve_plot(**params)
 
     def mousePressEvent(self, event):
         at = event.position()
@@ -380,18 +380,15 @@ class PhysicsConfigDialog(QDialog):
         self._reason.setText('' if problem is None else a_sentence(*problem))
         if call is None:
             return None
-        answer = mmdm.invoke_operator(call[0], **call[1])
-        if answer.get('error'):
-            self._reason.setText(str(answer['error']))
-            print('nothing was written: %s' % answer['error'])
-        elif action != HOLD and action != DROP:
+        answer = getattr(mmdm.ops, call[0])(**call[1])
+        if action != HOLD and action != DROP:
             self._read_the_session_again()
         return answer
 
     def _read_the_session_again(self):
-        self._reading = mmdm.invoke_operator('state')['data']
+        self._reading = mmdm.ops.state()
         _beat_the_picture()
-        self._diagnostics = mmdm.invoke_operator('world_diagnostics')['data']
+        self._diagnostics = mmdm.ops.world_diagnostics()
         self._fill()
 
     def held(self):
@@ -435,9 +432,9 @@ def ask():
         return False
     if window._nobody_can_answer('physics configuration'):
         return False
-    reading = mmdm.invoke_operator('state')['data']
+    reading = mmdm.ops.state()
     _beat_the_picture()
-    diagnostics = mmdm.invoke_operator('world_diagnostics')['data']
+    diagnostics = mmdm.ops.world_diagnostics()
     dialog = PhysicsConfigDialog(reading, diagnostics)
     window._stand_over_the_main_window(dialog)
     dialog.exec()

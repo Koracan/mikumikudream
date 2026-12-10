@@ -7,9 +7,7 @@ def main():
     if decision is None:
         print('nothing was exported: nobody answered the export dialog')
         return
-    answer = mmdm.invoke_operator('export_baked_vmd', **decision)
-    if answer['error']:
-        print(answer['error'])
+    mmdm.ops.export_baked_vmd(**decision)
 
 
 main()

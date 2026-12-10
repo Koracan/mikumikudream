@@ -33,7 +33,7 @@ def a_script(*lines):
 
 READING = a_script(
     "import mmdm",
-    "seen = mmdm.invoke_operator('state')['data']",
+    "seen = mmdm.ops.state()",
     "result = {'edit_identity': seen['edit_identity'], 'undo_depth': seen['undo_depth'],",
     "          'undo_cursor': seen['undo_cursor'], 'cell': seen['history_cell_identity']}",
 )
@@ -51,14 +51,14 @@ def a_frame():
 def a_write(frame):
     return a_script(
         "import mmdm",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % frame,
+        "mmdm.ops.set_start_frame(frame=%d)" % frame,
     )
 
 
 def a_write_then_a_raise(frame):
     return a_script(
         "import mmdm",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % frame,
+        "mmdm.ops.set_start_frame(frame=%d)" % frame,
         "raise RuntimeError('this script was asked to fail')",
     )
 
@@ -67,21 +67,21 @@ def a_command_that_fails():
     return a_script(
         "import mmdm",
         "",
-        "@mmdm.command",
+        "@mmdm.callback",
         "def a_command_that_fails():",
-        "    mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "    mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
         "    raise RuntimeError('this command was asked to fail')",
         "",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
         "a_command_that_fails()",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
     )
 
 
 def a_console_line_that_fails():
     return a_script(
         "import mmdm",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
         "raise RuntimeError('this console line was asked to fail')",
     )
 
@@ -90,21 +90,21 @@ def a_console_line_that_fails_inside_a_run():
     return a_script(
         "import mmdm",
         "from mmdm import window",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
         "window.console(%s)" % json.dumps(a_console_line_that_fails()),
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
     )
 
 
 def a_refused_call_the_run_catches():
     return a_script(
         "import mmdm",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
         "try:",
-        "    mmdm.invoke_operator('set_start_frame', frame='not a frame')",
+        "    mmdm.ops.set_start_frame(frame='not a frame')",
         "except Exception:",
         "    pass",
-        "mmdm.invoke_operator('set_start_frame', frame=%d)" % a_frame(),
+        "mmdm.ops.set_start_frame(frame=%d)" % a_frame(),
     )
 
 THE_ARMS = {}

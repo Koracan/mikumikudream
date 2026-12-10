@@ -23,13 +23,13 @@ answer = mmdm.invoke_operator("set_frame", frame=7)
 print(answer["ok"], answer["data"]["frame"])
 ```
 
-### scope and command
-<!-- skill/scope and command: keep the operator door open for code that runs after the script returned, and report a command failure once -->
+### scope and callback
+<!-- skill/scope and callback: keep the operator door open for code that runs after the script returned, and report a callback failure once -->
 
 `{{module_entry:scope}}()` holds an operator door open for its `with` block. A script has one for its whole run; code that runs after it returned - a timer callback, a slot Qt calls later - needs a door of its own or its call is refused. A scope inside a scope opens nothing, and closing the inner one leaves the outer one open.
 `{{module_entry:undo_group}}()` names that layer as one undo step, and a step opened while one is already open is refused by name rather than joined: the block cannot become a second undo step inside the first.
 
-`{{module_entry:command}}` runs a function in a scope of its own and hands back its value; a failure is reported once by the front end and the wrapper returns None, so no exception reaches the caller. That is the wrapper a callback keeps around.
+`{{module_entry:callback}}` runs a function in a scope of its own and hands back its value; a failure is reported once by the front end and the wrapper returns None, so no exception reaches the caller. That is the wrapper a callback keeps around.
 
 ```python
 import mmdm
@@ -37,7 +37,7 @@ import mmdm
 with mmdm.scope():
     mmdm.invoke_operator("set_frame", frame=7)
 
-@mmdm.command
+@mmdm.callback
 def advance():
     mmdm.invoke_operator("step_frame", frames=1)
 ```

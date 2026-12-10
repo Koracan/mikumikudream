@@ -99,7 +99,7 @@ class UndoGroupTest(unittest.TestCase):
         before = self.reading()
         wrote = self.ran("def write_once():\n"
                          "    call('set_start_frame', frame=%d)\n"
-                         "wrapped = mmdm.command(write_once)\n"
+                         "wrapped = mmdm.callback(write_once)\n"
                          "returned = wrapped()\n"
                          "call('set_start_frame', frame=%d)\n"
                          "cells = call('state')['data']\n"

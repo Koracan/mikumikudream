@@ -8,9 +8,7 @@ def main():
     if path is None:
         print('no project was opened: nobody answered')
         return
-    answer = mmdm.invoke_operator('open_project', path=path)
-    if answer['error']:
-        print(answer['error'])
+    mmdm.ops.open_project(path=path)
 
 
 main()

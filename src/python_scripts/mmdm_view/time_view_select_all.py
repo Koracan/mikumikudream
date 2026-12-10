@@ -5,7 +5,7 @@ AGGREGATE = ('group', 'model')
 
 
 def call(name, **params):
-    return mmdm.invoke_operator(name, **params)
+    return getattr(mmdm.ops, name)(**params)
 
 
 def time_view():
@@ -24,7 +24,7 @@ def drawn_identities():
 
 
 def shown_rows():
-    rows = {row['identity']: row for row in call('row_model')['data']['rows']}
+    rows = {row['identity']: row for row in call('row_model')['rows']}
     return int(time_view().property('startFrame')), [rows[one] for one in drawn_identities() if one in rows]
 
 

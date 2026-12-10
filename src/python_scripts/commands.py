@@ -17,72 +17,72 @@ class Commands(QObject):
     scripts of the program's own script tree."""
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def import_model(self):
         _the_script('mmdm_file.import_model')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def import_motion(self):
         _the_script('mmdm_file.import_motion')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def open_project(self):
         _the_script('mmdm_file.open_project')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def save_project(self):
         _the_script('mmdm_file.save_project')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def export_baked_vmd(self):
         _the_script('mmdm_file.export_baked_vmd')
 
     @Slot('QVariantList')
-    @mmdm.command
+    @mmdm.callback
     def drop_files(self, urls):
         dropped.open_dropped(urls)
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def set_start_frame(self):
         _the_script('mmdm_edit.set_start_frame')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def physics_config(self):
         _the_script('mmdm_edit.physics_config')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def external_parent(self):
         _the_script('mmdm_edit.external_parent')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def copy_keys(self):
         _the_script('mmdm_edit.copy_keys')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def cut_keys(self):
         _the_script('mmdm_edit.cut_keys')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def paste_keys(self):
         _the_script('mmdm_edit.paste_keys')
 
     @Slot()
-    @mmdm.command
+    @mmdm.callback
     def paste_keys_relatively(self):
         _the_script('mmdm_edit.paste_keys_relatively')
 
     @Slot(result=bool)
-    @mmdm.command
+    @mmdm.callback
     def quit(self):
         return _the_script('mmdm_window.close_window')['the_window_closes']
 
