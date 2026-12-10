@@ -6,7 +6,7 @@ Parent: ../spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 脚本能按名调到每一条已注册的算子，参数就用它声明的 Python 类型
 - [ ] 成功调用返回 data 本身，没有 ok 与 error 两个键
@@ -15,4 +15,3 @@ Parent: ../spec.md
 - [ ] .pyi 与模块出自同一份导出，没有第二处名字清单
 - [ ] invoke_operator 与旧异常类的行为未变，现有用例全绿
 - [ ] 实现完成时人工核对一次：公开名与导出的可见名逐个对上（不写成判据）
-
