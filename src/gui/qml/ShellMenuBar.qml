@@ -122,6 +122,11 @@ MenuBar {
         }
 
         ShellAction {
+            objectName: "mmdm_action_select_all_keys"
+            onTriggered: backend.select_all_keys()
+        }
+
+        ShellAction {
             objectName: "mmdm_action_edit_start_frame"
             enabled: backend.commandsReady
             onTriggered: commands.set_start_frame()

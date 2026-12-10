@@ -5,8 +5,6 @@
 #include "gui/window.h"
 
 #include "core/text_builder.h"
-#include "operators/row_model.h"
-#include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>
@@ -29,13 +27,6 @@ using operators::Answer;
 using operators::AnswerWith;
 using operators::OperatorData;
 using operators::Params;
-
-std::string selection_text_of(const StructureView &view) {
-    std::string marked;
-    for (const values::RowIdentity &identity : view.marked_rows())
-        marked += (marked.empty() ? "" : ",") + identity.text();
-    return marked;
-}
 
 std::vector<std::string> cells_only_a_window_has() {
     return {"rows",    "identities", "folded",  "current", "marked",  "paints",
@@ -179,58 +170,6 @@ void write_menu_data(OperatorData &data, const std::string &row, const RowMenu &
     data.end_array();
     data.key("chosen").integer(menu.chosen);
     data.key("landed").text(menu.landed);
-}
-
-//   What one click on one row left: a group row only folds, and any other row is the selection this click named. The two
-//   branches are one writer because they are one answer, and each writes only the cells it has.
-struct ClickFacts {
-    std::string row;
-    std::string mode;
-    bool folded = false;
-    std::vector<std::string> folded_rows;
-    long long indicator_presses = 0;
-    long long indicator_toggles = 0;
-    std::string current;
-    std::string selected;
-    long long rows = 0;
-    long long bones = 0;
-    long long morphs = 0;
-    bool camera = false;
-    std::string main;
-    std::vector<std::string> marked;
-    std::string refused;
-};
-
-void write_row_click_data(OperatorData &data, const ClickFacts &facts) {
-    data.key("row").text(facts.row);
-    data.key("mode").text(facts.mode);
-    if (facts.folded) {
-        data.key("folded").truth(true);
-        data.key("folded_rows");
-        write_a_list_of_names(data, facts.folded_rows);
-        data.key("indicator_presses").integer(facts.indicator_presses);
-        data.key("indicator_toggles").integer(facts.indicator_toggles);
-        data.key("current").text(facts.current);
-        data.key("selected").text(facts.selected);
-        return;
-    }
-    data.key("rows").integer(facts.rows);
-    data.key("bones").integer(facts.bones);
-    data.key("morphs").integer(facts.morphs);
-    data.key("camera").truth(facts.camera);
-    data.key("main").text(facts.main);
-    data.key("marked");
-    write_a_list_of_names(data, facts.marked);
-    data.key("current").text(facts.current);
-    data.key("refused").text(facts.refused);
-}
-
-ClickFacts a_click_that_folds() {
-    ClickFacts facts;
-    facts.mode = StructureView::a_click_gesture_name(StructureView::ClickGesture::Replace);
-    facts.folded = true;
-    facts.folded_rows.push_back(std::string());
-    return facts;
 }
 
 }
@@ -412,133 +351,6 @@ void register_structure_calls() {
                 return answer;
             }
             write_menu_data(data, identity, menu);
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "structure_row", "click one row of the structure view and answer the selection it left",
-        {
-            {"row", true,
-             TextBuilder()
-                 .literal("which row to click, by its identity - ")
-                 .literal(values::row_identity_syntax_text())
-                 .take(),
-             "", operators::ParamType::Text},
-            {"mode", false,
-             "how this click changes the selection: replace is the plain click (the set becomes this"
-             " row), add is the control click (the row goes into the set, and a row that is already in"
-             " it comes out), remove takes it out, extend is the shift click (every bone between the"
-             " current row and this one). The default is replace",
-             "replace,add,remove,extend", operators::ParamType::Text},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            ClickFacts selection;
-            selection.mode = StructureView::a_click_gesture_name(StructureView::ClickGesture::Replace);
-            selection.marked.push_back(std::string());
-            write_row_click_data(data, selection);
-            write_row_click_data(data, a_click_that_folds());
-        },
-        [](const Params &params, OperatorData data, const EditData &edit, const session::View &,
-           const session::EditStack &) {
-            Answer answer;
-            const std::string identity{operators::param_text(params, "row")};
-            values::RowIdentity parsed;
-            MainWindow *window = window_or_nothing("structure_row", answer);
-            if (window == nullptr)
-                return answer;
-            if (!values::parse_row_identity(identity, &parsed)) {
-                answer.refuse(TextBuilder()
-                                  .literal("structure_row: refusing: '")
-                                  .literal(identity)
-                                  .literal("' is not a row identity (")
-                                  .literal(values::row_identity_syntax_text())
-                                  .literal("); nothing was done"));
-                return answer;
-            }
-            StructureView::ClickGesture gesture = StructureView::ClickGesture::Replace;
-            const std::string gesture_text{operators::param_text(params, "mode")};
-            if (!gesture_text.empty() && !StructureView::a_click_gesture_named(gesture_text, &gesture)) {
-                answer.refuse(TextBuilder()
-                                  .literal("structure_row: refusing: '")
-                                  .literal(gesture_text)
-                                  .literal("' is not a way a click changes the selection (the ways are ")
-                                  .literal(StructureView::kClickGestureNames)
-                                  .literal("); nothing was done"));
-                return answer;
-            }
-            StructureView *structure = window->structure();
-            if (structure == nullptr) {
-                answer.refuse("structure_row: this window has no structure view widget, so there is no row to"
-                              " click; nothing was done");
-                return answer;
-            }
-            const values::RowModel &rows = operators::rows_of(edit);
-            const values::Row *row = find_row(rows, parsed);
-            if (row == nullptr) {
-                answer.refuse(TextBuilder()
-                                  .literal("structure_row: refusing: the row '")
-                                  .literal(identity)
-                                  .literal("' is not in this session's row model (it holds ")
-                                  .integer(static_cast<long long>(rows.rows.size()))
-                                  .literal(" row(s)); nothing was done"));
-                return answer;
-            }
-            if (parsed.kind == values::RowKind::Group) {
-                if (!structure->press_indicator(parsed)) {
-                    answer.refuse(TextBuilder()
-                                      .literal("structure_row: refusing: the group row '")
-                                      .literal(identity)
-                                      .literal("' has no expand symbol to press (the rows it stands for are not in"
-                                               " this window's tree); nothing was done"));
-                    return answer;
-                }
-                ClickFacts facts;
-                facts.row = identity;
-                facts.mode = StructureView::a_click_gesture_name(gesture);
-                facts.folded = true;
-                facts.folded_rows = structure->folded_rows();
-                facts.indicator_presses = structure->indicator_presses();
-                facts.indicator_toggles = structure->indicator_toggles();
-                facts.current = structure->current_row();
-                facts.selected = selection_text_of(*structure);
-                write_row_click_data(data, facts);
-                return answer;
-            }
-            const std::vector<std::pair<values::RowIdentity, values::SelectMode>> touched =
-                structure->rows_this_click_names(parsed, gesture);
-            structure->set_current_row(parsed);
-            std::string refused;
-            for (const std::pair<values::RowIdentity, values::SelectMode> &one : touched) {
-                operators::Params row_params;
-                const std::string row_text = one.first.text();
-                operators::put_param(row_params, "select_row", "row", row_text);
-                operators::put_param(row_params, "select_row", "mode", select_mode_name(one.second));
-                operators::OperatorResult landed;
-                const operators::CallStatus status = window->call("select_row", row_params, landed);
-                if (status == operators::CallStatus::Ran && landed.ok)
-                    continue;
-                refused = landed.error.empty() ? operators::call_status_text(status, landed.ok) : landed.error;
-                break;
-            }
-            const session::Selection &selection = window->session().view().selection();
-            const values::SelectionRows marks = values::selection_rows_of(edit, selection, rows);
-            ClickFacts facts;
-            facts.row = identity;
-            facts.mode = StructureView::a_click_gesture_name(gesture);
-            facts.rows = static_cast<long long>(touched.size());
-            facts.bones = static_cast<long long>(selection.bones.size());
-            facts.morphs = static_cast<long long>(selection.morphs.size());
-            facts.camera = selection.on_scene_camera;
-            facts.main = marks.main ? marks.main->text() : std::string();
-            facts.marked.reserve(marks.members.size());
-            for (const values::RowIdentity &one : marks.members)
-                facts.marked.push_back(one.text());
-            facts.current = structure->current_row();
-            facts.refused = refused;
-            write_row_click_data(data, facts);
-            if (!refused.empty())
-                answer.refuse(refused);
             return answer;
         }));
 }

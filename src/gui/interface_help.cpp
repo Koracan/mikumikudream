@@ -30,9 +30,6 @@ void write_help_data(OperatorData data, const std::string &kind, const std::stri
     data.key("payload").text(text);
 }
 
-//   What a line of the console printed: the text the script's own object spelled, not a sentence of this layer's.
-void write_console_data(OperatorData data, const std::string &output) { data.key("output").text(output); }
-
 //   What this build is: the versions it was built with and the front end that holds this window.
 std::string help_about_text() {
     return TextBuilder()
@@ -75,26 +72,6 @@ operators::AnswerWith<session::View> a_help_page(operators::AnswerWith<session::
 }
 
 void register_help_calls() {
-    operators::Operator console = a_call(
-        "console",
-        "run one line of Python in the console panel on this window's session and answer what it printed: its data"
-        " carries the text that line spelled",
-        {
-            {"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
-             operators::ParamType::Text},
-        },
-        [](const Params &params, OperatorData data, const EditData &, const session::View &,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("console", answer);
-            if (window == nullptr)
-                return answer;
-            write_console_data(data, window->run_console_line(std::string(operators::param_text(params, "code"))));
-            return answer;
-        });
-    console.declares_data = [](io::DataSink &sink) { write_console_data(OperatorData(sink), std::string()); };
-    add_operator(console);
-
     operators::Operator about = a_call(
         "help_about",
         "what this build is: the versions it was built with and the front end this window is. Its data names the page"

@@ -5,13 +5,10 @@
 
 #include "operators/row_model.h"
 #include "operators/values.h"
-#include "session/view_write.h"
 
 #include "core/switch.h"
-#include "core/text_builder.h"
 
 #include <QtCore/QRect>
-#include <QtCore/QString>
 
 #include <string>
 #include <vector>
@@ -20,12 +17,8 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   The one key the time view judges: the values cell a script reads and the key a press lands on are this line.
-constexpr const char *kTheKeyThisViewJudges = "delete";
-
 using operators::add_operator;
 using operators::Answer;
-using operators::AnswerWith;
 using operators::OperatorData;
 using operators::Params;
 
@@ -275,24 +268,10 @@ GestureFacts a_gesture_on_a_key() {
     return facts;
 }
 
-//   One key typed into the view: which key, how many presses it took and the call it landed on.
-void write_time_key_data(OperatorData &data, const std::string &key, long long presses, const std::string &landed) {
-    data.key("key").text(key);
-    data.key("presses").integer(presses);
-    data.key("landed").text(landed);
 }
 
-//   One text typed into the frame box, and the frame it took.
-void write_time_frame_data(OperatorData &data, const std::string &text, long long frame) {
-    data.key("text").text(text);
-    data.key("frame").integer(frame);
-}
-
-}
-
-//   The four calls of this window's time surface: what it shows, the key it takes, the frame box and the gesture the
-//   pointer is making. The widget behind them is this tree's, and the gesture is the one call that answers and writes
-//   nothing.
+//   The two calls of this window's time surface: what it shows and the gesture the pointer is making. The widget behind
+//   them is this tree's, and the gesture is the call that answers and writes nothing.
 void register_time_calls() {
     add_operator(a_call_with_data(
         "time_view", "the rows, the columns and the keys the time view shows", {},
@@ -313,101 +292,6 @@ void register_time_calls() {
             }
             write_time_view_data(data,
                                  time_view_facts_of(*view, session_view.selection().keys, operators::rows_of(edit)));
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "time_key", "type one key into the time view and answer what it did",
-        {
-            {"key", true, "which key to type (the values cell lists the one this view judges)", kTheKeyThisViewJudges,
-             operators::ParamType::Text},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_time_key_data(data, std::string(), 0, std::string());
-        },
-        [](const Params &params, OperatorData data, const EditData &, const session::View &,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("time_key", answer);
-            if (window == nullptr)
-                return answer;
-            const std::string key{operators::param_text(params, "key")};
-            if (key != kTheKeyThisViewJudges) {
-                answer.refuse(TextBuilder()
-                                  .literal("time_key: refusing: '")
-                                  .literal(key)
-                                  .literal("' is not a key this view judges (the one is delete); nothing was done"));
-                return answer;
-            }
-            TimeView *view = window->time_view();
-            if (view == nullptr) {
-                answer.refuse("time_key: this window has no time view widget; nothing was done");
-                return answer;
-            }
-            const std::string before = window->last_answer_command();
-            const long long presses_before = view->delete_presses();
-            view->send_key(Qt::Key_Delete);
-            const std::string landed =
-                before == window->last_answer_command() ? std::string() : window->last_answer_command();
-            write_time_key_data(data, key, view->delete_presses() - presses_before, landed);
-            return answer;
-        }));
-
-    //   The time view's other key: ctrl+a hands the same gesture a script answers, and the script reads the rows the
-    //   filter lets through and writes the selection one row at a time through select_keys. This call only asks that
-    //   window for it.
-    operators::Operator select_all = a_call(
-        "select_all_keys",
-        "select every key on every frame of the rows the time view shows, by the script this program carries: which"
-        " rows those are is the filter's answer",
-        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("select_all_keys", answer);
-            if (window == nullptr)
-                return answer;
-            if (window->time_view() == nullptr) {
-                answer.refuse("select_all_keys: this window has no time view widget; nothing was done");
-                return answer;
-            }
-            if (!window->select_all_keys()) {
-                answer.refuse("select_all_keys: the time view's select-all script did not land; the selection stands as"
-                              " that script left it");
-            }
-            return answer;
-        });
-    select_all.declares_data = [](io::DataSink &) {};
-    add_operator(select_all);
-
-    add_operator(a_call_with_data(
-        "time_frame", "type into the frame box of the time view and answer the frame it took",
-        {
-            {"text", true, "the text the frame box holds, unchanged (the refusal quotes it back)", "",
-             operators::ParamType::Text},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_time_frame_data(data, std::string(), 0);
-        },
-        [](const Params &params, OperatorData data, const EditData &, const session::View &view,
-           const session::EditStack &) {
-            AnswerWith<session::View> answer;
-            answer.view() = view;
-            MainWindow *window = window_of_this_run();
-            TimeView *time_view = window != nullptr ? window->time_view() : nullptr;
-            if (time_view == nullptr) {
-                answer.refuse("time_frame: this run has no time view, so there is no frame box;"
-                              " nothing was done");
-                return answer;
-            }
-            const std::string text{operators::param_text(params, "text")};
-            const TimeView::FrameSubmission submitted = time_view->submit_frame_text(QString::fromStdString(text));
-            if (!submitted.ok) {
-                answer.refuse(TextBuilder().literal("time_frame: refusing: ").literal(submitted.problem));
-                return answer;
-            }
-            answer.view() = session::write_cursor(view, submitted.frame);
-            write_time_frame_data(data, text, submitted.frame);
             return answer;
         }));
 
