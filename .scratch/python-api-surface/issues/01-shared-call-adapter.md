@@ -15,8 +15,8 @@ Parent: ../spec.md
 
 ## Comments
 
-分支 pas-01，基于 fdd6497b；收尾提交见 `git log`（提交信息 "tests: the call adapter is one file"）。
-新文件 `tests/operator_call_support.py`（47 行），改 68 个既有文件，合计 69 个文件 / +332 −907 行。
+分支 pas-01，基于 fdd6497b。代码收在 f74d842c（"tests: the call adapter is one file"）；票的状态与下面这段读数在那之后补进同一分支的一次登记提交里。
+新文件 `tests/operator_call_support.py`（47 行），改 69 个既有 `tests/` 文件；f74d842c 共 71 个路径 / +418 −912 行。
 
 读数（本工作树）：
 
