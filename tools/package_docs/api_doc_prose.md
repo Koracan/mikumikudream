@@ -106,9 +106,9 @@ Only the GUI program links Qt, and a script reaches that same Qt through PySide6
 
 Parts of the window are QObjects with stable object names: find one with `findChild`, or walk the scene and read what it carries. A menu's rows carry their own names too, so no list of them is needed here. Do not synthesize input: mmdm.ui.press_key and mmdm.ui.pointer press and click through the window's own path and answer where it landed; a request they cannot make answers one error entry holding the sentence that says why.
 
-### Availability and previews
+### The two previews
 
-Window-layer operators exist only where a window exists; calling one elsewhere reports no such name rather than refusing the context. Export preview is for readings you compare: it replays from the start frame to the requested frame, bit for bit. Real-time continues from current state and is not reproducible. A drawable window opens in real-time, every other session including a headless one opens in export, and for scripts `{{operator:set_preview}}` sets the session's preview. Editing writes the same bytes in either preview. Only export preview reaches the product: delivery and bake read it regardless of what the window shows.
+Export preview is for readings you compare: it replays from the start frame to the requested frame, bit for bit. Real-time continues from current state and is not reproducible. A drawable window opens in real-time, every other session including a headless one opens in export, and for scripts `{{operator:set_preview}}` sets the session's preview. Editing writes the same bytes in either preview. Only export preview reaches the product: delivery and bake read it regardless of what the window shows.
 
 ## Operators
 
