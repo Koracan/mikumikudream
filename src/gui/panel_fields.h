@@ -107,30 +107,9 @@ inline std::string edit_phase_values(std::string_view separator) {
     return out.take();
 }
 
-//   The two phases a curve gesture has: hold puts a draft curve into the view, drop takes it out again and leaves every
-//   other candidate where it is.
-enum class CurvePhase { Hold, Drop, kCount };
-
-inline constexpr const char *kCurvePhaseNames[] = {"hold", "drop"};
-static_assert(std::size(kCurvePhaseNames) == static_cast<std::size_t>(CurvePhase::kCount));
-
-inline const char *curve_phase_name(CurvePhase phase) { return kCurvePhaseNames[static_cast<std::size_t>(phase)]; }
-
-inline bool curve_phase_from(std::string_view text, CurvePhase *out) {
-    for (std::size_t slot = 0; slot < static_cast<std::size_t>(CurvePhase::kCount); slot++) {
-        if (text != kCurvePhaseNames[slot])
-            continue;
-        *out = static_cast<CurvePhase>(slot);
-        return true;
-    }
-    return false;
-}
-
-inline std::string curve_phase_values(std::string_view separator) {
-    TextBuilder out;
-    operators::write_joined(out, kCurvePhaseNames, std::size(kCurvePhaseNames), separator);
-    return out.take();
-}
+//   A curve gesture's phase is the operator layer's own closed set: the calls that carry it name its values, so this
+//   layer reads it under that one name.
+using operators::CurvePhase;
 
 }
 }

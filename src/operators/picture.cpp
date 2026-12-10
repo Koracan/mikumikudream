@@ -109,6 +109,23 @@ void write_pick_data(OperatorData data, const PickReading &reading) {
     data.key("problem").text(reading.problem);
 }
 
+//   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
+//   world position it was drawn at.
+void write_pixel_of_data(OperatorData &data, const BonePixel &where) {
+    data.key("model").text(where.model_cell);
+    data.key("bone").integer(where.bone);
+    data.key("bone_name").text(where.bone_name);
+    data.key("frame").integer(where.frame);
+    data.key("size").text(TextBuilder().integer(where.width).literal("x").integer(where.height).take());
+    data.key("pixel_x").number(where.pixel_x);
+    data.key("pixel_y").number(where.pixel_y);
+    data.key("world").begin_array();
+    data.number(where.world.x);
+    data.number(where.world.y);
+    data.number(where.world.z);
+    data.end_array();
+}
+
 //   The candidate the decision came out of: the same bone (or the same controller) and a marker the pixel is inside,
 //   which is the only row decide_pick_core can have taken.
 const session::PickCandidate *candidate_that_won(const session::PickResult &pick) {
@@ -488,12 +505,37 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     return answer;
 }
 
+//   Where one bone of the model this session stands on lands in the canvas this call names, at the frame the session
+//   stands on. The canvas belongs to the caller - the window's own viewport widget, a script's own declaration - so a
+//   call that names none is refused instead of being handed one nobody asked for.
+Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const EditData &edit,
+                                const session::View &view, const session::EditStack &) {
+    Answer answer;
+    const int bone = static_cast<int>(param_integer(params, "bone"));
+    std::string no_canvas;
+    const ViewportSite site = canvas_a_call_names(params, "pixel_of", &no_canvas);
+    if (!no_canvas.empty()) {
+        answer.refuse(no_canvas);
+        return answer;
+    }
+    const BonePixel where = pixel_of_a_bone(edit, view, site, bone);
+    if (!where.ok) {
+        answer.refuse(
+            TextBuilder().literal("pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
+        return answer;
+    }
+    write_pixel_of_data(data, where);
+    return answer;
+}
+
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Both of them read the three values and write none of them, and neither is handed the state.
+//   proves it. All three of them read the three values and write none of them, and none is handed the state.
 static_assert(writes_of_implementation<decltype(&pick_under_a_pixel)>.empty());
 static_assert(writes_of_implementation<decltype(&frame_drawn_to_a_file)>.empty());
+static_assert(writes_of_implementation<decltype(&pixel_one_bone_stands_on)>.empty());
 static_assert(!touches_state_of_implementation<decltype(&pick_under_a_pixel)>);
 static_assert(!touches_state_of_implementation<decltype(&frame_drawn_to_a_file)>);
+static_assert(!touches_state_of_implementation<decltype(&pixel_one_bone_stands_on)>);
 
 template <class Implementation>
 Operator a_picture_operator(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -627,6 +669,18 @@ void register_picture_family() {
                                   &colours);
     };
     add_operator(frame);
+
+    Operator pixel = a_picture_operator("pixel_of", OperatorVisibility::Internal, pixel_one_bone_stands_on);
+    pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
+    pixel.params = {OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
+                    OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
+                    OperatorParam{"bone", true, "which bone, by the index the session's own bone list gives it", "",
+                                  ParamType::Integer}};
+    pixel.declares_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_pixel_of_data(data, BonePixel{});
+    };
+    add_operator(pixel);
 }
 
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {

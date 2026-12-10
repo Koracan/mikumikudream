@@ -25,6 +25,7 @@
 #include "operators/row_model.h"
 #include "operators/scene_family.h"
 #include "operators/state_family.h"
+#include "operators/view_reads.h"
 #include "operators/view_writes.h"
 #include "operators/writing_family.h"
 
@@ -49,6 +50,7 @@ void register_every_family() {
     register_camera_family();
     register_frame_family();
     register_view_writes();
+    register_view_reads_family();
     register_picture_family();
     register_gesture_writes();
     register_ik_writes();

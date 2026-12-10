@@ -6,7 +6,6 @@
 
 #include "core/text_builder.h"
 #include "operators/operator.h"
-#include "operators/values.h"
 
 #include <string>
 
@@ -18,14 +17,6 @@ using operators::add_operator;
 using operators::Answer;
 using operators::OperatorData;
 using operators::Params;
-
-//   The four switches the picture this viewport draws is made of.
-void write_display_switches(OperatorData &data, bool gizmo, bool grid, bool axes, bool overlay) {
-    data.key("gizmo").truth(gizmo);
-    data.key("grid").truth(grid);
-    data.key("axes").truth(axes);
-    data.key("overlay").truth(overlay);
-}
 
 //   Whether a divider divides this panel: the help panel is a dock of its own, and dividing it is no divider's job.
 bool a_divider_divides(session::AppPanel panel) { return panel != session::AppPanel::Help; }
@@ -42,12 +33,6 @@ std::string divided_panel_names_text(const std::string &separator) {
         text.literal(session::app_panel_name(panel));
     }
     return text.take();
-}
-
-//   How the playback stands and the frame it stands on.
-void write_playback_data(OperatorData &data, bool playing, long long frame) {
-    data.key("playing").truth(playing);
-    data.key("frame").integer(frame);
 }
 
 //   The language this window speaks now and the menu titles it carries in it.
@@ -68,48 +53,9 @@ void write_divider_data(OperatorData &data, const std::string &panel, long long 
 
 }
 
-//   Four readings and one mover. The readings answer the view's own cells; the mover takes pixels from one pane of this
-//   window and gives them to the sheet's neighbour, which is a fact of the window and not of the session.
+//   Two calls of this window's own shell and one mover. The mover takes pixels from one pane of this window and gives
+//   them to the sheet's neighbour, which is a fact of the window and not of the session.
 void register_panel_calls() {
-    add_operator(a_call_with_data(
-        "display_switches",
-        "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay", {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_display_switches(data, false, false, false, false);
-        },
-        [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
-            Answer answer;
-            const cpu_render::DisplayOptions &display = view.display();
-            write_display_switches(data, display.gizmo, display.grid, display.axes, view.overlay());
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "panel_switches", "which of the panels this window shows", {},
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_panel_switches(data, session::AppViewFlags{});
-        },
-        [](const Params &, OperatorData data, const EditData &, const session::View &view, const session::EditStack &) {
-            Answer answer;
-            write_panel_switches(data, view.panels());
-            return answer;
-        }));
-
-    add_operator(a_visible_call_with_data(
-        "playback", {}, "how the playback stands: whether it runs, the frame it stands on and the speed it runs at",
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_playback_data(data, false, 0);
-        },
-        [](const Params &, OperatorData data, const EditData &edit, const session::View &view,
-           const session::EditStack &) {
-            Answer answer;
-            write_playback_data(data, view.playing(), operators::display_frame(edit, view));
-            return answer;
-        }));
-
     //   The language is one cell of the projection, so this call moves that cell; the publish the closing scope brings
     //   makes every panel read the catalog again, and the menu titles in the answer are read off the same catalog.
     add_operator(a_visible_call_with_data(

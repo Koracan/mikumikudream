@@ -16,7 +16,6 @@
 #include "operators/gizmo_machine.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/derived_store.h"
-#include "operators/picture.h"
 #include "operators/rig_family.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"
@@ -237,23 +236,6 @@ void write_ledger_data(OperatorData &data, const LedgerFacts &facts) {
     }
 }
 
-//   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
-//   world position it was drawn at.
-void write_pixel_of_data(OperatorData &data, const operators::BonePixel &where) {
-    data.key("model").text(where.model_cell);
-    data.key("bone").integer(where.bone);
-    data.key("bone_name").text(where.bone_name);
-    data.key("frame").integer(where.frame);
-    data.key("size").text(TextBuilder().integer(where.width).literal("x").integer(where.height).take());
-    data.key("pixel_x").number(where.pixel_x);
-    data.key("pixel_y").number(where.pixel_y);
-    data.key("world").begin_array();
-    data.number(where.world.x);
-    data.number(where.world.y);
-    data.number(where.world.z);
-    data.end_array();
-}
-
 //   The pointer the viewport widget's own handlers last received, as that widget recorded it.
 void write_viewport_pointer_data(OperatorData &data, const PointerEvent &pointer, long long pointer_events) {
     data.key("phase").text(pointer.phase ? view_pointer_phase_name(*pointer.phase) : "");
@@ -373,40 +355,6 @@ void register_viewport_calls() {
             facts.cursor = view.cursor();
             facts.notes = report.notes;
             write_ledger_data(data, facts);
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "pixel_of", "the pixel one bone stands on in this viewport at the frame the session stands on",
-        {
-            {"bone", true, "which bone, by the index the session's own bone list gives it", "",
-             operators::ParamType::Integer},
-        },
-        [](io::DataSink &sink) {
-            OperatorData data(sink);
-            write_pixel_of_data(data, operators::BonePixel{});
-        },
-        [](const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-           const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = window_or_nothing("pixel_of", answer);
-            if (window == nullptr)
-                return answer;
-            const int bone = static_cast<int>(operators::param_integer(params, "bone"));
-            std::string no_canvas;
-            const ViewportSite site = canvas_of_window(&no_canvas);
-            if (!site.known()) {
-                answer.refuse(
-                    TextBuilder().literal("pixel_of: refusing: ").literal(no_canvas).literal("; nothing was read"));
-                return answer;
-            }
-            const operators::BonePixel where = operators::pixel_of_a_bone(edit, view, site, bone);
-            if (!where.ok) {
-                answer.refuse(
-                    TextBuilder().literal("pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
-                return answer;
-            }
-            write_pixel_of_data(data, where);
             return answer;
         }));
 

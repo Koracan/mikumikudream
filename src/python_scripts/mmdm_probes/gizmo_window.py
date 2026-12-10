@@ -1,4 +1,5 @@
 import mmdm
+from mmdm import ui
 
 BONE = 0
 DRAG = 20.0
@@ -15,14 +16,15 @@ def call(name, **params):
 # One model is named the way the readings write it down: the session keeps no "the model added last", so a script that
 # means one model says which one.
 MODEL = mmdm.invoke_operator('state')['data']['models'][0]['identity']
+WIDTH, HEIGHT = ui.viewport_canvas()
 
 call('select_bone', index=BONE, model=MODEL)
-here = call('pixel_of', bone=BONE)['data']
+here = call('pixel_of', width=WIDTH, height=HEIGHT, bone=BONE)['data']
 px, py = here['pixel_x'], here['pixel_y']
 call('beat_viewport')
 call('viewport_pointer', phase='press', x=px, y=py)
 call('viewport_pointer', phase='move', button='left', held=True, x=px + DRAG, y=py)
 call('beat_viewport')
 call('viewport_pointer', phase='release', button='left', x=px + DRAG, y=py)
-call('pixel_of', bone=BONE)
+call('pixel_of', width=WIDTH, height=HEIGHT, bone=BONE)
 call('beat_viewport')

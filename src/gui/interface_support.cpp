@@ -80,13 +80,6 @@ ViewportSite canvas_of_window(std::string *refusal) {
     return site;
 }
 
-void write_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels) {
-    for (const session::AppPanel panel : session::app_panels()) {
-        const bool *cell = session::panel_cell(&panels, panel);
-        data.key(session::app_panel_name(panel)).truth(cell != nullptr && *cell);
-    }
-}
-
 void write_output(operators::OperatorData &data, const ManifestEntry &file) {
     data.begin_object();
     data.key("role").text(file.role);

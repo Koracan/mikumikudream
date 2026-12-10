@@ -195,7 +195,7 @@ bool MainWindow::hold_the_candidate_curve(CurvePhase phase, const std::string &c
     }
     const char *entry = four_curves ? "hold_bone_curve" : "hold_camera_curve";
     operators::Params params;
-    operators::put_param(params, entry, "phase", curve_phase_name(phase));
+    operators::put_param(params, entry, "phase", operators::curve_phase_name(phase));
     operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
     if (four_curves) {
         operators::put_param(params, entry, "bone", reading.name);
