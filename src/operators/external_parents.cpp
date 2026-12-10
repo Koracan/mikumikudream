@@ -206,7 +206,7 @@ AnswerWith<EditData> external_parent_written(const Params &params, OperatorData 
     if (node.empty())
         return a_refusal(edit, TextBuilder()
                                    .literal(op)
-                                   .literal(": refusing: no node was named: --node wants the name of a bone of that"
+                                   .literal(": refusing: no node was named: node wants the name of a bone of that"
                                             " model or of a controller its chain plan names -- nothing was written")
                                    .take());
     const std::string target_text{param_text(params, "target_model")};
@@ -484,7 +484,7 @@ void register_external_parents() {
         " there, or take this frame's record of that node away: a node is a bone of its model or a controller its chain"
         " plan names, and the target is a model identity (#3) and a bone name. A record holds until the node's next"
         " record; nothing is bound before the first. Both target cells out writes the record saying the node hangs on"
-        " nothing from here on; naming only one is refused. --delete takes this frame's record out whole, so the record"
+        " nothing from here on; naming only one is refused. delete takes this frame's record out whole, so the record"
         " before it holds again, and names no target; a call carrying both is refused. Refused by name: the node is the"
         " target itself, the target model or bone is missing, the edge would close a ring this frame, or the node is an"
         " IK-solved or physics bone. A record already there writes nothing (no_op); a delete at a frame with no record is"
