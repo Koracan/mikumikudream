@@ -25,8 +25,10 @@ MMDM = product_exe.cli()
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 
 #: 表里报 visible 的这些条。
-TURNED_VISIBLE = ("beat_viewport", "refresh_widgets", "properties", "playback", "timeline",
-                  "discard_candidate_pose", "keymap", "window_key", "window_pointer", "dump_bones")
+TURNED_VISIBLE = ("beat_viewport", "properties", "playback", "timeline",
+                  "discard_candidate_pose", "keymap", "dump_bones")
+#: 窗口自己拿着、不再进表的这几个名字。
+NO_LONGER_IN_THE_TABLE = ("refresh_widgets", "window_key", "window_pointer", "console")
 #: 表里报 internal 的这些条。
 TURNED_INTERNAL = ("select_bone", "select_model", "switch_physics", "model_usage", "appearance",
                    "pixel_of", "edit_pose", "edit_camera", "edit_morph")
@@ -120,6 +122,10 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
         for name in TURNED_INTERNAL:
             self.assertIn(name, self.visibility)
             self.assertFalse(self.visibility[name], name)
+
+    def test_the_window_facilities_are_no_longer_in_the_table(self):
+        self.assertEqual([name for name in NO_LONGER_IN_THE_TABLE if name in self.visibility], [],
+                         "these names are still operators, so a script would reach them through the table again")
 
     def test_the_seven_still_answer_the_cells_the_table_declares(self):
         calls = the_calls_arm()

@@ -28,6 +28,7 @@ MARK = "[T496] "
 PREAMBLE = """
 import json
 import mmdm
+from mmdm import ui
 
 MODEL = %r
 MORPH = %r
@@ -129,36 +130,36 @@ say(report)
 WINDOW = PREAMBLE + """
 def typed(text):
     for char in text:
-        call("window_key", key=char)
+        ui.press_key(key=char)
 
 
 def typed_number(text):
     for char in text:
-        call("window_key", key="period" if char == "." else char)
+        ui.press_key(key="period" if char == "." else char)
 
 
 mmdm.invoke_operator("new_project")
 mmdm.invoke_operator("add_model", path=MODEL)
 mmdm.invoke_operator("select_row", row="model:0")
 mmdm.invoke_operator("select_row", row="morph:0")
-mmdm.invoke_operator("refresh_widgets")
+ui.refresh_widgets()
 report = {"before": {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                      "keys": key_frames("morph"), "focus": (call("window")["data"] or {}).get("focus")}}
 call("window_focus", widget="mmdm_prop_morph")
 report["focused"] = (call("window")["data"] or {}).get("focus")
 typed_number("0.5")
-call("refresh_widgets")
+ui.refresh_widgets()
 report["typed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                    "keys": key_frames("morph"),
                    "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"],
                    "focus": (call("window")["data"] or {}).get("focus")}
-call("window_key", key="return")
-call("refresh_widgets")
+ui.press_key(key="return")
+ui.refresh_widgets()
 report["confirmed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                        "keys": key_frames("morph"), "shown": properties()["morph"]["weight"]}
 call("window_focus", widget="mmdm_viewport")
-call("window_key", key="return")
-call("refresh_widgets")
+ui.press_key(key="return")
+ui.refresh_widgets()
 report["landed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
                     "keys": key_frames("morph"), "candidate": state()["candidate_morphs"],
                     "shown": properties()["morph"]["weight"], "frame": state()["frame"]}

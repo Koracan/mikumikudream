@@ -34,6 +34,7 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
+from mmdm import ui
 from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -89,7 +90,7 @@ def words(language):
 REQUESTS = (
     ("setup", 'invoke("new_project")\n'
               'invoke("add_model", path=MODEL)\n'
-              'invoke("refresh_widgets")\n'
+              'ui.refresh_widgets()\n'
               'say(arm="setup", attached=state()["view_attached"], depth=state()["undo_depth"],\n'
               '    tick=row(ATTACH).property("checked"))\n'),
     ("the camera row's menu in zh", 'zh = words("zh")\n'
@@ -107,7 +108,7 @@ REQUESTS = (
     ("the camera row's menu in en", 'en = words("en")\n'
                                     'say(arm="menu", language="en", expect=en["expect_label"], menu=the_menu(CAMERA))\n'),
     ("the other rows", 'bone = a_bone_row()\n'
-                       'invoke("refresh_widgets")\n'
+                       'ui.refresh_widgets()\n'
                        'say(arm="others", bone=bone, bone_menu=the_menu(bone), model_menu=the_menu("model:0"))\n'),
 )
 

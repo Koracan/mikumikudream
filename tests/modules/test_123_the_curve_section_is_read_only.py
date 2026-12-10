@@ -53,6 +53,7 @@ SCRIPT = """
 import json
 
 import mmdm
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -69,7 +70,7 @@ def call(_operator, **params):
 
 
 def widgets():
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return call("widgets")["data"] or {}
 
 
@@ -106,9 +107,9 @@ def the_drawn_plot():
 def a_click(box):
     x = int(box.get("x", 0) + box.get("width", 0) / 2)
     y = int(box.get("y", 0) + box.get("height", 0) / 2)
-    call("window_pointer", at="%d,%d" % (x, y), phase="move")
-    call("window_pointer", at="%d,%d" % (x, y), phase="press", button="left")
-    call("window_pointer", at="%d,%d" % (x, y), phase="release", button="left")
+    ui.pointer(at="%d,%d" % (x, y), phase="move")
+    ui.pointer(at="%d,%d" % (x, y), phase="press", button="left")
+    ui.pointer(at="%d,%d" % (x, y), phase="release", button="left")
     return {"x": x, "y": y}
 
 
@@ -180,7 +181,7 @@ out["known_drawn"] = the_drawn_plot()
 # ---- 一条线性曲线：四个数落在对角线上，画出来的折线也就落在对角线上 ----------------------------------
 out["linear_write"] = call("motion_set_key", name=__BONE__, frame=__SECOND__,
                            interpolation={"translation_x": __LINEAR__})
-call("refresh_widgets")
+ui.refresh_widgets()
 out["linear_curve"] = a_curve()
 out["linear_drawn"] = the_drawn_plot()
 
@@ -223,7 +224,7 @@ def a_layout():
 
 def a_turn(box, notches):
     at = "%d,%d" % (int(box.get("x", 0) + box.get("width", 0) / 2), int(box.get("y", 0) + box.get("height", 0) / 2))
-    return call("window_pointer", at=at, phase="wheel", notches=notches)
+    return ui.pointer(at=at, phase="wheel", notches=notches)
 
 
 call("new_project")
@@ -262,8 +263,8 @@ out["layout_camera_last"] = out["layout_camera_end"]["cells"].get("camera_fov")
 # 滚进来的格照常收键盘：点进去打一个数，Enter 落笔
 out["layout_camera_fov_click"] = a_click(out["layout_camera_last"] or {})
 for char in "30":
-    call("window_key", key=char)
-out["layout_camera_fov_return"] = call("window_key", key="return")
+    ui.press_key(key=char)
+out["layout_camera_fov_return"] = ui.press_key(key="return")
 out["layout_camera_fov"] = [one.get("value") for one in a_layout()["camera_values"]
                             if one.get("component") == "camera_fov"]
 

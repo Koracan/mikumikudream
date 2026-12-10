@@ -34,7 +34,7 @@ LONG_B = ("another sentence of the same length that also needs more room than on
 LONG_NOTE = ("a note that is far too long for one line and must not run down while the reader is still looking at the"
              " rest of it, because a clock that keeps counting under an open row would take the words away mid-way")
 
-#   window_pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#   mmdm.ui.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
 #   只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 CLEAR = r'''
 import mmdm
@@ -94,7 +94,7 @@ row = [one for one in ui.toasts() if one["id"] == __ID__][0]
 key = row["expand"]
 at = "%d,%d" % (key["x"] + key["width"] // 2, key["y"] + key["height"] // 2)
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at=at, phase=phase, button="left")
+    ui.pointer(at=at, phase=phase, button="left")
 result = ui.toasts()
 '''
 
@@ -111,7 +111,7 @@ scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQu
 row = [one for one in ui.toasts() if one["id"] == __ID__][0]
 x, y = int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at="%d,%d" % (x, y), phase=phase, button="left")
+    ui.pointer(at="%d,%d" % (x, y), phase=phase, button="left")
 one_click = ui.toasts()
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
 result = {"one_click": one_click, "two": ui.toasts()}

@@ -24,7 +24,7 @@ TMP = tmp_root.tmp_dir("t133-a-toast-at-the-lower-left")
 MARK = "[T133] "
 
 #: 一句话由脚本写、由同一段脚本读回：写走 mmdm.ui.toast，读走 mmdm.ui.toasts()。
-SAY = r'''
+HELPERS = r'''
 import json
 
 import mmdm
@@ -39,21 +39,12 @@ layer = scene.findChild(QObject, "mmdm_toasts")
 size = mmdm.invoke_operator("window")["data"]
 
 
-#   window_pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
+#   mmdm.ui.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
 #   只能由判据自己经 Qt 的测试驱动把整个双击事件送进去，而不是再按一对 press/release。
 def double_click(item_id):
     row = [one for one in ui.toasts() if one["id"] == item_id][0]
     QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier,
                       QPoint(int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)))
-
-
-#   The window starts with a failure of its own on a data root that has no commands module, and a place it took is a
-#   place these three sentences would not get.
-for _ in range(6):
-    started_with = ui.toasts()
-    if not started_with:
-        break
-    double_click(started_with[-1]["id"])
 
 
 def row(item_id):
@@ -79,6 +70,16 @@ def kind_word(node, item_id, depth=0):
         if found is not None:
             return found
     return None
+'''
+
+SAY = HELPERS + r'''
+#   The window starts with a failure of its own on a data root that has no commands module, and a place it took is a
+#   place these three sentences would not get.
+for _ in range(6):
+    started_with = ui.toasts()
+    if not started_with:
+        break
+    double_click(started_with[-1]["id"])
 
 
 report = {"size": [size["width"], size["height"]]}
@@ -94,19 +95,25 @@ seen = {}
 borders(layer, seen)
 report["borders"] = seen
 
-#   同一句话换一种语言：它自己那一行读数原样不动，画在行首的那个类别词换成目录里的另一种说法。
+#   同一句话换一种语言：它自己那一行读数原样不动，画在行首的那个类别词换成目录里的另一种说法。换语言的那个
+#   调用要到它那一层收尾才把行重读一遍，所以另一次请求才读到换过的那一版。
 word_zh = kind_word(layer, note)
 note_zh = row(note)
 failure_word_zh = kind_word(layer, failure)
-mmdm.invoke_operator("set_language", language="en")
-note_en = row(note)
-word_en = kind_word(layer, note)
-failure_word_en = kind_word(layer, failure)
-mmdm.invoke_operator("set_language", language="zh")
-report["kind"] = {"zh": word_zh, "en": word_en,
-                  "failure_zh": failure_word_zh, "failure_en": failure_word_en,
-                  "note_zh": note_zh, "note_en": note_en}
+report["kind"] = {"zh": word_zh, "failure_zh": failure_word_zh, "note_zh": note_zh}
 result = report
+'''
+
+SPEAK = '''
+import mmdm
+mmdm.invoke_operator("set_language", language=__LANGUAGE__)
+'''
+
+#: 换过语言之后那一次发布落下的行首词：同一条句子，另一种说法。
+KIND = HELPERS + r'''
+NOTE = __NOTE__
+FAILURE = __FAILURE__
+result = {"en": kind_word(layer, NOTE), "failure_en": kind_word(layer, FAILURE), "note_en": row(NOTE)}
 '''
 
 #: 一段时间之后同一个把手读出什么：不读像素，也不为它新开算子。
@@ -129,7 +136,7 @@ scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQu
 row = [one for one in ui.toasts() if one["id"] == __ID__][0]
 x, y = int(row["x"] + row["width"] // 2), int(row["y"] + row["height"] // 2)
 for phase in ("press", "release"):
-    mmdm.invoke_operator("window_pointer", at="%d,%d" % (x, y), phase=phase, button="left")
+    ui.pointer(at="%d,%d" % (x, y), phase=phase, button="left")
 one_click = [one["id"] for one in ui.toasts()]
 QTest.mouseDClick(scene, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
 result = {"one_click": one_click, "two": [one["id"] for one in ui.toasts()]}
@@ -160,6 +167,11 @@ def the_arm():
                                  % (json.dumps(answer)[-1600:],))
         said_here = answer.get("result") or {}
         note = (said_here.get("note") or {}).get("id")
+        failure = (said_here.get("failure") or {}).get("id")
+        run_code(port.port, SPEAK.replace("__LANGUAGE__", repr("en")))
+        spoken = run_code(port.port, KIND.replace("__NOTE__", str(note)).replace("__FAILURE__", str(failure)))
+        said_here["kind"].update(spoken.get("result") or {})
+        run_code(port.port, SPEAK.replace("__LANGUAGE__", repr("zh")))
 
         def reading():
             got = run_code(port.port, READ)
@@ -167,7 +179,6 @@ def the_arm():
 
         left = wait_for_a_reading(reading, lambda rows: note not in [one[0] for one in rows],
                                   attempts=200, what="the informational row leaving")
-        failure = (said_here.get("failure") or {}).get("id")
         closed = run_code(port.port, CLOSE.replace("__ID__", str(failure)))
         _ARM.update({"say": said_here, "left": left, "closed": closed.get("result") or {},
                      "no_window": said, "port_lines": list(port.lines)})

@@ -33,6 +33,7 @@ PRELUDE = """
 import json
 
 import mmdm
+from mmdm import ui
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
@@ -88,9 +89,9 @@ def press_the_button():
     button = roster().get(PLAY_BUTTON) or {}
     at = "%%d,%%d" %% (int(button.get("x", 0)) + int(button.get("width", 0)) // 2,
                        int(button.get("y", 0)) + int(button.get("height", 0)) // 2)
-    move = call("window_pointer", at=at, phase="move")
-    press = call("window_pointer", at=at, phase="press", button="left")
-    release = call("window_pointer", at=at, phase="release", button="left")
+    move = ui.pointer(at=at, phase="move")
+    press = ui.pointer(at=at, phase="press", button="left")
+    release = ui.pointer(at=at, phase="release", button="left")
     return {"at": at, "geometry": button, "move": move, "press": press, "release": release}
 """ % {"model": MODEL, "play": PLAY_ROW, "attach": ATTACH_ROW, "button": PLAY_BUTTON, "mark": MARK}
 
@@ -112,7 +113,7 @@ say(doors={
 """),
     ("key", """
 before = {"playing": playing(), "tick": the_tick(PLAY_ROW)}
-answer = call("window_key", key="p", ctrl=True)
+answer = ui.press_key(key="p", ctrl=True)
 say(key={"answer": answer, "before": before, "playing": playing()}, depth_before=depth())
 """),
     ("settle", """
@@ -205,8 +206,8 @@ class TheTwoSwitchesNameTheirTarget(unittest.TestCase):
     def test_the_key_the_button_and_the_row_are_the_same_one_call(self):
         arm = the_window_arm()
         key = arm["key"]
-        self.assertTrue(key["answer"]["ok"], key["answer"]["error"])
-        self.assertEqual(key["answer"]["data"]["lands_on"], PLAY_ROW)
+        self.assertNotIn("error", key["answer"], key["answer"].get("error"))
+        self.assertEqual(key["answer"]["lands_on"], PLAY_ROW)
         self.assertFalse(key["before"]["playing"], "the playback was already running before ctrl+P")
         self.assertFalse(key["before"]["tick"], "the play row was ticked while the playback stood still")
         self.assertTrue(key["playing"], "ctrl+P did not start the playback")
@@ -225,7 +226,7 @@ class TheTwoSwitchesNameTheirTarget(unittest.TestCase):
                          "the play row shows %r while the playback is %r after the second click"
                          % (row_arm["tick_after_second"], row_arm["playing_after_second"]))
         button = arm["button"]
-        self.assertEqual(button["press"]["data"]["item"], PLAY_BUTTON, "the click did not land on the play button")
+        self.assertEqual(button["press"]["item"], PLAY_BUTTON, "the click did not land on the play button")
         self.assertTrue(button["playing"], "the play button did not start the playback")
         self.assertEqual(button["tick"], button["playing"],
                          "the play row shows %r while the playback is %r after the button"
@@ -234,7 +235,7 @@ class TheTwoSwitchesNameTheirTarget(unittest.TestCase):
         self.assertEqual(after_the_button["tick"], after_the_button["playing"],
                          "the play row shows %r while the playback is %r once the button's click settled"
                          % (after_the_button["tick"], after_the_button["playing"]))
-        print("%s key %r button %r row %r" % (MARK, key["answer"]["data"], button["press"]["data"],
+        print("%s key %r button %r row %r" % (MARK, key["answer"], button["press"],
                                               row_arm["first"]))
 
     def test_the_attachment_row_turns_the_cell_and_the_tick_follows_it(self):

@@ -48,6 +48,7 @@ backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
 menu = scene.findChild(QObject, "mmdm_menu_file")
 frame = QQmlContext(QQmlEngine.contextForObject(scene))
 frame.setContextProperty("m", menu)
+row = scene.findChild(QObject, ROW)
 
 
 def name_at(index):
@@ -58,43 +59,43 @@ def name_at(index):
     return "" if failed or value is None else str(value)
 
 
-reading = {
-    "order": [name_at(index) for index in range(menu.property("count"))],
-    "texts": {},
-    "ask": [],
-}
-row = scene.findChild(QObject, ROW)
-reading["found"] = row is not None
-if row is None:
-    print("[ROW] " + json.dumps(reading, sort_keys=True))
-    raise SystemExit(0)
+def say(**cells):
+    print("[ROW] " + json.dumps(cells, sort_keys=True, ensure_ascii=False))
+'''
 
-reading["texts"]["start"] = row.property("text")
-mmdm.invoke_operator("set_language", language="en")
-reading["texts"]["en"] = row.property("text")
-mmdm.invoke_operator("set_language", language="zh")
-reading["texts"]["zh"] = row.property("text")
-mmdm.invoke_operator("set_language", language="en")
-reading["texts"]["back"] = row.property("text")
+ORDER = r'''
+say(found=row is not None, order=[name_at(index) for index in range(menu.property("count"))],
+    start="" if row is None else row.property("text"))
+'''
 
-original = dialogs.open_path
+SPEAK = r'''
+mmdm.invoke_operator("set_language", language=__LANGUAGE__)
+'''
+
+SAY_TEXT = r'''
+say(text=row.property("text"))
+'''
+
+CLICK = r'''
+asked = []
 
 
 def answered(caption, filters):
-    reading["ask"].append([caption, filters])
+    asked.append([caption, filters])
     return PMM
 
 
+original = dialogs.open_path
 dialogs.open_path = answered
-reading["status_before"] = backend.property("statusText")
+status_before = backend.property("statusText")
 row.click()
-reading["status_after"] = backend.property("statusText")
-reading["failed_after"] = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]
+status_after = backend.property("statusText")
+failed_after = [one["text"] for one in ui.toasts() if one["kind"] == "failure"]
 dialogs.open_path = original
 state = mmdm.invoke_operator("state")["data"]
-reading["state"] = {key: state[key] for key in ("instances", "dirty", "project_path", "physics", "frame",
-                                               "max_key_frame")}
-print("[ROW] " + json.dumps(reading, sort_keys=True, ensure_ascii=False))
+say(ask=asked, status_before=status_before, status_after=status_after, failed_after=failed_after,
+    state={key: state[key] for key in ("instances", "dirty", "project_path", "physics", "frame",
+                                       "max_key_frame")})
 '''
 
 _CACHE = {}
@@ -121,6 +122,23 @@ def _the_project():
     return support.pmm_file("row-two-models.pmm", project)
 
 
+def _ask(port, source):
+    answer = run_code(port.port, source)
+    if answer.get("status") != "ok":
+        raise AssertionError("the driver did not run: %s" % json.dumps(answer)[-1400:])
+    blocks = [json.loads(line[len("[ROW] "):]) for line in (answer.get("stdout") or "").splitlines()
+              if line.startswith("[ROW] ")]
+    if not blocks:
+        raise AssertionError("the driver printed no reading: %s" % json.dumps(answer)[-1400:])
+    return blocks[-1]
+
+
+def _run(port, source):
+    answer = run_code(port.port, source)
+    if answer.get("status") != "ok":
+        raise AssertionError("the driver did not run: %s" % json.dumps(answer)[-1400:])
+
+
 def the_window():
     if "port" in _CACHE:
         return _CACHE
@@ -130,13 +148,14 @@ def the_window():
     try:
         source = (DRIVER.replace("__PMM__", repr(pmm)).replace("__ROW__", repr(ROW))
                   .replace("__LABEL__", repr(LABEL)))
-        answer = run_code(port.port, source)
-        reading = None
-        for line in port.lines:
-            if line.startswith("[ROW] "):
-                reading = json.loads(line[len("[ROW] "):])
-        _CACHE.update({"port": port, "reading": reading, "answer": answer, "pmm": pmm,
-                       "lines": list(port.lines)})
+        opening = _ask(port, source + ORDER)
+        reading = {"found": opening["found"], "order": opening["order"],
+                   "texts": {"start": opening["start"]}}
+        for label, language in (("en", "en"), ("zh", "zh"), ("back", "en")):
+            _run(port, source + SPEAK.replace("__LANGUAGE__", repr(language)))
+            reading["texts"][label] = _ask(port, source + SAY_TEXT)["text"]
+        reading.update(_ask(port, source + CLICK))
+        _CACHE.update({"port": port, "reading": reading, "pmm": pmm, "lines": list(port.lines)})
     except BaseException:
         port.close()
         raise

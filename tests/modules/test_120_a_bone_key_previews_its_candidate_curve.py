@@ -36,6 +36,7 @@ SCRIPT = """
 import json
 
 import mmdm
+from mmdm import ui
 
 MODEL = __MODEL__
 BONE = __BONE__
@@ -85,7 +86,7 @@ def where_the_hand_stands():
 def showed(frame):
     # 画面由钟的一拍画出来，而读数只在这个进程里：读之前让窗口走一拍。
     call("set_frame", frame=frame)
-    call("refresh_widgets")
+    ui.refresh_widgets()
     call("beat_viewport")
     return translation()
 

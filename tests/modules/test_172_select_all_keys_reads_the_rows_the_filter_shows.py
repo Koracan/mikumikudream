@@ -24,17 +24,20 @@ MARK = "[T172] "
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 FIRST_KEYS = (0, 10)
 SECOND_KEY = 5
+SELECT_ALL_ROW = "mmdm_action_select_all_keys"
 
 PRELUDE = '''
 import json
 
 import mmdm
+from mmdm import ui
 from PySide6.QtCore import QMetaObject, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
 MODEL = __MODEL__
 MARK = __MARK__
+SELECT_ALL_ROW = __SELECT_ALL_ROW__
 FILTERS = {"selected": "mmdm_time_view_filter", "with_keys": "mmdm_time_view_filter_with_keys",
            "all": "mmdm_time_view_filter_all"}
 
@@ -78,12 +81,13 @@ def selected():
 
 
 def press_select_all():
-    answer = call("window_key", key="a", ctrl=True)
-    if answer["lands_on"] != "select_all_keys":
-        raise RuntimeError("ctrl+a landed on %r" % answer["lands_on"])
+    answer = ui.press_key(key="a", ctrl=True)
+    if answer.get("lands_on") != SELECT_ALL_ROW or not answer.get("bound"):
+        raise RuntimeError("ctrl+a answered %r" % (answer,))
+    return answer
 
 
-binding = [one for one in call("keymap")["rows"] if one["lands_on"] == "select_all_keys"]
+binding = [one for one in call("keymap")["rows"] if one["lands_on"] == SELECT_ALL_ROW]
 binding = binding[0] if binding else {}
 
 call("new_project")
@@ -97,21 +101,21 @@ call("select_row", row=first["identity"])
 
 cells = {}
 choose_filter("selected")
-call("refresh_widgets")
+ui.refresh_widgets()
 call("select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
 cells["selected_drawn"] = call("time_view")["drawn"]
 press_select_all()
 cells["selected"] = selected()
 
 choose_filter("with_keys")
-call("refresh_widgets")
+ui.refresh_widgets()
 call("select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
 cells["with_keys_drawn"] = call("time_view")["drawn"]
 press_select_all()
 cells["with_keys"] = selected()
 
 choose_filter("all")
-call("refresh_widgets")
+ui.refresh_widgets()
 cells["all_drawn"] = call("time_view")["drawn"]
 press_select_all()
 cells["all"] = selected()
@@ -128,7 +132,8 @@ def the_reading():
     environment = gui_environment()
     exe_dir = os.path.dirname(os.path.abspath(environment.exe))
     prelude = (PRELUDE.replace("__MARK__", repr(MARK)).replace("__MODEL__", repr(MODEL))
-               .replace("__FIRST_KEYS__", repr(list(FIRST_KEYS))).replace("__SECOND_KEY__", str(SECOND_KEY)))
+               .replace("__FIRST_KEYS__", repr(list(FIRST_KEYS))).replace("__SECOND_KEY__", str(SECOND_KEY))
+               .replace("__SELECT_ALL_ROW__", repr(SELECT_ALL_ROW)))
     with Port(label="t172-select-all-keys", env={"MMDM_DATA_DIR": exe_dir}) as port:
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % " / ".join(port.lines[-20:]))
@@ -148,8 +153,8 @@ class TheSelectAllKeyTest(unittest.TestCase):
     def test_the_shortcut_is_the_keymaps_own_row(self):
         binding = the_reading()["binding"]
         self.assertEqual(binding.get("combination"), "Ctrl+A", "ctrl+a is not the combination the keymap carries")
-        self.assertEqual(binding.get("landing"), "call", "the shortcut does not land on a call: %r" % (binding,))
-        self.assertEqual(binding.get("lands_on"), "select_all_keys", "the shortcut lands on %r" % (binding,))
+        self.assertEqual(binding.get("landing"), "menu_row", "the shortcut does not land on a menu row: %r" % (binding,))
+        self.assertEqual(binding.get("lands_on"), SELECT_ALL_ROW, "the shortcut lands on %r" % (binding,))
 
     def test_the_marked_rows_are_the_only_ones_it_reads(self):
         reading = the_reading()

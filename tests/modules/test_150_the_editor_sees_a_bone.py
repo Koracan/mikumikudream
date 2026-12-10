@@ -48,6 +48,7 @@ import json
 import math
 
 import mmdm
+from mmdm import ui
 
 GOAL = __GOAL__
 WRIST = __WRIST__
@@ -82,12 +83,12 @@ def pose():
 
 
 def panel():
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return (call("widgets")["data"] or {}).get("properties") or {}
 
 
 def curve():
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return (call("widgets")["data"] or {}).get("curve") or {}
 
 
@@ -139,22 +140,22 @@ def turn_of(m):
 def a_click(box):
     x = box.get("x", 0) + box.get("width", 0) / 2.0
     y = box.get("y", 0) + box.get("height", 0) / 2.0
-    call("window_pointer", at="%.3f,%.3f" % (x, y), phase="move")
-    call("window_pointer", at="%.3f,%.3f" % (x, y), phase="press", button="left")
-    call("window_pointer", at="%.3f,%.3f" % (x, y), phase="release", button="left")
+    ui.pointer(at="%.3f,%.3f" % (x, y), phase="move")
+    ui.pointer(at="%.3f,%.3f" % (x, y), phase="press", button="left")
+    ui.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
     return {"x": x, "y": y, "focus": (call("window")["data"] or {}).get("focus")}
 
 
 def press(x, y):
-    return call("window_pointer", at="%.6f,%.6f" % (x, y), phase="press", button="left")
+    return ui.pointer(at="%.6f,%.6f" % (x, y), phase="press", button="left")
 
 
 def move(x, y):
-    return call("window_pointer", at="%.6f,%.6f" % (x, y), phase="move", button="left", held=True)
+    return ui.pointer(at="%.6f,%.6f" % (x, y), phase="move", button="left", held=True)
 
 
 def release(x, y):
-    return call("window_pointer", at="%.6f,%.6f" % (x, y), phase="release", button="left")
+    return ui.pointer(at="%.6f,%.6f" % (x, y), phase="release", button="left")
 
 
 def structure_rows():
@@ -185,18 +186,65 @@ def structure_rows():
     return []
 
 
+def folded_indicators():
+    \"\"\"The centres of the expand symbols the tree draws on rows that still stand folded, top to bottom.\"\"\"
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQuick import QQuickWindow
+
+    def walk(item):
+        yield item
+        for child in item.childItems():
+            yield from walk(child)
+
+    out = []
+    for window in QGuiApplication.allWindows():
+        if not isinstance(window, QQuickWindow):
+            continue
+        for item in walk(window.contentItem()):
+            if item.objectName() != "mmdm_structure_indicator" or not item.isVisible():
+                continue
+            chevrons = [one for one in item.childItems() if one.property("pointsDown") is not None]
+            if not chevrons or chevrons[0].property("pointsDown"):
+                continue
+            corner = item.mapToScene(QPointF(item.width() / 2.0, item.height() / 2.0))
+            out.append([corner.x(), corner.y()])
+    return sorted(out, key=lambda one: one[1])
+
+
 def open_every_group():
-    \"\"\"Open every group row: the panel opens with the model rows alone, so a folded group's rows are not drawn.\"\"\"
-    for row in (call("row_model").get("data") or {}).get("rows") or []:
-        if row.get("kind") == "group":
-            call("structure_row", row=row["identity"])
+    \"\"\"Open every group row: the panel opens with the model rows alone, so a folded group's rows are not drawn.
+
+    A group row opens when its expand symbol is pressed, which is what a person presses: one press per pass, because
+    the rows a fold adds move every symbol below it. A tree taller than the panel is walked with the keys the panel
+    itself takes, and the walk starts over from the top because the two readings below are the tree's two ends.\"\"\"
+    call("window_focus", widget="mmdm_structure_tree")
+    walked = 0
+    for _ in range(60):
+        if not ((call("structure_view")["data"] or {}).get("folded") or []):
+            break
+        drawn = folded_indicators()
+        if drawn:
+            at = "%.3f,%.3f" % (drawn[0][0], drawn[0][1])
+            ui.pointer(at=at, phase="move")
+            ui.pointer(at=at, phase="press", button="left")
+            ui.pointer(at=at, phase="release", button="left")
+            walked = 0
+        elif walked < 6:
+            walked += 1
+            call("window_focus", widget="mmdm_structure_tree")
+            ui.press_key(key="pagedown")
+        else:
+            break
+        let_the_tree_draw()
+    ui.press_key(key="home")
     let_the_tree_draw()
 
 
 def let_the_tree_draw():
     \"\"\"The rows a fold just added stand on the next beat of the scene, so hand it a few before reading them.\"\"\"
     from PySide6.QtCore import QCoreApplication
-    call("refresh_widgets")
+    ui.refresh_widgets()
     for _ in range(4):
         QCoreApplication.processEvents()
 
@@ -210,7 +258,7 @@ def report():
     call("motion_set_key", name=GOAL, frame=LAST, translation=[0.0, 0.0, 1.0])
     call("select_row", row=GOAL_ROW)
     call("set_frame", frame=BETWEEN)
-    call("refresh_widgets")
+    ui.refresh_widgets()
     call("beat_viewport")
 
     out["pose_before"] = pose()
@@ -221,7 +269,7 @@ def report():
     out["wrist_held"] = head_of(world_of(WRIST))
     out["undo_held"] = {one: (call("state")["data"] or {}).get(one) for one in ("undo_depth", "undo_cursor")}
     call("window_focus", widget="mmdm_viewport")
-    out["return"] = call("window_key", key="return")
+    out["return"] = ui.press_key(key="return")
     out["key_after_return"] = key_of(GOAL, BETWEEN)
     out["pose_after_return"] = pose()
     out["panel_after_return"] = panel()
@@ -230,7 +278,7 @@ def report():
     out["rotation_typing"] = call("properties_field", component="rz", phase="typing", text=str(TYPED_RZ))
     out["pose_rotation_held"] = pose()
     call("window_focus", widget="mmdm_viewport")
-    out["rotation_return"] = call("window_key", key="return")
+    out["rotation_return"] = ui.press_key(key="return")
     out["key_rotation"] = key_of(GOAL, BETWEEN)
     out["pose_rotation_after"] = pose()
     out["wrist_rotation"] = turn_of(world_of(WRIST))
@@ -240,13 +288,13 @@ def report():
     call("properties_field", component="px", phase="typing", text="9.0")
     out["pose_escape_held"] = pose()
     call("window_focus", widget="mmdm_viewport")
-    out["escape"] = call("window_key", key="escape")
-    call("refresh_widgets")
+    out["escape"] = ui.press_key(key="escape")
+    ui.refresh_widgets()
     out["pose_after_escape"] = pose()
 
     call("properties_field", component="px", phase="typing", text="7.0")
     call("set_frame", frame=NEXT)
-    call("refresh_widgets")
+    ui.refresh_widgets()
     call("beat_viewport")
     out["pose_other_frame"] = pose()
     out["key_between_still"] = key_of(GOAL, BETWEEN)
@@ -265,9 +313,9 @@ def report():
     cells = {one.get("component"): one for one in shot.get("cells") or []}
     out["curve_cell_click"] = a_click(cells.get("curve_x1") or {})
     for char in str(TYPED_X1):
-        call("window_key", key=char)
+        ui.press_key(key=char)
     out["curve_typing"] = {"draft": curve().get("draft"), "x1": curve().get("x1"), "key": key_of(GOAL, LAST)}
-    out["curve_return"] = call("window_key", key="return")
+    out["curve_return"] = ui.press_key(key="return")
     out["key_after_curve"] = key_of(GOAL, LAST)
     out["curve_after"] = {one: curve().get(one) for one in ("x1", "y1", "x2", "y2", "draft", "problem")}
 
@@ -277,7 +325,7 @@ def report():
     if one.get("x"):
         #   草稿改的是这一段的插值，所以立在两键之间的那一帧读到的位姿要跟着草稿走，而键自己的四个数不动。
         call("set_frame", frame=IN_SEGMENT)
-        call("refresh_widgets")
+        ui.refresh_widgets()
         call("beat_viewport")
         out["preview_before"] = {"pose": pose(), "wrist": head_of(world_of(WRIST)), "key": key_of(GOAL, LAST)}
         press(one.get("x"), one.get("y"))
@@ -293,23 +341,23 @@ def report():
     out["select_key"] = call("select_key", row=GOAL_ROW, frame=BETWEEN)
     out["delete_key"] = checkpoint("before the delete")
     out["delete_before"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
-    out["delete"] = call("time_key", key="delete")
+    out["delete"] = call("delete_key")
     out["delete_after"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
     out["undo"] = checkpoint("after the delete")
     out["undo_answer"] = call("undo")
     out["undo_after"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
 
-    call("refresh_widgets")
+    ui.refresh_widgets()
     open_every_group()
     out["structure_rows_top"] = structure_rows()
     call("window_focus", widget="mmdm_structure_tree")
-    call("window_key", key="end")
-    call("refresh_widgets")
+    ui.press_key(key="end")
+    let_the_tree_draw()
     out["structure_rows_end"] = structure_rows()
 
     call("set_frame", frame=PREV)
     call("motion_set_key", name=GOAL, frame=PREV, translation=[2.0, 0.0, 0.0])
-    call("refresh_widgets")
+    ui.refresh_widgets()
     call("beat_viewport")
     handles = call("handles", width=716, height=540)["data"]
     pivot = (handles.get("translate") or {}).get("pivot_screen") or []
@@ -322,16 +370,16 @@ def report():
     viewport = [one for one in (call("widgets")["data"] or {}).get("roster") or []
                 if one.get("name") == "mmdm_viewport"]
     call("select_row", row=GOAL_ROW, mode="remove")
-    call("refresh_widgets")
+    ui.refresh_widgets()
     out["cleared_pose"] = pose()
     if len(pivot) == 2 and viewport:
         x = viewport[0].get("x", 0) + pivot[0]
         y = viewport[0].get("y", 0) + pivot[1]
         out["marker_point"] = [x, y]
-        call("window_pointer", at="%.3f,%.3f" % (x, y), phase="move")
-        call("window_pointer", at="%.3f,%.3f" % (x, y), phase="press", button="left")
-        call("window_pointer", at="%.3f,%.3f" % (x, y), phase="release", button="left")
-        call("refresh_widgets")
+        ui.pointer(at="%.3f,%.3f" % (x, y), phase="move")
+        ui.pointer(at="%.3f,%.3f" % (x, y), phase="press", button="left")
+        ui.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
+        ui.refresh_widgets()
         out["marker_pose"] = pose()
         out["marker_line"] = panel().get("pose_line")
     print(__MARK__ + json.dumps(out, ensure_ascii=False, default=str))
@@ -564,8 +612,8 @@ def the_preview_problems(reading):
 
 def the_delete_problems(reading):
     problems = []
-    if ((reading.get("delete") or {}).get("data") or {}).get("landed") != "delete_key":
-        problems.append("时间视图的 Delete 没有落在 delete_key 上：%r" % (reading.get("delete"),))
+    if ((reading.get("delete") or {}).get("data") or {}).get("keys") != 1:
+        problems.append("时间视图的 Delete 没有删掉选中的那一条键：%r" % (reading.get("delete"),))
     after = reading.get("delete_after") or {}
     if (after.get("key") or {}).get("found") is not False:
         problems.append("删除之后第 %d 帧的控制器键还在：%r" % (BETWEEN, after.get("key")))

@@ -21,7 +21,7 @@ import tmp_root  # noqa: E402
 TMP = tmp_root.tmp_dir("t90-covered-names")
 
 GONE = ("content_digest", "motion_set_camera_key", "camera_gizmo", "viewport_picture_shot", "time_display", "play",
-        "view_mouse", "gizmo_mouse")
+        "view_mouse", "gizmo_mouse", "refresh_widgets", "window_key", "window_pointer", "console")
 NEVER = "a_name_no_build_ever_had"
 
 KEPT = {
@@ -52,10 +52,6 @@ KEPT = {
     "viewport_pointer": {
         "params": ["phase:text:1","x:number:1","y:number:1","button:text:0","held:switch:0","ctrl:switch:0","shift:switch:0","alt:switch:0"],
         "data": ["phase","button","pointer_x","pointer_y","pointer_events"],
-    },
-    "window_key": {
-        "params": ["key:text:1","ctrl:switch:0","shift:switch:0","alt:switch:0"],
-        "data": ["key","focus_before","focus_after","bound","lands_on","landed","accepted"],
     },
 }
 

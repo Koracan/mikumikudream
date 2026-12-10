@@ -25,6 +25,7 @@ SCRIPT = """
 import json
 
 import mmdm
+from mmdm import ui
 
 MODEL = %r
 
@@ -46,7 +47,7 @@ def at(x, y, phase, button=None):
     params = {"at": "%%d,%%d" %% (x, y), "phase": phase}
     if button:
         params["button"] = button
-    call("window_pointer", **params)
+    ui.pointer(**params)
 
 
 call("new_project")
@@ -57,31 +58,31 @@ call("set_frame", frame=0)
 at(400, 300, "move")
 reading = {"key_pose": pose()}
 
-call("window_key", key="g")
+ui.press_key(key="g")
 at(440, 300, "move", "left")
 reading["staged"] = pose()
 at(440, 300, "press", "left")
 reading["staged_after_left"] = pose()
 
-call("window_key", key="g")
+ui.press_key(key="g")
 at(480, 300, "move", "left")
 reading["moved"] = pose()
-call("window_key", key="x")
+ui.press_key(key="x")
 reading["after_x"] = pose()
 
-call("window_key", key="r")
+ui.press_key(key="r")
 at(480, 340, "move", "left")
 reading["rotated"] = pose()
 at(480, 340, "press", "left")
 reading["rotated_staged"] = pose()
 
-call("window_key", key="r")
+ui.press_key(key="r")
 at(520, 340, "move", "left")
 reading["r_moved"] = pose()
-call("window_key", key="y")
+ui.press_key(key="y")
 reading["after_y"] = pose()
 
-call("window_key", key="escape")
+ui.press_key(key="escape")
 reading["after_escape"] = pose()
 print(%r + json.dumps(reading, ensure_ascii=False, sort_keys=True))
 """ % (MODEL, MARK)

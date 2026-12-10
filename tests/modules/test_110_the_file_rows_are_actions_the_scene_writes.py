@@ -49,8 +49,13 @@ menu = scene.findChild(QObject, "mmdm_menu_file")
 keymap = mmdm.invoke_operator("keymap")["data"]["rows"]
 
 
+def say(**cells):
+    print(MARK + json.dumps(cells, sort_keys=True, ensure_ascii=False))
+
+
 def words():
-    out = {"title": menu.property("title"), "texts": {}, "tips": {}, "shortcuts": {}, "found": {}, "enabled": {}}
+    out = {"title": menu.property("title"), "texts": {}, "tips": {}, "shortcuts": {}, "found": {},
+            "enabled": {}}
     for name in ROWS:
         row = scene.findChild(QObject, name)
         out["found"][name] = row is not None
@@ -63,47 +68,75 @@ def words():
     return out
 
 
-def read(language):
-    os.reload_environ()
+'''
+
+SETUP = r'''
+say(arm="setup", ready=backend.property("commandsReady"), keymap=keymap)
+'''
+
+SPEAK = r'''
+def speak(language):
     mmdm.invoke_operator("set_language", language=language)
     os.reload_environ()
-    out = words()
-    out["expected_title"] = i18n.tr("menu.file")
-    out["expected_texts"] = dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS)
-    out["expected_tips"] = dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS)
-    return out
+    say(arm="speak", language=language,
+        expected_title=i18n.tr("menu.file"),
+        expected_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
+        expected_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS))
 
 
-reading = {"ready": backend.property("commandsReady"), "zh": read("zh"), "en": read("en"), "keymap": keymap}
+speak(__LANGUAGE__)
+'''
 
+THE_ROWS = r'''
+say(arm="rows", language=__LANGUAGE__, **words())
+'''
+
+NEW_ROW = r'''
 mmdm.invoke_operator("set_start_frame", frame=5)
-reading["dirty_before_the_new_row"] = mmdm.invoke_operator("state")["data"]["dirty"]
+before = mmdm.invoke_operator("state")["data"]["dirty"]
 scene.findChild(QObject, "mmdm_action_new_project").trigger(None)
-reading["dirty_after_the_new_row"] = mmdm.invoke_operator("state")["data"]["dirty"]
-
-print(MARK + json.dumps(reading, sort_keys=True, ensure_ascii=False))
+after = mmdm.invoke_operator("state")["data"]["dirty"]
+say(arm="new row", dirty_before=before, dirty_after=after)
 '''
 
 _READING = []
+
+
+def _code(source, language=None):
+    text = (CODE + source).replace("__MARK__", repr(MARK)).replace("__ROWS__", repr(ROWS))
+    return text if language is None else text.replace("__LANGUAGE__", repr(language))
+
+
+def _ask(port, code):
+    answer = port.ask_json({"type": "run_script", "code": code})
+    if answer.get("status") != "ok":
+        raise AssertionError("the reading did not run: %s" % (json.dumps(answer)[-1400:],))
+    blocks = [json.loads(line[len(MARK):]) for line in (answer.get("stdout") or "").splitlines()
+              if line.startswith(MARK)]
+    if not blocks:
+        raise AssertionError("the window printed no %s line: %s"
+                             % (MARK.strip(), (answer.get("stderr") or answer.get("stdout") or "")[-1400:]))
+    return blocks
 
 
 def the_reading():
     if _READING:
         return _READING[0]
     environment = gui_environment()
+    reading = {"zh": {}, "en": {}}
     with Port(argv=["--port", "0"], label="t110-the-file-rows", env={"MMDM_DATA_DIR": os.path.dirname(
             os.path.abspath(environment.exe))}) as port:
-        answer = port.ask_json({"type": "run_script",
-                                "code": CODE.replace("__MARK__", repr(MARK)).replace("__ROWS__", repr(ROWS))})
-    if answer.get("status") != "ok":
-        raise AssertionError("the reading did not run: %s" % (json.dumps(answer)[-1400:],))
-    reading = None
-    for line in (answer.get("stdout") or "").splitlines():
-        if line.startswith(MARK):
-            reading = json.loads(line[len(MARK):])
-    if reading is None:
-        raise AssertionError("the window printed no %s line: %s"
-                             % (MARK.strip(), (answer.get("stderr") or answer.get("stdout") or "")[-1400:]))
+        for block in _ask(port, _code(SETUP)):
+            reading["ready"] = block["ready"]
+            reading["keymap"] = block["keymap"]
+        for language in ("zh", "en"):
+            for block in _ask(port, _code(SPEAK, language)):
+                reading[language].update(block)
+            for block in _ask(port, _code(THE_ROWS, language)):
+                reading[language].update(block)
+        for block in _ask(port, _code(NEW_ROW)):
+            reading["dirty_before_the_new_row"] = block["dirty_before"]
+            reading["dirty_after_the_new_row"] = block["dirty_after"]
     _READING.append(reading)
     return reading
 

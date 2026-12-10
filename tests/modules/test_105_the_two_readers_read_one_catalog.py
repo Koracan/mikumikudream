@@ -3,9 +3,9 @@
 # WINDOW-MODULE: 只判一件事：同一份 catalog 下，C++ 与 Python 两份读取器对同一个 key 给出同一句文本，且切换语言后下一次请求用新语言。
 """The two readers answer the same key with the same text, and a switch is what the next request speaks.
 
-The window's own reader is asked through the answers the window already publishes: the words its own Actions
-carry and the menu titles (set_language). The Python reader is imported beside it, in the same process, so one request
-compares both against the one catalog the window resolved.
+The window's own reader is asked through the answers the window already publishes: the menu titles a switch answers
+and the words its own Actions carry once that switch's scope has closed. The Python reader is imported beside it, in
+the same process, so the request after a switch compares both against the one catalog the window resolved.
 """
 import json
 import os
@@ -72,19 +72,21 @@ def disagreements():
 SWITCH = """
 own = mmdm.invoke_operator("set_language", language=%r)["data"]
 os.reload_environ()
-from_the_scene, trouble = disagreements()
 titles = own["menus"].split(",")
+trouble = []
 for key, title in zip(MENU_KEYS, titles):
     if i18n.tr(key) != title:
         trouble.append({"key": key, "python": i18n.tr(key), "cpp": title})
 say(language=own["language"], env=os.environ.get("MMDM_UI_LANG", ""), menus=titles,
-    from_the_scene=from_the_scene, trouble=trouble,
+    trouble=trouble,
     texts={key: i18n.tr(key) for key in SAMPLED})
 """
 
 READ_AGAIN = """
 os.reload_environ()
-say(env=os.environ.get("MMDM_UI_LANG", ""), texts={key: i18n.tr(key) for key in SAMPLED})
+from_the_scene, trouble = disagreements()
+say(env=os.environ.get("MMDM_UI_LANG", ""), from_the_scene=from_the_scene, trouble=trouble,
+    texts={key: i18n.tr(key) for key in SAMPLED})
 """
 
 
@@ -114,16 +116,18 @@ class TheTwoReadersTest(unittest.TestCase):
     def test_the_two_readers_answer_the_same_text(self):
         for language in ("zh", "en"):
             switched = self.readings[language]
-            self.assertGreaterEqual(switched["from_the_scene"], 7,
+            following = self.readings[language + "-next"]
+            self.assertGreaterEqual(following["from_the_scene"], 7,
                                     "the scene answered only %r of its own rows, so the two readers cannot be"
-                                    " compared" % (switched["from_the_scene"],))
-            self.assertEqual(switched["trouble"], [],
-                             "the two readers disagree in %s: %s" % (language, json.dumps(switched["trouble"],
-                                                                                          ensure_ascii=False)))
+                                    " compared" % (following["from_the_scene"],))
+            for trouble in (switched["trouble"], following["trouble"]):
+                self.assertEqual(trouble, [],
+                                 "the two readers disagree in %s: %s" % (language, json.dumps(trouble,
+                                                                                             ensure_ascii=False)))
             for key, text in switched["texts"].items():
                 self.assertNotEqual(text, key, "%s came back as itself in %s: no catalog was read" % (key, language))
         print("%s %d of the scene's own rows per language; zh %r / en %r"
-              % (MARK, self.readings["zh"]["from_the_scene"],
+              % (MARK, self.readings["zh-next"]["from_the_scene"],
                  self.readings["zh"]["texts"], self.readings["en"]["texts"]))
 
     def test_one_language_is_not_the_other(self):

@@ -47,6 +47,7 @@ import json
 import os
 
 import mmdm
+from mmdm import ui
 
 PENDULUM = %r
 ARMS = %r
@@ -96,10 +97,10 @@ def cells():
 
 def drag(tag):
     '''同一条像素路径：先把指针放在起点（'g' 站在它上面），按下 g，然后走两步。'''
-    call("window_pointer", at="%%d,%%d" %% DRAG_START, phase="move")
-    call("window_key", key="g")
+    ui.pointer(at="%%d,%%d" %% DRAG_START, phase="move")
+    ui.press_key(key="g")
     for at in DRAG_STEPS:
-        call("window_pointer", at="%%d,%%d" %% at, phase="move")
+        ui.pointer(at="%%d,%%d" %% at, phase="move")
     return bones(tag)
 
 

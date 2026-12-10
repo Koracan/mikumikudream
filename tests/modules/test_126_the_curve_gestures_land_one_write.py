@@ -44,6 +44,7 @@ SCRIPT = """
 import json
 
 import mmdm
+from mmdm import ui
 
 MODEL = __MODEL__
 MOTION = __MOTION__
@@ -77,7 +78,7 @@ def checkpoint(label):
 
 
 def widgets():
-    call("refresh_widgets")
+    ui.refresh_widgets()
     return call("widgets")["data"] or {}
 
 
@@ -124,9 +125,9 @@ def numbers(channel):
 def a_click(box):
     x = box.get("x", 0) + box.get("width", 0) / 2.0
     y = box.get("y", 0) + box.get("height", 0) / 2.0
-    call("window_pointer", at="%.3f,%.3f" % (x, y), phase="move")
-    call("window_pointer", at="%.3f,%.3f" % (x, y), phase="press", button="left")
-    call("window_pointer", at="%.3f,%.3f" % (x, y), phase="release", button="left")
+    ui.pointer(at="%.3f,%.3f" % (x, y), phase="move")
+    ui.pointer(at="%.3f,%.3f" % (x, y), phase="press", button="left")
+    ui.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
     return {"x": x, "y": y}
 
 
