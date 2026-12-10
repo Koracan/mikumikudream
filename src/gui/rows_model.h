@@ -35,6 +35,7 @@ class RowsModel : public QAbstractListModel {
         SelectedKeyFramesRole,
         AggregateRole,
         MainKeyFrameRole,
+        AnchorKeyFrameRole,
     };
 
     explicit RowsModel(QObject *parent = nullptr);
@@ -81,6 +82,7 @@ class RowsModel : public QAbstractListModel {
         std::vector<int> key_frames;
         std::vector<int> selected_key_frames;
         int main_key_frame = -1;
+        int anchor_key_frame = -1;
     };
 
     std::vector<Cell> cells_;
