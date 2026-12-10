@@ -102,6 +102,12 @@ def invoke(name, **params):
 mmdm.invoke_operator = invoke
 
 
+def _beat():
+    from mmdm import ui
+    width, height = ui.viewport_canvas()
+    _invoke('beat', width=width, height=height)
+
+
 def names(entries):
     return [one['name'] for one in entries]
 
@@ -113,7 +119,7 @@ def the_cells():
 
 
 def the_world():
-    _invoke('beat_viewport')
+    _beat()
     return _invoke('world_diagnostics')['data']
 
 
@@ -312,8 +318,10 @@ def a_row(dialog=None, answer=None, probe="", before=""):
 
 _OPEN_BOX = """
 from mmdm_edit import physics_config_dialog
+from mmdm import ui
 
-_invoke('beat_viewport')
+_beat_width, _beat_height = ui.viewport_canvas()
+_invoke('beat', width=_beat_width, height=_beat_height)
 the_open_box = physics_config_dialog.PhysicsConfigDialog(_invoke('state')['data'],
                                                         _invoke('world_diagnostics')['data'])
 the_open_box.show()

@@ -25,7 +25,7 @@ MMDM = product_exe.cli()
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 
 #: 表里报 visible 的这些条。
-TURNED_VISIBLE = ("beat_viewport", "properties", "playback", "timeline",
+TURNED_VISIBLE = ("beat", "properties", "playback", "timeline",
                   "discard_candidate_pose", "keymap", "dump_bones")
 #: 窗口自己拿着、不再进表的这几个名字。
 NO_LONGER_IN_THE_TABLE = ("refresh_widgets", "window_key", "window_pointer", "console")

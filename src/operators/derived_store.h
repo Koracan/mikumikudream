@@ -4,6 +4,8 @@
 #include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
+#include "core/display_options.h"
+#include "core/viewport_site.h"
 #include "eval/crossings_kernel.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
@@ -15,6 +17,7 @@
 #include "operators/pose_table.h"
 #include "session/row_model.h"
 #include "session/view.h"
+#include "operators/reading_text.h"
 #include "operators/viewport_scene.h"
 #include "operators/world_key.h"
 
@@ -60,10 +63,11 @@ struct StateStamp {
 //   account.
 constexpr long long kDefaultDerivedBudgetBytes = 1024LL * 1024 * 1024;
 
-//   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
-//   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
+//   The cells a cap may drop, and the cells the account names: the droppable ones and the three cells a cap keeps - the
+//   state snapshot a later call asks for, the world, whose rebuild is the most expensive thing this store holds, and
+//   the batch a beat assembled that nobody has drawn yet.
 constexpr std::size_t kDroppableCellCount = 11;
-constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
+constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 3;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
 //   point at, a lone cell costs what it carries, and a cell that holds nothing costs nothing. The struct a lone cell is
@@ -118,6 +122,20 @@ inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
     bytes += bytes_of_texts(plan.overlaps);
     return bytes;
 }
+
+//   The batch one beat assembled: the scene it spelled, the display switches it carries, the handle wires over the
+//   selection, the key those bytes are and the canvas they were laid out for. The front end that draws takes it away,
+//   so a cell that still holds one is a batch nobody has drawn - and that is why a cap never drops it.
+struct BeatBatchSlot {
+    bool holds = false;
+    std::string key;
+    ViewportSite site;
+    session::ViewportScene scene;
+    cpu_render::DisplayOptions display;
+    std::vector<HandleWire> handles;
+
+    long long bytes() const;
+};
 
 //   The derived store: what is computed from the three values and is not one of them, one copy, held by this layer.
 //   Every slot names the cells it was computed from, so a slot that still answers is one comparison. Every slot also
@@ -306,6 +324,9 @@ struct DerivedStore {
     //   holds against the pose's own identity and this instance's version, the asset geometry is keyed by the asset
     //   file, and the model numbers it maps its pools by are one project's (another document clears it).
     session::ViewportAssembly assembly;
+    //   The batch the last beat assembled and the drawing layer has not taken: one cell, because a beat hands over one
+    //   picture at a time.
+    BeatBatchSlot beat_batch;
     GestureSlot gesture;
     std::vector<ChainPlanSlot> chain_plans;
     std::vector<CrossingsSlot> crossings_geometry;
@@ -598,6 +619,17 @@ inline bool DerivedStore::GestureSlot::let_it_go() {
     return true;
 }
 
+//   The batch's own bytes: the arrays it spells, and the instances it hands over at the size every instance is counted
+//   at. The vertex streams it points into are the assembly's and are counted there.
+inline long long BeatBatchSlot::bytes() const {
+    if (!holds)
+        return 0;
+    long long bytes = static_cast<long long>(sizeof(*this) + key.size() + handles.size() * sizeof(HandleWire));
+    for (const session::ViewportInstanceData &instance : scene.instances)
+        bytes += static_cast<long long>(session::viewport_instance_bytes(instance));
+    return bytes;
+}
+
 inline bool DerivedStore::MaxKeyFrameSlot::let_it_go() {
     if (!holds)
         return false;
@@ -703,7 +735,7 @@ inline DerivedStore::Account DerivedStore::account() const {
              CellAccount{"assembly", assembly.bytes(), dropped.assembly}, CellAccount{"rig", rig.bytes(), dropped.rig},
              CellAccount{"crossings_geometry", bytes_of_crossings_geometry(), dropped.crossings_geometry},
              CellAccount{"pose_table", pose_table.bytes(), dropped.pose_table}, CellAccount{"state", state.bytes(), 0},
-             CellAccount{"world", world.bytes(), dropped.world}}};
+             CellAccount{"world", world.bytes(), dropped.world}, CellAccount{"beat_batch", beat_batch.bytes(), 0}}};
 }
 
 inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::order_a_cap_drops_them() {

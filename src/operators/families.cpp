@@ -27,6 +27,7 @@
 #include "operators/state_family.h"
 #include "operators/view_reads.h"
 #include "operators/view_writes.h"
+#include "operators/viewport_steps.h"
 #include "operators/writing_family.h"
 
 namespace mmdm {
@@ -61,6 +62,7 @@ void register_every_family() {
     register_crossings_family();
     register_bone_world_family();
     register_json_echo();
+    register_viewport_steps_family();
 }
 
 }

@@ -1,6 +1,7 @@
 import mmdm
 from mmdm import dialogs
 from mmdm import i18n
+from mmdm import ui
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QPainter, QPalette, QPen
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel,
@@ -37,6 +38,12 @@ def words():
     """Every sentence this box shows, by its slot: one language switch moves all of them."""
     slots = WORDS + tuple('seed.' + name for name in SEEDS)
     return dict((slot, a_sentence(slot)) for slot in slots)
+
+
+def _beat_the_picture():
+    """One beat of the picture on the canvas the window draws: the box reads the world after a drag, and the"""
+    width, height = ui.viewport_canvas()
+    mmdm.invoke_operator('beat', width=width, height=height)
 
 
 def _a_curve(curve):
@@ -384,13 +391,13 @@ class PhysicsConfigDialog(QDialog):
 
     def _read_the_session_again(self):
         self._reading = mmdm.invoke_operator('state')['data']
-        mmdm.invoke_operator('beat_viewport')
+        _beat_the_picture()
         self._diagnostics = mmdm.invoke_operator('world_diagnostics')['data']
         self._fill()
 
     def held(self):
         self._commit(HOLD)
-        mmdm.invoke_operator('beat_viewport')
+        _beat_the_picture()
 
     def dropped(self):
         self._commit(DROP)
@@ -430,7 +437,7 @@ def ask():
     if dialogs._nobody_can_answer('physics configuration'):
         return False
     reading = mmdm.invoke_operator('state')['data']
-    mmdm.invoke_operator('beat_viewport')
+    _beat_the_picture()
     diagnostics = mmdm.invoke_operator('world_diagnostics')['data']
     dialog = PhysicsConfigDialog(reading, diagnostics)
     dialogs._stand_over_the_main_window(dialog)

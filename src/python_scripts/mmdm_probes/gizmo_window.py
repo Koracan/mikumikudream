@@ -21,10 +21,11 @@ WIDTH, HEIGHT = ui.viewport_canvas()
 call('select_bone', index=BONE, model=MODEL)
 here = call('pixel_of', width=WIDTH, height=HEIGHT, bone=BONE)['data']
 px, py = here['pixel_x'], here['pixel_y']
-call('beat_viewport')
-call('viewport_pointer', phase='press', x=px, y=py)
-call('viewport_pointer', phase='move', button='left', held=True, x=px + DRAG, y=py)
-call('beat_viewport')
-call('viewport_pointer', phase='release', button='left', x=px + DRAG, y=py)
+call('beat', width=WIDTH, height=HEIGHT)
+call('pointer_step', phase='press', x=px, y=py, width=WIDTH, height=HEIGHT)
+call('pointer_step', phase='move', button='left', held=True, x=px + DRAG, y=py, width=WIDTH, height=HEIGHT)
+call('beat', width=WIDTH, height=HEIGHT)
+call('pointer_step', phase='release', button='left', x=px + DRAG, y=py, width=WIDTH, height=HEIGHT)
 call('pixel_of', width=WIDTH, height=HEIGHT, bone=BONE)
-call('beat_viewport')
+call('beat', width=WIDTH, height=HEIGHT)
+

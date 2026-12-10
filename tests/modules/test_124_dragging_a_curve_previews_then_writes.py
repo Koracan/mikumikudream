@@ -247,7 +247,8 @@ move(px, py)
 # 拖动到一半：这一格只可能是候选写的；mmdm.ui 的刷新与钟的一拍都不许把手里的草稿覆盖掉。
 report["bone_dragging"] = a_bone_shot({"checkpoint": checkpoint("the drag in hand"),
                                       "refresh": ui.refresh_widgets(),
-                                      "beat": call("beat_viewport")})
+                                      "beat": call("beat", width=ui.viewport_canvas()[0],
+                                                    height=ui.viewport_canvas()[1])})
 release(px, py)
 report["bone_released"] = a_bone_shot({"checkpoint": checkpoint("the drag")})
 report["bone_undo"] = call("undo")

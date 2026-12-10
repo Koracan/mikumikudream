@@ -5,7 +5,7 @@ from tools.session import door
 
 NAME = "beat_cost"
 SURFACE = "gui"
-WHY = ("the per-call cost a script pays when it beats the viewport: one beat_viewport that assembles this frame's"
+WHY = ("the per-call cost a script pays when it beats the viewport: one beat that assembles this frame's"
        " batch of bytes and hands it over, on the real miku.pmx + lamb-long.vmd session")
 PARAMS = {"rounds": 7, "calls": 51}
 
@@ -18,15 +18,18 @@ import sys
 import time
 
 import mmdm
+from mmdm import ui
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
 WALK = @WALK@
 counts = {}
+#   The pixel pair is read once, outside every timed stretch: the beat it is handed to is what this measures.
+WIDTH, HEIGHT = ui.viewport_canvas()
 
 
 def beat():
-    return mmdm.invoke_operator('beat_viewport')
+    return mmdm.invoke_operator('beat', width=WIDTH, height=HEIGHT)
 
 
 def walk(index):
@@ -75,7 +78,7 @@ for name, prepare in ARMS:
     result['beats'][name] = dict(counts)
 last = beat()
 result['last'] = {'assembled': last['data'].get('assembled'), 'frame': last['data'].get('frame'),
-                  'pixels': last['data'].get('pixels'), 'draws': last['data'].get('draws')}
+                  'pixels': last['data'].get('pixels')}
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
@@ -84,10 +87,10 @@ OPENING_TAIL = ("mmdm.invoke_operator('switch_physics', on=False)\n"
                 "mmdm.invoke_operator('set_frame', frame=0)\n")
 
 NOTES = {
-    "beat_assembles": "one beat_viewport on a frame the cursor walked to just before the clock started: it"
+    "beat_assembles": "one beat on a frame the cursor walked to just before the clock started: it"
                       " assembles this frame's batch and hands it over, so the name and the log lines of this beat"
                       " are the ones that get written",
-    "beat_in_hand": "one beat_viewport on the frame the batch already stands on: the gate finds the picture in"
+    "beat_in_hand": "one beat on the frame the batch already stands on: the gate finds the picture in"
                     " hand, nothing is assembled and nothing is handed over",
 }
 
@@ -158,7 +161,6 @@ def measure(env):
         readings["beats." + name + ".in_hand"] = counts.get("in_hand", 0)
     readings["last.frame"] = last.get("frame")
     readings["last.pixels"] = last.get("pixels")
-    readings["last.draws"] = last.get("draws")
     for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "end_frame"):
         readings["session." + key] = session.get(key)
     return {"arms": arms, "readings": readings}

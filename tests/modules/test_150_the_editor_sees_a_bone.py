@@ -259,7 +259,7 @@ def report():
     call("select_row", row=GOAL_ROW)
     call("set_frame", frame=BETWEEN)
     ui.refresh_widgets()
-    call("beat_viewport")
+    call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
 
     out["pose_before"] = pose()
     out["panel_before"] = panel()
@@ -295,7 +295,7 @@ def report():
     call("properties_field", component="px", phase="typing", text="7.0")
     call("set_frame", frame=NEXT)
     ui.refresh_widgets()
-    call("beat_viewport")
+    call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
     out["pose_other_frame"] = pose()
     out["key_between_still"] = key_of(GOAL, BETWEEN)
 
@@ -326,11 +326,11 @@ def report():
         #   草稿改的是这一段的插值，所以立在两键之间的那一帧读到的位姿要跟着草稿走，而键自己的四个数不动。
         call("set_frame", frame=IN_SEGMENT)
         ui.refresh_widgets()
-        call("beat_viewport")
+        call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
         out["preview_before"] = {"pose": pose(), "wrist": head_of(world_of(WRIST)), "key": key_of(GOAL, LAST)}
         press(one.get("x"), one.get("y"))
         move(one.get("x") + 14.0, one.get("y") + 20.0)
-        call("beat_viewport")
+        call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
         out["curve_dragging"] = {"draft": curve().get("draft"), "x1": curve().get("x1"), "y1": curve().get("y1"),
                                  "key": key_of(GOAL, LAST), "pose": pose(),
                                  "wrist": head_of(world_of(WRIST))}
@@ -358,7 +358,7 @@ def report():
     call("set_frame", frame=PREV)
     call("motion_set_key", name=GOAL, frame=PREV, translation=[2.0, 0.0, 0.0])
     ui.refresh_widgets()
-    call("beat_viewport")
+    call("beat", width=ui.viewport_canvas()[0], height=ui.viewport_canvas()[1])
     handles = call("handles", width=716, height=540)["data"]
     pivot = (handles.get("translate") or {}).get("pivot_screen") or []
     out["marker_pivot"] = pivot

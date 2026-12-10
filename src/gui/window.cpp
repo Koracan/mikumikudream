@@ -18,6 +18,7 @@
 #include "operators/registry.h"
 #include "operators/scope.h"
 #include "operators/values.h"
+#include "operators/viewport_steps.h"
 #include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
@@ -68,8 +69,10 @@ constexpr std::int64_t kTheCalibrationUs = 400;
 constexpr int kTheCalibrationBlock = 100000;
 constexpr int kTheCalibrationTries = 3;
 
-//   The one call the clock makes, and the one name it asks the table for before it makes it.
-const char *const kThePictureCallName = "beat_viewport";
+//   The two calls this window's own two entries make, and the names it asks the table for before it makes them: the
+//   clock's beat of the picture, and one phase of a pointer.
+const char *const kThePictureCallName = "beat";
+const char *const kThePointerCallName = "pointer_step";
 
 //   The export this window shows: the call that starts it, the reading its popup is filled from, and how often that
 //   reading is taken while the bake runs.
@@ -1249,22 +1252,25 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
         widget->note_pointer(event);
         return;
     }
+    const QSize canvas = widget->canvas();
     operators::Params params;
-    operators::put_param(params, "viewport_pointer", "phase", view_pointer_phase_name(*event.phase));
-    operators::put_param(params, "viewport_pointer", "x", event.x);
-    operators::put_param(params, "viewport_pointer", "y", event.y);
+    operators::put_param(params, kThePointerCallName, "phase", view_pointer_phase_name(*event.phase));
+    operators::put_param(params, kThePointerCallName, "x", event.x);
+    operators::put_param(params, kThePointerCallName, "y", event.y);
+    operators::put_param(params, kThePointerCallName, "width", static_cast<long long>(canvas.width()));
+    operators::put_param(params, kThePointerCallName, "height", static_cast<long long>(canvas.height()));
     if (event.button)
-        operators::put_param(params, "viewport_pointer", "button", view_pointer_button_name(*event.button));
+        operators::put_param(params, kThePointerCallName, "button", view_pointer_button_name(*event.button));
     //   A move says the button stays down whether or not one is named: the drag a g or r key runs is driven by
     //   moves that carry no button at all.
     if (event.phase == ViewPointerPhase::Move)
-        operators::put_param(params, "viewport_pointer", "held", true);
+        operators::put_param(params, kThePointerCallName, "held", true);
     if (event.ctrl)
-        operators::put_param(params, "viewport_pointer", "ctrl", true);
+        operators::put_param(params, kThePointerCallName, "ctrl", true);
     if (event.shift)
-        operators::put_param(params, "viewport_pointer", "shift", true);
+        operators::put_param(params, kThePointerCallName, "shift", true);
     operators::OperatorResult answer;
-    call("viewport_pointer", params, answer);
+    call(kThePointerCallName, params, answer);
 }
 
 void MainWindow::start_beat() {
@@ -1309,9 +1315,22 @@ void MainWindow::beat_once() {
     //   The clock's one call is the picture's, and the picture's operator arrives with the viewport's own ticket: a
     //   build that carries no such name has nothing to hand over, and the clock does not turn that absence into a
     //   refusal line thirty times a second.
-    if (operators::Registry::instance().find(kThePictureCallName) != nullptr) {
+    Viewport *widget = viewport();
+    if (widget != nullptr && operators::Registry::instance().find(kThePictureCallName) != nullptr) {
+        const QSize canvas = widget->canvas();
+        operators::Params params;
+        operators::put_param(params, kThePictureCallName, "width", static_cast<long long>(canvas.width()));
+        operators::put_param(params, kThePictureCallName, "height", static_cast<long long>(canvas.height()));
+        operators::put_param(params, kThePictureCallName, "held", widget->batch_key());
         operators::OperatorResult answer;
-        call(kThePictureCallName, operators::Params(), answer);
+        call(kThePictureCallName, params, answer);
+        //   The batch the beat assembled is the store's until this window takes it: a beat that found the picture it
+        //   composes already in the item's hand assembled nothing, and then there is none to take.
+        operators::BeatBatchSlot batch = operators::take_beat_batch();
+        //   A batch laid out for another canvas is not this item's: a script that named its own pair assembled one, and
+        //   handing it over would draw a picture laid out for pixels this item does not have.
+        if (batch.holds && batch.site.width == canvas.width() && batch.site.height == canvas.height())
+            widget->take_batch(std::move(batch.scene), batch.display, batch.handles, batch.key, batch.site);
     }
     in_beat_ = beat_was_running;
     //   The one cell the beat moves is the playhead, because the clock is the picture's clock and the time view draws

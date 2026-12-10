@@ -154,7 +154,7 @@ for frame in __SMALL_KEYS__:
 call("set_frame", frame=0)
 out = {"play": call("play_pause", playing=True), "beats": []}
 for _ in range(8):
-    answer = call("beat_viewport")
+    answer = call("beat", width=1280, height=800)
     out["beats"].append({"ok": answer["ok"],
                          "playing": (answer["data"] or {}).get("playing"),
                          "frame": state().get("frame"),
