@@ -15,6 +15,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t482-the-time-view-ends-at-the-max-key-frame")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
@@ -27,7 +28,7 @@ FAR = 500
 LABEL_WIDTH = 168
 MARK = "[T482] "
 
-SCRIPT = """
+SCRIPT = face_prelude() + """
 import json
 
 import mmdm
@@ -47,7 +48,7 @@ def call(_operator, **params):
 def widgets():
     # 窗口的格子只在一次 publish 之后才动，而脚本自己的调用要到脚本结束才关那一步：读之前先让窗口刷新一次。
     ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def timeline():

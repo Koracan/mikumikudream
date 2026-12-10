@@ -17,6 +17,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t172-select-all-keys")
@@ -26,7 +27,7 @@ FIRST_KEYS = (0, 10)
 SECOND_KEY = 5
 SELECT_ALL_ROW = "mmdm_action_select_all_keys"
 
-PRELUDE = '''
+PRELUDE = face_prelude() + '''
 import json
 
 import mmdm
@@ -77,7 +78,7 @@ def a_key(row, frame):
 
 
 def selected():
-    return sorted([one["row"], one["frame"]] for one in call("time_view")["selected_keys"])
+    return sorted([one["row"], one["frame"]] for one in face.data("time_view")["selected_keys"])
 
 
 def press_select_all():
@@ -87,7 +88,7 @@ def press_select_all():
     return answer
 
 
-binding = [one for one in call("keymap")["rows"] if one["lands_on"] == SELECT_ALL_ROW]
+binding = [one for one in face.data("keymap")["rows"] if one["lands_on"] == SELECT_ALL_ROW]
 binding = binding[0] if binding else {}
 
 call("new_project")
@@ -103,20 +104,20 @@ cells = {}
 choose_filter("selected")
 ui.refresh_widgets()
 call("select_key", row=second["identity"], frame=__SECOND_KEY__, mode="replace")
-cells["selected_drawn"] = call("time_view")["drawn"]
+cells["selected_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["selected"] = selected()
 
 choose_filter("with_keys")
 ui.refresh_widgets()
 call("select_key", row=first["identity"], frame=__FIRST_KEYS__[0], mode="replace")
-cells["with_keys_drawn"] = call("time_view")["drawn"]
+cells["with_keys_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["with_keys"] = selected()
 
 choose_filter("all")
 ui.refresh_widgets()
-cells["all_drawn"] = call("time_view")["drawn"]
+cells["all_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["all"] = selected()
 

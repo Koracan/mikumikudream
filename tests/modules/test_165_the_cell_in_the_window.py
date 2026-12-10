@@ -22,6 +22,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_cli, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment       # noqa: E402
 
 TMP = tmp_root.tmp_dir("t165-the-cell-in-the-window")
@@ -47,7 +48,7 @@ DISMISSED_SENTENCE = "the external parent dialog was not answered"
 
 #   几条请求共用同一批读法：调一次算子、逼一次发布、读面板那一行、读弹窗的纯函数、按骨名选一行。一格撤销要跨请求才看得
 #   出来（一段脚本自己是一层，层在脚本收尾时才进历史），所以每一段都把开头那一眼的深度写下来，判据拿相邻两段比。
-HELPERS = r"""
+HELPERS = face_prelude() + r"""
 import json
 import os
 import sys
@@ -102,7 +103,7 @@ def stop_recording():
 
 def widgets():
     ui.refresh_widgets()
-    return call("widgets")["data"] or {}
+    return face.data("widgets")
 
 
 def panel_line():

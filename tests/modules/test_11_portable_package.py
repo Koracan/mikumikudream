@@ -24,6 +24,7 @@ from tools.portable import pack_portable           # noqa: E402
 from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 from gui_shell_support import machine_has_a_display  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from tools.runtime import python_embed            # noqa: E402
 from tools.runtime import verify_qt               # noqa: E402
 from run_all import block      # noqa: E402
@@ -212,7 +213,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
 
 
 
-    # 截图只有真窗口上的 screenshot 算子一条路，离屏那一跑没有窗口层。
     def test_the_gui_really_renders_a_picture(self):
         if not machine_has_a_display():
             raise unittest.SkipTest("this machine names no display (both $DISPLAY and $WAYLAND_DISPLAY are"
@@ -224,10 +224,10 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
             os.remove(shot)
         script = os.path.join(self.clean, "write-the-window.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import json\n"
-                         "import mmdm\n"
-                         "answer = mmdm.invoke_operator('screenshot', path=%r)\n"
-                         "print('SHOT ' + json.dumps(answer['data']))\n" % shot)
+            handle.write(face_prelude()
+                         + "import json\n"
+                         "result = face.data('screenshot', path=%r)\n"
+                         "print('SHOT ' + json.dumps(result))\n" % shot)
         env = support.purified_env({"QT_QPA_PLATFORM": support.QPA_PLATFORM})
         env.update(support.display_env())
         proc = support.run_in(self, [self.gui(), "python", script], self.clean, env=env)

@@ -22,6 +22,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t147-the-clipboard-carries-one-motion-key")
@@ -56,7 +57,7 @@ DRIVEN = "a scene whose generated chain drives the arm"
 PRECHECK = "the precheck on that driven link"
 PACKAGED = "the packaged plugin carries a controller key like a bone key"
 
-PRELUDE = r'''
+PRELUDE = face_prelude() + r'''
 import io
 import json
 import os
@@ -177,7 +178,7 @@ REQUESTS = (
      'pasted = a_script("mmdm_edit.paste_keys_relatively")\n'
      'say(copy_lines=copied, paste_lines=pasted, goal_at=key(GOAL, __PASTED_TO__),\n'
      '    center_at=key(CENTER, __PASTED_TO__), depth=state()["undo_depth"], cursor=state()["undo_cursor"],\n'
-     '    selected=sorted(one["row"] for one in call("time_view")["data"]["selected_keys"]))\n'),
+     '    selected=sorted(one["row"] for one in face.data("time_view")["selected_keys"]))\n'),
     (MIXED_UNDONE,
      'before = {"depth": state()["undo_depth"], "cursor": state()["undo_cursor"],\n'
      '          "goal": key(GOAL, __PASTED_TO__), "center": key(CENTER, __PASTED_TO__)}\n'

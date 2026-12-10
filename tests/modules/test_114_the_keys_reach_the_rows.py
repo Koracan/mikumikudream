@@ -18,6 +18,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from control_port_support import Port, run_code  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 from gui_shell_support import gui_environment  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t114-the-keys-reach-the-rows")
@@ -48,7 +49,7 @@ OTHER_ROADS = (SAVE_ROW,)
 SELECTION_ROWS = ("mmdm_action_select_all_keys",)
 
 
-PRELUDE = r'''
+PRELUDE = face_prelude() + r'''
 import json
 import os
 import sys
@@ -127,7 +128,7 @@ def press(one):
 
 
 def the_menu_rows():
-    return [one for one in invoke("keymap")["rows"] if one["landing"] == "menu_row"]
+    return [one for one in face.data("keymap")["rows"] if one["landing"] == "menu_row"]
 
 
 def a_selected_key():
@@ -186,7 +187,7 @@ REQUESTS = (
      'greyed["after_click"] = cells()\n'
      'say(arm="greyed", greyed=greyed)\n'),
     ("the targets",
-     'k = invoke("keymap")\n'
+     'k = face.data("keymap")\n'
      'actions = {}\n'
      'for target in k["menu_targets"]:\n'
      '    one = row(target["target"])\n'
@@ -238,7 +239,7 @@ REQUESTS = (
     ("a row that moved",
      'mine = row(__BONES__)\n'
      'mine.setObjectName(__BONES__ + "_moved")\n'
-     'target = [one for one in invoke("keymap")["menu_targets"] if one["target"] == __BONES__][0]\n'
+     'target = [one for one in face.data("keymap")["menu_targets"] if one["target"] == __BONES__][0]\n'
      'before = cells()\n'
      'answer = press(C_KEY)\n'
      'after = cells()\n'

@@ -19,12 +19,13 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import tmp_root                                                            # noqa: E402
 from control_port_support import Port, run_cli, run_code, wait_for_a_reading  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t133-a-toast-at-the-lower-left")
 MARK = "[T133] "
 
 #: 一句话由脚本写、由同一段脚本读回：写走 mmdm.ui.toast，读走 mmdm.ui.toasts()。
-HELPERS = r'''
+HELPERS = face_prelude() + r'''
 import json
 
 import mmdm
@@ -36,7 +37,7 @@ from PySide6.QtTest import QTest
 
 scene = [one for one in QGuiApplication.topLevelWindows() if isinstance(one, QQuickWindow)][0]
 layer = scene.findChild(QObject, "mmdm_toasts")
-size = mmdm.invoke_operator("window")["data"]
+size = face.data("window")
 
 
 #   mmdm.ui.pointer 递给窗口的是自己造的 QMouseEvent，走不到 Qt 只在平台事件上做的那次连击计数；真要双击，
@@ -104,9 +105,9 @@ report["kind"] = {"zh": word_zh, "failure_zh": failure_word_zh, "note_zh": note_
 result = report
 '''
 
-SPEAK = '''
+SPEAK = face_prelude() + '''
 import mmdm
-mmdm.invoke_operator("set_language", language=__LANGUAGE__)
+face.data("set_language", language=__LANGUAGE__)
 '''
 
 #: 换过语言之后那一次发布落下的行首词：同一条句子，另一种说法。
