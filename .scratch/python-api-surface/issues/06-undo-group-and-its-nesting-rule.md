@@ -6,10 +6,9 @@ Parent: ../spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 一条脚本用 with mmdm.undo_group() 把两次写落成一步撤销
 - [ ] 一步里再开 undo_group 报错，且这一层照旧收尾、没有留下半格
 - [ ] 一步里调用 @mmdm.callback 包住的函数不报错，它写的东西进这一层
 - [ ] 三条各有用例
-
