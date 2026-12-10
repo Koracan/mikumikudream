@@ -38,15 +38,15 @@ def a_dense_action(names):
 
 
 def open_a_session(motion=None):
-    mmdm.invoke_operator("new_project")
-    mmdm.invoke_operator("add_model", path=model)
-    mmdm.invoke_operator("select_row", row="model:0")
+    mmdm.ops.new_project()
+    mmdm.ops.add_model(path=model)
+    mmdm.ops.select_row(row="model:0")
     if motion is not None:
-        mmdm.invoke_operator("open_motion", path=motion)
+        mmdm.ops.open_motion(path=motion)
 
 
 open_a_session()
-bone_rows = [row for row in mmdm.invoke_operator("row_model")["data"]["rows"] if row.get("kind") == "bone"]
+bone_rows = [row for row in mmdm.ops.row_model()["rows"] if row.get("kind") == "bone"]
 names = []
 for row in bone_rows:
     try:
@@ -67,14 +67,14 @@ for _round in range(rounds):
     open_a_session(motion)
     keys = 0
     for index, row in enumerate(bone_rows):
-        answer = mmdm.invoke_operator("select_keys", row=row["identity"], first_frame=0,
+        answer = mmdm.ops.select_keys(row=row["identity"], first_frame=0,
                                       last_frame=frames_per_bone - 1, mode="replace" if index == 0 else "add")
-        keys = answer["data"].get("keys", keys)
+        keys = answer.get("keys", keys)
     began = time.perf_counter()
-    answer = mmdm.invoke_operator("delete_key")
+    answer = mmdm.ops.delete_key()
     samples.append((time.perf_counter() - began) * 1000.0)
-    keys_answered.append((answer.get("data") or {}).get("keys"))
-    identities.append(mmdm.invoke_operator("state")["data"].get("edit_identity"))
+    keys_answered.append(answer.get("keys"))
+    identities.append(mmdm.ops.state().get("edit_identity"))
     selected_keys = keys
 
 print("@RESULT@" + json.dumps({"ms": samples, "answered": keys_answered, "keys": selected_keys,

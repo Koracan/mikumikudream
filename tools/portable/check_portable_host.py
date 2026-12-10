@@ -20,7 +20,7 @@ if __package__ in (None, ""):
 from tools.common import process_identity
 from tools.portable import portable_common as common
 
-from tools.session.door import door, door_script
+from tools.session.door import door, door_code, door_lines
 from tools.portable.check_portable_window import (
     WINDOW_PATH_MODEL, WINDOW_PATH_MOTION, fixture_facts, model_facts,
 )
@@ -61,11 +61,10 @@ def run_script_at(port, code, read_timeout=PORT_TIMEOUT):
 
 
 def operator_code(name, params):
-    spelled = "".join(", %s=%r" % (key, value) for key, value in sorted((params or {}).items()))
-    return "import mmdm\nresult = mmdm.invoke_operator(%r%s).get('data')" % (name, spelled)
+    return "import mmdm\nresult = %s" % door_code(name, params or {})
 
 
-STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
+STATE_CODE = "import mmdm\nresult = mmdm.ops.state()"
 
 
 def ask_json_at(port, request, read_timeout=PORT_TIMEOUT):
@@ -256,7 +255,7 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
                            "one request did not go through: %s"
                            % json.dumps(response, ensure_ascii=False)[:220])
                 unknown = "no_such_operator_in_the_package_acceptance"
-                refused = run_script_at(port, "import mmdm\nmmdm.invoke_operator(%r)['data']" % unknown)
+                refused = run_script_at(port, "import mmdm\nresult = getattr(mmdm.ops, %r)()" % unknown)
                 ok &= note(refused.get("status") == "error" and unknown in str(refused.get("message") or ""),
                            "an unknown operator is one named error on that same wire: %s"
                            % str(refused.get("message"))[:140],
@@ -267,7 +266,7 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
             shutil.rmtree(work_root, ignore_errors=True)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] the control port is usable in the sanitized environment: on by default => connectable => one request goes through => the refusal carries an exit code")
+    lines.append("[OK] the control port is usable in the sanitized environment: on by default => connectable => one request goes through => an unknown operator is one named error")
     return 0, lines
 
 
@@ -381,9 +380,9 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
 
 def the_packaged_script(model, motion, scrub):
     return ("import mmdm\n"
-            + door_script(model, motion)
-            + ("mmdm.invoke_operator('set_frame', frame=%d)\n"
-               "answer = mmdm.invoke_operator('state')['data']\n"
+            + door_lines(model, motion)
+            + ("mmdm.ops.set_frame(frame=%d)\n"
+               "answer = mmdm.ops.state()\n"
                "print('BONES', answer['bones'])\n"
                "print('FRAME', answer['frame'])\n"
                "print('END', answer['max_key_frame'])\n"

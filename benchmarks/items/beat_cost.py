@@ -29,11 +29,11 @@ WIDTH, HEIGHT = window.viewport_canvas()
 
 
 def beat():
-    return mmdm.invoke_operator('beat', width=WIDTH, height=HEIGHT)
+    return mmdm.ops.beat(width=WIDTH, height=HEIGHT)
 
 
 def walk(index):
-    mmdm.invoke_operator('set_frame', frame=index % WALK + 1)
+    mmdm.ops.set_frame(frame=index % WALK + 1)
 
 
 def prepare_assembles(index):
@@ -46,7 +46,7 @@ def prepare_in_hand(index):
 
 def call(index):
     answer = beat()
-    cell = 'assembled' if answer['data'].get('assembled') else 'in_hand'
+    cell = 'assembled' if answer.get('assembled') else 'in_hand'
     counts[cell] = counts.get(cell, 0) + 1
     return answer
 
@@ -69,7 +69,7 @@ def rounds_of(prepare):
     return [[timed(prepare, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
 
 
-state = mmdm.invoke_operator('state')['data']
+state = mmdm.ops.state()
 result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
                                                      'frame', 'start_frame', 'end_frame', 'preview')},
           'warmup_calls': @WARMUP@, 'frame_walk': WALK, 'arms': {}, 'beats': {}}
@@ -77,14 +77,14 @@ for name, prepare in ARMS:
     result['arms'][name] = rounds_of(prepare)
     result['beats'][name] = dict(counts)
 last = beat()
-result['last'] = {'assembled': last['data'].get('assembled'), 'frame': last['data'].get('frame'),
-                  'pixels': last['data'].get('pixels')}
+result['last'] = {'assembled': last.get('assembled'), 'frame': last.get('frame'),
+                  'pixels': last.get('pixels')}
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
-OPENING_TAIL = ("mmdm.invoke_operator('switch_physics', on=False)\n"
-                "mmdm.invoke_operator('set_preview', name='export')\n"
-                "mmdm.invoke_operator('set_frame', frame=0)\n")
+OPENING_TAIL = ("mmdm.ops.switch_physics(on=False)\n"
+                "mmdm.ops.set_preview(name='export')\n"
+                "mmdm.ops.set_frame(frame=0)\n")
 
 NOTES = {
     "beat_assembles": "one beat on a frame the cursor walked to just before the clock started: it"
@@ -98,7 +98,7 @@ UNIT = "us"
 
 
 def measure_script(model, motion, rounds, calls):
-    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_script(model, motion) + OPENING_TAIL)
+    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_lines(model, motion) + OPENING_TAIL)
             .replace("@RESULT@", RESULT_MARK)
             .replace("@WARMUP@", str(WARMUP_CALLS))
             .replace("@ROUNDS@", str(rounds))

@@ -85,33 +85,26 @@ ARMS = (('wrist_scan_one_call', a_scan_of(wrist_bone, angles), False),
 
 def a_call(frame, candidates, by_groups=False):
     if by_groups:
-        return mmdm.invoke_operator('crossings', frame=frame, candidates=candidates, reach_cm=group_reach_cm,
-                                    min_depth_cm=group_min_depth_cm, k=pairs_at_most, groups=[ARM, TORSO])
+        return mmdm.ops.crossings(frame=frame, candidates=candidates, reach_cm=group_reach_cm,
+                                  min_depth_cm=group_min_depth_cm, k=pairs_at_most, groups=[ARM, TORSO])
     if candidates is None:
-        return mmdm.invoke_operator('crossings', frame=frame, reach_cm=reach_cm, min_depth_cm=min_depth_cm,
-                                    k=pairs_at_most)
-    return mmdm.invoke_operator('crossings', frame=frame, candidates=candidates, reach_cm=reach_cm,
-                                min_depth_cm=min_depth_cm, k=pairs_at_most)
-
-
-def the_data(answer, arm):
-    data = answer.get('data')
-    if data is None:
-        raise SystemExit('arm %s was refused: %s' % (arm, answer.get('error')))
-    return data
+        return mmdm.ops.crossings(frame=frame, reach_cm=reach_cm, min_depth_cm=min_depth_cm,
+                                  k=pairs_at_most)
+    return mmdm.ops.crossings(frame=frame, candidates=candidates, reach_cm=reach_cm,
+                              min_depth_cm=min_depth_cm, k=pairs_at_most)
 
 
 def spent_on(frame, candidates, by_groups=False):
     began = time.perf_counter()
-    answer = a_call(frame, candidates, by_groups)
-    return (time.perf_counter() - began) * 1000000.0, answer
+    data = a_call(frame, candidates, by_groups)
+    return (time.perf_counter() - began) * 1000000.0, data
 
 
-cold = mmdm.invoke_operator('derived_store')['data']
+cold = mmdm.ops.derived_store()
 #   The one call every later one reads for free: the export preview's world walked over the whole range, and the first
 #   placement of this asset's surface. It is timed here, it is reported on its own line, and it is in no sample below.
 one_time, _answer = spent_on(frames[0], None)
-warm = mmdm.invoke_operator('derived_store')['data']
+warm = mmdm.ops.derived_store()
 samples = {name: [] for name, _candidates, _by_groups in ARMS}
 answers = {name: {} for name, _candidates, _by_groups in ARMS}
 groups_of = {}
@@ -126,13 +119,12 @@ for _round in range(rounds):
                 spent, answer = spent_on(frame, candidates, by_groups)
                 per_frame[name].append(spent)
                 if _call == 0:
-                    data = the_data(answer, name)
-                    answers[name][str(frame)] = data.get('candidates')
+                    answers[name][str(frame)] = answer.get('candidates')
                     if by_groups:
-                        groups_of[str(frame)] = data.get('groups')
+                        groups_of[str(frame)] = answer.get('groups')
     for name in samples:
         samples[name].append(per_frame[name])
-state = mmdm.invoke_operator('state')['data']
+state = mmdm.ops.state()
 result = {'samples': samples,
           'candidates_per_call': {name: len(candidates) if candidates else 0
                                   for name, candidates, _by_groups in ARMS},
@@ -151,10 +143,10 @@ result = {'samples': samples,
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
-OPENING_TAIL = ("mmdm.invoke_operator('switch_physics', on=True)\n"
-                "mmdm.invoke_operator('set_preview', name='export')\n"
-                "mmdm.invoke_operator('set_frame', frame=frames[0])\n"
-                "mmdm.invoke_operator('dump_bones', output=bones_path)\n")
+OPENING_TAIL = ("mmdm.ops.switch_physics(on=True)\n"
+                "mmdm.ops.set_preview(name='export')\n"
+                "mmdm.ops.set_frame(frame=frames[0])\n"
+                "mmdm.ops.dump_bones(output=bones_path)\n")
 
 NOTES = {
     "wrist_scan_one_call": "one call carrying the coarse turns of this skeleton's wrist bone about one axis and asking"
@@ -184,7 +176,7 @@ UNIT_OF_A_CALL = "us"
 
 
 def measure_script(model, motion):
-    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_script(model, motion) + OPENING_TAIL)
+    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_lines(model, motion) + OPENING_TAIL)
             .replace("@RESULT@", RESULT_MARK))
 
 

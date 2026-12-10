@@ -68,7 +68,7 @@ def ours(repo, model, motion, start, end, target):
     sys.path.insert(0, os.path.join(repo, "tests"))
     sys.path.insert(0, os.path.join(repo, "tools"))
     from control_port_support import run_code
-    from door_support import door_script
+    from session.door import door_lines
     from windowless_host_support import PortOnAHostWithNoWindow
 
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
@@ -76,10 +76,10 @@ def ours(repo, model, motion, start, end, target):
     try:
         if not host.port:
             raise SystemExit("the background host published no control port, so no bone dump can be taken")
-        script = door_script(model, motion)
+        script = door_lines(model, motion)
         for frame in range(start, end + 1):
-            script += ("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
-                       "mmdm.invoke_operator('dump_bones', output=%r)['data']\n" % (frame, target))
+            script += ("mmdm.ops.set_frame(frame=%d)\n"
+                       "mmdm.ops.dump_bones(output=%r)\n" % (frame, target))
         answer = run_code(host.port, "import mmdm\n" + script)
         if answer.get("status") != "ok" or not os.path.isfile(target):
             raise SystemExit("our own bone dump did not come out: %s" % json.dumps(answer)[:600])

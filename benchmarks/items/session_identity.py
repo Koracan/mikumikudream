@@ -20,18 +20,18 @@ import mmdm
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
-rows = mmdm.invoke_operator('row_model')['data']['rows']
+rows = mmdm.ops.row_model()['rows']
 keyed = [row for row in rows if row['kind'] == 'bone' and row.get('key_frames')]
 if not keyed:
     raise SystemExit('this session has no bone row that holds a key, so the key set stays empty')
 row = keyed[0]['identity']
 frame = keyed[0]['key_frames'][0]
-mmdm.invoke_operator('select_key', row=row, frame=frame)
-before = mmdm.invoke_operator('appearance')['data']
+mmdm.ops.select_key(row=row, frame=frame)
+before = mmdm.ops.appearance()
 began = time.perf_counter()
-identities = [mmdm.invoke_operator('appearance')['data'] for _index in range(@CALLS@)]
+identities = [mmdm.ops.appearance() for _index in range(@CALLS@)]
 elapsed = [(time.perf_counter() - began) * 1000000.0]
-state = mmdm.invoke_operator('state')['data']
+state = mmdm.ops.state()
 result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
                                                       'frame', 'start_frame', 'end_frame', 'preview')},
           'row': row, 'frame': frame, 'row_model_rows': len(rows),
@@ -53,7 +53,7 @@ UNIT = "us"
 
 
 def measure_script(model, motion, calls):
-    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_script(model, motion))
+    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_lines(model, motion))
             .replace("@RESULT@", RESULT_MARK)
             .replace("@CALLS@", str(calls)))
 

@@ -23,7 +23,7 @@ import mmdm
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
-rows = mmdm.invoke_operator('row_model')['data']['rows']
+rows = mmdm.ops.row_model()['rows']
 keyed = [row for row in rows if row.get('kind') == 'bone' and row.get('key_frames')]
 if not keyed:
     raise SystemExit('this session has no bone row that holds a key, so there is no key to select')
@@ -34,21 +34,21 @@ written = [0]
 
 
 def call_no_op(index):
-    return mmdm.invoke_operator('no_op')
+    return mmdm.ops.no_op()
 
 
 def call_select_key(index):
-    return mmdm.invoke_operator('select_key', row=row, frame=frame, mode='replace')
+    return mmdm.ops.select_key(row=row, frame=frame, mode='replace')
 
 
 def call_set_frame(index):
-    return mmdm.invoke_operator('set_frame', frame=frame)
+    return mmdm.ops.set_frame(frame=frame)
 
 
 def call_motion_set_key(index):
     written[0] += 1
-    return mmdm.invoke_operator('motion_set_key', name=bone['name'], frame=frame,
-                                translation=[0.01 + written[0] * 1e-6, 0.0, 0.0])
+    return mmdm.ops.motion_set_key(name=bone['name'], frame=frame,
+                                   translation=[0.01 + written[0] * 1e-6, 0.0, 0.0])
 
 
 ARMS = (('no_op', call_no_op), ('select_key', call_select_key),
@@ -67,7 +67,7 @@ def rounds_of(call):
     return [[timed(call, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
 
 
-state = mmdm.invoke_operator('state')['data']
+state = mmdm.ops.state()
 result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
                                                       'frame', 'start_frame', 'end_frame', 'preview')},
           'row_model_rows': len(rows), 'keyed_bone_rows': len(keyed),
@@ -77,18 +77,18 @@ for name, call in ARMS:
     if name == 'set_frame':
         #   The door is the physics cell off on the frame the cursor already stands on: what a move of this
         #   frame costs (evaluation, physics, the world identity) belongs to the frame, not to the call.
-        mmdm.invoke_operator('switch_physics', on=False)
-        mmdm.invoke_operator('set_frame', frame=frame)
+        mmdm.ops.switch_physics(on=False)
+        mmdm.ops.set_frame(frame=frame)
         result['arms'][name] = rounds_of(call)
-        mmdm.invoke_operator('switch_physics', on=True)
+        mmdm.ops.switch_physics(on=True)
         continue
     result['arms'][name] = rounds_of(call)
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
-OPENING_TAIL = ("mmdm.invoke_operator('switch_physics', on=True)\n"
-                "mmdm.invoke_operator('set_preview', name='export')\n"
-                "mmdm.invoke_operator('set_frame', frame=0)\n")
+OPENING_TAIL = ("mmdm.ops.switch_physics(on=True)\n"
+                "mmdm.ops.set_preview(name='export')\n"
+                "mmdm.ops.set_frame(frame=0)\n")
 
 NOTES = {
     "no_op": "an empty call: it reaches the door and returns, the floor every other arm is read against",
@@ -101,7 +101,7 @@ UNIT = "us"
 
 
 def measure_script(model, motion, rounds, calls):
-    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_script(model, motion) + OPENING_TAIL)
+    return (MEASURE_SCRIPT.replace("@OPENING@", door.door_lines(model, motion) + OPENING_TAIL)
             .replace("@RESULT@", RESULT_MARK)
             .replace("@WARMUP@", str(WARMUP_CALLS))
             .replace("@ROUNDS@", str(rounds))
