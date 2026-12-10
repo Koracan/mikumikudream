@@ -9,8 +9,8 @@
 namespace mmdm {
 namespace gui {
 
-//   The calls of this window's shell that are not about one panel's own content: the two switch readings, the play
-//   reading, the language, and the divider between two panes.
+//   The calls of this window's shell that are not about one panel's own content: the language, and the divider between
+//   two panes.
 void register_panel_calls();
 
 }

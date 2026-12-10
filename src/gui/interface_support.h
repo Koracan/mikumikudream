@@ -75,10 +75,6 @@ MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &
 //   that knows how big it is. A run whose window has no viewport has none, and the refusal says so.
 ViewportSite canvas_of_window(std::string *refusal);
 
-//   The six panel cells, written where the caller stands: the switches reading writes them at the top of its data and a
-//   dock's close writes the pair of them under 'before' and 'after', so the six names have one writer.
-void write_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels);
-
 //   One file this call left on disk: what it is for, where it stands, how many bytes and which digest. The entry is the
 //   manifest's own, so a reader compares an answer with a manifest without converting anything.
 void write_output(operators::OperatorData &data, const ManifestEntry &file);

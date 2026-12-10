@@ -1,12 +1,17 @@
 import sys
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QObject
+from PySide6.QtGui import QGuiApplication
 
 #   The key the window hangs itself on when it starts, and the one answer a run without one gives back.
 WINDOW_KEY = 'mmdm_backend'
 NO_WINDOW = 'no window'
 
 _KEYS = ('info', 'failure')
+
+#   The item the picture is drawn on: a canvas is what that widget is, so whoever needs one asks it instead of working a
+#   pair out from this window's geometry.
+VIEWPORT_ITEM = 'mmdm_viewport'
 
 
 def _window():
@@ -29,6 +34,14 @@ def toast(text, kind='info'):
     if window is None:
         return _no_window('toast')
     return int(window.raise_toast(str(text), kind))
+
+
+def viewport_canvas():
+    for window in QGuiApplication.topLevelWindows():
+        item = window.findChild(QObject, VIEWPORT_ITEM)
+        if item is not None:
+            return int(item.property('width')), int(item.property('height'))
+    return _no_window('viewport_canvas')
 
 
 def port_text():

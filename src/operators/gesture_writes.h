@@ -3,8 +3,9 @@
 namespace mmdm {
 namespace operators {
 
-//   The three write doors a gesture makes: the three numbers the properties panel types (one pose component, one number
-//   of the scene camera's framing, one morph weight).
+//   The write doors a gesture makes: the three numbers the properties panel types (one pose component, one number of the
+//   scene camera's framing, one morph weight) and the draft curves held on one key - a bone's four, the camera's six and
+//   the pre-roll's one segment.
 
 //   The parameter help of "which model this call is about", spelled once for the family: it is a promise the interface
 //   table reads, and two spellings of it would be two promises.
