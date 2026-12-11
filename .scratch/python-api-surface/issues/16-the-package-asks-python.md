@@ -20,7 +20,7 @@ Parent: ../spec.md
 
 **Blocked by:** 13、15
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 包里不再有 PYTHON-API.md 与 PYTHON-API-INTERNAL.md；`api_doc*.py` 与两份 prose 源删除
 - [ ] `help(mmdm.ops.<名字>)` 一次给出签名、每条参数一句、写什么、`Returns: {...}`；答案类的 `__doc__` 同一条
