@@ -52,7 +52,7 @@ What is in the package
   plugins/                        the plugins that ship with the package: one directory per plugin, and its directory name is the package the window imports when it starts (see the section below)
   C/C++ runtime                  app-local wherever it is not part of the system; on Linux it is the distribution's (glibc / libstdc++), and nothing has to be installed on either
   licenses/                       licences and third-party notices; how to get the Qt sources: licenses/Qt-SOURCE-OFFER.txt
-  docs/                           the documents that ship with the package: SKILL.md and PYTHON-API.md and CONTROL-PORT.md
+  docs/                           the documents that ship with the package: SKILL.md and CONTROL-PORT.md
   mcp/                            the agent front end that ships with the package (the wrapper program and its two shims): put this folder on PATH, see the section below
   manifest.json                   the manifest inside the package: the relative path and the sha256 of every file
 

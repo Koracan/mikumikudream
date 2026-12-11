@@ -21,7 +21,6 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools.package_docs import api_doc_internal
 from tools.portable import check_portable
 from tools.package_docs import control_port_doc
 from tools.runtime import deploy_crt
@@ -38,6 +37,9 @@ from tools.runtime import verify_qt
 DEFAULT_EXE_DIR = os.path.join("build", "portable-build")
 DEFAULT_DIST = os.path.join("build", "dist")
 EXE_DIR_ENV = "MMDM_PACK_EXE_DIR"
+
+#  随包文档读的那个出口里，模块那一块的名字：它只有一份，报数时点名。
+PYTHON_MODULE_KEY = "python_module"
 
 
 class PackUnavailable(Exception):
@@ -317,8 +319,7 @@ def api_exit(exe, library_dirs=None, timeout=300):
         return payload, ["[OK] the machine-readable exit of the window program: %s --api-json (schema %s, %d operators,"
                          " %d module block(s), which can only be the %r block)"
                          % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []),
-                            len([key for key in (common.api_doc.API_DOC_MODULE_KEY,) if key in payload]),
-                            common.api_doc.API_DOC_MODULE_KEY)]
+                            len([key for key in (PYTHON_MODULE_KEY,) if key in payload]), PYTHON_MODULE_KEY)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 def python_stub_exit(exe, library_dirs=None, timeout=300):
@@ -352,7 +353,7 @@ def write_staging_attributes(stage_root, lines):
         handle.write("# 渲染出来的包内文本（%s 等）必须**确定行尾**：它们的 sha256 记在 manifest.json 里，\n"
                  "# 而逐字节可复现要求同一份内容在任何机器上打出同一个包）。\n"
                  "# 规则住在这棵树旁边；不做仓库根通配。\n"
-                 "%s\n" % (common.api_doc.API_DOC_DIR, common.STAGING_ATTRIBUTES_RULE))
+                 "%s\n" % (skill_doc.SKILL_DOC_DIR, common.STAGING_ATTRIBUTES_RULE))
     lines.append("[INFO] the line-ending rule of the staging root: %s (%s)"
                  % (path, common.STAGING_ATTRIBUTES_RULE))
 
@@ -378,63 +379,36 @@ def copy_shipped_text_files(stage, lines):
 
 
 def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=None):
-    """几份文档出自同一次读出口、同一趟产出，指针才不会指向别的文档。
+    """两份文档出自同一次读出口、同一趟产出。
 
     返回 (rc, [行], 记录)。
     """
     records = []
     payload = None
-    doc_text = None
     for entry in common.PACKAGE_TEXT_FILES:
         rel = entry["path"]
         target = os.path.join(stage, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         origin = entry["origin"]
-        if origin == "generated:" + common.api_doc.GENERATED_API_JSON_DOC:
+        if origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
             if payload is None:
                 payload, more = api_exit(exe, library_dirs)
                 lines += more
                 if payload is None:
                     return 2, lines, records
-            doc_text = common.api_doc.api_doc_text(payload)
-            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(doc_text)
-            lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"
-                         % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(doc_text.encode("utf-8"))))
-        elif origin == "generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC:
-            if payload is None:
-                payload, more = api_exit(exe, library_dirs)
-                lines += more
-                if payload is None:
-                    return 2, lines, records
-            text = api_doc_internal.api_doc_internal_text(payload)
-            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text)
-            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s,"
-                         " the same renderer with the internal half as its filter)"
-                         % (rel, api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
-                            len(text.encode("utf-8")), common.api_doc.API_DOC_PATH))
-        elif origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
-            if payload is None:
-                payload, more = api_exit(exe, library_dirs)
-                lines += more
-                if payload is None:
-                    return 2, lines, records
-            if doc_text is None:
-                doc_text = common.api_doc.api_doc_text(payload)
             try:
-                text = skill_doc.skill_doc_text(payload, doc_text)
+                text = skill_doc.skill_doc_text(payload)
             except ValueError as exc:
                 return 2, lines + ["[FAIL] %s" % exc], records
-            problems = skill_doc.skill_doc_problems(payload, doc_text, text)
+            problems = skill_doc.skill_doc_problems(payload, text)
             if problems:
                 return 2, lines + ["[FAIL] " + problem for problem in problems], records
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
             lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s, "
-                         "%d pointers, every range starting on that section's own heading)"
+                         "%d lines, one per visible operator, in export order)"
                          % (rel, skill_doc.GENERATED_SKILL_DOC, len(text.encode("utf-8")),
-                            common.api_doc.API_DOC_PATH, len(skill_doc.skill_pointers(text))))
+                            control_port_doc.CONTROL_PORT_DOC_PATH, len(skill_doc.skill_entries(text))))
         elif origin == "generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC:
             if payload is None:
                 payload, more = api_exit(exe, library_dirs)
@@ -444,9 +418,9 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=
             text = control_port_doc.control_port_doc_text(payload)
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
-            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s and %s)"
+            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s)"
                          % (rel, control_port_doc.GENERATED_CONTROL_PORT_DOC, len(text.encode("utf-8")),
-                            common.api_doc.API_DOC_PATH, skill_doc.SKILL_DOC_PATH))
+                            skill_doc.SKILL_DOC_PATH))
         elif origin == "generated:readme":
             if not os.path.isfile(target):
                 return 2, lines + ["[FAIL] %s should be in the package but is not (the assemble step did not render it)" % rel], records
@@ -462,8 +436,8 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=
                 return 2, lines + ["[FAIL] the copy of %s in the package is not the same bytes as the one in the repository" % rel], records
             lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
         else:
-            return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:api-json, "
-                               "generated:api-json-internal, generated:skill, generated:control-port, generated:readme and repo:*)"
+            return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:skill, "
+                               "generated:control-port, generated:readme and repo:*)"
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})

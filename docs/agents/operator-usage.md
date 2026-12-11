@@ -2,7 +2,7 @@
 
 ## 0. 用法
 
-Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmdm`、算子在 `mmdm.ops` 下按名字取、参数值怎么拼、一种拒绝、答案就是那次调用的 data、sys.path 与内置脚本/插件、两种 preview、脚本里怎么用 PySide6 操作窗口。它同时是渲染包内 `docs/PYTHON-API.md` 的散文源：散文给骨架，逐条算子那几节由 `--api-json` 注入。
+Python 侧怎么调由算子自己说：`help(mmdm.ops.<名字>)` 给签名、每条参数一句、写什么，以及 `Returns: {...}`——答案形状的平铺 Python 类型表达式，那个答案类自己也带着同一条。散文在 `tools/package_docs/skill_prose.md`，随包只剩 `docs/SKILL.md` 与 `docs/CONTROL-PORT.md`。
 
 ## 1. 窗口刷新
 
@@ -14,7 +14,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
     ./build/mmdm_gui.exe --api-json > build/api.json      # Windows 上带 .exe
     ./build/mmdm.exe --api-json > build/api-cli.json
 
-包内 `docs/PYTHON-API.md` 由 GUI 那一份渲染。两份表只差 `render_frame` 的 `device` 可取值：GPU 渲染器只在链了界面层的版本里，所以 `mmdm.exe` 那一份少一格。两份表都没有窗口自己的算子——窗口的事实走窗口对象的 Qt 面，不在表里。表来自这份二进制的注册表而不是源码扫描：怀疑它落后于 `src/` 就重建。GUI 启动前 Qt 要在 `PATH`（见 AGENTS.md），缺了它 DLL 加载失败且没有任何输出。
+随包 `docs/SKILL.md` 的算子清单由 GUI 那一份渲染。两份表只差 `render_frame` 的 `device` 可取值：GPU 渲染器只在链了界面层的版本里，所以 `mmdm.exe` 那一份少一格。两份表都没有窗口自己的算子——窗口的事实走窗口对象的 Qt 面，不在表里。表来自这份二进制的注册表而不是源码扫描：怀疑它落后于 `src/` 就重建。GUI 启动前 Qt 要在 `PATH`（见 AGENTS.md），缺了它 DLL 加载失败且没有任何输出。
 
 ## 3. --api-json 的格式
 
@@ -33,7 +33,7 @@ Python 侧怎么调住在 `tools/package_docs/api_doc_prose.md`：模块名 `mmd
   "operators": [{
     "name": string,
     "summary": string,   // 整句
-    "visible": bool,   // false = 内部/验收条目：可调用，包内 PYTHON-API.md 不列它
+    "visible": bool,   // false = 内部/验收条目：可调用，包内 SKILL.md 的清单不列它
     "writes": [string],   // document / view / history；空 = 哪个值都不写（不是 undo 的一步、也不落盘）
     "data": {   // 这条答复里 data 那一格的声明
       "purpose": string,
@@ -57,4 +57,4 @@ exitCode = {"name":string, "code":number, "outcomes":string, "meaning":string}
 field    = {"name":string, "type":string, "optional":bool, "help":string, "fields":[field]}
 ```
 
-`data` 那一格是声明：包内文档每条算子那一段最后那行答案形状由它渲染，键名与类型一个都不手写。这份声明就是答案自己的 writer，门把同一个函数对着真的 sink 跑一遍得到答案，所以声明与答案之间没有第二份事实可对；渲染出来的文档与声明是否一致由 `api_doc_problems` 对账，偏了报 `answer-drift`。
+`data` 那一格是声明：`help()` 里那条 `Returns:` 行由它渲染，键名与类型一个都不手写。这份声明就是答案自己的 writer，门把同一个函数对着真的 sink 跑一遍得到答案，所以声明与答案之间没有第二份事实可对；渲染出来的那条表达式与声明是否一致，由 `tests/modules/test_187_the_answer_row_is_in_the_help.py` 自己从这棵 `data` 树再拼一遍来对账。

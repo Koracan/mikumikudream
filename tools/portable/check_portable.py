@@ -59,7 +59,7 @@ from tools.portable.check_portable_readme import (
     README_SUFFIX, check_readmes, check_readme_language_scope
 )
 from tools.portable.check_portable_docs import (
-    packaged_api_exit, check_text_files, check_api_doc, check_api_internal_doc,
+    packaged_api_exit, check_text_files, check_ops_stub, check_py_typed,
     check_skill_doc, check_control_port_doc
 )
 
@@ -70,7 +70,7 @@ __all__ = [
     "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
     "WINDOW_PATH_ENTRY", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
     "WINDOW_PATH_STRAY_ARGUMENT", "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at",
-    "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_keys",
+    "catalog_rows", "check_catalog_keys", "check_ops_stub", "check_py_typed",
     "check_control_port_doc",
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
     "check_manifest", "check_no_machine_paths", "check_readme_language_scope",
@@ -103,8 +103,8 @@ def check_tree(root, closure=True, needles=None):
     for check in (lambda: check_tree_matches_manifest(root, manifest),
                   lambda: check_required(root, manifest),
                   lambda: check_text_files(root),
-                  lambda: check_api_doc(root),
-                  lambda: check_api_internal_doc(root),
+                  lambda: check_ops_stub(root),
+                  lambda: check_py_typed(root),
                   lambda: check_skill_doc(root),
                   lambda: check_control_port_doc(root),
                   lambda: check_forbidden(root),

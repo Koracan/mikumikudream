@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""随包文本与四份随包文档对包内那个程序的 --api-json 出口。
+"""随包文本与随包的那两份文档对包内那个程序的 --api-json 出口。
 
-白名单与包内文本双向核对；四份文档与包内程序自报的出口逐字节一致。
+白名单与包内文本双向核对；两份文档与包内程序自报的出口逐字节一致。
 """
 import io
 import json
@@ -14,7 +14,6 @@ import subprocess
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.package_docs import api_doc_internal
 from tools.package_docs import control_port_doc
 from tools.portable import portable_common as common
 from tools.package_docs import skill_doc
@@ -101,53 +100,6 @@ def check_text_files(root):
     return 0, lines
 
 
-def check_api_doc(root, payload=None):
-    lines = []
-    path = os.path.join(os.path.abspath(root), common.api_doc.API_DOC_PATH.replace("/", os.sep))
-    if not os.path.isfile(path):
-        return 2, ["[FAIL] the package has no %s -- it is the Python API document **aimed at users**"
-                   % common.api_doc.API_DOC_PATH]
-    if payload is None:
-        payload, more = packaged_api_exit(root)
-        lines += more
-        if payload is None:
-            return 2, lines
-    with io.open(path, encoding="utf-8", newline="") as handle:
-        text = handle.read()
-    problems = common.api_doc.api_doc_problems(payload, text)
-    for problem in problems:
-        lines.append("[FAIL] %s" % problem)
-    if problems:
-        return 2, lines
-    expected = common.api_doc.api_doc_text(payload)
-    if text != expected:
-        got = [number for number, (left, right) in enumerate(zip(text.splitlines(),
-                                                               expected.splitlines()), 1)
-               if left != right][:5]
-        lines.append("[FAIL] %s and the copy that exit renders are **not the same bytes**: they differ from line %s on"
-                     % (common.api_doc.API_DOC_PATH, got or ["the end"]))
-        return 2, lines
-    with open(path, "rb") as handle:
-        raw = handle.read()
-    if b"\r" in raw:
-        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
-                     % common.api_doc.API_DOC_PATH)
-        return 2, lines
-    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters,"
-                 " %d module block(s), which can only be the %r block, and no %r block)"
-                 % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
-                    sum(len(entry.get("params") or [])
-                        for entry in common.api_doc.visible_operators(payload)),
-                    len([key for key in (common.api_doc.API_DOC_MODULE_KEY,) if key in payload]),
-                    common.api_doc.API_DOC_MODULE_KEY, common.api_doc.DELETED_EXIT_KEY))
-    for check in (check_ops_stub, check_py_typed):
-        rc, more = check(root)
-        lines += more
-        if rc != 0:
-            return rc, lines
-    return 0, lines
-
-
 def check_ops_stub(root):
     """包内 mmdm/ops.pyi == 这个程序现在打印的那份 stub（逐字节），行尾一律 LF。-> (rc, [行])"""
     lines = []
@@ -155,7 +107,7 @@ def check_ops_stub(root):
     if not os.path.isfile(path):
         return 2, ["[FAIL] the package has no %s -- it is the one surface an editor completes mmdm.ops from, and the"
                    " program prints it in the same packaging pass as %s" % (common.OPS_STUB_PATH,
-                                                                            common.api_doc.API_DOC_PATH)]
+                                                                            skill_doc.SKILL_DOC_PATH)]
     expected, more = packaged_python_stub(root)
     lines += more
     if expected is None:
@@ -196,65 +148,14 @@ def check_py_typed(root):
                " checker read %s" % (common.PY_TYPED_PATH, common.OPS_STUB_PATH)]
 
 
-def check_api_internal_doc(root, payload=None):
-    lines = []
-    path = os.path.join(os.path.abspath(root),
-                        api_doc_internal.API_INTERNAL_DOC_PATH.replace("/", os.sep))
-    if not os.path.isfile(path):
-        return 2, ["[FAIL] the package has no %s -- it is the list of the operators this build"
-                   " registers without listing them, and without it a reader cannot see how far the"
-                   " window can be driven" % api_doc_internal.API_INTERNAL_DOC_PATH]
-    if payload is None:
-        payload, more = packaged_api_exit(root)
-        lines += more
-        if payload is None:
-            return 2, lines
-    with io.open(path, encoding="utf-8", newline="") as handle:
-        text = handle.read()
-    problems = api_doc_internal.api_doc_internal_problems(payload, text)
-    for problem in problems:
-        lines.append("[FAIL] %s" % problem)
-    if problems:
-        return 2, lines
-    expected = api_doc_internal.api_doc_internal_text(payload)
-    if text != expected:
-        got = [number for number, (left, right) in enumerate(zip(text.splitlines(),
-                                                               expected.splitlines()), 1)
-               if left != right][:5]
-        lines.append("[FAIL] %s and the copy that exit renders are not the same bytes: they differ"
-                     " from line %s on" % (api_doc_internal.API_INTERNAL_DOC_PATH, got or ["the end"]))
-        return 2, lines
-    with open(path, "rb") as handle:
-        raw = handle.read()
-    if b"\r" in raw:
-        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in"
-                     " the manifest must not vary with the platform)"
-                     % api_doc_internal.API_INTERNAL_DOC_PATH)
-        return 2, lines
-    internal = api_doc_internal.internal_operators(payload)
-    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d internal operator(s),"
-                 " %d of their parameters, %d visible operator(s) kept out of it)"
-                 % (api_doc_internal.API_INTERNAL_DOC_PATH, len(internal),
-                    sum(len(entry.get("params") or []) for entry in internal),
-                    len(common.api_doc.visible_operators(payload))))
-    return 0, lines
-
-
-def check_skill_doc(root, payload=None, doc_text=None):
-    """doc_text 默认读包内那份 API 文档，SKILL 里的行号才对得上发出去的那份。-> (rc, [行])"""
+def check_skill_doc(root, payload=None):
+    """包内 SKILL.md == 这个程序现在渲染的那份（逐字节），清单一行一条对导出。-> (rc, [行])"""
     lines = []
     root = os.path.abspath(root)
     path = os.path.join(root, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
     if not os.path.isfile(path):
         return 2, ["[FAIL] the package has no %s -- it is the document an agent reads first (it is generated "
-                   "in the same pass as %s)" % (skill_doc.SKILL_DOC_PATH, common.api_doc.API_DOC_PATH)]
-    if doc_text is None:
-        doc_path = os.path.join(root, common.api_doc.API_DOC_PATH.replace("/", os.sep))
-        if not os.path.isfile(doc_path):
-            return 2, ["[FAIL] the package has no %s -- %s points into it"
-                       % (common.api_doc.API_DOC_PATH, skill_doc.SKILL_DOC_PATH)]
-        with io.open(doc_path, encoding="utf-8", newline="") as handle:
-            doc_text = handle.read()
+                   "in the same pass as %s)" % (skill_doc.SKILL_DOC_PATH, control_port_doc.CONTROL_PORT_DOC_PATH)]
     if payload is None:
         payload, more = packaged_api_exit(root)
         lines += more
@@ -262,10 +163,10 @@ def check_skill_doc(root, payload=None, doc_text=None):
             return 2, lines
     with io.open(path, encoding="utf-8", newline="") as handle:
         text = handle.read()
-    problems = skill_doc.skill_doc_problems(payload, doc_text, text)
+    problems = skill_doc.skill_doc_problems(payload, text)
     if problems:
         return 2, lines + ["[FAIL] %s" % problem for problem in problems]
-    expected = skill_doc.skill_doc_text(payload, common.api_doc.api_doc_text(payload))
+    expected = skill_doc.skill_doc_text(payload)
     if text != expected:
         differs = [number for number, (left, right) in enumerate(zip(text.splitlines(),
                                                                     expected.splitlines()), 1)
@@ -279,10 +180,9 @@ def check_skill_doc(root, payload=None, doc_text=None):
         lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
                      % skill_doc.SKILL_DOC_PATH)
         return 2, lines
-    lines.append("[OK] %s == that exit (byte for byte + the pointers both ways: %d lines, one per section of %s, "
-                 "every range starting on that section's own heading)"
-                 % (skill_doc.SKILL_DOC_PATH, len(skill_doc.skill_pointers(text)),
-                    common.api_doc.API_DOC_PATH))
+    lines.append("[OK] %s == that exit (byte for byte + the list both ways: %d lines, one per visible operator,"
+                 " in the order the export reports them, each cut to one line)"
+                 % (skill_doc.SKILL_DOC_PATH, len(skill_doc.skill_entries(text))))
     return 0, lines
 
 

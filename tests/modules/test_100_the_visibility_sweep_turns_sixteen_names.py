@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 它要窗口程序自己的那一份 --api-json，包内文档正是从那一份渲染的。
+# WINDOW-MODULE: 它要窗口程序自己的那一份 --api-json，包内 SKILL.md 的算子清单正是从那一份渲染的。
 """可见性一次翻完：一批转 visible、一批转 internal，其余一个字不动。"""
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -47,6 +48,38 @@ DECLARED = {
     "dump_bones": ["outputs", "frame", "bones", "path"],
 }
 MARK = "[T4100] "
+
+#: 随包 SKILL 的清单规则：一条一行，摘要截到算子自己那句话的第一个停点，还超长就截到词边界。
+STOP_MARKS = (":", ".")
+SUMMARY_MAX = 120
+ELLIPSIS = chr(8230)
+ENTRY_LINE = re.compile("^- ([a-z_][a-z0-9_]*): (.*)$")
+POINTER_LINE = re.compile(r"->\s*\S+\.md:[0-9]")
+STALE_NAMES = ("PYTHON-API",)
+
+
+def utterance(summary):
+    one = str(summary).replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    stops = [one.find(mark) for mark in STOP_MARKS if mark in one]
+    return one[:min(stops)].rstrip() if stops else one
+
+
+def one_line(summary):
+    clause = utterance(summary)
+    if len(clause) <= SUMMARY_MAX:
+        return clause
+    head = clause[:SUMMARY_MAX]
+    space = head.rfind(" ")
+    return (head if space <= 0 else head[:space]).rstrip() + ELLIPSIS
+
+
+def listed(text):
+    found = []
+    for line in text.splitlines():
+        match = ENTRY_LINE.match(line.strip())
+        if match is not None:
+            found.append((match.group(1), match.group(2)))
+    return found
 
 CALLS = operator_call_support.prelude() + """
 import json
@@ -134,27 +167,34 @@ class TheVisibilitySweepTurnsSixteenNames(unittest.TestCase):
                              "%s answered a cell the table does not declare" % name)
             self.assertTrue(arm["keys"], "%s answered no cell at all" % name)
 
-    def test_the_package_document_holds_the_visible_ones_and_none_of_the_internal(self):
-        from tools.package_docs import api_doc
-        from tools.package_docs import api_doc_internal
-        visible = api_doc.api_doc_text(self.payload)
-        internal = api_doc_internal.api_doc_internal_text(self.payload)
-        self.assertEqual(api_doc.api_doc_problems(self.payload, visible), [])
-        self.assertEqual(api_doc_internal.api_doc_internal_problems(self.payload, internal), [])
-        for name in TURNED_VISIBLE:
-            self.assertIn("### " + name + "\n", visible, "%s has no section of its own" % name)
-        for name in TURNED_INTERNAL:
-            self.assertNotIn("### " + name + "\n", visible, "%s is still in the package document" % name)
-            self.assertIn("### " + name + "\n", internal, "%s is not in the internal document" % name)
+    def test_the_skill_carries_one_line_for_every_visible_operator(self):
+        from tools.package_docs import skill_doc
+        text = skill_doc.skill_doc_text(self.payload)
+        wanted = [one["name"] for one in self.payload["operators"] if one.get("visible")]
+        self.assertTrue(wanted, "that export point reports no visible operator at all")
+        self.assertEqual([name for name, _summary in listed(text)], wanted,
+                         "the list has to name every visible operator once, in the order the export reports them")
 
-    def test_the_package_document_promises_nothing_about_its_own_internal_half(self):
-        from tools.package_docs import api_doc
-        visible = api_doc.api_doc_text(self.payload)
-        self.assertNotIn("acceptance instrument", visible)
-        quote = chr(96)
+    def test_each_line_is_that_operator_s_own_sentence_cut_to_one_line(self):
+        from tools.package_docs import skill_doc
+        text = skill_doc.skill_doc_text(self.payload)
+        sentences = {one["name"]: one.get("summary", "") for one in self.payload["operators"]}
+        for name, summary in listed(text):
+            self.assertEqual(summary, one_line(sentences[name]),
+                             "%s is not its own sentence cut to one line: %r" % (name, summary))
+            self.assertLessEqual(len(summary), SUMMARY_MAX,
+                                 "%s carries %d characters, past the one-line bound" % (name, len(summary)))
+
+    def test_the_skill_points_at_no_other_document_and_holds_no_internal_name(self):
+        from tools.package_docs import skill_doc
+        text = skill_doc.skill_doc_text(self.payload)
+        for name in STALE_NAMES:
+            self.assertNotIn(name, text, "the skill still points at %s, which does not ship beside it" % name)
+        for number, line in enumerate(text.splitlines(), 1):
+            self.assertIsNone(POINTER_LINE.search(line),
+                              "line %d of the skill is a line range into another document: %r" % (number, line))
         for name in TURNED_INTERNAL:
-            self.assertNotIn(quote + name + quote, visible,
-                             "%s is cited where only visible names belong" % name)
+            self.assertNotIn(name, text, "%s is internal and the skill names it anyway" % name)
 
 
 if __name__ == "__main__":
