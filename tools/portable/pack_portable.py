@@ -24,7 +24,6 @@ if __package__ in (None, ""):
 from tools.package_docs import api_doc_internal
 from tools.portable import check_portable
 from tools.package_docs import control_port_doc
-from tools.package_docs import ops_stub
 from tools.runtime import deploy_crt
 from tools.runtime import deploy_pyside6
 from tools.runtime import deploy_qt
@@ -322,6 +321,27 @@ def api_exit(exe, library_dirs=None, timeout=300):
                             common.api_doc.API_DOC_MODULE_KEY)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
+def python_stub_exit(exe, library_dirs=None, timeout=300):
+    """从刚构建出来的窗口程序读 stub 形态的 mmdm.ops：包里那份就是这个程序打印的这些字节。-> (text 或 None, [行])"""
+    work, tried = common.work_dir_outside(common.REPO_ROOT)
+    if work is None:
+        return None, ["[FAIL] cannot create a working directory outside the repository (reading the stub means running that exe there): %s" % "; ".join(tried)]
+    env = with_library_env(common.purified_env(), library_dirs or ())
+    try:
+        try:
+            proc = subprocess.run([exe, "--python-stub"], cwd=work, env=env, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, ["[FAIL] cannot run %s --python-stub: %s" % (exe, exc)]
+        if proc.returncode != 0:
+            blob = (proc.stdout or "") + (proc.stderr or "")
+            return None, ["[FAIL] %s --python-stub will not run (rc=%d): %s"
+                          % (os.path.basename(exe), proc.returncode, blob.strip().replace("\n", " | ")[:400])]
+        text = proc.stdout or ""
+        return text, ["[OK] the stub of mmdm.ops out of the window program: %s --python-stub (%d definition(s))"
+                      % (os.path.basename(exe), common.stub_definitions(text))]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def write_staging_attributes(stage_root, lines):
@@ -357,7 +377,7 @@ def copy_shipped_text_files(stage, lines):
     return rc
 
 
-def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
+def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=None):
     """几份文档出自同一次读出口、同一趟产出，指针才不会指向别的文档。
 
     返回 (rc, [行], 记录)。
@@ -447,23 +467,19 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})
-    #  模块那一面由程序在初始化时按注册表造；这一面是同一份出口给编辑器与类型检查器的纸，档案里没有它就不完整。
-    if payload is None:
-        payload, more = api_exit(exe, library_dirs)
-        lines += more
-        if payload is None:
-            return 2, lines, records
-    stub_path = os.path.join(stage, ops_stub.OPS_STUB_PATH.replace("/", os.sep))
+    stub_text, more = python_stub_exit(stub_exe or exe, library_dirs)
+    lines += more
+    if stub_text is None:
+        return 2, lines, records
+    stub_path = os.path.join(stage, common.OPS_STUB_PATH.replace("/", os.sep))
     os.makedirs(os.path.dirname(stub_path), exist_ok=True)
     with io.open(stub_path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(ops_stub.ops_stub_text(payload))
-    lines.append("[INFO] %s <- generated:%s (%d bytes; the same registry exit, one signature per visible operator)"
-                 % (ops_stub.OPS_STUB_PATH, ops_stub.GENERATED_OPS_STUB,
-                    sum(len(entry.get("params") or [])
-                        for entry in common.api_doc.visible_operators(payload))))
-    records.append({"path": ops_stub.OPS_STUB_PATH, "origin": "generated:" + ops_stub.GENERATED_OPS_STUB,
+        handle.write(stub_text)
+    lines.append("[INFO] %s <- generated:ops-stub (%d bytes; the generator that built the module at start-up, printed in its stub form: %d definition(s))"
+                 % (common.OPS_STUB_PATH, len(stub_text.encode("utf-8")), common.stub_definitions(stub_text)))
+    records.append({"path": common.OPS_STUB_PATH, "origin": "generated:ops-stub",
                     "sha256": common.sha256_file(stub_path), "size": os.path.getsize(stub_path),
-                    "component": "app", "why": ops_stub.STUB_WHY})
+                    "component": "app", "why": common.OPS_STUB_WHY})
     write_staging_attributes(stage_root, lines)
     return 0, lines, records
 
@@ -599,7 +615,8 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                         readme_doc.prose_name(language, languages), language, common.I18N_CATALOG_REL))
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
                                            exes[common.GUI_PACKAGE_NAME], lines,
-                                           library_dirs=run_library_dirs(qt_root))
+                                           library_dirs=run_library_dirs(qt_root),
+                                           stub_exe=exes[common.CLI_PACKAGE_NAME])
     lines += more
     if rc != 0:
         return rc, lines, None

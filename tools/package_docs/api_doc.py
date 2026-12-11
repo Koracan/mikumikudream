@@ -58,6 +58,20 @@ API_DOC_WRITES_CLAUSES = {"document": "edits the document", "view": "moves the v
 API_DOC_WRITES_READS = "Reads."
 API_DOC_WRITES_JOIN = ", "
 API_DOC_WRITES_LAST_JOIN = " and "
+#  One parameter declaration read as its Python type: the document renders the export, and the export carries no
+#  annotations, so the words are this renderer's own.
+API_DOC_PARAM_ANNOTATIONS = {
+    "text": "str",
+    "texts": "list[str]",
+    "groups": "list[list[str]]",
+    "integer": "int",
+    "number": "float",
+    "switch": "bool",
+    "integers": "list[int]",
+    "numbers": "list[float]",
+    "curves": "dict[str, list[float]]",
+    "poses": "list[dict[str, list[float]]]",
+}
 #  What the answer carries: a Python dict of key to type, so the shape is read with the same rules the call is
 #  written by.
 API_DOC_ANSWER_KEY = "data"
@@ -156,13 +170,12 @@ def declared_values(param):
 
 
 def param_annotation(param):
-    from tools.package_docs import ops_stub
     type_name = str((param or {}).get("type", ""))
-    annotation = ops_stub.PARAM_ANNOTATIONS.get(type_name)
+    annotation = API_DOC_PARAM_ANNOTATIONS.get(type_name)
     if annotation is None:
         raise ValueError("the export reports the parameter type %r and this renderer has no Python"
-                         " annotation for it (ops_stub.PARAM_ANNOTATIONS knows: %s)"
-                         % (type_name, ", ".join(sorted(ops_stub.PARAM_ANNOTATIONS))))
+                         " annotation for it (API_DOC_PARAM_ANNOTATIONS knows: %s)"
+                         % (type_name, ", ".join(sorted(API_DOC_PARAM_ANNOTATIONS))))
     return annotation
 
 
