@@ -141,7 +141,7 @@ def a_turn(name, degrees, frame):
 
 
 out = {}
-out["generated"] = call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
+out["generated"] = call("_generate_fixtures", **{"spec_dir": SPECS, "output_dir": GENERATED})
 call("new_project")
 call("add_model", path=MODEL)
 call("_switch_physics", on=True)

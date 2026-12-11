@@ -5,6 +5,7 @@
 #include "core/text_builder.h"
 #include "format/project_format.h"
 #include "host/api_document.h"
+#include "host/python_ops_source.h"
 #include "host/python_script.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
@@ -55,6 +56,7 @@ void print_usage(std::ostream &os) {
                                          " (a pip of your own fetches and unpacks the wheels)"},
         {"--python-info", "which CPython runtime this exe will use, and why"},
         {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
+        {"--python-stub", "the stub of mmdm.ops as Python source (reads it, runs nothing)"},
         {"--project-schema", "the project document's JSON Schema, as JSON on stdout (reads nothing)"},
         {"--data-dir", "where portable data goes (creates it), and why"},
         {"--session start [--port <n>]", "start a background host; it prints the port and the pid"},
@@ -151,6 +153,13 @@ int run_command_line(const std::vector<std::string> &args) {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
         std::cout << mmdm::api_json_text(MMDM_VERSION);
+        std::cout.flush();
+        return mmdm::operators::kJudgedYes;
+    }
+    if (first == "--python-stub") {
+        if (!one_flag)
+            return a_flag_that_takes_nothing_else(first, args[1]);
+        std::cout << mmdm::python_ops_source(true);
         std::cout.flush();
         return mmdm::operators::kJudgedYes;
     }

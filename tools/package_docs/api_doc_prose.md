@@ -7,7 +7,7 @@ Generated from this mmdm_gui's --api-json; every name comes from that binary. Do
 
 ## Calling from Python
 ### How a call is written
-Both programs embed `{{module:mmdm}}`. An operator is a function under `{{module:mmdm}}.{{module_entry:ops}}`, named as its own section below names it, taking that section's parameters by keyword, typed as its table types them. A call that ran answers its data as a dict, and one the operator judged no raises mmdm.OperatorError.
+Both programs embed `{{module:mmdm}}`. An operator is a function under `{{module:mmdm}}.{{module_entry:ops}}`, named as its own section below names it, taking that section's parameters by keyword, typed as its table types them. A call that ran answers its data as a dict, and one the operator judged no raises mmdm.OperatorError. The signature and the return type are Python's own: `help(mmdm.ops.<name>)` reads both off the function.
 
 {{module_entries}}
 

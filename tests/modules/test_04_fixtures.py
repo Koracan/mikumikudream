@@ -40,9 +40,9 @@ MMD_LOADS_PMX = (
 
 
 def run_generate(out_dir, spec_dir=None):
-    params = {"output-dir": out_dir}
+    params = {"output_dir": out_dir}
     if spec_dir is not None:
-        params["spec-dir"] = spec_dir
+        params["spec_dir"] = spec_dir
     proc = operator_script_support.run(MMDM, "_generate_fixtures", params)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 

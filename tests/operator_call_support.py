@@ -9,6 +9,8 @@ code and one that names it in a variable read one shape. observe() records the c
 entry that runs the operators as they were, so what the criterion itself calls is not in the recording.
 """
 import os
+#  The operators are Python functions; the one callable in the module that is not one is the plumbing they all make.
+import inspect
 
 #: This file's own directory: the one path a prelude has to add, because the product's python starts with
 #: the tree root as its cwd and tests/ is not on its sys.path.
@@ -46,7 +48,7 @@ def observe(sink):
     import mmdm
     ops = mmdm.ops
     for name, held in list(vars(ops).items()):
-        if name.startswith("__") or not callable(held):
+        if name.startswith("__") or not inspect.isfunction(held):
             continue
         setattr(ops, name, _watched(name, OBSERVED.setdefault(name, held), sink))
     return _plain
@@ -80,8 +82,8 @@ def _refused(failure, readout):
 
 
 def _watched(name, held, sink):
-    def watched(**params):
-        data = held(**params)
+    def watched(*args, **params):
+        data = held(*args, **params)
         sink({"name": name, "params": params, "data": data})
         return data
     return watched

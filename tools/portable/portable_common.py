@@ -426,6 +426,19 @@ def plugin_directory_problems(root=REPO_ROOT):
             for name in shipped_plugin_directories(root) if name in taken]
 
 
+#  The stub of mmdm.ops that ships beside the scripts: printed by the program itself (--python-stub), so the file an
+#  editor reads comes from the same generator that built the module at start-up.
+OPS_STUB_PATH = "%s/mmdm/ops.pyi" % python_embed.SCRIPTS_DIR_NAME
+OPS_STUB_WHY = ("the editor's and type checker's view of mmdm.ops: one annotated signature per operator this build"
+                " registers, printed by the same generator the program builds the module from (--python-stub), so a"
+                " script can be completed and read while the program is not running")
+
+
+def stub_definitions(text):
+    """stub 里 `def` 的行数：一个算子一条，读出来只为了报数。"""
+    return len([line for line in str(text).splitlines() if line.startswith("def ")])
+
+
 PACKAGE_TEXT_FILES = (
     dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
          component="docs",
