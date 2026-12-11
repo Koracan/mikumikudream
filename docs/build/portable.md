@@ -27,7 +27,6 @@ Windows 的包内布局：三个程序、5 个 VC++ 运行库与 `python3XX.dll`
 逐条列出加载器可以从那个目录里解析的名字；依赖两侧都不写 `processorArchitecture`（写一侧就 14001）。这两个目录名
 是承重的：改它要同时改 `cmake/mmdm_common.cmake` 里那两次 `mmdm_attach_package_dependencies` 的参数与打包器写的
 那两份清单。构建树里那两份便携 exe 因此起不来（那里没有 `lib/` 与 `python/`），打包器读出口时跑的是暂存树里那一份。
-决定与被否掉的替代见 `docs/adr/0030`。
 
 ## 2. 随包的文档是生成的
 
