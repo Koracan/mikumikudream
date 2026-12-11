@@ -46,10 +46,10 @@ MikuMikuDream %version 便携版（%platform）
 
 包里有什么
   %launcher / %gui / %cli   用户双击的那个、窗口本体与 CLI。launcher 起好窗口就返回，stdout 与退出码属于另外两个程序（Linux 上前两个是同一个文件）；CLI 不链 Qt。
-  Qt %qt                     运行库在 lib/，插件在 platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
+  Qt %qt                     运行库在 lib/，插件在 plugins/ 下（platforms styles imageformats generic tls networkinformation）
   CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
   python_scripts/                 随包的内置脚本：mmdm 库与一族一个目录，菜单行按模块名跑它们
-  plugins/                        随包的插件：一个插件一个目录，目录名就是窗口启动时导入的那个包名（见下面那一节）
+  plugins/                        随包的插件：一个插件一个目录，目录名就是窗口启动时导入的那个包名（见下面那一节）；Qt 自己的插件目录也在这一层
   C/C++ 运行库                   系统里没有的那一部分随包（app-local）；Linux 上它属于发行版（glibc / libstdc++）—— 两个平台都不需要另装
   licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
   docs/                           随包的文档：SKILL.md 与 CONTROL-PORT.md

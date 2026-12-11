@@ -97,9 +97,6 @@ std::vector<std::string> places_a_plugin_may_stand() {
     std::vector<std::string> dirs;
     for (const std::string &path : split(an_environment_text("QT_QPA_PLATFORM_PLUGIN_PATH"), kListSeparator))
         add_once(dirs, trimmed(path));
-    const std::string exe_dir = mmdm::executable_dir();
-    if (!exe_dir.empty())
-        add_once(dirs, TextBuilder().literal(exe_dir).literal("/platforms").take());
     for (const std::string &path : split(an_environment_text("QT_PLUGIN_PATH"), kListSeparator)) {
         const std::string one = trimmed(path);
         if (!one.empty())

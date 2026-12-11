@@ -20,8 +20,8 @@ import portable_support as support  # noqa: E402
 from tools.runtime import verify_qt               # noqa: E402
 
 
-HEADLESS_PLUGIN = ("platforms/qoffscreen.dll" if common.IS_WINDOWS
-                   else "plugins/platforms/libqoffscreen.so")
+HEADLESS_PLUGIN = (common.PLUGIN_DIR + "/platforms/") + ("qoffscreen.dll" if common.IS_WINDOWS
+                                                       else "libqoffscreen.so")
 
 
 class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
@@ -38,7 +38,8 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
                       "the headless path needs %s (measured: without collecting it this package does not start)"
                       % HEADLESS_PLUGIN)
         if common.IS_WINDOWS:
-            self.assertIn(HEADLESS_PLUGIN, common.QT_EXTRA,
+            #   QT_EXTRA 说的是 windeployqt 的语言（包根相对路径），白名单说的是包内路径。
+            self.assertIn(HEADLESS_PLUGIN.split("/", 1)[1], common.QT_EXTRA,
                           "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
 
     @unittest.skipUnless(common.IS_WINDOWS,

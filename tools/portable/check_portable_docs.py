@@ -70,7 +70,7 @@ def packaged_python_stub(root, timeout=300):
 def check_text_files(root):
     #  stub 与它旁边的标记出自同一趟打包，所以它们不写在部署白名单里：名字各只有一处，判据自己把它们收进来。
     listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES} | {common.OPS_STUB_PATH, common.PY_TYPED_PATH}
-    #   Qt's own plugins are deploy_qt's business; on Linux they sit under plugins/ as well, beside the app's.
+    #   Qt's own plugins are deploy_qt's business; they sit under plugins/ on both platforms, beside the app's.
     qt_files = {"%s/%s" % (directory, name) for directory, names in common.QT_PLUGIN_WHITELIST for name in names}
     present = set()
     for rel in common.walk_files(root):

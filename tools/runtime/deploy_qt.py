@@ -170,33 +170,40 @@ def whitelist_paths(qt_root=None):
 
 
 def candidate_names(qt_root=None):
-    """白名单在 windeployqt 与 QT_EXTRA 里的说法：剥掉 lib/ 这个包内落点之后的包根相对路径。"""
+    """白名单在 windeployqt 与 QT_EXTRA 里的说法：剥掉包内落点（lib/、plugins/）之后的包根相对路径。"""
     if not common.IS_WINDOWS:
         return whitelist_paths(qt_root)
-    prefix = common.QT_LIBRARY_DIR + "/"
-    return [rel[len(prefix):] if rel.startswith(prefix) else rel for rel in whitelist_paths(qt_root)]
+    prefixes = (common.QT_LIBRARY_DIR + "/", common.PLUGIN_DIR + "/")
+    names = []
+    for rel in whitelist_paths(qt_root):
+        for prefix in prefixes:
+            if rel.startswith(prefix):
+                rel = rel[len(prefix):]
+                break
+        names.append(rel)
+    return names
 
 
 def source_path(qt_root, rel):
     """包内相对路径 -> Qt 安装树里的绝对来源路径。"""
-    if rel.startswith("qml/"):
+    if rel.startswith("qml/") or rel.startswith(common.PLUGIN_DIR + "/"):
         return os.path.join(qt_root, rel.replace("/", os.sep))
     if common.IS_WINDOWS:
-        # 包内是 lib/ 与 platforms/ 那种两层，Qt 安装里是 bin/ 与 plugins/。
+        # 库在包里是 lib/，在 Qt 安装里是 bin/。
         if rel.startswith(common.QT_LIBRARY_DIR + "/"):
             return os.path.join(qt_root, "bin", rel.split("/", 1)[1])
-        return os.path.join(qt_root, "plugins", rel.replace("/", os.sep))
+        return os.path.join(qt_root, "bin", rel)
     return os.path.join(qt_root, rel.replace("/", os.sep))
 
 
 def source_label(rel):
     """来源用相对形态，不许出现构建机的绝对路径。"""
-    if rel.startswith("qml/"):
+    if rel.startswith("qml/") or rel.startswith(common.PLUGIN_DIR + "/"):
         return "<Qt install root>/%s" % rel
     if common.IS_WINDOWS:
         if rel.startswith(common.QT_LIBRARY_DIR + "/"):
             return "<Qt install root>/bin/%s" % rel.split("/", 1)[1]
-        return "<Qt install root>/plugins/%s" % rel
+        return "<Qt install root>/bin/%s" % rel
     return "<Qt install root>/%s" % rel
 
 
@@ -390,13 +397,14 @@ def assembly_manifest_text(directory, members):
 
 def generated_files():
     """<(包内路径, 内容, 一句话为什么)>：本平台由这个文件生成、不是从安装里搬的那几个。"""
+    files = [(common.QT_CONF_NAME, qt_conf_text(),
+              "it tells Qt where this package keeps plugins/ and qml/")]
     if common.IS_WINDOWS:
-        return [(assembly_manifest_rel(),
-                 assembly_manifest_text(common.QT_LIBRARY_DIR, assembly_members()),
-                 "it names the files the loader may resolve out of %s/ (the exe's manifest declares the dependency "
-                 "on that assembly)" % common.QT_LIBRARY_DIR)]
-    return [(common.QT_CONF_NAME, qt_conf_text(),
-             "it tells Qt where this package keeps plugins/ and qml/")]
+        files.append((assembly_manifest_rel(),
+                      assembly_manifest_text(common.QT_LIBRARY_DIR, assembly_members()),
+                      "it names the files the loader may resolve out of %s/ (the exe's manifest declares the"
+                      " dependency on that assembly)" % common.QT_LIBRARY_DIR))
+    return files
 
 
 def collect(package_root, qt_root, verbose=True):

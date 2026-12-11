@@ -48,6 +48,8 @@ EXE_MAP = package_names.EXE_MAP
 PYTHON_DIR = "python"
 #: 包内库目录：exe 的清单里声明了这个名字的私有程序集，加载器就去 <exe>/<这个名字> 里解析文件名（另一个是 python/）。
 QT_LIBRARY_DIR = "lib"
+#: 包内 plugins/：Qt 的插件目录（platforms、styles …）与应用自己的插件同住一处，Qt 靠包里的 qt.conf 找到它们。
+PLUGIN_DIR = "plugins"
 MANIFEST_NAME = "manifest.json"
 README_NAME = "README.txt"
 #: 解压副本里会有这些目录，它们是程序运行时自己建的，不算多出来的文件。
@@ -88,12 +90,12 @@ QT_QML_MODULE_SUBDIRS = {
 }
 
 QT_PLUGIN_WHITELIST_WINDOWS = (
-    ("platforms", ("qwindows.dll", "qoffscreen.dll")),
-    ("styles", ("qmodernwindowsstyle.dll",)),
-    ("imageformats", ("qgif.dll", "qico.dll", "qjpeg.dll")),
-    ("generic", ("qtuiotouchplugin.dll",)),
-    ("tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
-    ("networkinformation", ("qnetworklistmanager.dll",)),
+    (PLUGIN_DIR + "/platforms", ("qwindows.dll", "qoffscreen.dll")),
+    (PLUGIN_DIR + "/styles", ("qmodernwindowsstyle.dll",)),
+    (PLUGIN_DIR + "/imageformats", ("qgif.dll", "qico.dll", "qjpeg.dll")),
+    (PLUGIN_DIR + "/generic", ("qtuiotouchplugin.dll",)),
+    (PLUGIN_DIR + "/tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
+    (PLUGIN_DIR + "/networkinformation", ("qnetworklistmanager.dll",)),
 )
 
 QT_PLUGIN_WHITELIST_LINUX = (
@@ -393,8 +395,6 @@ def built_in_scripts():
     return sorted(found)
 
 
-PLUGIN_DIR = "plugins"
-
 PLUGIN_REASON = ("a module of a plugin that ships with this tree: plugins/ is on the search path and a plugin's"
                  " directory name is its package name, so the window imports <name>.plugin at start-up and the plugin's"
                  " own modules travel with it as <name>.<module>")
@@ -420,7 +420,7 @@ def shipped_plugin_directories(root=REPO_ROOT):
 
 
 def qt_plugin_directory_names():
-    """Qt 在包内用的插件目录名（Windows 在包根，Linux 在 plugins/ 下）。"""
+    """Qt 在包内用的插件目录名（两个平台都在 plugins/ 下）。"""
     return frozenset(entry.rsplit("/", 1)[-1] for entry, _names in QT_PLUGIN_WHITELIST)
 
 

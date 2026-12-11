@@ -198,9 +198,9 @@ def check_forbidden(root):
     for rel in common.walk_files(root):
         parts = rel.split("/")
         base = parts[-1].lower()
-        top = parts[0].lower()
-        if top in common.QT_FORBIDDEN_DIRS:
-            hits.append("%s (%s must not go into the package)" % (rel, top))
+        forbidden = next((part.lower() for part in parts[:-1] if part.lower() in common.QT_FORBIDDEN_DIRS), None)
+        if forbidden is not None:
+            hits.append("%s (%s must not go into the package)" % (rel, forbidden))
             continue
         if base in [name.lower() for name in common.QT_FORBIDDEN_NAMES]:
             hits.append("%s (%s must not go into the package)" % (rel, base))
