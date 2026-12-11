@@ -69,8 +69,8 @@ def packaged_python_stub(root, timeout=300):
 
 
 def check_text_files(root):
-    #  stub 出自同一次出口、同一趟打包，所以它不写在部署白名单里：这个名字只有一处，判据自己把它收进来。
-    listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES} | {common.OPS_STUB_PATH}
+    #  stub 与它旁边的标记出自同一趟打包，所以它们不写在部署白名单里：名字各只有一处，判据自己把它们收进来。
+    listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES} | {common.OPS_STUB_PATH, common.PY_TYPED_PATH}
     #   Qt's own plugins are deploy_qt's business; on Linux they sit under plugins/ as well, beside the app's.
     qt_files = {"%s/%s" % (directory, name) for directory, names in common.QT_PLUGIN_WHITELIST for name in names}
     present = set()
@@ -140,8 +140,12 @@ def check_api_doc(root, payload=None):
                         for entry in common.api_doc.visible_operators(payload)),
                     len([key for key in (common.api_doc.API_DOC_MODULE_KEY,) if key in payload]),
                     common.api_doc.API_DOC_MODULE_KEY, common.api_doc.DELETED_EXIT_KEY))
-    rc, more = check_ops_stub(root)
-    return rc, lines + more
+    for check in (check_ops_stub, check_py_typed):
+        rc, more = check(root)
+        lines += more
+        if rc != 0:
+            return rc, lines
+    return 0, lines
 
 
 def check_ops_stub(root):
@@ -175,6 +179,21 @@ def check_ops_stub(root):
                  " call of _call in it -- this is the stub form)"
                  % (common.OPS_STUB_PATH, common.stub_definitions(text), text.count("_typing.TypedDict(")))
     return 0, lines
+
+
+def check_py_typed(root):
+    """包内那个 PEP 561 标记：存在、空文件。-> (rc, [行])"""
+    path = os.path.join(os.path.abspath(root), common.PY_TYPED_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- without this marker a type checker ignores %s, so the whole"
+                   " signature surface ships and is never read" % (common.PY_TYPED_PATH, common.OPS_STUB_PATH)]
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if raw:
+        return 2, ["[FAIL] %s is not empty (%d bytes): it marks the directory and carries nothing of its own, so its"
+                   " bytes stay none and cannot vary with the platform" % (common.PY_TYPED_PATH, len(raw))]
+    return 0, ["[OK] %s is there and is an empty file (0 bytes, so no CR either): the marker that makes a type"
+               " checker read %s" % (common.PY_TYPED_PATH, common.OPS_STUB_PATH)]
 
 
 def check_api_internal_doc(root, payload=None):

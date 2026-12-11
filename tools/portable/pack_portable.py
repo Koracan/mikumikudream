@@ -480,6 +480,14 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=
     records.append({"path": common.OPS_STUB_PATH, "origin": "generated:ops-stub",
                     "sha256": common.sha256_file(stub_path), "size": os.path.getsize(stub_path),
                     "component": "app", "why": common.OPS_STUB_WHY})
+    typed_path = os.path.join(stage, common.PY_TYPED_PATH.replace("/", os.sep))
+    with open(typed_path, "wb") as handle:
+        handle.write(b"")
+    lines.append("[INFO] %s <- generated:py-typed (%d bytes; an empty marker, so no line ending of it can vary with"
+                 " the platform)" % (common.PY_TYPED_PATH, os.path.getsize(typed_path)))
+    records.append({"path": common.PY_TYPED_PATH, "origin": "generated:py-typed",
+                    "sha256": common.sha256_file(typed_path), "size": os.path.getsize(typed_path),
+                    "component": "app", "why": common.PY_TYPED_WHY})
     write_staging_attributes(stage_root, lines)
     return 0, lines, records
 

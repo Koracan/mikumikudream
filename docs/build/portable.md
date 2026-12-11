@@ -28,7 +28,8 @@
 点名。不打包也想读内部那份清单：`mise run api-internal`。
 
 随包的 `python_scripts/mmdm/ops.pyi` 不走这条路：同一个生成器在程序里造 `mmdm.ops`，`--python-stub` 打印它的
-stub 形态（同一份签名、函数体为空），包里那份就是这些字节。
+stub 形态（同一份签名、函数体为空），包里那份就是这些字节。它旁边那个空的 `py.typed` 是 PEP 561 的标记：
+有了它，检查器才会把这份 stub 当真。
 
 ## 3. 每种语言一份 README
 
