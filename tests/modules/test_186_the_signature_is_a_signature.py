@@ -67,7 +67,9 @@ facts["none_for_a_required_one"] = how_a_call_fails(lambda: ops.set_frame(None))
 
 every = {}
 broken = []
-for name in dir(ops):
+for name in vars(ops):
+    if name.startswith("__"):
+        continue
     held = getattr(ops, name)
     if not inspect.isfunction(held):
         continue
@@ -82,7 +84,9 @@ for name in dir(ops):
 facts["functions_the_module_carries"] = len(every)
 facts["functions_whose_hints_do_not_resolve"] = broken
 facts["names_that_are_not_python_functions"] = sorted(
-    name for name in dir(ops) if isinstance(getattr(ops, name), type(len)))
+    name for name in vars(ops) if isinstance(getattr(ops, name), type(len)))
+facts["dir_names"] = list(dir(ops))
+facts["dir_names_that_are_not_carried"] = sorted(name for name in dir(ops) if not hasattr(ops, name))
 facts["all_count"] = len(ops.__all__)
 facts["all_are_functions"] = sorted(name for name in ops.__all__ if not inspect.isfunction(getattr(ops, name)))
 
@@ -199,6 +203,18 @@ class TheSignatureIsASignature(unittest.TestCase):
                          "__all__ promises a name that is not a function: %r" % (self.facts["all_are_functions"],))
         self.assertEqual(self.facts["all_count"], 63,
                          "__all__ names %d operators, and this build promises 63" % (self.facts["all_count"],))
+
+    def test_dir_names_are_the_operator_table(self):
+        shown = self.facts["dir_names"]
+        self.assertEqual(len(shown), self.facts["functions_the_module_carries"],
+                         "dir() shows %d names and the table registers %d operators"
+                         % (len(shown), self.facts["functions_the_module_carries"]))
+        self.assertEqual(len([name for name in shown if not name.startswith("_")]), 63,
+                         "dir() shows %d visible names, and this build promises 63"
+                         % (len([name for name in shown if not name.startswith("_")]),))
+        self.assertEqual(self.facts["dir_names_that_are_not_carried"], [],
+                         "dir() names something the module does not carry: %r"
+                         % (self.facts["dir_names_that_are_not_carried"],))
 
 
 if __name__ == "__main__":

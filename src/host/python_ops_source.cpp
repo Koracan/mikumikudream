@@ -198,6 +198,21 @@ void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_
     write_definition(out, op, answer_type, answer_text, for_a_stub);
 }
 
+//   What dir() answers: the names the table registers, so the module reads as the table itself -- the internal half
+//   stays here, under its underscore, and the answer types and _call stay out of the way of a reader browsing it.
+void write_the_directory(TextBuilder &out) {
+    out.literal("_dir_names = [");
+    bool first = true;
+    for (const std::string &name : operators::Registry::instance().names()) {
+        if (!first)
+            out.literal(", ");
+        first = false;
+        out.literal("'").literal(name).literal("'");
+    }
+    out.literal("]\n\n");
+    out.literal("def __dir__():\n").literal(kIndent).literal("return list(_dir_names)\n\n");
+}
+
 }
 
 std::string python_ops_source(bool for_a_stub) {
@@ -209,6 +224,9 @@ std::string python_ops_source(bool for_a_stub) {
             continue;
         write_operator(out, *op, for_a_stub);
     }
+    //   The stub names types and nothing else, so it has no directory to answer for.
+    if (!for_a_stub)
+        write_the_directory(out);
     return out.take();
 }
 
