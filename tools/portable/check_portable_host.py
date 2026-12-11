@@ -60,6 +60,15 @@ def run_script_at(port, code, read_timeout=PORT_TIMEOUT):
     return ask_json_at(port, {"type": "run_script", "code": code}, read_timeout=read_timeout)
 
 
+def no_port_line(session, what):
+    """没有端口行时唯一能说的那一条：进程退了吗、它留下了什么话。"""
+    state = ("it was still running after %d s" % session.timeout if session.exit_code is None
+             else "it exited with code %s" % session.exit_code)
+    tail = " / ".join(session.blob().splitlines()[-6:])
+    return "[FAIL] %s: the program never printed a port line (%s); its output ended with: %s" % (
+        what, state, tail or "(nothing)")
+
+
 def operator_code(name, params):
     return "import mmdm\nresult = %s" % door_code(name, params or {})
 
@@ -97,6 +106,7 @@ class PackagedPort(object):
             self.write_preference(preference)
         self.env = env if env is not None else common.purified_env()
         self.argv = list(argv if argv is not None else [])
+        self.timeout = timeout
         self.proc = subprocess.Popen(
             [os.path.join(self.root, common.GUI_PACKAGE_NAME)] + self.argv,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.work, env=self.env,
@@ -105,6 +115,7 @@ class PackagedPort(object):
         self._reader = threading.Thread(target=self._pump, daemon=True)
         self._reader.start()
         self.port = None
+        self.exit_code = None
         deadline = time.time() + timeout
         while time.time() < deadline:
             fields = self._find_port_line()
@@ -113,8 +124,10 @@ class PackagedPort(object):
                     self.port = int(fields.get("port", "0"))
                 return
             if self.proc.poll() is not None:
+                self.exit_code = self.proc.poll()
                 return
             time.sleep(0.05)
+        self.exit_code = self.proc.poll()
 
     @property
     def preference_path(self):
@@ -227,6 +240,9 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
         with PackagedPort(copy, work_root, timeout=timeout) as session:
             reported = session.stdout_line or {}
             lines.append("[INFO] the control port line: %s" % (session.blob().splitlines()[:1] or ["(none)"])[0])
+            if session.stdout_line is None:
+                lines.append(no_port_line(session, "control port"))
+                return 2, lines
             ok = note(reported.get("listening") == "1",
                       "the port is on by default in the sanitized environment: %s" % json.dumps(reported, ensure_ascii=False)[:220],
                       "the port is not on in the sanitized environment (the preference switch has to default to on): %s"
@@ -295,6 +311,9 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
         copy = copy_package_outside(root, work_root)
         with PackagedPort(copy, work_root, timeout=timeout) as on_session:
             taken = on_session.port
+            if on_session.stdout_line is None:
+                lines.append(no_port_line(on_session, "control port (positive control)"))
+                return 2, lines
             ok = note(isinstance(taken, int) and taken > 1,
                       "positive control: opened as it is, the product reported a port number: %s" % taken,
                       "positive control: opening it as it is yields no connectable port number: %r" % (on_session.stdout_line or {}))
@@ -311,6 +330,9 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
         off_session = PackagedPort(copy, work_root, preference="off", timeout=timeout)
         try:
             reported = off_session.stdout_line or {}
+            if off_session.stdout_line is None:
+                lines.append(no_port_line(off_session, "control port (the preference switch off)"))
+                return 2, lines
             note(reported.get("listening") == "0",
                  "after the preference switch is written as off that line says outright listening=0: %r" % reported.get("listening"),
                  "the preference switch says off while that line says the port is listening: %r" % json.dumps(reported, ensure_ascii=False)[:200])
