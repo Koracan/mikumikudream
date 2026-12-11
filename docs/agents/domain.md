@@ -19,14 +19,12 @@ There is no root `GLOSSARY.md`: the map is the entry point, and each context own
 ├── docs/
 │   ├── glossary/
 │   │   ├── operator-layer.md
-│   │   ├── control-port.md
 │   │   ├── scene-editing.md
 │   │   ├── physics-time.md
 │   │   ├── rendering.md
 │   │   ├── interface.md
 │   │   ├── verification.md
-│   │   ├── format-distribution.md
-│   │   └── build-toolchain.md
+│   │   └── build-distribution.md
 │   └── adr/                           ← every decision
 └── src/
 ```
