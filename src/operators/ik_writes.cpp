@@ -182,7 +182,7 @@ static_assert(writes_of_implementation<IkKeyWrite> == Writes{true, false, false}
 static_assert(!touches_state_of_implementation<IkKeyWrite>);
 
 template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
-    Operator op{name, OperatorVisibility::Visible};
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }

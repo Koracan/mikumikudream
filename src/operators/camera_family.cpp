@@ -53,7 +53,7 @@ std::vector<OperatorParam> camera_framing_params() {
 }
 
 void register_camera_family() {
-    Operator camera_set_key{"camera_set_key", OperatorVisibility::Visible};
+    Operator camera_set_key{"camera_set_key"};
     camera_set_key.set_implementation(camera_key_set);
     camera_set_key.summary =
         "insert or replace one camera key of the scene's own track at frame, leaving every other camera key untouched:"

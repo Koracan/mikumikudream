@@ -273,12 +273,11 @@ struct OperatorParam {
 //   it all count the same entries in the same order.
 std::vector<std::string> split_csv(const std::string &declared);
 
-enum class OperatorVisibility { Visible, Internal };
-
 struct OperatorDeclaration {
     Writes writes;
-    OperatorVisibility visibility = OperatorVisibility::Visible;
 };
+
+bool is_a_promised_name(std::string_view name);
 
 //   The two forms a call may take: a pure implementation reads the three values, an impure one is handed the state it
 //   may write beside them. Which one it has is decided by its own signature, so neither is ever written by hand.
@@ -369,8 +368,7 @@ template <class AnswerType> AnswerCommon landed_answer(AnswerType answer, sessio
 //   One operator: the parameters it declares, the rules and the pre-refusal that run before any implementation, and
 //   the one implementation the door runs. What it writes is never written here by hand.
 struct Operator {
-    Operator(std::string op_name, OperatorVisibility visibility)
-        : name(std::move(op_name)), declaration{Writes{}, visibility} {}
+    explicit Operator(std::string op_name) : name(std::move(op_name)) {}
 
     //   The ordinary door: a face that writes the edit history is refused here by a static assertion, so a fourth
     //   writer cannot enter the table by accident.

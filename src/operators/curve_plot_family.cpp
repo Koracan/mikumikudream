@@ -137,7 +137,7 @@ static_assert(!touches_state_of_implementation<CurvePlotRead>);
 }
 
 void register_curve_plot_family() {
-    Operator plot{"curve_plot", OperatorVisibility::Visible};
+    Operator plot{"curve_plot"};
     plot.summary =
         "read the plot a curve is drawn in and where a press on it lands."
         " It answers the"

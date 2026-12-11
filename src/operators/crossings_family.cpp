@@ -648,7 +648,7 @@ static_assert(!touches_state_of_implementation<CrossingsCall>);
 }
 
 void register_crossings_family() {
-    Operator crossings{"crossings", OperatorVisibility::Visible};
+    Operator crossings{"crossings"};
     crossings.set_implementation(crossings_of_one_frame);
     crossings.summary =
         "the crossing one candidate pose leaves at one frame of the export preview. A crossing is read "

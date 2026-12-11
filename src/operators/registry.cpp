@@ -274,7 +274,7 @@ std::string numbers_problem(const std::string &operator_name, const std::string 
 }
 
 const Operator &operator_named(std::string_view name) {
-    static const Operator nothing{"", OperatorVisibility::Internal};
+    static const Operator nothing{""};
     const Operator *found = Registry::instance().find(name);
     return found == nullptr ? nothing : *found;
 }

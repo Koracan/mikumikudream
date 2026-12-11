@@ -181,7 +181,7 @@ static_assert(touches_data_of_implementation<decltype(&json_echo)>);
 }
 
 void register_json_echo() {
-    Operator echo{"_json_echo", OperatorVisibility::Internal};
+    Operator echo{"_json_echo"};
     echo.set_implementation(json_echo);
     echo.summary =
         "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"

@@ -266,7 +266,7 @@ static_assert(writes_of_implementation<SnapshotWrite> == Writes{true, false, fal
 static_assert(!touches_state_of_implementation<SnapshotWrite>);
 
 template <class Implementation> Operator a_snapshot_write(const char *name, Implementation run) {
-    Operator op{name, OperatorVisibility::Visible};
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }

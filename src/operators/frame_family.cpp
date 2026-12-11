@@ -187,9 +187,8 @@ static_assert(!touches_state_of_implementation<decltype(&cursor_steps_from_where
 static_assert(writes_of_implementation<decltype(&start_frame_written)> == Writes{true, true, false});
 static_assert(!touches_state_of_implementation<decltype(&start_frame_written)>);
 
-template <class Implementation>
-Operator a_frame_write(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_frame_write(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -197,7 +196,7 @@ Operator a_frame_write(const char *name, OperatorVisibility visibility, Implemen
 }
 
 void register_frame_family() {
-    Operator set_frame = a_frame_write("set_frame", OperatorVisibility::Visible, cursor_stands_on_frame);
+    Operator set_frame = a_frame_write("set_frame", cursor_stands_on_frame);
     set_frame.summary =
         "scrub the session to a frame. It writes the view (where the cursor stands, and the candidate"
         " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
@@ -214,7 +213,7 @@ void register_frame_family() {
     };
     add_operator(set_frame);
 
-    Operator step_frame = a_frame_write("step_frame", OperatorVisibility::Visible, cursor_steps_from_where_it_stands);
+    Operator step_frame = a_frame_write("step_frame", cursor_steps_from_where_it_stands);
     step_frame.summary =
         "move the cursor by a relative number of frames. The start frame is the only end a step is"
         " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
@@ -234,7 +233,7 @@ void register_frame_family() {
     };
     add_operator(step_frame);
 
-    Operator set_start_frame = a_frame_write("set_start_frame", OperatorVisibility::Visible, start_frame_written);
+    Operator set_start_frame = a_frame_write("set_start_frame", start_frame_written);
     set_start_frame.summary =
         "move the one writable end of the timeline. It writes the document's own start frame (the"
         " project file carries it), and a cursor that stood before the new start frame is brought to"

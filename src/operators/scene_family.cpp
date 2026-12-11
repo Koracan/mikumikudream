@@ -224,9 +224,8 @@ static_assert(!touches_state_of_implementation<decltype(&model_file_added)>);
 static_assert(!touches_state_of_implementation<decltype(&model_taken_out)>);
 static_assert(!touches_state_of_implementation<decltype(&model_moved)>);
 
-template <class Implementation>
-Operator a_scene_operator(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_scene_operator(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -234,7 +233,7 @@ Operator a_scene_operator(const char *name, OperatorVisibility visibility, Imple
 }
 
 void register_scene_family() {
-    Operator add = a_scene_operator("add_model", OperatorVisibility::Visible, model_file_added);
+    Operator add = a_scene_operator("add_model", model_file_added);
     add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
                   " the models that were there keep their identity and their motion. The selection is"
@@ -252,7 +251,7 @@ void register_scene_family() {
     };
     add_operator(add);
 
-    Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, model_taken_out);
+    Operator remove = a_scene_operator("delete_model", model_taken_out);
     remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
                      " after it move up by one position and keep their own numbers. Its data says"
                      " The selection lands on the model that takes the removed one's place - the one at that position,"
@@ -272,7 +271,7 @@ void register_scene_family() {
     };
     add_operator(remove);
 
-    Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, model_moved);
+    Operator move = a_scene_operator("move_model", model_moved);
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
                    " nothing but the order moves - every model keeps its own number, its"
                    " motion and where that motion puts it. A move to the position the model already"
