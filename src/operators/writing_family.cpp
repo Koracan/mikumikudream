@@ -495,9 +495,8 @@ static_assert(touches_state_of_implementation<decltype(&save_project)>);
 static_assert(touches_state_of_implementation<decltype(&export_camera)>);
 static_assert(touches_state_of_implementation<decltype(&generate_fixtures)>);
 
-template <class Implementation>
-Operator a_writing_operator(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_writing_operator(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -505,7 +504,7 @@ Operator a_writing_operator(const char *name, OperatorVisibility visibility, Imp
 }
 
 void register_writing_family() {
-    Operator save = a_writing_operator("save_project", OperatorVisibility::Visible, save_project);
+    Operator save = a_writing_operator("save_project", save_project);
     save.summary = "write the session to a project file. Its data is the file it left"
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
                    " camera_keys. The encoding is binary (the default) or text";
@@ -525,7 +524,7 @@ void register_writing_family() {
     };
     add_operator(save);
 
-    Operator camera = a_writing_operator("export_camera", OperatorVisibility::Visible, export_camera);
+    Operator camera = a_writing_operator("export_camera", export_camera);
     camera.summary =
         "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
         " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
@@ -540,7 +539,7 @@ void register_writing_family() {
     };
     add_operator(camera);
 
-    Operator fixtures = a_writing_operator("_generate_fixtures", OperatorVisibility::Internal, generate_fixtures);
+    Operator fixtures = a_writing_operator("_generate_fixtures", generate_fixtures);
     fixtures.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
                        " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
                        " it produced with role, path, bytes, sha256 and whether this call had to write them) and"

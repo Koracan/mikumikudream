@@ -94,7 +94,7 @@ PyObject *call_one_operator(PyObject *self, PyObject *args, PyObject *kwargs);
 void fill_signature(AnOperator &one, const operators::Operator &op) {
     one.name = op.name;
     one.doc = doc_of(op);
-    one.visible = op.declaration.visibility == operators::OperatorVisibility::Visible;
+    one.visible = operators::is_a_promised_name(op.name);
     for (const operators::OperatorParam &param : op.params) {
         if (!param.required)
             continue;

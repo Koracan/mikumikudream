@@ -153,7 +153,7 @@ static_assert(touches_data_of_implementation<StepBackWriter>);
 }
 
 void register_history_family() {
-    Operator checkpoint{kCheckpointOperatorName, OperatorVisibility::Visible};
+    Operator checkpoint{kCheckpointOperatorName};
     checkpoint.summary =
         "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
         " is appended and the answer says so as no_op. The door's"
@@ -172,7 +172,7 @@ void register_history_family() {
     checkpoint.set_history_implementation(HistoryWriterKey{}, checkpoint_of_this_scope);
     add_operator(checkpoint);
 
-    Operator undo{"undo", OperatorVisibility::Visible};
+    Operator undo{"undo"};
     undo.summary =
         "step the history's cursor back one cell and hand back that cell's edit data, with the history the cursor"
         " now names. It writes the edit data and the history, and it stands the selection on a model that cell carries:"
@@ -189,7 +189,7 @@ void register_history_family() {
     undo.set_history_implementation(HistoryWriterKey{}, step_back);
     add_operator(undo);
 
-    Operator redo{"redo", OperatorVisibility::Visible};
+    Operator redo{"redo"};
     redo.summary =
         "step the history's cursor forward one cell and hand back that cell's edit data, with the history the cursor"
         " now names. It writes the edit data and the history, and it stands the selection on a model that cell carries:"

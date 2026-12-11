@@ -248,7 +248,7 @@ static_assert(writes_of_implementation<IkChainsRead>.empty());
 static_assert(!touches_state_of_implementation<IkChainsRead>);
 
 template <class Implementation> Operator a_chain_reading(const char *name, Implementation run) {
-    Operator op{name, OperatorVisibility::Visible};
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }

@@ -708,7 +708,7 @@ static_assert(!touches_state_of_implementation<IkSolveCall>);
 }
 
 void register_ik_solve() {
-    Operator solve{"ik_solve", OperatorVisibility::Visible};
+    Operator solve{"ik_solve"};
     solve.set_implementation(solve_one_chain_towards_a_point);
     solve.summary =
         "one chain solved towards a point the call names, without writing anything: the point arrives either as a world"

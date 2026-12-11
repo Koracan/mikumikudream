@@ -574,9 +574,8 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
 }
 
 template <class Implementation>
-Operator a_viewport_step(const char *name, OperatorVisibility visibility, std::vector<OperatorParam> params,
-                         std::string summary, Implementation run) {
-    Operator op{name, visibility};
+Operator a_viewport_step(const char *name, std::vector<OperatorParam> params, std::string summary, Implementation run) {
+    Operator op{name};
     op.set_implementation(std::move(run));
     op.summary = std::move(summary);
     op.params = std::move(params);
@@ -594,7 +593,7 @@ BeatBatchSlot take_beat_batch() {
 
 void register_viewport_steps_family() {
     Operator beat = a_viewport_step(
-        "beat", OperatorVisibility::Visible,
+        "beat",
         {
             OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
             OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
@@ -622,7 +621,7 @@ void register_viewport_steps_family() {
     add_operator(beat);
 
     Operator pointer = a_viewport_step(
-        "_pointer_step", OperatorVisibility::Internal,
+        "_pointer_step",
         {
             OperatorParam{"phase", true, "which phase of the pointer this is", phase_values(","), ParamType::Text,
                           false},
@@ -659,7 +658,7 @@ void register_viewport_steps_family() {
     add_operator(pointer);
 
     Operator drag = a_viewport_step(
-        "_drag_key", OperatorVisibility::Internal,
+        "_drag_key",
         {
             OperatorParam{"key", true, "which key to type (the values cell lists the eight)",
                           viewport_key_values_text(","), ParamType::Text, false},

@@ -168,7 +168,7 @@ static_assert(!touches_state_of_implementation<PoseHeldCall>);
 }
 
 void register_pose_cells_family() {
-    Operator pose{"_hold_pose", OperatorVisibility::Internal};
+    Operator pose{"_hold_pose"};
     pose.summary =
         "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
         " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"

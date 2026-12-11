@@ -243,7 +243,7 @@ static_assert(!touches_state_of_implementation<decltype(&a_camera_key_read)>);
 namespace {
 
 template <class Implementation> Operator a_key_reading(const char *name, Implementation run) {
-    Operator op{name, OperatorVisibility::Visible};
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }

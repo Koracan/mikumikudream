@@ -374,9 +374,8 @@ static_assert(!touches_state_of_implementation<ExternalParentWriteOp>);
 static_assert(!touches_state_of_implementation<ExternalParentsReadOp>);
 static_assert(!touches_state_of_implementation<ExternalParentTargetsOp>);
 
-template <class Implementation>
-Operator a_binding_operator(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_binding_operator(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -478,7 +477,7 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
 }
 
 void register_external_parents() {
-    Operator write = a_binding_operator("external_parent", OperatorVisibility::Visible, external_parent_written);
+    Operator write = a_binding_operator("external_parent", external_parent_written);
     write.summary =
         "bind one node of one model to a bone of any model, its own included, from one frame on, end that binding"
         " there, or take this frame's record of that node away: a node is a bone of its model or a controller its chain"
@@ -528,7 +527,7 @@ void register_external_parents() {
     };
     add_operator(write);
 
-    Operator read = a_binding_operator("external_parents", OperatorVisibility::Visible, external_parents_of_one_model);
+    Operator read = a_binding_operator("external_parents", external_parents_of_one_model);
     read.summary =
         "the nodes of the model this call names that carry records on the action's fifth track, read at one frame (the"
         " one this session stands on unless the call names another): per node where it hangs on at that frame, the"
@@ -550,8 +549,7 @@ void register_external_parents() {
     };
     add_operator(read);
 
-    Operator targets = a_binding_operator("_external_parent_targets", OperatorVisibility::Internal,
-                                          external_parent_targets_of_one_model);
+    Operator targets = a_binding_operator("_external_parent_targets", external_parent_targets_of_one_model);
     targets.summary =
         "the bones one model offers a node to hang on: that model's identity, its name and every bone its skeleton"
         " names, in skeleton order; a model whose file this session could not parse is refused by name. The target side"

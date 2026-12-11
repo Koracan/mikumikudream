@@ -395,9 +395,8 @@ static_assert(writes_of_implementation<decltype(&product_of_one_model)>.empty())
 static_assert(!touches_state_of_implementation<decltype(&picture)>);
 static_assert(touches_state_of_implementation<decltype(&state_of_session)>);
 
-template <class Implementation>
-Operator a_state_reading(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_state_reading(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -405,7 +404,7 @@ Operator a_state_reading(const char *name, OperatorVisibility visibility, Implem
 }
 
 void register_state_family() {
-    Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_session);
+    Operator state = a_state_reading("state", state_of_session);
     state.summary = "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
                     " the cells this session's three values decide, one key per cell, plus the save point this layer's"
                     " own state holds beside them";
@@ -419,7 +418,7 @@ void register_state_family() {
     };
     add_operator(state);
 
-    Operator phases = a_state_reading("_phases", OperatorVisibility::Internal, phase_ledger);
+    Operator phases = a_state_reading("_phases", phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                      " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
                      " for through (samples), oldest first, which is what a median or a p95 is read from";
@@ -434,7 +433,7 @@ void register_state_family() {
     };
     add_operator(phases);
 
-    Operator appearance = a_state_reading("_appearance", OperatorVisibility::Internal, picture);
+    Operator appearance = a_state_reading("_appearance", picture);
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";
@@ -444,7 +443,7 @@ void register_state_family() {
     };
     add_operator(appearance);
 
-    Operator evidence = a_state_reading("evidence", OperatorVisibility::Visible, product_of_one_model);
+    Operator evidence = a_state_reading("evidence", product_of_one_model);
     evidence.summary = "the product the motion of the model this call names encodes to right now: which model it is,"
                        " its byte count, the sha256 of those bytes, and how many bone / morph / camera keys are in"
                        " them. One version of that motion is encoded once";

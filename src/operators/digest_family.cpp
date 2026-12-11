@@ -343,9 +343,8 @@ static_assert(writes_of_implementation<decltype(&timeline)>.empty());
 static_assert(!touches_state_of_implementation<decltype(&digest)>);
 static_assert(!touches_state_of_implementation<decltype(&timeline)>);
 
-template <class Implementation>
-Operator a_digest_reading(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_digest_reading(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -377,7 +376,7 @@ std::vector<OperatorParam> params_of_a_digest() {
 }
 
 void register_digest_family() {
-    Operator digest_op = a_digest_reading("digest", OperatorVisibility::Visible, digest);
+    Operator digest_op = a_digest_reading("digest", digest);
     digest_op.summary =
         "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
         " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
@@ -391,7 +390,7 @@ void register_digest_family() {
     };
     add_operator(digest_op);
 
-    Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Visible, timeline);
+    Operator timeline_op = a_digest_reading("timeline", timeline);
     timeline_op.summary =
         "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
         " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"

@@ -400,8 +400,8 @@ static_assert(touches_state_of_implementation<decltype(&project_this_call_names)
 static_assert(!touches_state_of_implementation<decltype(&motion_this_call_names)>);
 static_assert(!touches_state_of_implementation<decltype(&camera_track_this_call_names)>);
 
-template <class Implementation> Operator a_loader(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_loader(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -409,7 +409,7 @@ template <class Implementation> Operator a_loader(const char *name, OperatorVisi
 }
 
 void register_loaders_family() {
-    Operator fresh = a_loader("new_project", OperatorVisibility::Visible, new_project);
+    Operator fresh = a_loader("new_project", new_project);
     fresh.summary =
         "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
         " shape, the project path cleared and the save point at the new value, and the view born again - the"
@@ -429,7 +429,7 @@ void register_loaders_family() {
     };
     add_operator(fresh);
 
-    Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
+    Operator project = a_loader("open_project", project_this_call_names);
     project.summary =
         "open a project file as the session. Every model reference the file names is"
         " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
@@ -446,7 +446,7 @@ void register_loaders_family() {
     };
     add_operator(project);
 
-    Operator motion = a_loader("open_motion", OperatorVisibility::Visible, motion_this_call_names);
+    Operator motion = a_loader("open_motion", motion_this_call_names);
     motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
                      " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
                      " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
@@ -472,7 +472,7 @@ void register_loaders_family() {
     };
     add_operator(motion);
 
-    Operator camera = a_loader("open_camera", OperatorVisibility::Visible, camera_track_this_call_names);
+    Operator camera = a_loader("open_camera", camera_track_this_call_names);
     camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
                      " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
                      " not one key of any model is touched. A scene has one camera track, and this one is folded onto"

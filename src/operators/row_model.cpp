@@ -406,7 +406,7 @@ static_assert(!touches_state_of_implementation<decltype(&rows_this_value_shows)>
 }
 
 void register_rows_family() {
-    Operator rows{"row_model", OperatorVisibility::Visible};
+    Operator rows{"row_model"};
     rows.set_implementation(rows_this_value_shows);
     rows.summary =
         "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"

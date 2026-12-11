@@ -54,9 +54,8 @@ static_assert(!touches_state_of_implementation<decltype(&switches_read)>);
 static_assert(!touches_state_of_implementation<decltype(&panels_read)>);
 static_assert(!touches_state_of_implementation<decltype(&playback_read)>);
 
-template <class Implementation>
-Operator a_view_reading(const char *name, OperatorVisibility visibility, Implementation run) {
-    Operator op{name, visibility};
+template <class Implementation> Operator a_view_reading(const char *name, Implementation run) {
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }
@@ -71,7 +70,7 @@ void write_panel_switches(OperatorData &data, const session::AppViewFlags &panel
 }
 
 void register_view_reads_family() {
-    Operator switches = a_view_reading("_display_switches", OperatorVisibility::Internal, switches_read);
+    Operator switches = a_view_reading("_display_switches", switches_read);
     switches.summary =
         "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay";
     switches.params = {};
@@ -81,7 +80,7 @@ void register_view_reads_family() {
     };
     add_operator(switches);
 
-    Operator panels = a_view_reading("_panel_switches", OperatorVisibility::Internal, panels_read);
+    Operator panels = a_view_reading("_panel_switches", panels_read);
     panels.summary = "which of the panels this window shows";
     panels.params = {};
     panels.declares_data = [](io::DataSink &sink) {
@@ -90,7 +89,7 @@ void register_view_reads_family() {
     };
     add_operator(panels);
 
-    Operator playback = a_view_reading("playback", OperatorVisibility::Visible, playback_read);
+    Operator playback = a_view_reading("playback", playback_read);
     playback.summary = "how the playback stands: whether it runs, the frame it stands on and the speed it runs at";
     playback.params = {};
     playback.declares_data = [](io::DataSink &sink) {

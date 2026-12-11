@@ -111,7 +111,7 @@ static_assert(!touches_state_of_implementation<IkDrivingRead>);
 }
 
 void register_ik_driving() {
-    Operator driving{"_ik_driving", OperatorVisibility::Internal};
+    Operator driving{"_ik_driving"};
     driving.set_implementation(which_chain_drives_one_bone);
     driving.summary =
         "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"

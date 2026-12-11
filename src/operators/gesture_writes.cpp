@@ -648,7 +648,7 @@ static_assert(!touches_state_of_implementation<CameraNumberWrite>);
 static_assert(!touches_state_of_implementation<MorphWeightWrite>);
 
 template <class Implementation> Operator a_component_write(const char *name, Implementation run) {
-    Operator op{name, OperatorVisibility::Internal};
+    Operator op{name};
     op.set_implementation(run);
     return op;
 }

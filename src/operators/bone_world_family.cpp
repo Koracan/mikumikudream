@@ -203,7 +203,7 @@ static_assert(!touches_state_of_implementation<BoneWorldsCall>);
 }
 
 void register_bone_world_family() {
-    Operator worlds{"bone_world_matrices", OperatorVisibility::Visible};
+    Operator worlds{"bone_world_matrices"};
     worlds.set_implementation(bone_worlds_at_one_frame);
     worlds.summary =
         "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
