@@ -20,10 +20,19 @@ Parent: ../spec.md
 
 **Blocked by:** 13、15
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] 包里不再有 PYTHON-API.md 与 PYTHON-API-INTERNAL.md；`api_doc*.py` 与两份 prose 源删除
 - [ ] `help(mmdm.ops.<名字>)` 一次给出签名、每条参数一句、写什么、`Returns: {...}`；答案类的 `__doc__` 同一条
 - [ ] SKILL.md 只有一份散文 + 一行一条的可见算子清单（名字加截断 summary），没有行号指针、没有标题骨架
 - [ ] 清单、判据、用例、agent 文档全部跟改；`--api-json` 逐字节不变
 - [ ] fast / self-test / full 三档全绿；打包那一趟绿
+
+## Comments
+
+- 平铺表达式由 `src/io/declared_shape.cpp` 的 `declared_python_expression` 渲染，读同一次 `declares_data` 写出的 `DeclaredNode` 树；`api_document.cpp` 的 data 格是同一棵树上的另一份渲染（JSON 而不是 Python 表达式），两者不共用函数。kind 到 Python 词的映射只剩一份（`python_type_name`），`python_ops_source.cpp` 的注解也用它，于是 stub 里 `world` 这类「列表装列表」从 `list[_typing.Any]` 变成 `list[list]`。
+- docstring 末尾一行 `Returns: <表达式>`，同一个字符串写成答案类的 `__doc__`；stub 只带 docstring，不带那条赋值。
+- SKILL 清单：先截到第一个 `:` 或 `.`（票里那两行样例正是冒号前的片段），还超长再截到词边界加 `…`，上限 120 字符；63 行里 5 行带 `…`。顺序就是导出顺序（导出本身是字典序）。
+- `mise-tasks/api-internal.py` 删除：它只服务那份内部文档，`--api-json` 里 `visible` 为 false 的名字已经够读。
+- `dir(mmdm.ops)` 有 261 个名字（63 个可见函数、32 个内部算子、164 个 `_XxxAnswer`、`_call`、`_typing`），所以 SKILL 写的是「不以 `_` 开头的都是可见算子，`__all__` 就是那一份」，而不是「dir 列可见名字」。
+- 用例：删 `test_34`（20 条）与 `test_100` 的两条文档判据；加 `test_187`（4 条）与 `test_100` 的三条清单判据。fast 730 -> 735，self-test 392 不变，full 799 -> 784。
