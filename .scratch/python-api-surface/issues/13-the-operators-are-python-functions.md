@@ -6,7 +6,7 @@ Parent: ../spec.md
 
 **Blocked by:** 12
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 背景：今天算子对象是 C 造的 `PyCFunction`。CPython 对 C 函数不给注解（`inspect._signature_fromstr` 遇注解直接 `ValueError: Annotations are not currently supported`，`PyCFunction` 没有 `__annotations__`），于是签名只能是名字与默认值的文本、答案只能是散文。要真签名真答案，函数必须由 Python 的 `def` 造出来；仍守 ADR 0028（由注册表建立，不扫源码、不另写名单）。
 
