@@ -2,7 +2,7 @@
 
 ## 0. 提醒
 
-提醒子代理阅读 `AGENTS.md` 中要求的文档，尤其是 `PHILOSOPHY.md`。
+提醒子代理阅读 `AGENTS.md` 中要求的文档，尤其是 `PHILOSOPHY.md`。本文档不应让子代理阅读。 
 
 ## 1. 工作树
 
@@ -25,6 +25,6 @@
 
 ## 5. 收尾
 
-- 收尾必须完成一次 `--tier full` 整跑。
+- 收尾必须完成一次 `--tier full` 整跑。你只有两次全量档整跑预算，超额需向用户申请。
 - 收尾票必须带与基线读数的 `readings compare` 对照表、逐条核 spec 的 Out of Scope 在仓库里的现状。
 - 收尾清理：`git worktree remove --force` 每棵、`git branch -d` 每条；`git worktree list` 只剩主检出。

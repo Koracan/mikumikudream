@@ -23,14 +23,10 @@ mise run bench-analyze show <一份读数>
 - 文件名里的编号只是顺序，无语义。
 - 用例模块在 `tests/modules/`；`tests/` 根上只有整跑与夹具。
 
-`MMDM_CI`（非空，且不是 `0` / `false` / `no`）表示这一次是 CI 跑：`.local/tda/miku.pmx` 与
-`.local/lamb/lamb-long.vmd` 不许入库，用到它们的用例按 skip 计。显式给了 `$MMDM_TDA_MIKU` /
-`$MMDM_LAMB_FILE` 时照用；不设这个变量，缺资产仍是红。
-
 ## 怎么跑，跑哪些
 
 - `test` 默认自动构建测试所需产物：快速档与自检档 `build`，全量档 `build` + `portable-build`。如果使用 `--no-build` 跳过自动构建，请提前手动构建所需产物。
-- 平时不跑全量档。改动涉及全量档的模块时用 `--pattern` 单跑那一条或几条。
+- 平时不跑全量档。改动涉及全量档的模块时用 `--pattern` 单跑那一条或几条。想跑完整的全量档，必须向用户申请预算，否则只能单跑。
 - 改动涉及仓库里非产品那一半时跑自检档。
 - 如果需要提交，则先测试，后提交。提交时涉及的 `src/` 源文件会被 pre-commit 钩子格式化。信任 clang-format 不改语义，不重跑测试。
 - runner 默认 `-j` 默认取 12 和 CPU 核数的较小值。在核心更多的机器上，可以按需增加。
