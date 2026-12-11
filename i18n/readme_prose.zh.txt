@@ -1,6 +1,6 @@
 MikuMikuDream %version 便携版（%platform）
 
-双击 %gui 打开界面，或者在终端里起它（它是一个编辑器：窗口自己持有一个会话）
+双击 %launcher 打开界面，或者在终端里起 %gui（它是一个编辑器：窗口自己持有一个会话）
 命令行用 %cli，例如：
     %cli --help
     %cli --version
@@ -45,7 +45,7 @@ MikuMikuDream %version 便携版（%platform）
   - {{action:help_about}} —— 版本 / Qt/ 平台 / 许可与源码获取路径
 
 包里有什么
-  %gui / %cli   两个入口（GUI 与 CLI；CLI 不链 Qt）
+  %launcher / %gui / %cli   用户双击的那个、窗口本体与 CLI。launcher 起好窗口就返回，stdout 与退出码属于另外两个程序（Linux 上前两个是同一个文件）；CLI 不链 Qt。
   Qt %qt                     运行库在根目录，插件在 platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
   CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
   python_scripts/                 随包的内置脚本：mmdm 库与一族一个目录，菜单行按模块名跑它们

@@ -17,7 +17,9 @@ pin 之外读不出来的两条：Linux 那一份多一个 `icu` 归档（那一
   不过，都是 configure 红 —— 不退化成跳过。
 - `MMDM_QT_AUTO`（`mise.toml` 默认开）在没显式给 root 时按仓库根的 `.local` 自找；`MMDM_GUI_OFF=1` 点名这一次
   不要 GUI。
-- 开发构建与便携构建是同一扇窗 `build/mmdm_gui.exe`，包里因此只有一份 GUI。
+- 开发构建与便携构建是同一扇窗 `build/mmdm_gui.exe`，包里也是这个名字。Windows 上两者都另有一个双击入口
+  （`build/mmdm_launcher.exe`，包内叫 `MikuMikuDream.exe`，见 `src/launcher`）：它只把命令行原样交给窗口，以
+  `CREATE_NO_WINDOW` 起它然后立刻退出，所以它自己既不带 stdout 也不带退出码。
 
 ## 2. 跑
 

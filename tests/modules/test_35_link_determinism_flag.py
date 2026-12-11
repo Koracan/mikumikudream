@@ -134,6 +134,8 @@ def expected_exe_names(build_dir):
     names = set(shipped_exe_names())
     if not gui_build_enabled(build_dir):
         names.discard(os.path.normcase(common.GUI_BUILD_NAME))
+        if common.LAUNCHER_BUILD_NAME:
+            names.discard(os.path.normcase(common.LAUNCHER_BUILD_NAME))
     return names
 
 

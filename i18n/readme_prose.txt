@@ -1,6 +1,6 @@
 MikuMikuDream %version portable (%platform)
 
-Double-click %gui to open the window, or run it from a terminal (it is an editor: the window holds a session of its own).
+Double-click %launcher to open the window, or run %gui from a terminal (it is an editor: the window holds a session of its own).
 The command line is %cli, for example:
     %cli --help
     %cli --version
@@ -45,7 +45,7 @@ Installing a model and a motion (follow along)
   - {{action:help_about}} —— version / Qt / platform / licences and where to get the sources
 
 What is in the package
-  %gui / %cli   the two entry points (GUI and CLI; the CLI does not link Qt)
+  %launcher / %gui / %cli   what a user double-clicks, the window itself, and the CLI. The launcher only starts the window and returns at once, so stdout and the exit code belong to the two programs (on Linux the first two are one file); the CLI does not link Qt.
   Qt %qt                      the runtime is in the root, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
   CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
   python_scripts/                 the built-in scripts that ship with the package: the mmdm library and one directory per group, and the menu rows run them by module name

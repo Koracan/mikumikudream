@@ -37,11 +37,11 @@ PORTABLE_FETCH = "mise run portable-build"
 
 
 def pair_paths():
-    """$MMDM_EXE 指向其中一份，另一份是它的兄弟。"""
+    """$MMDM_EXE 指向其中一份，另外几份是它的兄弟。"""
     explicit = os.environ.get("MMDM_EXE")
     base = os.path.dirname(os.path.abspath(explicit)) if explicit else os.path.join(ROOT, "build")
-    return [os.path.join(base, package_names.CLI_BUILD_NAME),
-            os.path.join(base, package_names.GUI_BUILD_NAME)]
+    names = [package_names.CLI_BUILD_NAME, package_names.GUI_BUILD_NAME, package_names.LAUNCHER_BUILD_NAME]
+    return [os.path.join(base, name) for name in names if name]
 
 
 def portable_path():
@@ -55,7 +55,7 @@ def portable_path():
 
 
 def artifact_entries():
-    """三份产物 -> [(路径, 取回命令)]；$MMDM_EXE 指着便携那份时不重复判。"""
+    """产物 -> [(路径, 取回命令)]；$MMDM_EXE 指着便携那份时不重复判。"""
     portable = portable_path()
     entries = [(path, PORTABLE_FETCH if path == portable else PAIR_FETCH) for path in pair_paths()]
     if portable not in [path for path, _fetch in entries]:

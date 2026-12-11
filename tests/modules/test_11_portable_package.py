@@ -69,11 +69,14 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         self.assertEqual(tops.pop(), pack_portable.package_name(common.project_version()))
         self.assertNotIn("manifest.json", names, "the manifest must be inside that directory level")
 
-    def test_the_two_entry_points_are_at_the_root(self):
+    def test_the_programs_and_the_double_click_entry_are_at_the_root(self):
         for name in (common.GUI_PACKAGE_NAME, common.CLI_PACKAGE_NAME):
             self.assertTrue(os.path.isfile(os.path.join(self.stage, name)), name)
-        self.assertEqual(dict(common.EXE_MAP)[common.GUI_BUILD_NAME], common.GUI_PACKAGE_NAME,
-                         "the build name of the GUI to its name inside the package has to be one single mapping (do not assemble it again somewhere else)")
+        if common.LAUNCHER_PACKAGE_NAME:
+            self.assertTrue(os.path.isfile(os.path.join(self.stage, common.LAUNCHER_PACKAGE_NAME)),
+                            "the file a user double-clicks has to sit next to the window it starts")
+        self.assertEqual(dict(common.EXE_MAP)[common.DOUBLE_CLICK_BUILD_NAME], common.DOUBLE_CLICK_PACKAGE_NAME,
+                         "the build name of the double-click entry to its name inside the package has to be one single mapping (do not assemble it again somewhere else)")
 
     def test_the_cli_does_not_link_qt(self):
         qt_root = support.require_qt(self)
@@ -359,13 +362,13 @@ def block_partition():
     return (
         block("the-manifest-and-the-layout",
               "这 6 条只**读**交过来的那份 zip 与 stage：整棵树过一遍判定、顶层目录那一条、"
-              "两个入口的位置、链接行里没有 Qt、git 忽略那一条、生成期信息在包外。一条都不写那棵树"
+              "包根那几个程序的位置、链接行里没有 Qt、git 忽略那一条、生成期信息在包外。一条都不写那棵树"
               "（git 那条带 --no-optional-locks，连 index 都不刷），也没有自己的临时目录 —— 与另外"
               "四块不相交。票 13 这两轮删了「三处版本号」那条（钉 version_line 的拼法）与「manifest "
               "里没有时刻」那条（钉 zip 的 1980 纪元这个选定值）。",
               TheManifestAndLayoutTest.test_the_whole_judgement_is_green,
               TheManifestAndLayoutTest.test_the_zip_has_exactly_one_top_level_directory,
-              TheManifestAndLayoutTest.test_the_two_entry_points_are_at_the_root,
+              TheManifestAndLayoutTest.test_the_programs_and_the_double_click_entry_are_at_the_root,
               TheManifestAndLayoutTest.test_the_cli_does_not_link_qt,
               TheManifestAndLayoutTest.test_the_artifacts_are_gitignored,
               TheManifestAndLayoutTest.test_the_build_info_lives_outside_the_package),

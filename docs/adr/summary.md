@@ -30,3 +30,4 @@
 - [0026](0026-window-only-facilities-live-on-the-window-handle.md)：只有窗口才成立的东西住 mmdm.window 这把把手，算子表只留原语与窗口真作答的读写；全选走脚本，语言由收尾的发布重译
 - [0027](0027-operators-hold-the-sessions-facts.md)：算子只有会话的事实，界面层不注册算子；窗口的能力在它的 Qt 面上，两样都要的实现拆两半、拆不干净才留
 - [0028](0028-mmdm-ops-is-the-registrys-projection.md)：mmdm.ops 在初始化时按注册表逐个造出，不扫源码、不另写名单；.pyi 是同一份导出的渲染
+- [0029](0029-the-double-click-entry-is-a-launcher.md)：双击入口只起窗口、窗口本体仍是 console 子系统，Windows 的包里是三个程序

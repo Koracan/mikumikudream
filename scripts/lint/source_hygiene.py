@@ -52,6 +52,7 @@ TEXT_PLUS_DIRS = (
     "src/gui/",
     "src/host/",
     "src/io/",
+    "src/launcher/",
     "src/operators/",
     "src/physics/",
     "src/report/",

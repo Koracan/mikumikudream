@@ -40,9 +40,9 @@ TITLE_FILLS = ("version", "platform")
 FILL_PREFIX = "%"
 FILL_TOKEN = re.compile(re.escape(FILL_PREFIX) + "([a-z][a-z0-9_]*)")
 
-#: 这两个 fill 是程序名。Windows 上它们是带 .exe 的名字，散文写死它就是把渲染器的活抢先做了；本平台的程序没有
+#: 这三个 fill 是程序名。Windows 上它们是带 .exe 的名字，散文写死它就是把渲染器的活抢先做了；本平台的程序没有
 #: 后缀，那个名字同时是产品自己的名字，散文写它是正常的，改平台就跟着改的只是后缀。
-PROGRAM_FILLS = ("gui", "cli")
+PROGRAM_FILLS = ("gui", "cli", "launcher")
 EXEC_SUFFIXES = (".exe",) if common.IS_WINDOWS else ()
 
 
@@ -50,7 +50,8 @@ def readme_fills():
     return {"version": common.project_version() or "", "qt": verify_qt.QT_VERSION,
             "cpython": python_embed.SHIPPED_VERSION,
             "platform": "Windows x64" if common.IS_WINDOWS else "Linux x64",
-            "gui": common.GUI_PACKAGE_NAME, "cli": common.CLI_PACKAGE_NAME}
+            "gui": common.GUI_PACKAGE_NAME, "cli": common.CLI_PACKAGE_NAME,
+            "launcher": common.DOUBLE_CLICK_PACKAGE_NAME}
 
 
 def prose_name(language, languages=None):

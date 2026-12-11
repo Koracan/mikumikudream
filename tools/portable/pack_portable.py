@@ -479,7 +479,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
             "[SKIP] the portable build products are not there: %s is missing %s -- packaging needs it.\n"
             "  paths searched: %s ($%s can override it)\n"
             "  fetch back with: mise run pack (it first builds once with MMDM_PORTABLE_BUILD=ON, then packages)\n"
-            "  with only mmdm.exe and no mmdm_gui.exe it is almost always because MMDM_QT_ROOT was not set (the GUI target takes no part in the build)"
+            "  with only mmdm.exe and no mmdm_gui.exe / no launcher it is almost always because MMDM_QT_ROOT was not set (the window and its double-click entry are part of the GUI target group)"
             % (exe_dir, ", ".join(missing), exe_dir, EXE_DIR_ENV))
     rc, more = check_portable_build(exe_dir, exes[common.CLI_PACKAGE_NAME],
                                     library_dirs=library_dirs)

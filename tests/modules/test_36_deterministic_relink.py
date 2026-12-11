@@ -23,7 +23,8 @@ DEV_BUILD_DIR = os.path.join(ROOT, "build")
 PROBE_DIR = os.path.join(DEV_BUILD_DIR, "link-probe")
 CACHE_NAME = "CMakeCache.txt"
 
-JUDGED_EXES = (common.CLI_BUILD_NAME, common.GUI_BUILD_NAME)
+JUDGED_EXES = tuple(name for name in (common.CLI_BUILD_NAME, common.GUI_BUILD_NAME, common.LAUNCHER_BUILD_NAME)
+                    if name)
 
 BUILD_TIMEOUT = 3600
 LINK_LINE = re.compile(r"^\[\d+/\d+\] Linking CXX executable (\S+)", re.MULTILINE)

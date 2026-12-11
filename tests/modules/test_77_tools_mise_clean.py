@@ -50,6 +50,7 @@ KEEP_FILES = (
     "build/dist/stage/pkg/mmdm.exe",
     "build/mmdm.exe",
     "build/mmdm_gui.exe",
+    "build/mmdm_launcher.exe",
     "build/python314.dll",
     "build/portable-build/build.ninja",
     "build/portable-build/CMakeCache.txt",

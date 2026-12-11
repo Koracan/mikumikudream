@@ -126,6 +126,8 @@ def qml_module_problems(root):
 def check_required(root, manifest):
     lines = []
     required = [common.CLI_PACKAGE_NAME, common.GUI_PACKAGE_NAME]
+    if common.LAUNCHER_PACKAGE_NAME:
+        required.append(common.LAUNCHER_PACKAGE_NAME)
     required += list(python_embed.package_runtime_paths())
     required += list(common.QT_LIBRARY_WHITELIST)
     required += deploy_qt.whitelist_paths()
@@ -153,7 +155,7 @@ def check_required(root, manifest):
                         exe_blob.strip().replace("\n", " | ")))
     if missing or problems:
         return 2, lines
-    lines.append("[OK] every required file is there: %d (two entry points, the runtime layout, %d Qt entries, %d CRT files, %d licenses, "
+    lines.append("[OK] every required file is there: %d (the programs this platform ships, the runtime layout, %d Qt entries, %d CRT files, %d licenses, "
                  "%d text files shipped with the package; %d QML modules carry their qmldir and plugin)"
                  % (len(set(required)), len(deploy_qt.whitelist_paths()), len(common.CRT_FILES),
                     len(common.LICENSE_ENTRIES), len(common.PACKAGE_TEXT_FILES), len(common.QT_QML_MODULES)))
