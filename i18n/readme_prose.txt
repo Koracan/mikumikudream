@@ -46,7 +46,7 @@ Installing a model and a motion (follow along)
 
 What is in the package
   %launcher / %gui / %cli   what a user double-clicks, the window itself, and the CLI. The launcher only starts the window and returns at once, so stdout and the exit code belong to the two programs (on Linux the first two are one file); the CLI does not link Qt.
-  Qt %qt                      the runtime is in the root, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
+  Qt %qt                      the runtime in lib/, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
   CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
   python_scripts/                 the built-in scripts that ship with the package: the mmdm library and one directory per group, and the menu rows run them by module name
   plugins/                        the plugins that ship with the package: one directory per plugin, and its directory name is the package the window imports when it starts (see the section below)

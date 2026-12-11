@@ -80,3 +80,42 @@ if(MMDM_PORTABLE_BUILD AND NOT WIN32)
   set(CMAKE_INSTALL_RPATH "$ORIGIN:$ORIGIN/lib:$ORIGIN/python/lib")
   message(STATUS "[INFO] portable build: the RPATH is the package layout ($ORIGIN:$ORIGIN/lib:$ORIGIN/python/lib)")
 endif()
+
+# 发布包把库放在 exe 旁边的目录里（lib/、python/），而加载器只在 exe 旁边找。清单里声明对这几个私有程序集
+# 的依赖，加载器就改去同名目录里解析那批文件名；目录里那份 <目录>.manifest 由打包器生成，exe 这边只认名字。
+# 依赖那一侧的 processorArchitecture 故意不写：实测两侧都写就必须一模一样、只写一侧则 14001，而两侧都不写
+# 照样匹配 —— 那样打包器就不必复制架构这个事实。
+# 只在便携构建挂：构建树里没有那些目录，而声明了依赖却找不到目录时，exe 在启动那一刻就红（实测 14001），
+# 所以便携构建的 exe 只在打好的包里成立。
+function(mmdm_attach_package_dependencies target)
+  if(NOT (WIN32 AND MSVC AND MMDM_PORTABLE_BUILD))
+    return()
+  endif()
+  get_target_property(_mmdm_kind ${target} TYPE)
+  if(NOT _mmdm_kind STREQUAL "EXECUTABLE")
+    message(FATAL_ERROR "mmdm_attach_package_dependencies(${target})：清单只挂在可执行文件上")
+  endif()
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+    set(_mmdm_arch "amd64")
+  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+    set(_mmdm_arch "arm64")
+  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|X86|i[3-6]86)$")
+    set(_mmdm_arch "x86")
+  else()
+    message(FATAL_ERROR "mmdm_attach_package_dependencies(${target})：不认识的处理器架构 '${CMAKE_SYSTEM_PROCESSOR}'，"
+                        "程序集清单的 processorArchitecture 只能是 amd64 / arm64 / x86")
+  endif()
+  set(_mmdm_dependencies "")
+  foreach(_mmdm_dir IN LISTS ARGN)
+    string(APPEND _mmdm_dependencies
+      "  <dependency><dependentAssembly><assemblyIdentity type=\"win32\" name=\"${_mmdm_dir}\" version=\"1.0.0.0\"/></dependentAssembly></dependency>\n")
+  endforeach()
+  set(MMDM_MANIFEST_NAME "${target}")
+  set(MMDM_MANIFEST_VERSION "${PROJECT_VERSION}.${MMDM_VERSION_TWEAK}")
+  set(MMDM_MANIFEST_ARCH "${_mmdm_arch}")
+  set(MMDM_MANIFEST_DEPENDENCIES "${_mmdm_dependencies}")
+  set(_mmdm_manifest "${MMDM_GENERATED_DIR}/${target}_package.manifest")
+  configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/mmdm_package_dependencies.manifest.in" "${_mmdm_manifest}" @ONLY)
+  target_link_options(${target} PRIVATE "/MANIFESTINPUT:${_mmdm_manifest}")
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_mmdm_manifest}")
+endfunction()

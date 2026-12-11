@@ -20,6 +20,13 @@
 随包文本就是在那张表里加一行。Qt 的候选由 `tools/runtime/deploy_qt.py` 自己造环境：起 `windeployqt` 的 `PATH`
 只留 pin 的那一份 Qt 的 `bin`，不吃调用者机器上的。
 
+Windows 的包内布局：三个程序、5 个 VC++ 运行库与 `python3XX.dll` 在包根，Qt 的 30 个 DLL 在 `lib/`，Qt 插件在
+`platforms/` 那几层。加载器只在 exe 旁边找，所以便携构建的 exe 在应用清单里声明对 `lib` 这个私有程序集的依赖，
+`lib/lib.manifest` 由打包器按白名单生成、逐条列出那 30 个名字；依赖两侧都不写 `processorArchitecture`（写一侧就
+14001）。`lib` 这个名字是承重的：改它要同时改 `cmake/mmdm_common.cmake` 里那次 `mmdm_attach_package_dependencies`
+的参数与打包器写的那份清单。构建树里那份便携 exe 因此起不来（那里没有 `lib/`），打包器读出口时跑的是暂存树里
+那一份。决定与被否掉的替代见 `docs/adr/0030`。
+
 ## 2. 随包的文档是生成的
 
 两份（给 agent 的 `docs/SKILL.md`、控制端口 `docs/CONTROL-PORT.md`）都是打包时从刚构建出来的窗口程序

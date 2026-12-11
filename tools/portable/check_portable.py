@@ -296,9 +296,10 @@ def self_test(root, needles=None):
                     ("import os\n"
                      "\n"
                      "PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
+                     "LIBRARY_DIR = os.path.join(PACKAGE_ROOT, '%s')\n" % python_embed.DLL_DIR_NAME +
                      "\n"
-                     "if os.path.isdir(PACKAGE_ROOT):\n"
-                     "    os.add_dll_directory(PACKAGE_ROOT)\n"))
+                     "if os.path.isdir(LIBRARY_DIR):\n"
+                     "    os.add_dll_directory(LIBRARY_DIR)\n"))
         probe("user-site-leak", only_the_dll_directory, STUB_MARKER_NAME,
               "counter-evidence 13: ship a sitecustomize that only adds the DLL directory => the stub imports the "
               "marker module planted in a user site-packages")

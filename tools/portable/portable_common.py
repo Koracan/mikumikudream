@@ -46,6 +46,8 @@ DOUBLE_CLICK_PACKAGE_NAME = package_names.DOUBLE_CLICK_PACKAGE_NAME
 EXE_MAP = package_names.EXE_MAP
 
 PYTHON_DIR = "python"
+#: 包内库目录：exe 的清单里声明了这个名字的私有程序集，加载器就去 <exe>/<这个名字> 里解析文件名（另一个是 python/）。
+QT_LIBRARY_DIR = "lib"
 MANIFEST_NAME = "manifest.json"
 README_NAME = "README.txt"
 #: 解压副本里会有这些目录，它们是程序运行时自己建的，不算多出来的文件。
@@ -123,7 +125,10 @@ QT_SO_WHITELIST = (
     "lib/libicuuc.so.73", "lib/libicui18n.so.73", "lib/libicudata.so.73",
 )
 
-QT_LIBRARY_WHITELIST = QT_DLL_WHITELIST if IS_WINDOWS else QT_SO_WHITELIST
+#: 包内的库路径，两个平台同一个形状：Linux 的白名单本来就带着 lib/ 前缀，Windows 那 30 个 DLL 落进同一个 lib/。
+#: 光有名字的那一份是 QT_DLL_WHITELIST：windeployqt 与 QT_EXTRA 说的是名字，lib/ 是包内落点。
+QT_LIBRARY_WHITELIST = (tuple("%s/%s" % (QT_LIBRARY_DIR, name) for name in QT_DLL_WHITELIST)
+                        if IS_WINDOWS else QT_SO_WHITELIST)
 
 QML_PLUGIN_PREFIX = "" if IS_WINDOWS else "lib"
 QML_PLUGIN_SUFFIX = ".dll" if IS_WINDOWS else ".so"

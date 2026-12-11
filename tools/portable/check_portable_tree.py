@@ -191,7 +191,7 @@ def is_qt_debug_binary(rel, base, whitelisted):
 
 def check_forbidden(root):
     hits = []
-    whitelisted = {name.lower() for name in common.QT_LIBRARY_WHITELIST}
+    whitelisted = {os.path.basename(name).lower() for name in common.QT_LIBRARY_WHITELIST}
     for _directory, names in common.QT_PLUGIN_WHITELIST:
         for name in names:
             whitelisted.add(name.lower())

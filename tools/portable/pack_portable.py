@@ -381,6 +381,9 @@ def copy_shipped_text_files(stage, lines):
 def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=None):
     """两份文档出自同一次读出口、同一趟产出。
 
+    exe / stub_exe 传暂存树里那一份：便携构建的 exe 在清单里声明了包内的私有程序集（lib/），构建树里没有那个
+    目录，它在那里根本起不来。
+
     返回 (rc, [行], 记录)。
     """
     records = []
@@ -596,9 +599,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                      % (readme_name, language, readme_doc.PROSE_DIR_REL,
                         readme_doc.prose_name(language, languages), language, common.I18N_CATALOG_REL))
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
-                                           exes[common.GUI_PACKAGE_NAME], lines,
+                                           os.path.join(stage, common.GUI_PACKAGE_NAME), lines,
                                            library_dirs=run_library_dirs(qt_root),
-                                           stub_exe=exes[common.CLI_PACKAGE_NAME])
+                                           stub_exe=os.path.join(stage, common.CLI_PACKAGE_NAME))
     lines += more
     if rc != 0:
         return rc, lines, None

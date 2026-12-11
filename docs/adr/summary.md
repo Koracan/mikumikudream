@@ -31,3 +31,4 @@
 - [0027](0027-operators-hold-the-sessions-facts.md)：算子只有会话的事实，界面层不注册算子；窗口的能力在它的 Qt 面上，两样都要的实现拆两半、拆不干净才留
 - [0028](0028-mmdm-ops-is-the-registrys-projection.md)：mmdm.ops 在初始化时按注册表逐个造出，不扫源码、不另写名单；.pyi 是同一份导出的渲染
 - [0029](0029-the-double-click-entry-is-a-launcher.md)：双击入口只起窗口、窗口本体仍是 console 子系统，Windows 的包里是三个程序
+- [0030](0030-the-packages-libraries-live-in-lib-and-a-manifest-finds-them.md)：库在 lib/，exe 的清单声明同名私有程序集依赖，目录里那份清单由打包器生成；只在便携构建挂

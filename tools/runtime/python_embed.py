@@ -169,15 +169,19 @@ PTH_DIRECTIVES = {"": ("import site",)}
 #: 那段代码。它坐在 python/ 下，所以包根是它的上两级；stub 的 ._pth 已经把 python/ 放进 sys.path，
 #: site 就从那里 import 它。
 SITECUSTOMIZE_NAME = "sitecustomize.py"
+#: 包的运行库目录（与 portable_common 的 QT_LIBRARY_DIR 同一个名字；两边是否一致，由打包时"stub 能 import 绑定"
+#: 那条判据盯着：名字对不上，绑定就 import 不起来）。
+DLL_DIR_NAME = "lib"
 SITECUSTOMIZE_TEXT = ("import os\n"
                       "import site\n"
                       "import sys\n"
                       "\n"
-                      "# The package keeps its shared libraries next to the exe, one level above this interpreter.\n"
+                      "# The package keeps its shared libraries in lib/, one level above this interpreter.\n"
                       "PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
+                      "LIBRARY_DIR = os.path.join(PACKAGE_ROOT, " + repr(DLL_DIR_NAME) + ")\n"
                       "\n"
-                      "if os.path.isdir(PACKAGE_ROOT):\n"
-                      "    os.add_dll_directory(PACKAGE_ROOT)\n"
+                      "if os.path.isdir(LIBRARY_DIR):\n"
+                      "    os.add_dll_directory(LIBRARY_DIR)\n"
                       "\n"
                       "\n"
                       "def in_the_package(entry):\n"

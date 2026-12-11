@@ -169,15 +169,23 @@ def whitelist_paths(qt_root=None):
     return found
 
 
+def candidate_names(qt_root=None):
+    """白名单在 windeployqt 与 QT_EXTRA 里的说法：剥掉 lib/ 这个包内落点之后的包根相对路径。"""
+    if not common.IS_WINDOWS:
+        return whitelist_paths(qt_root)
+    prefix = common.QT_LIBRARY_DIR + "/"
+    return [rel[len(prefix):] if rel.startswith(prefix) else rel for rel in whitelist_paths(qt_root)]
+
+
 def source_path(qt_root, rel):
     """包内相对路径 -> Qt 安装树里的绝对来源路径。"""
     if rel.startswith("qml/"):
         return os.path.join(qt_root, rel.replace("/", os.sep))
     if common.IS_WINDOWS:
-        if "/" in rel:
-            return os.path.join(qt_root, "plugins", rel.replace("/", os.sep))
-        return os.path.join(qt_root, "bin", rel)
-        # Linux 上包内路径本来就对应 lib/ 与 plugins/ 两层。
+        # 包内是 lib/ 与 platforms/ 那种两层，Qt 安装里是 bin/ 与 plugins/。
+        if rel.startswith(common.QT_LIBRARY_DIR + "/"):
+            return os.path.join(qt_root, "bin", rel.split("/", 1)[1])
+        return os.path.join(qt_root, "plugins", rel.replace("/", os.sep))
     return os.path.join(qt_root, rel.replace("/", os.sep))
 
 
@@ -186,9 +194,9 @@ def source_label(rel):
     if rel.startswith("qml/"):
         return "<Qt install root>/%s" % rel
     if common.IS_WINDOWS:
-        if "/" in rel:
-            return "<Qt install root>/plugins/%s" % rel
-        return "<Qt install root>/bin/%s" % rel
+        if rel.startswith(common.QT_LIBRARY_DIR + "/"):
+            return "<Qt install root>/bin/%s" % rel.split("/", 1)[1]
+        return "<Qt install root>/plugins/%s" % rel
     return "<Qt install root>/%s" % rel
 
 
@@ -292,7 +300,7 @@ def crosscheck(qt_root, exe, base=None, extra_starts=()):
         return 2, lines + ["[FAIL] windeployqt listed not a single candidate: %s"
                            % (blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
     listed_set = set(listed)
-    wanted = set(whitelist_paths(qt_root))
+    wanted = set(candidate_names(qt_root))
     extra = {name for name in wanted if extra_reason(name)}
         # 早退条件必须扣掉 QT_EXTRA，否则有理由的那条会 rc=2 却一行 FAIL 都没有。
     missing_in_list = sorted((wanted - listed_set) - extra)
@@ -351,12 +359,44 @@ def cli_is_qt_free(cli_exe, qt_root, base=None):
 
 
 def generated_paths():
-    """由本文件生成（不是从安装里搬）的包内文件：本平台要一份 qt.conf。"""
-    return () if common.IS_WINDOWS else (common.QT_CONF_NAME,)
+    """由本文件生成（不是从安装里搬）的包内文件。"""
+    return tuple(rel for rel, _text, _why in generated_files())
 
 
 def qt_conf_text():
     return common.QT_CONF_TEXT
+
+
+def assembly_manifest_rel():
+    """lib/ 里那份私有程序集清单的包内路径。"""
+    return "%s/%s.manifest" % (common.QT_LIBRARY_DIR, common.QT_LIBRARY_DIR)
+
+
+def assembly_members():
+    """清单要列出的名字：白名单里落进 lib/ 的那些。"""
+    prefix = common.QT_LIBRARY_DIR + "/"
+    return sorted(rel[len(prefix):] for rel in common.QT_LIBRARY_WHITELIST if rel.startswith(prefix))
+
+
+def assembly_manifest_text(directory, members):
+    """私有程序集的清单：加载器只在 exe 旁边找，exe 声明了同名依赖之后才认这个目录里的名字。"""
+    rows = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+            '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">',
+            '  <assemblyIdentity type="win32" name="%s" version="1.0.0.0"/>' % directory]
+    rows.extend('  <file name="%s"/>' % name for name in members)
+    rows.append('</assembly>')
+    return "\n".join(rows) + "\n"
+
+
+def generated_files():
+    """<(包内路径, 内容, 一句话为什么)>：本平台由这个文件生成、不是从安装里搬的那几个。"""
+    if common.IS_WINDOWS:
+        return [(assembly_manifest_rel(),
+                 assembly_manifest_text(common.QT_LIBRARY_DIR, assembly_members()),
+                 "it names the files the loader may resolve out of %s/ (the exe's manifest declares the dependency "
+                 "on that assembly)" % common.QT_LIBRARY_DIR)]
+    return [(common.QT_CONF_NAME, qt_conf_text(),
+             "it tells Qt where this package keeps plugins/ and qml/")]
 
 
 def collect(package_root, qt_root, verbose=True):
@@ -376,15 +416,15 @@ def collect(package_root, qt_root, verbose=True):
                         "size": os.path.getsize(target)})
         if verbose:
             lines.append("[INFO]   %s <- %s" % (rel, source_label(rel)))
-    for rel in generated_paths():
+    for rel, text, why in generated_files():
         target = os.path.join(package_root, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target) or package_root, exist_ok=True)
         with open(target, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(qt_conf_text())
+            handle.write(text)
         records.append({"path": rel, "source": "generated:<the package layout>",
                         "sha256": common.sha256_file(target), "size": os.path.getsize(target)})
         if verbose:
-            lines.append("[INFO]   %s <- generated (it tells Qt where this package keeps plugins/ and qml/)" % rel)
+            lines.append("[INFO]   %s <- generated (%s)" % (rel, why))
     return 0, lines, records
 
 
@@ -496,14 +536,15 @@ def self_test(exe, explicit=None):
          blob.strip().splitlines()[-1] if blob.strip() else "")
     rc, lines = crosscheck(qt_root, exe)
     note(rc == 0, "positive control: the whitelist and windeployqt reconcile both ways (rc=%d)" % rc, " | ".join(lines[-3:]))
-    saved = list(common.QT_DLL_WHITELIST)
+    saved = tuple(common.QT_LIBRARY_WHITELIST)
+    bogus = "%s/Qt6Bogus.dll" % common.QT_LIBRARY_DIR if common.IS_WINDOWS else "lib/libQt6Bogus.so.6"
     try:
-        common.QT_DLL_WHITELIST = tuple(saved) + ("Qt6Bogus.dll",)
+        common.QT_LIBRARY_WHITELIST = saved + (bogus,)
         rc, lines = crosscheck(qt_root, exe)
-        note(rc == 2 and any("Qt6Bogus.dll" in line for line in lines),
+        note(rc == 2 and any("Qt6Bogus" in line for line in lines),
              "counter-evidence 1: one extra thing that does not exist in the whitelist => red and named (rc=%d)" % rc)
     finally:
-        common.QT_DLL_WHITELIST = tuple(saved)
+        common.QT_LIBRARY_WHITELIST = saved
     saved_dropped = dict(common.QT_DROPPED)
     try:
         common.QT_DROPPED.pop("dxcompiler.dll", None)
