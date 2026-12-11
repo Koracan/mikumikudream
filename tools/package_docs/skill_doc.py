@@ -148,7 +148,7 @@ def _stale_problems(skill_text):
         for name in STALE_NAMES:
             if name in line:
                 problems.append("skill-stale: line %d of the skill names %s, which does not ship beside it:"
-                                " the operator table is the one %s carries" % (number, name, "mmdm"))
+                                " the operator table is mmdm.ops, and help() reads it" % (number, name))
         if POINTER_LINE.search(line):
             problems.append("skill-pointer: line %d of the skill carries a line range (%r): the skill points at"
                             " operator names, not at lines of another document" % (number, line.strip()[:80]))
