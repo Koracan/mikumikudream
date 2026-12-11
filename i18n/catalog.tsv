@@ -165,10 +165,6 @@ action_tip.view_timeline	en	View: show/hide the time view
 action_tip.view_timeline	zh	View：时间视图的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
 action_tip.view_viewport	zh	View：视口的显隐
-console.hint	en	Python: one line at a time
-console.hint	zh	Python：一行一行地写
-console.run	en	Run
-console.run	zh	运行
 curve.all	en	All
 curve.all	zh	全部
 curve.ambiguous	en	this frame carries %1 records, so no one key stands here
