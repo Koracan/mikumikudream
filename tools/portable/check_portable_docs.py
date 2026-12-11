@@ -141,6 +141,9 @@ def check_ops_stub(root, payload=None):
     problems = ops_stub.ops_stub_problems(payload, text)
     if problems:
         return 2, lines + ["[FAIL] %s" % problem for problem in problems]
+    shapes = ops_stub.ops_stub_shape_problems(payload, text)
+    if shapes:
+        return 2, lines + ["[FAIL] %s" % problem for problem in shapes]
     expected = ops_stub.ops_stub_text(payload)
     if text != expected:
         differs = [number for number, (left, right) in enumerate(zip(text.splitlines(),
@@ -156,9 +159,11 @@ def check_ops_stub(root, payload=None):
                      " not vary with the platform)" % ops_stub.OPS_STUB_PATH)
         return 2, lines
     lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operator signature(s), %d of"
-                 " their parameters, and not one internal name)"
+                 " their parameters, and not one internal name; its %d TypedDict answer class(es) were read back out"
+                 " of the file itself and their keys matched the export one by one)"
                  % (ops_stub.OPS_STUB_PATH, len(ops_stub.stub_names(text)),
-                    sum(len(entry.get("params") or []) for entry in common.api_doc.visible_operators(payload))))
+                    sum(len(entry.get("params") or []) for entry in common.api_doc.visible_operators(payload)),
+                    len(ops_stub.answer_class_names(text))))
     return 0, lines
 
 
