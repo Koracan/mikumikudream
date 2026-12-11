@@ -77,7 +77,7 @@ bool read_standard_input(std::string *out) {
     return std::ferror(stdin) == 0;
 }
 
-bool pth_line(const std::string &raw, const std::string &base, std::vector<std::string> &entries, std::string &error) {
+void pth_line(const std::string &raw, const std::string &base, std::vector<std::string> &entries) {
     std::string text = raw;
     while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
         text.pop_back();
@@ -86,18 +86,12 @@ bool pth_line(const std::string &raw, const std::string &base, std::vector<std::
         ++first;
     text = text.substr(first);
     if (text.empty() || text[0] == '#')
-        return true;
-    if (text.compare(0, 7, "import ") == 0) {
-        error = TextBuilder()
-                    .literal("the python3XX._pth holds an import line this implementation does not support (the "
-                             "official embeddable package ships none): ")
-                    .literal(text)
-                    .take();
-        return false;
-    }
+        return;
+    //   ._pth 里的 import 行是给库自己的指令，不是一条路径：读这里的这一侧照默认值已经 import 了 site。
+    if (text.compare(0, 7, "import ") == 0)
+        return;
     const bool absolute = (text.size() >= 2 && text[1] == ':') || text[0] == '/' || text[0] == '\\';
     entries.push_back(absolute ? text : TextBuilder().literal(base).literal("/").literal(text).take());
-    return true;
 }
 
 bool read_pth(const std::string &path, std::vector<std::string> &entries, std::string &error) {
@@ -111,20 +105,15 @@ bool read_pth(const std::string &path, std::vector<std::string> &entries, std::s
     int c = 0;
     while ((c = std::fgetc(fp)) != EOF) {
         if (c == '\n') {
-            if (!pth_line(line, base, entries, error)) {
-                std::fclose(fp);
-                return false;
-            }
+            pth_line(line, base, entries);
             line.clear();
             continue;
         }
         if (c != '\r')
             line.push_back(static_cast<char>(c));
     }
-    if (!line.empty() && !pth_line(line, base, entries, error)) {
-        std::fclose(fp);
-        return false;
-    }
+    if (!line.empty())
+        pth_line(line, base, entries);
     std::fclose(fp);
     return true;
 }

@@ -161,9 +161,9 @@ def package_search_path():
 
 
 #: 两份 ._pth 的读者不是同一个程序：包根那份由 python3XX.dll 自带的 CPython 读（外面的 stub
-#: python.exe），python/ 那份由产品自己读（它把每一行抄进 module_search_paths，遇到 import 行就拒）。
-#: 所以 import site 只进包根那份：库自己认这个指令，而也只有 stub 需要它 —— 包根的 DLL 只有靠
-#: site 阶段那段代码才进得了 python.exe 的加载器（它的 app 目录是 python/，包根在上一级）。
+#: python.exe），python/ 那份由产品自己读（它把每一行抄进 module_search_paths）。所以 import site
+#: 只进包根那份：库自己认这个指令，而也只有 stub 需要它 —— 包根的 DLL 只有靠 site 阶段那段代码
+#: 才进得了 python.exe 的加载器（它的 app 目录是 python/，包根在上一级）。
 PTH_DIRECTIVES = {"": ("import site",)}
 
 #: 那段代码。它坐在 python/ 下，所以包根是它的上两级；stub 的 ._pth 已经把 python/ 放进 sys.path，
