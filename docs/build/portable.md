@@ -27,6 +27,9 @@
 表，且有「人一次读完」的长度上限。渲染与判据共用一份形状：少一节、少一个参数、少一条 entry 的用法介绍都红并
 点名。不打包也想读内部那份清单：`mise run api-internal`。
 
+随包的 `python_scripts/mmdm/ops.pyi` 不走这条路：同一个生成器在程序里造 `mmdm.ops`，`--python-stub` 打印它的
+stub 形态（同一份签名、函数体为空），包里那份就是这些字节。
+
 ## 3. 每种语言一份 README
 
 语言集合的唯一来源是包内 `i18n/catalog.tsv` 的第二列（第一次出现的语言即 `README.txt` 那一种）。散文按语言放

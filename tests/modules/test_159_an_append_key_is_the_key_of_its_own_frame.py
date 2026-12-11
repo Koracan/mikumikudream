@@ -111,7 +111,7 @@ def the_fixture():
         shutil.rmtree(path, ignore_errors=True)
     os.makedirs(specs)
     shutil.copyfile(os.path.join(SPECS, SAMPLE + ".spec"), os.path.join(specs, SAMPLE + ".spec"))
-    proc = operator_script_support.run(MMDM, "_generate_fixtures", {"spec-dir": specs, "output-dir": out})
+    proc = operator_script_support.run(MMDM, "_generate_fixtures", {"spec_dir": specs, "output_dir": out})
     if proc.returncode != 0:
         raise AssertionError("%s.spec did not generate (rc=%d): %s"
                              % (SAMPLE, proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))

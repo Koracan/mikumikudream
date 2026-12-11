@@ -66,7 +66,7 @@ def bone_key(name, frame):
 
 
 out = {}
-call("_generate_fixtures", **{"spec-dir": __SPECS__, "output-dir": __OUT__})
+call("_generate_fixtures", **{"spec_dir": __SPECS__, "output_dir": __OUT__})
 ARMS = os.path.join(__OUT__, "arms-without-ik.pmx")
 ARMS_MOTION = os.path.join(__OUT__, "arms-without-ik.vmd")
 OVERLAPPING = os.path.join(__OUT__, "overlapping-ik.pmx")

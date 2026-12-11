@@ -50,7 +50,7 @@ DECLARED = {
 
 def run_specs(spec_dir, out_dir):
     proc = operator_script_support.run(MMDM, "_generate_fixtures",
-                                       {"spec-dir": spec_dir, "output-dir": out_dir})
+                                       {"spec_dir": spec_dir, "output_dir": out_dir})
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

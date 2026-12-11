@@ -140,7 +140,7 @@ def a_turn(name, radians):
 
 
 out = {}
-out["generated"] = call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": OUT})
+out["generated"] = call("_generate_fixtures", **{"spec_dir": SPECS, "output_dir": OUT})
 FOLD = os.path.join(OUT, "fold-of-three-parts.pmx")
 FOLD_MOTION = os.path.join(OUT, "fold-of-three-parts.vmd")
 ONE = os.path.join(OUT, "fold-of-one-part.pmx")

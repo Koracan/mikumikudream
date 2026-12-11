@@ -156,9 +156,9 @@ class OurCameraWriterTest(unittest.TestCase):
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
         proc = operator_script_support.run(MMDM, "_generate_fixtures",
-                                          {"spec-dir": SPECS, "output-dir": WORK})
+                                          {"spec_dir": SPECS, "output_dir": WORK})
         if proc.returncode != 0:
-            raise AssertionError("_generate_fixtures --spec-dir failed: %s%s" % (proc.stdout, proc.stderr))
+            raise AssertionError("_generate_fixtures spec_dir failed: %s%s" % (proc.stdout, proc.stderr))
 
     def test_our_writer_packs_all_six_camera_groups_in_mmd_tools_order(self):
         keys = camera_keys(os.path.join(WORK, CAMERA_SPEC + ".vmd"))

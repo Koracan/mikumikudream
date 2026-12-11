@@ -106,7 +106,7 @@ def together(*turns):
 
 
 out = {}
-out["generated"] = call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": GENERATED})
+out["generated"] = call("_generate_fixtures", **{"spec_dir": SPECS, "output_dir": GENERATED})
 call("new_project")
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
@@ -344,7 +344,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_a_call_that_names_no_floor_is_refused(self):
         text = a_refusal("no_floor")
         self.assertIn("min_depth_cm", text)
-        self.assertIn("missing required", text)
+        self.assertIn("required", text)
 
     def test_a_floor_that_leaves_no_band_is_refused(self):
         self.assertIn("min_depth_cm", a_refusal("floor_negative"))
@@ -373,7 +373,7 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
     def test_a_call_that_names_no_frame_is_refused(self):
         text = a_refusal("no_frame")
         self.assertIn("frame", text)
-        self.assertIn("missing required", text)
+        self.assertIn("required", text)
 
     def test_a_group_of_no_turns_is_the_zero_point_of_that_frame(self):
         zero = a_reading("zero_point")

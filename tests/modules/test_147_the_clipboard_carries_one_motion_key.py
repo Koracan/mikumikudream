@@ -136,7 +136,7 @@ def say(**cells):
 
 REQUESTS = (
     (SCENE,
-     'call("_generate_fixtures", **{"spec-dir": SPECS, "output-dir": FIXTURES})\n'
+     'call("_generate_fixtures", **{"spec_dir": SPECS, "output_dir": FIXTURES})\n'
      'model = a_scene()\n'
      'a_key_written(GOAL, __FRAME__, __COPIED__)\n'
      'a_key_written(GOAL, __OTHER_FRAME__, __ELSEWHERE__)\n'

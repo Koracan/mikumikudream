@@ -61,7 +61,7 @@ def bone_keys_written():
 
 
 out = {}
-call("_generate_fixtures", **{"spec-dir": __SPECS__, "output-dir": __OUT__})
+call("_generate_fixtures", **{"spec_dir": __SPECS__, "output_dir": __OUT__})
 ARMS = os.path.join(__OUT__, "arms-without-ik.pmx")
 COLLIDING = os.path.join(__OUT__, "arms-named-like-a-controller.pmx")
 
