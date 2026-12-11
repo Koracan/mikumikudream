@@ -6,36 +6,14 @@
 - [0002](0002-internal-coordinates-are-mmd-s.md)：内部一律用 MMD 的坐标系与单位，只在边界转换
 - [0003](0003-the-output-is-byte-identical.md)：同一份输入给出同一份字节是唯一的信任来源，并行因此默认关
 - [0004](0004-time-has-one-writable-end.md)：时间只有一个可写的起始帧，末尾由键算出；烘焙的范围是写窗口不是种子
-- [0005](0005-the-preroll-is-part-of-the-worlds-seed.md)：预滚是世界种子的一部分，按物理步计长，起点与四格都定死
-- [0006](0006-the-delivery-is-untouched-pmx-and-baked-motion.md)：对外只给未改的 PMX 与烘焙动作，内部构造不进交付面
-- [0007](0007-mit-release-and-a-dynamic-qt.md)：MIT 发布，二进制动态链接 Qt，第三方声明只有一个出处
-- [0008](0008-readers-borrow-writers-are-ours.md)：读侧借 nanoem、写侧自研、求值以 saba 为起点、物理钉 Bullet
-- [0009](0009-controllers-the-graph-and-the-values.md)：链的静态事实派生，控制器的值按名字住一处，驱动就是 IK 轨的一条记录
-- [0010](0010-the-pole-vector-carries-its-own-fallback.md)：极向量自带主分支约定与兜底，永不为直链拒绝生成
-- [0011](0011-the-session-has-one-entry-and-three-values.md)：会话只有口一条进路，只装三份值，派生值住在算子层
-- [0012](0012-the-control-port-moves-the-wire-off-the-gui-thread.md)：控制端口把线上那一侧搬出 GUI 线程，出口是 kill
-- [0013](0013-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，一步是一层原子的作用域，失败整份换回
-- [0014](0014-the-inputs-are-immutable-values.md)：输入是不可变持久值，身份是内容的函数，高度不进身份
-- [0015](0015-the-content-digest-stays-sha-256.md)：内容摘要仍是 SHA-256，加速在它内部，身份不能顶替内容
-- [0016](0016-the-world-is-one-resource.md)：内存里只有一份世界，两把键决定重建还是留住，快照环只服务导出
-- [0017](0017-the-pool-and-the-facts-on-a-model.md)：池的号只增不回收，事实跟着模型，顺序也是编辑数据
-- [0018](0018-a-model-has-no-model-matrix.md)：MMD 的模型没有模型级矩阵，位置就是根骨的键
-- [0019](0019-the-row-model-and-the-selection.md)：行按结构寻址，两块视图共用一份森林，换文档时选择站到一份模型上
-- [0020](0020-interface-state-homes.md)：界面状态每格一档归属，归哪一档由三个问题定
-- [0021](0021-a-new-project-replaces-the-whole-value.md)：新建项目把编辑数据整份换掉，视图跟着重新出生
-- [0022](0022-key-edits-live-where-their-keybinding-does.md)：键编辑动作按要不要键位分两层，剪贴板住在库里一格
-- [0023](0023-the-window-is-a-projection.md)：窗口是会话的投影，一步是 beat 与 refresh 两条正交的路
-- [0024](0024-readings-tips-and-progress-each-have-one-place.md)：读数、话与进展各占一处，提示与弹窗不进算子表
-- [0025](0025-drag-is-an-override.md)：拖动只改覆盖，落笔只在回车，写回按姿态搬刚性增量
-- [0026](0026-curves-are-a-field-of-the-key.md)：曲线是键的一个字段，段落跟主选中走
-- [0027](0027-the-pmx-flags-only-filter-gestures.md)：PMX 的可移动与可旋转只筛手势，求值面一个字节都不读
-- [0028](0028-the-project-file-is-defined-by-one-layout-table.md)：工程由一份布局表定义，两种编码与 Schema 都由它生成，头部自报形状
-- [0029](0029-only-the-operator-table-carries-a-number.md)：只有算子表的形状带号，其余产出不带版本字段
-- [0030](0030-the-write-back-promises-canonical-bytes.md)：写回不承诺源字节，键的次序是规范序
-- [0031](0031-json-has-one-reading.md)：同一份 JSON 字节只有一种读法，判词是独立实现
-- [0032](0032-the-runtime-and-the-data-root.md)：运行期贴 exe，数据根靠真写一次判可写，可退到用户目录
-- [0033](0033-user-packages-live-in-one-cell.md)：用户的包装进数据根下的一格，产品里没有 pip
-- [0034](0034-plugins-are-trusted-as-commands-py.md)：插件是任意 Python，与 commands.py 同级信任，只保证失败隔离
-- [0035](0035-readings-are-not-in-the-answer.md)：读数不进答案，也不许当某个值的替身
-- [0036](0036-bench-is-a-reading-system.md)：bench 是读数系统，不判红，统计只有分析器一处
-- [0037](0037-fixtures-are-committed-not-regenerated.md)：样机只提交不重造，生成器只在写侧，独立读侧判盘上的字节
+- [0005](0005-the-delivery-is-untouched-pmx-and-baked-motion.md)：对外只给未改的 PMX 与烘焙动作，内部构造不进交付面
+- [0006](0006-mit-release-and-a-dynamic-qt.md)：MIT 发布，二进制动态链接 Qt，第三方声明只有一个出处
+- [0007](0007-controllers-the-graph-and-the-values.md)：链的静态事实派生，控制器的值按名字住一处，驱动就是 IK 轨的一条记录
+- [0008](0008-the-pole-vector-carries-its-own-fallback.md)：极向量自带主分支约定与兜底，永不为直链拒绝生成
+- [0009](0009-the-session-has-one-entry-and-three-values.md)：会话只有口一条进路，只装三份值，派生值住在算子层
+- [0010](0010-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，一步是一层原子的作用域，失败整份换回
+- [0011](0011-the-inputs-are-immutable-values.md)：输入是不可变持久值，身份是内容的函数，高度不进身份
+- [0012](0012-the-world-is-one-resource.md)：内存里只有一份世界，两把键决定重建还是留住，快照环只服务导出
+- [0013](0013-key-edits-live-where-their-keybinding-does.md)：键编辑动作按要不要键位分两层，剪贴板住在库里一格
+- [0014](0014-the-window-is-a-projection.md)：窗口是会话的投影，一步是 beat 与 refresh 两条正交的路
+- [0015](0015-the-project-file-is-defined-by-one-layout-table.md)：工程由一份布局表定义，两种编码与 Schema 都由它生成，头部自报形状
