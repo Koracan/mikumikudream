@@ -1,5 +1,7 @@
 #include "io/declared_shape.h"
 
+#include "core/text_builder.h"
+
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -62,6 +64,33 @@ void insert_declared_key(std::vector<DeclaredNode> &fields, const std::vector<st
     insert_declared_key(node->fields, segments, next, type);
 }
 
+void write_flat_shape(TextBuilder &out, const std::vector<DeclaredNode> &fields);
+
+void write_flat_type(TextBuilder &out, const DeclaredNode &node) {
+    if (node.type == DeclaringSink::kObject && !node.fields.empty()) {
+        write_flat_shape(out, node.fields);
+        return;
+    }
+    if (node.type == DeclaringSink::kList && !node.fields.empty()) {
+        out.literal("list[");
+        write_flat_shape(out, node.fields);
+        out.literal("]");
+        return;
+    }
+    out.literal(python_type_name(node.type));
+}
+
+void write_flat_shape(TextBuilder &out, const std::vector<DeclaredNode> &fields) {
+    out.literal("{");
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (i != 0)
+            out.literal(", ");
+        out.text(fields[i].name).literal(": ");
+        write_flat_type(out, fields[i]);
+    }
+    out.literal("}");
+}
+
 }
 
 std::vector<DeclaredNode> declared_nodes(const std::vector<DeclaringSink::Written> &written) {
@@ -69,6 +98,30 @@ std::vector<DeclaredNode> declared_nodes(const std::vector<DeclaringSink::Writte
     for (const DeclaringSink::Written &one : written)
         insert_declared_key(fields, segments_of_path(one.path), 0, one.type);
     return fields;
+}
+
+std::string python_type_name(const std::string &declared) {
+    if (declared == DeclaringSink::kString)
+        return "str";
+    if (declared == DeclaringSink::kInteger)
+        return "int";
+    if (declared == DeclaringSink::kNumber)
+        return "float";
+    if (declared == DeclaringSink::kTruth)
+        return "bool";
+    if (declared == DeclaringSink::kNull)
+        return "None";
+    if (declared == DeclaringSink::kObject)
+        return "dict";
+    if (declared == DeclaringSink::kList)
+        return "list";
+    return "_typing.Any";
+}
+
+std::string declared_python_expression(const std::vector<DeclaredNode> &fields) {
+    TextBuilder out;
+    write_flat_shape(out, fields);
+    return out.take();
 }
 
 }
