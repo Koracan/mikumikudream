@@ -6,7 +6,7 @@ Parent: ../spec.md
 
 **Blocked by:** 13（stub 已由生成器写出）
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 包里 `python_scripts/mmdm/py.typed` 存在、是空文件、行尾无 CR，写在 `ops.pyi` 旁边（路径常量同一处）
 - [ ] 它进清单（`text_files` 一条，带 why）与 `check_portable_docs` 的白名单，判据读得出它
