@@ -179,10 +179,6 @@ class CommandFront {
     //  the layer that script opened and does not open a second one.
     virtual std::unique_ptr<operators::Scope> open_a_scope() = 0;
 
-    //  A layer nothing joins: the empty answer is a layer already open, and the caller holds nothing rather than
-    //  somebody else's layer. A script that opens a step by hand asks this way.
-    virtual std::unique_ptr<operators::Scope> open_a_new_scope() = 0;
-
     //  Where a command's failure is said: the line this front end shows, already in the words it shows it in.
     virtual void command_failed(const std::string &line) = 0;
 };

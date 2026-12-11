@@ -29,91 +29,51 @@ const char kModuleDoc[] =
     "  mmdm.OperatorError with the sentence it said; parameters that do not fit the declaration\n"
     "  raise TypeError, and a name mmdm.ops does not carry raises AttributeError.\n"
     "\n"
-    "undo_group() -> a context manager holding one undo step open\n"
-    "  The writes made inside it go back together on the first undo. A step opened inside a step is\n"
-    "  refused rather than joined.\n"
-    "\n"
     "@mmdm.callback\n"
     "  Wraps one function so that it reaches operators wherever it is called: it joins the step\n"
     "  already open, or opens one when there is none, and its failure is said once by the front end\n"
     "  this run has - no exception reaches the caller. This is the wrapper a menu row, a plugin row\n"
-    "  and a timer after the script returned each use, and the reason it joins instead of refusing.\n"
+    "  and a timer after the script returned each use.\n"
     "\n"
     "mmdm.window: the window this run has\n"
     "  toast, toasts, press_key, pointer, console, refresh_widgets, export_popup, viewport_canvas,\n"
     "  port_text and window, plus the questions open_path, save_path, integer and choice. A run\n"
     "  with no window says so on stderr and goes on.\n";
 
-const char kCommandApi[] =
-    "import functools as _functools\n"
-    "\n"
-    "\n"
-    "class _Scope:\n"
-    "    \"\"\"One callback's door: opened where it is entered, closed where it is left.\"\"\"\n"
-    "\n"
-    "    __slots__ = (\"_held\",)\n"
-    "\n"
-    "    def __enter__(self):\n"
-    "        self._held = _open_a_scope()\n"
-    "\n"
-    "    def __exit__(self, kind, value, trace):\n"
-    "        held = self._held\n"
-    "        self._held = None\n"
-    "        _close_a_scope(held, kind is not None)\n"
-    "        return False\n"
-    "\n"
-    "\n"
-    "class _UndoGroup:\n"
-    "    \"\"\"One undo step: opened where it is entered, closed where it is left.\"\"\"\n"
-    "\n"
-    "    __slots__ = (\"_held\",)\n"
-    "\n"
-    "    def __enter__(self):\n"
-    "        held = _open_a_new_scope()\n"
-    "        if held is None:\n"
-    "            raise OperatorError(\n"
-    "                \"mmdm.undo_group(): one undo step is already open, so this one opened nothing\"\n"
-    "            )\n"
-    "        self._held = held\n"
-    "\n"
-    "    def __exit__(self, kind, value, trace):\n"
-    "        held = self._held\n"
-    "        self._held = None\n"
-    "        _close_a_scope(held, kind is not None)\n"
-    "        return False\n"
-    "\n"
-    "\n"
-    "def undo_group():\n"
-    "    \"\"\"One undo step, held open for as long as this context manager is.\n"
-    "\n"
-    "    The calls made inside it land on the session this front end holds, exactly as a\n"
-    "    script's do, and the writes inside one step go back together on the first undo.\n"
-    "\n"
-    "    A step opened inside a step is refused rather than joined, and that is on purpose: the\n"
-    "    @mmdm.callback wrapper around one function - the one menu rows and plugin rows use -\n"
-    "    joins the step already open, because a menu row, a plugin row and a script's own tail\n"
-    "    each stand in one already and it has no choice. A script that writes undo_group() by\n"
-    "    hand has one.\n"
-    "    \"\"\"\n"
-    "    return _UndoGroup()\n"
-    "\n"
-    "\n"
-    "def callback(function):\n"
-    "    \"\"\"Run one function in a scope of its own, and say so once if it fails.\n"
-    "\n"
-    "    The failure is the front end's to show: a refusal in its own bare words, any other\n"
-    "    exception as 'failed: ' and its headline with the traceback on stderr. Nothing is\n"
-    "    said about a function that returned, and its caller never sees an exception.\n"
-    "    \"\"\"\n"
-    "    @_functools.wraps(function)\n"
-    "    def run(*args, **kwargs):\n"
-    "        try:\n"
-    "            with _Scope():\n"
-    "                return function(*args, **kwargs)\n"
-    "        except Exception as failure:\n"
-    "            _report_a_command_failure(failure)\n"
-    "            return None\n"
-    "    return run\n";
+const char kCommandApi[] = "import functools as _functools\n"
+                           "\n"
+                           "\n"
+                           "class _Scope:\n"
+                           "    \"\"\"One callback's door: opened where it is entered, closed where it is left.\"\"\"\n"
+                           "\n"
+                           "    __slots__ = (\"_held\",)\n"
+                           "\n"
+                           "    def __enter__(self):\n"
+                           "        self._held = _open_a_scope()\n"
+                           "\n"
+                           "    def __exit__(self, kind, value, trace):\n"
+                           "        held = self._held\n"
+                           "        self._held = None\n"
+                           "        _close_a_scope(held, kind is not None)\n"
+                           "        return False\n"
+                           "\n"
+                           "\n"
+                           "def callback(function):\n"
+                           "    \"\"\"Run one function in a scope of its own, and say so once if it fails.\n"
+                           "\n"
+                           "    The failure is the front end's to show: a refusal in its own bare words, any other\n"
+                           "    exception as 'failed: ' and its headline with the traceback on stderr. Nothing is\n"
+                           "    said about a function that returned, and its caller never sees an exception.\n"
+                           "    \"\"\"\n"
+                           "    @_functools.wraps(function)\n"
+                           "    def run(*args, **kwargs):\n"
+                           "        try:\n"
+                           "            with _Scope():\n"
+                           "                return function(*args, **kwargs)\n"
+                           "        except Exception as failure:\n"
+                           "            _report_a_command_failure(failure)\n"
+                           "            return None\n"
+                           "    return run\n";
 
 }
 
@@ -167,18 +127,6 @@ PyObject *py_open_a_scope(PyObject *, PyObject *) {
     return a_held_scope(front->open_a_scope());
 }
 
-//   A layer nothing joins: None is a layer somebody else has open, and the step this call asked for was not opened.
-PyObject *py_open_a_new_scope(PyObject *, PyObject *) {
-    CommandFront *front = the_command_front();
-    if (front == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError,
-                        "mmdm.undo_group(): this run has no front end, so nothing names the session a step would be"
-                        " opened on; nothing was done");
-        return nullptr;
-    }
-    return a_held_scope(front->open_a_new_scope());
-}
-
 //   One command's layer, closed where the command left it: a command that raised is a layer that failed, and the
 //   reason is the fact this side has rather than a sentence read back out of the failure. None is a command that joined
 //   a layer somebody else opened, and a joiner has no verdict to write: the object it joined stands as it was.
@@ -219,8 +167,6 @@ PyObject *py_report_a_command_failure(PyObject *, PyObject *failure) {
 PyMethodDef kMethods[] = {
     {"_open_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_scope)), METH_NOARGS,
      "_open_a_scope() -> a scope held until the answer is let go"},
-    {"_open_a_new_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_open_a_new_scope)), METH_NOARGS,
-     "_open_a_new_scope() -> a scope nothing joined, or None when one is already open"},
     {"_close_a_scope", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_close_a_scope)), METH_VARARGS,
      "_close_a_scope(held, raised) -> None: one command's layer, failed when the command raised"},
     {"_report_a_command_failure",
@@ -263,8 +209,6 @@ namespace mmdm {
 const std::vector<PythonEntryDecl> &python_module_entries() {
     static const std::vector<PythonEntryDecl> table = {
         {"ops", true, "one function per operator this build registers"},
-        {"undo_group", true,
-         "hold one undo step open for as long as a block runs, so the writes inside it go back together on one undo"},
         {"callback", true, "wrap one function something else calls later, and report its failure once"},
     };
     return table;

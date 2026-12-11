@@ -67,10 +67,6 @@ class SessionHost {
     //   session itself. An empty answer is a scope somebody else has open, and this caller joins it.
     std::unique_ptr<operators::Scope> open_a_scope();
 
-    //   A layer nothing joins: an empty answer is a layer somebody else has open, which this caller refuses instead of
-    //   holding.
-    std::unique_ptr<operators::Scope> open_a_new_scope();
-
     const session::Session &session() const { return session_; }
 
   private:
@@ -85,7 +81,6 @@ class NoWindowFront final : public CommandFront {
     explicit NoWindowFront(SessionHost &host);
 
     std::unique_ptr<operators::Scope> open_a_scope() override;
-    std::unique_ptr<operators::Scope> open_a_new_scope() override;
     void command_failed(const std::string &line) override;
 
   private:

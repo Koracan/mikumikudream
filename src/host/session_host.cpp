@@ -72,13 +72,9 @@ std::unique_ptr<operators::Scope> SessionHost::open_a_scope() {
     return std::make_unique<operators::Scope>(session_);
 }
 
-std::unique_ptr<operators::Scope> SessionHost::open_a_new_scope() { return open_a_scope(); }
-
 NoWindowFront::NoWindowFront(SessionHost &host) : host_(host) {}
 
 std::unique_ptr<operators::Scope> NoWindowFront::open_a_scope() { return host_.open_a_scope(); }
-
-std::unique_ptr<operators::Scope> NoWindowFront::open_a_new_scope() { return host_.open_a_new_scope(); }
 
 void NoWindowFront::command_failed(const std::string &line) {
     std::fprintf(stderr, "%s\n", line.c_str());

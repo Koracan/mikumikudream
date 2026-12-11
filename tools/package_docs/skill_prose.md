@@ -23,16 +23,14 @@ Both programs embed `{{module:mmdm}}`, and every operator is a function of `{{mo
 
 `help({{module:mmdm}}.{{module_entry:ops}}.<name>)` is the manual of one operator: the signature in its real types, one sentence per parameter, what the call writes, and `Returns: {...}` — the shape of its data, key by key.
 
-`{{module_entry:undo_group}}` holds one undo step open for as long as its block runs. `{{module_entry:callback}}` wraps a function something else calls later, so its failure is reported once on the window; inside a step it joins that step.
+`{{module_entry:callback}}` wraps a function something else calls later, so its failure is reported once on the window; inside a step it joins that step.
 
 ```python
 import mmdm
 
 answer = mmdm.ops.set_frame(frame=7)
 print(answer["frame"])
-
-with mmdm.undo_group():
-    mmdm.ops.motion_set_key(name="center", frame=0, rotation=[0, 0, 0, 1])
+mmdm.ops.motion_set_key(name="center", frame=0, rotation=[0, 0, 0, 1])
 ```
 
 ## Scripts and plugins
