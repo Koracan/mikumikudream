@@ -83,6 +83,9 @@ struct ScriptReport {
 
     //  This one ended on an interrupt: the host received one while it ran and it stopped on an uncaught exception.
     bool interrupted = false;
+
+    //  The console holds this line: it is not a whole statement yet, nothing ran, and the next line continues it.
+    bool more = false;
 };
 
 //  Where one program module of this build stands: python_scripts/<group>/<module>.py beside the executable, so a caller
@@ -134,9 +137,14 @@ class ScriptInterpreter {
 
     bool ready() const;
     const std::string &problem() const;
-    ScriptReport run(const std::string &code);
-    //  One request gets one fresh namespace: none of the names the last one left are here (run keeps them, because the
-    //  older answer wanted that cell).
+    //  One line typed at the console: code.InteractiveConsole collects the lines of a block and runs the block once its
+    //  last line has arrived, so the namespace and the half-typed block both outlive one call.
+    ScriptReport push(const std::string &line);
+    //  The indentation the console's half-typed block hands its next line: the one its last line stands at, four spaces
+    //  deeper when that line opened a block. Empty when the console is holding no block.
+    std::string pending_indent();
+    //  One request gets one fresh namespace: none of the names the last one left are here (the console keeps them,
+    //  because keeping them is what makes it a console).
     ScriptReport run_fresh(const std::string &code);
     //  One script file: one fresh namespace each time, and a traceback that points at that file on disk (name and line).
     ScriptReport run_file(const std::string &path);
@@ -146,9 +154,14 @@ class ScriptInterpreter {
 
   private:
     ScriptReport run_source(const std::string &code, const std::string &filename, bool program);
+    bool the_interpreter_is_up(ScriptReport *report);
+    bool the_namespace_is_up(ScriptReport *report);
+    PyObject *interactive_console(std::string *problem);
+    void drop_the_namespace();
 
     std::unique_ptr<PythonHost> host_;
     PyObject *globals_ = nullptr;
+    PyObject *console_ = nullptr;
 };
 
 //  The front end a command stands on. A command can arrive when no scope is open - a timer's callback, after the

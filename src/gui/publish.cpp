@@ -178,7 +178,6 @@ void MainWindow::tell_language(const TheProjection &, const TheProjection &now) 
     structure_->retranslate();
     time_view_->retranslate();
     properties_->retranslate();
-    console_->retranslate();
     retranslate_plugins();
     emit language_changed();
     emit export_popup_changed();

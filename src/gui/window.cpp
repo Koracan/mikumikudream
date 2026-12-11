@@ -653,20 +653,24 @@ ScriptInterpreter &MainWindow::interpreter() {
 }
 
 std::string MainWindow::run_console_line(const std::string &code) {
+    if (ConsolePanel *panel = console())
+        panel->echo(QString::fromStdString(code));
     std::string said;
     {
         const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        const ScriptReport report = interpreter().run(code);
+        const ScriptReport report = interpreter().push(code);
         //   A line typed into the console owns a layer of its own, so a line that did not finish puts that layer back;
-        //   the same line run from inside a script joins the script's layer and leaves the verdict to the script.
-        if (scope != nullptr && !the_run_completed(report))
+        //   the same line run from inside a script joins the script's layer and leaves the verdict to the script. A line
+        //   the console is still collecting ran nothing, so its layer lands nothing either way.
+        if (scope != nullptr && !report.more && !the_run_completed(report))
             scope->it_failed(why_the_run_did_not_complete(report));
-        said = text_of_a_report(report);
+        if (ConsolePanel *panel = console())
+            panel->set_pending(report.more, report.more ? interpreter().pending_indent() : std::string());
+        if (!report.more && !(report.text.empty() && report.traceback.empty()))
+            said = text_of_a_report(report);
     }
-    if (ConsolePanel *panel = console()) {
-        panel->append(QString::fromStdString(TextBuilder().literal(">>> ").literal(code).take()));
+    if (ConsolePanel *panel = console(); panel != nullptr && !said.empty())
         panel->append(QString::fromStdString(said));
-    }
     return said;
 }
 

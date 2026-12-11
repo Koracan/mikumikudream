@@ -670,13 +670,46 @@ void fill_result_cells(PyObject *globals, ScriptReport *report) {
 
 }
 
+namespace {
+
+//  code.InteractiveConsole says what went wrong by writing it - a traceback, a syntax error - and that text is this
+//  line's answer rather than something the standard error carries, so the writer it writes through is this one.
+std::string g_console_said;
+
+PyObject *console_write(PyObject *, PyObject *args) {
+    PyObject *value = nullptr;
+    if (!PyArg_ParseTuple(args, "O:write", &value))
+        return nullptr;
+    std::string piece;
+    if (!text_of_one_write(value, &piece)) {
+        PyErr_Clear();
+        piece.clear();
+    }
+    g_console_said += piece;
+    return PyLong_FromSsize_t(static_cast<Py_ssize_t>(piece.size()));
+}
+
+PyMethodDef kConsoleWriteMethod = {
+    "write",
+    console_write,
+    METH_VARARGS,
+    "write(text) -> int: what the console says of its own goes into this line's answer",
+};
+
+}
+
 ScriptInterpreter::ScriptInterpreter() = default;
 
 ScriptInterpreter::~ScriptInterpreter() {
-    if (globals_ != nullptr)
-        Py_DECREF(globals_);
-    globals_ = nullptr;
+    drop_the_namespace();
     host_.reset();
+}
+
+void ScriptInterpreter::drop_the_namespace() {
+    Py_XDECREF(console_);
+    console_ = nullptr;
+    Py_XDECREF(globals_);
+    globals_ = nullptr;
 }
 
 bool ScriptInterpreter::ready() const { return host_ != nullptr && host_->ok(); }
@@ -688,31 +721,172 @@ const std::string &ScriptInterpreter::problem() const {
     return host_->problem();
 }
 
-ScriptReport ScriptInterpreter::run(const std::string &code) { return run_source(code, "<console>", false); }
+bool ScriptInterpreter::the_interpreter_is_up(ScriptReport *report) {
+    if (host_ == nullptr)
+        host_ = std::make_unique<PythonHost>();
+    if (host_->ok())
+        return true;
+    report->refused = true;
+    report->exit_code = operators::kRefused;
+    report->refusal = host_->problem();
+    report->text = host_->problem();
+    return false;
+}
+
+bool ScriptInterpreter::the_namespace_is_up(ScriptReport *report) {
+    if (globals_ == nullptr)
+        globals_ = host_->fresh_globals();
+    if (globals_ != nullptr)
+        return true;
+    report->refused = true;
+    report->exit_code = operators::kRefused;
+    report->refusal = "this front end cannot get a namespace from the embedded interpreter";
+    report->text = report->refusal;
+    return false;
+}
+
+PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
+    if (console_ != nullptr)
+        return console_;
+    PyObject *module = PyImport_ImportModule("code");
+    PyObject *kind = module == nullptr ? nullptr : PyObject_GetAttrString(module, "InteractiveConsole");
+    Py_XDECREF(module);
+    if (kind == nullptr) {
+        PyErr_Clear();
+        *problem = "the embedded interpreter carries no code.InteractiveConsole, so this line was not run";
+        return nullptr;
+    }
+    //  The namespace is the one the last line left: the console is the thing that keeps it between lines.
+    PyObject *made = PyObject_CallFunction(kind, "O", globals_);
+    Py_DECREF(kind);
+    PyObject *writer = PyCFunction_NewEx(&kConsoleWriteMethod, nullptr, nullptr);
+    if (made == nullptr || writer == nullptr) {
+        PyErr_Clear();
+        Py_XDECREF(made);
+        Py_XDECREF(writer);
+        *problem = "this run cannot make the console that reads a line at a time, so this line was not run";
+        return nullptr;
+    }
+    if (PyObject_SetAttrString(made, "write", writer) != 0) {
+        PyErr_Clear();
+        Py_DECREF(writer);
+        Py_DECREF(made);
+        *problem = "the console will not take the writer its own text goes to, so this line was not run";
+        return nullptr;
+    }
+    Py_DECREF(writer);
+    console_ = made;
+    return console_;
+}
+
+ScriptReport ScriptInterpreter::push(const std::string &line) {
+    ScriptReport report;
+    if (!the_interpreter_is_up(&report))
+        return report;
+    const HoldTheInterpreter hold;
+    program_directories_on_path();
+    if (!the_namespace_is_up(&report))
+        return report;
+    std::string problem;
+    PyObject *console = interactive_console(&problem);
+    if (console == nullptr) {
+        report.refused = true;
+        report.exit_code = operators::kRefused;
+        report.refusal = problem;
+        report.text = problem;
+        return report;
+    }
+    report.ready = true;
+    // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
+    g_interrupt_requested.store(false);
+    if (PyErr_CheckSignals() != 0)
+        PyErr_Clear();
+    if (!preset_result_global(globals_))
+        PyErr_Clear();
+    g_console_said.clear();
+    {
+        const ScriptStreams streams;
+        //  A line that is nothing but indentation is the blank line that closes a block: the indentation an editor put
+        //  there is not part of the block, so it is not what the console is given.
+        const bool blank = line.find_first_not_of(" \t\r") == std::string::npos;
+        PyObject *more = PyObject_CallMethod(console, "push", "s", blank ? "" : line.c_str());
+        if (more == nullptr) {
+            //  SystemExit is the one exception the console lets out of a line: it is that line's failure and not this
+            //  window's, so it is read and cleared like the failure of any other run.
+            const ScriptStreamPause pause;
+            classify_pending(nullptr, &report.traceback);
+        } else {
+            report.more = PyObject_IsTrue(more) == 1;
+            Py_DECREF(more);
+            if (PyErr_Occurred() != nullptr)
+                PyErr_Clear();
+            if (!report.more)
+                report.traceback = g_console_said;
+        }
+        report.text = text();
+        report.stderr_text = errors();
+    }
+    report.ran = !report.more;
+    report.interrupted = !report.traceback.empty() && g_interrupt_requested.exchange(false);
+    report.exit_code = report.traceback.empty() && !report.interrupted ? operators::kJudgedYes : operators::kJudgedNo;
+    fill_result_cells(globals_, &report);
+    return report;
+}
+
+namespace {
+
+//  One line's indentation, and the four spaces a line that opens a block hands the line under it. Nothing is decided
+//  about dedenting a word like 'else': the line under an opened block starts one level in, and a person who wants out
+//  of it takes those spaces back.
+std::string indentation_of(const std::string &line) {
+    const std::size_t body = line.find_first_not_of(" \t");
+    if (body == std::string::npos)
+        return std::string();
+    std::string indent = line.substr(0, body);
+    std::size_t last = line.find_last_not_of(" \t\r");
+    if (last != std::string::npos && line[last] == ':')
+        indent.append("    ");
+    return indent;
+}
+
+}
+
+std::string ScriptInterpreter::pending_indent() {
+    if (console_ == nullptr)
+        return std::string();
+    const HoldTheInterpreter hold;
+    PyObject *buffer = PyObject_GetAttrString(console_, "buffer");
+    if (buffer == nullptr) {
+        PyErr_Clear();
+        return std::string();
+    }
+    std::string indent;
+    const Py_ssize_t count = PyList_Check(buffer) ? PyList_Size(buffer) : 0;
+    for (Py_ssize_t i = count - 1; i >= 0; --i) {
+        PyObject *item = PyList_GetItem(buffer, i);
+        const char *body = item != nullptr && PyUnicode_Check(item) ? PyUnicode_AsUTF8(item) : nullptr;
+        if (body == nullptr) {
+            PyErr_Clear();
+            continue;
+        }
+        const std::string line(body);
+        if (line.find_first_not_of(" \t\r") == std::string::npos)
+            continue;
+        indent = indentation_of(line);
+        break;
+    }
+    Py_DECREF(buffer);
+    return indent;
+}
 
 ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::string &filename, bool program) {
     ScriptReport report;
-    if (host_ == nullptr)
-        host_ = std::make_unique<PythonHost>();
-    if (!host_->ok()) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = host_->problem();
-        report.text = host_->problem();
+    if (!the_interpreter_is_up(&report))
         return report;
-    }
     const HoldTheInterpreter hold;
     program_directories_on_path();
-    if (globals_ == nullptr) {
-        globals_ = host_->fresh_globals();
-        if (globals_ == nullptr) {
-            report.refused = true;
-            report.exit_code = operators::kRefused;
-            report.refusal = "this front end cannot get a namespace from the embedded interpreter";
-            report.text = report.refusal;
-            return report;
-        }
-    }
+    if (!the_namespace_is_up(&report))
+        return report;
     report.ready = true;
     // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
 
@@ -831,10 +1005,8 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
 }
 
 ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
-    if (globals_ != nullptr)
-        Py_DECREF(globals_);
-    globals_ = nullptr;
-    return run(code);
+    drop_the_namespace();
+    return run_source(code, "<console>", false);
 }
 
 namespace {
@@ -970,9 +1142,7 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
         return report;
     }
     const std::string code((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (globals_ != nullptr)
-        Py_DECREF(globals_);
-    globals_ = nullptr;
+    drop_the_namespace();
     if (host_ == nullptr)
         host_ = std::make_unique<PythonHost>();
     if (host_->ok())
