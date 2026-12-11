@@ -9,6 +9,8 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 
 `mmdm-mcp` is the command-line client of a session's control port: every call lands in the session the host behind it holds. If you need to call it repeatedly in a script, you can directly use the control port for faster response. Check `./CONTROL-PORT.md`.
 
+`<mikumikudream>/%cli` is the command-line program and `<mikumikudream>/%gui` the GUI; both take `-h`. Starting the GUI with no arguments opens a window with a session in it.
+
 If you need to start multiple sessions at the same time, you can set the environment variable `MMDM_DATA_DIR` to specify where the port configuration is stored. Then interact with `mmdm-mcp` under the same `MMDM_DATA_DIR` or directly access the corresponding port.
 
 ## How to call it
@@ -16,8 +18,6 @@ If you need to start multiple sessions at the same time, you can set the environ
 - Call `mmdm-mcp`. If it is not found, tell the user to put `<mikumikudream>/mcp` on `PATH`.
 - With no arguments it prints its verbs and the exit codes it uses.
 - A call blocks until the host answers and never times out on its own; the way out of a run that will not end is `{{op:kill}}`.
-
-`<mikumikudream>/%cli` is the command-line program and `<mikumikudream>/%gui` the GUI; both take `-h`. Starting the GUI with no arguments opens a window with a session in it.
 
 `run` is the verb you will use almost always: `mmdm-mcp run <script.py|-> [-- args...]` runs one script, a file or, when the word is `-`, the script on stdin, and the words after `--` are the script's own and arrive as `sys.argv`. Import `{{module:mmdm}}` yourself. The script's stdout and stderr are the call's; a `{{field:result}}` global is printed as JSON. Print what you need, or put it in `{{field:result}}`.
 
