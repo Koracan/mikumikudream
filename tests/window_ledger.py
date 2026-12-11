@@ -50,10 +50,6 @@ WINDOW_COLD_START_BUDGETS = {
         " and the session's own path are the same window), the same row answered on the dev build the package is compared with, and the packaged row on the"
         " offscreen platform, which can only speak where no fake is installed. One process holds one answer, so three answers are three launches (measured"
         " 2026-11-21); the number is the bound"),
-    "test_34_packaged_api_doc": (4, "the packaged API document is judged against what the packaged window"
-        " program itself prints, so every arm has to ask that program again: the class-level payload plus the arms"
-        " that doctor the package and ask again. 4 launches in one run of this module (measured 2026-11-15); the"
-        " number is the bound"),
     "test_72_run_all_subtree": (1, "the subtree arm starts the real window program exactly once, as the process the"
         " block hands down to the run: that process is what the killed run has to collect, and the criterion reads its"
         " end by identity (its own handle) instead of starting a second window. One launch in one run (measured"
@@ -366,10 +362,6 @@ WINDOW_HOST_REASONS = {
     "test_17_packaged_menu_row": "[window-run] the object under test is the shipped package's own menu row: the script, the catalog and the dialog helper it"
         " asks through all come out of the package, and the row's reading is that window's session before and after it. A host with no window runs neither"
         " the row nor the dialog helper, so this row stays on the window host and pays for its three launches",
-    "test_34_packaged_api_doc": "[window-run] the object it reads is the packaged window program's own payload:"
-        " --api-json of that program is the independent source the document is reconciled against, and an arm that"
-        " doctors the package has to ask that program again rather than trust the first answer. A host with no"
-        " window has no such program to ask, so this row stays on the window host and pays for its launches",
     "test_81_the_max_key_frame_is_the_last_key": "[window-run] one arm judges the window's own beat: the playback"
         " has to walk the cursor and stop at the last key, and the frame it stops on is the batch that beat assembled"
         " (beat and the viewport widget exist only in the program that links the interface layer). A host"

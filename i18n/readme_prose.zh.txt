@@ -52,7 +52,7 @@ MikuMikuDream %version 便携版（%platform）
   plugins/                        随包的插件：一个插件一个目录，目录名就是窗口启动时导入的那个包名（见下面那一节）
   C/C++ 运行库                   系统里没有的那一部分随包（app-local）；Linux 上它属于发行版（glibc / libstdc++）—— 两个平台都不需要另装
   licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
-  docs/                           随包的文档：SKILL.md 与 PYTHON-API.md、以及 CONTROL-PORT.md
+  docs/                           随包的文档：SKILL.md 与 CONTROL-PORT.md
   mcp/                            随包的 agent 前端（包装程序 + 两个 shim）：把这个目录放进 PATH，见下面那一节
   manifest.json                   包内清单：每个文件的相对路径与 sha256
 

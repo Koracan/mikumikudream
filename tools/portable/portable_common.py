@@ -18,8 +18,6 @@ import zipfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools.package_docs import api_doc
-from tools.package_docs import api_doc_internal
 from tools.package_docs import control_port_doc
 from tools.common import local_root
 from tools.package_docs import skill_doc
@@ -445,26 +443,18 @@ def stub_definitions(text):
 
 
 PACKAGE_TEXT_FILES = (
-    dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
-         component="docs",
-         why="the Python API document inside the package: the rendered result of the machine-readable exit of the window program in the package"
-             "(MikuMikuDream.exe --api-json), which is the copy that reports every layer this version has -- the module"
-             " surface (how a call is written, the three entries and the one refusal), the window program's own module,"
-             " the two previews, plus one section per visible operator: its sentence, its parameter table, what it"
-             " writes and the shape of its answer. A user can read it right after unpacking, without going online."),
-    dict(path=api_doc_internal.API_INTERNAL_DOC_PATH,
-         origin="generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
-         component="docs",
-         why="the list of the operators this build registers without listing them, in the same directory and the same shape as the Python API document: the heading, the sentence, the parameter table, the sentence saying what it writes and the shape of its answer, all rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the three documents beside it. It is not a compatibility promise: those names may be renamed or removed without the export's schema number moving, so a script may not lean on it across a version -- a reader who needs a promise reads ./PYTHON-API.md, and a developer who wants this list without packaging it runs mise run api-internal."),
-) + (
     dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
          component="docs",
-         why="the document an agent reads first, next to the Python API document: the name and the description a harness directory shows, an introduction, and the pointers into ./PYTHON-API.md as line ranges (one line per section of it, no table of its own). Both are rendered in the same packaging pass from the same machine-readable exit of the package's window program, so the pointers cannot drift from the document beside them."),
-) + (
+         why="the document an agent reads first: the name and the description a harness directory shows, how an"
+             " operator is called from Python and what a refusal is, the scripts and plugins, the window and its two"
+             " previews, and one line per visible operator -- its name and the sentence it carries, cut to one line."
+             " It is rendered in the packaging pass from the machine-readable exit of the package's window program, so"
+             " every name in that list is a name this build has; what an operator takes, writes and answers is read"
+             " from the program itself with help()."),
     dict(path=control_port_doc.CONTROL_PORT_DOC_PATH,
          origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC,
          component="docs",
-         why="the control port's own document, in the same directory as the Python API document and the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the two documents beside it."),
+         why="the control port's own document, in the same directory as the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the skill beside it."),
 ) + tuple(
     dict(path="%s/%s" % (MCP_DIR, name), origin="repo:%s/%s" % (MCP_DIR, name), component=MCP_DIR,
          why="the agent front end that ships with the package (the wrapper program or one of its two shims): it is a client of the control port and finds the package it lives in by itself, so the user only has to put this folder on PATH. Copied byte for byte: those bytes are what makes it run, so it is neither rendered nor edited on the way in.")

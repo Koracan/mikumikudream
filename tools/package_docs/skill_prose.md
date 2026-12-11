@@ -27,6 +27,40 @@ If you need to start multiple sessions at the same time, you can set the environ
 
 `--json` makes any verb write the whole answer (status, result, stdout, stderr, message) as one JSON line; on success that is what `run` prints anyway.
 
+## Calling Python
+
+Both programs embed `{{module:mmdm}}`. An operator is a function under `{{module:mmdm}}.{{module_entry:ops}}`, one function per operator this build registers, taking its parameters by keyword and typed as the operator's declaration types them.
+
+A call that ran answers its data as a dict; a call the operator judged no raises `{{module:mmdm}}.OperatorError`. A parameter named or typed wrong is a `TypeError`, and a name this build does not have is an `AttributeError`; both come from Python itself, before any operator runs. A script that picks its operator while it runs reaches it by name: `getattr({{module:mmdm}}.{{module_entry:ops}}, name)(**values)`.
+
+`help({{module:mmdm}}.{{module_entry:ops}}.<name>)` reads the signature, one sentence per parameter, the sentence saying what the call writes, and `Returns: {...}`: the shape of its data, key by key, in Python types. The answer class that line names carries the same expression as its own `__doc__`.
+
+`{{module_entry:undo_group}}` holds one undo step open for as long as its block runs, so the writes inside it go back together on one undo. `{{module_entry:callback}}` wraps a function something else calls later, so its failure is reported once on the window; inside a step it joins that step.
+
+```python
+import mmdm
+
+answer = mmdm.ops.set_frame(frame=7)
+print(answer["frame"])
+
+with mmdm.undo_group():
+    mmdm.ops.motion_set_key(name="center", frame=0, rotation=[0, 0, 0, 1])
+
+@mmdm.callback
+def advance():
+    mmdm.ops.step_frame(frames=1)
+
+mmdm.window.toast("done")
+```
+
+## Scripts and plugins
+
+One interpreter serves every script of a run and is not restarted between them, so what a script adds to `sys.path` outlives it. Two directories beside the executable are on that list: `python_scripts`, the script tree that ships with the package, in front, and `plugins`, the root of the plugins, at the end where a plugin name cannot shadow the standard library. A script run from a file also gets its own directory.
+
+A built-in script is a module of that tree, and the window's menu rows are slots in `commands.py`, one per script. An import runs a script once and serves the cached module after that, so `runpy` is how it runs again, which is what the window itself does; what the script left in its globals comes back with it.
+
+A plugin is a directory under `plugins/` whose name is a Python package name, with `plugin.py` in it. The window imports each one once, at startup, in directory order; there is no manifest, no enable switch, no reload and no sandbox, because a plugin is Python with the trust of the program's own scripts, and only the GUI loads them. `register(host)` is the whole entry: host adds menu rows, says a sentence as a toast and adds a catalog of its own words, and `host.api` is the version of that surface, so compare it with the one you wrote against, because nothing negotiates.
+
 ## Performance
 
 MikuMikuDream uses persistent data structures, so an operator call is cheap: a typical operator like writing a key, undo or redo costs microseconds regardless of size. What a batch costs instead sits in the file io, and in the trip that carries a script to the host and its answer back. So bulk work goes into one script.
@@ -45,6 +79,12 @@ The window's own cells (menu ticks, panels, the status line, the time view) are 
 
 Neither exists in a host with no window, and such a host publishes no beat: its pictures are the batch it started with. For a picture of what the person sees, ask the window they see.
 
+## The window
+
+Only the GUI program links Qt, and a script reaches that same Qt through PySide6; scripts run on the drawing thread, so a modal dialog blocks the script until it is answered. The scene is a QQuickWindow and not a QWidget: give a dialog the scene as its transient parent. `mmdm.window` holds the program's question shapes, already translated and already standing over the scene, and the rest of what a script says to the window; where there is no window it prints to stderr instead. Parts of the window are QObjects with stable object names: find one with `findChild`. Do not synthesize input: `mmdm.window.press_key` and `mmdm.window.pointer` press and click through the window's own path and answer where it landed.
+
+Export preview replays from the start frame to the requested frame, bit for bit, so a reading you compare comes from it; real-time continues from current state and is not reproducible. `{{operator:set_preview}}` sets a session's preview, editing writes the same bytes either way, and only export preview reaches the product: delivery and bake read it whatever the window shows.
+
 ## Python packages
 
 numpy, Pillow and the like are not in the package. You have to install them if needed.
@@ -59,4 +99,4 @@ MikuMikuDream uses the same left-handed axes as MikuMikuDance, and y is the vert
 
 ## Where the interfaces are written down
 
-`./PYTHON-API.md`, next to this SKILL file, is the one place the Python side is written down. The index below is one line per section of it, in document order: the heading, the line range, and one sentence saying what it is. Read only the range you need.
+The operator table is `{{module:mmdm}}.{{module_entry:ops}}`: `dir({{module:mmdm}}.{{module_entry:ops}})` lists the names, and every one that does not begin with `_` is a visible operator, which is what `__all__` promises. `help({{module:mmdm}}.{{module_entry:ops}}.<name>)` gives the signature, one sentence per parameter, what the call writes and `Returns: {...}`. Each visible operator is one line below: its name, then the sentence it carries, cut to its first clause.

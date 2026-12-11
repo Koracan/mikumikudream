@@ -4,24 +4,21 @@
 
 用法：
 
-    doc_text = api_doc.api_doc_text(payload)
-    text = skill_doc_text(payload, doc_text)
-    problems = skill_doc_problems(payload, doc_text, text)
+    text = skill_doc_text(payload)
+    problems = skill_doc_problems(payload, text)
 """
-import collections
 import io
 import os
-import sys
 import re
+import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.package_docs import api_doc
 from tools.package_docs import package_names
 from tools.package_docs import prose_forms
 
-SKILL_DOC_DIR = api_doc.API_DOC_DIR
+SKILL_DOC_DIR = "docs"
 SKILL_DOC_NAME = "SKILL.md"
 SKILL_DOC_PATH = "%s/%s" % (SKILL_DOC_DIR, SKILL_DOC_NAME)
 
@@ -30,19 +27,24 @@ GENERATED_SKILL_DOC = "skill"
 PROSE_NAME = "skill_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
-SKILL_REFERENCE = "./" + api_doc.API_DOC_NAME
-
 SKILL_FRONTMATTER = "---"
 SKILL_NAME_KEY = "name:"
 SKILL_DESCRIPTION_KEY = "description:"
 
-SKILL_POINTER_PREFIX = "- `"
-SKILL_POINTER_MIDDLE = "` -> %s:" % SKILL_REFERENCE
-SKILL_POINTER_SUMMARY_SEP = ", "
+ENTRY_PREFIX = "- "
+ENTRY_SEPARATOR = ": "
+ENTRY_LINE = re.compile("^" + re.escape(ENTRY_PREFIX) + "(?P<name>[a-z_][a-z0-9_]*)"
+                        + re.escape(ENTRY_SEPARATOR) + "(?P<summary>.*)$")
 
+#  One list line is the operator's own first clause, and a clause still longer than a line is cut at a word boundary:
+#  the bound is the longest clause that still reads as a line.
 SUMMARY_STOP_MARKS = (":", ".")
+SUMMARY_MAX = 120
+SUMMARY_CUT = chr(8230)
 
-DOC_HEADING_PREFIXES = (api_doc.API_DOC_GROUP_PREFIX, api_doc.API_DOC_SECTION_PREFIX)
+STALE_NAMES = ("PYTHON-API",)
+POINTER_LINE = re.compile(r"->\s*\S+\.md:[0-9]")
+TABLE_PREFIX = "|"
 
 
 def prose_lines():
@@ -54,49 +56,14 @@ def prose_lines():
     return body.splitlines()
 
 
-def is_heading(line):
-    return str(line).startswith(tuple(DOC_HEADING_PREFIXES))
+def is_visible(entry):
+    return bool((entry or {}).get("visible"))
 
 
-def heading_depth(line):
-    if line.startswith(api_doc.API_DOC_SECTION_PREFIX):
-        return 3
-    if line.startswith(api_doc.API_DOC_GROUP_PREFIX):
-        return 2
-    return None
-
-
-def doc_sections(doc_text):
-    """标题 -> (标题, 首行, 末行)；末行含其下各级小节，不含尾部空行。"""
-    lines = doc_text.splitlines()
-    heads = [(index, heading_depth(line)) for index, line in enumerate(lines) if is_heading(line)]
-    sections = []
-    for position, (start, depth) in enumerate(heads):
-        stop = len(lines)
-        for later, later_depth in heads[position + 1:]:
-            if later_depth <= depth:
-                stop = later
-                break
-        end = stop - 1
-        while end > start and not lines[end].strip():
-            end -= 1
-        sections.append((lines[start], start + 1, end + 1))
-    return sections
-
-
-def doc_section_groups(doc_text):
-    groups = []
-    group = ""
-    for line in doc_text.splitlines():
-        if line.startswith(api_doc.API_DOC_GROUP_PREFIX):
-            group = line
-        if is_heading(line):
-            groups.append(group)
-    return groups
-
-
-def export_sections(payload):
-    return [line for line in api_doc.doc_lines(payload) if is_heading(line)]
+def visible_operators(payload):
+    payload = payload if isinstance(payload, dict) else {}
+    return [entry for entry in payload.get("operators") or []
+            if isinstance(entry, dict) and is_visible(entry)]
 
 
 def _one_line(text):
@@ -104,74 +71,45 @@ def _one_line(text):
             .replace(chr(13), " "))
 
 
-def short_summary(text):
+def first_clause(text):
     one = _one_line(text)
     stops = [one.find(mark) for mark in SUMMARY_STOP_MARKS if mark in one]
     return one[:min(stops)].rstrip() if stops else one
 
 
-def section_summary(doc_lines, start, end):
-    for line in doc_lines[start:end]:
-        stripped = line.strip()
-        if not stripped or stripped[0] in "|{#":
-            continue
-        return short_summary(stripped)
-    return None
+def cut_at_a_word(text):
+    if len(text) <= SUMMARY_MAX:
+        return text
+    head = text[:SUMMARY_MAX]
+    space = head.rfind(" ")
+    return (head if space <= 0 else head[:space]).rstrip() + SUMMARY_CUT
 
 
-def pointer_lines(doc_text):
-    sections = doc_sections(doc_text)
-    groups = doc_section_groups(doc_text)
-    if len(sections) != len(groups):
-        raise ValueError("the document was split into %d sections and %d groups: that cannot be counted"
-                         % (len(sections), len(groups)))
-    lines = doc_text.splitlines()
-    out = []
-    for (heading, start, end), group in zip(sections, groups):
-        summary = section_summary(lines, start, end)
-        if summary is None:
-            raise ValueError("the skill has no one-line summary for the section %r under %r: a pointer"
-                             " quotes that section's own first sentence and this one has no line that is"
-                             " not a table row, a marker or a heading" % (heading, group))
-        out.append(SKILL_POINTER_PREFIX + heading + SKILL_POINTER_MIDDLE + "%d-%d" % (start, end)
-                   + SKILL_POINTER_SUMMARY_SEP + summary)
-    return out
+def entry_line(entry):
+    sentence = first_clause(entry.get("summary", ""))
+    return (ENTRY_PREFIX + str(entry.get("name", "")) + ENTRY_SEPARATOR + cut_at_a_word(sentence))
 
 
-def skill_doc_lines(payload, doc_text, prose=None):
+def skill_doc_lines(payload, prose=None):
     out = [package_names.fill_names(prose_forms.expand_inline(payload, line))
            for line in (prose_lines() if prose is None else prose)]
     while out and not out[-1].strip():
         out.pop()
     out.append("")
-    out += pointer_lines(doc_text)
+    out += [entry_line(entry) for entry in visible_operators(payload)]
     return out
 
 
-def skill_doc_text(payload, doc_text, prose=None):
-    return chr(10).join(skill_doc_lines(payload, doc_text, prose)) + chr(10)
+def skill_doc_text(payload, prose=None):
+    return chr(10).join(skill_doc_lines(payload, prose)) + chr(10)
 
 
-def _pointer_pattern():
-    return (re.compile("^" + re.escape(SKILL_POINTER_PREFIX) + "(?P<heading>.+?)"
-                       + re.escape(SKILL_POINTER_MIDDLE) + "(?P<start>[0-9]+)-(?P<end>[0-9]+)"
-                       + re.escape(SKILL_POINTER_SUMMARY_SEP) + "(?P<summary>.*)$"))
-
-
-def skill_pointers(skill_text):
-    pattern = _pointer_pattern()
+def skill_entries(skill_text):
     found = []
-    for number, line in enumerate(skill_text.splitlines(), 1):
-        stripped = line.strip()
-        if not stripped.startswith(SKILL_POINTER_PREFIX):
-            continue
-        match = pattern.match(stripped)
-        if match is None:
-            raise ValueError("line %d of the skill is not \"%s<heading>%s<first>-<last>%s<summary>\": %r"
-                             % (number, SKILL_POINTER_PREFIX, SKILL_POINTER_MIDDLE,
-                                SKILL_POINTER_SUMMARY_SEP, line))
-        found.append((match.group("heading"), int(match.group("start")), int(match.group("end")),
-                      match.group("summary")))
+    for line in skill_text.splitlines():
+        match = ENTRY_LINE.match(line.strip())
+        if match is not None:
+            found.append((match.group("name"), match.group("summary")))
     return found
 
 
@@ -196,130 +134,78 @@ def _header_problems(skill_text):
     problems = []
     if not name:
         problems.append("skill-header: the skill carries no \"%s <name>\" line in its frontmatter"
-                         " (that is the name a harness directory shows)" % SKILL_NAME_KEY)
+                        " (that is the name a harness directory shows)" % SKILL_NAME_KEY)
     if not description:
         problems.append("skill-header: the skill carries no \"%s <one sentence>\" line in its"
-                         " frontmatter (that is the sentence a harness directory shows)"
-                         % SKILL_DESCRIPTION_KEY)
+                        " frontmatter (that is the sentence a harness directory shows)"
+                        % SKILL_DESCRIPTION_KEY)
     return problems
 
 
-def _table_problems(skill_text):
-    lines = skill_text.splitlines()
-    rows = [number for number, line in enumerate(lines, 1) if line.strip().startswith("|")]
+def _stale_problems(skill_text):
     problems = []
-    if rows:
-        problems.append("skill-table: line %d of the skill is a table row (%r): the tables (what each"
-                         " operator takes) live in the one document, the skill only points at it"
-                         % (rows[0], lines[rows[0] - 1].strip()[:60]))
-    for header in api_doc.TABLE_HEADERS:
-        if header in lines:
-            problems.append("skill-table: the skill repeats the table header %r: that table belongs to %s"
-                             % (header, api_doc.API_DOC_PATH))
+    for number, line in enumerate(skill_text.splitlines(), 1):
+        for name in STALE_NAMES:
+            if name in line:
+                problems.append("skill-stale: line %d of the skill names %s, which does not ship beside it:"
+                                " the operator table is the one %s carries" % (number, name, "mmdm"))
+        if POINTER_LINE.search(line):
+            problems.append("skill-pointer: line %d of the skill carries a line range (%r): the skill points at"
+                            " operator names, not at lines of another document" % (number, line.strip()[:80]))
+        if line.strip().startswith(TABLE_PREFIX):
+            problems.append("skill-table: line %d of the skill is a table row (%r): one line per operator"
+                            % (number, line.strip()[:80]))
     return problems
 
 
-def _pointer_problems(payload, doc_text, skill_text):
-    sections = doc_sections(doc_text)
-    groups = doc_section_groups(doc_text)
-    wanted = export_sections(payload)
+def _list_problems(payload, skill_text):
+    expected = [(str(entry.get("name", "")), cut_at_a_word(first_clause(entry.get("summary", ""))))
+                for entry in visible_operators(payload)]
+    found = skill_entries(skill_text)
+    names = [name for name, _summary in found]
+    wanted = [name for name, _summary in expected]
     problems = []
-    doc_count = collections.Counter(heading for heading, _start, _end in sections)
-    want_count = collections.Counter(wanted)
-    counted = collections.Counter()
-    for heading, start, _end in sections:
-        counted[heading] += 1
-        if counted[heading] > want_count[heading]:
-            problems.append("skill-document-section: %s line %d is the heading %r, which the export of this"
-                             " binary does not render as a section" % (api_doc.API_DOC_PATH, start, heading))
-    counted = collections.Counter()
-    for heading in wanted:
-        counted[heading] += 1
-        if counted[heading] > doc_count[heading]:
-            problems.append("skill-document-section: the export of this binary renders the section %r and %s"
-                             " has no heading with that text" % (heading, api_doc.API_DOC_PATH))
-    try:
-        found = skill_pointers(skill_text)
-    except ValueError as exc:
-        return problems + ["skill-pointer-shape: %s" % exc]
-    pointer_count = collections.Counter(heading for heading, _start, _end, _summary in found)
-    for heading in sorted(set(pointer_count) - set(want_count)):
-        problems.append("skill-name-not-exported: the skill names %r, which the machine-readable export of"
-                         " this binary does not report as a section (the skill may only name what that"
-                         " export reports)" % heading)
-    for heading in sorted(set(want_count) - set(pointer_count)):
-        problems.append("skill-name-missing: the export of this binary renders the section %r and the skill"
-                         " does not name it (every section has to be pointed at)" % heading)
-    for heading in sorted(set(pointer_count) & set(want_count)):
-        if pointer_count[heading] > want_count[heading]:
-            problems.append("skill-pointer-duplicate: the skill points at %r %d times and that export renders"
-                             " it %d time(s) (one line per section)"
-                             % (heading, pointer_count[heading], want_count[heading]))
-    for heading in sorted(set(pointer_count) - set(doc_count)):
-        problems.append("skill-pointer-section: the skill points at %r and %s has no section with that"
-                         " heading (that pointer lands nowhere)" % (heading, api_doc.API_DOC_PATH))
-    occurrences = {}
-    for heading, start, end in sections:
-        occurrences.setdefault(heading, []).append((start, end))
-    group_of = {}
-    for (heading, start, end), group in zip(sections, groups):
-        group_of.setdefault((heading, start, end), group)
-    taken = collections.Counter()
-    doc_lines = doc_text.splitlines()
-    for heading, start, end, summary in found:
-        queue = occurrences.get(heading)
-        if not queue or taken[heading] >= len(queue):
-            continue
-        expected_start, expected_end = queue[taken[heading]]
-        taken[heading] += 1
-        if start != expected_start:
-            landed = doc_lines[start - 1] if 1 <= start <= len(doc_lines) else "(past the end of the document)"
-            problems.append("skill-pointer-landing: the skill says %r starts on line %d of %s and that line"
-                             " holds %r; the range has to start on that section's own heading (line %d)"
-                             % (heading, start, api_doc.API_DOC_PATH, landed, expected_start))
-            continue
-        if end != expected_end:
-            problems.append("skill-pointer-range: the skill says %r ends on line %d and that section really"
-                             " ends on line %d" % (heading, end, expected_end))
-            continue
-        group = group_of[(heading, start, end)]
-        expected = section_summary(doc_lines, start, end)
-        if expected is None:
-            problems.append("skill-summary-source: the section %r under %r has no line to summarise, so"
-                             " no pointer can quote it" % (heading, group))
-            continue
-        if summary != expected:
-            problems.append("skill-summary-drift: the skill says the section %r under %r is %r and %s"
-                             " starts it with %r (the sentence has to be that section's own first one,"
-                             " cut at the first colon or period)"
-                             % (heading, group, summary, api_doc.API_DOC_PATH, expected))
-    if len(found) != len(sections):
-        problems.append("skill-pointer-count: the skill points at %d sections and the document has %d"
-                         " (one line per section)" % (len(found), len(sections)))
+    for name in sorted(set(wanted) - set(names)):
+        problems.append("skill-name-missing: the export reports the visible operator %r and the list does not name"
+                        " it (every visible operator is one line)" % name)
+    for name in sorted(set(names) - set(wanted)):
+        problems.append("skill-name-not-exported: the list names %r, which the export does not report as a visible"
+                        " operator" % name)
+    for name in sorted(set(names)):
+        if names.count(name) > 1:
+            problems.append("skill-name-duplicate: the list names %r %d times (one line per operator)"
+                            % (name, names.count(name)))
+    if names == list(dict.fromkeys(names)) and names != wanted:
+        problems.append("skill-order: the list names %r and the export reports %r (one line per visible operator,"
+                        " in the order the export reports them)" % (names, wanted))
+    for (name, summary), (wanted_name, wanted_summary) in zip(found, expected):
+        if name == wanted_name and summary != wanted_summary:
+            problems.append("skill-summary: the list says %r is %r and that operator's own sentence starts %r"
+                            " (cut at the first %s, then at a word boundary with %s)"
+                            % (name, summary, wanted_summary, " or ".join(SUMMARY_STOP_MARKS), SUMMARY_CUT))
     return problems
 
 
 def _prose_problems(prose, payload):
     problems = prose_forms.prose_fence_problems(prose, "skill")
     problems += prose_forms.prose_number_problems(prose, "skill")
-    problems += prose_forms.prose_table_problems(prose, "skill", api_doc.TABLE_HEADERS)
+    problems += prose_forms.prose_table_problems(prose, "skill", ())
     problems += prose_forms.prose_name_problems(prose, payload, "skill")
     problems += prose_forms.inline_problems(prose, payload, "skill")
     return problems
 
 
-def skill_doc_problems(payload, doc_text, skill_text, prose=None):
+def skill_doc_problems(payload, skill_text, prose=None):
     lines = prose_lines() if prose is None else [str(line) for line in prose]
     problems = _prose_problems(lines, payload)
     problems += _header_problems(skill_text)
-    problems += _table_problems(skill_text)
-    problems += _pointer_problems(payload, doc_text, skill_text)
+    problems += _stale_problems(skill_text)
+    problems += _list_problems(payload, skill_text)
     return problems
 
 
 if __name__ == "__main__":
     import json
-    import sys
 
     payload = json.load(io.open(sys.argv[1], encoding="utf-8"))
-    sys.stdout.write(skill_doc_text(payload, api_doc.api_doc_text(payload)))
+    sys.stdout.write(skill_doc_text(payload))

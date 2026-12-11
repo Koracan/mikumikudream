@@ -34,7 +34,8 @@ A request names itself in its type member, and a member it does not declare is i
 
 {{op:run_script}} is the one that runs code: its {{request_field:code}} is one string of Python source, run on the live
 session. No request returns a reading of that session, so a client asks for one inside the code it sends, and the
-operators {{module:mmdm}} exposes in ./PYTHON-API.md are how that code reads and edits anything. A run gets a fresh
+operators {{module:mmdm}} exposes under {{module:mmdm}}.{{module_entry:ops}} are how that code reads and edits anything:
+help() reads each one. A run gets a fresh
 namespace with an empty {{field:result}} in it already, and what that global holds at the end is the answer's
 {{field:result}} cell - JSON-able values only; anything else turns the whole answer into an error naming the key.
 

@@ -183,7 +183,6 @@ FULL_TIER_ONLY = {
     "test_08_qt_whitelist": "[portable] reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
     "test_09_crt_app_local": "[portable] the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
     "test_11_portable_package": "[portable] whole-package acceptance: unpack, manifest, run the exe inside the package -- this one is part of the release action",
-    "test_34_packaged_api_doc": "[portable] the Python API document in the package and the whitelist of the text shipped with it: the evidence is the packaged artifact (and the exe inside it has to be run once)",
     "test_48_the_artifact_claims_no_test_injection": "[portable] it judges the bytes of the three delivered artifacts, one of them from the"
         " portable build: without that artifact its six cases would skip, and a silent skip turns the whole class of coverage into"
         " zero, so it goes into the full tier together with the other packaging criteria (and the missing artifact is a"
@@ -416,8 +415,6 @@ PACKAGE_STAGE_CONSUMERS = {
         "**packaged artifact** (that section is rendered by the packaged binary's own --help)",
     "test_09_crt_app_local": "it judges that the package may hold exactly one vcruntime; the evidence is the packaged artifact",
     "test_11_portable_package": "it accepts the whole package: unpack, manifest, run the exe inside the package",
-    "test_34_packaged_api_doc": "the Python API document inside the package: it judges \"document == the packaged window program's --api-json\""
-        "plus the two-way whitelist of the text shipped with it; the evidence is the packaged artifact (and the packaged exe has to run once)",
     "test_48_the_artifact_claims_no_test_injection": "it reads the bytes of the three delivered artifacts, the portable"
         " one included, so the packaging stage has to put them there first",
     "test_16_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
@@ -741,7 +738,7 @@ PORTABLE_PRODUCT_CALLS = (
     "require_portable_build", "portable_build_available", "portable_build_reason",
     "package", "package_once", "package_handoff", "package_paths", "pack_argv", "run_pack", "unpack_to",
     "check_tree", "check_forbidden", "check_licenses", "check_text_files", "check_required", "check_readmes",
-    "check_catalog_keys", "check_api_doc", "check_skill_doc", "check_control_port_doc",
+    "check_catalog_keys", "check_skill_doc", "check_control_port_doc",
     "check_control_port_in_purified_env", "check_control_port_preference_off",
     "check_the_windowless_host_in_a_purified_env", "check_window_path", "check_window_path_entry_name",
     "packaged_api_exit", "run_window_script", "run_the_packaged_cli", "collect_the_host", "copy_package_outside",

@@ -19,7 +19,7 @@ for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tools.package_docs import api_doc                       # noqa: E402
+from tools.package_docs import skill_doc                     # noqa: E402
 from tools.portable import check_portable                # noqa: E402
 from tools.runtime import deploy_qt                     # noqa: E402
 from tools.portable import portable_common as common     # noqa: E402
@@ -294,7 +294,7 @@ def png_size(path):
 
 def operators_from_the_exit(payload):
     return {str(entry.get("name", "")): [str(param.get("name", "")) for param in (entry.get("params") or [])]
-            for entry in api_doc.visible_operators(payload)}
+            for entry in skill_doc.visible_operators(payload)}
 
 
 def agent_files_problems(tree):
