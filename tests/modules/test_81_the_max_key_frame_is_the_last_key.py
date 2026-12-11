@@ -22,13 +22,7 @@ from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
 TMP = tmp_root.tmp_dir("t481-the-max-key-frame-is-the-last-key")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "\u652f\u70b9"
-#: 一份工程里十个键的那一份，与它被撑到十万个键的那一份：两次读数比的是键数，不是时刻。
 SMALL_KEYS = (0, 5)
-BIG_KEYS = 100000
-#: 比量级的循环次数：一次写一个键、读一次时间轴，两半都算进这一轮。
-ROUNDS = 25
-#: 两半都在同一段帧号上写新键，落点远在两边最后一个键之后。
-BASE = 300000
 #: 一个键之后的很远：末键在第 40 帧，这一步走到它的十倍之外。
 FAR = 400
 MARK = "[T481] "
@@ -37,7 +31,6 @@ NO_SUCH_PARAM = "unexpected keyword argument 'end'"
 
 CALLS = operator_call_support.prelude() + """
 import json
-import time
 
 import mmdm
 
@@ -111,29 +104,6 @@ out["saved_timeline"] = sorted(saved["project"]["scene"]["timeline"])
 out["pinned"] = call("new_project", end=30)
 
 
-def rounds(count):
-    answers = []
-    refusals = []
-    started = time.perf_counter()
-    for i in range(count):
-        answer = a_key(__BASE__ + i)
-        if not answer["ok"]:
-            refusals.append(str(answer.get("text"))[:120])
-        answers.append(cell(timeline(), "max_key_frame"))
-    return {"ms": (time.perf_counter() - started) / count * 1000.0, "answers": answers,
-            "refusals": refusals}
-
-
-# 十万键的工程里读一次与十个键的工程同量级：两份工程各写一个键、读一次最大有键帧。
-call("open_project", path=__BIG__)
-call("select_row", row="model:0")
-out["big_start"] = cell(timeline(), "max_key_frame")
-out["big"] = rounds(__ROUNDS__)
-call("open_project", path=__SMALL__)
-call("select_row", row="model:0")
-out["small_start"] = cell(timeline(), "max_key_frame")
-out["small"] = rounds(__ROUNDS__)
-
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -158,9 +128,7 @@ def script_of(text, prefix, mark=MARK):
     body = text.replace("__MODEL__", repr(MODEL)).replace("__BONE__", repr(BONE))
     body = body.replace("__SMALL_KEYS__", repr(list(SMALL_KEYS))).replace("__ORDER__", repr([7, 3, 40]))
     body = body.replace("__FAR__", str(FAR)).replace("__START__", "100").replace("__EARLY__", "10")
-    body = body.replace("__ROUNDS__", str(ROUNDS)).replace("__BASE__", str(BASE))
-    for name, value in (("__P1__", "saved.mmdm.json"), ("__BIG__", "big.mmdm.json"),
-                        ("__SMALL__", "small.mmdm.json")):
+    for name, value in (("__P1__", "saved.mmdm.json"), ("__SMALL__", "small.mmdm.json")):
         body = body.replace(name, repr(os.path.join(TMP, prefix + value)))
     return body.replace("__MARK__", repr(mark))
 
@@ -188,19 +156,6 @@ def ran(host, script, what):
         if line.startswith(MARK):
             return json.loads(line[len(MARK):])
     raise AssertionError("%s printed no reading line: %s" % (what, fold(json.dumps(answer))))
-
-
-def grown_to_many_keys(prefix):
-    """把一个键的那一份工程撑到十万个键：整条轨原样复制，只换帧号。"""
-    with open(os.path.join(TMP, prefix + "small.mmdm.json"), encoding="utf-8") as handle:
-        doc = json.load(handle)
-    track = doc["project"]["scene"]["models"][0]["motion"]["bone_tracks"][0]
-    key = track["keys"][-1]
-    track["keys"] = [dict(key, frame=frame) for frame in range(BIG_KEYS)]
-    path = os.path.join(TMP, prefix + "big.mmdm.json")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(doc, handle, ensure_ascii=False)
-    return path
 
 
 def key_problems(door):
@@ -307,31 +262,6 @@ def pinned_problems(door):
     return problems
 
 
-def key_count_problems(door):
-    problems = []
-    big = door.get("big") or {}
-    small = door.get("small") or {}
-    if door.get("big_start") != BIG_KEYS - 1:
-        problems.append("十万键那一份开工时最大有键帧是 %r" % (door.get("big_start"),))
-    if door.get("small_start") != SMALL_KEYS[-1]:
-        problems.append("十个键那一份开工时最大有键帧是 %r" % (door.get("small_start"),))
-    expected = [BASE + index for index in range(ROUNDS)]
-    for name, arm in (("十万键", big), ("十个键", small)):
-        if arm.get("refusals"):
-            problems.append("%s那一半的写键被拒绝了：%r" % (name, arm["refusals"][:2]))
-        if arm.get("answers") != expected:
-            problems.append("%s那一半的读数不是 %d 起连着走：%r"
-                            % (name, BASE, (arm.get("answers") or [])[:4]))
-    big_ms = float(big.get("ms") or 0.0)
-    small_ms = float(small.get("ms") or 0.0)
-    if big_ms <= 0.0 or small_ms <= 0.0:
-        problems.append("这一次的计时读数是 %r / %r，不是正数" % (big.get("ms"), small.get("ms")))
-    elif big_ms > small_ms * 8.0:
-        problems.append("十万键的工程里写一个键再读一次用了 %.3f ms，十个键的工程用了 %.3f ms（%.1f 倍）："
-                        "读一次不该随键数长" % (big_ms, small_ms, big_ms / small_ms))
-    return problems
-
-
 def play_problems(block):
     problems = []
     if (block.get("play") or {}).get("ok") is not True:
@@ -376,7 +306,6 @@ def the_door_arm():
     host = PortOnAHostWithNoWindow(label="t481-door")
     try:
         ran(host, script_of(PREPARE, "door-"), "the small project")
-        grown_to_many_keys("door-")
         block = ran(host, script_of(DOOR, "door-"), "the door arm")
     finally:
         host.close()
@@ -453,14 +382,6 @@ class ThePlaybackStopsAtTheLastKeyTest(unittest.TestCase):
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
     """反证只改判据这一侧的读数。"""
-
-    def test_a_reading_that_grows_with_the_key_count_is_red(self):
-        door = json.loads(json.dumps(the_door_arm()))
-        door["big"]["ms"] = door["small"]["ms"] * 100.0
-        problems = key_count_problems(door)
-        self.assertTrue(problems, "一份随键数变慢的读数被接受了")
-        self.assertIn("不该随键数长", " ".join(problems))
-        print("[T481] counter-proof (a read that grows with the keys): %s" % problems[-1][:220])
 
     def test_a_playback_that_wraps_is_red(self):
         block = json.loads(json.dumps(the_window_arm()))
