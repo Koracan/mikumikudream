@@ -428,10 +428,15 @@ def plugin_directory_problems(root=REPO_ROOT):
 
 #  The stub of mmdm.ops that ships beside the scripts: printed by the program itself (--python-stub), so the file an
 #  editor reads comes from the same generator that built the module at start-up.
-OPS_STUB_PATH = "%s/mmdm/ops.pyi" % python_embed.SCRIPTS_DIR_NAME
+OPS_STUB_DIR = "%s/mmdm" % python_embed.SCRIPTS_DIR_NAME
+OPS_STUB_PATH = OPS_STUB_DIR + "/ops.pyi"
 OPS_STUB_WHY = ("the editor's and type checker's view of mmdm.ops: one annotated signature per operator this build"
                 " registers, printed by the same generator the program builds the module from (--python-stub), so a"
                 " script can be completed and read while the program is not running")
+PY_TYPED_PATH = OPS_STUB_DIR + "/py.typed"
+PY_TYPED_WHY = ("the PEP 561 marker in the directory the stub lives in: an empty file that tells a type checker the"
+                " signatures beside it are to be believed, so a user who installs the package keeps them instead of"
+                " having them silently ignored")
 
 
 def stub_definitions(text):
