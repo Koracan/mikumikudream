@@ -1,0 +1,3 @@
+# 这两份清单的字节会整段嵌进 exe：钉住行尾，换一台机器检出也是同一份字节。
+windows-utf8.manifest text eol=crlf
+mmdm_package_dependencies.manifest.in text eol=crlf
