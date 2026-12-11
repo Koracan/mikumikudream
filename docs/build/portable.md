@@ -21,12 +21,13 @@
 只留 pin 的那一份 Qt 的 `bin`，不吃调用者机器上的。
 
 Windows 的包内布局：三个程序、5 个 VC++ 运行库与 `python3XX.dll` 在包根，Qt 的 30 个 DLL 在 `lib/`，Qt 插件在
-`plugins/` 下与应用自己的插件同住一层，`qml/` 在包根，`qt.conf` 两个平台都写（它指着 `lib/`、`plugins/`、`qml/`）。
-加载器只在 exe 旁边找，所以便携构建的 exe 在应用清单里声明对 `lib` 这个私有程序集的依赖，
-`lib/lib.manifest` 由打包器按白名单生成、逐条列出那 30 个名字；依赖两侧都不写 `processorArchitecture`（写一侧就
-14001）。`lib` 这个名字是承重的：改它要同时改 `cmake/mmdm_common.cmake` 里那次 `mmdm_attach_package_dependencies`
-的参数与打包器写的那份清单。构建树里那份便携 exe 因此起不来（那里没有 `lib/`），打包器读出口时跑的是暂存树里
-那一份。决定与被否掉的替代见 `docs/adr/0030`。
+`plugins/` 下与应用自己的插件同住一层，`qml/` 在包根，CPython 整个在 `python/` 里（含那两个 DLL 与 `python.exe`），
+`qt.conf` 两个平台都写（它指着 `lib/`、`plugins/`、`qml/`）。加载器只在 exe 旁边找，所以便携构建的两个 exe 在应用
+清单里声明对 `lib` 与 `python` 两个私有程序集的依赖，`lib/lib.manifest` 与 `python/python.manifest` 由打包器生成、
+逐条列出加载器可以从那个目录里解析的名字；依赖两侧都不写 `processorArchitecture`（写一侧就 14001）。这两个目录名
+是承重的：改它要同时改 `cmake/mmdm_common.cmake` 里那两次 `mmdm_attach_package_dependencies` 的参数与打包器写的
+那两份清单。构建树里那两份便携 exe 因此起不来（那里没有 `lib/` 与 `python/`），打包器读出口时跑的是暂存树里那一份。
+决定与被否掉的替代见 `docs/adr/0030`。
 
 ## 2. 随包的文档是生成的
 

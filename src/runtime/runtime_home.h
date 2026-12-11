@@ -33,6 +33,8 @@ std::vector<std::string> render_python_candidates(const std::vector<PythonCandid
 std::vector<std::string> render_python_runtime(const PythonRuntime &runtime);
 
 // 便携构建不许有构建机绝对路径：python3XX.dll 必须在 exe 旁边（DELAYLOAD 走不通，实测 LNK1194）。
+// 便携构建不许有构建机绝对路径：便携 exe 的清单声明对 python 这个私有程序集的依赖，加载器才去 python/ 里找那些 DLL
+// （DELAYLOAD 走不通，实测 LNK1194）。
 
 bool register_python_runtime_dll_dir(const PythonRuntime &runtime);
 

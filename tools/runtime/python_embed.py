@@ -134,9 +134,14 @@ def zip_name():
     return "python%s.zip" % abi_compact()
 
 
-def exe_root_members():
-    """必须放到 exe 旁边的成员（exe 的导入项，加载器不找子目录）。"""
+def runtime_dll_names():
+    """两个别的程序按名字解析的 DLL：打包器把它们写进 python/python.manifest。"""
     return ("python3.dll", dll_name())
+
+
+def python_file(name):
+    """python/ 里那份文件的包内路径。"""
+    return "%s/%s" % (PYTHON_DIR_NAME, name)
 
 
 def pth_required_lines():
@@ -144,14 +149,14 @@ def pth_required_lines():
     return (zip_name(), ".")
 
 
-def pth_path(package_root, base=""):
-    """包内 ._pth 的位置：base 是相对包根的目录（"" = 包根，python3XX.dll 旁边那份）。"""
-    return os.path.join(package_root, base, pth_name()) if base else os.path.join(package_root, pth_name())
+def pth_path(package_root, base=PYTHON_DIR_NAME):
+    """包内 ._pth 的位置：base 是相对包根的目录，默认就是 python/。"""
+    return os.path.join(package_root, base, pth_name())
 
 
-#: 两份 ._pth：CPython 的路径配置读的是它加载到的 python3XX.dll 旁边那份，而包里那两个 DLL 在包根，
-#: 所以 python/ 里那个 python.exe 读的是包根那份；python/ 那份是解包出来的原样文件。
-PTH_BASES = ("", PYTHON_DIR_NAME)
+#: ._pth 只有一份：CPython 读的是它加载到的 python3XX.dll 旁边那份，而那个 DLL 就在 python/ 里，
+#: 所以 stub 的 python.exe 与产品读的是同一个文件。
+PTH_BASES = (PYTHON_DIR_NAME,)
 
 
 def package_search_path():
@@ -160,11 +165,9 @@ def package_search_path():
             PYTHON_DIR_NAME + "/" + SITE_PACKAGES_REL, SCRIPTS_DIR_NAME)
 
 
-#: 两份 ._pth 的读者不是同一个程序：包根那份由 python3XX.dll 自带的 CPython 读（外面的 stub
-#: python.exe），python/ 那份由产品自己读（它把每一行抄进 module_search_paths）。所以 import site
-#: 只进包根那份：库自己认这个指令，而也只有 stub 需要它 —— 包根的 DLL 只有靠 site 阶段那段代码
-#: 才进得了 python.exe 的加载器（它的 app 目录是 python/，包根在上一级）。
-PTH_DIRECTIVES = {"": ("import site",)}
+#: 有 ._pth 就等于开隔离模式，库不会自己 import site，而 stub 的 python.exe 靠 site 阶段那段代码才找得到
+#: lib/ 里的 Qt。产品读到这一行只是跳过（它照默认值本来就 import site）。
+PTH_DIRECTIVES = {PYTHON_DIR_NAME: ("import site",)}
 
 #: 那段代码。它坐在 python/ 下，所以包根是它的上两级；stub 的 ._pth 已经把 python/ 放进 sys.path，
 #: site 就从那里 import 它。
@@ -196,7 +199,7 @@ SITECUSTOMIZE_TEXT = ("import os\n"
                       "sys.path[:] = [entry for entry in sys.path if in_the_package(entry)]\n")
 
 
-def pth_lines(package_root, base=""):
+def pth_lines(package_root, base=PYTHON_DIR_NAME):
     """把那一串路径（与那份文件认的指令）渲染成 base 那份 ._pth 的行：相对那份文件自己的目录。"""
     directory = os.path.dirname(pth_path(package_root, base))
     paths = tuple(os.path.relpath(os.path.join(package_root, *rel.split("/")), directory).replace(os.sep, "/")
@@ -212,12 +215,9 @@ def shared_library_name():
 def package_runtime_paths():
     """包里必需的运行时文件（包内相对路径），打包与判据共用。"""
     if IS_WINDOWS:
-        return tuple(exe_root_members()) + ("%s/%s" % (PYTHON_DIR_NAME, pth_name()),
-                                            "%s/%s" % (PYTHON_DIR_NAME, zip_name()),
-                                            "%s/LICENSE.txt" % PYTHON_DIR_NAME,
-                                            pth_name(),
-                                            "%s/python.exe" % PYTHON_DIR_NAME,
-                                            "%s/%s" % (PYTHON_DIR_NAME, SITECUSTOMIZE_NAME))
+        return tuple(python_file(name) for name in runtime_dll_names()) + (
+            python_file(pth_name()), python_file(zip_name()), python_file("LICENSE.txt"),
+            python_file("python.exe"), python_file(SITECUSTOMIZE_NAME))
     return ("%s/lib/%s" % (PYTHON_DIR_NAME, shared_library_name()),
             "%s/lib/python%s/os.py" % (PYTHON_DIR_NAME, SERIES),
             "%s/LICENSE.txt" % PYTHON_DIR_NAME)
@@ -507,16 +507,16 @@ def check_extracted(root, expect=None):
     return rc, lines + more
 
 
-def check_pth(package_root, base="", lines=None):
+def check_pth(package_root, base=PYTHON_DIR_NAME, lines=None):
     """某一份 ._pth：它的行必须是同一串搜索路径渲染出来的那份，标准库 zip 也要在。
 
     lines 只给反证用；正常链路从 package_search_path() 渲染，手写第二份就是第二个来源。
     """
     path = pth_path(package_root, base)
     if not os.path.isfile(path):
-        return 1, ["[FAIL] the package has no %s: CPython reads the ._pth beside the python3XX.dll it loaded, and the "
-                   "package's two runtime DLLs sit at the package root -- without that file the search path is guessed "
-                   "from landmarks, a Lib/ next to the exe wins over the zip, and then not even encodings imports"
+        return 1, ["[FAIL] the package has no %s: CPython reads the ._pth beside the python3XX.dll it loaded, and both "
+                   "of them live in %s/ -- without that file the search path is guessed from landmarks, a Lib/ next "
+                   "to the exe wins over the zip, and then not even encodings imports"
                    % os.path.relpath(path, package_root).replace(os.sep, "/")]
     required = pth_lines(package_root, base) if lines is None else tuple(lines)
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
@@ -534,7 +534,7 @@ def check_pth(package_root, base="", lines=None):
 
 
 def check_package_runtime(package_root, expect=None):
-    """检查包内布局：DLL 在包根，标准库与 ._pth 在 python/。"""
+    """检查包内布局：运行时整个在 python/（含那两个 DLL）。"""
     if not IS_WINDOWS:
         lines = []
         for rel in package_runtime_paths():
@@ -546,7 +546,7 @@ def check_package_runtime(package_root, expect=None):
         return 0, ["[OK] the runtime is laid out the one way there is: %s under %s/ (the product finds it because "
                    "the home is <exe dir>/python)"
                    % (", ".join(package_runtime_paths()), PYTHON_DIR_NAME)]
-    rc, lines = check_dll_version(package_root, expect)
+    rc, lines = check_dll_version(os.path.join(package_root, PYTHON_DIR_NAME), expect)
     if rc != 0:
         return rc, lines
     for base in PTH_BASES:
@@ -608,11 +608,11 @@ def stage_prefix_runtime(package_root, prefix, python_dir_name=PYTHON_DIR_NAME):
         raise PythonEmbedBroken("%s has no LICENSE.txt -- keeping it is a condition of PSF-2.0" % source_stdlib)
     shutil.copyfile(license_source, os.path.join(python_dir, "LICENSE.txt"))
     in_python.append(os.path.join(python_dir_name, "LICENSE.txt").replace(os.sep, "/"))
-    return [], sorted(in_python)
+    return sorted(in_python)
 
 
 def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
-    """把运行时按包内布局放好；-> (包根相对路径, python/ 相对路径)。"""
+    """把运行时整个放进 python/ 里；-> python/ 相对路径。"""
     if not IS_WINDOWS:
         return stage_prefix_runtime(package_root, archive, python_dir_name)
     tmp = package_root + ".unpack"
@@ -620,7 +620,7 @@ def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
     members = unpack(archive, tmp)
     python_dir = os.path.join(package_root, python_dir_name)
     os.makedirs(python_dir, exist_ok=True)
-    at_root, in_python = [], []
+    in_python = []
     for name in members:
         flat = name.replace("\\", "/")
         if "/" in flat.strip("/"):
@@ -630,22 +630,16 @@ def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
         source = os.path.join(tmp, name)
         if not os.path.isfile(source):
             continue
-        if flat in exe_root_members():
-            target = os.path.join(package_root, flat)
-            at_root.append(flat)
-        else:
-            target = os.path.join(python_dir, flat)
-            in_python.append(os.path.join(python_dir_name, flat))
-        shutil.copyfile(source, target)
+        shutil.copyfile(source, os.path.join(python_dir, flat))
+        in_python.append("%s/%s" % (python_dir_name, flat))
     shutil.rmtree(tmp, ignore_errors=True)
-    at_root.append(pth_name())
     write_pth_files(package_root)
     in_python.append(write_sitecustomize(package_root))
-    return sorted(at_root), sorted(in_python)
+    return sorted(in_python)
 
 
 def write_sitecustomize(package_root):
-    """写 site 阶段那一段：包根的 DLL 只在这之后才进得了 stub 的加载器。"""
+    """写 site 阶段那一段：包里的 Qt 在 lib/ 里，注册了这个目录 stub 的 python.exe 才 import 得起绑定。"""
     path = os.path.join(package_root, PYTHON_DIR_NAME, SITECUSTOMIZE_NAME)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:

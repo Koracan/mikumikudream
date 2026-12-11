@@ -224,6 +224,8 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
             return operators::kRefused;
         }
         // python3XX.dll 住在 exe 旁 python/ 下，加载器不会去那里找；首次用 CPython 前必须把该目录登记给加载器（DELAYLOAD 为这一刻）。
+        // 加载期那次解析由便携 exe 清单里的 python 程序集包了；首次用 CPython 前再把该目录登记一次，扩展模块自己还要的那些
+        // DLL 也就能从同一个目录里解析。
 
         register_python_runtime_dll_dir(runtime);
         if (!runtime.fallback_note.empty()) {

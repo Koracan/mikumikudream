@@ -234,7 +234,7 @@ def self_test(root, needles=None):
                     entry["sha256"] = common.sha256_file(target)
             common.write_json(manifest_file, manifest)
         probe("machine-path", inject, "the build machine absolute path", "counter-evidence 2: write a build machine absolute path into mmdm.exe")
-        runtime_first = python_embed.package_runtime_paths()[0]
+        runtime_first = python_embed.python_file("python3.dll")
         runtime_renamed = "python313.dll" if common.IS_WINDOWS else "libpython313.so.9"
 
         def rename_dll(tree):
@@ -265,7 +265,7 @@ def self_test(root, needles=None):
             shutil.copyfile(os.path.join(tree, core_library.replace("/", os.sep)),
                             os.path.join(tree, "sqldrivers", extra_plugin))
         probe("extra-file", add_extra, extra_plugin, "counter-evidence 6: drop an extra sqldrivers/%s in" % extra_plugin)
-        stdlib_member = python_embed.package_runtime_paths()[1]
+        stdlib_member = python_embed.python_file(python_embed.zip_name())
         probe("version-swap", lambda tree: os.remove(os.path.join(tree, stdlib_member.replace("/", os.sep))),
               os.path.basename(stdlib_member), "counter-evidence 7: delete %s" % stdlib_member)
 

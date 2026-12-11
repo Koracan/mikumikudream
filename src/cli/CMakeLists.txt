@@ -1,6 +1,7 @@
 file(GLOB MMDM_CLI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 add_executable(mmdm ${MMDM_CLI_SOURCES})
+mmdm_attach_package_dependencies(mmdm lib python)
 mmdm_apply_common_settings(mmdm)
 mmdm_attach_version_resource(mmdm "MikuMikuDream command line")
 

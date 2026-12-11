@@ -65,9 +65,8 @@ def stub_path(package_root):
 
 
 def stub_env(package_root, appdata):
-    """PATH 只多包根（python3XX.dll 在那里），APPDATA 指到判据自己造的用户站。"""
+    """APPDATA 指到判据自己造的用户站；运行库就在 python/ 里，PATH 不用动。"""
     env = common.purified_env()
-    env["PATH"] = os.path.abspath(package_root) + os.pathsep + env["PATH"]
     env["APPDATA"] = appdata
     return env
 

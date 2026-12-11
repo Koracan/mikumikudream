@@ -376,7 +376,7 @@ def qt_conf_text():
 
 def assembly_manifest_rel():
     """lib/ 里那份私有程序集清单的包内路径。"""
-    return "%s/%s.manifest" % (common.QT_LIBRARY_DIR, common.QT_LIBRARY_DIR)
+    return common.assembly_manifest_rel(common.QT_LIBRARY_DIR)
 
 
 def assembly_members():
@@ -385,23 +385,13 @@ def assembly_members():
     return sorted(rel[len(prefix):] for rel in common.QT_LIBRARY_WHITELIST if rel.startswith(prefix))
 
 
-def assembly_manifest_text(directory, members):
-    """私有程序集的清单：加载器只在 exe 旁边找，exe 声明了同名依赖之后才认这个目录里的名字。"""
-    rows = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-            '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">',
-            '  <assemblyIdentity type="win32" name="%s" version="1.0.0.0"/>' % directory]
-    rows.extend('  <file name="%s"/>' % name for name in members)
-    rows.append('</assembly>')
-    return "\n".join(rows) + "\n"
-
-
 def generated_files():
     """<(包内路径, 内容, 一句话为什么)>：本平台由这个文件生成、不是从安装里搬的那几个。"""
     files = [(common.QT_CONF_NAME, qt_conf_text(),
               "it tells Qt where this package keeps plugins/ and qml/")]
     if common.IS_WINDOWS:
         files.append((assembly_manifest_rel(),
-                      assembly_manifest_text(common.QT_LIBRARY_DIR, assembly_members()),
+                      common.assembly_manifest_text(common.QT_LIBRARY_DIR, assembly_members()),
                       "it names the files the loader may resolve out of %s/ (the exe's manifest declares the"
                       " dependency on that assembly)" % common.QT_LIBRARY_DIR))
     return files

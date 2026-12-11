@@ -433,6 +433,28 @@ def plugin_directory_problems(root=REPO_ROOT):
             for name in shipped_plugin_directories(root) if name in taken]
 
 
+def assembly_manifest_rel(directory):
+    """私有程序集清单的包内路径：<目录>/<目录>.manifest（exe 的清单按这个名字声明依赖）。"""
+    return "%s/%s.manifest" % (directory, directory)
+
+
+def assembly_manifest_text(directory, members):
+    """清单的内容：逐条列出加载器可以从这个目录里解析的文件名。"""
+    rows = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+            '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">',
+            '  <assemblyIdentity type="win32" name="%s" version="1.0.0.0"/>' % directory]
+    rows.extend('  <file name="%s"/>' % name for name in members)
+    rows.append('</assembly>')
+    return "\n".join(rows) + "\n"
+
+
+def assembly_manifest_paths():
+    """包里那两份私有程序集清单（Windows 才有这份东西）。"""
+    if not IS_WINDOWS:
+        return ()
+    return (assembly_manifest_rel(QT_LIBRARY_DIR), assembly_manifest_rel(PYTHON_DIR))
+
+
 #  The stub of mmdm.ops that ships beside the scripts: printed by the program itself (--python-stub), so the file an
 #  editor reads comes from the same generator that built the module at start-up.
 OPS_STUB_DIR = "%s/mmdm" % python_embed.SCRIPTS_DIR_NAME

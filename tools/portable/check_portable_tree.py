@@ -132,6 +132,7 @@ def check_required(root, manifest):
     required += list(common.QT_LIBRARY_WHITELIST)
     required += deploy_qt.whitelist_paths()
     required += list(deploy_qt.generated_paths())
+    required += list(common.assembly_manifest_paths())
     required += list(deploy_pyside6.required_paths())
     required += list(common.CRT_FILES)
     required += [rel for rel, _source in common.LICENSE_ENTRIES]

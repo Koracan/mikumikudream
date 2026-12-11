@@ -484,11 +484,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
             "  fetch back with: mise run pack (it first builds once with MMDM_PORTABLE_BUILD=ON, then packages)\n"
             "  with only mmdm.exe and no mmdm_gui.exe / no launcher it is almost always because MMDM_QT_ROOT was not set (the window and its double-click entry are part of the GUI target group)"
             % (exe_dir, ", ".join(missing), exe_dir, EXE_DIR_ENV))
-    rc, more = check_portable_build(exe_dir, exes[common.CLI_PACKAGE_NAME],
-                                    library_dirs=library_dirs)
-    lines += more
-    if rc != 0:
-        return rc, lines, None
     archive_rc, archive = 0, None
     try:
         archive = python_embed.require()
@@ -516,9 +511,16 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     for package_name_, source in sorted(exes.items()):
         shutil.copy2(source, os.path.join(stage, package_name_))
         lines.append("[INFO] %s <- %s" % (package_name_, source))
-    at_root, in_python = python_embed.stage_runtime(stage, archive)
-    if at_root:
-        lines.append("[INFO] the runtime libraries that go next to the exe: %s" % ", ".join(at_root))
+    in_python = python_embed.stage_runtime(stage, archive)
+    if common.IS_WINDOWS:
+        manifest_rel = common.assembly_manifest_rel(common.PYTHON_DIR)
+        manifest_path = os.path.join(stage, manifest_rel.replace("/", os.sep))
+        with io.open(manifest_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(common.assembly_manifest_text(common.PYTHON_DIR,
+                                                       python_embed.runtime_dll_names()))
+        in_python.append(manifest_rel)
+        lines.append("[INFO] %s names the runtime DLLs the loader may resolve out of %s/ (both programs declare"
+                     " the dependency on that assembly)" % (manifest_rel, common.PYTHON_DIR))
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time): %d files"
                  % (common.PYTHON_DIR, common.PYTHON_DIR, len(in_python)))
     pyside6_prefix = os.environ.get(verify_pyside6.PREFIX_ENV, "")
@@ -538,6 +540,11 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     if rc != 0:
         return rc, lines, None
     rc, more, qt_records = deploy_qt.collect(stage, qt_root, verbose=verbose)
+    lines += more
+    if rc != 0:
+        return rc, lines, None
+    rc, more = check_portable_build(stage, os.path.join(stage, common.CLI_PACKAGE_NAME),
+                                    library_dirs=library_dirs)
     lines += more
     if rc != 0:
         return rc, lines, None
@@ -609,8 +616,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     components = {}
     for name in exes:
         components[name] = "app"
-    for rel in at_root:
-        components[rel] = "cpython"
     for record in qt_records:
         components[record["path"]] = "qt"
     for record in crt_records:
@@ -642,8 +647,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
         "python": {"version": python_embed.SHIPPED_VERSION, "abi": python_embed.abi(),
                    "pin_source": "tools/runtime/verify_python_pin.py",
                    "source": python_runtime_source(qt_root),
-                   "exe_root": at_root, "python_dir": common.PYTHON_DIR,
-                   "layout_note": ("python3XX.dll/python3.dll 必须在 exe 旁（导入项）；标准库与 ._pth 在 python/ 里"
+                   "python_dir": common.PYTHON_DIR,
+                   "layout_note": ("python3XX.dll 与 python3.dll 也在 python/ 里，与标准库、._pth、python.exe 同处一处；"
+                                   "exe 的清单声明对 python 这个私有程序集的依赖，加载器才认这个目录里的名字"
                                    if common.IS_WINDOWS else
                                    "python/ 就是那个 CPython 前缀（lib/libpythonX.Y.so.1.0 与 lib/pythonX.Y/）："
                                    "产品在运行期把 <exe 目录>/python 当 home")},

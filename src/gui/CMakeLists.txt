@@ -25,7 +25,7 @@ mmdm_apply_common_settings(mmdm_gui)
 set_target_properties(mmdm_gui PROPERTIES AUTOMOC ON)
 
 mmdm_attach_version_resource(mmdm_gui "MikuMikuDream window")
-mmdm_attach_package_dependencies(mmdm_gui lib)
+mmdm_attach_package_dependencies(mmdm_gui lib python)
 
 # QML 编进 exe，不依赖磁盘路径。
 file(GLOB MMDM_GUI_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")

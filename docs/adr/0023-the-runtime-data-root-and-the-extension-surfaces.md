@@ -2,7 +2,7 @@
 
 运行期先找 exe 旁的 `python/`，找到就用；`MMDM_PYTHON_HOME`
 只作可见的回退（落空时点名它），两条都不行才带着候选清单报错，不静默挑一个。
-`python3XX.dll` 放在 exe 旁，标准库与 `._pth` 留在 `python/` 里。数据根默认取
+整个运行时（含 `python3XX.dll`）都在 `python/` 里。数据根默认取
 exe 旁目录，可写性靠真写一次判断，不看属性位；
 不可写时可见地退到用户目录（命令行那一路打一条 `[WARN]`）、不崩。两个逃生口：
 `MMDM_DATA_DIR` 权威，`MMDM_DATA_MODE=portable|user` 强制走某一条，

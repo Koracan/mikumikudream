@@ -87,15 +87,12 @@ class TheLayoutRuleTest(unittest.TestCase):
         if self.archive is None:
             support.require_python_embed(self)
 
-    def test_the_dlls_go_next_to_the_exe_and_the_stdlib_goes_to_python(self):
+    def test_the_runtime_goes_into_python_as_a_whole(self):
         stage = os.path.join(self.tmp, "stage")
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
-        at_root, in_python = python_embed.stage_runtime(stage, self.archive)
+        in_python = python_embed.stage_runtime(stage, self.archive)
         if not python_embed.IS_WINDOWS:
-            self.assertEqual(at_root, [],
-                             "on this platform nothing of the runtime goes beside the exe: the exe imports the"
-                             " shared library from python/lib")
             self.assertIn("%s/lib/%s" % (python_embed.PYTHON_DIR_NAME, python_embed.shared_library_name()),
                           in_python, "the shared library the exe imports is missing from python/lib")
             for name in ("%s/lib/python%s/os.py" % (python_embed.PYTHON_DIR_NAME, pin.PIN_SERIES),
@@ -105,10 +102,13 @@ class TheLayoutRuleTest(unittest.TestCase):
             rc, lines = python_embed.check_package_runtime(stage)
             self.assertEqual(rc, 0, "\n".join(lines))
             return
-        self.assertIn(python_embed.dll_name(), at_root)
-        self.assertIn("python3.dll", at_root)
-        self.assertNotIn(python_embed.dll_name(), " ".join(in_python),
-                         "python3XX.dll has to sit next to the exe (it is an import), it must not go into python/")
+        for name in python_embed.runtime_dll_names():
+            self.assertIn("%s/%s" % (python_embed.PYTHON_DIR_NAME, name), in_python,
+                          "%s is an import of the programs, and the manifest lets the loader resolve it out of"
+                          " python/" % name)
+        self.assertEqual([rel for rel in in_python if "/" not in rel], [],
+                         "nothing of the runtime lands beside the exe: its manifest declares the dependency on"
+                         " the python assembly")
         for name in (python_embed.pth_name(), python_embed.zip_name(), "LICENSE.txt"):
             self.assertTrue(os.path.isfile(os.path.join(stage, "python", name)),
                             "python/ is missing %s" % name)
