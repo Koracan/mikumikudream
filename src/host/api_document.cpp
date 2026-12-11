@@ -3,6 +3,7 @@
 #include "host/control_port_declaration.h"
 #include "host/python_module.h"
 #include "host/python_script.h"
+#include "io/declared_shape.h"
 #include "io/data_sink_declaring.h"
 #include "core/text_builder.h"
 #include "mmdm_version.h"
@@ -65,61 +66,7 @@ void write_params(TextBuilder &out, const operators::Operator &op) {
     out.literal("      ]");
 }
 
-//   One key of a declared shape, at any depth: the name, the kind, and the fields inside it.
-struct DeclaredNode {
-    std::string name;
-    std::string type;
-    std::vector<DeclaredNode> fields;
-};
-
-//   A declared path read as the segments this document spells: 'a.b' is a key of an object, 'a[]' is one element of a
-//   list (a step that names no key) and 'a[].b' is a key of the object each element of that list carries.
-std::vector<std::string> segments_of_path(const std::string &path) {
-    std::vector<std::string> out;
-    std::string segment;
-    for (const char one : path) {
-        if (one == ']') {
-            out.push_back(std::string());
-            continue;
-        }
-        if (one == '.' || one == '[') {
-            if (!segment.empty()) {
-                out.push_back(segment);
-                segment.clear();
-            }
-            continue;
-        }
-        segment.push_back(one);
-    }
-    if (!segment.empty())
-        out.push_back(segment);
-    return out;
-}
-
-void insert_declared_key(std::vector<DeclaredNode> &fields, const std::vector<std::string> &segments, std::size_t at,
-                         const char *type) {
-    while (at < segments.size() && segments[at].empty())
-        ++at;
-    if (at >= segments.size())
-        return;
-    DeclaredNode *node = nullptr;
-    for (DeclaredNode &one : fields) {
-        if (one.name == segments[at])
-            node = &one;
-    }
-    if (node == nullptr) {
-        fields.push_back(DeclaredNode{segments[at], std::string(), {}});
-        node = &fields.back();
-    }
-    if (at + 1 >= segments.size()) {
-        if (node->type.empty())
-            node->type = type;
-        return;
-    }
-    insert_declared_key(node->fields, segments, at + 1, type);
-}
-
-void write_declared_node(TextBuilder &out, const DeclaredNode &node) {
+void write_declared_node(TextBuilder &out, const io::DeclaredNode &node) {
     out.literal("{\"name\": ").text(node.name);
     out.literal(", \"type\": ").text(node.type);
     out.literal(", \"optional\": false, \"help\": \"\", \"fields\": [");
@@ -136,9 +83,7 @@ void write_declared_node(TextBuilder &out, const DeclaredNode &node) {
 void write_declared_cell(TextBuilder &out, const operators::Operator &op) {
     io::DeclaringSink sink;
     op.declares_data(sink);
-    std::vector<DeclaredNode> fields;
-    for (const io::DeclaringSink::Written &written : sink.written())
-        insert_declared_key(fields, segments_of_path(written.path), 0, written.type);
+    const std::vector<io::DeclaredNode> fields = io::declared_nodes(sink.written());
     out.literal("{\"purpose\": ").text(op.summary);
     out.literal(", \"shapeless\": \"\", \"one_key_two_kinds\": \"\", \"fields\": [");
     for (std::size_t i = 0; i < fields.size(); ++i) {
