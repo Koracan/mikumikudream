@@ -120,12 +120,12 @@ void box_text(TextBuilder &line, const IkLinkLimit &limit) {
         .literal("]");
 }
 
-void bone_label(TextBuilder &line, const SkeletonLike &skeleton, BoneIndex bone) {
+void bone_label(TextBuilder &line, const Skeleton &skeleton, BoneIndex bone) {
     const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;
     line.literal("'").literal(name.empty() ? "(unnamed)" : name).literal("' (index ").integer(bone).literal(")");
 }
 
-void build_hierarchy(const SkeletonLike &skeleton, std::vector<BoneIndex> &parent,
+void build_hierarchy(const Skeleton &skeleton, std::vector<BoneIndex> &parent,
                      std::vector<std::vector<BoneIndex>> &children) {
     hierarchy_builds++;
     const std::size_t count = skeleton.bones.size();
@@ -147,7 +147,7 @@ struct Hierarchy {
     std::vector<std::vector<BoneIndex>> children;
 };
 
-std::uint64_t fingerprint_of(const SkeletonLike &skeleton) {
+std::uint64_t fingerprint_of(const Skeleton &skeleton) {
     std::uint64_t hash = 1469598103934665603ull;
     const auto mix = [&hash](std::uint64_t value) {
         hash ^= value;
@@ -159,7 +159,7 @@ std::uint64_t fingerprint_of(const SkeletonLike &skeleton) {
     return hash;
 }
 
-std::shared_ptr<const Hierarchy> hierarchy_of(const SkeletonLike &skeleton) {
+std::shared_ptr<const Hierarchy> hierarchy_of(const Skeleton &skeleton) {
     static std::mutex lock;
     static std::vector<std::shared_ptr<Hierarchy>> cache;
     const std::uint64_t fingerprint = fingerprint_of(skeleton);
@@ -271,7 +271,7 @@ enum class TwoBoneAnswer { kNotApplicable = 0, kSolved, kUnreachable, kSingular 
 
 // 两节链的闭式解：余弦定理定中间那一节，极向量定那个平面（没有极向量时用初值里中间那一节的去向）。
 // 两种具名失败在这里就判掉，因为迭代解那边没有这两个结论可言。
-TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &constraint, const IkPole &pole,
+TwoBoneAnswer solve_two_bone(const Skeleton &skeleton, const IkConstraint &constraint, const IkPole &pole,
                              std::size_t end_index, const std::vector<LinkState> &states,
                              std::vector<IkBoneTransform> &world, IkSolveResult &result) {
     const BoneIndex root_bone = constraint.links[0].bone;
@@ -407,9 +407,8 @@ const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
     return "invalid";
 }
 
-bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       std::vector<IkBoneTransform> &draft, const IkPole &pole, const IkTurn &turn,
-                       IkSolveResult &result) {
+bool solve_internal_ik(const Skeleton &skeleton, const IkConstraint &constraint, std::vector<IkBoneTransform> &draft,
+                       const IkPole &pole, const IkTurn &turn, IkSolveResult &result) {
     result = IkSolveResult{};
     result.zero_displacement = true;
     result.links.resize(constraint.links.size());

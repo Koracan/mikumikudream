@@ -35,7 +35,7 @@ Vec4 transform4(const Mat4 &m, float x, float y, float z) {
 constexpr float kAmbient = 0.28f;
 constexpr float kDiffuse = 0.85f;
 
-// 灰模的基色。灰模不读材质段的任何字段：它回答的是形状与剪影，贴图、球面、toon 与剔除是 gpu 那一份的事。
+// 素模的基色。素模不读材质段的任何字段：它回答的是形状与剪影，贴图、球面、toon 与剔除是 gpu 那一份的事。
 constexpr float kGrey = 0.5f;
 
 Vec3 light() {

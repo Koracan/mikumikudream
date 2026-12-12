@@ -8,8 +8,6 @@
 
 namespace mmdm {
 
-using SkeletonLike = Skeleton;
-
 struct IkBoneTransform {
     Vec3 position;
     Quat rotation;
@@ -131,9 +129,8 @@ struct IkSolveResult {
 
 //   The draft is the pose the solve runs on and writes back into: one world transform per bone, in skeleton index
 //   order. A refused constraint leaves it untouched (every check runs before the first rotation).
-bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       std::vector<IkBoneTransform> &draft, const IkPole &pole, const IkTurn &turn,
-                       IkSolveResult &result);
+bool solve_internal_ik(const Skeleton &skeleton, const IkConstraint &constraint, std::vector<IkBoneTransform> &draft,
+                       const IkPole &pole, const IkTurn &turn, IkSolveResult &result);
 
 // 控制器那一格值要的那个转：值活在父骨空间里，世界空间的增量就是它按父骨当前朝向换一次基。
 // 恒等（含浮点噪声量级的偏差）要的是"不驱动"，于是它落在 has 为假上。

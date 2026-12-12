@@ -152,7 +152,7 @@ struct InstanceStreamStanding {
 struct ViewportInstanceData {
     std::size_t index = 0;
     std::string name;
-    //   这一份交出去的字节是哪一份姿态的：命中时它仍是那一批字节自己的号（字节没动，号就不动）。
+    //   这一份交出去的字节是哪一份姿态的：命中时它仍是这一批字节自己的号（字节没动，号就不动）。
     InstancePoseIdentity pose;
     Mat4 model_matrix;
     ViewportStillHalf still;

@@ -577,7 +577,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     long long publish_us_last_ = 0;
 };
 
-//   The two questions the Edit menu's rows and the two history cells both ask of the undo stack.
+//   The two questions the Edit menu's rows and the two history checkpoints both ask of the undo stack.
 inline bool undo_is_available(const session::EditStack &stack) { return stack.cursor() > 0; }
 inline bool redo_is_available(const session::EditStack &stack) { return stack.cursor() < stack.depth(); }
 

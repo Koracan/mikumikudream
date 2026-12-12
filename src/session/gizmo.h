@@ -77,7 +77,7 @@ struct GizmoKeySpace {
 };
 
 //   世界空间的那一个增量换成键空间的数：换算只有这一处，两种手柄、指针拖拽与 G / R 都读它。
-//   parent_world_rotation 是父骨在该帧的世界旋转（根骨的父链就是模型实例变换）。
+//   parent_world_rotation 是父骨在该帧的世界旋转（根骨的父链就是模型整体的变换）。
 GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcome &drag,
                               const Quat &parent_world_rotation);
 
