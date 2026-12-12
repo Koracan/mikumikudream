@@ -142,7 +142,7 @@ QT_CONF_TEXT = ("[Paths]\n"
                 "Prefix = .\n"
                 "Libraries = {lib}\n"
                 "Plugins = {lib}\n"
-                "Qml2Imports = qml\n").format(lib=QT_LIBRARY_DIR)
+                "QmlImports = qml\n").format(lib=QT_LIBRARY_DIR)
 
 #: 这几个 Qt 模块程序自己不链，链它们的是包里那份 PySide6 的扩展模块。windeployqt 只按 exe 的导入表列候选，
 #: 所以它不会列它们；包里既然带了那份绑定，就得带它 import 的那份 Qt。
