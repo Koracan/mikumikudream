@@ -62,7 +62,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     struct Impl;
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;
-    //   The gravity this world is built with: not a second copy of the document's cell, but the world input that
+    //   The gravity this world is built with: not a second copy of the edit data's cell, but the world input that
     //   cell resolved into when the world was (last) built.
     Vec3 gravity_;
     mutable PhysicsRunReport report_;

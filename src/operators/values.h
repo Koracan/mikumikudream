@@ -23,7 +23,7 @@ namespace operators {
 //   The last frame the camera track and every motion carry, and never earlier than the start frame: it is derived
 //   from the keys and remembered per leaf, so reading it costs one comparison per model and one last-frame query per
 //   track it recomputes.
-//   The pre-roll this value stands on: the document's own four cells when it declares them, and the profile's segment
+//   The pre-roll this value stands on: the edit data's own four cells when it declares them, and the profile's segment
 //   otherwise. The resolution happens here and nowhere else; the source it answers with is what the readings and the
 //   manifest record.
 ResolvedPreroll resolved_preroll(const EditData &edit);
@@ -64,9 +64,9 @@ std::vector<std::string> model_order(const EditData &edit);
 std::vector<session::ModelRow> model_rows(const EditData &edit);
 //   The model the selection stands on: the identity in the view, resolved against this value's own order.
 session::CurrentModel current_model(const EditData &edit, const session::View &view);
-//   The view a document write hands back: while the document still carries the model the selection stands on, the view
+//   The view an edit-data write hands back: while the edit data still carries the model the selection stands on, the view
 //   is the one it was handed, because that model is still there. When it does not, the selection stands on the
-//   document's first model with none of the marks that belonged to the model it left, and a document that carries no
+//   edit data's first model with none of the marks that belonged to the model it left, and edit data that carries no
 //   model leaves a selection that names none. A scene that holds a model always stands on one, and this is the one
 //   place a write that can land a different set of models puts the selection back on one.
 session::View view_on_the_document(const EditData &edit, const session::View &view);

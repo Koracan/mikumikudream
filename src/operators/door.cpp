@@ -289,7 +289,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         //   An answer that is not ok did nothing, whatever its type may write: the name this scope would name a
         //   checkpoint after is the last call that wrote the edit data and judged yes.
         if (status == CallStatus::Ran && out.ok && found_operator != nullptr &&
-            found_operator->declaration.writes.document)
+            found_operator->declaration.writes.edit_data)
             scope_->report_.last_write = name;
         const Writes writes = found_operator == nullptr ? Writes{} : found_operator->declaration.writes;
         if (a_listener_reads_call(listeners_, name, writes, status, depth)) {

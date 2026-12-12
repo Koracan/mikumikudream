@@ -112,7 +112,7 @@ PhysicsBoneSet physical_bone_set(const EditData &edit, const std::vector<Physics
 
 //   The key a world is addressed by: the digest of its physics inputs (the profile, the frame rate, the substeps, the
 //   gravity, the pre-roll, each model's static identity and the frame the run is seeded at, together with whether the
-//   document's stepper runs) and the evaluation projected on the physical bone set. Both halves are values, so asking
+//   edit data's stepper runs) and the evaluation projected on the physical bone set. Both halves are values, so asking
 //   whether the world in hand still answers this value is one comparison.
 WorldKey world_key_of(const EditData &edit, const session::View &view, const std::vector<PhysicsModelSource> &models) {
     const ProjectSessionOptions &options = edit.project().session();
@@ -243,7 +243,7 @@ WorldRead the_read_of_one_frame(const EditData &edit, const session::View &view,
     bind_assets(edit);
     const bool starts_over = world_starts_over(view);
     if (!edit.project().session().physics) {
-        //   A document whose physics cell is off runs no world: this frame's own pose is the whole of what this read
+        //   Edit data whose physics cell is off runs no world: this frame's own pose is the whole of what this read
         //   computes, and there is nothing to build.
         store.pose_at(edit, view, frame);
         return read;

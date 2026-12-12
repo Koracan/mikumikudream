@@ -294,7 +294,7 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
         self.assertEqual(len(entries), 1, "算子表里这条名字只有一条")
         entry = entries[0]
         self.assertIs(entry["visible"], True)
-        self.assertEqual(entry["writes"], ["document"])
+        self.assertEqual(entry["writes"], ["edit_data"])
         params = {param["name"]: param for param in entry["params"]}
         self.assertIs(params["chain"]["required"], True)
         self.assertIs(params["frame"]["required"], False)

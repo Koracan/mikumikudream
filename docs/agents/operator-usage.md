@@ -34,7 +34,7 @@ Python 侧怎么调由算子自己说：`help(mmdm.ops.<名字>)` 给签名、�
     "name": string,
     "summary": string,   // 整句
     "visible": bool,   // false = 内部/验收条目：可调用，包内 SKILL.md 的清单不列它
-    "writes": [string],   // document / view / history；空 = 哪个值都不写（不是 undo 的一步、也不落盘）
+    "writes": [string],   // edit_data / view / history；空 = 哪个值都不写（不是 undo 的一步、也不落盘）
     "data": {   // 这条答复里 data 那一格的声明
       "purpose": string,
       "shapeless": string,   // 非空 = 只有 console：那一格装的是这一跑打印的对象，没有可声明的键

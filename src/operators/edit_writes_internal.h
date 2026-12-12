@@ -24,7 +24,7 @@ namespace mmdm {
 namespace operators {
 
 //   The write doors of this family and the arithmetic they share, declared once so the four files that carry them are
-//   one family and not four: the keys, the recorded keys and the camera track, and the document's own two physics
+//   one family and not four: the keys, the recorded keys and the camera track, and the edit data's own two physics
 //   cells.
 
 constexpr FrameIndex kTheAbsurdFrameBound = 1000000;

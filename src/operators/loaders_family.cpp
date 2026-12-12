@@ -32,9 +32,9 @@ namespace operators {
 
 namespace {
 
-//   An empty document that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
-//   the substep count and the stepper the run already stands on; every other cell is a new document's own, except the
-//   camera aspect a call names.
+//   Empty edit data that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
+//   the substep count and the stepper the run already stands on; every other cell is the new edit data's own, except
+//   the camera aspect a call names.
 EditData empty_project_of_this_run(const ProjectValue &run, float camera_aspect) {
     const EditData fresh;
     const ProjectValue shaped = project_with_run_options(fresh.project(), camera_aspect, run.session().profile,
@@ -47,7 +47,7 @@ struct ProjectLoad {
     std::string problem;
 };
 
-//   The document a project file holds. Every reference the file names is read before the value is handed back: a file
+//   The edit data a project file holds. Every reference the file names is read before the value is handed back: a file
 //   this call cannot read refuses the whole load, because taking the readable ones would silently drop models from the
 //   scene it says it has.
 ProjectLoad document_a_project_file_holds(const std::string &path) {
@@ -146,8 +146,8 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     return load;
 }
 
-//   The facts every loader of a whole document answers with: the counts it used to spell out, and the timeline it stands
-//   on. A loader of keys instead writes the counts of the keys it landed and of the ones it left out.
+//   The facts every loader of the whole edit data answers with: the counts it used to spell out, and the timeline
+//   it stands on. A loader of keys instead writes the counts of the keys it landed and of the ones it left out.
 void write_document_data(OperatorData data, const EditData &value) {
     data.key("instances").integer(static_cast<long long>(value.models()));
     data.key("camera_keys").integer(static_cast<long long>(value.camera_keys().size()));
@@ -155,7 +155,7 @@ void write_document_data(OperatorData data, const EditData &value) {
     data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(value)));
 }
 
-//   The document a new project stands on, and the camera aspect only when the call named one: a call that named none
+//   The edit data a new project stands on, and the camera aspect only when the call named one: a call that named none
 //   answers exactly the cells it always did.
 void write_new_project_data(OperatorData data, const EditData &fresh, bool aspect_named) {
     write_document_data(data, fresh);
@@ -170,9 +170,9 @@ void write_opened_project_data(OperatorData data, const std::string &path, const
     write_document_data(data, opened);
 }
 
-//   The document a new project stands on, and the view born with it: a session that takes a new document stands where
-//   that document begins, and the preview is the one this run's shape draws, exactly as the session was born the first
-//   time. A view kept from the document before would leave the cursor on a frame the new document does not begin at.
+//   The edit data a new project stands on, and the view born with it: a session that takes new edit data stands where
+//   that edit data begins, and the preview is the one this run's shape draws, exactly as the session was born the first
+//   time. A view kept from the edit data before would leave the cursor on a frame the new edit data does not begin at.
 AnswerWith<EditData, session::View> new_project(const Params &params, OperatorData data, const EditData &edit,
                                                 const session::View &view, const session::EditStack &, State &state) {
     AnswerWith<EditData, session::View> answer;
@@ -413,15 +413,16 @@ void register_loaders_family() {
     fresh.summary =
         "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
         " shape, the project path cleared and the save point at the new value, and the view born again - the"
-        " cursor on the frame the new document begins at, on the preview this run is born with. The camera"
-        " aspect a call names is the one the empty document is laid out by, and a number that is not a width"
+        " cursor on the frame the new edit data begins at, on the preview this run is born with. The camera"
+        " aspect a call names is the one the empty edit data is laid out by, and a number that is not a width"
         " over height is refused by name; a call that names none answers exactly the cells it always did."
-        " Its data is the document it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
+        " Its data is the edit data it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
         " and physics, and camera_aspect when the call named one";
-    fresh.params = {OperatorParam{"camera_aspect", false,
-                                  "the width over height the scene camera of the new document is laid out by; it has to"
-                                  " be greater than 0",
-                                  "", ParamType::Number, false}};
+    fresh.params = {
+        OperatorParam{"camera_aspect", false,
+                      "the width over height the scene camera of the new edit data is laid out by; it has to"
+                      " be greater than 0",
+                      "", ParamType::Number, false}};
     fresh.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_new_project_data(data, EditData{}, false);
@@ -433,10 +434,10 @@ void register_loaders_family() {
     project.summary =
         "open a project file as the session. Every model reference the file names is"
         " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
-        " the document this call opened - the one it already stood on while the document carries that"
-        " identity, and the document's first model otherwise - so a session that has just opened a project"
+        " the edit data this call opened - the one it already stood on while the edit data carries that"
+        " identity, and the edit data's first model otherwise - so a session that has just opened a project"
         " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
-        " panels are the ones this session already had. Its data is the document it stands on: path,"
+        " panels are the ones this session already had. Its data is the edit data it stands on: path,"
         " instances, camera_keys, start_frame and max_key_frame";
     project.params = {
         OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
@@ -450,7 +451,7 @@ void register_loaders_family() {
     motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
                      " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
                      " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
-                     " document's start frame; a key that lands where an old key stands replaces that record. The"
+                     " edit data's start frame; a key that lands where an old key stands replaces that record. The"
                      " models around it keep"
                      " their own actions, and the camera keys the file carries are left out and counted (a camera"
                      " track belongs to the scene and has its own door, open_camera). An import that would carry a key"

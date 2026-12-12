@@ -174,7 +174,7 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
-    //   The physics profile the document's own name resolves to.
+    //   The physics profile the edit data's own name resolves to.
     struct ProfileSlot {
         std::string name;
         PhysicsProfile profile;
@@ -185,7 +185,7 @@ struct DerivedStore {
     };
     //   The rig: the pose of one frame and the machine that computes it. Its key is the value, the view's frame key
     //   and the frame, so "does the resident pose answer this frame" is one comparison and never a second counter.
-    //   The machine is built from the document's own profile cells: a switch of those is another machine.
+    //   The machine is built from the edit data's own profile cells: a switch of those is another machine.
     struct RigSlot {
         Identity edit_version;
         Identity frame_key;
@@ -243,7 +243,7 @@ struct DerivedStore {
         bool let_it_go();
     };
     //   The world: the machine that steps it, the key it was built on, the rule it was walked by, and its own account.
-    //   Its key is the physics inputs the document names together with the evaluation projected on the physical bone
+    //   Its key is the physics inputs the edit data names together with the evaluation projected on the physical bone
     //   set, so "does this world answer this value" is one comparison of two values and never a record of what was
     //   written when. The stepper is the machine and outlives the world it built: the number it counts its builds with
     //   is the world's whole life, not one build.
@@ -322,7 +322,7 @@ struct DerivedStore {
     //   widget may be holding, the asset geometry the batch points at, and the record of which instances the last beat
     //   wrote. It is not an answer keyed by a value: the batch a frame assembles is compared to the one the widget
     //   holds against the pose's own identity and this instance's version, the asset geometry is keyed by the asset
-    //   file, and the model numbers it maps its pools by are one project's (another document clears it).
+    //   file, and the model numbers it maps its pools by are one project's (another edit data clears it).
     session::ViewportAssembly assembly;
     //   The batch the last beat assembled and the drawing layer has not taken: one cell, because a beat hands over one
     //   picture at a time.
@@ -784,7 +784,7 @@ PlannedControllers planned_controllers_of(const ModelAsset &asset);
 
 //   The asset one position stands for: null when its record names no file this session could parse.
 const ModelAsset *asset_of(const EditData &edit, std::size_t index);
-//   The physics profile the document's own cell names, resolved once per name it spells.
+//   The physics profile the edit data's own cell names, resolved once per name it spells.
 const PhysicsProfile &resolved_profile(const EditData &edit);
 //   Where the keys of one model reach: read off that model's own motion identity through the store's cell, so a
 //   write into one model recomputes that model alone and a read is one comparison per model.

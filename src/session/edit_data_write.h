@@ -156,7 +156,7 @@ struct CameraTrackWrite {
 EditData write_camera_track(const EditData &old, const CameraTrackWrite &write);
 EditData merge_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem = nullptr);
 
-//   The document's other segments: the number pool's cursor, the timeline span, gravity, the object list, and the
+//   The edit data's other segments: the number pool's cursor, the timeline span, gravity, the object list, and the
 //   segments this version only writes back.
 EditData write_project(const EditData &old, const ProjectValue &project);
 }

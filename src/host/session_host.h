@@ -49,7 +49,7 @@ class CheckpointOnClose final : public operators::OperatorCallListener {
 class SessionHost {
   public:
     //   A session born here, standing on the birth view of this front end: a host with a real window behind it is born
-    //   on the real-time preview and on the frame the document starts at, one with no window on the export rule.
+    //   on the real-time preview and on the frame the edit data starts at, one with no window on the export rule.
     explicit SessionHost(bool a_real_window);
 
     SessionHost(const SessionHost &) = delete;

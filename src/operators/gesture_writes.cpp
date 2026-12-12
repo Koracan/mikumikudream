@@ -96,7 +96,7 @@ template <class Why> AnswerWith<View> a_component_refusal(const View &view, cons
     return answer;
 }
 
-//   The frame these calls land on: the one the session stands on, pulled into the document's own range. A number typed
+//   The frame these calls land on: the one the session stands on, pulled into the edit data's own range. A number typed
 //   into the panel belongs to the frame the panel shows, and the panel shows the frame the session stands on.
 FrameIndex frame_number_lands_on(const EditData &edit, const View &view) {
     return frame_this_session_stands_on(edit, view);
@@ -546,9 +546,9 @@ AnswerWith<View> camera_curve_held(const Params &params, OperatorData data, cons
 }
 
 //   The pre-roll's blend curve, held as one cell of the view: the four numbers a drag is moving, which the world is
-//   seeded with while they are in hand. Holding writes nothing of the document and lands no key - the numbers travel with
-//   the document only through set_preroll, so a drag that never lets go leaves the pre-roll where it was. Dropping clears
-//   this cell and leaves the pose, the framing, the weights and the key's curve where they are.
+//   seeded with while they are in hand. Holding writes nothing of the edit data and lands no key - the numbers travel
+//   with the edit data only through set_preroll, so a drag that never lets go leaves the pre-roll where it was. Dropping
+//   clears this cell and leaves the pose, the framing, the weights and the key's curve where they are.
 AnswerWith<View> preroll_curve_held(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                     const session::EditStack &) {
     const std::string op = "_hold_preroll_curve";
@@ -747,7 +747,7 @@ void register_gesture_writes() {
     preroll_curve.summary =
         "hold or drop the candidate curve of the pre-roll's blend segment. The world the"
         " picture reads is seeded with the four numbers while they are in hand, so a drag moves the picture and not one"
-        " byte of the document; set_preroll is what lands them, and drop clears this candidate and nothing else";
+        " byte of the edit data; set_preroll is what lands them, and drop clears this candidate and nothing else";
     preroll_curve.params = {
         OperatorParam{"phase", true,
                       "hold puts this curve into the view, drop takes it out again and leaves every other candidate"

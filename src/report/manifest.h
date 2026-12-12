@@ -81,7 +81,7 @@ struct ManifestPhysicsInputs {
     std::string preroll_source;
 };
 
-//   One model of the world a product was baked in, named the way that world's own key names it: the number its document
+//   One model of the world a product was baked in, named the way that world's own key names it: the number the edit data
 //   carries and the identity of the asset it stands for - the name and the three tables its bones, bodies and joints
 //   come from. The file behind it is what inputs records; this section says who the world was made of.
 struct ManifestWorldModel {

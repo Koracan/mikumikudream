@@ -172,7 +172,7 @@ struct DigestCells {
     int frame = -1;
 };
 
-//   The timeline's cells: the start frame the document's own cell carries, the frame rate, and the last frame the
+//   The timeline's cells: the start frame the edit data's own cell carries, the frame rate, and the last frame the
 //   keys of every motion and of the camera track reach, beside the camera track itself.
 struct TimelineCells {
     int start_frame = 0;
@@ -319,7 +319,7 @@ Answer digest(const Params &params, OperatorData data, const EditData &edit, con
     return an_answer_of_digest(digest_of_a_call(params, edit, view), data);
 }
 
-//   The timeline itself: the start frame and the frame rate the document's own cell carries, the last frame the keys
+//   The timeline itself: the start frame and the frame rate the edit data's own cell carries, the last frame the keys
 //   of every motion and of the camera track reach, and the track beside it. Nothing here assembles a picture or moves
 //   the cursor.
 Answer timeline(const Params &, OperatorData data, const EditData &edit, const session::View &,

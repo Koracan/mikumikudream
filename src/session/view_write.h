@@ -12,7 +12,7 @@ namespace session {
 //   delta: nothing here enters an undo history and nothing here enters a project file.
 
 //   The view a session is born with: a front end with a real window stands on the real-time preview, draws its frames
-//   with the gpu renderer and starts at the frame the document starts on; a front end with no window is the export rule
+//   with the gpu renderer and starts at the frame the edit data starts on; a front end with no window is the export rule
 //   and the cpu raster. The three defaults are here and nowhere else, so the window and the command line are born the
 //   same way.
 View birth_view(FrameIndex start_frame, bool a_real_window);

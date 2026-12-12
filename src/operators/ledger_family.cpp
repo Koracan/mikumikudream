@@ -120,7 +120,7 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
     }
     if (!reset_world()) {
         answer.refuse(
-            TextBuilder().literal("reset_physics: refusing: this store holds no physics world (the document's physics"
+            TextBuilder().literal("reset_physics: refusing: this store holds no physics world (the edit data's physics"
                                   " cell is off, or no frame has been moved yet), so there is nothing to reseed;"
                                   " nothing was done"));
         return answer;

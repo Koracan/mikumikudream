@@ -22,13 +22,13 @@ using session::written_cells::cell_of;
 
 //   Which of the three values a call wrote. An empty face writes none of them.
 struct Writes {
-    bool document = false;
+    bool edit_data = false;
     bool view = false;
     bool history = false;
 
-    constexpr bool empty() const { return !document && !view && !history; }
+    constexpr bool empty() const { return !edit_data && !view && !history; }
     constexpr bool operator==(const Writes &other) const {
-        return document == other.document && view == other.view && history == other.history;
+        return edit_data == other.edit_data && view == other.view && history == other.history;
     }
     constexpr bool operator!=(const Writes &other) const { return !(*this == other); }
 };

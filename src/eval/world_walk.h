@@ -14,8 +14,8 @@
 namespace mmdm {
 
 //   The composition of one world, one row per model index: the asset that model's bones and bodies come from, the motion
-//   that drives it, where it stands and the number its document carries. It is what the world reads and not editing
-//   data, so one document composes a different table per world.
+//   that drives it, where it stands and the number the edit data carries. It is what the world reads and not editing
+//   data, so each edit data composes a different table per world.
 using WorldTable = std::vector<EvaluationModelSource>;
 
 //   One bone the world's write-back wrote: the model it stands in, the bone, and the sample the world left there.

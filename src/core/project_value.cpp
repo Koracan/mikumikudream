@@ -63,9 +63,9 @@ Identity ProjectValue::compute() const {
     payload.i64(body_->preroll.settings.curve.x2);
     payload.i64(body_->preroll.settings.curve.y2);
     write_objects(payload, body_->objects);
-    //   The document's viewport carries the frame the cursor stands on and the aspect the call brings in; neither
-    //   is an input of the document, so the viewport is not part of what this document is.
-    //   The session cells that change what a frame evaluates to are part of what this document is: a document run on
+    //   The edit data's viewport carries the frame the cursor stands on and the aspect the call brings in; neither
+    //   is an input of the edit data, so the viewport is not part of what this edit data is.
+    //   The session cells that change what a frame evaluates to are part of what this edit data is: edit data run on
     //   another profile, on another substep count or with its stepper off answers with other bytes.
     payload.text(body_->session.profile);
     payload.i64(body_->session.substeps);

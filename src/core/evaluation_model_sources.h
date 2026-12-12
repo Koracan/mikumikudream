@@ -12,7 +12,7 @@ namespace mmdm {
 struct EvaluationModelSource {
     const ModelAsset *asset = nullptr;
     const MotionValue *motion = nullptr;
-    //   The number this model carries in its document: a candidate pose names the model by that number, not by the
+    //   The number this model carries in the edit data: a candidate pose names the model by that number, not by the
     //   slot it happens to stand in.
     int model_identity = 0;
 };

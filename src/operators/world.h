@@ -51,7 +51,7 @@ struct WorldBeat {
     bool advanced = false;
 };
 
-//   One beat of the real-time preview: the world in hand takes one frame's worth of substeps where it stands. A document
+//   One beat of the real-time preview: the world in hand takes one frame's worth of substeps where it stands. Edit data
 //   whose physics cell is off, and a view that is not the real-time preview, advance nothing: the export preview walks
 //   its world inside the read that needs it. The world is a cache here as everywhere, so no cell of the three values
 //   moves; a world that is not on the cursor is carried there by the read door and this beat takes no substep.
@@ -61,7 +61,7 @@ WorldBeat world_advances_one_beat(const EditData &edit, const session::View &vie
 //   the world it has to that frame and steps once there, however far the jump; the export rule replays the frames in
 //   between from the snapshot it goes back on, or from the start frame when there is none. The world is a cache, so
 //   this call is invisible to every answer of the three values - it changes what the next read costs and nothing that
-//   any of them holds. A document whose physics cell is off runs no world; the frame's own pose is computed and nothing
+//   any of them holds. Edit data whose physics cell is off runs no world; the frame's own pose is computed and nothing
 //   is built. The frame is in the value's own [start, end] segment: the calls that move the cursor refuse the ones that
 //   are not, so this door never has to clamp one.
 WorldRead world_stands_on_frame(const EditData &edit, const session::View &view, FrameIndex frame);

@@ -1035,9 +1035,9 @@ void register_edit_writes_family() {
     add_operator(camera_delete);
 
     Operator profile = a_write("set_profile", profile_put);
-    profile.summary = "put this session on the profile this call names: the name lands in the document's own cell,"
+    profile.summary = "put this session on the profile this call names: the name lands in the edit data's own cell,"
                       " together with the substep count the profile resolves to and whether the stepper runs; a name"
-                      " that cannot be resolved is refused by name; no_op when the document already stood on that"
+                      " that cannot be resolved is refused by name; no_op when the edit data already stood on that"
                       " profile with that substep count, written when it moved";
     profile.params = {a_param("profile", false,
                               "the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
@@ -1052,9 +1052,9 @@ void register_edit_writes_family() {
 
     Operator physics = a_write("_switch_physics", physics_switched);
     physics.summary =
-        "switch the document's physics cell in place: on runs the named profile, off runs none. Asking for"
+        "switch the edit data's physics cell in place: on runs the named profile, off runs none. Asking for"
         " the state it already has changes nothing and is not an error, and the profile's name is always"
-        " the real name; no_op when the document's physics cell already stood where the call puts it, written when it"
+        " the real name; no_op when the edit data's physics cell already stood where the call puts it, written when it"
         " turned";
     physics.params = {OperatorParam{"on", true, "true = the named physics profile, false = no physics (pure FK/IK)",
                                     kSwitchValues, ParamType::Switch}};
@@ -1065,18 +1065,18 @@ void register_edit_writes_family() {
     };
     add_operator(physics);
 
-    //   The document's pre-roll segment, written whole: one call names all four cells, so a call that is refused leaves
-    //   the document saying exactly what it said before - there is no half value to land.
+    //   The edit data's pre-roll segment, written whole: one call names all four cells, so a call that is refused leaves
+    //   the edit data saying exactly what it said before - there is no half value to land.
     Operator preroll = a_write("set_preroll", preroll_written);
     preroll.summary =
-        "declare this document's own pre-roll. The four cells land"
-        " together in the document's physics segment and override the profile's segment whole, so they travel with the"
-        " project file, they are one step of the undo record, and the document counts as unsaved from here on. seed is"
+        "declare this edit data's own pre-roll. The four cells land"
+        " together in the edit data's physics segment and override the profile's segment whole, so they travel with the"
+        " project file, they are one step of the undo record, and the edit data counts as unsaved from here on. seed is"
         " one of the three starts, a length is a whole number of physics steps (0 and 0 is off), and curve is the four"
         " whole numbers of a key's curve (0..127). Every one of them is checked before anything lands: a call that names"
         " a value outside those ranges is refused by name, writes not one byte, and says which parameter it refused. Its"
         " data answers the four cells in effect, where they come from (profile or document) and whether this call moved"
-        " the document (written, or no_op when the document already declared exactly these cells)";
+        " the edit data (written, or no_op when the edit data already declared exactly these cells)";
     preroll.params = {
         OperatorParam{"seed", true,
                       TextBuilder()
@@ -1105,9 +1105,9 @@ void register_edit_writes_family() {
 
     Operator prune_preroll = a_write("reset_preroll", preroll_reset);
     prune_preroll.summary =
-        "drop this document's own pre-roll: the override leaves the document's physics segment in one step of the undo"
+        "drop this edit data's own pre-roll: the override leaves the edit data's physics segment in one step of the undo"
         " record, and the four cells in effect are the profile's segment again, which is what the reading's source says."
-        " A document that declares no pre-roll already reads the profile and answers no_op without moving anything. Its"
+        " Edit data that declares no pre-roll already reads the profile and answers no_op without moving anything. Its"
         " data answers the same four cells and source set_preroll answers";
     prune_preroll.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

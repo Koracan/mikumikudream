@@ -76,9 +76,9 @@ void write_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex fra
         data.key("no_op").truth(true);
 }
 
-//   The one writable end of the timeline. The document's own cell is written, and the cursor is brought along in the
+//   The one writable end of the timeline. The edit data's own cell is written, and the cursor is brought along in the
 //   same write when it stood before the new start frame: the view is moved so that the session never stands on a frame
-//   its timeline no longer begins at. The undo step this makes carries the document and not the cursor.
+//   its timeline no longer begins at. The undo step this makes carries the edit data and not the cursor.
 AnswerWith<EditData, session::View> start_frame_written(const Params &params, OperatorData data, const EditData &edit,
                                                         const session::View &view, const session::EditStack &) {
     const std::string op = "set_start_frame";
@@ -182,7 +182,7 @@ static_assert(writes_of_implementation<decltype(&cursor_stands_on_frame)> == Wri
 static_assert(writes_of_implementation<decltype(&cursor_steps_from_where_it_stands)> == Writes{false, true, false});
 static_assert(!touches_state_of_implementation<decltype(&cursor_stands_on_frame)>);
 static_assert(!touches_state_of_implementation<decltype(&cursor_steps_from_where_it_stands)>);
-//   The start frame is the one writer of this family whose face carries the document as well: raising it brings the
+//   The start frame is the one writer of this family whose face carries the edit data as well: raising it brings the
 //   cursor along in the same write.
 static_assert(writes_of_implementation<decltype(&start_frame_written)> == Writes{true, true, false});
 static_assert(!touches_state_of_implementation<decltype(&start_frame_written)>);
@@ -235,7 +235,7 @@ void register_frame_family() {
 
     Operator set_start_frame = a_frame_write("set_start_frame", start_frame_written);
     set_start_frame.summary =
-        "move the one writable end of the timeline. It writes the document's own start frame (the"
+        "move the one writable end of the timeline. It writes the edit data's own start frame (the"
         " project file carries it), and a cursor that stood before the new start frame is brought to"
         " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
         " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"

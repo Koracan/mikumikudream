@@ -584,7 +584,7 @@ BakedBatch bake_models(const BakeRequest &request) {
     profile.preroll = preroll.settings;
     const std::string preroll_source = preroll_source_name(preroll.source);
     //   The gravity this bake runs on: the one the profile file declares, or the one the request names, or -- when
-    //   neither says anything -- the value a document that says nothing starts from.
+    //   neither says anything -- the value edit data with nothing declared starts from.
     Vec3 gravity = profile_load.declares_gravity ? profile_load.gravity : kDefaultGravity;
     std::string gravity_source = profile_load.declares_gravity ? "profile" : "default";
     if (request.gravity.has_value()) {

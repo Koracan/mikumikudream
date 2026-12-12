@@ -8,7 +8,7 @@
 namespace mmdm {
 namespace operators {
 
-//   Where the document was last saved: the identity of the edit data at that moment, and the file it stands on disk.
+//   Where the edit data was last saved: its identity at that moment, and the file it stands on disk.
 struct SavePoint {
     Identity identity;
 };

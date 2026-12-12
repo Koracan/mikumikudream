@@ -91,7 +91,7 @@ FrameIndex frame_of(const EditData &edit, const View &view) {
     return gizmo_detail::frame_gesture_stands_on(edit, view);
 }
 
-//   The pointer landed on the frame the session stands on; a gesture nobody landed on stays where the document put it.
+//   The pointer landed on the frame the session stands on; a gesture nobody landed on stays where the edit data put it.
 void land_on_displayed_frame(const EditData &edit, const View &view, GizmoGesture &gesture) {
     const int displayed = display_frame(edit, view);
     if (displayed >= 0)

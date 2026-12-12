@@ -63,7 +63,7 @@ struct AppState {
     std::string preroll_source;
     int substeps = 0;
     double step_seconds = 0.0;
-    //   The gravity the document this session runs on carries: the one cell every world input is resolved from.
+    //   The gravity the edit data this session runs on carries: the one cell every world input is resolved from.
     Vec3 gravity;
     bool physics = false;
     //  这一帧世界做了什么：它推进了没有，以及它那一帧的姿态水印（廉价水印：答"姿态变了没有"，不答内容）。

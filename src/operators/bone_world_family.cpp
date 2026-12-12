@@ -22,7 +22,7 @@ namespace operators {
 
 namespace {
 
-//   One bone this reading answers: the name the address resolved to, whether the document carries a key there, and the
+//   One bone this reading answers: the name the address resolved to, whether the edit data carries a key there, and the
 //   world matrix of the settled pose. The matrix is written in the 16-number layout dump_bones writes, so a reader of
 //   either reads the same slots.
 struct BoneWorldRow {
@@ -209,7 +209,7 @@ void register_bone_world_family() {
         "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
         " frame's own motion, with the world's write-back folded in and the controller half run, which is the pose"
         " crossings reads. Every row is 16 numbers in the row-major layout dump_bones writes, translation at 3, 7 and"
-        " 11. keyed says the document's motion carries a key on that bone at that frame, not"
+        " 11. keyed says the edit data's motion carries a key on that bone at that frame, not"
         " that the value holds: a key the world or a chain overwrites is what crossings' overwritten answers. A name"
         " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
         " are refused by name. It writes nothing; the first call per value walks the preview's world once.";

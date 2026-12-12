@@ -122,12 +122,12 @@ std::string param_annotation(const operators::OperatorParam &param) {
 std::string writes_sentence(const operators::Writes &writes) {
     TextBuilder out;
     bool said = false;
-    if (writes.document) {
-        out.literal("Edits the document");
+    if (writes.edit_data) {
+        out.literal("Edits the edit data");
         said = true;
     }
     if (writes.view) {
-        out.literal(writes.document ? " and moves the view" : "Moves the view");
+        out.literal(writes.edit_data ? " and moves the view" : "Moves the view");
         said = true;
     }
     if (writes.history)

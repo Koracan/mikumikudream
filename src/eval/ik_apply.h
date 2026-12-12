@@ -35,7 +35,7 @@ struct HangingWorld {
 
 //  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
 //  非骨控制器按捕获骨的世界变换把它捕获的 rest 与键上的偏移搬到世界，骨型控制器就是那根骨的头。
-//  A candidate pose names the model it belongs to by the number its document gives it, not by the slot it happens to
+//  A candidate pose names the model it belongs to by the number the edit data gives it, not by the slot it happens to
 //  stand in: that number is what the two doors below take, and a slot passed here would silently drop the candidate.
 //   A controller that hangs on a bone of another model stands in that bone's space, so a caller that has this frame's
 //   bindings in hand passes them and reads the one answer the pose itself was solved from; nullptr reads the controller

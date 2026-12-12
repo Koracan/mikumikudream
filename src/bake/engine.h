@@ -12,7 +12,7 @@
 namespace mmdm {
 
 //   One row of the slice a bake walks: a model of the scene as the world reads it - the file its bones, bodies and
-//   joints come from, the action that drives it, and the number its document carries. The action travels by copy (a
+//   joints come from, the action that drives it, and the number the edit data carries. The action travels by copy (a
 //   motion value is a persistent one, so the session cannot move it under the worker), the asset by its path: a parsed
 //   model is not a value the caller can hand over, so the worker parses every row on its own thread.
 struct BakeWorldRow {
@@ -29,7 +29,7 @@ struct BakeRequest {
     std::vector<std::size_t> written_models;
     std::string output_dir;
     //   The name each product takes on where the caller installs it, one per written model in the same order; the
-    //   manifest records the same name, so the two never disagree about which file the document describes. An empty
+    //   manifest records the same name, so the two never disagree about which file the edit data describes. An empty
     //   entry means a name derived from that written model's own file.
     std::vector<std::string> product_names;
     std::string profile;
@@ -42,7 +42,7 @@ struct BakeRequest {
     std::optional<long long> to;
     std::optional<Vec3> gravity;
     //   The pre-roll the world is seeded with and where those four cells came from, resolved by the caller that has both
-    //   the document and the profile in hand: the bake reads them, it never resolves a second time.
+    //   the edit data and the profile in hand: the bake reads them, it never resolves a second time.
     std::optional<ResolvedPreroll> preroll;
     std::string ground_truth;
     Switch physics = Switch::On;

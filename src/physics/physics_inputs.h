@@ -72,7 +72,7 @@ struct ResolvedPhysicsInputs {
 };
 
 //   The digest of one world's inputs: the profile's own numbers and the pre-roll the world is actually seeded with,
-//   which is the profile's segment unless the document rewrote it.
+//   which is the profile's segment unless the edit data rewrote it.
 inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, const PhysicsPrerollSettings &preroll,
                                               const ResolvedPhysicsInputs &inputs) {
     std::uint64_t hash = kPhysicsDigestSeed;
@@ -111,7 +111,7 @@ inline std::uint64_t physics_world_digest(const ResolvedPhysicsInputs &inputs,
     return digest_mix_u64(inputs.inputs_digest, physics_instance_identity_digest(models));
 }
 
-//   The gravity is not a setting of the profile: it is the document's own cell, and every caller hands over the
+//   The gravity is not a setting of the profile: it is the edit data's own cell, and every caller hands over the
 //   one value its run stands on.
 inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profile,
                                                     const PhysicsPrerollSettings &preroll, int substeps,

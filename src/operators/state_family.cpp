@@ -122,7 +122,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
     return state;
 }
 
-//   The state's cells beside the save point this layer's own state carries: the value at which the document on disk
+//   The state's cells beside the save point this layer's own state carries: the value at which the edit data on disk
 //   stands, and what makes the answer dirty or not.
 struct StateCells {
     values::AppState value;

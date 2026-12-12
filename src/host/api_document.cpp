@@ -19,13 +19,13 @@ namespace {
 
 void write_writes(TextBuilder &out, const operators::Writes &writes) {
     out.literal("[");
-    if (writes.document)
-        out.literal("\"document\"");
-    if (writes.document && writes.view)
+    if (writes.edit_data)
+        out.literal("\"edit_data\"");
+    if (writes.edit_data && writes.view)
         out.literal(", ");
     if (writes.view)
         out.literal("\"view\"");
-    if ((writes.document || writes.view) && writes.history)
+    if ((writes.edit_data || writes.view) && writes.history)
         out.literal(", ");
     if (writes.history)
         out.literal("\"history\"");

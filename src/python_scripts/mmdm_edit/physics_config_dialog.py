@@ -275,7 +275,7 @@ class LengthBox(QSpinBox):
 
 
 class PhysicsConfigDialog(QDialog):
-    """The four cells of this document's pre-roll and this run's reading. It keeps no value of its own: every change
+    """The four cells of this edit data's pre-roll and this run's reading. It keeps no value of its own: every change
     is one operator call, and closing it leaves nothing behind."""
 
     def __init__(self, reading, diagnostics, parent=None):

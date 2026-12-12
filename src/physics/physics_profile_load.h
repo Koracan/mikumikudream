@@ -8,7 +8,7 @@
 namespace mmdm {
 
 //   Reading a profile file. The file may also declare a gravity: that is not a setting of the profile but a value
-//   the file imports into the document's own gravity cell, so it travels beside the profile, not inside it.
+//   the file imports into the edit data's own gravity cell, so it travels beside the profile, not inside it.
 struct PhysicsProfileLoad {
     PhysicsProfile profile;
     bool declares_gravity = false;

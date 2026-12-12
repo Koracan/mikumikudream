@@ -22,7 +22,7 @@
 namespace mmdm {
 namespace operators {
 
-//   The document's own two physics cells: which profile it stands on from here on, whether the stepper runs, and the
+//   The edit data's own two physics cells: which profile it stands on from here on, whether the stepper runs, and the
 //   substep count that resolves to.
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed) {
     data.key("profile").text(profile);
@@ -44,8 +44,8 @@ void write_physics_data(OperatorData &data, bool on, const std::string &profile,
         data.key("no_op").truth(true);
 }
 
-//   The four cells in effect and where they come from: what the reading of the document's own pre-roll answers, whether
-//   the call moved the document or found it already saying this.
+//   The four cells in effect and where they come from: what the reading of the edit data's own pre-roll answers, whether
+//   the call moved the edit data or found it already saying this.
 void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool changed) {
     data.key("seed").text(preroll_seed_name(preroll.settings.seed));
     data.key("blend_steps").integer(static_cast<long long>(preroll.settings.blend_steps_in_effect()));
@@ -63,7 +63,7 @@ void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool
         data.key("no_op").truth(true);
 }
 
-//   ---- the document's own two physics cells: the profile name and whether the stepper runs ---------------------
+//   ---- the edit data's own two physics cells: the profile name and whether the stepper runs ---------------------
 AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const EditData &edit, const session::View &,
                                  const session::EditStack &) {
     const std::string op = "set_profile";
@@ -106,7 +106,7 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
         return an_answer_that_moved_nothing(edit);
     }
     ProjectValue project = edit.project();
-    //   A document with the stepper off stands on the substep count that means "no physics"; a document with it on
+    //   Edit data with the stepper off stands on the substep count that means "no physics"; edit data with it on
     //   stands on the count the profile resolves to.
     int substeps = kTheSubstepsWithoutPhysics;
     if (on) {
@@ -118,7 +118,7 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
                 .literal(io::quote(options.profile))
                 .literal(" and that profile cannot be used:");
             write_joined(why, loaded.errors, " | ");
-            return a_refusal(edit, why.literal(" (the physics cell and the profile the document carries are both kept"
+            return a_refusal(edit, why.literal(" (the physics cell and the profile the edit data carries are both kept"
                                                " as they were); nothing was done")
                                        .take());
         }
@@ -131,7 +131,7 @@ AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, c
     return an_answer(a_project_written(edit, project));
 }
 
-//   ---- the document's own pre-roll: four cells landing whole, and the one call that drops them again ------------
+//   ---- the edit data's own pre-roll: four cells landing whole, and the one call that drops them again ------------
 namespace {
 
 //   The four cells one call names, read in full before anything lands: the start is one of the three names, a length is
@@ -147,7 +147,7 @@ bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPr
                    .literal(io::quote(named))
                    .literal(" is not one of ")
                    .literal(preroll_seed_names_text())
-                   .literal("; nothing was written, and the four cells this document declares are kept as they were")
+                   .literal("; nothing was written, and the four cells this edit data declares are kept as they were")
                    .take();
         return false;
     }
@@ -165,7 +165,7 @@ bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPr
                        .integer(asked)
                        .literal(" is not a number of physics steps this pre-roll can run (a length is 0..")
                        .integer(most)
-                       .literal("); nothing was written, and the four cells this document declares are kept as they"
+                       .literal("); nothing was written, and the four cells this edit data declares are kept as they"
                                 " were")
                        .take();
             return false;
@@ -183,7 +183,7 @@ bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPr
                    .literal(": refusing: ")
                    .literal(curve)
                    .literal("; nothing was written, and"
-                            " the four cells this document declares are kept as they were")
+                            " the four cells this edit data declares are kept as they were")
                    .take();
         return false;
     }
@@ -197,9 +197,9 @@ bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPr
 
 }
 
-//   The document's pre-roll, written whole: the four cells land in the document's own physics segment, in one step of the
-//   undo record, and the reading afterwards is what the file will carry. A call that names the cells the document already
-//   declares moves nothing.
+//   The edit data's pre-roll, written whole: the four cells land in the edit data's own physics segment, in one step
+//   of the undo record, and the reading afterwards is what the file will carry. A call that names the cells the edit
+//   data already declares moves nothing.
 AnswerWith<EditData> preroll_written(const Params &params, OperatorData data, const EditData &edit,
                                      const session::View &, const session::EditStack &) {
     const std::string op = "set_preroll";
@@ -218,8 +218,8 @@ AnswerWith<EditData> preroll_written(const Params &params, OperatorData data, co
     return an_answer(std::move(written));
 }
 
-//   The document's pre-roll dropped again: the override goes, so the effective value is the profile's own segment from
-//   here on. A document that declared none is already there and moves nothing.
+//   The edit data's pre-roll dropped again: the override goes, so the effective value is the profile's own segment from
+//   here on. Edit data that declared none is already there and moves nothing.
 AnswerWith<EditData> preroll_reset(const Params &, OperatorData data, const EditData &edit, const session::View &,
                                    const session::EditStack &) {
     const bool declared = edit.project().preroll().overridden;

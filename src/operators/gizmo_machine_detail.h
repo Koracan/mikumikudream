@@ -18,7 +18,7 @@ namespace mmdm {
 namespace operators {
 namespace gizmo_detail {
 
-//   The frame this gesture stands on: its own cell when it landed on one, the frame the document recorded otherwise,
+//   The frame this gesture stands on: its own cell when it landed on one, the frame the edit data recorded otherwise,
 //   and the session's own frame when neither says anything. It reads the view and not a counter, so a gesture that
 //   moves with the cursor cannot fall behind it.
 FrameIndex frame_gesture_stands_on(const EditData &edit, const session::View &view);

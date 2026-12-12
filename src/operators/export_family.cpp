@@ -504,7 +504,7 @@ bool bake_window(const Params &params, const EditData &edit, BakeWindow *window,
 //   The bake's arguments, one per cell: the slice this session's scene composes (every row's action handed over by
 //   copy, so the worker samples memory the session can no longer move under it, and every row's asset by the path its
 //   record names), the rows it writes, the seed the world is built at with the one window every product keeps, and the
-//   profile the document's own cell names. A document with the physics cell off bakes the plain FK motion whatever
+//   profile the edit data's own cell names. Edit data with the physics cell off bakes the plain FK motion whatever
 //   profile it names.
 BakeRequest bake_request(const EditData &edit, const std::vector<std::size_t> &written, const std::string &scratch,
                          const std::vector<std::string> &product_names, const BakeWindow &window) {
