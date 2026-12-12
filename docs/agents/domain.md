@@ -22,7 +22,7 @@ There is no root `GLOSSARY.md`: the map is the entry point, and each context own
 │   │   ├── scene-editing.md
 │   │   ├── physics-time.md
 │   │   ├── rendering.md
-│   │   ├── interface.md
+│   │   ├── gui.md
 │   │   ├── verification.md
 │   │   └── build-distribution.md
 │   └── adr/                           ← every decision
