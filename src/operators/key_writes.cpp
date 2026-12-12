@@ -64,7 +64,7 @@ AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, cons
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
+        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const NumbersView translation_numbers = param_numbers(params, "translation");
     const NumbersView rotation_numbers = param_numbers(params, "rotation");
     BoneKeyNumbers numbers;
@@ -81,7 +81,7 @@ AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, cons
     const BoneKeyOutcome outcome =
         motion_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
-        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
+        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     if (data.writing())
         write_key_set_data(data, name, outcome);
     return an_answer(std::move(*outcome.value));
@@ -93,13 +93,13 @@ AnswerWith<EditData> named_key_deleted(const Params &params, OperatorData data, 
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
-        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
+        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const long long frame = param_integer(params, "frame");
     const std::string name{param_text(params, "name")};
     BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Delete, name,
                                                 static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
-        return keep_document(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
+        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     const MotionValue *after = outcome.value->motion_of(cells.index);
     const BoneTrackValue *bone_track = after == nullptr ? nullptr : bone_track_named(*after, name);
     const ControllerTrackValue *controller_track = after == nullptr ? nullptr : controller_track_named(*after, name);
@@ -328,7 +328,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
 AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, const EditData &edit,
                                           const session::View &view, const session::EditStack &) {
     const std::string op = "_delete_key";
-    const auto refused = [&](const TextBuilder &why) { return keep_document(AnswerWith<EditData>{}, edit, why); };
+    const auto refused = [&](const TextBuilder &why) { return keep_edit_data(AnswerWith<EditData>{}, edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
     if (selected.empty())
         return refused(TextBuilder().literal(op).literal(

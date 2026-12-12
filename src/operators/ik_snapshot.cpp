@@ -164,8 +164,8 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
                                    .take());
     //   The pose the picture shows is the edit data's own and not a gesture in flight: what a Return lands is a key of
     //   the motion, so a candidate the screen holds is not what this call reads.
-    const session::View document_view = session::write_candidate(view, GestureOverride{});
-    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, document_view, frame);
+    const session::View candidate_view = session::write_candidate(view, GestureOverride{});
+    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, candidate_view, frame);
     if (model >= poses.size())
         return a_refusal(edit, TextBuilder()
                                    .literal(op)

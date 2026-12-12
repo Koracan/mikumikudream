@@ -132,8 +132,8 @@ using OperatorResult = AnswerCommon;
 
 //   The answer a call that wrote nothing hands back: a landing has no way to skip a cell an answer wrote, so the only
 //   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
-AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
-AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const TextBuilder &why);
+AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
+AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const TextBuilder &why);
 
 //   The same for a call that writes two cells: a refusal hands both of them back as they came in, because a landing has
 //   no way to skip a cell an answer wrote.

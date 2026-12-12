@@ -148,7 +148,7 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
     return cell;
 }
 
-session::View view_on_the_document(const EditData &edit, const session::View &view) {
+session::View view_on_the_edit_data(const EditData &edit, const session::View &view) {
     if (index_of_model(edit, view.selection().model_identity) < edit.models())
         return view;
     if (edit.models() == 0)

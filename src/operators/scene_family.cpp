@@ -165,47 +165,47 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
                                  const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
     if (!param_named(params, "identity"))
-        return keep_document(std::move(answer), edit,
-                             "move_model: refusing: nobody named the model to move - a move names the model the way"
-                             " the readings write it down (#3), and a position is not an identity; nothing was"
-                             " done");
+        return keep_edit_data(std::move(answer), edit,
+                              "move_model: refusing: nobody named the model to move - a move names the model the way"
+                              " the readings write it down (#3), and a position is not an identity; nothing was"
+                              " done");
     std::size_t from = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &from, &refusal))
-        return keep_document(
+        return keep_edit_data(
             std::move(answer), edit,
             TextBuilder().literal("move_model: refusing: ").literal(refusal).literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, from);
     const long long to = param_integer(params, "to");
     if (to < 0)
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("move_model: refusing: the position ")
-                                 .integer(to)
-                                 .literal(" is negative, and a position in the scene's order is a whole number from"
-                                          " 0; nothing was done"));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("move_model: refusing: the position ")
+                                  .integer(to)
+                                  .literal(" is negative, and a position in the scene's order is a whole number from"
+                                           " 0; nothing was done"));
     if (static_cast<std::size_t>(to) >= edit.models())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("move_model: refusing: the value holds ")
-                                 .integer(static_cast<long long>(edit.models()))
-                                 .literal(" model instance(s) and only the positions 0..")
-                                 .integer(static_cast<long long>(edit.models() - 1))
-                                 .literal(" exist (asked for position ")
-                                 .integer(to)
-                                 .literal("); nothing was done"));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("move_model: refusing: the value holds ")
+                                  .integer(static_cast<long long>(edit.models()))
+                                  .literal(" model instance(s) and only the positions 0..")
+                                  .integer(static_cast<long long>(edit.models() - 1))
+                                  .literal(" exist (asked for position ")
+                                  .integer(to)
+                                  .literal("); nothing was done"));
     if (from == static_cast<std::size_t>(to))
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("move_model: refusing: ")
-                                 .literal(identity)
-                                 .literal(" already stands at position ")
-                                 .integer(to)
-                                 .literal(": that is where it already stands, so nothing was moved and no undo entry"
-                                          " was made; nothing was done"));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("move_model: refusing: ")
+                                  .literal(identity)
+                                  .literal(" already stands at position ")
+                                  .integer(to)
+                                  .literal(": that is where it already stands, so nothing was moved and no undo entry"
+                                           " was made; nothing was done"));
     WrittenEdit written = a_model_moved(edit, from, static_cast<std::size_t>(to));
     if (!written.landed())
-        return keep_document(
+        return keep_edit_data(
             std::move(answer), edit,
             TextBuilder().literal("move_model: refusing: ").literal(written.problem).literal("; nothing was done"));
     answer.edit() = std::move(written.value);

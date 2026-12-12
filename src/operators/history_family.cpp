@@ -56,11 +56,11 @@ void write_refused_step_data(OperatorData &data, const char *action) {
 //   One checkpoint: the value this session now holds goes on the history. The value is the only judge: a scope that
 //   landed the value the cursor already names is not a step.
 AnswerWith<session::EditStack> checkpoint_of_this_scope(const Params &params, OperatorData data,
-                                                        const EditData &document, const session::View &,
+                                                        const EditData &edit_data, const session::View &,
                                                         const session::EditStack &history) {
     const std::string label = label_named(params);
     session::EditStack pushed = history;
-    const bool appended = pushed.push_checkpoint(label, document);
+    const bool appended = pushed.push_checkpoint(label, edit_data);
     write_checkpoint_data(data, label, appended, pushed.depth(), pushed.cursor());
     AnswerWith<session::EditStack> answer;
     answer.history() = std::move(pushed);
@@ -71,7 +71,7 @@ AnswerWith<session::EditStack> checkpoint_of_this_scope(const Params &params, Op
 //   history that move names. A value the history does not hold yet is refused by name, because a scope that has
 //   written and not closed has no step above or below it.
 AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool undo_direction, OperatorData data,
-                                                                         const EditData &document,
+                                                                         const EditData &edit_data,
                                                                          const session::View &view,
                                                                          const session::EditStack &history) {
     const char *action = undo_direction ? "undo" : "redo";
@@ -79,7 +79,7 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
     const std::size_t cursor = history.cursor();
     const auto refused = [&](const TextBuilder &why) {
         AnswerWith<EditData, session::View, session::EditStack> answer;
-        answer.edit() = document;
+        answer.edit() = edit_data;
         answer.view() = view;
         answer.history() = history;
         write_refused_step_data(data, action);
@@ -87,7 +87,7 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
         return answer;
     };
 
-    if (document.identity() != history.history_cell_identity())
+    if (edit_data.identity() != history.history_cell_identity())
         return refused(
             TextBuilder()
                 .literal("undo stack: there is no step to ")
@@ -119,23 +119,23 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
 
     AnswerWith<EditData, session::View, session::EditStack> answer;
     answer.edit() = *target;
-    answer.view() = view_on_the_document(*target, view);
+    answer.view() = view_on_the_edit_data(*target, view);
     answer.history() = std::move(stepped);
     write_step_data(data, action, label, answer.edit().identity().hex(), depth_after, cursor_after);
     return answer;
 }
 
 AnswerWith<EditData, session::View, session::EditStack> step_back(const Params &, OperatorData data,
-                                                                  const EditData &document, const session::View &view,
+                                                                  const EditData &edit_data, const session::View &view,
                                                                   const session::EditStack &history) {
-    return a_step_of_cursor(true, data, document, view, history);
+    return a_step_of_cursor(true, data, edit_data, view, history);
 }
 
 AnswerWith<EditData, session::View, session::EditStack> step_forward(const Params &, OperatorData data,
-                                                                     const EditData &document,
+                                                                     const EditData &edit_data,
                                                                      const session::View &view,
                                                                      const session::EditStack &history) {
-    return a_step_of_cursor(false, data, document, view, history);
+    return a_step_of_cursor(false, data, edit_data, view, history);
 }
 
 using CheckpointWriter = decltype(&checkpoint_of_this_scope);

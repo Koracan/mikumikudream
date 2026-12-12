@@ -519,8 +519,8 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
         return answer;
     }
 
-    const session::View document_view = session::write_candidate(view, GestureOverride{});
-    const std::vector<ModelEvaluation> &before = derived_store().pose_at(edit, document_view, frame);
+    const session::View candidate_view = session::write_candidate(view, GestureOverride{});
+    const std::vector<ModelEvaluation> &before = derived_store().pose_at(edit, candidate_view, frame);
     if (model >= before.size()) {
         answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: this frame's evaluation carries no row for the model this call names; nothing was read"));
@@ -565,7 +565,8 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
                               .literal("' for the chain to pull to; nothing was read"));
             return answer;
         }
-        IkTrialSolve solved = derived_store().trial_solve_chain(edit, document_view, frame, model, ik_bone, goal_world);
+        IkTrialSolve solved =
+            derived_store().trial_solve_chain(edit, candidate_view, frame, model, ik_bone, goal_world);
         trial.ok = solved.ok;
         trial.problem = std::move(solved.problem);
         trial.outcome = solved.outcome;
@@ -586,7 +587,7 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
 
     //   The frame's pose again, because the machine that answered a trial is the one that holds it: both reads are the
     //   same cell, and what a trial leaves there is the frame it found.
-    const std::vector<ModelEvaluation> &settled = derived_store().pose_at(edit, document_view, frame);
+    const std::vector<ModelEvaluation> &settled = derived_store().pose_at(edit, candidate_view, frame);
     const ModelEvaluation &pose = settled[model];
     const std::vector<ChainBone> moved = in_the_order_a_write_lands_them(
         the_bones_a_chain_moves(*covered, pose.bones, asset->skeleton), asset->skeleton);

@@ -14,14 +14,14 @@ void AnswerCommon::refuse(const std::string &why) {
 
 void AnswerCommon::refuse(const TextBuilder &why) { refuse(std::string(why.value())); }
 
-AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
+AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
     answer.edit() = edit;
     answer.refuse(why);
     return answer;
 }
 
-AnswerWith<EditData> keep_document(AnswerWith<EditData> answer, const EditData &edit, const TextBuilder &why) {
-    return keep_document(std::move(answer), edit, std::string(why.value()));
+AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const TextBuilder &why) {
+    return keep_edit_data(std::move(answer), edit, std::string(why.value()));
 }
 
 AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,

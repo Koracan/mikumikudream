@@ -196,8 +196,8 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     ik_chains_of(*planned.plan, reading.list);
     //   这一帧的两个点与驱动格是同一帧：按文档的求值读一次，每个住处按它自己的空间搬到世界。手势候选不在答案里，
     //   它是屏幕上的那一份，不是文档的那一份。
-    const session::View document_view = session::write_candidate(view, GestureOverride{});
-    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, document_view, reading.frame);
+    const session::View candidate_view = session::write_candidate(view, GestureOverride{});
+    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, candidate_view, reading.frame);
     if (model < poses.size()) {
         const ModelEvaluation &pose = poses[model];
         PlannedControllers controllers;

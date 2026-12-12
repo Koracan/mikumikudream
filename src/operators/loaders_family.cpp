@@ -50,7 +50,7 @@ struct ProjectLoad {
 //   The edit data a project file holds. Every reference the file names is read before the value is handed back: a file
 //   this call cannot read refuses the whole load, because taking the readable ones would silently drop models from the
 //   scene it says it has.
-ProjectLoad document_a_project_file_holds(const std::string &path) {
+ProjectLoad load_a_project_file(const std::string &path) {
     ProjectLoad load;
     std::vector<std::uint8_t> bytes;
     std::string read_error;
@@ -64,13 +64,13 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
         return load;
     }
     format::ProjectDocument doc;
-    std::string document_error;
-    if (!format::read_project(bytes, &doc, &document_error)) {
+    std::string edit_data_error;
+    if (!format::read_project(bytes, &doc, &edit_data_error)) {
         load.problem = TextBuilder()
                            .literal("opening project ")
                            .literal(io::quote(path))
                            .literal(" failed: ")
-                           .literal(document_error)
+                           .literal(edit_data_error)
                            .take();
         return load;
     }
@@ -148,7 +148,7 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
 
 //   The facts every loader of the whole edit data answers with: the counts it used to spell out, and the timeline
 //   it stands on. A loader of keys instead writes the counts of the keys it landed and of the ones it left out.
-void write_document_data(OperatorData data, const EditData &value) {
+void write_edit_data(OperatorData data, const EditData &value) {
     data.key("instances").integer(static_cast<long long>(value.models()));
     data.key("camera_keys").integer(static_cast<long long>(value.camera_keys().size()));
     data.key("start_frame").integer(static_cast<long long>(value.start_frame()));
@@ -158,7 +158,7 @@ void write_document_data(OperatorData data, const EditData &value) {
 //   The edit data a new project stands on, and the camera aspect only when the call named one: a call that named none
 //   answers exactly the cells it always did.
 void write_new_project_data(OperatorData data, const EditData &fresh, bool aspect_named) {
-    write_document_data(data, fresh);
+    write_edit_data(data, fresh);
     data.key("profile").text(fresh.project().session().profile);
     data.key("physics").truth(fresh.project().session().physics);
     if (aspect_named)
@@ -167,7 +167,7 @@ void write_new_project_data(OperatorData data, const EditData &fresh, bool aspec
 
 void write_opened_project_data(OperatorData data, const std::string &path, const EditData &opened) {
     data.key("path").text(path);
-    write_document_data(data, opened);
+    write_edit_data(data, opened);
 }
 
 //   The edit data a new project stands on, and the view born with it: a session that takes new edit data stands where
@@ -208,7 +208,7 @@ AnswerWith<EditData, session::View> project_this_call_names(const Params &params
                          TextBuilder().literal("open_project: refusing: this call names no path, and a"
                                                " project is read from a file - name one (nothing was read,"
                                                " and the project that is open is kept as it was)"));
-    ProjectLoad load = document_a_project_file_holds(path);
+    ProjectLoad load = load_a_project_file(path);
     if (!load.problem.empty())
         return keep_both(std::move(answer), edit, view,
                          TextBuilder()
@@ -218,7 +218,7 @@ AnswerWith<EditData, session::View> project_this_call_names(const Params &params
     state.project_path = path;
     state.save_point.identity = load.edit.identity();
     answer.edit() = std::move(load.edit);
-    answer.view() = view_on_the_document(answer.edit(), view);
+    answer.view() = view_on_the_edit_data(answer.edit(), view);
     write_opened_project_data(data, path, answer.edit());
     return answer;
 }
@@ -275,14 +275,14 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     AnswerWith<EditData> answer;
     const std::string path{param_text(params, "path")};
     if (path.empty())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder().literal("open_motion: refusing: this call names no path, and a motion"
-                                                   " is read from a file - name one (nothing was added: the model"
-                                                   " the selection stands on keeps the motion it already had)"));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder().literal("open_motion: refusing: this call names no path, and a motion"
+                                                    " is read from a file - name one (nothing was added: the model"
+                                                    " the selection stands on keeps the motion it already had)"));
     const session::CurrentModel standing = current_model(edit, view);
     if (!standing.present) {
         if (edit.models() == 0)
-            return keep_document(
+            return keep_edit_data(
                 std::move(answer), edit,
                 TextBuilder()
                     .literal("open_motion: refusing: opening motion ")
@@ -290,7 +290,7 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
                     .literal(": this scene holds no model instance at all - what is missing is a model, because a"
                              " motion is the key set of one model and there is none here to hold these keys")
                     .literal(kNoKeyWasWritten));
-        return keep_document(
+        return keep_edit_data(
             std::move(answer), edit,
             TextBuilder()
                 .literal("open_motion: refusing: opening motion ")
@@ -304,23 +304,23 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     }
     const ModelAsset *asset = asset_of(edit, standing.index);
     if (asset == nullptr)
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("opening motion ")
-                                 .literal(io::quote(path))
-                                 .literal(" failed: the model ")
-                                 .integer(static_cast<long long>(standing.index))
-                                 .literal(" of this scene has no asset this run parsed")
-                                 .literal(kTheFileWasNotRead));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("opening motion ")
+                                  .literal(io::quote(path))
+                                  .literal(" failed: the model ")
+                                  .integer(static_cast<long long>(standing.index))
+                                  .literal(" of this scene has no asset this run parsed")
+                                  .literal(kTheFileWasNotRead));
     const MotionFileRead read = halves_a_motion_file_holds(path, asset);
     if (!read.problem.empty())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("opening motion ")
-                                 .literal(io::quote(path))
-                                 .literal(" failed:")
-                                 .literal(read.problem)
-                                 .literal(kTheFileWasNotRead));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("opening motion ")
+                                  .literal(io::quote(path))
+                                  .literal(" failed:")
+                                  .literal(read.problem)
+                                  .literal(kTheFileWasNotRead));
     const FrameIndex shift = frame_this_session_stands_on(edit, view);
     MotionMergeWrite write;
     write.model = standing.index;
@@ -328,13 +328,13 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
     write.shift = shift;
     WrittenEdit written = a_motion_merged(edit, write);
     if (!written.landed())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("opening motion ")
-                                 .literal(io::quote(path))
-                                 .literal(" failed: ")
-                                 .literal(written.problem)
-                                 .literal(kNoKeyWasWritten));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("opening motion ")
+                                  .literal(io::quote(path))
+                                  .literal(" failed: ")
+                                  .literal(written.problem)
+                                  .literal(kNoKeyWasWritten));
     EditData landing = std::move(written.value);
     answer.edit() = landing;
     write_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index),
@@ -351,33 +351,33 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
     AnswerWith<EditData> answer;
     const std::string path{param_text(params, "path")};
     if (path.empty())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder().literal("open_camera: refusing: it has to name the .vmd whose camera"
-                                                   " track this scene takes (an unnamed import would write"
-                                                   " nothing and a green exit code would then be read as a track"
-                                                   " that landed); nothing was done"));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder().literal("open_camera: refusing: it has to name the .vmd whose camera"
+                                                    " track this scene takes (an unnamed import would write"
+                                                    " nothing and a green exit code would then be read as a track"
+                                                    " that landed); nothing was done"));
     const MotionFileRead read = halves_a_motion_file_holds(path, nullptr);
     if (!read.problem.empty())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("opening the camera track of ")
-                                 .literal(io::quote(path))
-                                 .literal(" failed:")
-                                 .literal(read.problem)
-                                 .literal(kTheFileWasNotRead));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("opening the camera track of ")
+                                  .literal(io::quote(path))
+                                  .literal(" failed:")
+                                  .literal(read.problem)
+                                  .literal(kTheFileWasNotRead));
     const FrameIndex shift = frame_this_session_stands_on(edit, view);
     CameraTrackWrite write;
     write.keys = read.camera.camera_keyframes;
     write.shift = shift;
     WrittenEdit written = a_camera_track_merged(edit, write);
     if (!written.landed())
-        return keep_document(std::move(answer), edit,
-                             TextBuilder()
-                                 .literal("opening the camera track of ")
-                                 .literal(io::quote(path))
-                                 .literal(" failed: ")
-                                 .literal(written.problem)
-                                 .literal(kNoKeyWasWritten));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal("opening the camera track of ")
+                                  .literal(io::quote(path))
+                                  .literal(" failed: ")
+                                  .literal(written.problem)
+                                  .literal(kNoKeyWasWritten));
     EditData landing = std::move(written.value);
     answer.edit() = landing;
     write_loaded_camera_data(data, path, write.keys.size(), shift, landing, read.motion.bone_keyframe_count(),

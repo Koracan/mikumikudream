@@ -69,7 +69,7 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
 //   edit data's first model with none of the marks that belonged to the model it left, and edit data that carries no
 //   model leaves a selection that names none. A scene that holds a model always stands on one, and this is the one
 //   place a write that can land a different set of models puts the selection back on one.
-session::View view_on_the_document(const EditData &edit, const session::View &view);
+session::View view_on_the_edit_data(const EditData &edit, const session::View &view);
 
 //   The names a selection holds. The asset is the one the standing model's record names; a session that stands on no
 //   model holds no selection, and a bone index the skeleton does not carry is not a name.
