@@ -28,7 +28,7 @@ SAVE_ASKS = ["dialog.save-project.caption", [["dialog.filter.project-binary", "*
 GUARD_SENTENCE = "nobody could answer it"
 NOTHING_SENTENCE = "nothing was saved"
 CELLS = ("has_model", "instances", "frame", "start_frame", "project_path", "model_identity", "model_name",
-         "model_path", "edit_identity", "history_cell_identity")
+         "model_path", "edit_identity", "history_checkpoint_identity")
 
 PROBE = """
 import json

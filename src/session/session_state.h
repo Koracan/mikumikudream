@@ -29,9 +29,9 @@ enum class SessionCell {
     MaxKeyFrame,
     UndoDepth,
     UndoCursor,
-    //   值那一半与格子那一半各自的身份：两者相等就是"手上的值就是游标站着的那一格"（不变量本身）。
+    //   值那一半与检查点那一半各自的身份：两者相等就是"手上的值就是游标站着的那个检查点"（不变量本身）。
     EditIdentity,
-    HistoryCellIdentity,
+    HistoryCheckpointIdentity,
     SelectedBone,
     SelectedBoneName,
     //   当前模型就是选择里那一格：下标与它那一份 reference 是同一个事实的两读法。
@@ -113,9 +113,9 @@ struct SessionStateCells {
     long long max_key_frame = 0;
     long long undo_depth = 0;
     long long undo_cursor = 0;
-    //   编辑数据的身份与撤销史游标所站那一格值的身份（都是 sha256 的十六进制）：两个相等就是不变量成立。
+    //   编辑数据的身份与撤销史游标所站那个检查点值的身份（都是 sha256 的十六进制）：两个相等就是不变量成立。
     std::string edit_identity;
-    std::string history_cell_identity;
+    std::string history_checkpoint_identity;
     long long selected_bone = -1;
     std::string selected_bone_name;
     CurrentModel current_model;

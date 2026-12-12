@@ -24,15 +24,15 @@ namespace operators {
 
 namespace {
 
-//   The state's stamp is the three values' own identities and the history's cells, and nothing else: a snapshot
-//   answers while the value, the view and the history stand where they stood.
+//   The state's stamp is the three values' own identities and the checkpoint of the history, and nothing else: a
+//   snapshot answers while the value, the view and the history stand where they stood.
 StateStamp state_stamp(const EditData &edit, const session::View &view, const session::EditStack &history) {
     StateStamp stamp;
     stamp.edit_version = edit.identity();
     stamp.view = view.identity();
     stamp.undo_depth = history.depth();
     stamp.undo_cursor = history.cursor();
-    stamp.history_cell = history.history_cell_identity();
+    stamp.history_checkpoint = history.history_checkpoint_identity();
     return stamp;
 }
 
@@ -91,7 +91,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.undo_depth = history.depth();
             state.undo_cursor = history.cursor();
             state.edit_identity = edit.identity().hex();
-            state.history_cell_identity = history.history_cell_identity().hex();
+            state.history_checkpoint_identity = history.history_checkpoint_identity().hex();
 
             state.profile = options.profile;
             state.substeps = options.substeps;
@@ -143,7 +143,7 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.undo_depth = static_cast<long long>(value.undo_depth);
     cells.undo_cursor = static_cast<long long>(value.undo_cursor);
     cells.edit_identity = value.edit_identity;
-    cells.history_cell_identity = value.history_cell_identity;
+    cells.history_checkpoint_identity = value.history_checkpoint_identity;
     cells.selected_bone = value.selected_bone;
     cells.selected_bone_name = value.selected_bone_name;
     cells.current_model = value.current_model;

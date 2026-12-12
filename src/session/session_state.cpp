@@ -53,8 +53,8 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
     case SessionCell::EditIdentity:
         out.text(cells.edit_identity);
         return;
-    case SessionCell::HistoryCellIdentity:
-        out.text(cells.history_cell_identity);
+    case SessionCell::HistoryCheckpointIdentity:
+        out.text(cells.history_checkpoint_identity);
         return;
     case SessionCell::SelectedBone:
         out.integer(cells.selected_bone);
@@ -204,7 +204,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::UndoDepth, "undo_depth", SessionCellWhen::Always},
         {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::Always},
         {SessionCell::EditIdentity, "edit_identity", SessionCellWhen::Always},
-        {SessionCell::HistoryCellIdentity, "history_cell_identity", SessionCellWhen::Always},
+        {SessionCell::HistoryCheckpointIdentity, "history_checkpoint_identity", SessionCellWhen::Always},
         {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::Always},
         {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::Always},
         {SessionCell::ModelIndex, "model_index", SessionCellWhen::WhenTheCurrentModelIsNamed},

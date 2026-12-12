@@ -45,7 +45,7 @@ for value in (2.25, 2.5, 2.75):
     call('keypose', bone=None, frame=-1)
     cells = call('state')['data']
     seen.append({"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
-                 "edit": cells["edit_identity"], "cell": cells["history_cell_identity"]})
+                 "edit": cells["edit_identity"], "cell": cells["history_checkpoint_identity"]})
 #   这一层还没收尾，就没有可退的一格：撤销按名拒绝，而不是自己先把这一笔压成一格再退。
 refused = ""
 try:
@@ -75,7 +75,7 @@ import mmdm
 def read():
     cells = call("state")["data"]
     return {"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
-            "edit": cells["edit_identity"], "cell": cells["history_cell_identity"],
+            "edit": cells["edit_identity"], "cell": cells["history_checkpoint_identity"],
             "frame": cells["frame"]}
 
 before = read()
@@ -239,10 +239,10 @@ def scope_problems(arm):
         if step["edit"] == step["cell"]:
             problems.append("after write %d the value is already the cell the cursor names (%r): this arm has no"
                             " premise to judge the checkpoint on" % (index + 1, str(step["edit"])[:16]))
-    if after["edit_identity"] != after["history_cell_identity"]:
+    if after["edit_identity"] != after["history_checkpoint_identity"]:
         problems.append("after the scope closed the value is %r and the cell its cursor names is %r: the checkpoint"
                         " did not make the cell"
-                        % (str(after["edit_identity"])[:16], str(after["history_cell_identity"])[:16]))
+                        % (str(after["edit_identity"])[:16], str(after["history_checkpoint_identity"])[:16]))
     refused = witness.get("refused") or ""
     if "no step to undo yet" not in refused:
         problems.append("an undo inside the scope that wrote was not refused by name (%r): one step is one scope, and"

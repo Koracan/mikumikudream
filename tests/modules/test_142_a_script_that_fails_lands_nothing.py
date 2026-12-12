@@ -35,7 +35,7 @@ READING = a_script(
     "import mmdm",
     "seen = mmdm.ops.state()",
     "result = {'edit_identity': seen['edit_identity'], 'undo_depth': seen['undo_depth'],",
-    "          'undo_cursor': seen['undo_cursor'], 'cell': seen['history_cell_identity']}",
+    "          'undo_cursor': seen['undo_cursor'], 'cell': seen['history_checkpoint_identity']}",
 )
 
 A_FRAME = [100]

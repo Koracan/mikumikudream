@@ -16,7 +16,7 @@ namespace operators {
 
 bool StateStamp::same_version(const StateStamp &other) const {
     return edit_version == other.edit_version && view == other.view && undo_depth == other.undo_depth &&
-           undo_cursor == other.undo_cursor && history_cell == other.history_cell;
+           undo_cursor == other.undo_cursor && history_checkpoint == other.history_checkpoint;
 }
 
 bool DerivedStore::state_still_answers(const StateStamp &now) const {

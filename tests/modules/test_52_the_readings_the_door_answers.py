@@ -34,7 +34,7 @@ def asked(the_name, **params):
 def cells():
     state = call("state")["data"]
     look = call("_appearance")["data"]
-    return {"edit": state["edit_identity"], "history": state["history_cell_identity"],
+    return {"edit": state["edit_identity"], "history": state["history_checkpoint_identity"],
             "view": look["view_key"], "depth": state["undo_depth"], "frame": state["frame"]}
 
 

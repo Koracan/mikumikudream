@@ -45,15 +45,15 @@ struct EditProductEvidence {
     std::string problem;
 };
 
-//   The cells the state answer is computed from, one per owner: the three values' own identities and the cells of the
-//   history it reads. Nothing a host or a machine holds is in here, so "does this snapshot still answer" is one
+//   The cells the state answer is computed from, one per owner: the three values' own identities and the checkpoint of
+//   the history it reads. Nothing a host or a machine holds is in here, so "does this snapshot still answer" is one
 //   comparison of identities and never a second counter.
 struct StateStamp {
     Identity edit_version;
     Identity view;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
-    Identity history_cell;
+    Identity history_checkpoint;
 
     bool same_version(const StateStamp &other) const;
 };
@@ -476,9 +476,9 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
     long long bytes = 0;
     for (const std::string *text :
          {&value.model_path, &value.model_name, &value.model_identity, &value.model_reference, &value.edit_identity,
-          &value.history_cell_identity, &value.selected_bone_name, &value.selected_morph, &value.selected_controller,
-          &value.project_path, &value.profile, &value.profile_origin, &value.preroll_seed, &value.pose_sha256,
-          &value.preview, &value.render_device})
+          &value.history_checkpoint_identity, &value.selected_bone_name, &value.selected_morph,
+          &value.selected_controller, &value.project_path, &value.profile, &value.profile_origin, &value.preroll_seed,
+          &value.pose_sha256, &value.preview, &value.render_device})
         bytes += static_cast<long long>(text->size());
     bytes += bytes_of_model_rows(value.models) + bytes_of_texts(value.selected_bones) +
              bytes_of_texts(value.selected_morphs) + bytes_of_texts(value.gesture_bones) +

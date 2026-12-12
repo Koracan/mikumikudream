@@ -23,8 +23,8 @@ std::string label_named(const Params &params) {
 }
 
 //   One checkpoint's cells: whether the value this scope landed became a step, what that step is called, and where the
-//   cursor stands afterwards. A value the cursor already names is the cell the history already holds, so nothing was
-//   appended and the answer says so as no_op.
+//   cursor stands afterwards. A value the cursor already names is the checkpoint the history already holds, so nothing
+//   was appended and the answer says so as no_op.
 void write_checkpoint_data(OperatorData &data, const std::string &label, bool appended, std::size_t depth,
                            std::size_t cursor) {
     data.key("checkpoint").truth(appended);
@@ -35,9 +35,9 @@ void write_checkpoint_data(OperatorData &data, const std::string &label, bool ap
         data.key("no_op").truth(true);
 }
 
-//   One step of the cursor: which way it moved, the cell it landed on and where it stands now. It is written where the
-//   step did land; a step with nothing above or below it is the refusal below, which writes the direction and nothing
-//   else.
+//   One step of the cursor: which way it moved, the checkpoint it landed on and where it stands now. It is written
+//   where the step did land; a step with nothing above or below it is the refusal below, which writes the direction and
+//   nothing else.
 void write_step_data(OperatorData &data, const char *action, const std::string &label,
                      const std::string &landed_identity, std::size_t depth, std::size_t cursor) {
     data.key("action").text(action);
@@ -67,7 +67,7 @@ AnswerWith<session::EditStack> checkpoint_of_this_scope(const Params &params, Op
     return answer;
 }
 
-//   Undo and redo are one implementation: the only difference is which way the cursor moves and which cell of the
+//   Undo and redo are one implementation: the only difference is which way the cursor moves and which checkpoint of the
 //   history that move names. A value the history does not hold yet is refused by name, because a scope that has
 //   written and not closed has no step above or below it.
 AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool undo_direction, OperatorData data,
@@ -87,7 +87,7 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
         return answer;
     };
 
-    if (edit_data.identity() != history.history_cell_identity())
+    if (edit_data.identity() != history.history_checkpoint_identity())
         return refused(
             TextBuilder()
                 .literal("undo stack: there is no step to ")
@@ -99,9 +99,9 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
                 .integer(static_cast<long long>(cursor))
                 .literal(")"));
 
-    const session::UndoEntry *entry = undo_direction ? history.entry_above() : history.entry_below();
+    const session::Checkpoint *checkpoint = undo_direction ? history.checkpoint_above() : history.checkpoint_below();
     const EditData *target = undo_direction ? history.value_above() : history.value_below();
-    if (entry == nullptr || target == nullptr)
+    if (checkpoint == nullptr || target == nullptr)
         return refused(TextBuilder()
                            .literal("undo stack: there is nothing to ")
                            .literal(action)
@@ -115,7 +115,7 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
     stepped.set_cursor(undo_direction ? cursor - 1 : cursor + 1);
     const std::size_t depth_after = stepped.depth();
     const std::size_t cursor_after = stepped.cursor();
-    const std::string label = entry->label;
+    const std::string label = checkpoint->label;
 
     AnswerWith<EditData, session::View, session::EditStack> answer;
     answer.edit() = *target;
@@ -161,7 +161,7 @@ void register_history_family() {
         " sooner. It writes the history and nothing else";
     checkpoint.params = {OperatorParam{
         "label", false,
-        "what this cell is called in the history; left out means 'checkpoint'. The scope close names it after the"
+        "what this checkpoint is called in the history; left out means 'checkpoint'. The scope close names it after the"
         " last call in the scope that wrote the edit data",
         "", ParamType::Text, false}};
     checkpoint.declares_data = [](io::DataSink &sink) {
@@ -174,13 +174,13 @@ void register_history_family() {
 
     Operator undo{"undo"};
     undo.summary =
-        "step the history's cursor back one cell and hand back that cell's edit data, with the history the cursor"
-        " now names. It writes the edit data and the history, and it stands the selection on a model that cell carries:"
-        " the one it already stood on while the cell carries that identity, and the cell's first model otherwise (a"
-        " cell that carries no model leaves a selection that names none). A scope that has written the edit data and"
-        " has not closed has no step to take back - one step is one scope, so a script pushes a checkpoint of its own"
-        " first; action names the direction the cursor was asked for, and it is there whether the step landed or the"
-        " history refused it";
+        "step the history's cursor back one checkpoint and hand back that checkpoint's edit data, with the history"
+        " the cursor now names. It writes the edit data and the history, and it stands the selection on a model that"
+        " checkpoint carries: the one it already stood on while the checkpoint carries that identity, and the"
+        " checkpoint's first model otherwise (a checkpoint that carries no model leaves a selection that names none)."
+        " A scope that has written the edit data and has not closed has no step to take back - one step is one scope,"
+        " so a script pushes a checkpoint of its own first; action names the direction the cursor was asked for, and it"
+        " is there whether the step landed or the history refused it";
     undo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_step_data(data, "undo", std::string(), std::string(), 0, 0);
@@ -191,12 +191,13 @@ void register_history_family() {
 
     Operator redo{"redo"};
     redo.summary =
-        "step the history's cursor forward one cell and hand back that cell's edit data, with the history the cursor"
-        " now names. It writes the edit data and the history, and it stands the selection on a model that cell carries:"
-        " the one it already stood on while the cell carries that identity, and the cell's first model otherwise (a"
-        " cell that carries no model leaves a selection that names none). A step taken after an undo starts a new tail"
-        " and drops the cells that stood above the cursor; action names the direction the cursor was asked for, and it"
-        " is there whether the step landed or the history refused it";
+        "step the history's cursor forward one checkpoint and hand back that checkpoint's edit data, with the history"
+        " the cursor now names. It writes the edit data and the history, and it stands the selection on a model that"
+        " checkpoint carries: the one it already stood on while the checkpoint carries that identity, and the"
+        " checkpoint's first model otherwise (a checkpoint that carries no model leaves a selection that names none)."
+        " A step taken after an undo starts a new tail and drops the checkpoints that stood above the cursor; action"
+        " names the direction the cursor was asked for, and it is there whether the step landed or the history refused"
+        " it";
     redo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_step_data(data, "redo", std::string(), std::string(), 0, 0);
