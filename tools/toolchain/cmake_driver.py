@@ -304,12 +304,15 @@ class Toolchain:
         env.update(extra_env or {})
         return env
 
-    def run(self, argv, cwd=None, extra_env=None):
-        """在编译器环境里跑一条命令，输出原样透传；extra_env 只加少数几个变量。
+    def run(self, argv, cwd=None, extra_env=None, capture=False):
+        """在编译器环境里跑一条命令；输出默认原样透传，capture=True 时收进返回值。
 
-        退出码归一化成有符号：cmd 报 -1，GetExitCodeProcess 给的是 4294967295。
+        extra_env 只加少数几个变量。退出码归一化成有符号：cmd 报 -1，GetExitCodeProcess 给的是 4294967295。
         """
-        proc = subprocess.run(self._command_line(argv), cwd=cwd, env=self._child_env(extra_env))
+        kwargs = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace"} \
+            if capture else {}
+        proc = subprocess.run(self._command_line(argv), cwd=cwd, env=self._child_env(extra_env),
+                              **kwargs)
         if proc.returncode > 0x7FFFFFFF:
             proc.returncode -= 0x100000000
         return proc

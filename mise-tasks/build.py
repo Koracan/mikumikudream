@@ -54,6 +54,12 @@ NINJA_LOG = ".ninja_log"
 #: CMake 会把这两个 -D 的程序名换成绝对路径再写进缓存。
 COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
 
+#: ninja 载入日志时自报坏记录的那句话；它后面跟着 recovering。
+LOG_RECOVERY = "premature end of file"
+
+#: 丢了它 obj 才会反复重建（deps mtime 停在旧值），所以在不在盘上也决定要不要去探。
+NINJA_DEPS = ".ninja_deps"
+
 
 def fail(message):
     print("[FAIL] " + message, file=sys.stderr)
@@ -302,7 +308,39 @@ def configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, c
         + cache.cmake_flags() + list(extra)
 
 
+def log_recovery_lines(toolchain, build_dir):
+    """-> ninja 读不回它自己的日志时自报的行；没有 deps log、探不了都给空。"""
+    if not os.path.isfile(os.path.join(build_dir, NINJA_DEPS)):
+        return []
+    proc = toolchain.run([toolchain.ninja, "-C", build_dir, "-t", "deps"], capture=True)
+    return [line.strip() for line in (proc.stderr or "").splitlines() if LOG_RECOVERY in line]
+
+
+def repair_logs(toolchain, build_dir):
+    """让 ninja 重写两份日志，把读不回的那半截扔掉。
+
+    ninja 自己恢复时只截到坏记录为止，而坏记录留在文件里；之后每次载入都在同一点停下，把那次构建写
+    进去的 deps 记录一并丢掉，于是那些 obj 的 deps mtime 永远停在旧值、每次重编。
+    """
+    reported = log_recovery_lines(toolchain, build_dir)
+    if not reported:
+        return
+    for line in reported:
+        print("[WARN] " + line)
+    print("[WARN] ninja cannot read back one of its own logs in %s: every load drops the records "
+          "behind the bad one, so the same objects rebuild on every run -- recompacting both logs now"
+          % build_dir)
+    repaired = toolchain.run([toolchain.ninja, "-C", build_dir, "-t", "recompact"], capture=True)
+    if repaired.returncode == 0:
+        return
+    for line in (repaired.stderr or "").splitlines():
+        print("[WARN] " + line)
+    print("[WARN] ninja could not recompact its logs in %s; deleting both of them there is the "
+          "repair that always works" % build_dir)
+
+
 def build_and_report(toolchain, cache, build_dir, root, python):
+    repair_logs(toolchain, build_dir)
     print("[INFO] build")
     readings = compiler_cache.read_snapshot() if cache.enabled else None
     log_path = os.path.join(build_dir, NINJA_LOG)
