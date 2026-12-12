@@ -110,14 +110,14 @@ values::Row camera_row(const EditData &edit) {
 std::vector<values::Row> a_model_tree(const EditData &edit, int which, const ModelAsset *asset,
                                       values::RowModel &counts) {
     std::vector<values::Row> tree;
-    const ModelValue *held = edit.model_at(static_cast<std::size_t>(which));
+    const Model *held = edit.model_at(static_cast<std::size_t>(which));
     if (held == nullptr)
         return tree;
     const values::RowIdentity model_identity{values::RowKind::Model, which, values::RowGroup::None, which};
     const MotionValue &motion = held->motion();
 
     if (asset != nullptr) {
-        const DeformSkeleton &skeleton = asset->skeleton;
+        const Skeleton &skeleton = asset->skeleton;
         const std::map<std::string, std::vector<FrameIndex>> bone_keys =
             track_frames(motion.bone_tracks(), [](const BoneTrackValue &track) { return track.bone_name; });
         const std::map<std::string, std::vector<FrameIndex>> morph_keys =

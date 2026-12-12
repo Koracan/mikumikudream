@@ -9,7 +9,7 @@
 
 namespace mmdm {
 
-std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton) {
+std::vector<IkBoneTransform> ik_rest_world_pose(const Skeleton &skeleton) {
     const std::size_t count = skeleton.bones.size();
     std::vector<BoneIndex> parent(count, -1);
     for (std::size_t i = 0; i < count; i++)
@@ -50,7 +50,7 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton) 
     return pose;
 }
 
-TextBuilder &ik_bone_label(TextBuilder &line, const DeformSkeleton &skeleton, BoneIndex bone) {
+TextBuilder &ik_bone_label(TextBuilder &line, const Skeleton &skeleton, BoneIndex bone) {
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return line.literal("'(none)' (index ").integer(bone).literal(")");
     const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;

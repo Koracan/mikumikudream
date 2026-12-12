@@ -48,8 +48,7 @@ struct ControllerPlace {
 //   「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里；否则它是计划认得的那个
 //   非骨控制器（值住在它自己那份控制器轨道里，没写过就是零偏移），两处都问到就是 Missing。每一个按名字读写
 //   一根键的地方都从这里问，因为「这个名字说的是哪一种主语」不能有第二份答案。
-ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedControllers &planned,
-                                  const std::string &name);
+ControllerPlace locate_controller(const Skeleton &skeleton, const PlannedControllers &planned, const std::string &name);
 
 struct ControllerReading {
     ControllerPlace place;
@@ -84,7 +83,7 @@ IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motio
                                FrameIndex frame);
 
 // 这一帧这条骨上的旋转键会被哪一条模型自带 IK 盖掉（写入者守门用的是同一处判定）；-1 = 没有。
-BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone);
+BoneIndex ik_bone_driving(const Skeleton &skeleton, const SampledIk &switches, BoneIndex bone);
 
 //   The same answer for one bone of one motion at one frame, read off the skeleton's own link index and that motion's
 //   switches: a call about a single bone asks about that bone's links instead of filling a switch table for every bone.

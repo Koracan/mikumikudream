@@ -19,7 +19,7 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
                           long long to, const BakeLog &info, const BakeLog &warn) {
     model_ = &model;
     seed_ = seed;
-    const DeformSkeleton &skeleton = model.skeleton;
+    const Skeleton &skeleton = model.skeleton;
     const std::size_t bone_count = skeleton.bones.size();
     bone_count_ = bone_count;
 
@@ -289,7 +289,7 @@ void BakeKeyPlan::write_keys_of_frame(FrameIndex frame, const std::vector<LocalP
                                       std::size_t model) {
     if (model_ == nullptr)
         return;
-    const DeformSkeleton &skeleton = model_->skeleton;
+    const Skeleton &skeleton = model_->skeleton;
     const std::size_t bone_count = bone_count_;
     const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed_);
     const std::vector<int> &hangs = bindings.hanging_of_bone(model);

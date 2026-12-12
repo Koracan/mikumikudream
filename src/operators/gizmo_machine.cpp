@@ -54,7 +54,7 @@ Quat parent_world_rotation(const EditData &edit, const session::View &view, Fram
     if (asset == nullptr || model >= poses.size() || bone < 0)
         return Quat{};
     const ModelEvaluation &evaluated = poses[model];
-    const DeformSkeleton &skeleton = asset->skeleton;
+    const Skeleton &skeleton = asset->skeleton;
     if (static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
         static_cast<std::size_t>(bone) >= evaluated.bones.size())
         return Quat{};
@@ -111,7 +111,7 @@ values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const se
     const std::size_t model = model_selection_stands_on(edit, view);
     const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
     if (asset != nullptr) {
-        const DeformSkeleton &skeleton = asset->skeleton;
+        const Skeleton &skeleton = asset->skeleton;
         view.selection().bones.for_each([&](const BoneIndex bone) {
             if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
                 return;
@@ -156,7 +156,7 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
     request.mode = mode;
     if (!view.selection().controller.empty()) {
         Vec3 pivot;
-        const ModelValue *held = edit.model_at(model);
+        const Model *held = edit.model_at(model);
         const MotionValue *motion = edit.motion_of(model);
         const HangingWorld hanging = HangingWorld::of(rows, machine_at(edit, view, frame), model);
         if (asset == nullptr || held == nullptr || motion == nullptr || model >= rows.size() ||
@@ -182,7 +182,7 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                                  .integer(static_cast<long long>(edit.models()))
                                  .literal(" model instance(s)"));
     const int selected = view.selection().main_bone();
-    const DeformSkeleton &skeleton = asset->skeleton;
+    const Skeleton &skeleton = asset->skeleton;
     if (selected < 0 || static_cast<std::size_t>(selected) >= rows[model].bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size())
         return refuse(error, TextBuilder()

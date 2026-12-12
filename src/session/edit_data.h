@@ -36,10 +36,10 @@ class ModelRecord {
 
 //   One model of the edit data: its number in the pool, its action and its record. Where the model stands is not a
 //   cell here: it is the pose of its root bone, which is a key inside the action.
-class ModelValue {
+class Model {
   public:
-    ModelValue();
-    ModelValue(int model_identity, MotionValue motion, ModelRecord record);
+    Model();
+    Model(int model_identity, MotionValue motion, ModelRecord record);
 
     const Identity &identity() const { return identity_; }
     int model_identity() const { return model_identity_; }
@@ -60,38 +60,38 @@ class ModelValue {
 class EditData {
   public:
     EditData();
-    EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order,
+    EditData(PersistentVector<Model> model_slots, PersistentVector<int> order,
              PersistentKeyMap<CameraKeyframe> camera_keys, ProjectValue project);
 
     const Identity &identity() const { return identity_; }
 
     std::size_t models() const { return order_.size(); }
     //   Precondition: position < models(). Null means the position names no model.
-    const ModelValue *model_at(std::size_t position) const;
+    const Model *model_at(std::size_t position) const;
     const MotionValue *motion_of(std::size_t position) const;
     const PersistentKeyMap<CameraKeyframe> &camera_keys() const { return camera_keys_; }
     const ProjectValue &project() const { return project_; }
     FrameIndex start_frame() const { return project_.timeline().start_frame(); }
     int fps() const { return project_.timeline().fps(); }
     const PersistentVector<int> &order() const { return order_; }
-    const PersistentVector<ModelValue> &model_slots() const { return model_slots_; }
+    const PersistentVector<Model> &model_slots() const { return model_slots_; }
 
     //   The same value with one model in another slot. Every other part keeps the identity it already carries; only
     //   the root is made again, because one of its children moved.
-    EditData with_model_at(std::size_t slot, ModelValue model) const;
+    EditData with_model_at(std::size_t slot, Model model) const;
 
   private:
     Identity compute() const;
 
     Identity identity_;
-    PersistentVector<ModelValue> model_slots_;
+    PersistentVector<Model> model_slots_;
     PersistentVector<int> order_;
     PersistentKeyMap<CameraKeyframe> camera_keys_;
     ProjectValue project_;
 };
 
-template <> struct VectorElementBytes<ModelValue> {
-    static void write(CanonicalBytes &out, const ModelValue &value);
+template <> struct VectorElementBytes<Model> {
+    static void write(CanonicalBytes &out, const Model &value);
 };
 
 }

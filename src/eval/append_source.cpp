@@ -2,7 +2,7 @@
 
 namespace mmdm {
 
-bool eats_append(const DeformSkeleton &skeleton, std::size_t bone) {
+bool eats_append(const Skeleton &skeleton, std::size_t bone) {
     if (bone >= skeleton.bones.size())
         return false;
     const BoneAppend &append = skeleton.bones[bone].append;

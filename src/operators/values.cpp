@@ -93,7 +93,7 @@ values::SceneCamera camera_viewport_looks_through(const EditData &edit, const se
 
 std::size_t index_of_model(const EditData &edit, int identity) {
     for (std::size_t index = 0; index < edit.models(); index++) {
-        const ModelValue *model = edit.model_at(index);
+        const Model *model = edit.model_at(index);
         if (model != nullptr && model->model_identity() == identity)
             return index;
     }
@@ -101,7 +101,7 @@ std::size_t index_of_model(const EditData &edit, int identity) {
 }
 
 int model_identity_at(const EditData &edit, std::size_t index) {
-    const ModelValue *model = edit.model_at(index);
+    const Model *model = edit.model_at(index);
     return model == nullptr ? 0 : model->model_identity();
 }
 
@@ -111,7 +111,7 @@ std::string model_identity_cell(const EditData &edit, std::size_t index) {
 }
 
 std::string model_reference(const EditData &edit, std::size_t index) {
-    const ModelValue *held = edit.model_at(index);
+    const Model *held = edit.model_at(index);
     if (held == nullptr)
         return std::string();
     return held->record().reference().empty() ? held->record().source_path() : held->record().reference();
@@ -277,7 +277,7 @@ std::vector<std::string> selected_bone_names(const session::View &view, const Mo
     std::vector<std::string> names;
     if (standing == nullptr)
         return names;
-    const DeformSkeleton &skeleton = standing->skeleton;
+    const Skeleton &skeleton = standing->skeleton;
     view.selection().bones.for_each([&](const BoneIndex bone) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);
@@ -314,7 +314,7 @@ std::vector<std::string> candidate_bone_names(const session::View &view, const M
     if (standing == nullptr)
         return names;
     const GestureOverride &candidate = view.candidate();
-    const DeformSkeleton &skeleton = standing->skeleton;
+    const Skeleton &skeleton = standing->skeleton;
     const int standing_identity = view.selection().model_identity;
     for (const GestureOverrideBone &entry : candidate.bones) {
         if (!candidate.belongs_to(standing_identity) || !entry.holds() ||

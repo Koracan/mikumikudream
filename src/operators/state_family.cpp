@@ -70,7 +70,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.models = model_rows(edit);
             state.has_model = standing.present;
             if (standing.present) {
-                const ModelValue *held_model = edit.model_at(standing.index);
+                const Model *held_model = edit.model_at(standing.index);
                 state.has_motion = !held_model->motion().empty();
                 state.model_path = held_model->record().source_path();
                 state.model_name = asset != nullptr ? asset->name : std::string();

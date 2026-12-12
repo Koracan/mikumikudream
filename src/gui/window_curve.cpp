@@ -114,7 +114,7 @@ CurveReading MainWindow::curve_reading_now() {
     reading.has_file_block = four_curves;
 
     if (four_curves) {
-        const ModelValue *model = the.edit().model_at(static_cast<std::size_t>(reading.model));
+        const Model *model = the.edit().model_at(static_cast<std::size_t>(reading.model));
         if (model != nullptr)
             reading.model_identity = model_identity_text(model->model_identity());
     }

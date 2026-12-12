@@ -10,8 +10,8 @@
 
 namespace mmdm {
 
-std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton);
+std::vector<IkBoneTransform> ik_rest_world_pose(const Skeleton &skeleton);
 
-TextBuilder &ik_bone_label(TextBuilder &line, const DeformSkeleton &skeleton, BoneIndex bone);
+TextBuilder &ik_bone_label(TextBuilder &line, const Skeleton &skeleton, BoneIndex bone);
 
 }

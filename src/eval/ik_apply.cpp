@@ -40,7 +40,7 @@ Mat4 parent_world_of(const ModelAsset &asset, const std::vector<BonePose> &bones
     return bones[static_cast<std::size_t>(parent)].world;
 }
 
-//  手势候选里这个控制器的那一格：只在这一帧真的握着候选值时才算数。归属按模型在文档里那个号判，不按它占的槽。
+//  手势候选里这个控制器的那一格：只在这一帧真的握着候选值时才算数。归属按模型在编辑数据里那个号判，不按它占的槽。
 const GestureOverrideController *held_candidate(const GestureOverride &candidate, int model_identity,
                                                 const std::string &name) {
     const GestureOverrideController *entry = candidate.controller_at(name);
@@ -229,7 +229,7 @@ bool HangingWorld::world_of_bone(BoneIndex bone, Mat4 *out) const {
 
 bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
                          const Vec3 &world, Vec3 *out, std::string &error, const HangingWorld *hanging) {
-    const DeformSkeleton &skeleton = asset.skeleton;
+    const Skeleton &skeleton = asset.skeleton;
     const auto world_of = [&evaluation](BoneIndex bone) {
         return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
                    ? evaluation.bones[static_cast<std::size_t>(bone)].world
@@ -276,7 +276,7 @@ bool ik_value_landing_at(const ModelAsset &asset, const ModelEvaluation &evaluat
 
 bool ik_value_world_of(const ModelAsset &asset, const ModelEvaluation &evaluation, const IkValuePlace &place,
                        const Vec3 &value, Vec3 *out, std::string &error, const HangingWorld *hanging) {
-    const DeformSkeleton &skeleton = asset.skeleton;
+    const Skeleton &skeleton = asset.skeleton;
     const auto world_of = [&evaluation](BoneIndex bone) {
         return bone >= 0 && static_cast<std::size_t>(bone) < evaluation.bones.size()
                    ? evaluation.bones[static_cast<std::size_t>(bone)].world
@@ -321,7 +321,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
                                     const GestureOverride &candidate, ModelEvaluation &evaluation,
                                     const MotionSampler *sampler, const HangingWorld *hanging) {
     IkApplyReadings out;
-    const DeformSkeleton &skeleton = asset.skeleton;
+    const Skeleton &skeleton = asset.skeleton;
     if (evaluation.bones.size() != skeleton.bones.size())
         return out;
     out.ran = true;

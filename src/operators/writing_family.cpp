@@ -232,7 +232,7 @@ format::ProjectDocument project_document(const EditData &edit, const session::Vi
     //   A save does not invent models: a value that holds none writes none.
     doc.scene.models.resize(edit.models());
     for (std::size_t index = 0; index < doc.scene.models.size(); index++) {
-        const ModelValue *held = edit.model_at(index);
+        const Model *held = edit.model_at(index);
         if (held == nullptr)
             continue;
         format::ProjectModel &written = doc.scene.models[index];

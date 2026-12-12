@@ -28,7 +28,7 @@ SkeletonEvaluator::KeptSkin &SkeletonEvaluator::kept_skin_of(std::size_t model_i
 SkeletonEvaluator::SkinnedModel SkeletonEvaluator::skin_of(std::size_t model_index, const ModelEvaluation &row,
                                                            const ModelAsset &asset) {
     ModelEvaluation &out = results_[model_index];
-    const DeformSkeleton &skeleton = asset.skeleton;
+    const Skeleton &skeleton = asset.skeleton;
     const bool have_bind =
         model_index < bind_worlds_.size() && bind_worlds_[model_index].size() == skeleton.bones.size();
     //   绑定的那一份世界矩阵随骨表来（它只由 rest 位置决定），所以它跟着 bind_origins_ 一起留；

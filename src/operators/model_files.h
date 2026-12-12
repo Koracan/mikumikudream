@@ -23,7 +23,7 @@ struct ModelFileCells {
 //   carries is the pool's business, so it is not here.
 struct ModelFileRead {
     std::shared_ptr<const ModelAsset> asset;
-    ModelValue model;
+    Model model;
     std::string problem;
 };
 

@@ -44,7 +44,7 @@ std::vector<EvaluationModelSource> the_binding_table_of(const EditData &edit) {
     std::vector<EvaluationModelSource> out;
     out.reserve(edit.models());
     for (std::size_t at = 0; at < edit.models(); at++) {
-        const ModelValue *held = edit.model_at(at);
+        const Model *held = edit.model_at(at);
         out.push_back(EvaluationModelSource{asset_of(edit, at), edit.motion_of(at),
                                             held == nullptr ? 0 : held->model_identity()});
     }
@@ -272,7 +272,7 @@ Answer external_parents_of_one_model(const Params &params, OperatorData data, co
             TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
         return answer;
     }
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     const ModelAsset *asset = asset_of(edit, model);
     if (held == nullptr || asset == nullptr) {
         answer.refuse(TextBuilder()
@@ -341,7 +341,7 @@ Answer external_parent_targets_of_one_model(const Params &params, OperatorData d
             TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
         return answer;
     }
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     const ModelAsset *asset = asset_of(edit, model);
     if (held == nullptr || asset == nullptr) {
         answer.refuse(TextBuilder()
@@ -392,7 +392,7 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
     ExternalParentCellReading out;
     out.frame = static_cast<int>(frame);
     out.node = node;
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     if (held != nullptr)
         out.model = model_identity_text(held->model_identity());
     const ModelAsset *asset = asset_of(edit, model);
@@ -463,7 +463,7 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
         }
     }
     for (std::size_t at = 0; at < edit.models(); ++at) {
-        const ModelValue *model_at = edit.model_at(at);
+        const Model *model_at = edit.model_at(at);
         const ModelAsset *target = asset_of(edit, at);
         if (model_at == nullptr || target == nullptr)
             continue;

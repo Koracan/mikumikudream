@@ -11,8 +11,7 @@ namespace mmdm {
 
 namespace {
 
-bool slot_of(const EditData &old, std::size_t position, std::size_t *slot, const ModelValue **model,
-             std::string *problem) {
+bool slot_of(const EditData &old, std::size_t position, std::size_t *slot, const Model **model, std::string *problem) {
     if (position >= old.models()) {
         return refuse(problem, TextBuilder()
                                    .literal("there is no model ")
@@ -31,8 +30,8 @@ bool slot_of(const EditData &old, std::size_t position, std::size_t *slot, const
     return true;
 }
 
-ModelValue model_with(const ModelValue &model, MotionValue motion) {
-    return ModelValue(model.model_identity(), std::move(motion), model.record());
+Model model_with(const Model &model, MotionValue motion) {
+    return Model(model.model_identity(), std::move(motion), model.record());
 }
 
 }
@@ -41,7 +40,7 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, std::s
     if (removed != nullptr)
         *removed = 0;
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
@@ -66,7 +65,7 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
     if (removed != nullptr)
         *removed = 0;
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
@@ -95,7 +94,7 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
     if (removed != nullptr)
         *removed = 0;
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
@@ -127,7 +126,7 @@ EditData a_refused_binding(EditData old, std::string *problem, const TextBuilder
 }
 
 //   That node's records as the value already carries them, or an empty track a record is about to land in.
-ExternalParentTrackValue binding_track_of(const ModelValue &model, const std::string &node) {
+ExternalParentTrackValue binding_track_of(const Model &model, const std::string &node) {
     if (const ExternalParentTrackValue *held = external_parent_track_named(model.motion(), node))
         return *held;
     return ExternalParentTrackValue{std::string(), {}};
@@ -135,8 +134,8 @@ ExternalParentTrackValue binding_track_of(const ModelValue &model, const std::st
 
 //   That track with this frame's record set: the target the call names, or no target at all for the record that ends a
 //   binding here.
-EditData a_binding_landed(const EditData &old, std::size_t slot, const ModelValue &model,
-                          ExternalParentTrackValue track, const ExternalParentWrite &write) {
+EditData a_binding_landed(const EditData &old, std::size_t slot, const Model &model, ExternalParentTrackValue track,
+                          const ExternalParentWrite &write) {
     track.node_name = write.node;
     ExternalParentKeyframe record;
     record.frame = write.frame;
@@ -146,14 +145,14 @@ EditData a_binding_landed(const EditData &old, std::size_t slot, const ModelValu
     }
     track.keyframes = track.keyframes.set(record);
     const MotionValue next = model.motion().with_external_parent_track(std::move(track));
-    return old.with_model_at(slot, ModelValue(model.model_identity(), next, model.record()));
+    return old.with_model_at(slot, Model(model.model_identity(), next, model.record()));
 }
 
 }
 
 EditData write_an_external_parent(const EditData &old, const ExternalParentWrite &write, std::string *problem) {
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const int own = model->model_identity();
@@ -209,7 +208,7 @@ EditData write_an_external_parent(const EditData &old, const ExternalParentWrite
                                          .literal(" record(s)), so there is nothing to delete"));
         track.keyframes = track.keyframes.erase(write.frame);
         const MotionValue next = model->motion().with_external_parent_track(std::move(track));
-        return old.with_model_at(slot, ModelValue(model->model_identity(), next, model->record()));
+        return old.with_model_at(slot, Model(model->model_identity(), next, model->record()));
     }
     if (!write.has_a_target)
         return a_binding_landed(old, slot, *model, binding_track_of(*model, write.node), write);
@@ -277,7 +276,7 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     if (removed != nullptr)
         *removed = 0;
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
@@ -312,7 +311,7 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
 
 EditData delete_keys_of_a_track(const EditData &old, const TrackKeysDelete &write, std::string *problem) {
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
@@ -347,7 +346,7 @@ EditData delete_keys_of_a_track(const EditData &old, const TrackKeysDelete &writ
 
 EditData drop_controller_track_named(const EditData &old, const ControllerTrackDrop &write, std::string *problem) {
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const ControllerTrackValue *held = controller_track_named(model->motion(), write.name);
@@ -366,16 +365,16 @@ EditData drop_controller_track_named(const EditData &old, const ControllerTrackD
 //   one a model holds, and an action folded into it, both leave the fifth track where it stands.
 EditData write_motion(const EditData &old, const MotionWrite &write, std::string *problem) {
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
-    const ModelValue landed(model->model_identity(), write.motion.with_bindings_of(model->motion()), model->record());
+    const Model landed(model->model_identity(), write.motion.with_bindings_of(model->motion()), model->record());
     return old.with_model_at(slot, std::move(landed));
 }
 
 EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem) {
     std::size_t slot = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     if (const std::optional<FrameIndex> stuck = shift_pushing_a_key_out_of_range(write.motion, write.shift);
@@ -396,7 +395,7 @@ EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::s
         return old;
     }
     const MotionValue landed = motion_merged_at_shift(model->motion(), write.motion, write.shift);
-    const ModelValue next(model->model_identity(), landed, model->record());
+    const Model next(model->model_identity(), landed, model->record());
     return old.with_model_at(slot, next);
 }
 
@@ -462,7 +461,7 @@ PersistentVector<int> order_with_a_slot(const PersistentVector<int> &order, std:
     return PersistentVector<int>::from_a_sequence(slots);
 }
 
-EditData with_order(const EditData &old, PersistentVector<int> order, PersistentVector<ModelValue> slots,
+EditData with_order(const EditData &old, PersistentVector<int> order, PersistentVector<Model> slots,
                     ProjectValue project) {
     return EditData(std::move(slots), std::move(order), old.camera_keys(), std::move(project));
 }
@@ -490,9 +489,9 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
             return old;
         }
     }
-    const ModelValue landed(identity, write.model.motion(), write.model.record());
+    const Model landed(identity, write.model.motion(), write.model.record());
     const std::size_t slot = old.model_slots().size();
-    const PersistentVector<ModelValue> slots = old.model_slots().push_back(landed);
+    const PersistentVector<Model> slots = old.model_slots().push_back(landed);
     const PersistentVector<int> order = order_with_a_slot(old.order(), write.at, static_cast<int>(slot));
     const ProjectValue project(old.project().timeline(), std::max(old.project().identity_cursor(), identity),
                                old.project().gravity(), old.project().preroll(), old.project().objects(),
@@ -517,7 +516,7 @@ EditData remove_a_model(const EditData &old, std::size_t at, std::string *proble
         if (entry > slot)
             entry--;
     }
-    const PersistentVector<ModelValue> slots = old.model_slots().erase(static_cast<std::size_t>(slot));
+    const PersistentVector<Model> slots = old.model_slots().erase(static_cast<std::size_t>(slot));
     return with_order(old, PersistentVector<int>::from_a_sequence(order), slots, old.project());
 }
 

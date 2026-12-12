@@ -54,15 +54,14 @@ struct IkControllerPlan {
 //   Every bone one set of constraints moves by solving: the subtree below each of its links, the links themselves
 //   included, ascending. Two plans that reach one bone are two writers of it, so both the refusal of a side and the
 //   reading of an overlap ask this one walk.
-std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints);
+std::vector<BoneIndex> ik_bones_under(const Skeleton &skeleton, const std::vector<IkConstraint> &constraints);
 
 //   The same bones in the order a pose below the links is walked in: each bone before its own children, because a bone's
 //   world is its parent's world times its own local. One bone named by two constraints stands here once.
-std::vector<BoneIndex> ik_subtree_of(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints);
+std::vector<BoneIndex> ik_subtree_of(const Skeleton &skeleton, const std::vector<IkConstraint> &constraints);
 
 // 只读模型：按标准骨名与层级认链、算极向量那一侧、拼约束与控制器（都不带键）。
 // derived 是模型自己那一条派生：已经由它覆盖的骨一根都不碰。
-void ik_plan_controllers(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived,
-                         IkControllerPlan &plan);
+void ik_plan_controllers(const Skeleton &skeleton, const std::vector<IkConstraint> &derived, IkControllerPlan &plan);
 
 }

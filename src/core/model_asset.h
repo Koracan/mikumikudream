@@ -137,7 +137,7 @@ class IkLinks {
     std::vector<int> start_;
 };
 
-struct DeformSkeleton {
+struct Skeleton {
     std::vector<Bone> bones;
     BoneNames names;
     IkLinks ik_links;
@@ -469,7 +469,7 @@ struct ModelAsset {
     int text_encoding = 0;
     std::size_t additional_uv_count = 0;
     std::vector<std::uint8_t> source_bytes;
-    DeformSkeleton skeleton;
+    Skeleton skeleton;
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Vec4> additional_uvs;

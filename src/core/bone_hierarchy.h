@@ -12,9 +12,9 @@ struct BoneLink {
     bool closes_a_loop = false;
 };
 
-BoneLink bone_link(const DeformSkeleton &skeleton, BoneIndex bone);
+BoneLink bone_link(const Skeleton &skeleton, BoneIndex bone);
 
 //   The offset one bone keeps from its parent at rest, which is zero for a bone that stands as a root.
-Vec3 bone_rest_offset(const DeformSkeleton &skeleton, BoneIndex bone);
+Vec3 bone_rest_offset(const Skeleton &skeleton, BoneIndex bone);
 
 }

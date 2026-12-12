@@ -61,7 +61,7 @@ struct IkChainList {
 //   The chains one skeleton carries. False when the model's own IK cannot be derived at all, with the reason; a model
 //   that carries no IK of its own is an empty derived half and not a failure. An overlap between chains is not a
 //   failure: the plan names it in overlaps and stays the plan every reader of that model uses.
-bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::string &problem);
+bool ik_plan_chains(const Skeleton &skeleton, IkChainPlan &out, std::string &problem);
 
 //   The chain that produces one bone's local rotation on one frame, whichever of the two sources it comes from: the
 //   model's own PMX IK, answered by the one walk the write gate and the reading share, or an arm chain this tool planned,

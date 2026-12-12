@@ -511,7 +511,7 @@ BakeRequest bake_request(const EditData &edit, const std::vector<std::size_t> &w
     BakeRequest request;
     request.world.reserve(edit.models());
     for (std::size_t position = 0; position < edit.models(); position++) {
-        const ModelValue *model = edit.model_at(position);
+        const Model *model = edit.model_at(position);
         BakeWorldRow row;
         row.asset_path = model == nullptr ? std::string() : model->record().source_path();
         row.motion = model == nullptr ? MotionValue() : model->motion();
@@ -761,7 +761,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
     std::vector<ExportTarget> targets;
     std::vector<std::string> product_names;
     for (std::size_t at = 0; at < wanted_products; at++) {
-        const ModelValue *held = edit.model_at(models[at]);
+        const Model *held = edit.model_at(models[at]);
         if (held == nullptr) {
             answer.refuse(TextBuilder()
                               .literal("export baked VMD: refusing: no model of this scene carries position ")

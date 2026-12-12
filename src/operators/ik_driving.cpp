@@ -63,7 +63,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     bind_assets(edit);
     const std::string name{param_text(params, "name")};
     const ModelAsset *asset = asset_of(edit, model);
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
         answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: the model this call names names no file this session parsed, so there"

@@ -76,7 +76,7 @@ struct Slot;
 
 struct Runtime {
     const ModelAsset &asset;
-    const DeformSkeleton &skeleton;
+    const Skeleton &skeleton;
     std::size_t model_index = 0;
     PoseChannel &pose;
     std::size_t bone_count = 0;

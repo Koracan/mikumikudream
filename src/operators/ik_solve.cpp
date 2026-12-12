@@ -168,7 +168,7 @@ struct AChainTrial {
 
 //   The bones a chain moves, each with whether its own cells still put it where this frame shows it.
 std::vector<ChainBone> the_bones_a_chain_moves(const std::vector<BoneIndex> &covered, const std::vector<BonePose> &pose,
-                                               const DeformSkeleton &skeleton) {
+                                               const Skeleton &skeleton) {
     std::vector<ChainBone> out;
     out.reserve(covered.size());
     for (const BoneIndex bone : covered) {
@@ -198,8 +198,7 @@ Mat4 the_local_a_link_key_gives_it(const BonePose &bone) {
 //   The bones in the order a write lands them: a bone only after the bone it hangs on and after the bone it eats an
 //   append transform from, because both of those are cells it reads. The plan's own order is a depth-first walk, which
 //   can put a bone before the one its append comes from (an ankle beside a knee is one such pair).
-std::vector<ChainBone> in_the_order_a_write_lands_them(const std::vector<ChainBone> &bones,
-                                                       const DeformSkeleton &skeleton) {
+std::vector<ChainBone> in_the_order_a_write_lands_them(const std::vector<ChainBone> &bones, const Skeleton &skeleton) {
     const auto emitted_at = [&bones](BoneIndex bone, const std::vector<char> &emitted) {
         for (std::size_t at = 0; at < bones.size(); at++) {
             if (bones[at].bone == bone)
@@ -259,7 +258,7 @@ void links_in_the_order_of_the_plan(std::vector<IkTrialLink> *links, const IkCon
 //   it, every other bone keeps the cells this frame gives it, and a bone that eats an append transform takes that transform
 //   from the cells the bone above it now carries. Walking it here rather than reading the solve's own state is what makes
 //   the answer the pose a sparse write produces and not the pose a solve leaves half applied.
-std::vector<WalkedBone> the_pose_the_write_lands(const DeformSkeleton &skeleton, const std::vector<ChainBone> &bones,
+std::vector<WalkedBone> the_pose_the_write_lands(const Skeleton &skeleton, const std::vector<ChainBone> &bones,
                                                  const std::vector<BoneIndex> &links,
                                                  const std::vector<Mat4> &link_locals,
                                                  const std::vector<BonePose> &pose) {
@@ -361,7 +360,7 @@ std::vector<WalkedBone> the_pose_the_write_lands(const DeformSkeleton &skeleton,
 //   A chain this tool planned, solved the way the controller half solves it every frame: the links go back to the pose
 //   their own keys stand for, the bones below them follow, and the solver the engine uses for such a chain turns them
 //   towards the point this call named, with the pole the plan captures.
-AChainTrial a_generated_chain_trial(const ModelAsset &asset, const ModelValue &held, const PlannedControllers &planned,
+AChainTrial a_generated_chain_trial(const ModelAsset &asset, const Model &held, const PlannedControllers &planned,
                                     const IkConstraint &constraint, const std::vector<ChainBone> &moved,
                                     const std::vector<BonePose> &pose, FrameIndex frame, const Vec3 &goal,
                                     const HangingWorld *hanging) {
@@ -472,7 +471,7 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
     }
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
         answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: the model this call names names no file this session parsed, so there is no chain to solve;"

@@ -78,7 +78,7 @@ PhysicsBoneSet physical_bone_set(const EditData &edit, const std::vector<Physics
     std::vector<PhysicsGraphSource> graphs(edit.models());
     std::vector<int> numbers(edit.models());
     for (std::size_t model = 0; model < edit.models(); model++) {
-        const ModelValue *held = edit.model_at(model);
+        const Model *held = edit.model_at(model);
         numbers[model] = held == nullptr ? 0 : held->model_identity();
         const ModelAsset *asset = models[model].asset;
         if (asset == nullptr)

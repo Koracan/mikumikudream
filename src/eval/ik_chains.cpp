@@ -48,8 +48,7 @@ std::string ik_constraint_controller_name(const IkConstraint &constraint) {
 namespace {
 
 //   One controller name said as a collision, appended only when that name is a bone of this model.
-bool a_bone_takes_this_name(TextBuilder &line, const DeformSkeleton &skeleton, const std::string &name,
-                            const char *cell) {
+bool a_bone_takes_this_name(TextBuilder &line, const Skeleton &skeleton, const std::string &name, const char *cell) {
     if (name.empty() || skeleton.find(name) < 0)
         return false;
     line.literal("'")
@@ -98,7 +97,7 @@ BoneIndex a_shared_bone(const std::vector<BoneIndex> &one, const std::vector<Bon
 //   The overlaps of this plan, named rather than resolved: two chains that solve one bone leave whichever ran last as
 //   the pose, and a chain whose own goal or end stands inside another chain's subtree is moved by it on every frame.
 //   Naming them is what this layer can honestly do; deciding which of the two a model means is not a reading's call.
-void name_the_overlaps(const DeformSkeleton &skeleton, IkChainPlan &plan) {
+void name_the_overlaps(const Skeleton &skeleton, IkChainPlan &plan) {
     plan.overlaps.clear();
     std::vector<std::vector<BoneIndex>> subtrees;
     subtrees.reserve(plan.derived.size());
@@ -147,7 +146,7 @@ void name_the_overlaps(const DeformSkeleton &skeleton, IkChainPlan &plan) {
 //   two subjects, so a side whose controller name is also a bone of this model is refused whole and by name. The
 //   constraint goes with the chain - a chain no reader can name is not one the evaluator may solve behind their back,
 //   and a bone's own key stays what it was.
-void refuse_the_sides_named_like_a_bone(const DeformSkeleton &skeleton, IkControllerPlan &plan) {
+void refuse_the_sides_named_like_a_bone(const Skeleton &skeleton, IkControllerPlan &plan) {
     for (GeneratedArmChain &arm : plan.chains) {
         if (!arm.usable)
             continue;
@@ -178,7 +177,7 @@ void refuse_the_sides_named_like_a_bone(const DeformSkeleton &skeleton, IkContro
 
 }
 
-bool ik_plan_chains(const DeformSkeleton &skeleton, IkChainPlan &out, std::string &problem) {
+bool ik_plan_chains(const Skeleton &skeleton, IkChainPlan &out, std::string &problem) {
     out = IkChainPlan{};
     problem.clear();
     bool carries_ik = false;

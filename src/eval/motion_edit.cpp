@@ -34,7 +34,7 @@ bool names_it_as_a_joint(const BoneIk &ik, BoneIndex bone) {
 //   is about. The walk below is the same walk either way; only where the candidates come from and how a switch is read
 //   differ, and that difference is these two policies.
 struct EveryIkOfTheModel {
-    const DeformSkeleton &skeleton;
+    const Skeleton &skeleton;
     const SampledIk &switches;
 
     template <class Asked> void for_each_candidate(BoneIndex bone, Asked &&asked) const {
@@ -53,7 +53,7 @@ struct EveryIkOfTheModel {
 };
 
 struct TheIkLinksOfTheModel {
-    const DeformSkeleton &skeleton;
+    const Skeleton &skeleton;
     const MotionValue &motion;
     FrameIndex frame;
 
@@ -85,7 +85,7 @@ template <class Links> IkLocalOwner joint_of_enabled_ik(Links &links, BoneIndex 
     return out;
 }
 
-bool has_append_transform(const DeformSkeleton &skeleton, BoneIndex bone) {
+bool has_append_transform(const Skeleton &skeleton, BoneIndex bone) {
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return false;
     const BoneAppend &ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
@@ -94,7 +94,7 @@ bool has_append_transform(const DeformSkeleton &skeleton, BoneIndex bone) {
 }
 
 template <class Links>
-IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, Links &links, BoneIndex bone, std::size_t depth) {
+IkLocalOwner ik_local_owner(const Skeleton &skeleton, Links &links, BoneIndex bone, std::size_t depth) {
     IkLocalOwner own = joint_of_enabled_ik(links, bone);
     if (own.ik_bone >= 0)
         return own;
@@ -138,7 +138,7 @@ bool a_bone_key_at_frame(const MotionValue &motion, const std::string &bone, Fra
 
 }
 
-ControllerPlace locate_controller(const DeformSkeleton &skeleton, const PlannedControllers &planned,
+ControllerPlace locate_controller(const Skeleton &skeleton, const PlannedControllers &planned,
                                   const std::string &name) {
     ControllerPlace place;
     const BoneIndex bone = skeleton.find(name);
@@ -211,7 +211,7 @@ IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motio
     return out;
 }
 
-BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone) {
+BoneIndex ik_bone_driving(const Skeleton &skeleton, const SampledIk &switches, BoneIndex bone) {
     EveryIkOfTheModel links{skeleton, switches};
     return ik_local_owner(skeleton, links, bone, 0).ik_bone;
 }

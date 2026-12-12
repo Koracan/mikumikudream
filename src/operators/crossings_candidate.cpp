@@ -68,7 +68,7 @@ bool near_identity(const Mat4 &matrix, float epsilon = kMovedEpsilon) {
     return true;
 }
 
-void deform_order_of(const DeformSkeleton &skeleton, std::vector<BoneIndex> *out) {
+void deform_order_of(const Skeleton &skeleton, std::vector<BoneIndex> *out) {
     out->resize(skeleton.bones.size());
     std::iota(out->begin(), out->end(), BoneIndex{0});
     std::stable_sort(out->begin(), out->end(), [&skeleton](BoneIndex a, BoneIndex b) {
@@ -152,7 +152,7 @@ CrossingsCandidate TheCandidatesOfOneFrame::turns_of(const PoseGroups &candidate
     return out;
 }
 
-std::vector<CrossingsDependency> the_dependencies_of(const DeformSkeleton &skeleton,
+std::vector<CrossingsDependency> the_dependencies_of(const Skeleton &skeleton,
                                                      std::span<const WorldWrittenRow> written_back, std::size_t model,
                                                      std::span<const int> hanging_of_bone, const SampledIk &switches) {
     const std::size_t count = skeleton.bones.size();
@@ -351,7 +351,7 @@ TheCandidatesOfOneFrame::TheCandidatesOfOneFrame(const EditData &edit, const ses
     : edit_(&edit), view_(&view), frame_(frame), model_(model), asset_(&asset), row_(row) {}
 
 std::string TheCandidatesOfOneFrame::the_pose_is_not_this_skeleton(std::size_t bones_answered) const {
-    const ModelValue *held = edit_->model_at(model_);
+    const Model *held = edit_->model_at(model_);
     return TextBuilder()
         .literal("the pose this frame answers does not line up with the skeleton of model #")
         .integer(held == nullptr ? 0 : held->model_identity())
@@ -391,7 +391,7 @@ bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled
     //   A chain's switch is this frame's fact and has one reader: the motion's own IK track, a track with no key saying
     //   on. A chain it turns off drives nothing here, so its links keep whatever key they carry.
     SampledIk switches;
-    if (const ModelValue *held = edit_->model_at(model_); held != nullptr)
+    if (const Model *held = edit_->model_at(model_); held != nullptr)
         ik_switches_at(*asset_, held->motion(), frame_, switches);
     else
         switches.resize(*asset_);
@@ -401,7 +401,7 @@ bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled
 
 bool TheCandidatesOfOneFrame::pose_through_the_door(const std::vector<CrossingsTurn> &turns, CrossingsPose *out,
                                                     std::string *refusal) {
-    const ModelValue *held = edit_->model_at(model_);
+    const Model *held = edit_->model_at(model_);
     GestureOverride candidate;
     candidate.frame = frame_;
     candidate.model_identity = held == nullptr ? 0 : held->model_identity();

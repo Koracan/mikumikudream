@@ -82,7 +82,7 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
                                    .take());
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr)
         return a_refusal(edit, TextBuilder()
                                    .literal(op)

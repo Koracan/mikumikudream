@@ -100,7 +100,7 @@ AnswerWith<EditData, session::View> model_file_added(const Params &params, Opera
                              .literal(" (the scene is untouched: not one byte was written)"));
     answer.edit() = std::move(written.value);
     const EditData &landing = answer.edit();
-    const ModelValue *appended = answer.edit().model_at(add.at);
+    const Model *appended = answer.edit().model_at(add.at);
     const int appended_identity = appended == nullptr ? 0 : appended->model_identity();
     answer.view() = session::write_selection(view, session::selection_on_model(view.selection(), appended_identity));
     write_model_added_data(data, add.at, model_identity_cell(landing, add.at), read.asset->skeleton.bones.size(),
@@ -135,7 +135,7 @@ AnswerWith<EditData, session::View> model_taken_out(const Params &params, Operat
         return keep_both(
             std::move(answer), edit, view,
             TextBuilder().literal("delete_model: refusing: ").literal(refusal).literal("; nothing was done"));
-    const ModelValue *going = edit.model_at(model);
+    const Model *going = edit.model_at(model);
     if (going == nullptr)
         return keep_both(std::move(answer), edit, view,
                          TextBuilder()

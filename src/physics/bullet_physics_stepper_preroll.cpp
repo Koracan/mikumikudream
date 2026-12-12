@@ -283,7 +283,7 @@ void BulletPhysicsStepper::Impl::seed_by_preroll_start(const std::vector<Physics
         return;
     }
     for (std::size_t model = 0; model < models.size() && model < bone_pose.size(); ++model) {
-        const DeformSkeleton &skeleton = models[model].asset->skeleton;
+        const Skeleton &skeleton = models[model].asset->skeleton;
         const BoneIndex master = master_bone_of(skeleton);
         if (master < 0 || !channel_poses_model(models, poses, model))
             continue;
@@ -306,7 +306,7 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(const std::vector<PhysicsMod
 void BulletPhysicsStepper::Impl::walk_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                                  bool whole_storage) {
     for (std::size_t model = 0; model < models.size() && model < bone_pose.size(); ++model) {
-        const DeformSkeleton &skeleton = models[model].asset->skeleton;
+        const Skeleton &skeleton = models[model].asset->skeleton;
         const bool posed = channel_poses_model(models, poses, model);
         const auto write_one = [&](std::size_t bone) {
             bone_pose[model][bone] = pose_a_refresh_would_write(models, poses, model, bone, posed);

@@ -240,7 +240,7 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
                 continue;
             }
             const std::vector<BonePose> &bones = settled[model_at].bones;
-            const DeformSkeleton &skeleton = table[model_at].asset->skeleton;
+            const Skeleton &skeleton = table[model_at].asset->skeleton;
             published[kept] = &bones;
             std::vector<LocalPose> &row = out.poses[kept][at];
             for (std::size_t i = 0; i < row.size() && i < bones.size(); i++) {

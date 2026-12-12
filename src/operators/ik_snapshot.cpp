@@ -111,7 +111,7 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
             TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take());
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr)
         return a_refusal(edit, TextBuilder()
                                    .literal(op)

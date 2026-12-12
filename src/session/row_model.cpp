@@ -70,7 +70,7 @@ namespace {
 //  选择站在哪一份模型上：那一格是模型自己的身份，行身份写的是它在池里的位置，两者只有第一份重合。
 int slot_of_model(const EditData &edit, int model_identity) {
     for (std::size_t which = 0; which < edit.models(); ++which) {
-        const ModelValue *model = edit.model_at(which);
+        const Model *model = edit.model_at(which);
         if (model != nullptr && model->model_identity() == model_identity)
             return static_cast<int>(which);
     }

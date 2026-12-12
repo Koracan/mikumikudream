@@ -71,7 +71,7 @@ bool controller_numbers(const EditData &edit, const session::View &view, const M
                         PoseReading *pose) {
     //   The curves a draft key gives reach this sample the way they reach the evaluator's, so the cells read what the
     //   picture reads while a curve is being dragged.
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     MotionSampler sampler(asset, motion);
     if (held != nullptr)
         sampler.hold_curves(view.candidate().curves_for(held->model_identity()));
@@ -331,7 +331,7 @@ ModelUsageReading model_usage_of(const EditData &edit, const session::View &view
     std::vector<Identity> identities;
     identities.reserve(edit.models());
     for (std::size_t model = 0; model < edit.models(); model++) {
-        const ModelValue *held = edit.model_at(model);
+        const Model *held = edit.model_at(model);
         identities.push_back(held == nullptr ? Identity() : held->identity());
     }
     const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities, notes);
@@ -385,7 +385,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
                           .take();
         return out;
     }
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     const std::string standing = held == nullptr ? std::string() : held->record().source_path();
     if (!model_pin.empty() && model_pin != standing) {
         out.problem = TextBuilder()
@@ -424,7 +424,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
                           .take();
         return out;
     }
-    const DeformSkeleton &skeleton = asset->skeleton;
+    const Skeleton &skeleton = asset->skeleton;
     if (rows[model].bones.size() != skeleton.bones.size()) {
         out.problem = TextBuilder()
                           .literal("the bone exit ")

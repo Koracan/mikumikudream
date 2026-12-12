@@ -8,7 +8,7 @@
 
 namespace mmdm {
 
-using SkeletonLike = DeformSkeleton;
+using SkeletonLike = Skeleton;
 
 struct IkBoneTransform {
     Vec3 position;

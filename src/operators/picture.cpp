@@ -367,7 +367,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
     reading.camera_source = values::scene_camera_source_name(camera.source);
     //   A candidate pose names its model by the number the edit data gives it, so the pick is asked by that number.
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     const SkeletonEvaluator *machine = derived_store().rig_machine();
     const HangingWorld hanging = machine == nullptr ? HangingWorld{} : HangingWorld::of(poses, *machine, model);
     const session::PickResult pick = session::pick_bone(
@@ -750,7 +750,7 @@ BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, Viewp
         return out;
     }
     const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
-    const ModelValue *held = edit.model_at(standing.index);
+    const Model *held = edit.model_at(standing.index);
     const SkeletonEvaluator *machine = derived_store().rig_machine();
     const HangingWorld hanging =
         machine == nullptr ? HangingWorld{} : HangingWorld::of(poses, *machine, standing.index);

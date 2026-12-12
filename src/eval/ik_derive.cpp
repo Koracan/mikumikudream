@@ -7,7 +7,7 @@
 
 namespace mmdm {
 
-bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstraint> &out, IkDeriveReport &report,
+bool ik_derive_constraints(const Skeleton &skeleton, std::vector<IkConstraint> &out, IkDeriveReport &report,
                            std::string &error) {
     out.clear();
     report = IkDeriveReport{};

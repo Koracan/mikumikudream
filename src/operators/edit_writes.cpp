@@ -25,7 +25,7 @@
 namespace mmdm {
 namespace operators {
 
-void write_bone_name_list(TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap) {
+void write_bone_name_list(TextBuilder &out, const Skeleton &skeleton, std::size_t cap) {
     if (skeleton.bones.empty()) {
         out.literal("(none)");
         return;
@@ -458,7 +458,7 @@ bool curves_refused(std::string *problem, const std::string &op, const ChannelCu
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                 const std::string &bone, FrameIndex frame, const BoneKeyNumbers &numbers) {
     BoneKeyOutcome out;
-    const DeformSkeleton &skeleton = cells.asset->skeleton;
+    const Skeleton &skeleton = cells.asset->skeleton;
     const BoneIndex bone_index = skeleton.find(bone);
     if (bone_index < 0) {
         TextBuilder why;
@@ -823,7 +823,7 @@ BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells
 //   A morph track that loses its last key leaves the motion: the action goes back to what it was before that key was
 //   written, and an empty track is not a thing the file had.
 EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph) {
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     const MotionValue *after = edit.motion_of(model);
     if (held == nullptr || after == nullptr)
         return edit;

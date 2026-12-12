@@ -7,9 +7,7 @@ namespace mmdm {
 
 namespace {}
 
-void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue &value) {
-    out.identity(value.identity());
-}
+void VectorElementBytes<Model>::write(CanonicalBytes &out, const Model &value) { out.identity(value.identity()); }
 
 ModelRecord::ModelRecord() { identity_ = compute(); }
 
@@ -27,14 +25,14 @@ Identity ModelRecord::compute() const {
     return merkle_identity("edit-data.model-record", nullptr, 0, payload.value());
 }
 
-ModelValue::ModelValue() { identity_ = compute(); }
+Model::Model() { identity_ = compute(); }
 
-ModelValue::ModelValue(int model_identity, MotionValue motion, ModelRecord record)
+Model::Model(int model_identity, MotionValue motion, ModelRecord record)
     : model_identity_(model_identity), motion_(std::move(motion)), record_(std::move(record)) {
     identity_ = compute();
 }
 
-Identity ModelValue::compute() const {
+Identity Model::compute() const {
     const Identity children[2] = {motion_.identity(), record_.identity()};
     CanonicalBytes payload;
     payload.i64(model_identity_);
@@ -43,7 +41,7 @@ Identity ModelValue::compute() const {
 
 EditData::EditData() : project_(ProjectValue()) { identity_ = compute(); }
 
-EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order,
+EditData::EditData(PersistentVector<Model> model_slots, PersistentVector<int> order,
                    PersistentKeyMap<CameraKeyframe> camera_keys, ProjectValue project)
     : model_slots_(std::move(model_slots)), order_(std::move(order)), camera_keys_(std::move(camera_keys)),
       project_(std::move(project)) {
@@ -53,7 +51,7 @@ EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<in
 Identity EditData::compute() const {
     std::vector<Identity> children;
     children.reserve(model_slots_.size() + 3);
-    model_slots_.for_each([&children](const ModelValue &model) { children.push_back(model.identity()); });
+    model_slots_.for_each([&children](const Model &model) { children.push_back(model.identity()); });
     children.push_back(order_.identity());
     children.push_back(camera_keys_.identity());
     children.push_back(project_.identity());
@@ -63,14 +61,14 @@ Identity EditData::compute() const {
     return merkle_identity("edit-data.root", children.data(), children.size(), payload.value());
 }
 
-EditData EditData::with_model_at(std::size_t slot, ModelValue model) const {
+EditData EditData::with_model_at(std::size_t slot, Model model) const {
     EditData next(*this);
     next.model_slots_ = model_slots_.set(slot, model);
     next.identity_ = next.compute();
     return next;
 }
 
-const ModelValue *EditData::model_at(std::size_t position) const {
+const Model *EditData::model_at(std::size_t position) const {
     if (position >= order_.size())
         return nullptr;
     const int slot = order_.at(position);
@@ -80,7 +78,7 @@ const ModelValue *EditData::model_at(std::size_t position) const {
 }
 
 const MotionValue *EditData::motion_of(std::size_t position) const {
-    const ModelValue *model = model_at(position);
+    const Model *model = model_at(position);
     return model == nullptr ? nullptr : &model->motion();
 }
 

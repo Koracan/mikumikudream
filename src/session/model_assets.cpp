@@ -4,7 +4,7 @@ namespace mmdm {
 namespace values {
 
 const ModelAsset *asset_of_model(const EditData &edit, const ParsedAssetCache &assets, std::size_t position) {
-    const ModelValue *model = edit.model_at(position);
+    const Model *model = edit.model_at(position);
     return model == nullptr ? nullptr : assets.asset_parsed_for(model->record().source_path());
 }
 
@@ -20,7 +20,7 @@ std::vector<EvaluationModelSource> evaluation_model_sources_of(const EditData &e
     std::vector<EvaluationModelSource> models;
     models.reserve(edit.models());
     for (std::size_t position = 0; position < edit.models(); position++) {
-        const ModelValue *model = edit.model_at(position);
+        const Model *model = edit.model_at(position);
         EvaluationModelSource row;
         row.asset = asset_of_model(edit, assets, position);
         row.motion = model == nullptr ? nullptr : &model->motion();
@@ -34,7 +34,7 @@ std::vector<PhysicsModelSource> physics_model_sources_of(const EditData &edit, c
     std::vector<PhysicsModelSource> models;
     models.reserve(edit.models());
     for (std::size_t position = 0; position < edit.models(); position++) {
-        const ModelValue *model = edit.model_at(position);
+        const Model *model = edit.model_at(position);
         PhysicsModelSource row;
         row.asset = asset_of_model(edit, assets, position);
         row.motion = model == nullptr ? nullptr : &model->motion();

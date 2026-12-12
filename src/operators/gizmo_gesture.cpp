@@ -44,7 +44,7 @@ using session::View;
 
 struct ModelHere {
     std::size_t index = 0;
-    const ModelValue *value = nullptr;
+    const Model *value = nullptr;
     const ModelAsset *asset = nullptr;
 };
 
@@ -454,7 +454,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     }
     const ModelEvaluation &evaluated_bones = *evaluated;
     const int selected = view.selection().main_bone();
-    const DeformSkeleton &skeleton = here.asset->skeleton;
+    const Skeleton &skeleton = here.asset->skeleton;
     if (selected < 0 || static_cast<std::size_t>(selected) >= evaluated_bones.bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
         result.ok = false;

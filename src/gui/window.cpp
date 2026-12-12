@@ -1045,7 +1045,7 @@ std::string MainWindow::run_row_menu_item(const std::string &name, const values:
         return last_answer_command();
     }
     if (name == kDeleteModelName) {
-        const ModelValue *model = host_.session().edit().model_at(static_cast<std::size_t>(row.index));
+        const Model *model = host_.session().edit().model_at(static_cast<std::size_t>(row.index));
         if (model == nullptr)
             return std::string();
         operators::Params params;

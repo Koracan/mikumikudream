@@ -209,7 +209,7 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
 }
 
 //   一份实例这一拍的姿态身份：模型的号来自场景，姿态号来自求值器给那一份模型的那一格 —— 不自己凑。
-InstancePoseIdentity pose_identity_of(const ModelValue &model, const ModelEvaluation &evaluation) {
+InstancePoseIdentity pose_identity_of(const Model &model, const ModelEvaluation &evaluation) {
     InstancePoseIdentity identity;
     identity.model = model.model_identity();
     identity.pose = evaluation.pose_serial;
@@ -481,7 +481,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
 
     for (std::size_t i = 0; i < instance_count; i++) {
         const ModelAsset &instance = *world[i].asset;
-        const ModelValue *model_value = edit.model_at(i);
+        const Model *model_value = edit.model_at(i);
         const InstancePoseIdentity pose = pose_identity_of(*model_value, poses[i]);
         const ViewportInstanceData *held = bytes_batch_holds(assembly.resident_instances, pose.model);
         const bool pose_is_ones_batch_holds = held != nullptr && held->pose.same_as(pose);

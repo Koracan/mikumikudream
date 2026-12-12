@@ -314,7 +314,7 @@ DerivedStore &derived_store() {
 void bind_assets(const EditData &edit) {
     DerivedStore &derived = derived_store();
     for (std::size_t index = 0; index < edit.models(); index++) {
-        const ModelValue *model = edit.model_at(index);
+        const Model *model = edit.model_at(index);
         if (model == nullptr || model->record().source_path().empty())
             continue;
         if (derived.assets.asset_parsed_for(model->record().source_path()) != nullptr)

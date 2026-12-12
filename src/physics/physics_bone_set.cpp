@@ -17,7 +17,7 @@ namespace {
 
 constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
 
-void add_ancestors(const DeformSkeleton &skeleton, BoneIndex bone, std::vector<char> *in, bool *grew) {
+void add_ancestors(const Skeleton &skeleton, BoneIndex bone, std::vector<char> *in, bool *grew) {
     for (BoneIndex walk = bone; walk >= 0;) {
         const std::size_t index = static_cast<std::size_t>(walk);
         if (index >= in->size())
@@ -46,7 +46,7 @@ void bones_a_morph_moves(const ModelAsset &asset, int morph, std::vector<char> *
         bones_a_morph_moves(asset, group.morph, bones, seen);
 }
 
-std::vector<BoneIndex> bones_named(const DeformSkeleton &skeleton, const std::vector<std::string> &names) {
+std::vector<BoneIndex> bones_named(const Skeleton &skeleton, const std::vector<std::string> &names) {
     std::vector<BoneIndex> out;
     out.reserve(names.size());
     for (const std::string &name : names)
@@ -71,7 +71,7 @@ struct Reach {
 //   reaches, and - once a chain of it can move a bone the world reaches - the bones that chain reads. A graph arrives as
 //   names, so this is the one place a name becomes a bone.
 void close_the_graph(const ModelAsset &asset, Reach *reach) {
-    const DeformSkeleton &skeleton = asset.skeleton;
+    const Skeleton &skeleton = asset.skeleton;
     bool grew = true;
     while (grew) {
         grew = false;
@@ -112,7 +112,7 @@ PhysicsBoneSet the_names_of(const std::vector<PhysicsModelSource> &models,
         const ModelAsset *asset = models[model].asset;
         if (asset == nullptr)
             continue;
-        const DeformSkeleton &skeleton = asset->skeleton;
+        const Skeleton &skeleton = asset->skeleton;
         for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++) {
             if (reach[model].in[bone] != 0)
                 out.bones[model].push_back(skeleton.bones[bone].name);

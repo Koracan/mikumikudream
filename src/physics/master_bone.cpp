@@ -6,7 +6,7 @@
 
 namespace mmdm {
 
-BoneIndex master_bone_of(const DeformSkeleton &skeleton) {
+BoneIndex master_bone_of(const Skeleton &skeleton) {
     const BoneIndex named = skeleton.find(mmd::names::kMmdBoneAllParent);
     if (named >= 0)
         return named;
@@ -17,7 +17,7 @@ BoneIndex master_bone_of(const DeformSkeleton &skeleton) {
     return -1;
 }
 
-std::string master_bone_name_of(const DeformSkeleton &skeleton) {
+std::string master_bone_name_of(const Skeleton &skeleton) {
     const BoneIndex master = master_bone_of(skeleton);
     return master < 0 ? std::string() : skeleton.bones[static_cast<std::size_t>(master)].name;
 }

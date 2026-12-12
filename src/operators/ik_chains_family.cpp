@@ -171,7 +171,7 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     }
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
-    const ModelValue *held = edit.model_at(model);
+    const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
         answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: the model this call names names no file this session parsed, so there"
@@ -194,8 +194,8 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     reading.hit = planned.hit;
     reading.builds = planned.builds;
     ik_chains_of(*planned.plan, reading.list);
-    //   这一帧的两个点与驱动格是同一帧：按文档的求值读一次，每个住处按它自己的空间搬到世界。手势候选不在答案里，
-    //   它是屏幕上的那一份，不是文档的那一份。
+    //   这一帧的两个点与驱动格是同一帧：按编辑数据的求值读一次，每个住处按它自己的空间搬到世界。手势候选不在答案里，
+    //   它是屏幕上的那一份，不是编辑数据的那一份。
     const session::View candidate_view = session::write_candidate(view, GestureOverride{});
     const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, candidate_view, reading.frame);
     if (model < poses.size()) {

@@ -128,7 +128,7 @@ EditData merge_motion(const EditData &old, const MotionMergeWrite &write, std::s
 //   A model entering the value. The number comes from the pool's cursor unless the write carries one (a model
 //   coming back from an undo has its own number and the cursor rises to meet it).
 struct ModelAddWrite {
-    ModelValue model;
+    Model model;
     std::size_t at = 0;
     bool has_an_identity = false;
     int identity = 0;

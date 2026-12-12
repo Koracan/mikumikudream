@@ -25,7 +25,7 @@ constexpr Vec3 kFallbackPoleDirection{0.0f, -0.35f, 1.0f};
 
 //   Every bone the constraints below a link reach: the link's own subtree. A planned chain may not stand on one of
 //   them, because the model's own IK already moves it.
-std::vector<BoneIndex> ik_subtree_of(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
+std::vector<BoneIndex> ik_subtree_of(const Skeleton &skeleton, const std::vector<IkConstraint> &constraints) {
     const std::size_t count = skeleton.bones.size();
     std::vector<BoneIndex> parent(count, -1);
     std::vector<std::vector<BoneIndex>> children(count);
@@ -57,7 +57,7 @@ std::vector<BoneIndex> ik_subtree_of(const DeformSkeleton &skeleton, const std::
     return out;
 }
 
-std::vector<BoneIndex> ik_bones_under(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &constraints) {
+std::vector<BoneIndex> ik_bones_under(const Skeleton &skeleton, const std::vector<IkConstraint> &constraints) {
     std::vector<BoneIndex> out = ik_subtree_of(skeleton, constraints);
     std::sort(out.begin(), out.end());
     return out;
@@ -102,7 +102,7 @@ bool carries_twist_mark(const std::string &name) {
     return !mark.empty() && name.find(mark) != std::string::npos;
 }
 
-std::string bone_name_of(const DeformSkeleton &skeleton, BoneIndex bone) {
+std::string bone_name_of(const Skeleton &skeleton, BoneIndex bone) {
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return std::string("(none)");
     return skeleton.bones[static_cast<std::size_t>(bone)].name;
@@ -113,7 +113,7 @@ void standard_chain_text(TextBuilder &line, const std::string &arm, const std::s
     line.literal("'").literal(arm).literal("' -> '").literal(elbow).literal("' -> '").literal(wrist).literal("'");
 }
 
-void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived, ArmSide side,
+void plan_side(const Skeleton &skeleton, const std::vector<IkConstraint> &derived, ArmSide side,
                GeneratedArmChain &out) {
     const StandardArmBones &bones = kBonesOfSide[static_cast<std::size_t>(side)];
     const ArmSideNames naming = arm_side_names(side);
@@ -309,8 +309,7 @@ void plan_side(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &
 
 }
 
-void ik_plan_controllers(const DeformSkeleton &skeleton, const std::vector<IkConstraint> &derived,
-                         IkControllerPlan &plan) {
+void ik_plan_controllers(const Skeleton &skeleton, const std::vector<IkConstraint> &derived, IkControllerPlan &plan) {
     plan = IkControllerPlan{};
     for (std::size_t slot = 0; slot < static_cast<std::size_t>(ArmSide::kCount); slot++) {
         GeneratedArmChain chain;

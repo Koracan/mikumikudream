@@ -49,7 +49,7 @@ struct CrossingsDependency {
 
 //   The same relations for one frame: a chain this frame's own switch turns off does not drive its links, so neither
 //   they nor its target are slow here, and a key written on a link holds.
-std::vector<CrossingsDependency> the_dependencies_of(const DeformSkeleton &skeleton,
+std::vector<CrossingsDependency> the_dependencies_of(const Skeleton &skeleton,
                                                      std::span<const WorldWrittenRow> written_back, std::size_t model,
                                                      std::span<const int> hanging_of_bone, const SampledIk &switches);
 

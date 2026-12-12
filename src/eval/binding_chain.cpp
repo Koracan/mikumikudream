@@ -151,7 +151,7 @@ std::size_t BindingChain::model_of_identity(int identity) const {
 void BindingChain::read_model(const EvaluationModelSource &source, std::size_t model) {
     if (source.asset == nullptr || source.motion == nullptr)
         return;
-    const DeformSkeleton &skeleton = source.asset->skeleton;
+    const Skeleton &skeleton = source.asset->skeleton;
     ModelRow &row = rows_[model];
     source.motion->external_parent_tracks().for_each(
         [this, &skeleton, model, &row](const ExternalParentTrackValue &track) {
@@ -304,7 +304,7 @@ void BindingChain::build_the_edges() {
         const ModelAsset *asset = table_[model].asset;
         if (asset == nullptr)
             continue;
-        const DeformSkeleton &skeleton = asset->skeleton;
+        const Skeleton &skeleton = asset->skeleton;
         const std::size_t count = skeleton.bones.size();
         row.providers.assign(count, -1);
         //   The world: a bone that hangs reads the bone it hangs on, and every other bone reads its own parent.
@@ -381,7 +381,7 @@ void BindingChain::build_the_chain_edges(std::size_t model) {
     const ModelAsset *asset = table_[model].asset;
     if (asset == nullptr || row.chains == nullptr)
         return;
-    const DeformSkeleton &skeleton = asset->skeleton;
+    const Skeleton &skeleton = asset->skeleton;
     const std::size_t count = skeleton.bones.size();
     std::vector<std::vector<BoneIndex>> standing(count);
     for (std::size_t bone = 0; bone < count; bone++) {
@@ -456,7 +456,7 @@ void BindingChain::order_the_bones() {
         const ModelAsset *asset = table_[model].asset;
         if (asset == nullptr)
             continue;
-        const DeformSkeleton &skeleton = asset->skeleton;
+        const Skeleton &skeleton = asset->skeleton;
         const std::size_t count = skeleton.bones.size();
         std::vector<BoneIndex> by_layer(count);
         std::iota(by_layer.begin(), by_layer.end(), BoneIndex{0});

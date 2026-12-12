@@ -33,7 +33,7 @@ constexpr int kTheSubstepsWithoutPhysics = 2;
 constexpr const char *kTheDefaultProfileName = "stable";
 constexpr const char *kTheNoPhysicsSpelling = "none";
 
-void write_bone_name_list(TextBuilder &out, const DeformSkeleton &skeleton, std::size_t cap = 16);
+void write_bone_name_list(TextBuilder &out, const Skeleton &skeleton, std::size_t cap = 16);
 void write_morph_name_list(TextBuilder &out, const ModelAsset *asset, std::size_t cap = 16);
 //   Whether this model carries a morph of that name: a key nothing can reach is refused rather than written or read.
 bool model_carries_morph(const ModelAsset &asset, const std::string &morph);
@@ -55,7 +55,7 @@ AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why);
 
 struct ModelCells {
     std::size_t index = 0;
-    const ModelValue *model = nullptr;
+    const Model *model = nullptr;
     const MotionValue *motion = nullptr;
     const ModelAsset *asset = nullptr;
 };

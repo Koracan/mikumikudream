@@ -369,7 +369,7 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
                            .take();
         return result;
     }
-    const DeformSkeleton &skeleton = asset.skeleton;
+    const Skeleton &skeleton = asset.skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
         result.error = TextBuilder()
                            .literal("[FAIL] pick: the evaluated result does not line up with the skeleton (")
