@@ -558,17 +558,14 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     lines += more
     if rc != 0:
         return rc, lines, None
-    plugin_problems = common.plugin_directory_problems()
-    if plugin_problems:
-        return 2, lines + ["[FAIL] " + problem for problem in plugin_problems], None
     plugin_files = common.shipped_plugin_files()
     if not plugin_files:
         return 2, lines + ["[FAIL] there is no plugin to ship: %s holds not one file, so the package would carry the"
                            " plugin host and not a single plugin -- the people who receive it would see no row"
-                           % os.path.join(common.REPO_ROOT, common.PLUGIN_DIR)], None
+                           % os.path.join(common.REPO_ROOT, common.APP_PLUGIN_DIR)], None
     lines.append("[INFO] the plugins that ship with the package (they go into %s/ next to the exe, one directory per"
                  " plugin, and the window loads them at start-up): %s, %d file(s)"
-                 % (common.PLUGIN_DIR, ", ".join(common.shipped_plugin_directories()), len(plugin_files)))
+                 % (common.APP_PLUGIN_DIR, ", ".join(common.shipped_plugin_directories()), len(plugin_files)))
     rc = copy_shipped_text_files(stage, lines)
     if rc != 0:
         return rc, lines, None

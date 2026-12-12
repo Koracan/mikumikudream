@@ -30,6 +30,10 @@ constexpr char kTheDefaultPlatform[] = "xcb";
 //   Qt 在每一个平台上都按 ';' 切 QT_QPA_PLATFORM，这跟 PATH 那种按平台拼的列表不是一件事。
 constexpr char kPlatformListSeparator = ';';
 
+//   包里的 Qt 插件根：安装里它们在 <Qt 前缀>/plugins 下，包里与 Qt 的库同住 lib/。应用程序存在之前 Qt 只答安装那一条，
+//   所以程序自己这一条得自己说。
+constexpr char kPackageQtPluginRoot[] = "lib";
+
 std::string plugin_file_name(const std::string &name) {
 #ifdef _WIN32
     return TextBuilder().literal("q").literal(name).literal(".dll").take();
@@ -105,6 +109,11 @@ std::vector<std::string> places_a_plugin_may_stand() {
     const std::string qt_plugins = QLibraryInfo::path(QLibraryInfo::PluginsPath).toStdString();
     if (!qt_plugins.empty())
         add_once(dirs, TextBuilder().literal(qt_plugins).literal("/platforms").take());
+    const std::string program_dir = executable_dir();
+    if (!program_dir.empty())
+        add_once(
+            dirs,
+            TextBuilder().literal(program_dir).literal("/").literal(kPackageQtPluginRoot).literal("/platforms").take());
     return dirs;
 }
 

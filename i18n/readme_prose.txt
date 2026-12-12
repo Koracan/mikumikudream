@@ -46,10 +46,10 @@ Installing a model and a motion (follow along)
 
 What is in the package
   %launcher / %gui / %cli   what a user double-clicks, the window itself, and the CLI. The launcher only starts the window and returns at once, so stdout and the exit code belong to the two programs (on Linux the first two are one file); the CLI does not link Qt.
-  Qt %qt                      the runtime in lib/, the plugins under plugins/ (platforms styles imageformats generic tls networkinformation)
+  Qt %qt                      the runtime and the plugins, both in lib/ (its plugin directories: platforms styles imageformats generic tls networkinformation)
   CPython %cpython                the official embeddable runtime, the whole of it in python/: python3XX.dll, python.exe, the standard library and the ._pth
   python_scripts/                 the built-in scripts that ship with the package: the mmdm library and one directory per group, and the menu rows run them by module name
-  plugins/                        the plugins that ship with the package: one directory per plugin, and its directory name is the package the window imports when it starts (see the section below); Qt's own plugin directories sit beside them
+  plugins/                        the plugins that ship with the package: one directory per plugin, and its directory name is the package the window imports when it starts (see the section below)
   C/C++ runtime                  app-local wherever it is not part of the system; on Linux it is the distribution's (glibc / libstdc++), and nothing has to be installed on either
   licenses/                       licences and third-party notices; how to get the Qt sources: licenses/Qt-SOURCE-OFFER.txt
   docs/                           the documents that ship with the package: SKILL.md and CONTROL-PORT.md

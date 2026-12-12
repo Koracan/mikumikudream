@@ -169,25 +169,30 @@ def whitelist_paths(qt_root=None):
     return found
 
 
+#: 包内属于 Qt 插件的那些路径：它们落在 lib/ 的子目录里，来源是安装的 plugins/。
+QT_PLUGIN_PATHS = frozenset("%s/%s" % (directory, name)
+                            for directory, names in common.QT_PLUGIN_WHITELIST for name in names)
+QT_PLUGIN_SOURCE_DIR = "plugins"
+
+
 def candidate_names(qt_root=None):
-    """白名单在 windeployqt 与 QT_EXTRA 里的说法：剥掉包内落点（lib/、plugins/）之后的包根相对路径。"""
+    """白名单在 windeployqt 与 QT_EXTRA 里的说法：剥掉包内落点（lib/）之后的包根相对路径。"""
     if not common.IS_WINDOWS:
         return whitelist_paths(qt_root)
-    prefixes = (common.QT_LIBRARY_DIR + "/", common.PLUGIN_DIR + "/")
+    prefix = common.QT_LIBRARY_DIR + "/"
     names = []
     for rel in whitelist_paths(qt_root):
-        for prefix in prefixes:
-            if rel.startswith(prefix):
-                rel = rel[len(prefix):]
-                break
-        names.append(rel)
+        names.append(rel[len(prefix):] if rel.startswith(prefix) else rel)
     return names
 
 
 def source_path(qt_root, rel):
     """包内相对路径 -> Qt 安装树里的绝对来源路径。"""
-    if rel.startswith("qml/") or rel.startswith(common.PLUGIN_DIR + "/"):
+    if rel.startswith("qml/"):
         return os.path.join(qt_root, rel.replace("/", os.sep))
+    if rel in QT_PLUGIN_PATHS:
+        plugin_subtree = rel.split("/", 1)[1]
+        return os.path.join(qt_root, QT_PLUGIN_SOURCE_DIR, plugin_subtree.replace("/", os.sep))
     if common.IS_WINDOWS:
         # 库在包里是 lib/，在 Qt 安装里是 bin/。
         if rel.startswith(common.QT_LIBRARY_DIR + "/"):
@@ -198,8 +203,10 @@ def source_path(qt_root, rel):
 
 def source_label(rel):
     """来源用相对形态，不许出现构建机的绝对路径。"""
-    if rel.startswith("qml/") or rel.startswith(common.PLUGIN_DIR + "/"):
+    if rel.startswith("qml/"):
         return "<Qt install root>/%s" % rel
+    if rel in QT_PLUGIN_PATHS:
+        return "<Qt install root>/%s/%s" % (QT_PLUGIN_SOURCE_DIR, rel.split("/", 1)[1])
     if common.IS_WINDOWS:
         if rel.startswith(common.QT_LIBRARY_DIR + "/"):
             return "<Qt install root>/bin/%s" % rel.split("/", 1)[1]
@@ -271,7 +278,7 @@ def closure_crosscheck(qt_root, exe, extra_starts=()):
     libs = {os.path.basename(rel): rel for rel in common.QT_LIBRARY_WHITELIST}
     starts = [exe] + [path for path in extra_starts if os.path.isfile(path)]
     starts += [source_path(qt_root, rel) for rel in wanted
-               if rel.startswith("plugins/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
+               if rel in QT_PLUGIN_PATHS and rel.endswith(common.QML_PLUGIN_SUFFIX)]
     starts += [source_path(qt_root, rel) for rel in wanted
                if rel.startswith("qml/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
     resolved, _unresolved = _elf_closure(tool, [path for path in starts if os.path.isfile(path)], roots)
@@ -292,7 +299,7 @@ def closure_crosscheck(qt_root, exe, extra_starts=()):
         return 2, lines
     lines.append("[OK] the two-way reconciliation holds: the window program, the %d plugins and the %d files of the packaged bindings "
                  "resolve %d Qt libraries, which is exactly the whitelist (every one of them is loaded)"
-                 % (len([rel for rel in wanted if rel.startswith("plugins/")]),
+                 % (len([rel for rel in wanted if rel in QT_PLUGIN_PATHS]),
                     len([path for path in extra_starts if os.path.isfile(path)]), len(needed)))
     return 0, lines
 
@@ -388,7 +395,8 @@ def assembly_members():
 def generated_files():
     """<(包内路径, 内容, 一句话为什么)>：本平台由这个文件生成、不是从安装里搬的那几个。"""
     files = [(common.QT_CONF_NAME, qt_conf_text(),
-              "it tells Qt where this package keeps plugins/ and qml/")]
+              "it tells Qt where this package keeps lib/ (the libraries, and one directory per plugin under it) "
+              "and qml/")]
     if common.IS_WINDOWS:
         files.append((assembly_manifest_rel(),
                       common.assembly_manifest_text(common.QT_LIBRARY_DIR, assembly_members()),

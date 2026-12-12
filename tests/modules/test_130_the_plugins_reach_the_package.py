@@ -65,7 +65,7 @@ class ThePackagedPluginsTest(unittest.TestCase):
                                  % "; ".join(tried))
         cls.copy = check_portable.copy_package_outside(cls.stage, cls.work)
         cls.label = common.catalog_text(LABEL_KEY, "en",
-                                        os.path.join(cls.copy, common.PLUGIN_DIR.replace("/", os.sep), PLUGIN,
+                                        os.path.join(cls.copy, common.APP_PLUGIN_DIR.replace("/", os.sep), PLUGIN,
                                                      "catalog.tsv"))
 
     @classmethod
@@ -88,21 +88,21 @@ class ThePackagedPluginsTest(unittest.TestCase):
 
     def test_the_package_carries_the_plugins_beside_the_exe(self):
         source = {}
-        base = os.path.join(ROOT, common.PLUGIN_DIR)
+        base = os.path.join(ROOT, common.APP_PLUGIN_DIR)
         for name in common.shipped_plugin_files(ROOT):
             source[name] = os.path.join(base, name.replace("/", os.sep))
         self.assertTrue(source, "the repository ships no plugin at all (%s)" % base)
-        packaged = os.path.join(self.stage, common.PLUGIN_DIR)
+        packaged = os.path.join(self.stage, common.APP_PLUGIN_DIR)
         for rel, full in sorted(source.items()):
             target = os.path.join(packaged, rel.replace("/", os.sep))
-            self.assertTrue(os.path.isfile(target), "the package does not carry %s/%s" % (common.PLUGIN_DIR, rel))
+            self.assertTrue(os.path.isfile(target), "the package does not carry %s/%s" % (common.APP_PLUGIN_DIR, rel))
             self.assertEqual(common.sha256_file(target), common.sha256_file(full),
-                             "%s/%s in the package is not the repository's bytes" % (common.PLUGIN_DIR, rel))
+                             "%s/%s in the package is not the repository's bytes" % (common.APP_PLUGIN_DIR, rel))
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
         files = {entry["path"]: entry for entry in manifest["files"]}
         texts = {entry["path"]: entry for entry in manifest.get("text_files") or []}
         for rel in sorted(source):
-            path = "%s/%s" % (common.PLUGIN_DIR, rel)
+            path = "%s/%s" % (common.APP_PLUGIN_DIR, rel)
             self.assertIn(path, files, "the package carries %s and the manifest does not list it" % path)
             self.assertEqual(files[path].get("component"), "app",
                              "%s in the manifest belongs to %r, not to the application"
@@ -150,9 +150,9 @@ class ThePackagedPluginsTest(unittest.TestCase):
         self.assertNotEqual(os.path.normcase(os.path.abspath(root)),
                             os.path.normcase(os.path.abspath(self.copy)),
                             "in user mode the data root is the exe directory again: the plugin could come from there")
-        self.assertFalse(os.path.isdir(os.path.join(root, common.PLUGIN_DIR)),
+        self.assertFalse(os.path.isdir(os.path.join(root, common.APP_PLUGIN_DIR)),
                          "%s/%s exists, so the plugin this arm reads could come out of the data root"
-                         % (root, common.PLUGIN_DIR))
+                         % (root, common.APP_PLUGIN_DIR))
         arm = self.the_window("user", {"MMDM_DATA_MODE": "user", "LOCALAPPDATA": user_base,
                                        "XDG_DATA_HOME": user_base})
         reading = self.assert_the_row_is_there(arm)

@@ -30,7 +30,7 @@ from tools.runtime import verify_qt
 # 判据与打包入口只从 check_portable 读这些名字，这里是唯一的转出点。
 from tools.portable.check_portable_tree import (
     BAKED_HOME_RE, NOT_A_PATH, declared_python_root, local_needles,
-    check_manifest, check_tree_matches_manifest, check_required, PLUGIN_DIRS,
+    check_manifest, check_tree_matches_manifest, check_required,
     is_qt_debug_binary, check_forbidden, check_no_machine_paths, check_licenses
 )
 from tools.portable.check_portable_stub import (
@@ -65,7 +65,7 @@ from tools.portable.check_portable_docs import (
 
 __all__ = [
     "BAKED_HOME_RE", "BINDINGS_LINE_PREFIX", "CATALOG_MENU_KEYS", "DATA_ROOT_LINE_RE", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
-    "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
+    "NOT_A_PATH", "PORT_LINE_RE",
     "PORT_PREFERENCE_FILE", "PORT_PROBE_TIMEOUT", "PORT_PUBLISHED_FILE", "PORT_TIMEOUT",
     "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
     "WINDOW_PATH_ENTRY", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",

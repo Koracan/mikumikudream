@@ -47,9 +47,10 @@ EXE_MAP = package_names.EXE_MAP
 
 PYTHON_DIR = "python"
 #: 包内库目录：exe 的清单里声明了这个名字的私有程序集，加载器就去 <exe>/<这个名字> 里解析文件名（另一个是 python/）。
+#: Qt 的插件也收在这底下（platforms/、styles/ …），所以包里的 qt.conf 只说这一个目录。
 QT_LIBRARY_DIR = "lib"
-#: 包内 plugins/：Qt 的插件目录（platforms、styles …）与应用自己的插件同住一处，Qt 靠包里的 qt.conf 找到它们。
-PLUGIN_DIR = "plugins"
+#: 包内 plugins/：只有应用自己的插件，一个插件一个目录，目录名就是窗口启动时导入的包名。
+APP_PLUGIN_DIR = "plugins"
 MANIFEST_NAME = "manifest.json"
 README_NAME = "README.txt"
 #: 解压副本里会有这些目录，它们是程序运行时自己建的，不算多出来的文件。
@@ -90,20 +91,20 @@ QT_QML_MODULE_SUBDIRS = {
 }
 
 QT_PLUGIN_WHITELIST_WINDOWS = (
-    (PLUGIN_DIR + "/platforms", ("qwindows.dll", "qoffscreen.dll")),
-    (PLUGIN_DIR + "/styles", ("qmodernwindowsstyle.dll",)),
-    (PLUGIN_DIR + "/imageformats", ("qgif.dll", "qico.dll", "qjpeg.dll")),
-    (PLUGIN_DIR + "/generic", ("qtuiotouchplugin.dll",)),
-    (PLUGIN_DIR + "/tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
-    (PLUGIN_DIR + "/networkinformation", ("qnetworklistmanager.dll",)),
+    (QT_LIBRARY_DIR + "/platforms", ("qwindows.dll", "qoffscreen.dll")),
+    (QT_LIBRARY_DIR + "/styles", ("qmodernwindowsstyle.dll",)),
+    (QT_LIBRARY_DIR + "/imageformats", ("qgif.dll", "qico.dll", "qjpeg.dll")),
+    (QT_LIBRARY_DIR + "/generic", ("qtuiotouchplugin.dll",)),
+    (QT_LIBRARY_DIR + "/tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
+    (QT_LIBRARY_DIR + "/networkinformation", ("qnetworklistmanager.dll",)),
 )
 
 QT_PLUGIN_WHITELIST_LINUX = (
-    ("plugins/platforms", ("libqxcb.so", "libqoffscreen.so")),
-    ("plugins/xcbglintegrations", ("libqxcb-glx-integration.so", "libqxcb-egl-integration.so")),
-    ("plugins/imageformats", ("libqgif.so", "libqico.so", "libqjpeg.so")),
-    ("plugins/generic", ("libqtuiotouchplugin.so",)),
-    ("plugins/tls", ("libqcertonlybackend.so", "libqopensslbackend.so")),
+    (QT_LIBRARY_DIR + "/platforms", ("libqxcb.so", "libqoffscreen.so")),
+    (QT_LIBRARY_DIR + "/xcbglintegrations", ("libqxcb-glx-integration.so", "libqxcb-egl-integration.so")),
+    (QT_LIBRARY_DIR + "/imageformats", ("libqgif.so", "libqico.so", "libqjpeg.so")),
+    (QT_LIBRARY_DIR + "/generic", ("libqtuiotouchplugin.so",)),
+    (QT_LIBRARY_DIR + "/tls", ("libqcertonlybackend.so", "libqopensslbackend.so")),
 )
 QT_PLUGIN_WHITELIST = QT_PLUGIN_WHITELIST_WINDOWS if IS_WINDOWS else QT_PLUGIN_WHITELIST_LINUX
 
@@ -139,9 +140,9 @@ QML_PLUGIN_SUFFIX = ".dll" if IS_WINDOWS else ".so"
 QT_CONF_NAME = "qt.conf"
 QT_CONF_TEXT = ("[Paths]\n"
                 "Prefix = .\n"
-                "Libraries = lib\n"
-                "Plugins = plugins\n"
-                "Qml2Imports = qml\n")
+                "Libraries = {lib}\n"
+                "Plugins = {lib}\n"
+                "Qml2Imports = qml\n").format(lib=QT_LIBRARY_DIR)
 
 #: 这几个 Qt 模块程序自己不链，链它们的是包里那份 PySide6 的扩展模块。windeployqt 只按 exe 的导入表列候选，
 #: 所以它不会列它们；包里既然带了那份绑定，就得带它 import 的那份 Qt。
@@ -402,7 +403,7 @@ PLUGIN_REASON = ("a module of a plugin that ships with this tree: plugins/ is on
 
 def shipped_plugin_files(root=REPO_ROOT):
     """plugins/ 下随包的那批文件：宿主会跳过的东西（点开头、__pycache__、.pyc）不随包。"""
-    base = os.path.join(root, PLUGIN_DIR)
+    base = os.path.join(root, APP_PLUGIN_DIR)
     found = []
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames[:] = [name for name in dirnames
@@ -417,20 +418,6 @@ def shipped_plugin_files(root=REPO_ROOT):
 
 def shipped_plugin_directories(root=REPO_ROOT):
     return tuple(sorted({name.split("/", 1)[0] for name in shipped_plugin_files(root)}))
-
-
-def qt_plugin_directory_names():
-    """Qt 在包内用的插件目录名（两个平台都在 plugins/ 下）。"""
-    return frozenset(entry.rsplit("/", 1)[-1] for entry, _names in QT_PLUGIN_WHITELIST)
-
-
-def plugin_directory_problems(root=REPO_ROOT):
-    """插件目录与 Qt 的插件目录同名就会在包里合并；打包拒绝它，改个名就行。"""
-    taken = qt_plugin_directory_names()
-    return ["the plugin directory '%s' is also a Qt plugin directory (%s): in the package the two would merge into one"
-            " directory, so the plugin would be partly Qt's -- rename the plugin directory"
-            % (name, name)
-            for name in shipped_plugin_directories(root) if name in taken]
 
 
 def assembly_manifest_rel(directory):
@@ -500,7 +487,7 @@ PACKAGE_TEXT_FILES = (
          why=SCRIPT_REASON)
     for name in built_in_scripts()
 ) + tuple(
-    dict(path="%s/%s" % (PLUGIN_DIR, name), origin="repo:%s/%s" % (PLUGIN_DIR, name),
+    dict(path="%s/%s" % (APP_PLUGIN_DIR, name), origin="repo:%s/%s" % (APP_PLUGIN_DIR, name),
          component="app",
          why=PLUGIN_REASON)
     for name in shipped_plugin_files()

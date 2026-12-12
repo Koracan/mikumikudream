@@ -20,8 +20,8 @@ import portable_support as support  # noqa: E402
 from tools.runtime import verify_qt               # noqa: E402
 
 
-HEADLESS_PLUGIN = (common.PLUGIN_DIR + "/platforms/") + ("qoffscreen.dll" if common.IS_WINDOWS
-                                                       else "libqoffscreen.so")
+HEADLESS_PLUGIN = (common.QT_LIBRARY_DIR + "/platforms/") + ("qoffscreen.dll" if common.IS_WINDOWS
+                                                           else "libqoffscreen.so")
 
 
 class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
@@ -98,7 +98,7 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
         self.assertEqual(sorted(manifest["qt"]["whitelist"]),
                          sorted(deploy_qt.whitelist_paths(qt_root)))
         packaged = {entry["path"] for entry in manifest["qt"]["files"]}
-        # 包内那份 Qt 就是白名单加上打包自己生成的那几个（本平台是 qt.conf：它告诉 Qt 去哪找 plugins/ 与 qml/）。
+        # 包内那份 Qt 就是白名单加上打包自己生成的那几个（本平台是 qt.conf：它把 lib/ 与 qml/ 指给 Qt）。
         self.assertEqual(packaged,
                          set(deploy_qt.whitelist_paths(qt_root)) | set(deploy_qt.generated_paths()))
 

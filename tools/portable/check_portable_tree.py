@@ -165,9 +165,6 @@ def check_required(root, manifest):
     return 0, lines
 
 
-PLUGIN_DIRS = frozenset(directory for directory, _names in common.QT_PLUGIN_WHITELIST)
-
-
 def is_qt_debug_binary(rel, base, whitelisted):
     """按"发布名 + d"判 Qt debug 变体；以 d.dll 结尾会误判 qcertonlybackend.dll 这类发布名。"""
     if not common.IS_WINDOWS:
