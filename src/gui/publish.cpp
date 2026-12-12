@@ -9,9 +9,23 @@
 #include "operators/values.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <ctime>
+#endif
 
 namespace mmdm {
 namespace gui {
@@ -286,6 +300,118 @@ std::vector<long long> MainWindow::publish_samples_us() const {
         samples.push_back(publish_us_[(oldest + static_cast<int>(at)) % kTheRingSize]);
     }
     return samples;
+}
+
+namespace {
+
+//   How far one measurement of this thread's cycle rate spins, how many loop turns go by between two reads of the
+//   counter, and how many measurements are taken. The counter's own calls are the stretch it does not count, so it is
+//   read once per block of plain work; and the fastest of a few measurements is the one no turn of the scheduler sits in.
+constexpr std::int64_t kTheCalibrationUs = 400;
+constexpr int kTheCalibrationBlock = 100000;
+constexpr int kTheCalibrationTries = 3;
+
+//   The cycles this thread has run: the one counter Windows moves for a stretch shorter than its timer tick, which is
+//   where the user and kernel times a thread is given stand still. POSIX has that counter in nanoseconds instead, so
+//   the same calibration below measures a rate of 1000 per microsecond and the two readers stay one implementation.
+unsigned long long cycles_this_thread_has_run() {
+#ifdef _WIN32
+    unsigned long long cycles = 0;
+    ::QueryThreadCycleTime(::GetCurrentThread(), &cycles);
+    return cycles;
+#else
+    timespec now{};
+    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+    return static_cast<unsigned long long>(now.tv_sec) * 1000000000ULL + static_cast<unsigned long long>(now.tv_nsec);
+#endif
+}
+
+//   Windows publishes a thread's cycle count and no rate for it, so the two are put side by side once, before the first
+//   publish that is timed: the fastest of a few short spins, because a spin that was taken off the CPU midway spends
+//   wall time this thread was not running for and would read a rate too low.
+std::uint64_t cycles_per_microsecond() {
+    static const std::uint64_t measured = [] {
+        std::uint64_t fastest = 1;
+        for (int try_at = 0; try_at < kTheCalibrationTries; ++try_at) {
+            volatile std::uint64_t work = 1;
+            const unsigned long long first = cycles_this_thread_has_run();
+            const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+            unsigned long long last = first;
+            long long elapsed_us = 0;
+            while (elapsed_us < kTheCalibrationUs) {
+                for (int turn = 0; turn < kTheCalibrationBlock; ++turn)
+                    work = work * 3 + static_cast<std::uint64_t>(turn);
+                last = cycles_this_thread_has_run();
+                const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+                elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(now - started).count();
+            }
+            const std::uint64_t rate = (last - first) / static_cast<std::uint64_t>(elapsed_us);
+            if (rate > fastest)
+                fastest = rate;
+        }
+        return fastest;
+    }();
+    return measured;
+}
+
+//   The whole microseconds of this thread's own CPU time between two of its cycle counts.
+long long microseconds_of_cpu_time(unsigned long long from, unsigned long long to) {
+    return static_cast<long long>((to - from) / cycles_per_microsecond());
+}
+
+}
+
+void MainWindow::record_publish(long long micros) {
+    publish_us_last_ = micros;
+    publish_us_[publish_us_at_] = micros;
+    publish_us_at_ = (publish_us_at_ + 1) % kTheRingSize;
+    if (publish_samples_ < kTheRingSize)
+        ++publish_samples_;
+}
+
+//   The one publish: recompute the projection, compare it whole with the one the scene was told last, and tell the cells
+//   that moved. A publish does no device work, waits for no other thread and starts no event loop.
+void MainWindow::publish_projection() {
+    if (publishing_)
+        return;
+    drop_the_curve_draft_if_its_key_left();
+    //   The publish reading is this thread's own CPU time, and the rate its cycle count is read at is measured before
+    //   the first publish that is timed.
+    cycles_per_microsecond();
+    publishing_ = true;
+    const unsigned long long cycles_at_start = cycles_this_thread_has_run();
+    const TheProjection now = projection_now();
+    ++publishes_;
+    //   Every question is asked of the record as this publish found it, before any row writes it: two rows that stand on
+    //   the same cells (the timeline draws the rows the selection picks) would otherwise hide a move from each other.
+    std::vector<const ThePublish *> moved;
+    for (const ThePublish &row : publish_table()) {
+        if (row.moved(published_, now))
+            moved.push_back(&row);
+    }
+    for (const ThePublish *row : moved) {
+        ++notifies_;
+        (this->*row->tell)(published_, now);
+    }
+    publishing_ = false;
+    record_publish(microseconds_of_cpu_time(cycles_at_start, cycles_this_thread_has_run()));
+}
+
+void MainWindow::catch_up() { publish_projection(); }
+
+//   A language call names one cell of the projection, so it takes the same entry: the publish re-reads every label from
+//   the catalog once it has seen the cell move.
+void MainWindow::retranslate() { publish_projection(); }
+
+void MainWindow::note_scope_closed(const operators::OperatorScopeReport &) {
+    ++scopes_;
+    //   The clock's own scope moves the world one beat and publishes nothing: the picture is the beat's business and the
+    //   scene reads the playhead the beat wrote. A publish of its own would be a second look at the same frame. A scope
+    //   that closes while this window is publishing is one of the two readings a publish asks the door for, and what it
+    //   reads is already the projection being compared.
+    if (publishing_ || in_beat_ || reading_export_progress_)
+        return;
+    publish_projection();
 }
 
 }
