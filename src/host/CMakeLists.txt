@@ -46,3 +46,15 @@ target_link_libraries(mmdm_python_host PUBLIC
 )
 
 target_link_libraries(mmdm_host PUBLIC mmdm_python_host)
+
+set(MMDM_PYTHON_SCRIPTS_SOURCE "${CMAKE_SOURCE_DIR}/src/python_scripts")
+if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+  set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/python_scripts")
+else()
+  set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_BINARY_DIR}/python_scripts")
+endif()
+add_custom_target(mmdm_python_scripts ALL
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "${MMDM_PYTHON_SCRIPTS_DEPLOYED}"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${MMDM_PYTHON_SCRIPTS_SOURCE}" "${MMDM_PYTHON_SCRIPTS_DEPLOYED}"
+  COMMENT "copy src/python_scripts next to the executables")
+add_dependencies(mmdm_python_host mmdm_python_scripts)

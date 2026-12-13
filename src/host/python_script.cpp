@@ -1059,13 +1059,11 @@ void script_directory_on_path(const std::string &path) {
 }
 
 //  脚本树只有一处：exe 旁那份 python_scripts，随包分发。数据根装的是这个人的配置与项目，脚本不在那里。
-std::vector<std::string> program_script_directories() {
+static std::string program_script_directory() {
     const std::string exe_dir = executable_dir();
     if (exe_dir.empty())
-        return std::vector<std::string>();
-    std::vector<std::string> directories;
-    directories.push_back(TextBuilder().literal(exe_dir).literal("/python_scripts").take());
-    return directories;
+        return {};
+    return TextBuilder().literal(exe_dir).literal("/python_scripts").take();
 }
 
 //  插件只有一处：程序自己旁边那个 plugins/。它底下的每个目录就是那个插件的包名。
@@ -1076,52 +1074,43 @@ std::string program_plugin_directory() {
     return TextBuilder().literal(exe_dir).literal("/plugins").take();
 }
 
-//  库与脚本同住一棵树：脚本树旁边那份 mmdm 是这个模块的一格。
-void give_mmdm_its_path(PyObject *module) {
-    if (module == nullptr)
-        return;
-    PyObject *path = PyList_New(0);
-    if (path == nullptr) {
-        PyErr_Clear();
-        return;
-    }
-    for (const std::string &directory : program_script_directories()) {
-        const std::string one = TextBuilder().literal(directory).literal("/mmdm").take();
-        PyObject *entry = PyUnicode_DecodeFSDefault(one.c_str());
-        if (entry == nullptr || PyList_Append(path, entry) != 0) {
-            PyErr_Clear();
-            Py_XDECREF(entry);
-            continue;
-        }
-        Py_DECREF(entry);
-    }
-    if (PyObject_SetAttrString(module, "__path__", path) != 0)
-        PyErr_Clear();
-    Py_DECREF(path);
-}
-
 std::string program_module_file(const std::string &module) {
     std::string relative = module;
     for (char &character : relative) {
         if (character == '.')
             character = '/';
     }
-    relative = TextBuilder().literal(relative).literal(".py").take();
-    const std::vector<std::string> directories = program_script_directories();
-    for (const std::string &directory : directories) {
-        const std::string candidate = TextBuilder().literal(directory).literal("/").literal(relative).take();
-        if (file_exists(candidate))
-            return candidate;
+    const std::string directory = program_script_directory();
+    if (directory.empty())
+        return {};
+    return TextBuilder().literal(directory).literal("/").literal(relative).literal(".py").take();
+}
+
+bool import_python_package() {
+    const std::string init = program_module_file("mmdm.__init__");
+    if (!file_exists(init)) {
+        PyErr_Format(PyExc_ImportError, "missing package: %s", init.c_str());
+        return false;
     }
-    if (directories.empty())
-        return std::string();
-    return TextBuilder().literal(directories.front()).literal("/").literal(relative).take();
+    PyObject *path = PySys_GetObject("path");
+    PyObject *scripts = PyUnicode_FromString(program_script_directory().c_str());
+    if (!path || !scripts || PyList_Insert(path, 0, scripts) < 0) {
+        Py_XDECREF(scripts);
+        return false;
+    }
+    Py_DECREF(scripts);
+    PyObject *module = PyImport_ImportModule(python_module_name());
+    if (!module)
+        return false;
+    Py_DECREF(module);
+    return PySequence_DelItem(path, 0) == 0;
 }
 
 void program_directories_on_path() {
     //  脚本树插在最前面，插件根追加在最后，插件的名字因此永远压不过标准库与装好的包。
-    for (const std::string &directory : program_script_directories())
-        a_directory_on_path(directory);
+    const std::string scripts = program_script_directory();
+    if (!scripts.empty())
+        a_directory_on_path(scripts);
     const std::string plugins = program_plugin_directory();
     if (!plugins.empty())
         a_directory_on_path(plugins, true);

@@ -8,7 +8,8 @@
 
 namespace mmdm {
 
-PyObject *PyInit_mmdm();
+std::string register_python_modules();
+bool import_python_package();
 
 //  The cell the namespace starts with: result is a fresh empty object for every request, so it is a new dict each time
 //  and never one shared one.
@@ -18,13 +19,6 @@ bool preset_result_global(PyObject *globals);
 //  script anywhere reads the library and the groups beside it like the scripts that live there. One interpreter gets
 //  the entries once.
 void program_directories_on_path();
-
-//  The one script tree this run reads: python_scripts/ beside the executable, which travels with the package.
-std::vector<std::string> program_script_directories();
-
-//  The library's home: one mmdm/ beside that python_scripts directory, so import mmdm.i18n and from mmdm import
-//  window resolve the way every other module of this program does.
-void give_mmdm_its_path(PyObject *module);
 
 }
 

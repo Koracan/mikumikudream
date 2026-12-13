@@ -147,17 +147,6 @@ std::string pth_file_for(const std::string &home, const std::string &abi) {
 
 namespace {
 
-std::string register_python_modules() {
-    if (PyImport_AppendInittab(python_module_name(), PyInit_mmdm) != 0) {
-        return TextBuilder()
-            .literal("cannot register the embedded '")
-            .literal(python_module_name())
-            .literal("' module")
-            .take();
-    }
-    return std::string();
-}
-
 //  One interpreter serves every script of a run, whichever front end started it: the first one to arrive initializes
 //  it, the last one to leave finalizes it, and the ones between reuse the same __main__.
 int g_python_users = 0;
@@ -167,6 +156,14 @@ void join_the_interpreter() {
     if (g_python_users == 0)
         g_main_module = PyImport_AddModule("__main__");
     ++g_python_users;
+}
+
+std::string load_python_package() {
+    if (import_python_package())
+        return {};
+    PyErr_Print();
+    Py_FinalizeEx();
+    return "cannot import the mmdm package from python_scripts";
 }
 
 bool leave_the_interpreter() {
@@ -311,6 +308,13 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         // a script's stdout belongs to the script (an agent front end speaks JSON on it).
         std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
         std::fflush(stderr);
+        if (const std::string problem = load_python_package(); !problem.empty()) {
+            std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+            refuse_the_run(report, problem);
+            if (fp != nullptr)
+                std::fclose(fp);
+            return operators::kRefused;
+        }
         join_the_interpreter();
         program_directories_on_path();
     }
@@ -404,6 +408,9 @@ PythonHost::PythonHost() {
     }
     std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
     std::fflush(stderr);
+    problem_ = load_python_package();
+    if (!problem_.empty())
+        return;
     join_the_interpreter();
     main_module_ = g_main_module;
 }
