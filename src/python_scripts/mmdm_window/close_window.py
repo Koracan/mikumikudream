@@ -1,6 +1,5 @@
 import mmdm
 from mmdm import window
-from mmdm_file import save_project
 
 QUIT_BUTTONS = (('save', 'dialog.quit.save'), ('discard', 'dialog.quit.discard'), ('cancel', 'dialog.quit.cancel'))
 
@@ -15,6 +14,7 @@ def main():
     if answer == 'cancel':
         return False
     if answer == 'save':
+        from mmdm_file import save_project
         save_project.main()
         if mmdm.ops.state()['dirty']:
             print('the window was left open: the project was not saved')
