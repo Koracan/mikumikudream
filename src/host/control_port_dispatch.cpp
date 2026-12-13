@@ -201,29 +201,20 @@ void ControlPort::Impl::finish_a_code_request(const PendingRequest &item, const 
 }
 
 void ControlPort::Impl::run_code_request(const PendingRequest &item) {
-    if (code_interpreter == nullptr)
-        code_interpreter.reset(new mmdm::ScriptInterpreter());
     {
         std::lock_guard<std::mutex> lock(mutex);
         killed_by = ScriptKiller::Nobody;
     }
     //  没人按过的请停旗子不许落在这一条执行上。
     mmdm::forget_stop_request();
-    mmdm::ScriptReport report;
+    PortResult result;
+    ScriptReport report;
     {
-        //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
-        if (errands == nullptr) {
-            report.refused = true;
-            report.exit_code = operators::kRefused;
-            report.refusal = "this front end has no session to run a request on; nothing was run";
-        } else {
-            //  One request is one outermost scope: the calls it makes open none of their own, and it settles once.
-            report = errands->run_code(*code_interpreter, item.text);
-        }
+        report = code_interpreter.run_fresh(item.text, &result);
     }
-    ScriptAnswer answer = script_answer_of(report);
+    ScriptAnswer answer = script_answer_of(report, std::move(result));
     if (report.interrupted) {
         std::lock_guard<std::mutex> lock(mutex);
         answer.ok = false;

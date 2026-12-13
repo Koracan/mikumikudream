@@ -4,6 +4,7 @@
 #include "host/control_port.h"
 
 #include "host/control_port_declaration.h"
+#include "host/python_script_result.h"
 #include "host/python_script.h"
 #include "core/json_writer.h"
 
@@ -120,7 +121,7 @@ struct FinishedAnswer {
     std::string body;
 };
 
-ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
+ScriptAnswer script_answer_of(const ScriptReport &report, PortResult result);
 std::string script_answer_json(const ScriptAnswer &answer);
 std::string interrupted_line(ScriptKiller killer);
 std::string dropped_from_queue_line(ScriptKiller killer);
@@ -146,9 +147,8 @@ struct ScriptRunningFlag {
 using namespace control_port_detail;
 
 struct ControlPort::Impl {
-    host::HostView *window = nullptr;
-    PortErrands *errands = nullptr;
-    std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
+    explicit Impl(CommandFront &front) : code_interpreter(front) {}
+    ScriptInterpreter code_interpreter;
     bool busy = false;
     std::atomic<bool> script_running{false};
     enum class SendFault { Error, Zero };

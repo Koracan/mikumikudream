@@ -1,20 +1,14 @@
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
+#include "host/python_script_result.h"
 
-#include <algorithm>
 #include <atomic>
-#include <cctype>
-#include <cmath>
 #include <cstddef>
 #include <deque>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
 #include "core/app_paths.h"
-#include "core/path_text.h"
 #include "core/json_writer.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
@@ -63,6 +57,7 @@ bool g_script_stderr_installed = false;
 struct ScriptStreamFrame {
     std::string text;
     std::string errors;
+    std::string console;
 };
 
 std::deque<ScriptStreamFrame> g_frames;
@@ -424,8 +419,18 @@ std::string the_last_line_of(const std::string &text) {
     return last;
 }
 
+ScriptReport refused_script(const std::string &reason) {
+    ScriptReport report;
+    report.refused = true;
+    report.exit_code = operators::kRefused;
+    report.refusal = reason;
+    report.text = reason;
+    return report;
+}
+
 bool the_run_completed(const ScriptReport &report) {
-    return report.ran && !report.refused && report.traceback.empty() && !report.interrupted;
+    return report.ran && !report.refused && !report.interrupted && report.traceback.empty() &&
+           report.exit_code == operators::kJudgedYes;
 }
 
 std::string why_the_run_did_not_complete(const ScriptReport &report) {
@@ -436,7 +441,7 @@ std::string why_the_run_did_not_complete(const ScriptReport &report) {
         return last;
     if (report.interrupted)
         return "this run was interrupted before it finished";
-    return report.problem.empty() ? std::string("this run never started") : report.problem;
+    return report.ran ? "the script failed" : "this run never started";
 }
 
 std::string text_of_a_report(const ScriptReport &report) {
@@ -472,210 +477,10 @@ CommandFailure failure_of_a_command(PyObject *failure) {
     return out;
 }
 
-bool preset_result_global(PyObject *globals) {
-    if (globals == nullptr || !PyDict_Check(globals))
-        return false;
-    PyObject *empty = PyDict_New();
-    if (empty == nullptr)
-        return false;
-    const int stored = PyDict_SetItemString(globals, "result", empty);
-    Py_DECREF(empty);
-    return stored == 0;
-}
-
-namespace {
-
-//  result 那一格：命名空间里那个全局变量写成 JSON。写的那一层要知道自己在哪条路径上，报错才点得出是哪个键；
-//  同一个深度也是自指容器的闸门，否则一条自指的 list 会把这一次执行（和它占着的那条线程）拖死。
-
-const std::size_t kResultDepthLimit = 128;
-
-std::string type_of(PyObject *value) {
-    const char *name = value == nullptr ? nullptr : Py_TYPE(value)->tp_name;
-    return name == nullptr ? std::string("a value of no named type") : std::string(name);
-}
-
-std::string a_keyed_path(const std::string &path, const std::string &key) {
-    return TextBuilder().literal(path).literal("[").text(key).literal("]").take();
-}
-
-std::string an_indexed_path(const std::string &path, Py_ssize_t index) {
-    return TextBuilder().literal(path).literal("[").integer(index).literal("]").take();
-}
-
-bool write_json(PyObject *value, const std::string &path, std::size_t depth, TextBuilder &out, std::string *problem) {
-    if (depth > kResultDepthLimit) {
-        *problem = TextBuilder()
-                       .literal("the value at ")
-                       .literal(path)
-                       .literal(" nests deeper than ")
-                       .integer(static_cast<long long>(kResultDepthLimit))
-                       .literal(" levels (or it refers to itself), so it has no JSON text")
-                       .take();
-        return false;
-    }
-    if (value == Py_None) {
-        out.literal("null");
-        return true;
-    }
-    if (PyBool_Check(value)) {
-        out.literal(value == Py_True ? "true" : "false");
-        return true;
-    }
-    if (PyUnicode_Check(value)) {
-        Py_ssize_t size = 0;
-        const char *body = PyUnicode_AsUTF8AndSize(value, &size);
-        if (body == nullptr) {
-            PyErr_Clear();
-            *problem = TextBuilder().literal("the str at ").literal(path).literal(" cannot be read as UTF-8").take();
-            return false;
-        }
-        out.text(std::string_view(body, static_cast<std::size_t>(size)));
-        return true;
-    }
-    if (PyLong_Check(value)) {
-        PyObject *text = PyObject_Str(value);
-        const char *body = text == nullptr ? nullptr : PyUnicode_AsUTF8(text);
-        if (body == nullptr) {
-            PyErr_Clear();
-            Py_XDECREF(text);
-            *problem = TextBuilder().literal("the int at ").literal(path).literal(" cannot be written out").take();
-            return false;
-        }
-        out.literal(body);
-        Py_DECREF(text);
-        return true;
-    }
-    if (PyFloat_Check(value)) {
-        const double number = PyFloat_AsDouble(value);
-        if (PyErr_Occurred() != nullptr) {
-            PyErr_Clear();
-            *problem = TextBuilder().literal("the float at ").literal(path).literal(" cannot be read").take();
-            return false;
-        }
-        if (!std::isfinite(number)) {
-            *problem = TextBuilder()
-                           .literal("the float at ")
-                           .literal(path)
-                           .literal(" is not finite, and JSON carries no NaN or Infinity")
-                           .take();
-            return false;
-        }
-        out.number(number);
-        return true;
-    }
-    if (PyList_Check(value) || PyTuple_Check(value)) {
-        const Py_ssize_t count = PySequence_Size(value);
-        if (count < 0) {
-            PyErr_Clear();
-            *problem =
-                TextBuilder().literal("the sequence at ").literal(path).literal(" has no readable length").take();
-            return false;
-        }
-        out.literal("[");
-        for (Py_ssize_t i = 0; i < count; ++i) {
-            PyObject *item = PySequence_GetItem(value, i);
-            if (item == nullptr) {
-                PyErr_Clear();
-                *problem = TextBuilder()
-                               .literal("the item at ")
-                               .literal(an_indexed_path(path, i))
-                               .literal(" cannot be read")
-                               .take();
-                return false;
-            }
-            if (i != 0)
-                out.literal(",");
-            const bool written = write_json(item, an_indexed_path(path, i), depth + 1, out, problem);
-            Py_DECREF(item);
-            if (!written)
-                return false;
-        }
-        out.literal("]");
-        return true;
-    }
-    if (PyDict_Check(value)) {
-        out.literal("{");
-        PyObject *key = nullptr;
-        PyObject *item = nullptr;
-        Py_ssize_t position = 0;
-        bool first = true;
-        while (PyDict_Next(value, &position, &key, &item)) {
-            if (!PyUnicode_Check(key)) {
-                *problem = TextBuilder()
-                               .literal("an object at ")
-                               .literal(path)
-                               .literal(" has a key of type ")
-                               .literal(type_of(key))
-                               .literal(", and JSON object keys are strings")
-                               .take();
-                return false;
-            }
-            Py_ssize_t size = 0;
-            const char *body = PyUnicode_AsUTF8AndSize(key, &size);
-            if (body == nullptr) {
-                PyErr_Clear();
-                *problem = TextBuilder()
-                               .literal("the object at ")
-                               .literal(path)
-                               .literal(" has a key that cannot be read as UTF-8")
-                               .take();
-                return false;
-            }
-            const std::string name(body, static_cast<std::size_t>(size));
-            if (!first)
-                out.literal(",");
-            first = false;
-            out.text(name);
-            out.literal(":");
-            if (!write_json(item, a_keyed_path(path, name), depth + 1, out, problem))
-                return false;
-        }
-        out.literal("}");
-        return true;
-    }
-    *problem = TextBuilder()
-                   .literal("the value at ")
-                   .literal(path)
-                   .literal(" is of type ")
-                   .literal(type_of(value))
-                   .literal(", which has no JSON text")
-                   .take();
-    return false;
-}
-
-//  跑完（抛了也跑完）照读那一格：脚本抛之前塞进去的东西一起交回，写不成的那一条替换掉整个 result。
-
-void fill_result_cells(PyObject *globals, ScriptReport *report) {
-    report->result_json = "{}";
-    report->result_problem.clear();
-    if (globals == nullptr || !PyDict_Check(globals))
-        return;
-    PyObject *value = PyDict_GetItemString(globals, "result");
-    if (value == nullptr) {
-        PyErr_Clear();
-        return;
-    }
-    TextBuilder text;
-    std::string problem;
-    if (!write_json(value, "result", 0, text, &problem)) {
-        report->result_json.clear();
-        report->result_problem = std::move(problem);
-        if (PyErr_Occurred() != nullptr)
-            PyErr_Clear();
-        return;
-    }
-    report->result_json = text.take();
-}
-
-}
-
 namespace {
 
 //  code.InteractiveConsole says what went wrong by writing it - a traceback, a syntax error - and that text is this
 //  line's answer rather than something the standard error carries, so the writer it writes through is this one.
-std::string g_console_said;
-
 PyObject *console_write(PyObject *, PyObject *args) {
     PyObject *value = nullptr;
     if (!PyArg_ParseTuple(args, "O:write", &value))
@@ -685,7 +490,8 @@ PyObject *console_write(PyObject *, PyObject *args) {
         PyErr_Clear();
         piece.clear();
     }
-    g_console_said += piece;
+    if (ScriptStreamFrame *stream = frame())
+        stream->console += piece;
     return PyLong_FromSsize_t(static_cast<Py_ssize_t>(piece.size()));
 }
 
@@ -698,51 +504,26 @@ PyMethodDef kConsoleWriteMethod = {
 
 }
 
-ScriptInterpreter::ScriptInterpreter() = default;
+ScriptInterpreter::~ScriptInterpreter() { Py_XDECREF(console_); }
 
-ScriptInterpreter::~ScriptInterpreter() {
-    drop_the_namespace();
-    host_.reset();
-}
-
-void ScriptInterpreter::drop_the_namespace() {
-    Py_XDECREF(console_);
-    console_ = nullptr;
-    Py_XDECREF(globals_);
-    globals_ = nullptr;
-}
-
-bool ScriptInterpreter::ready() const { return host_ != nullptr && host_->ok(); }
-
-const std::string &ScriptInterpreter::problem() const {
-    static const std::string kNone;
-    if (host_ == nullptr || host_->ok())
-        return kNone;
-    return host_->problem();
-}
-
-bool ScriptInterpreter::the_interpreter_is_up(ScriptReport *report) {
-    if (host_ == nullptr)
-        host_ = std::make_unique<PythonHost>();
-    if (host_->ok())
-        return true;
-    report->refused = true;
-    report->exit_code = operators::kRefused;
-    report->refusal = host_->problem();
-    report->text = host_->problem();
-    return false;
-}
-
-bool ScriptInterpreter::the_namespace_is_up(ScriptReport *report) {
-    if (globals_ == nullptr)
-        globals_ = host_->fresh_globals();
-    if (globals_ != nullptr)
-        return true;
-    report->refused = true;
-    report->exit_code = operators::kRefused;
-    report->refusal = "this front end cannot get a namespace from the embedded interpreter";
-    report->text = report->refusal;
-    return false;
+template <class Run> ScriptReport ScriptInterpreter::execute(Run run) {
+    return in_script_scope(front_, [&] {
+        if (host_ == nullptr)
+            host_ = std::make_unique<PythonHost>();
+        if (!host_->ok())
+            return refused_script(host_->problem());
+        const HoldTheInterpreter hold;
+        if (g_frames.empty()) {
+            g_interrupt_requested.store(false);
+            if (PyErr_CheckSignals() != 0)
+                PyErr_Clear();
+        }
+        program_directories_on_path();
+        ScriptReport report = run();
+        if (g_frames.empty() && report.ran && !the_run_completed(report))
+            report.interrupted = g_interrupt_requested.exchange(false);
+        return report;
+    });
 }
 
 PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
@@ -757,7 +538,9 @@ PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
         return nullptr;
     }
     //  The namespace is the one the last line left: the console is the thing that keeps it between lines.
-    PyObject *made = PyObject_CallFunction(kind, "O", globals_);
+    PyObject *globals = host_->fresh_globals();
+    PyObject *made = globals ? PyObject_CallFunction(kind, "O", globals) : nullptr;
+    Py_XDECREF(globals);
     Py_DECREF(kind);
     PyObject *writer = PyCFunction_NewEx(&kConsoleWriteMethod, nullptr, nullptr);
     if (made == nullptr || writer == nullptr) {
@@ -780,31 +563,12 @@ PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
 }
 
 ScriptReport ScriptInterpreter::push(const std::string &line) {
-    ScriptReport report;
-    if (!the_interpreter_is_up(&report))
-        return report;
-    const HoldTheInterpreter hold;
-    program_directories_on_path();
-    if (!the_namespace_is_up(&report))
-        return report;
-    std::string problem;
-    PyObject *console = interactive_console(&problem);
-    if (console == nullptr) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = problem;
-        report.text = problem;
-        return report;
-    }
-    report.ready = true;
-    // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
-    g_interrupt_requested.store(false);
-    if (PyErr_CheckSignals() != 0)
-        PyErr_Clear();
-    if (!preset_result_global(globals_))
-        PyErr_Clear();
-    g_console_said.clear();
-    {
+    return execute([&] {
+        std::string problem;
+        PyObject *console = interactive_console(&problem);
+        if (!console)
+            return refused_script(problem);
+        ScriptReport report;
         const ScriptStreams streams;
         //  A line that is nothing but indentation is the blank line that closes a block: the indentation an editor put
         //  there is not part of the block, so it is not what the console is given.
@@ -815,22 +579,22 @@ ScriptReport ScriptInterpreter::push(const std::string &line) {
             //  window's, so it is read and cleared like the failure of any other run.
             const ScriptStreamPause pause;
             classify_pending(nullptr, &report.traceback);
+            report.exit_code = operators::kJudgedNo;
         } else {
             report.more = PyObject_IsTrue(more) == 1;
             Py_DECREF(more);
             if (PyErr_Occurred() != nullptr)
                 PyErr_Clear();
             if (!report.more)
-                report.traceback = g_console_said;
+                report.traceback = frame()->console;
+            if (!report.traceback.empty())
+                report.exit_code = operators::kJudgedNo;
         }
         report.text = text();
         report.stderr_text = errors();
-    }
-    report.ran = !report.more;
-    report.interrupted = !report.traceback.empty() && g_interrupt_requested.exchange(false);
-    report.exit_code = report.traceback.empty() && !report.interrupted ? operators::kJudgedYes : operators::kJudgedNo;
-    fill_result_cells(globals_, &report);
-    return report;
+        report.ran = !report.more;
+        return report;
+    });
 }
 
 namespace {
@@ -879,24 +643,24 @@ std::string ScriptInterpreter::pending_indent() {
     return indent;
 }
 
-ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::string &filename, bool program) {
+ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::string &filename, bool program,
+                                           PortResult *result) {
+    return execute([&] {
+        std::unique_ptr<PyObject, decltype(&Py_DecRef)> globals(host_->fresh_globals(), Py_DecRef);
+        if (!globals || (result && !result->preset(globals.get()))) {
+            PyErr_Clear();
+            return refused_script("this front end cannot get a namespace from the embedded interpreter");
+        }
+        ScriptReport report = evaluate(code, filename, program, globals.get());
+        if (result && report.ran)
+            result->collect(globals.get());
+        return report;
+    });
+}
+
+ScriptReport ScriptInterpreter::evaluate(const std::string &code, const std::string &filename, bool program,
+                                         PyObject *globals) {
     ScriptReport report;
-    if (!the_interpreter_is_up(&report))
-        return report;
-    const HoldTheInterpreter hold;
-    program_directories_on_path();
-    if (!the_namespace_is_up(&report))
-        return report;
-    report.ready = true;
-    // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
-
-    g_interrupt_requested.store(false);
-    if (PyErr_CheckSignals() != 0)
-        PyErr_Clear();
-    if (!preset_result_global(globals_))
-        PyErr_Clear();
-
-    bool crashed = false;
     {
         const ScriptStreams streams;
 
@@ -904,18 +668,13 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         bool expression = compiled != nullptr;
         if (!expression) {
             if (!program && !PyErr_ExceptionMatches(PyExc_SyntaxError)) {
-                report.problem = "the embedded interpreter cannot compile this line";
-                report.refused = true;
-                report.exit_code = operators::kRefused;
-                report.refusal = report.problem;
-                report.text = report.problem;
                 PyErr_Clear();
-                return report;
+                return refused_script("the embedded interpreter cannot compile this line");
             }
             PyErr_Clear();
             compiled = Py_CompileString(code.c_str(), filename.c_str(), Py_file_input);
         }
-        PyObject *object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals_, globals_);
+        PyObject *object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals, globals);
         Py_XDECREF(compiled);
         if (object != nullptr && expression && object != Py_None) {
             PyObject *shown = PyObject_Repr(object);
@@ -933,48 +692,19 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             }
         }
         if (object == nullptr) {
-            crashed = true;
             const ScriptStreamPause pause;
             classify_pending(nullptr, &report.traceback);
-            report.ran = true;
-            report.text = text();
             report.exit_code = operators::kJudgedNo;
         } else {
             Py_DECREF(object);
-            report.ran = true;
-            report.exit_code = operators::kJudgedYes;
-            report.text = text();
         }
+        report.ran = true;
+        report.text = text();
         report.stderr_text = errors();
     }
     if (!report.traceback.empty())
         report.stderr_text += report.traceback;
-    report.interrupted = crashed && g_interrupt_requested.exchange(false);
-    fill_result_cells(globals_, &report);
     return report;
-}
-
-namespace {
-
-//   One line of text, for a record whose reader has one line per record: every run of whitespace becomes one space and
-//   the ends are trimmed.
-std::string one_line(const std::string &text) {
-    std::string out;
-    bool pending_space = false;
-    for (const char c : text) {
-        if (c == '\n' || c == '\r' || c == '\t' || c == ' ') {
-            pending_space = !out.empty();
-            continue;
-        }
-        if (pending_space) {
-            out.push_back(' ');
-            pending_space = false;
-        }
-        out.push_back(c);
-    }
-    return out;
-}
-
 }
 
 //   The one reading of 'python <script.py> [-- args...]': the first word is the file, the words after a '--' are that
@@ -1004,9 +734,8 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
     return named;
 }
 
-ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
-    drop_the_namespace();
-    return run_source(code, "<console>", false);
+ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortResult *result) {
+    return run_source(code, "<console>", false, result);
 }
 
 namespace {
@@ -1047,13 +776,6 @@ void a_directory_on_path(const std::string &directory, bool last = false) {
         Py_DECREF(wanted);
     }
     Py_DECREF(entries);
-}
-
-void script_directory_on_path(const std::string &path) {
-    const std::size_t slash = path.find_last_of("/\\");
-    if (slash == std::string::npos || slash == 0)
-        return;
-    a_directory_on_path(path.substr(0, slash));
 }
 
 }
@@ -1129,25 +851,6 @@ void program_directories_on_path() {
     const std::string packages = packages_dir(resolve_data_dirs());
     if (!packages.empty() && directory_exists(packages))
         a_directory_on_path(packages, true);
-}
-
-ScriptReport ScriptInterpreter::run_file(const std::string &path) {
-    ScriptReport report;
-    std::ifstream in(from_utf8(path), std::ios::binary);
-    if (!in) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = TextBuilder().literal("cannot read the script file: ").literal(path).take();
-        report.text = report.refusal;
-        return report;
-    }
-    const std::string code((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    drop_the_namespace();
-    if (host_ == nullptr)
-        host_ = std::make_unique<PythonHost>();
-    if (host_->ok())
-        script_directory_on_path(path);
-    return run_source(code, path, true);
 }
 
 ScriptReport ScriptInterpreter::run_module(const std::string &module) {

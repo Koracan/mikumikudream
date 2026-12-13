@@ -4,18 +4,12 @@
 #include "core/log_line.h"
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
-#include "host/python_script.h"
 #include "host/session_host.h"
 #include "core/json_writer.h"
 #include "core/text_builder.h"
 #include "io/json_reader.h"
 #include "operators/answer.h"
-#include "operators/operator.h"
-#include "operators/scope.h"
 #include "runtime/data_dirs.h"
-#include "session/session.h"
-#include "session/undo.h"
-#include "session/view.h"
 
 #include <atomic>
 #include <chrono>
@@ -23,7 +17,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -52,31 +45,6 @@ namespace mmdm {
 namespace cli {
 
 namespace {
-
-//   What one request means, answered here: the port below owns the wire, and this front end owns the session a request
-//   runs on, so the two things the port cannot do itself are done by this.
-class ThePortsErrands final : public PortErrands {
-  public:
-    explicit ThePortsErrands(host::SessionHost &host) : host_(host) {}
-
-    //   One request is one scope on this run's own turn: the calls it makes are that scope's steps.
-    ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
-        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        const ScriptReport report = interpreter.run_fresh(code);
-        if (scope != nullptr && !the_run_completed(report))
-            scope->it_failed(why_the_run_did_not_complete(report));
-        return report;
-    }
-
-    void cancel_export() override {
-        operators::Params no_params;
-        operators::OperatorResult ignored;
-        (void)host_.call("cancel_export", no_params, ignored);
-    }
-
-  private:
-    host::SessionHost &host_;
-};
 
 //   The one way into the foreground service: a parent that puts a port here runs this process as the host. Nothing a
 //   person can type enters it.
@@ -559,10 +527,8 @@ int run_host(int wanted_port) {
     host::SessionHost host{false};
     //   A command a request calls stands on this host's session and says its failure on stderr, the one line a run with
     //   no window has.
-    const host::NoWindowFront front{host};
-    ThePortsErrands errands{host};
-    ControlPort port;
-    port.use_errands(errands);
+    host::NoWindowFront front{host};
+    ControlPort port(front);
     const PortWireStart wire = port.start_wire(wanted_port);
     if (wire.refused) {
         say(wire.message);

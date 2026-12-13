@@ -15,11 +15,8 @@ const std::vector<ControlPortRequestDecl> &control_port_requests() {
          "kill the request that is running now and drop the queue that is waiting for the host's thread; ok "
          "only when it really stopped something",
          "", "", true,
-         "it has to answer while the host's thread is stuck inside the very request it is meant to stop, so"
-         " it is answered on the wire thread itself, without taking a place in the queue - and for the same reason"
-         " it is the one place outside the operator layer that reaches into the session: asking a cancellable long"
-         " task to cancel itself is a direct write, because an operator call would queue behind the very work the"
-         " kill exists to stop (every other session write is an operator)"},
+         "it interrupts the running script and clears the queue on the wire thread; on its next turn the host"
+         " asks mmdm.ops.cancel_export() to cancel a pending export"},
     };
     return kRequests;
 }

@@ -8,11 +8,9 @@
 
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
-#include "host/host_hooks.h"
 #include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
-#include "operators/scope.h"
 #include "runtime/data_dirs.h"
 
 #include <QtCore/QCoreApplication>
@@ -24,7 +22,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <memory>
 #include <string>
 #include <string_view>
 
@@ -32,51 +29,6 @@ namespace mmdm {
 namespace gui {
 
 namespace {
-
-//   What one request means, answered here: the port owns the wire, and this window owns the session a request runs
-//   on, so the two things the port cannot do itself are done by this.
-class TheWindowErrands final : public PortErrands {
-  public:
-    explicit TheWindowErrands(host::SessionHost &host) : host_(host) {}
-
-    ScriptReport run_code(ScriptInterpreter &interpreter, const std::string &code) override {
-        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        const ScriptReport report = interpreter.run_fresh(code);
-        if (scope != nullptr && !the_run_completed(report))
-            scope->it_failed(why_the_run_did_not_complete(report));
-        return report;
-    }
-
-    void cancel_export() override {
-        operators::Params no_params;
-        operators::OperatorResult ignored;
-        (void)host_.call("cancel_export", no_params, ignored);
-    }
-
-  private:
-    host::SessionHost &host_;
-};
-
-//   The port is drained on this window's own turn: one timer, one tick, one drain.
-class TheDrain final {
-  public:
-    TheDrain(ControlPort &port, host::HostView &view) : port_(port), view_(view) {
-        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this]() { tick(); });
-    }
-
-    void start() {
-        port_.attach_view(&view_);
-        timer_.start(control_port_poll_interval_ms());
-    }
-    void stop() { timer_.stop(); }
-
-  private:
-    void tick() { port_.drain_once(); }
-
-    ControlPort &port_;
-    host::HostView &view_;
-    QTimer timer_;
-};
 
 struct PortWish {
     bool given = false;
@@ -267,14 +219,10 @@ int window_runs(int argc, char **argv) {
         source = "command-line";
         reason = TextBuilder().literal("--port ").integer(wish.port).literal(" (asked for on the command line)").take();
     }
-    ControlPort port;
-    //   The errands outlive the port: the port keeps the pointer and calls it on a later turn, so an errands
-    //   object scoped to the block below would be a dangling reference by the time the first request arrives.
-    TheWindowErrands errands(window.host());
+    ControlPort port(window);
     PortWireStart wire;
     std::string file;
     if (port_on) {
-        port.use_errands(errands);
         wire = port.start_wire(wish.given ? wish.port : 0);
         if (wire.refused) {
             std::fprintf(stderr, "%s\n", wire.message.c_str());
@@ -295,9 +243,10 @@ int window_runs(int argc, char **argv) {
     std::fprintf(stdout, "%s\n", line.c_str());
     std::fflush(stdout);
 
-    TheDrain drain(port, window);
+    QTimer drain;
+    QObject::connect(&drain, &QTimer::timeout, &drain, [&port]() { port.drain_once(); });
     if (port_on)
-        drain.start();
+        drain.start(control_port_poll_interval_ms());
     const int code = app.exec();
     drain.stop();
     port.stop();
