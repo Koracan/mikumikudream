@@ -171,9 +171,7 @@ bool install_ops_module(PyObject *mmdm_module) {
         Py_DECREF(ops_module);
         return false;
     }
-    PyObject *modules = PyImport_GetModuleDict();
-    if (modules == nullptr || PyDict_SetItemString(modules, kOpsModuleName, ops_module) != 0 ||
-        PyObject_SetAttrString(mmdm_module, "ops", ops_module) != 0) {
+    if (PyModule_AddObjectRef(mmdm_module, "ops", ops_module) != 0) {
         Py_DECREF(ops_module);
         return false;
     }

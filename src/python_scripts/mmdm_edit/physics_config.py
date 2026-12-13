@@ -6,4 +6,5 @@ def main():
         print('nothing was changed: the physics configuration box was not answered')
 
 
-main()
+if __name__ == '__main__':
+    main()

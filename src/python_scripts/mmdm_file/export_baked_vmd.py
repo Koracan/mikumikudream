@@ -10,4 +10,5 @@ def main():
     mmdm.ops.export_baked_vmd(**decision)
 
 
-main()
+if __name__ == '__main__':
+    main()

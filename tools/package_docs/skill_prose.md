@@ -37,7 +37,7 @@ mmdm.ops.motion_set_key(name="center", frame=0, rotation=[0, 0, 0, 1])
 
 One interpreter serves every script of a run, so what a script adds to `sys.path` outlives it. `python_scripts` (in front) and `plugins` (at the end) sit beside the executable, and a script run from a file gets its own directory too.
 
-A built-in script is a module of that tree, one per menu row in `commands.py`. An import runs it once and serves the cached module after, so running it again is `runpy.run_module`, which is what the window does.
+A built-in script is a module of that tree, one per menu row in `commands.py`. A row imports its module when it runs and calls that module's `main()`, so the import serves the cached module after the first call; the same `main()` is what the module calls under `__main__`, so one still runs as a program.
 
 A plugin is a directory under `plugins/` named as a Python package, with `plugin.py` in it. The window imports each one once at startup, in directory order: no manifest, no switch, no reload, no sandbox. `register(host)` is the entry — it adds menu rows, says a toast and adds a catalog of words — and `host.api` is that surface's version, which nothing negotiates.
 
