@@ -232,6 +232,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
             if low.startswith("python3") and low.endswith(".dll"):
                 shutil.copyfile(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
         copy_the_program(MMDM, os.path.join(root, EXE_NAME))
+        shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
         stage_runtime(os.path.join(root, "python"), self.source, private_lib=private_lib)
         return root
 
