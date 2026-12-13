@@ -196,30 +196,6 @@ const ChannelCurves *param_curves(const Params &params, std::string_view param_n
 const PoseGroups *param_pose_groups(const Params &params, std::string_view param_name);
 bool param_named(const Params &params, std::string_view param_name);
 
-//   The kind of value a caller has in hand before the boundary converts it (a script's value, say): only the kind the
-//   declared type takes is carried, and any other is refused by name instead of being stringified into the parameter.
-enum class NativeValueKind {
-    Text,
-    ReservedNone,
-    WholeNumber,
-    Number,
-    Switch,
-    NumberList,
-    TextList,
-    TextGroups,
-    ChannelMap,
-    PoseMaps,
-    Other
-};
-
-std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
-                                NativeValueKind kind, const std::string &what);
-
-//   A list whose length is not the one its declaration names: the arity lives in the declaration, and this is the one
-//   sentence a call that breaks it is refused with.
-std::string numbers_problem(const std::string &operator_name, const std::string &param_name, std::uint8_t wanted,
-                            std::uint8_t got);
-
 //   The declaration a name stands for: the one source every front fills a call against, and the reason a Params never
 //   spells a name of its own. A name the table does not carry answers an empty declaration, so what it fills is refused
 //   by the door as the unknown operator it is.

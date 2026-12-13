@@ -387,12 +387,12 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
 Answer generate_fixtures(const Params &params, OperatorData data, const EditData &, const session::View &,
                          const session::EditStack &, State &) {
     Answer answer;
-    const std::string output_dir{param_text(params, "output-dir")};
+    const std::string output_dir{param_text(params, "output_dir")};
     if (output_dir.empty())
         return refused_answer(answer, TextBuilder().literal("_generate_fixtures: refusing: this call names no output"
                                                             " directory, and the samples are written into one - name it"
                                                             " (nothing was written)"));
-    std::string spec_dir{param_text(params, "spec-dir")};
+    std::string spec_dir{param_text(params, "spec_dir")};
     if (spec_dir.empty())
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))
@@ -401,8 +401,8 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
             TextBuilder()
                 .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
                 .literal(spec_dir)
-                .literal(param_named(params, "spec-dir") ? " (the directory this call named)"
-                                                         : " (it sits next to the executable when spec-dir is absent)")
+                .literal(param_named(params, "spec_dir") ? " (the directory this call named)"
+                                                         : " (it sits next to the executable when spec_dir is absent)")
                 .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
@@ -544,10 +544,10 @@ void register_writing_family() {
                        " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
                        " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
                        " outputs, one object per file it left on disk";
-    fixtures.params = {OperatorParam{"output-dir", true,
+    fixtures.params = {OperatorParam{"output_dir", true,
                                      "directory to write the samples into (created if it does not exist)", "",
                                      ParamType::Text, false},
-                       OperatorParam{"spec-dir", false,
+                       OperatorParam{"spec_dir", false,
                                      "directory of .spec files (default: <exe dir>/assets/specs, next to the"
                                      " executable)",
                                      "", ParamType::Text, false}};

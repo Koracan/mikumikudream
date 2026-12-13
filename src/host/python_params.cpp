@@ -13,6 +13,8 @@
 namespace mmdm {
 namespace host {
 
+namespace {
+
 std::string kind_name(PyObject *value) {
     if (value == Py_None)
         return "None";
@@ -34,6 +36,16 @@ std::string kind_name(PyObject *value) {
     return name == nullptr ? std::string("an object") : std::string("an object of type ") + name;
 }
 
+bool a_sequence(PyObject *value) { return PyList_Check(value) || PyTuple_Check(value); }
+
+//   The items of a list or a tuple read out of what the object stores: a subclass that overrides an item read is not
+//   consulted, and nothing is referenced or released on the way out.
+Py_ssize_t length_of(PyObject *value) { return PyList_Check(value) ? PyList_GET_SIZE(value) : PyTuple_GET_SIZE(value); }
+
+PyObject *entry_of(PyObject *value, Py_ssize_t at) {
+    return PyList_Check(value) ? PyList_GET_ITEM(value, at) : PyTuple_GET_ITEM(value, at);
+}
+
 bool is_a_number_value(PyObject *item) {
     if (PyBool_Check(item))
         return false;
@@ -43,104 +55,100 @@ bool is_a_number_value(PyObject *item) {
 //   A quaternion is the four numbers a key's rotation is written and read with, x,y,z,w in that order.
 constexpr Py_ssize_t kAQuaternionCarries = 4;
 
-//   One candidate as a caller spells it: a dict of bone name to the x,y,z,w quaternion a key on that bone carries. What
-//   a bone carries is checked where the value is converted, so a rotation that is not four numbers is refused with a
-//   sentence about those four numbers and not with "this is not a candidate".
-bool is_a_pose_group(PyObject *item) { return PyDict_Check(item); }
-
-//   One group as a caller spells it: a list of names. Whether each name is text is checked where the value is converted,
-//   so a list holding a number is not "not a group list" but a group whose entry is the wrong kind.
-bool is_a_group_of_names(PyObject *item) {
-    if (!PyList_Check(item) && !PyTuple_Check(item))
-        return false;
-    const Py_ssize_t count = PySequence_Size(item);
-    for (Py_ssize_t at = 0; at < count; ++at) {
-        PyObject *name = PySequence_GetItem(item, at);
-        if (name == nullptr) {
-            PyErr_Clear();
-            return false;
-        }
-        const bool text = PyUnicode_Check(name);
-        Py_DECREF(name);
-        if (!text)
-            return false;
-    }
-    return true;
-}
-
-operators::NativeValueKind kind_of(PyObject *value) {
-    if (value == Py_None)
-        return operators::NativeValueKind::ReservedNone;
-    if (PyBool_Check(value))
-        return operators::NativeValueKind::Switch;
-    if (PyUnicode_Check(value))
-        return operators::NativeValueKind::Text;
-    if (PyLong_Check(value))
-        return operators::NativeValueKind::WholeNumber;
-    if (PyFloat_Check(value))
-        return operators::NativeValueKind::Number;
-    if (PyList_Check(value) || PyTuple_Check(value)) {
-        const Py_ssize_t count = PySequence_Size(value);
-        if (count <= 0)
-            return operators::NativeValueKind::NumberList;
-        bool all_text = true;
-        bool all_numbers = true;
-        bool all_pose_groups = true;
-        bool all_groups_of_names = true;
-        for (Py_ssize_t at = 0; at < count; ++at) {
-            PyObject *item = PySequence_GetItem(value, at);
-            if (item == nullptr) {
-                PyErr_Clear();
-                return operators::NativeValueKind::Other;
-            }
-            all_text = all_text && PyUnicode_Check(item);
-            all_numbers = all_numbers && is_a_number_value(item);
-            all_pose_groups = all_pose_groups && is_a_pose_group(item);
-            all_groups_of_names = all_groups_of_names && is_a_group_of_names(item);
-            Py_DECREF(item);
-        }
-        if (all_text)
-            return operators::NativeValueKind::TextList;
-        if (all_numbers)
-            return operators::NativeValueKind::NumberList;
-        if (all_groups_of_names)
-            return operators::NativeValueKind::TextGroups;
-        return all_pose_groups ? operators::NativeValueKind::PoseMaps : operators::NativeValueKind::Other;
-    }
-    if (PyDict_Check(value))
-        return operators::NativeValueKind::ChannelMap;
-    return operators::NativeValueKind::Other;
-}
-
 double a_number(PyObject *item) {
-    const double number = PyFloat_Check(item) ? PyFloat_AsDouble(item) : static_cast<double>(PyLong_AsLongLong(item));
-    return number;
+    return PyFloat_Check(item) ? PyFloat_AsDouble(item) : static_cast<double>(PyLong_AsLongLong(item));
 }
 
-//   One value, converted into the alternative its declaration names, once: no value is spelled into text here and no
-//   text is parsed back, so a kind the declaration does not take is refused by name rather than converted.
-bool put_one_parameter(const std::string &operator_name, const operators::Operator &op,
-                       const operators::OperatorParam &spec, PyObject *value, operators::Params &out,
-                       const RefuseAParameter &refuse) {
-    const operators::NativeValueKind kind = kind_of(value);
-    const std::string what = kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0
-                                 ? TextBuilder().literal("an empty ").literal(kind_name(value)).take()
-                                 : kind_name(value);
-    //   An empty list is the empty candidate set as much as it is an empty number list, and it is the one value whose
-    //   kind the declaration alone does not decide.
-    const bool the_empty_candidate_set = spec.type == operators::ParamType::PoseGroups &&
-                                         kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0;
-    const bool the_empty_group_list = spec.type == operators::ParamType::TextGroups &&
-                                      kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0;
-    if (!the_empty_candidate_set && !the_empty_group_list) {
-        if (const std::string problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
-            !problem.empty()) {
-            refuse(problem);
-            return false;
-        }
+std::string expectation_of(const operators::OperatorParam &spec) {
+    switch (spec.type) {
+    case operators::ParamType::Text:
+        return "text";
+    case operators::ParamType::Texts:
+        return "a list of text";
+    case operators::ParamType::TextGroups:
+        return "a list of groups, a group a list of names";
+    case operators::ParamType::Integer:
+        return "an integer";
+    case operators::ParamType::Number:
+        return "a number";
+    case operators::ParamType::Switch:
+        return "a bool";
+    case operators::ParamType::Integers:
+    case operators::ParamType::Numbers:
+        if (spec.count == 0)
+            return "a list of numbers";
+        return TextBuilder().literal("a list of ").integer(spec.count).literal(" numbers").take();
+    case operators::ParamType::ChannelCurves:
+        return "a map of channel name to four numbers";
+    case operators::ParamType::PoseGroups:
+        return "a list of candidates, a candidate a dict of bone name to the x,y,z,w quaternion a key on it carries";
     }
+    return "text";
+}
+
+void refuse_as_a_type_error(const std::string &problem) { PyErr_SetString(PyExc_TypeError, problem.c_str()); }
+
+std::string not_the_declared_type(const std::string &operator_name, const operators::OperatorParam &spec,
+                                  const std::string &what) {
+    return TextBuilder()
+        .literal("operator '")
+        .literal(operator_name)
+        .literal("': refusing: ")
+        .literal(spec.name)
+        .literal(" must be ")
+        .literal(expectation_of(spec))
+        .literal(" (got ")
+        .literal(what)
+        .literal("); nothing was done")
+        .take();
+}
+
+std::string holding(const char *what, const std::string &got) {
+    return TextBuilder().literal(what).literal(" holding ").literal(got).take();
+}
+
+std::string more_than_it_carries(const std::string &operator_name, const operators::OperatorParam &spec,
+                                 const char *unit, long long most, long long got) {
+    return TextBuilder()
+        .literal("operator '")
+        .literal(operator_name)
+        .literal("': refusing: ")
+        .literal(spec.name)
+        .literal(" carries at most ")
+        .integer(most)
+        .literal(" ")
+        .literal(unit)
+        .literal(" (got ")
+        .integer(got)
+        .literal("); nothing was done")
+        .take();
+}
+
+std::string a_list_of_the_declared_length(const std::string &operator_name, const operators::OperatorParam &spec,
+                                          long long wanted, long long got) {
+    return TextBuilder()
+        .literal("operator '")
+        .literal(operator_name)
+        .literal("': refusing: ")
+        .literal(spec.name)
+        .literal(" must be a list of ")
+        .integer(wanted)
+        .literal(" numbers (got a list of ")
+        .integer(got)
+        .literal("); nothing was done")
+        .take();
+}
+
+}
+
+bool put_one_parameter(const std::string &operator_name, const operators::Operator &op,
+                       const operators::OperatorParam &spec, PyObject *value, operators::Params &out) {
     switch (spec.type) {
     case operators::ParamType::Text: {
+        if (!PyUnicode_Check(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
         Py_ssize_t size = 0;
         const char *body = PyUnicode_AsUTF8AndSize(value, &size);
         if (body == nullptr)
@@ -149,130 +157,98 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
         return true;
     }
     case operators::ParamType::Texts: {
-        const Py_ssize_t count = PySequence_Size(value);
+        if (!a_sequence(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
+        const Py_ssize_t count = length_of(value);
         if (count > static_cast<Py_ssize_t>(operators::kTextsAtMost)) {
-            refuse(TextBuilder()
-                       .literal("operator '")
-                       .literal(operator_name)
-                       .literal("': refusing: ")
-                       .literal(spec.name)
-                       .literal(" carries at most ")
-                       .integer(static_cast<long long>(operators::kTextsAtMost))
-                       .literal(" entries (got ")
-                       .integer(static_cast<long long>(count))
-                       .literal("); nothing was done")
-                       .take());
+            refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "entries",
+                                                        static_cast<long long>(operators::kTextsAtMost), count));
             return false;
         }
         operators::Texts texts;
         for (Py_ssize_t at = 0; at < count; ++at) {
-            PyObject *item = PySequence_GetItem(value, at);
-            if (item == nullptr)
-                return false;
-            Py_ssize_t size = 0;
-            const char *body = PyUnicode_AsUTF8AndSize(item, &size);
-            if (body == nullptr) {
-                Py_DECREF(item);
+            PyObject *item = entry_of(value, at);
+            if (!PyUnicode_Check(item)) {
+                refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(item))));
                 return false;
             }
+            Py_ssize_t size = 0;
+            const char *body = PyUnicode_AsUTF8AndSize(item, &size);
+            if (body == nullptr)
+                return false;
             texts.value[static_cast<std::size_t>(at)] = std::string_view(body, static_cast<std::size_t>(size));
             texts.count = static_cast<std::uint8_t>(at + 1);
-            Py_DECREF(item);
         }
         operators::put_param(out, op, spec.name, texts);
         return true;
     }
     case operators::ParamType::TextGroups: {
-        const Py_ssize_t groups = PySequence_Size(value);
-        if (groups > static_cast<Py_ssize_t>(operators::kGroupsAtMost)) {
-            refuse(TextBuilder()
-                       .literal("operator '")
-                       .literal(operator_name)
-                       .literal("': refusing: ")
-                       .literal(spec.name)
-                       .literal(" carries at most ")
-                       .integer(static_cast<long long>(operators::kGroupsAtMost))
-                       .literal(" groups (got ")
-                       .integer(static_cast<long long>(groups))
-                       .literal("); nothing was done")
-                       .take());
+        if (!a_sequence(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
             return false;
         }
-        Py_ssize_t wanted_names = 0;
-        for (Py_ssize_t group = 0; group < groups; ++group) {
-            PyObject *one = PySequence_GetItem(value, group);
-            if (one == nullptr) {
-                PyErr_Clear();
-                return false;
-            }
-            const Py_ssize_t count = PySequence_Size(one);
-            Py_DECREF(one);
-            if (count < 0)
-                return false;
-            wanted_names += count;
-        }
-        if (wanted_names > static_cast<Py_ssize_t>(operators::kGroupNamesAtMost)) {
-            refuse(TextBuilder()
-                       .literal("operator '")
-                       .literal(operator_name)
-                       .literal("': refusing: ")
-                       .literal(spec.name)
-                       .literal(" carries at most ")
-                       .integer(static_cast<long long>(operators::kGroupNamesAtMost))
-                       .literal(" names over all its groups (got ")
-                       .integer(static_cast<long long>(wanted_names))
-                       .literal("); nothing was done")
-                       .take());
+        const Py_ssize_t groups = length_of(value);
+        if (groups > static_cast<Py_ssize_t>(operators::kGroupsAtMost)) {
+            refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "groups",
+                                                        static_cast<long long>(operators::kGroupsAtMost), groups));
             return false;
         }
         operators::TextGroups held;
         std::size_t at_name = 0;
         for (Py_ssize_t group = 0; group < groups; ++group) {
-            PyObject *one = PySequence_GetItem(value, group);
-            if (one == nullptr) {
-                PyErr_Clear();
+            PyObject *one = entry_of(value, group);
+            if (!a_sequence(one)) {
+                refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(one))));
                 return false;
             }
-            const Py_ssize_t count = PySequence_Size(one);
-            if (count <= 0) {
-                refuse(TextBuilder()
-                           .literal("operator '")
-                           .literal(operator_name)
-                           .literal("': refusing: ")
-                           .literal(spec.name)
-                           .literal(" carries a group that names no bone (group ")
-                           .integer(static_cast<long long>(group + 1))
-                           .literal("); nothing was done")
-                           .take());
-                Py_DECREF(one);
+            const Py_ssize_t count = length_of(one);
+            if (count == 0) {
+                refuse_as_a_type_error(TextBuilder()
+                                           .literal("operator '")
+                                           .literal(operator_name)
+                                           .literal("': refusing: ")
+                                           .literal(spec.name)
+                                           .literal(" carries a group that names no bone (group ")
+                                           .integer(static_cast<long long>(group + 1))
+                                           .literal("); nothing was done")
+                                           .take());
+                return false;
+            }
+            const std::size_t over_all_groups = at_name + static_cast<std::size_t>(count);
+            if (over_all_groups > operators::kGroupNamesAtMost) {
+                refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "names over all its groups",
+                                                            static_cast<long long>(operators::kGroupNamesAtMost),
+                                                            static_cast<long long>(over_all_groups)));
                 return false;
             }
             for (Py_ssize_t at = 0; at < count; ++at) {
-                PyObject *name = PySequence_GetItem(one, at);
-                if (name == nullptr) {
-                    PyErr_Clear();
-                    Py_DECREF(one);
+                PyObject *name = entry_of(one, at);
+                if (!PyUnicode_Check(name)) {
+                    refuse_as_a_type_error(
+                        not_the_declared_type(operator_name, spec, holding("a group", kind_name(name))));
                     return false;
                 }
                 Py_ssize_t size = 0;
                 const char *body = PyUnicode_AsUTF8AndSize(name, &size);
-                Py_DECREF(name);
-                if (body == nullptr) {
-                    Py_DECREF(one);
+                if (body == nullptr)
                     return false;
-                }
                 held.names[at_name] = std::string_view(body, static_cast<std::size_t>(size));
                 at_name += 1;
             }
             held.ends[group] = static_cast<std::uint8_t>(at_name);
             held.groups = static_cast<std::uint8_t>(group + 1);
-            Py_DECREF(one);
         }
         held.count = static_cast<std::uint8_t>(at_name);
         operators::put_param(out, op, spec.name, held);
         return true;
     }
     case operators::ParamType::Integer: {
+        if (!PyLong_Check(value) || PyBool_Check(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
         const long long whole = PyLong_AsLongLong(value);
         if (PyErr_Occurred() != nullptr)
             return false;
@@ -280,6 +256,10 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
         return true;
     }
     case operators::ParamType::Number: {
+        if (!is_a_number_value(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
         const double number = a_number(value);
         if (PyErr_Occurred() != nullptr)
             return false;
@@ -287,37 +267,44 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
         return true;
     }
     case operators::ParamType::Switch:
+        if (!PyBool_Check(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
         operators::put_param(out, op, spec.name, value == Py_True);
         return true;
     case operators::ParamType::Integers:
     case operators::ParamType::Numbers: {
-        const Py_ssize_t count = PySequence_Size(value);
+        if (!a_sequence(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
+        const Py_ssize_t count = length_of(value);
         if ((spec.count != 0 && count != spec.count) || count > 4) {
-            refuse(operators::numbers_problem(operator_name, spec.name, spec.count == 0 ? 4 : spec.count,
-                                              static_cast<std::uint8_t>(count)));
+            refuse_as_a_type_error(
+                a_list_of_the_declared_length(operator_name, spec, spec.count == 0 ? 4 : spec.count, count));
             return false;
         }
         operators::Numbers numbers;
         for (Py_ssize_t at = 0; at < count; ++at) {
-            PyObject *item = PySequence_GetItem(value, at);
-            if (item == nullptr)
-                return false;
-            const bool usable = is_a_number_value(item);
-            const double number = usable ? a_number(item) : 0.0;
-            Py_DECREF(item);
-            if (!usable || PyErr_Occurred() != nullptr) {
-                refuse(operators::native_kind_problem(
-                    operator_name, spec.name, spec.type, operators::NativeValueKind::Other,
-                    TextBuilder().literal("a ").literal(kind_name(value)).literal(" that is not all numbers").take()));
+            PyObject *item = entry_of(value, at);
+            if (!is_a_number_value(item)) {
+                refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(item))));
                 return false;
             }
-            numbers.value[static_cast<std::size_t>(at)] = number;
+            numbers.value[static_cast<std::size_t>(at)] = a_number(item);
             numbers.count = static_cast<std::uint8_t>(at + 1);
+            if (PyErr_Occurred() != nullptr)
+                return false;
         }
         operators::put_param(out, op, spec.name, numbers);
         return true;
     }
     case operators::ParamType::ChannelCurves: {
+        if (!PyDict_Check(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+            return false;
+        }
         const std::vector<std::string> channels = operators::split_csv(spec.values);
         TextBuilder names;
         bool first_channel = true;
@@ -333,15 +320,15 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
         Py_ssize_t budget = 0;
         while (PyDict_Next(value, &budget, &channel_key, &numbers)) {
             if (!PyUnicode_Check(channel_key)) {
-                refuse(TextBuilder()
-                           .literal("operator '")
-                           .literal(operator_name)
-                           .literal("': refusing: ")
-                           .literal(spec.name)
-                           .literal(" is a map whose channel names are str (got ")
-                           .literal(kind_name(channel_key))
-                           .literal("); nothing was done")
-                           .take());
+                refuse_as_a_type_error(TextBuilder()
+                                           .literal("operator '")
+                                           .literal(operator_name)
+                                           .literal("': refusing: ")
+                                           .literal(spec.name)
+                                           .literal(" is a map whose channel names are str (got ")
+                                           .literal(kind_name(channel_key))
+                                           .literal("); nothing was done")
+                                           .take());
                 return false;
             }
             Py_ssize_t name_size = 0;
@@ -358,21 +345,21 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
                 }
             }
             if (slot >= operators::kChannelCurvesAtMost) {
-                refuse(TextBuilder()
-                           .literal("operator '")
-                           .literal(operator_name)
-                           .literal("': refusing: ")
-                           .literal(spec.name)
-                           .literal(" has no channel '")
-                           .literal(channel)
-                           .literal("' (its channels are ")
-                           .literal(names.value())
-                           .literal("); nothing was done")
-                           .take());
+                refuse_as_a_type_error(TextBuilder()
+                                           .literal("operator '")
+                                           .literal(operator_name)
+                                           .literal("': refusing: ")
+                                           .literal(spec.name)
+                                           .literal(" has no channel '")
+                                           .literal(channel)
+                                           .literal("' (its channels are ")
+                                           .literal(names.value())
+                                           .literal("); nothing was done")
+                                           .take());
                 return false;
             }
-            const bool a_sequence = PyList_Check(numbers) || PyTuple_Check(numbers);
-            const Py_ssize_t count = a_sequence ? PySequence_Size(numbers) : -1;
+            const bool a_run = a_sequence(numbers);
+            const Py_ssize_t count = a_run ? length_of(numbers) : -1;
             TextBuilder wanted;
             wanted.literal(" must be a list of ").integer(operators::kCurveNumbers).literal(" numbers (got ");
             if (count != static_cast<Py_ssize_t>(operators::kCurveNumbers)) {
@@ -386,36 +373,32 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
                     .literal("'")
                     .literal(wanted.value())
                     .literal(kind_name(numbers));
-                if (a_sequence)
+                if (a_run)
                     why.literal(" of ").integer(static_cast<long long>(count));
                 why.literal("); nothing was done");
-                refuse(why.take());
+                refuse_as_a_type_error(why.take());
                 return false;
             }
             for (Py_ssize_t at = 0; at < count; ++at) {
-                PyObject *item = PySequence_GetItem(numbers, at);
-                if (item == nullptr)
-                    return false;
-                const bool usable = is_a_number_value(item);
-                const double number = usable ? a_number(item) : 0.0;
-                Py_DECREF(item);
-                if (!usable || PyErr_Occurred() != nullptr) {
-                    refuse(TextBuilder()
-                               .literal("operator '")
-                               .literal(operator_name)
-                               .literal("': refusing: ")
-                               .literal(spec.name)
-                               .literal(" channel '")
-                               .literal(channel)
-                               .literal("'")
-                               .literal(wanted.value())
-                               .literal("a ")
-                               .literal(kind_name(numbers))
-                               .literal(" that is not all numbers); nothing was done")
-                               .take());
+                PyObject *item = entry_of(numbers, at);
+                if (!is_a_number_value(item)) {
+                    refuse_as_a_type_error(TextBuilder()
+                                               .literal("operator '")
+                                               .literal(operator_name)
+                                               .literal("': refusing: ")
+                                               .literal(spec.name)
+                                               .literal(" channel '")
+                                               .literal(channel)
+                                               .literal("'")
+                                               .literal(wanted.value())
+                                               .literal(holding("a list", kind_name(item)))
+                                               .literal("); nothing was done")
+                                               .take());
                     return false;
                 }
-                curves.value[slot][static_cast<std::size_t>(at)] = number;
+                curves.value[slot][static_cast<std::size_t>(at)] = a_number(item);
+                if (PyErr_Occurred() != nullptr)
+                    return false;
             }
             curves.given = static_cast<std::uint8_t>(curves.given | (1u << slot));
         }
@@ -423,54 +406,29 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
         return true;
     }
     case operators::ParamType::PoseGroups: {
-        const Py_ssize_t groups = PySequence_Size(value);
-        if (groups > static_cast<Py_ssize_t>(operators::kPoseGroupsAtMost)) {
-            refuse(TextBuilder()
-                       .literal("operator '")
-                       .literal(operator_name)
-                       .literal("': refusing: ")
-                       .literal(spec.name)
-                       .literal(" carries at most ")
-                       .integer(static_cast<long long>(operators::kPoseGroupsAtMost))
-                       .literal(" candidates (got ")
-                       .integer(static_cast<long long>(groups))
-                       .literal("); nothing was done")
-                       .take());
+        if (!a_sequence(value)) {
+            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
             return false;
         }
-        Py_ssize_t wanted_turns = 0;
-        for (Py_ssize_t group = 0; group < groups; ++group) {
-            PyObject *one = PySequence_GetItem(value, group);
-            if (one == nullptr) {
-                PyErr_Clear();
-                return false;
-            }
-            const Py_ssize_t count = PyDict_Size(one);
-            Py_DECREF(one);
-            if (count < 0)
-                return false;
-            wanted_turns += count;
-        }
-        if (wanted_turns > static_cast<Py_ssize_t>(operators::kPoseTurnsAtMost)) {
-            refuse(TextBuilder()
-                       .literal("operator '")
-                       .literal(operator_name)
-                       .literal("': refusing: ")
-                       .literal(spec.name)
-                       .literal(" carries at most ")
-                       .integer(static_cast<long long>(operators::kPoseTurnsAtMost))
-                       .literal(" bone turns over all its candidates (got ")
-                       .integer(static_cast<long long>(wanted_turns))
-                       .literal("); nothing was done")
-                       .take());
+        const Py_ssize_t groups = length_of(value);
+        if (groups > static_cast<Py_ssize_t>(operators::kPoseGroupsAtMost)) {
+            refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "candidates",
+                                                        static_cast<long long>(operators::kPoseGroupsAtMost), groups));
             return false;
         }
         operators::PoseGroups poses;
         std::size_t at_turn = 0;
         for (Py_ssize_t group = 0; group < groups; ++group) {
-            PyObject *one = PySequence_GetItem(value, group);
-            if (one == nullptr) {
-                PyErr_Clear();
+            PyObject *one = entry_of(value, group);
+            if (!PyDict_Check(one)) {
+                refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(one))));
+                return false;
+            }
+            const std::size_t over_all_candidates = at_turn + static_cast<std::size_t>(PyDict_GET_SIZE(one));
+            if (over_all_candidates > operators::kPoseTurnsAtMost) {
+                refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "bone turns over all its candidates",
+                                                            static_cast<long long>(operators::kPoseTurnsAtMost),
+                                                            static_cast<long long>(over_all_candidates)));
                 return false;
             }
             PyObject *bone = nullptr;
@@ -478,26 +436,23 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
             Py_ssize_t budget = 0;
             while (PyDict_Next(one, &budget, &bone, &rotation)) {
                 if (!PyUnicode_Check(bone)) {
-                    refuse(TextBuilder()
-                               .literal("operator '")
-                               .literal(operator_name)
-                               .literal("': refusing: ")
-                               .literal(spec.name)
-                               .literal(" carries a candidate whose bone name is not text (got ")
-                               .literal(kind_name(bone))
-                               .literal("); nothing was done")
-                               .take());
-                    Py_DECREF(one);
+                    refuse_as_a_type_error(TextBuilder()
+                                               .literal("operator '")
+                                               .literal(operator_name)
+                                               .literal("': refusing: ")
+                                               .literal(spec.name)
+                                               .literal(" carries a candidate whose bone name is not text (got ")
+                                               .literal(kind_name(bone))
+                                               .literal("); nothing was done")
+                                               .take());
                     return false;
                 }
                 Py_ssize_t name_size = 0;
                 const char *body = PyUnicode_AsUTF8AndSize(bone, &name_size);
-                if (body == nullptr) {
-                    Py_DECREF(one);
+                if (body == nullptr)
                     return false;
-                }
-                const bool a_sequence = PyList_Check(rotation) || PyTuple_Check(rotation);
-                const Py_ssize_t cells = a_sequence ? PySequence_Size(rotation) : -1;
+                const bool a_run = a_sequence(rotation);
+                const Py_ssize_t cells = a_run ? length_of(rotation) : -1;
                 if (cells != kAQuaternionCarries) {
                     TextBuilder why;
                     why.literal("operator '")
@@ -506,43 +461,31 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
                         .literal(spec.name)
                         .literal(" carries a bone whose rotation is not four numbers (got ")
                         .literal(kind_name(rotation));
-                    if (a_sequence)
+                    if (a_run)
                         why.literal(" of ").integer(static_cast<long long>(cells));
                     why.literal("); nothing was done");
-                    refuse(why.take());
-                    Py_DECREF(one);
+                    refuse_as_a_type_error(why.take());
                     return false;
                 }
                 double numbers[kAQuaternionCarries] = {0.0, 0.0, 0.0, 0.0};
-                bool all_numbers = true;
                 for (Py_ssize_t cell = 0; cell < kAQuaternionCarries; ++cell) {
-                    PyObject *item = PySequence_GetItem(rotation, cell);
-                    if (item == nullptr) {
-                        PyErr_Clear();
-                        all_numbers = false;
-                        break;
+                    PyObject *item = entry_of(rotation, cell);
+                    if (!is_a_number_value(item)) {
+                        refuse_as_a_type_error(TextBuilder()
+                                                   .literal("operator '")
+                                                   .literal(operator_name)
+                                                   .literal("': refusing: ")
+                                                   .literal(spec.name)
+                                                   .literal(" carries a bone whose rotation is not four numbers"
+                                                            " (got ")
+                                                   .literal(kind_name(rotation))
+                                                   .literal("); nothing was done")
+                                                   .take());
+                        return false;
                     }
-                    const bool usable = is_a_number_value(item);
-                    if (usable)
-                        numbers[cell] = a_number(item);
-                    Py_DECREF(item);
-                    if (!usable || PyErr_Occurred() != nullptr) {
-                        all_numbers = false;
-                        break;
-                    }
-                }
-                if (!all_numbers) {
-                    refuse(TextBuilder()
-                               .literal("operator '")
-                               .literal(operator_name)
-                               .literal("': refusing: ")
-                               .literal(spec.name)
-                               .literal(" carries a bone whose rotation is not four numbers (got ")
-                               .literal(kind_name(rotation))
-                               .literal("); nothing was done")
-                               .take());
-                    Py_DECREF(one);
-                    return false;
+                    numbers[cell] = a_number(item);
+                    if (PyErr_Occurred() != nullptr)
+                        return false;
                 }
                 operators::PoseTurn &written = poses.turns[at_turn];
                 written.bone = std::string_view(body, static_cast<std::size_t>(name_size));
@@ -554,7 +497,6 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
             }
             poses.ends[group] = static_cast<std::uint8_t>(at_turn);
             poses.groups = static_cast<std::uint8_t>(group + 1);
-            Py_DECREF(one);
         }
         poses.count = static_cast<std::uint8_t>(at_turn);
         operators::put_param(out, op, spec.name, poses);

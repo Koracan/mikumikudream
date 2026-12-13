@@ -10,33 +10,6 @@ namespace operators {
 
 namespace {
 
-std::string type_expectation(ParamType type, std::uint8_t count) {
-    switch (type) {
-    case ParamType::Text:
-        return "text";
-    case ParamType::Texts:
-        return "a list of text";
-    case ParamType::TextGroups:
-        return "a list of groups, a group a list of names";
-    case ParamType::Integer:
-        return "an integer";
-    case ParamType::Number:
-        return "a number";
-    case ParamType::Switch:
-        return "a bool";
-    case ParamType::Integers:
-    case ParamType::Numbers:
-        if (count == 0)
-            return "a list of numbers";
-        return TextBuilder().literal("a list of ").integer(count).literal(" numbers").take();
-    case ParamType::ChannelCurves:
-        return "a map of channel name to four numbers";
-    case ParamType::PoseGroups:
-        return "a list of candidates, a candidate a dict of bone name to the x,y,z,w quaternion a key on it carries";
-    }
-    return "text";
-}
-
 const OperatorParam *declared_param(const Operator &op, std::string_view name) {
     for (const OperatorParam &spec : op.params) {
         if (spec.name == name)
@@ -207,70 +180,6 @@ const char *param_type_name(ParamType type) {
         return "poses";
     }
     return "text";
-}
-
-std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
-                                NativeValueKind kind, const std::string &what) {
-    if (kind == NativeValueKind::Text && type == ParamType::Text)
-        return {};
-    bool fits = false;
-    switch (type) {
-    case ParamType::Text:
-        break;
-    case ParamType::Texts:
-        fits = kind == NativeValueKind::TextList;
-        break;
-    case ParamType::TextGroups:
-        fits = kind == NativeValueKind::TextGroups;
-        break;
-    case ParamType::Integer:
-        fits = kind == NativeValueKind::WholeNumber;
-        break;
-    case ParamType::Number:
-        fits = kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Number;
-        break;
-    case ParamType::Switch:
-        fits = kind == NativeValueKind::Switch;
-        break;
-    case ParamType::Integers:
-    case ParamType::Numbers:
-        fits = kind == NativeValueKind::NumberList;
-        break;
-    case ParamType::ChannelCurves:
-        fits = kind == NativeValueKind::ChannelMap;
-        break;
-    case ParamType::PoseGroups:
-        fits = kind == NativeValueKind::PoseMaps;
-        break;
-    }
-    if (fits)
-        return {};
-    return TextBuilder()
-        .literal("operator '")
-        .literal(operator_name)
-        .literal("': refusing: ")
-        .literal(param_name)
-        .literal(" must be ")
-        .literal(type_expectation(type, 0))
-        .literal(" (got ")
-        .literal(what)
-        .literal("); nothing was done")
-        .take();
-}
-
-std::string numbers_problem(const std::string &operator_name, const std::string &param_name, std::uint8_t wanted,
-                            std::uint8_t got) {
-    return TextBuilder()
-        .literal("operator '")
-        .literal(operator_name)
-        .literal("': refusing: ")
-        .literal(param_name)
-        .literal(" must be a list of ")
-        .integer(wanted)
-        .literal(" numbers (got a list of ")
-        .integer(got)
-        .literal("); nothing was done")
-        .take();
 }
 
 const Operator &operator_named(std::string_view name) {

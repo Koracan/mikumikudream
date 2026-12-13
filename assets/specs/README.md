@@ -1,7 +1,8 @@
 # Spec texts
 
-One file here is one fixture: a PMX model and a VMD motion, written by
-`mmdm generate_fixtures --spec-dir <dir> --output-dir <dir>`.
+One file here is one fixture: a PMX model and a VMD motion, written by the
+`_generate_fixtures` operator, which reads `spec_dir` (this directory is its default) and writes the `output_dir`
+a call names.
 
 Declaration order is the write order. Records of one section land on disk in the order they appear, and the
 keys of one track land in the order they appear; nothing sorts by frame number or by name. The sections
