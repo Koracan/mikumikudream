@@ -32,7 +32,7 @@ const char *gizmo_handle_name(GizmoHandle handle);
 const char *gizmo_constraint_name(GizmoConstraint constraint);
 const char *select_mode_name(SelectMode mode);
 std::string gizmo_handle_list();
-std::string select_mode_list();
+const std::vector<std::string> &select_mode_names();
 
 bool gizmo_handle_is_rotate(GizmoHandle handle);
 

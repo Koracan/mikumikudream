@@ -74,7 +74,7 @@ struct AppViewFlags {
 enum class AppPanel { Viewport, Timeline, Structure, Properties, Console, Help };
 const char *app_panel_name(AppPanel panel);
 bool app_panel_from_name(const std::string &name, AppPanel *out);
-std::string app_panel_names_text(const std::string &separator);
+std::vector<std::string> app_panel_names();
 //   Every panel this session knows, in the order a reading lists them.
 const std::vector<AppPanel> &app_panels();
 const bool *panel_cell(const AppViewFlags *views, AppPanel panel);

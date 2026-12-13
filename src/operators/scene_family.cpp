@@ -244,7 +244,7 @@ void register_scene_family() {
     add.params = {OperatorParam{"path", true,
                                 "the model file this call appends (a .pmx); a file that cannot be read is refused by"
                                 " name and the scene is left as it was",
-                                "", ParamType::Text, false}};
+                                ParamType::Text}};
     add.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_model_added_data(data, 0, std::string(), 0, EditData{});
@@ -264,7 +264,7 @@ void register_scene_family() {
                                    "which model this call takes out, by the identity the readings report (#3); left"
                                    " out means the model the selection stands on. A position is not an identity, so a"
                                    " number without the #, or one no model of this scene carries, is refused by name",
-                                   "", ParamType::Text, false}};
+                                   ParamType::Text}};
     remove.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_model_removed_data(data, 0, std::string(), 0, 0, EditData{});
@@ -281,12 +281,12 @@ void register_scene_family() {
         OperatorParam{"identity", true,
                       "the model to move, by the identity the readings report (#3): a position is not an identity, so"
                       " a number without the #, or one no model of this scene carries, is refused by name",
-                      "", ParamType::Text, false},
+                      ParamType::Text},
         OperatorParam{"to", true,
                       "the position in the scene's order that model moves to, as a whole number (0 is the first); a"
                       " position this scene does not have, and the one the model already stands on, are refused by"
                       " name",
-                      "", ParamType::Integer, false}};
+                      ParamType::Integer}};
     move.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_model_moved_data(data, std::string(), 0, 0, EditData{});

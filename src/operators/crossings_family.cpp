@@ -666,34 +666,34 @@ void register_crossings_family() {
         "carries push_cm, the mean way out of the surface. Reach, depths and both directions are centimetres, "
         "a model unit being 8. It writes nothing; the first call walks the preview's world once.";
     crossings.params = {
-        OperatorParam{"frame", true, "the frame to answer: any frame the value's keys cover, else refused by name", "",
+        OperatorParam{"frame", true, "the frame to answer: any frame the value's keys cover, else refused by name",
                       ParamType::Integer},
         OperatorParam{
             "candidates", false,
             "one entry per candidate: a dict of bone name to the x,y,z,w rotation a key on that bone carries, "
             "e.g. candidates=[{\"foot\": [0, 0, 0, 1]}, {}]. A bone already reading that rotation is not a "
             "turn; {} is the frame as it stands. At most 32 entries, 96 turns",
-            "", ParamType::PoseGroups},
+            ParamType::PoseGroups},
         OperatorParam{"reach_cm", false,
                       "how deep a crossing is read, in centimetres: deeper reads zero, so a crossing buried deeper "
                       "than this is invisible - read at or past the depth you chase. 2 is what a whole-model call "
                       "affords; name groups to buy a deep reach",
-                      "", ParamType::Number},
+                      ParamType::Number},
         OperatorParam{"groups", false,
                       "the bone groups this call reads, e.g. groups=[[\"arm\"], [\"torso\", \"chest\"]]: a crossing "
                       "is read only between two bones of two different groups. An unknown bone, a bone in two groups, "
                       "and a group with no vertex or triangle are refused. At most 8 groups, 128 names",
-                      "", ParamType::TextGroups},
+                      ParamType::TextGroups},
         OperatorParam{"min_depth_cm", true,
                       "how shallow a crossing still counts, in centimetres: the band a crossing stands in is "
                       "(min_depth_cm, reach_cm), so shallow contacts do not count and \"no crossing left\" becomes a "
                       "pose a call can reach. No default: 0 is every seam. Must be below reach_cm",
-                      "", ParamType::Number},
+                      ParamType::Number},
         OperatorParam{"k", false,
                       "how many bone-pair records each pair list carries, the one that changed most first. 0, the "
                       "default, keeps the sums alone; group pairs are never cut. At most 16, refused rather "
                       "than given a shorter answer",
-                      "", ParamType::Integer},
+                      ParamType::Integer},
     };
     crossings.rules_of_call = the_call_this_names;
     crossings.declares_data = [](io::DataSink &sink) {

@@ -151,19 +151,19 @@ void register_curve_plot_family() {
                           .literal("the four numbers of the curve, in the VMD order x1,y1,x2,y2, each in ")
                           .literal(curve_range_text())
                           .take(),
-                      std::string(), ParamType::Numbers, static_cast<std::uint8_t>(kCurveNumbers)},
+                      ParamType::Numbers, static_cast<std::uint8_t>(kCurveNumbers)},
         OperatorParam{
             "extent", true,
             "the width and height the plot is drawn in, in its own pixels: the square it uses is the smaller of"
             " the two, at most 240",
-            std::string(), ParamType::Numbers, 2},
+            ParamType::Numbers, 2},
         OperatorParam{"point", false,
                       "x, y: where the pointer is, in the plot's own pixels; left out means nobody is pointing at it"
                       " and no handle is being dragged",
-                      std::string(), ParamType::Numbers, 2},
+                      ParamType::Numbers, 2},
         OperatorParam{"handle", false,
                       "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight",
-                      std::string(), ParamType::Integer},
+                      ParamType::Integer},
     };
     plot.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

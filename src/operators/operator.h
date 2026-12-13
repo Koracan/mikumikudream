@@ -8,6 +8,7 @@
 #include "session/landing.h"
 
 #include <array>
+#include <concepts>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -27,16 +28,12 @@ enum class ParamType {
     Integer,
     Number,
     Switch,
-    Integers,
     Numbers,
     ChannelCurves,
     PoseGroups,
 };
 
 const char *param_type_name(ParamType type);
-
-//   The two values a declaration that takes a switch spells beside it.
-inline constexpr const char *kSwitchValues = "true,false";
 
 struct Operator;
 
@@ -230,24 +227,30 @@ void put_param(Params &params, std::string_view operator_name, std::string_view 
 }
 
 struct OperatorParam {
-    OperatorParam(std::string param_name, bool param_required, std::string param_help, std::string param_values,
-                  ParamType param_type, std::uint8_t param_count = 0)
+    OperatorParam(std::string param_name, bool param_required, std::string param_help, ParamType param_type,
+                  std::vector<std::string> param_values = {})
         : name(std::move(param_name)), required(param_required), help(std::move(param_help)),
-          values(std::move(param_values)), type(param_type), count(param_count) {}
+          values(std::move(param_values)), type(param_type) {
+        if (type == ParamType::Switch)
+            values = {"true", "false"};
+    }
+
+    OperatorParam(std::string param_name, bool param_required, std::string param_help, ParamType param_type,
+                  std::uint8_t param_count)
+        : OperatorParam(std::move(param_name), param_required, std::move(param_help), param_type) {
+        count = param_count;
+    }
+
+    OperatorParam(std::string, bool, std::string, ParamType, std::same_as<bool> auto) = delete;
 
     std::string name;
     bool required = false;
     std::string help;
-    std::string values;
+    std::vector<std::string> values;
     ParamType type;
     //   How many numbers a list parameter is; 0 for every other type.
     std::uint8_t count = 0;
 };
-
-//   One comma separated declaration read as its own entries: every cell that names a closed set is written this way, and
-//   this is the one reading of it - the parameter table, the published document and the fronts that fill a call against
-//   it all count the same entries in the same order.
-std::vector<std::string> split_csv(const std::string &declared);
 
 struct OperatorDeclaration {
     Writes writes;

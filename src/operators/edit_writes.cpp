@@ -862,10 +862,6 @@ std::string motion_set_morph_key_rules(const Params &params) {
     return flag_scope_refusal("motion_set_morph_key", params, "morph");
 }
 
-OperatorParam a_param(const char *name, bool required, const char *help, ParamType type, std::uint8_t count = 0) {
-    return OperatorParam{name, required, help, "", type, count};
-}
-
 template <class Implementation> Operator a_write(const char *name, Implementation run) {
     Operator op{name};
     op.set_implementation(run);
@@ -886,17 +882,19 @@ void register_edit_writes_family() {
         " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
         " these numbers and curves, so nothing was written";
     set_key.params = {
-        a_param(
+        OperatorParam(
             "name", true,
             "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
             " a bone's name",
             ParamType::Text),
-        a_param("frame", true,
-                "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
-                " extends the motion there",
-                ParamType::Integer),
-        a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
-        a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4),
+        OperatorParam(
+            "frame", true,
+            "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
+            " extends the motion there",
+            ParamType::Integer),
+        OperatorParam("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
+        OperatorParam("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given",
+                      ParamType::Numbers, 4),
         OperatorParam{"interpolation", false,
                       TextBuilder()
                           .literal("the curves this call writes, as a dict of channel name to its four numbers,"
@@ -905,9 +903,9 @@ void register_edit_writes_family() {
                           .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
                                    " channel. A channel it does not name keeps the key's own curve")
                           .take(),
-                      bone_curve_channel_names(), ParamType::ChannelCurves},
-        a_param("model", false, "which model this call writes into, by the identity the readings report (#3)",
-                ParamType::Text)};
+                      ParamType::ChannelCurves, bone_curve_channel_names()},
+        OperatorParam("model", false, "which model this call writes into, by the identity the readings report (#3)",
+                      ParamType::Text)};
     set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         BoneKeyOutcome written;
@@ -923,12 +921,12 @@ void register_edit_writes_family() {
                              " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
                              " that controller's own key, and deleting the last key of a track takes the track with it";
     delete_key_row.params = {
-        a_param(
+        OperatorParam(
             "name", true,
             "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
             " a bone's name",
             ParamType::Text),
-        a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
+        OperatorParam("frame", true, "the frame whose key is deleted", ParamType::Integer)};
     delete_key_row.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_deleted_key_data(data, std::string(), 0, 0);
@@ -942,14 +940,15 @@ void register_edit_writes_family() {
                    " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
                    " already carried exactly the numbers that Return would write, so nothing was written";
     pose.params = {
-        a_param("bone", false,
-                "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
-                " morphs, or the scene camera)",
-                ParamType::Text),
-        a_param("frame", true,
-                "the frame to write the key at as a whole number; a negative frame means the frame the cursor stands"
-                " on",
-                ParamType::Integer)};
+        OperatorParam("bone", false,
+                      "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
+                      " morphs, or the scene camera)",
+                      ParamType::Text),
+        OperatorParam(
+            "frame", true,
+            "the frame to write the key at as a whole number; a negative frame means the frame the cursor stands"
+            " on",
+            ParamType::Integer)};
     pose.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_pinned_rows_data(data,
@@ -964,8 +963,9 @@ void register_edit_writes_family() {
     Operator morph_delete = a_write("motion_delete_morph_key", morph_key_deleted);
     morph_delete.summary = "delete one morph key at (morph, frame), leaving every other key untouched: deleting the"
                            " last key of a track takes the track with it";
-    morph_delete.params = {a_param("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
-                           a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
+    morph_delete.params = {
+        OperatorParam("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
+        OperatorParam("frame", true, "the frame whose key is deleted", ParamType::Integer)};
     morph_delete.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_deleted_morph_key_data(data, std::string(), 0, 0);
@@ -992,12 +992,13 @@ void register_edit_writes_family() {
                     " written; written means the key was written, and action says whether it"
                     " was inserted or replaced";
     morph.params = {
-        a_param("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
-        a_param("frame", true, "the frame to key", ParamType::Integer),
-        a_param("weight", true, "the weight, written exactly as given", ParamType::Number),
-        a_param("model", false, "which model this call writes into", ParamType::Text),
-        a_param("motion", false, "not accepted by the window: the motion comes from the session", ParamType::Text),
-        a_param("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
+        OperatorParam("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
+        OperatorParam("frame", true, "the frame to key", ParamType::Integer),
+        OperatorParam("weight", true, "the weight, written exactly as given", ParamType::Number),
+        OperatorParam("model", false, "which model this call writes into", ParamType::Text),
+        OperatorParam("motion", false, "not accepted by the window: the motion comes from the session",
+                      ParamType::Text),
+        OperatorParam("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
     morph.rules_of_call = motion_set_morph_key_rules;
     morph.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -1027,7 +1028,7 @@ void register_edit_writes_family() {
     Operator camera_delete = a_write("camera_delete_key", camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
-    camera_delete.params = {a_param("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
+    camera_delete.params = {OperatorParam("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
     camera_delete.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_deleted_camera_key_data(data, 0, 0);
@@ -1039,10 +1040,11 @@ void register_edit_writes_family() {
                       " together with the substep count the profile resolves to and whether the stepper runs; a name"
                       " that cannot be resolved is refused by name; no_op when the edit data already stood on that"
                       " profile with that substep count, written when it moved";
-    profile.params = {a_param("profile", false,
-                              "the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
-                              " empty name is the default profile",
-                              ParamType::Text)};
+    profile.params = {
+        OperatorParam("profile", false,
+                      "the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
+                      " empty name is the default profile",
+                      ParamType::Text)};
     profile.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_profile_data(data, std::string(), true, 0, true);
@@ -1057,7 +1059,7 @@ void register_edit_writes_family() {
         " the real name; no_op when the edit data's physics cell already stood where the call puts it, written when it"
         " turned";
     physics.params = {OperatorParam{"on", true, "true = the named physics profile, false = no physics (pure FK/IK)",
-                                    kSwitchValues, ParamType::Switch}};
+                                    ParamType::Switch}};
     physics.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_physics_data(data, true, std::string(), 0, true);
@@ -1077,24 +1079,27 @@ void register_edit_writes_family() {
         " a value outside those ranges is refused by name, writes not one byte, and says which parameter it refused. Its"
         " data answers the four cells in effect, where they come from (profile or document) and whether this call moved"
         " the edit data (written, or no_op when the edit data already declared exactly these cells)";
+    const auto seeds = preroll_seed_names();
     preroll.params = {
         OperatorParam{"seed", true,
                       TextBuilder()
                           .literal("the start the pre-roll begins from, one of ")
                           .literal(preroll_seed_names_text())
                           .take(),
-                      preroll_seed_names_text(","), ParamType::Text},
-        a_param("blend_steps", true,
-                "how many physics steps the blend segment runs, from the start to this frame's animated pose (a whole"
-                " number from 0; it is read as 0 when the start is start_frame_pose, because nothing is swept there)",
-                ParamType::Integer),
-        a_param("hold_steps", true,
-                "how many physics steps the hold segment runs after the blend (a whole number from 0)",
-                ParamType::Integer),
-        a_param("curve", true,
-                "the curve the blend segment's progress walks, as the same four whole numbers a key's curve is: x1, y1,"
-                " x2, y2, each in 0..127",
-                ParamType::Numbers, kCurveNumbers),
+                      ParamType::Text, std::vector<std::string>(seeds.names, seeds.names + seeds.count)},
+        OperatorParam(
+            "blend_steps", true,
+            "how many physics steps the blend segment runs, from the start to this frame's animated pose (a whole"
+            " number from 0; it is read as 0 when the start is start_frame_pose, because nothing is swept there)",
+            ParamType::Integer),
+        OperatorParam("hold_steps", true,
+                      "how many physics steps the hold segment runs after the blend (a whole number from 0)",
+                      ParamType::Integer),
+        OperatorParam(
+            "curve", true,
+            "the curve the blend segment's progress walks, as the same four whole numbers a key's curve is: x1, y1,"
+            " x2, y2, each in 0..127",
+            ParamType::Numbers, kCurveNumbers),
     };
     preroll.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

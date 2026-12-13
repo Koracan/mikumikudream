@@ -960,19 +960,19 @@ void register_export_family() {
         OperatorParam{"models", false,
                       "the models this call bakes, each by the identity the readings report (#3); left out means the"
                       " model the selection stands on, so one path is then the only length that fits",
-                      "", ParamType::Texts, false},
-        OperatorParam{"paths", true, "where to write each baked VMD, one per model in the same order", "",
-                      ParamType::Texts, false},
+                      ParamType::Texts},
+        OperatorParam{"paths", true, "where to write each baked VMD, one per model in the same order",
+                      ParamType::Texts},
         OperatorParam{"first_frame", false,
                       "the first frame every product carries, as a whole number no earlier than this session's start"
                       " frame; left out means the start frame itself. A frame before the start frame is refused by"
                       " name, because the world is seeded there and walked forward",
-                      "", ParamType::Integer, false},
+                      ParamType::Integer},
         OperatorParam{"last_frame", false,
                       "the last frame every product carries, as a whole number no earlier than first_frame; left out"
                       " means the largest frame any key reaches. A frame past that one is a normal frame with no key,"
                       " and a frame before first_frame is refused by name",
-                      "", ParamType::Integer, false}};
+                      ParamType::Integer}};
     export_now.declares_data = declare_export_progress;
     add_operator(export_now);
 }

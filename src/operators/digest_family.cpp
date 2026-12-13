@@ -38,14 +38,11 @@ const std::vector<ADigestScope> &scopes_of_digest() {
     return table;
 }
 
-std::string names_of_scopes(std::string_view separator) {
-    TextBuilder out;
-    for (std::size_t at = 0; at < scopes_of_digest().size(); at++) {
-        if (at != 0)
-            out.literal(separator);
-        out.literal(scopes_of_digest()[at].name);
-    }
-    return out.take();
+std::vector<std::string> names_of_scopes() {
+    std::vector<std::string> names;
+    for (const auto &scope : scopes_of_digest())
+        names.emplace_back(scope.name);
+    return names;
 }
 
 //   The previews a call may pin the digest to, beside the reserved word that means the call left the pin out.
@@ -76,15 +73,11 @@ bool a_pinned_preview_is_this_sessions(const session::View &view, std::string_vi
     return preview_pin_from(view.preview(), &standing) && named == standing;
 }
 
-std::string preview_pins(std::string_view separator) {
-    TextBuilder out;
-    write_joined(out, kPreviewPinNames, static_cast<std::size_t>(PreviewPin::kCount), separator);
-    return out.take();
-}
-
 std::string help_of_scopes() {
     TextBuilder out;
-    out.literal("which bytes of this session to digest (one of ").literal(names_of_scopes(" / ")).literal("). ");
+    out.literal("which bytes of this session to digest (one of ")
+        .literal(joined(names_of_scopes(), " / "))
+        .literal("). ");
     for (const ADigestScope &scope : scopes_of_digest())
         out.literal(scope.name).literal(" = ").literal(scope.help).literal(". ");
     out.literal("A name outside that set is refused by name");
@@ -212,7 +205,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.refusal = TextBuilder()
                           .literal(op)
                           .literal(": refusing: scope is required and it names which bytes to digest (it declares: ")
-                          .literal(names_of_scopes(" / "))
+                          .literal(joined(names_of_scopes(), " / "))
                           .literal("); nothing was computed")
                           .take();
         return out;
@@ -225,7 +218,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
                           .literal(": refusing: '")
                           .literal(named)
                           .literal("' is not one of the scopes this operator digests (scope declares: ")
-                          .literal(names_of_scopes(" / "))
+                          .literal(joined(names_of_scopes(), " / "))
                           .literal(") - an unknown name is refused by name rather than guessed; nothing was computed")
                           .take();
         return out;
@@ -352,24 +345,24 @@ template <class Implementation> Operator a_digest_reading(const char *name, Impl
 //   The digest declares four parameters: the scope, and the three cells a request may pin the answer to.
 std::vector<OperatorParam> params_of_a_digest() {
     std::vector<OperatorParam> params;
-    params.push_back(OperatorParam{"scope", true, help_of_scopes(), names_of_scopes(","), ParamType::Text});
+    params.push_back(OperatorParam{"scope", true, help_of_scopes(), ParamType::Text, names_of_scopes()});
     params.push_back(OperatorParam{"frame", false,
                                    "the frame this digest is about, as a whole number, or left out for the frame this"
                                    " session stands on. It is a pin: a frame this session does not stand on is"
                                    " refused by name (a digest is always the digest of the bytes this session is on)",
-                                   "", ParamType::Integer});
+                                   ParamType::Integer});
     params.push_back(OperatorParam{"start_frame", false,
                                    "the start frame this digest is about, as a whole number, or left out for this"
                                    " session's own start frame. It is a pin: a different one is refused by name (a"
                                    " frame's world is replayed from the start frame, so the two are not the same"
                                    " bytes)",
-                                   "", ParamType::Integer});
+                                   ParamType::Integer});
     params.push_back(OperatorParam{"preview", false,
                                    "the preview this digest is about, spelled the way this session spells it, or left"
                                    " out for the preview this session is in. It is a pin: the other one is refused by"
                                    " name (the two advance the world differently, so the bytes behind the digest"
                                    " differ)",
-                                   preview_pins(","), ParamType::Text});
+                                   ParamType::Text, param_values(kPreviewPinNames)});
     return params;
 }
 

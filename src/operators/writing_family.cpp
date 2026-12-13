@@ -266,12 +266,20 @@ std::string target_is_a_directory(const std::string &what, const std::string &pa
         .take();
 }
 
-//   The two encodings a save may name, as the declaration's value list spells them, read off the one table.
-std::string encodings_a_call_may_name() {
-    TextBuilder values;
-    write_joined(values, format::kEncodingNames, std::size(format::kEncodingNames), ",");
-    return values.take();
-}
+struct TextParam {
+    const char *name;
+
+    OperatorParam declare(bool required, std::string help, std::vector<std::string> values = {}) const {
+        return {name, required, std::move(help), ParamType::Text, std::move(values)};
+    }
+
+    std::string_view operator()(const Params &params) const { return param_text(params, name); }
+};
+
+constexpr TextParam kPath{"path"};
+constexpr TextParam kEncoding{"encoding"};
+constexpr TextParam kOutputDir{"output_dir"};
+constexpr TextParam kSpecDir{"spec_dir"};
 
 //   A call that wrote nothing refuses in its own words: the answer carries no cell, so there is nothing to hand back.
 Answer refused_answer(Answer answer, const TextBuilder &why) {
@@ -287,7 +295,7 @@ Answer refused_answer(Answer answer, const std::string &why) {
 Answer save_project(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                     const session::EditStack &history, State &state) {
     Answer answer;
-    const std::string path{param_text(params, "path")};
+    const std::string path{kPath(params)};
     if (path.empty())
         return refused_answer(answer, TextBuilder().literal("save_project: refusing: this call names no path,"
                                                             " and a project is written to a file - name one"
@@ -300,7 +308,7 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
     if (std::filesystem::is_directory(target, error))
         return refused_answer(answer, target_is_a_directory("saving project", path));
     format::Encoding encoding = format::Encoding::Binary;
-    const std::string encoding_name{param_text(params, "encoding")};
+    const std::string encoding_name{kEncoding(params)};
     if (!encoding_name.empty() && !format::encoding_from_name(encoding_name, &encoding))
         return refused_answer(answer,
                               TextBuilder()
@@ -341,7 +349,7 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
 Answer export_camera(const Params &params, OperatorData data, const EditData &edit, const session::View &,
                      const session::EditStack &, State &) {
     Answer answer;
-    const std::string path{param_text(params, "path")};
+    const std::string path{kPath(params)};
     if (path.empty())
         return refused_answer(answer, TextBuilder().literal("export camera: refusing: this call names no path,"
                                                             " and a camera track is written to a file - name one"
@@ -387,23 +395,23 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
 Answer generate_fixtures(const Params &params, OperatorData data, const EditData &, const session::View &,
                          const session::EditStack &, State &) {
     Answer answer;
-    const std::string output_dir{param_text(params, "output_dir")};
+    const std::string output_dir{kOutputDir(params)};
     if (output_dir.empty())
         return refused_answer(answer, TextBuilder().literal("_generate_fixtures: refusing: this call names no output"
                                                             " directory, and the samples are written into one - name it"
                                                             " (nothing was written)"));
-    std::string spec_dir{param_text(params, "spec_dir")};
+    std::string spec_dir{kSpecDir(params)};
     if (spec_dir.empty())
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))
         return refused_answer(
-            answer,
-            TextBuilder()
-                .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
-                .literal(spec_dir)
-                .literal(param_named(params, "spec_dir") ? " (the directory this call named)"
-                                                         : " (it sits next to the executable when spec_dir is absent)")
-                .literal(", and there is no such directory; nothing was written"));
+            answer, TextBuilder()
+                        .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
+                        .literal(spec_dir)
+                        .literal(param_named(params, kSpecDir.name)
+                                     ? " (the directory this call named)"
+                                     : " (it sits next to the executable when spec_dir is absent)")
+                        .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
     if (!directory_exists(output_dir))
@@ -509,14 +517,12 @@ void register_writing_family() {
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
                    " camera_keys. The encoding is binary (the default) or text";
     save.params = {
-        OperatorParam{"path", true,
-                      "where to write the project file. The file extension is just for decoration;"
-                      " depending on the encoding, it's recommended to use .mmdm or .mmdm.json",
-                      "", ParamType::Text, false},
-        OperatorParam{"encoding", false,
-                      "which of the two encodings to write: binary is the compressed one, text is the indented one"
-                      " the same document is written in under the same format number",
-                      encodings_a_call_may_name(), ParamType::Text, false}};
+        kPath.declare(true, "where to write the project file. The file extension is just for decoration;"
+                            " depending on the encoding, it's recommended to use .mmdm or .mmdm.json"),
+        kEncoding.declare(false,
+                          "which of the two encodings to write: binary is the compressed one, text is the indented one"
+                          " the same document is written in under the same format number",
+                          param_values(format::kEncodingNames))};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
@@ -531,8 +537,7 @@ void register_writing_family() {
         " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business."
         " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
         " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances";
-    camera.params = {
-        OperatorParam{"path", true, "where to write the scene's camera track as a VMD", "", ParamType::Text, false}};
+    camera.params = {kPath.declare(true, "where to write the scene's camera track as a VMD")};
     camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
@@ -544,13 +549,9 @@ void register_writing_family() {
                        " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
                        " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
                        " outputs, one object per file it left on disk";
-    fixtures.params = {OperatorParam{"output_dir", true,
-                                     "directory to write the samples into (created if it does not exist)", "",
-                                     ParamType::Text, false},
-                       OperatorParam{"spec_dir", false,
-                                     "directory of .spec files (default: <exe dir>/assets/specs, next to the"
-                                     " executable)",
-                                     "", ParamType::Text, false}};
+    fixtures.params = {kOutputDir.declare(true, "directory to write the samples into (created if it does not exist)"),
+                       kSpecDir.declare(false, "directory of .spec files (default: <exe dir>/assets/specs, next to the"
+                                               " executable)")};
     fixtures.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{});

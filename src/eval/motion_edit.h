@@ -28,8 +28,8 @@ constexpr std::size_t kCameraCurveChannelCount = 6;
 
 const char *bone_curve_channel_name(BoneCurveChannel channel);
 const char *camera_curve_channel_name(CameraCurveChannel channel);
-std::string bone_curve_channel_names(const char *separator = ",");
-std::string camera_curve_channel_names(const char *separator = ",");
+std::vector<std::string> bone_curve_channel_names();
+std::vector<std::string> camera_curve_channel_names();
 
 // 通道与它那条曲线的那一格只有这一处映射：读键、写键与 data 声明都从这里取。
 InterpolationCurve &bone_curve_of(BoneKeyframe &key, BoneCurveChannel channel);

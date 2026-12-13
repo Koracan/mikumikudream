@@ -248,13 +248,13 @@ template <class Implementation> Operator a_key_reading(const char *name, Impleme
     return op;
 }
 
-OperatorParam name_param() { return OperatorParam{"name", true, kTheNameThisCallReads, "", ParamType::Text}; }
+OperatorParam name_param() { return OperatorParam{"name", true, kTheNameThisCallReads, ParamType::Text}; }
 
-OperatorParam morph_param() { return OperatorParam{"morph", true, kTheMorphThisCallNames, "", ParamType::Text}; }
+OperatorParam morph_param() { return OperatorParam{"morph", true, kTheMorphThisCallNames, ParamType::Text}; }
 
-OperatorParam frame_param() { return OperatorParam{"frame", true, kTheFrameThisCallReads, "", ParamType::Integer}; }
+OperatorParam frame_param() { return OperatorParam{"frame", true, kTheFrameThisCallReads, ParamType::Integer}; }
 
-OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThisCallReads, "", ParamType::Text}; }
+OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThisCallReads, ParamType::Text}; }
 
 }
 

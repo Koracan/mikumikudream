@@ -65,14 +65,14 @@ void write_shape(TextBuilder &out, const std::vector<io::DeclaredNode> &fields, 
 }
 
 bool takes_a_closed_set(const operators::OperatorParam &param) {
-    return param.type == operators::ParamType::Text && !operators::split_csv(param.values).empty();
+    return param.type == operators::ParamType::Text && !param.values.empty();
 }
 
 std::string param_annotation(const operators::OperatorParam &param) {
     if (takes_a_closed_set(param)) {
         TextBuilder out;
         out.literal("_typing.Literal[");
-        const std::vector<std::string> values = operators::split_csv(param.values);
+        const auto &values = param.values;
         for (std::size_t i = 0; i < values.size(); ++i) {
             if (i != 0)
                 out.literal(", ");
@@ -94,8 +94,6 @@ std::string param_annotation(const operators::OperatorParam &param) {
         return "float";
     case operators::ParamType::Switch:
         return "bool";
-    case operators::ParamType::Integers:
-        return "list[int]";
     case operators::ParamType::Numbers:
         return "list[float]";
     case operators::ParamType::ChannelCurves:

@@ -425,7 +425,7 @@ void register_state_family() {
     phases.params = {OperatorParam{"samples", false,
                                    "how many of each phase's latest durations to answer, oldest first (the"
                                    " ledger caps them; left out answers none)",
-                                   "", ParamType::Integer, false}};
+                                   ParamType::Integer}};
     phases.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_phases_data(data, values::PhaseTotals{}, 0);
@@ -451,7 +451,7 @@ void register_state_family() {
                                      "which model this call is about, by the identity the readings"
                                      " report (#3); left out means the model the selection stands"
                                      " on",
-                                     "", ParamType::Text, false}};
+                                     ParamType::Text}};
     evidence.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_evidence_data(data, EvidenceCells{});

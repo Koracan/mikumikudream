@@ -273,7 +273,7 @@ void register_ik_chains_family() {
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"
                       " means the model this session is on. A position is not an identity, and a name no model of this"
                       " scene carries is refused by name",
-                      "", ParamType::Text}};
+                      ParamType::Text}};
     chains.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkChainsReading sample;

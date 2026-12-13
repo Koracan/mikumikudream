@@ -17,7 +17,6 @@
 #include "report/manifest.h"
 #include "session/bone_overlay.h"
 #include "operators/screenshot_limits.h"
-#include "operators/text_lists.h"
 #include "session/selection.h"
 #include "session/view_write.h"
 
@@ -152,14 +151,6 @@ std::string frame_call_names(const Params &params) {
 std::string device_this_call_names(const Params &params, const session::View &view) {
     const std::string named{param_text(params, "device")};
     return named.empty() ? view.render_device() : named;
-}
-
-//   The names that may be written in a call's device cell: the renderer table this build carries, in the order a caller
-//   may name them. A build that links no graphics layer has no gpu cell, so its device cell declares one value less.
-std::string renderers_this_build_carries() {
-    TextBuilder names;
-    write_joined(names, cpu_render::RendererRegistry::instance().names(), ",");
-    return names.take();
 }
 
 //   The batch this picture is drawn from: the same assembly the viewport draws, so both renderers get one geometry, one
@@ -610,21 +601,21 @@ void register_picture_family() {
         " The canvas it reads on is the pixel pair the call itself names: the window"
         " reads it off its own viewport widget and a script declares its own";
     pick.params = {
-        OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
-        OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
+        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
         OperatorParam{"x", true,
                       "the x coordinate of the viewport pixel to ask about, in the viewport widget's own pixels (origin"
                       " at the top left, the same pair the click itself reports)",
-                      "", ParamType::Number},
+                      ParamType::Number},
         OperatorParam{"y", true,
                       "the y coordinate of the viewport pixel to ask about, in the viewport widget's own pixels"
                       " (origin at the top left, y downwards)",
-                      "", ParamType::Number},
+                      ParamType::Number},
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"
                       " means the model the selection stands on. A position is not an identity, and a name no model of"
                       " this scene carries is refused by name",
-                      "", ParamType::Text}};
+                      ParamType::Text}};
     pick.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_pick_data(data, PickReading{});
@@ -645,19 +636,19 @@ void register_picture_family() {
         " frame at the export rule's world, so the same value at the same frame draws the same bytes however the world"
         " got there. The picture is a product on disk: this call writes no cell of the three values";
     frame.params = {
-        OperatorParam{"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text},
-        OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
-        OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
+        OperatorParam{"output", true, "where the PNG is written (an empty path writes nothing)", ParamType::Text},
+        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
         OperatorParam{"device", false,
                       "the renderer this run draws with, one of the values cell (the renderer table this build"
                       " carries); without it this call draws with the renderer the view holds, which is the one the"
                       " run was born with, and an override changes nothing outside this one run",
-                      renderers_this_build_carries(), ParamType::Text},
+                      ParamType::Text, cpu_render::RendererRegistry::instance().names()},
         OperatorParam{"part_colours", false,
                       "true = paint every material segment in the colour of its vertex-side group, and answer the"
                       " table of group, material name and colour the picture was drawn in; only the gpu renderer draws"
                       " it, the cpu raster draws one neutral grey and refuses this cell by name",
-                      kSwitchValues, ParamType::Switch}};
+                      ParamType::Switch}};
     frame.rules_of_call = frame_call_names;
     //   声明要说出那一栏的键，所以它带着一行：一次没有表的调用写不出这一栏，而没有表正是"关着"。
     frame.declares_data = [](io::DataSink &sink) {
@@ -671,9 +662,9 @@ void register_picture_family() {
 
     Operator pixel = a_picture_operator("_pixel_of", pixel_one_bone_stands_on);
     pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
-    pixel.params = {OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
-                    OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
-                    OperatorParam{"bone", true, "which bone, by the index the session's own bone list gives it", "",
+    pixel.params = {OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+                    OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
+                    OperatorParam{"bone", true, "which bone, by the index the session's own bone list gives it",
                                   ParamType::Integer}};
     pixel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

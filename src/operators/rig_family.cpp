@@ -882,8 +882,8 @@ void register_rig_family() {
         " the camera gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads"
         " the pixel pair the call itself names (the window reads it off its own viewport widget, a script declares its"
         " own), and writes nothing";
-    handles.params = {OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
-                      OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false}};
+    handles.params = {OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+                      OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer}};
     handles.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_handles_data(data, HandlesReading{});
@@ -910,17 +910,19 @@ void register_rig_family() {
         OperatorParam{"model", false,
                       "the model this session stands on, as a pin: it only accepts a value that is that model, and a"
                       " value that is not is refused by name",
-                      "", ParamType::Text},
+                      ParamType::Text},
         OperatorParam{"output", true,
                       "output file (JSONL): the bones of the frame this session stands on, written by this layer's own"
                       " evaluator",
-                      "", ParamType::Text},
-        OperatorParam{"format", false,
+                      ParamType::Text},
+        OperatorParam{"format",
+                      false,
                       TextBuilder()
                           .literal(kTheOneShapeTheBoneExitWrites)
                           .literal(", the one shape this entry writes; any other value is refused by name")
                           .take(),
-                      kTheOneShapeTheBoneExitWrites, ParamType::Text}};
+                      ParamType::Text,
+                      {kTheOneShapeTheBoneExitWrites}}};
     dump_bones.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_bones_data(data, BonesReading{});

@@ -10,11 +10,16 @@ const std::vector<ControlPortRequestDecl> &control_port_requests() {
         {"run_script",
          "run Python code in this host's session; the answer carries what the code left in the global named "
          "result, what it wrote to its two streams, and one line when it raised",
-         "code", "", false, ""},
+         {"code"},
+         {},
+         false,
+         ""},
         {"kill",
          "kill the request that is running now and drop the queue that is waiting for the host's thread; ok "
          "only when it really stopped something",
-         "", "", true,
+         {},
+         {},
+         true,
          "it interrupts the running script and clears the queue on the wire thread; on its next turn the host"
          " asks mmdm.ops.cancel_export() to cancel a pending export"},
     };

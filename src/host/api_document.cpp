@@ -47,7 +47,7 @@ void write_param(TextBuilder &out, const operators::OperatorParam &param) {
     out.literal(", \"required\": ").truth(param.required);
     out.literal(", \"help\": ").text(param.help);
     out.literal(", \"values\": ");
-    write_text_array(out, operators::split_csv(param.values));
+    write_text_array(out, param.values);
     out.literal(", \"type\": ").text(operators::param_type_name(param.type));
     out.literal("}");
 }
@@ -182,9 +182,9 @@ void write_request(TextBuilder &out, const ControlPortRequestDecl &request) {
     out.literal("{\"type\": ").text(request.type);
     out.literal(", \"summary\": ").text(request.summary);
     out.literal(", \"required\": ");
-    write_text_array(out, operators::split_csv(request.required));
+    write_text_array(out, request.required);
     out.literal(", \"optional\": ");
-    write_text_array(out, operators::split_csv(request.optional));
+    write_text_array(out, request.optional);
     out.literal(", \"skips_the_queue\": ").truth(request.skips_queue);
     out.literal(", \"why\": ").text(request.why);
     out.literal("}");

@@ -163,7 +163,7 @@ void register_history_family() {
         "label", false,
         "what this checkpoint is called in the history; left out means 'checkpoint'. The scope close names it after the"
         " last call in the scope that wrote the edit data",
-        "", ParamType::Text, false}};
+        ParamType::Text}};
     checkpoint.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_checkpoint_data(data, std::string(), true, 0, 0);
