@@ -11,9 +11,13 @@ namespace mmdm {
 std::string register_python_modules();
 bool import_python_package();
 
-//  The cell the namespace starts with: result is a fresh empty object for every request, so it is a new dict each time
-//  and never one shared one.
-bool preset_result_global(PyObject *globals);
+template <class Run> ScriptReport in_script_scope(CommandFront &front, Run run) {
+    const auto scope = front.open_a_scope();
+    ScriptReport report = run();
+    if (scope && !report.more && !the_run_completed(report))
+        scope->it_failed(why_the_run_did_not_complete(report));
+    return report;
+}
 
 //  The script tree and the plugin root of this run: the loader imports a plugin by the name of its directory, and a
 //  script anywhere reads the library and the groups beside it like the scripts that live there. One interpreter gets

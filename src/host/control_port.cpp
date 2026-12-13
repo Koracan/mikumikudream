@@ -1,5 +1,6 @@
 #include "host/control_port.h"
 #include "core/env.h"
+#include "core/stop_request.h"
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
@@ -35,6 +36,8 @@ void ControlPort::Impl::answer_one_request() {
             return;
         item = queue.front();
         queue.pop_front();
+        killed_by = ScriptKiller::Nobody;
+        forget_stop_request();
         running.active = true;
         running.sequence = item.sequence;
         running.summary = item.summary;
@@ -42,11 +45,6 @@ void ControlPort::Impl::answer_one_request() {
         running.started_ms = now_ms();
     }
     run_code_request(item);
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (running.active && running.sequence == item.sequence)
-            running.active = false;
-    }
 }
 
 void ControlPort::Impl::cancel_once() {
@@ -56,12 +54,8 @@ void ControlPort::Impl::cancel_once() {
             return;
         a_cancel_is_owed = false;
     }
-    if (errands == nullptr)
-        return;
-    //  A kill stops a cancellable long task by one named call, and that call is made here: this is the thread the
-    //  door's scopes, its listeners and the window are on. A cancel with no export under way answers a refusal,
-    //  which is nobody's answer here (the kill has its own).
-    errands->cancel_export();
+    const BusyFlag busy_here(&busy);
+    (void)code_interpreter.run_fresh("import mmdm\nmmdm.ops.cancel_export()\n");
 }
 
 void ControlPort::Impl::drain_once() {
@@ -72,7 +66,7 @@ void ControlPort::Impl::drain_once() {
     answer_one_request();
 }
 
-ControlPort::ControlPort() : impl_(new Impl()) {}
+ControlPort::ControlPort(CommandFront &front) : impl_(std::make_unique<Impl>(front)) {}
 
 ControlPort::~ControlPort() { stop(); }
 
@@ -94,10 +88,6 @@ std::string ControlPort::address() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return impl_->address;
 }
-void ControlPort::use_errands(PortErrands &errands) { impl_->errands = &errands; }
-
-void ControlPort::attach_view(host::HostView *view) { impl_->window = view; }
-
 void ControlPort::drain_once() { impl_->drain_once(); }
 
 PortWireStart ControlPort::start_wire(int wanted_port) {
@@ -150,8 +140,6 @@ void ControlPort::stop() {
         return;
     Impl &impl = *impl_;
     impl.stop_thread();
-    impl.code_interpreter.reset();
-    impl.window = nullptr;
 }
 
 }

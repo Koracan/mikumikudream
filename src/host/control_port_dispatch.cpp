@@ -55,6 +55,14 @@ ClearedWork ControlPort::Impl::clear_running_one_and_queue(ScriptKiller killer) 
         work.victim = running;
         running = RunningRequest();
         cleared.swap(queue);
+        if (work.victim.active) {
+            ask_running_call_to_stop();
+            a_cancel_is_owed = true;
+            killed_by = killer;
+            work.interrupted = script_running;
+            if (work.interrupted)
+                interrupt_running_script();
+        }
     }
     work.cleared = static_cast<long long>(cleared.size());
     TextBuilder victim;
@@ -68,20 +76,6 @@ ClearedWork ControlPort::Impl::clear_running_one_and_queue(ScriptKiller killer) 
     if (!work.victim.summary.empty())
         victim.literal(" on ").literal(work.victim.summary);
     work.victim_text = victim.take();
-
-    work.interrupted = work.victim.active && script_running.load();
-    if (work.victim.active) {
-        //  正在跑的那一段读这一格收场（解释器循环读 CPython 那条中断，等一个可判事件的那几处读这一格）。
-        mmdm::ask_running_call_to_stop();
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            a_cancel_is_owed = true;
-            if (work.interrupted)
-                killed_by = killer;
-        }
-        if (work.interrupted)
-            mmdm::interrupt_running_script();
-    }
 
     for (const PendingRequest &queued : cleared) {
         ScriptAnswer dropped;
@@ -201,34 +195,25 @@ void ControlPort::Impl::finish_a_code_request(const PendingRequest &item, const 
 }
 
 void ControlPort::Impl::run_code_request(const PendingRequest &item) {
-    if (code_interpreter == nullptr)
-        code_interpreter.reset(new mmdm::ScriptInterpreter());
+    const BusyFlag busy_here(&busy);
+    PortScript request{[this] {
+        std::lock_guard<std::mutex> lock(mutex);
+        script_running = killed_by == ScriptKiller::Nobody;
+        return script_running;
+    }};
+    const ScriptReport report = code_interpreter.run_fresh(item.text, &request);
+    bool interrupted;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        killed_by = ScriptKiller::Nobody;
+        running.active = false;
+        interrupted = script_running && killed_by != ScriptKiller::Nobody;
+        script_running = false;
     }
-    //  没人按过的请停旗子不许落在这一条执行上。
-    mmdm::forget_stop_request();
-    mmdm::ScriptReport report;
-    {
-        //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
-        const BusyFlag busy_here(&busy);
-        const ScriptRunningFlag script_running_here(&script_running);
-        if (errands == nullptr) {
-            report.refused = true;
-            report.exit_code = operators::kRefused;
-            report.refusal = "this front end has no session to run a request on; nothing was run";
-        } else {
-            //  One request is one outermost scope: the calls it makes open none of their own, and it settles once.
-            report = errands->run_code(*code_interpreter, item.text);
-        }
-    }
-    ScriptAnswer answer = script_answer_of(report);
-    if (report.interrupted) {
-        std::lock_guard<std::mutex> lock(mutex);
-        answer.ok = false;
+    if (interrupted)
+        clear_script_interrupt();
+    ScriptAnswer answer = script_answer_of(report, std::move(request.result));
+    if (interrupted && !the_run_completed(report))
         answer.message = interrupted_line(killed_by);
-    }
     finish_a_code_request(item, script_answer_json(answer) + std::string(1, '\0'));
 }
 

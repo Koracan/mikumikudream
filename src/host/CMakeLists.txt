@@ -25,6 +25,7 @@ mmdm_find_python3()
 # 解释器与名空间只这一份，两枚前端共用。
 add_library(mmdm_python_host STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/python_script.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/python_script_result.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_host.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_module.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_ops_module.cpp"

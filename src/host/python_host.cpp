@@ -53,14 +53,7 @@ bool script_comes_from_stdin(const std::string &script_path) { return script_pat
 
 //   A run that never got as far as executing anything is refused, and its report says so in the very words its stderr
 //   line carries: what a caller that owns the layer reads is one fact, not a second spelling of it.
-void refuse_the_run(ScriptReport *report, const std::string &why) {
-    if (report == nullptr)
-        return;
-    report->refused = true;
-    report->exit_code = operators::kRefused;
-    report->refusal = why;
-    report->text = why;
-}
+void refuse_the_run(ScriptReport *report, const std::string &why) { *report = refused_script(why); }
 
 bool read_standard_input(std::string *out) {
     if (out == nullptr)
@@ -205,12 +198,8 @@ void set_script_arguments(const std::vector<std::string> &words) {
     Py_DECREF(sys);
 }
 
-}
-
 int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args,
                       ScriptReport *report) {
-    if (report != nullptr)
-        *report = ScriptReport();
     const bool joins_an_interpreter = an_interpreter_is_already_up();
     PythonRuntime runtime;
     if (!joins_an_interpreter) {
@@ -320,10 +309,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     }
 
     int rc = 0;
-    if (report != nullptr) {
-        report->ready = true;
-        report->ran = true;
-    }
+    report->ran = true;
     if (from_stdin) {
         //   One script body, compiled under the name the bytes came from: what a file gets from PyRun_SimpleFile, and
         //   the same traceback shape, without a file that was never there.
@@ -347,22 +333,29 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     }
     if (rc == -1) {
         if (PyErr_Occurred() != nullptr) {
-            std::string left_behind;
-            read_the_pending_failure(nullptr, &left_behind);
-            if (report != nullptr)
-                report->traceback = left_behind;
+            read_the_pending_failure(nullptr, &report->traceback);
             PyErr_Print();
         }
         rc = operators::kJudgedNo;
     }
-    if (report != nullptr)
-        report->exit_code = rc;
     if (rc != 0)
         std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", name.c_str(), rc);
 
     if (leave_the_interpreter() && Py_FinalizeEx() < 0 && rc == 0)
         rc = 1;
     return rc;
+}
+
+}
+
+int CommandFront::run_script(const ScriptArguments &named) {
+    return in_script_scope(*this,
+                           [&] {
+                               ScriptReport report;
+                               report.exit_code = run_python_script(named.script, named.script_args, &report);
+                               return report;
+                           })
+        .exit_code;
 }
 
 PythonHost::PythonHost() {
@@ -433,11 +426,6 @@ PyObject *PythonHost::fresh_globals() const {
         return nullptr;
     PyObject *builtins = PyEval_GetBuiltins();
     if (builtins != nullptr && PyDict_SetItemString(dict, "__builtins__", builtins) != 0) {
-        Py_DECREF(dict);
-        return nullptr;
-    }
-    if (!preset_result_global(dict)) {
-        PyErr_Clear();
         Py_DECREF(dict);
         return nullptr;
     }

@@ -33,15 +33,6 @@ struct ScriptArguments {
 };
 ScriptArguments script_this_line_names(const std::vector<std::string> &args);
 
-struct ScriptReport;
-
-//   One script file, or '-' for the bytes on the standard input: the rc is the exit code the run ends on, a failure
-//   names '<stdin>' when the script came from there, and sys.argv[0] is the word the caller wrote. A caller that owns
-//   the layer this run makes asks for the report, because the facts its verdict is read from are these; one with no
-//   layer to answer for asks for none.
-int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args,
-                      ScriptReport *report = nullptr);
-
 std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime);
 
 int print_python_info(std::ostream &out, std::ostream &err);
@@ -64,8 +55,6 @@ class PythonHost {
 };
 
 struct ScriptReport {
-    bool ready = false;
-    std::string problem;
     bool ran = false;
     bool refused = false;
     int exit_code = 0;
@@ -73,20 +62,13 @@ struct ScriptReport {
     std::string traceback;
     std::string refusal;
 
-    //  text is the text this execution wrote to stdout; these three are the other facts in the same namespace: every
-    //  byte written to stderr (the traceback of an uncaught exception follows it), the JSON text of the namespace's
-    //  result cell (an empty object to start with, empty when it has no JSON text), and which key and which type made
-    //  it have none.
     std::string stderr_text;
-    std::string result_json = "{}";
-    std::string result_problem;
-
-    //  This one ended on an interrupt: the host received one while it ran and it stopped on an uncaught exception.
-    bool interrupted = false;
 
     //  The console holds this line: it is not a whole statement yet, nothing ran, and the next line continues it.
     bool more = false;
 };
+
+ScriptReport refused_script(const std::string &reason);
 
 //  Where one program module of this build stands: python_scripts/<group>/<module>.py beside the executable, so a caller
 //  that must name the file (or judge that it is missing) names the one the module name resolves to. It is empty text
@@ -101,10 +83,6 @@ std::string program_plugin_directory();
 //  uncaught exception left behind. An empty answer says so instead of looking like a silent success.
 std::string text_of_a_report(const ScriptReport &report);
 
-//  Whether this run got as far as its own end. The four cells read here are the whole of that fact, so a front end asks
-//  this and never the cells themselves: a run that never started, one that was refused, one that left a traceback and
-//  one that was interrupted are all runs that did not finish. A refusal belongs in the list because a layer that landed
-//  nothing rolls back onto the value it already had, and an empty rollback is cheaper than an exception to one rule.
 bool the_run_completed(const ScriptReport &report);
 
 //  Why a run did not finish, in the words the report already carries: what it was refused with, or the last line of the
@@ -128,15 +106,16 @@ CommandFailure failure_of_a_command(PyObject *failure);
 //  the ones they were.
 void read_the_pending_failure(std::string *headline, std::string *traceback);
 
+class CommandFront;
+struct PortScript;
+
 class ScriptInterpreter {
   public:
-    ScriptInterpreter();
+    explicit ScriptInterpreter(CommandFront &front) : front_(front) {}
     ~ScriptInterpreter();
     ScriptInterpreter(const ScriptInterpreter &) = delete;
     ScriptInterpreter &operator=(const ScriptInterpreter &) = delete;
 
-    bool ready() const;
-    const std::string &problem() const;
     //  One line typed at the console: code.InteractiveConsole collects the lines of a block and runs the block once its
     //  last line has arrived, so the namespace and the half-typed block both outlive one call.
     ScriptReport push(const std::string &line);
@@ -145,22 +124,20 @@ class ScriptInterpreter {
     std::string pending_indent();
     //  One request gets one fresh namespace: none of the names the last one left are here (the console keeps them,
     //  because keeping them is what makes it a console).
-    ScriptReport run_fresh(const std::string &code);
-    //  One script file: one fresh namespace each time, and a traceback that points at that file on disk (name and line).
-    ScriptReport run_file(const std::string &path);
+    ScriptReport run_fresh(const std::string &code, PortScript *request = nullptr);
     //  One program module by name: runpy runs it as __main__, so it gets a namespace of its own and calls its own main()
     //  on its last line the way the same file does when a caller runs it.
     ScriptReport run_module(const std::string &module);
 
   private:
-    ScriptReport run_source(const std::string &code, const std::string &filename, bool program);
-    bool the_interpreter_is_up(ScriptReport *report);
-    bool the_namespace_is_up(ScriptReport *report);
+    template <class Run> ScriptReport execute(Run run);
+    ScriptReport run_source(const std::string &code, const std::string &filename, bool program,
+                            PortScript *request = nullptr);
+    ScriptReport evaluate(const std::string &code, const std::string &filename, bool program, PyObject *globals);
     PyObject *interactive_console(std::string *problem);
-    void drop_the_namespace();
 
+    CommandFront &front_;
     std::unique_ptr<PythonHost> host_;
-    PyObject *globals_ = nullptr;
     PyObject *console_ = nullptr;
 };
 
@@ -175,6 +152,8 @@ class CommandFront {
     CommandFront(const CommandFront &) = delete;
     CommandFront &operator=(const CommandFront &) = delete;
 
+    int run_script(const ScriptArguments &named);
+
     //  The scope one command opens: the same entry a script takes, so a command called from inside a script lands in
     //  the layer that script opened and does not open a second one.
     virtual std::unique_ptr<operators::Scope> open_a_scope() = 0;
@@ -186,13 +165,10 @@ class CommandFront {
 //  The front end this run has; none before one is made.
 CommandFront *the_command_front();
 
-//  Whether the bytes this execution printed have already gone out to the real standard output: capture writes every
-//  piece straight through, so "it is already there" is a fact, and a front end that replays report.text would print the
-//  same output twice.
-
 // interrupt_running_script does not take the GIL: PyErr_SetInterrupt only raises the flag (async-signal-safe), so a
 // pure Python loop receives it; a piece blocked inside a C call does not.
 
 void interrupt_running_script();
+void clear_script_interrupt();
 
 }

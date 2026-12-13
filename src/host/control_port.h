@@ -1,13 +1,13 @@
 #pragma once
 
 #include "host/host_hooks.h"
-#include "host/port_errands.h"
-#include "host/python_script.h"
 
 #include <memory>
 #include <string>
 
 namespace mmdm {
+
+class CommandFront;
 
 struct PortWireStart {
     bool listening = false;
@@ -20,16 +20,10 @@ struct PortWireStart {
 
 class ControlPort final : public host::QueueDrainer {
   public:
-    ControlPort();
+    explicit ControlPort(CommandFront &front);
     ~ControlPort();
     ControlPort(const ControlPort &) = delete;
     ControlPort &operator=(const ControlPort &) = delete;
-
-    //   The port knows the layer above it, and the one that owns the pixels it may have to ask about; it does not hold
-    //   the session.
-    void use_errands(PortErrands &errands);
-
-    void attach_view(host::HostView *view);
 
     PortWireStart start_wire(int wanted_port);
     void stop();

@@ -47,27 +47,19 @@ void MainWindow::command_failed(const std::string &line) {
 
 ScriptInterpreter &MainWindow::interpreter() {
     if (interpreter_ == nullptr)
-        interpreter_ = std::make_unique<ScriptInterpreter>();
+        interpreter_ = std::make_unique<ScriptInterpreter>(*this);
     return *interpreter_;
 }
 
 std::string MainWindow::run_console_line(const std::string &code) {
     if (ConsolePanel *panel = console())
         panel->echo(QString::fromStdString(code));
+    const ScriptReport report = interpreter().push(code);
+    if (ConsolePanel *panel = console())
+        panel->set_pending(report.more, report.more ? interpreter().pending_indent() : std::string());
     std::string said;
-    {
-        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
-        const ScriptReport report = interpreter().push(code);
-        //   A line typed into the console owns a layer of its own, so a line that did not finish puts that layer back;
-        //   the same line run from inside a script joins the script's layer and leaves the verdict to the script. A line
-        //   the console is still collecting ran nothing, so its layer lands nothing either way.
-        if (scope != nullptr && !report.more && !the_run_completed(report))
-            scope->it_failed(why_the_run_did_not_complete(report));
-        if (ConsolePanel *panel = console())
-            panel->set_pending(report.more, report.more ? interpreter().pending_indent() : std::string());
-        if (!report.more && !(report.text.empty() && report.traceback.empty()))
-            said = text_of_a_report(report);
-    }
+    if (!report.more && !(report.text.empty() && report.traceback.empty()))
+        said = text_of_a_report(report);
     if (ConsolePanel *panel = console(); panel != nullptr && !said.empty())
         panel->append(QString::fromStdString(said));
     return said;
@@ -81,21 +73,16 @@ bool MainWindow::run_time_script(const std::string &module) {
     ScriptReport report;
     const bool missing = !mmdm::file_exists(path);
     if (missing) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = TextBuilder()
-                             .literal("the time view's gesture script is not beside this program (")
-                             .literal(path)
-                             .literal("), so the gesture was answered and nothing acted on it")
-                             .take();
-        report.text = report.refusal;
+        report = refused_script(TextBuilder()
+                                    .literal("the time view's gesture script is not beside this program (")
+                                    .literal(path)
+                                    .literal("), so the gesture was answered and nothing acted on it")
+                                    .take());
     } else {
-        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         report = interpreter().run_module(module);
-        if (scope != nullptr && !the_run_completed(report))
-            scope->it_failed(why_the_run_did_not_complete(report));
     }
-    if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
+    const bool landed = the_run_completed(report);
+    if (!landed) {
         const std::string said = text_of_a_report(report);
         std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
         std::fflush(stderr);
@@ -106,7 +93,7 @@ bool MainWindow::run_time_script(const std::string &module) {
                 : mmdm::gui::tr("toast.problem.gesture_failed").arg(QString::fromStdString(said)).toStdString(),
             ToastKind::Failure);
     }
-    return !report.refused && report.ran && report.exit_code == operators::kJudgedYes;
+    return landed;
 }
 
 void MainWindow::run_time_gesture() { (void)run_time_script("mmdm_view.time_view_gesture"); }
@@ -121,21 +108,15 @@ void MainWindow::run_ik_script(const std::string &module) {
     const std::string path = mmdm::program_module_file(module);
     ScriptReport report;
     if (!mmdm::file_exists(path)) {
-        report.refused = true;
-        report.exit_code = operators::kRefused;
-        report.refusal = TextBuilder()
-                             .literal("the IK switch script is not beside this program (")
-                             .literal(path)
-                             .literal("), so nothing was written")
-                             .take();
-        report.text = report.refusal;
+        report = refused_script(TextBuilder()
+                                    .literal("the IK switch script is not beside this program (")
+                                    .literal(path)
+                                    .literal("), so nothing was written")
+                                    .take());
     } else {
-        const std::unique_ptr<operators::Scope> scope = host_.open_a_scope();
         report = interpreter().run_module(module);
-        if (scope != nullptr && !the_run_completed(report))
-            scope->it_failed(why_the_run_did_not_complete(report));
     }
-    const bool landed = !report.refused && report.ran && report.exit_code == operators::kJudgedYes;
+    const bool landed = the_run_completed(report);
     //   The panel prints one sentence, so a script that crashed hands it the line the crash is named by; the whole
     //   traceback stays in this run's log, which is where a person reads why. A landed click clears that sentence.
     std::string line;

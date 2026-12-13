@@ -109,35 +109,22 @@ std::string raised_line(const std::string &traceback) {
 
 }
 
-ScriptAnswer script_answer_of(const mmdm::ScriptReport &report) {
+ScriptAnswer script_answer_of(const ScriptReport &report, PortResult result) {
     ScriptAnswer answer;
-    if (!report.result_problem.empty()) {
-        answer.ok = false;
-        answer.result_json = "{}";
-        answer.message = report.result_problem;
-        answer.standard_output = report.text;
-        answer.standard_error = report.stderr_text;
-        return answer;
-    }
-    if (!report.traceback.empty()) {
-        answer.ok = false;
-        answer.result_json = report.result_json.empty() ? std::string("{}") : report.result_json;
-        answer.message = raised_line(report.traceback);
-        answer.standard_output = report.text;
-        answer.standard_error = report.stderr_text;
-        return answer;
-    }
+    answer.ok = the_run_completed(report) && result.problem.empty();
     if (!report.ran) {
-        answer.ok = false;
-        answer.result_json = "{}";
-        answer.message = !report.refusal.empty() ? report.refusal : report.problem;
-        if (answer.message.empty())
-            answer.message = "the script did not run";
+        answer.message = why_the_run_did_not_complete(report);
         return answer;
     }
-    answer.result_json = report.result_json.empty() ? std::string("{}") : report.result_json;
+    answer.result_json = std::move(result.json);
     answer.standard_output = report.text;
     answer.standard_error = report.stderr_text;
+    if (!result.problem.empty())
+        answer.message = std::move(result.problem);
+    else if (!report.traceback.empty())
+        answer.message = raised_line(report.traceback);
+    else if (!answer.ok)
+        answer.message = why_the_run_did_not_complete(report);
     return answer;
 }
 

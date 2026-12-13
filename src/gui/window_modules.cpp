@@ -7,8 +7,6 @@
 #include "core/json_writer.h"
 #include "core/text_builder.h"
 
-#include "operators/answer.h"
-
 #include <QtCore/QString>
 #include <QtCore/QVariant>
 #include <QtQml/QQmlApplicationEngine>
@@ -123,7 +121,7 @@ void MainWindow::load_plugins() {
         std::fprintf(stderr, "%s\n", report.stderr_text.c_str());
         std::fflush(stderr);
     }
-    const bool arrived = report.ran && report.exit_code == operators::kJudgedYes && plugins_ != nullptr;
+    const bool arrived = the_run_completed(report) && plugins_ != nullptr;
     if (arrived)
         return;
     if (problem.empty()) {
