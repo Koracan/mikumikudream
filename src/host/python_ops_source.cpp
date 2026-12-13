@@ -32,17 +32,6 @@ std::string camel_of(std::string_view name) {
     return out;
 }
 
-//   The spelling a declared parameter takes as a Python parameter: a name is an identifier there, so the hyphen a
-//   declaration may carry in its own spelling cannot be one.
-std::string python_param_name(const std::string &declared) {
-    std::string out = declared;
-    for (char &one : out) {
-        if (one == '-')
-            one = '_';
-    }
-    return out;
-}
-
 void write_shape(TextBuilder &out, const std::vector<io::DeclaredNode> &fields, const std::string &type_name);
 
 //   What one key carries, in Python's words: a private type of its own when it carries an object, so a reader can see
@@ -144,7 +133,7 @@ std::string doc_of(const operators::Operator &op, const std::string &answer_text
     TextBuilder out;
     out.literal(op.summary);
     for (const operators::OperatorParam &param : op.params)
-        out.literal("\n\n").literal(python_param_name(param.name)).literal(": ").literal(param.help);
+        out.literal("\n\n").literal(param.name).literal(": ").literal(param.help);
     out.literal("\n\n").literal(writes_sentence(op.declaration.writes));
     out.literal("\n\nReturns: ").literal(answer_text);
     return out.take();
@@ -163,7 +152,7 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
             if (!first)
                 out.literal(", ");
             first = false;
-            out.literal(python_param_name(param.name)).literal(": ").literal(param_annotation(param));
+            out.literal(param.name).literal(": ").literal(param_annotation(param));
             if (!param.required)
                 out.literal(" | None = None");
         }
@@ -178,7 +167,7 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
     for (std::size_t i = 0; i < op.params.size(); ++i) {
         if (i != 0)
             out.literal(", ");
-        out.literal(python_param_name(op.params[i].name));
+        out.literal(op.params[i].name);
     }
     if (!op.params.empty())
         out.literal(",");

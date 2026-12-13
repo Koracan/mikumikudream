@@ -43,8 +43,6 @@ PyObject *the_data_of(host::PythonSink &written) {
     return written.take();
 }
 
-void refuse_as_a_type_error(const std::string &problem) { PyErr_SetString(PyExc_TypeError, problem.c_str()); }
-
 //   One call of one operator: the definitions this module was built from pass the values in the order the declaration
 //   names them, so the table is what says which value is which parameter.
 PyObject *call_one_operator(PyObject *, PyObject *args) {
@@ -77,7 +75,7 @@ PyObject *call_one_operator(PyObject *, PyObject *args) {
             }
             continue;
         }
-        if (!host::put_one_parameter(name, *op, spec, value, params, refuse_as_a_type_error))
+        if (!host::put_one_parameter(name, *op, spec, value, params))
             return nullptr;
     }
 
