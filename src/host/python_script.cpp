@@ -2,7 +2,6 @@
 #include "host/python_script_internal.h"
 #include "host/python_script_result.h"
 
-#include <atomic>
 #include <cstddef>
 #include <deque>
 #include <string>
@@ -19,10 +18,6 @@
 namespace mmdm {
 
 namespace {
-
-//  打断是另一条线程提的（端口那一条），这一条执行只读它：谁提的、提在谁身上由提的人说，
-//  这里只记「这一条跑着的时候有人提过」。
-std::atomic<bool> g_interrupt_requested{false};
 
 //   PySide lets go of the interpreter's lock while a script stands inside a C++ method, so a run that hands control
 //   back to the interpreter takes it again: the window's own event loop already holds it, and taking it twice costs
@@ -429,8 +424,7 @@ ScriptReport refused_script(const std::string &reason) {
 }
 
 bool the_run_completed(const ScriptReport &report) {
-    return report.ran && !report.refused && !report.interrupted && report.traceback.empty() &&
-           report.exit_code == operators::kJudgedYes;
+    return report.ran && !report.refused && report.traceback.empty() && report.exit_code == operators::kJudgedYes;
 }
 
 std::string why_the_run_did_not_complete(const ScriptReport &report) {
@@ -439,8 +433,6 @@ std::string why_the_run_did_not_complete(const ScriptReport &report) {
     const std::string last = the_last_line_of(report.traceback);
     if (!last.empty())
         return last;
-    if (report.interrupted)
-        return "this run was interrupted before it finished";
     return report.ran ? "the script failed" : "this run never started";
 }
 
@@ -513,16 +505,8 @@ template <class Run> ScriptReport ScriptInterpreter::execute(Run run) {
         if (!host_->ok())
             return refused_script(host_->problem());
         const HoldTheInterpreter hold;
-        if (g_frames.empty()) {
-            g_interrupt_requested.store(false);
-            if (PyErr_CheckSignals() != 0)
-                PyErr_Clear();
-        }
         program_directories_on_path();
-        ScriptReport report = run();
-        if (g_frames.empty() && report.ran && !the_run_completed(report))
-            report.interrupted = g_interrupt_requested.exchange(false);
-        return report;
+        return run();
     });
 }
 
@@ -644,16 +628,18 @@ std::string ScriptInterpreter::pending_indent() {
 }
 
 ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::string &filename, bool program,
-                                           PortResult *result) {
+                                           PortScript *request) {
     return execute([&] {
         std::unique_ptr<PyObject, decltype(&Py_DecRef)> globals(host_->fresh_globals(), Py_DecRef);
-        if (!globals || (result && !result->preset(globals.get()))) {
+        if (!globals || (request && !request->result.preset(globals.get()))) {
             PyErr_Clear();
             return refused_script("this front end cannot get a namespace from the embedded interpreter");
         }
+        if (request && !request->begin())
+            return refused_script("the request was killed before Python started");
         ScriptReport report = evaluate(code, filename, program, globals.get());
-        if (result && report.ran)
-            result->collect(globals.get());
+        if (request && report.ran)
+            request->result.collect(globals.get());
         return report;
     });
 }
@@ -734,8 +720,8 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
     return named;
 }
 
-ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortResult *result) {
-    return run_source(code, "<console>", false, result);
+ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortScript *request) {
+    return run_source(code, "<console>", false, request);
 }
 
 namespace {
@@ -853,12 +839,12 @@ ScriptReport ScriptInterpreter::run_module(const std::string &module) {
     return run_source(source, TextBuilder().literal("<module ").literal(module).literal(">").take(), true);
 }
 
-//  打断由别人提（端口那一条线程），所以这一句先把事实记下再置 CPython 那个旗标：只置旗标的执行
-//  结束之后，谁也说不清它是被打断的还是自己抛的。
+void interrupt_running_script() { PyErr_SetInterrupt(); }
 
-void interrupt_running_script() {
-    g_interrupt_requested.store(true);
-    PyErr_SetInterrupt();
+void clear_script_interrupt() {
+    const HoldTheInterpreter hold;
+    if (PyErr_CheckSignals() != 0)
+        PyErr_Clear();
 }
 
 namespace {

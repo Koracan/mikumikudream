@@ -1,5 +1,6 @@
 #include "host/control_port.h"
 #include "core/env.h"
+#include "core/stop_request.h"
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
@@ -35,6 +36,8 @@ void ControlPort::Impl::answer_one_request() {
             return;
         item = queue.front();
         queue.pop_front();
+        killed_by = ScriptKiller::Nobody;
+        forget_stop_request();
         running.active = true;
         running.sequence = item.sequence;
         running.summary = item.summary;
@@ -42,11 +45,6 @@ void ControlPort::Impl::answer_one_request() {
         running.started_ms = now_ms();
     }
     run_code_request(item);
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (running.active && running.sequence == item.sequence)
-            running.active = false;
-    }
 }
 
 void ControlPort::Impl::cancel_once() {

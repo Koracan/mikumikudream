@@ -2,6 +2,8 @@
 
 #include "host/python_script.h"
 
+#include <functional>
+
 namespace mmdm {
 
 struct PortResult {
@@ -10,6 +12,11 @@ struct PortResult {
 
     bool preset(PyObject *globals);
     void collect(PyObject *globals);
+};
+
+struct PortScript {
+    std::function<bool()> begin;
+    PortResult result;
 };
 
 }

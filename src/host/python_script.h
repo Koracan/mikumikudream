@@ -64,9 +64,6 @@ struct ScriptReport {
 
     std::string stderr_text;
 
-    //  This one ended on an interrupt: the host received one while it ran and it stopped on an uncaught exception.
-    bool interrupted = false;
-
     //  The console holds this line: it is not a whole statement yet, nothing ran, and the next line continues it.
     bool more = false;
 };
@@ -110,7 +107,7 @@ CommandFailure failure_of_a_command(PyObject *failure);
 void read_the_pending_failure(std::string *headline, std::string *traceback);
 
 class CommandFront;
-struct PortResult;
+struct PortScript;
 
 class ScriptInterpreter {
   public:
@@ -127,7 +124,7 @@ class ScriptInterpreter {
     std::string pending_indent();
     //  One request gets one fresh namespace: none of the names the last one left are here (the console keeps them,
     //  because keeping them is what makes it a console).
-    ScriptReport run_fresh(const std::string &code, PortResult *result = nullptr);
+    ScriptReport run_fresh(const std::string &code, PortScript *request = nullptr);
     //  One program module by name: runpy runs it as __main__, so it gets a namespace of its own and calls its own main()
     //  on its last line the way the same file does when a caller runs it.
     ScriptReport run_module(const std::string &module);
@@ -135,7 +132,7 @@ class ScriptInterpreter {
   private:
     template <class Run> ScriptReport execute(Run run);
     ScriptReport run_source(const std::string &code, const std::string &filename, bool program,
-                            PortResult *result = nullptr);
+                            PortScript *request = nullptr);
     ScriptReport evaluate(const std::string &code, const std::string &filename, bool program, PyObject *globals);
     PyObject *interactive_console(std::string *problem);
 
@@ -172,5 +169,6 @@ CommandFront *the_command_front();
 // pure Python loop receives it; a piece blocked inside a C call does not.
 
 void interrupt_running_script();
+void clear_script_interrupt();
 
 }

@@ -136,12 +136,6 @@ struct BusyFlag {
     ~BusyFlag() { *flag = false; }
 };
 
-struct ScriptRunningFlag {
-    std::atomic<bool> *flag;
-    explicit ScriptRunningFlag(std::atomic<bool> *target) : flag(target) { flag->store(true); }
-    ~ScriptRunningFlag() { flag->store(false); }
-};
-
 }
 
 using namespace control_port_detail;
@@ -150,7 +144,7 @@ struct ControlPort::Impl {
     explicit Impl(CommandFront &front) : code_interpreter(front) {}
     ScriptInterpreter code_interpreter;
     bool busy = false;
-    std::atomic<bool> script_running{false};
+    bool script_running = false;
     enum class SendFault { Error, Zero };
     std::vector<SendFault> send_faults;
 
