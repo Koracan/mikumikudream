@@ -177,24 +177,24 @@ void register_pose_cells_family() {
         " axis on every hold, which the answer names; confirming closes the four rotation cells into the one unit"
         " rotation they mean, and a hold that is still typing keeps them as they stand";
     pose.params = {
-        OperatorParam{"px", true, "the translation x the cells stand on, in the space a key carries it", "",
-                      ParamType::Number, false},
-        OperatorParam{"py", true, "the translation y the cells stand on, in the space a key carries it", "",
-                      ParamType::Number, false},
-        OperatorParam{"pz", true, "the translation z the cells stand on, in the space a key carries it", "",
-                      ParamType::Number, false},
-        OperatorParam{"rx", true, "the rotation x the four rotation cells stand on, as a quaternion component", "",
-                      ParamType::Number, false},
-        OperatorParam{"ry", true, "the rotation y the four rotation cells stand on, as a quaternion component", "",
-                      ParamType::Number, false},
-        OperatorParam{"rz", true, "the rotation z the four rotation cells stand on, as a quaternion component", "",
-                      ParamType::Number, false},
-        OperatorParam{"rw", true, "the rotation w the four rotation cells stand on, as a quaternion component", "",
-                      ParamType::Number, false},
+        OperatorParam{"px", true, "the translation x the cells stand on, in the space a key carries it",
+                      ParamType::Number},
+        OperatorParam{"py", true, "the translation y the cells stand on, in the space a key carries it",
+                      ParamType::Number},
+        OperatorParam{"pz", true, "the translation z the cells stand on, in the space a key carries it",
+                      ParamType::Number},
+        OperatorParam{"rx", true, "the rotation x the four rotation cells stand on, as a quaternion component",
+                      ParamType::Number},
+        OperatorParam{"ry", true, "the rotation y the four rotation cells stand on, as a quaternion component",
+                      ParamType::Number},
+        OperatorParam{"rz", true, "the rotation z the four rotation cells stand on, as a quaternion component",
+                      ParamType::Number},
+        OperatorParam{"rw", true, "the rotation w the four rotation cells stand on, as a quaternion component",
+                      ParamType::Number},
         OperatorParam{"confirming", true,
                       "true = this hold closes the four rotation cells as one rotation, which makes them unit; false ="
                       " the number is still being typed and is held as it stands",
-                      kSwitchValues, ParamType::Switch, false},
+                      ParamType::Switch},
     };
     pose.declares_data = [](io::DataSink &sink) {
         const OperatorData data(sink);

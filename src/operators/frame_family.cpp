@@ -204,8 +204,7 @@ void register_frame_family() {
         " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
         " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
         " came_from_frame and walked_frames";
-    set_frame.params = {
-        OperatorParam{"frame", true, "the frame to scrub to, as a whole number", "", ParamType::Integer, false}};
+    set_frame.params = {OperatorParam{"frame", true, "the frame to scrub to, as a whole number", ParamType::Integer}};
     set_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_move_data(data, 0, 0, 0, true, WorldRead{}, WorldAccount{});
@@ -225,7 +224,7 @@ void register_frame_family() {
                                        "how many frames to move the cursor by, as a whole number (negative moves back);"
                                        " a step back past the start frame is clamped to it and says so, and zero is"
                                        " refused by name",
-                                       "", ParamType::Integer, false}};
+                                       ParamType::Integer}};
     step_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_step_data(data, 0, 0, true, 0, 0, 0, true, WorldRead{}, WorldAccount{});
@@ -246,7 +245,7 @@ void register_frame_family() {
         OperatorParam{"frame", true,
                       "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
                       " outside that range is refused rather than clamped)",
-                      "", ParamType::Integer, false}};
+                      ParamType::Integer}};
     set_start_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_start_frame_data(data, 0, 0, true);

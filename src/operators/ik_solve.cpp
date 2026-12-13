@@ -730,20 +730,20 @@ void register_ik_solve() {
         OperatorParam{"chain", true,
                       "which chain this call is about: the name a reading lists, or that chain's constraint when two"
                       " chains share one name",
-                      "", ParamType::Text},
+                      ParamType::Text},
         OperatorParam{"frame", true,
                       "the frame to solve on: the answer depends on every cell this frame reads, and an edit makes it"
                       " answer another pose",
-                      "", ParamType::Integer},
+                      ParamType::Integer},
         OperatorParam{"goal_world", false,
                       "the world point the chain should reach, x,y,z in MMD units; a call names this or translation and"
                       " not both",
-                      "", ParamType::Numbers, 3},
+                      ParamType::Numbers, 3},
         OperatorParam{"translation", false,
                       "the value the chain's goal cell would carry, x,y,z in MMD units, written the way motion_set_key"
                       " takes it; a call names this or goal_world and not both",
-                      "", ParamType::Numbers, 3},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+                      ParamType::Numbers, 3},
+        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     solve.rules_of_call = the_call_this_names;
     solve.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

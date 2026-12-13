@@ -8,6 +8,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace mmdm {
 
@@ -67,7 +68,7 @@ struct EditorCameraGestureNumbers {
 EditorCameraGestureNumbers editor_camera_gesture_numbers(EditorCameraGesture gesture);
 const char *editor_camera_gesture_name(EditorCameraGesture gesture);
 bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *out);
-std::string editor_camera_gesture_names_text(const std::string &separator);
+std::vector<std::string> editor_camera_gesture_names();
 const char *view_pointer_button_name(ViewPointerButton button);
 bool view_pointer_button_from(std::string_view text, ViewPointerButton *out);
 const char *view_pointer_phase_name(ViewPointerPhase phase);

@@ -17,8 +17,8 @@ struct ControlPortField {
 struct ControlPortRequestDecl {
     const char *type;
     const char *summary;
-    const char *required;
-    const char *optional;
+    std::vector<std::string> required;
+    std::vector<std::string> optional;
     bool skips_queue;
     const char *why;
 };

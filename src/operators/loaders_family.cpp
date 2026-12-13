@@ -422,7 +422,7 @@ void register_loaders_family() {
         OperatorParam{"camera_aspect", false,
                       "the width over height the scene camera of the new edit data is laid out by; it has to"
                       " be greater than 0",
-                      "", ParamType::Number, false}};
+                      ParamType::Number}};
     fresh.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_new_project_data(data, EditData{}, false);
@@ -439,8 +439,7 @@ void register_loaders_family() {
         " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
         " panels are the ones this session already had. Its data is the edit data it stands on: path,"
         " instances, camera_keys, start_frame and max_key_frame";
-    project.params = {
-        OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
+    project.params = {OperatorParam{"path", true, "the project file to open as the session", ParamType::Text}};
     project.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_opened_project_data(data, std::string(), EditData{});
@@ -465,7 +464,7 @@ void register_loaders_family() {
     motion.params = {OperatorParam{"path", true,
                                    "the VMD whose bone, morph and IK keys land on the model this scene is on; the"
                                    " camera keys it carries are left out, and the answer names how many",
-                                   "", ParamType::Text, false}};
+                                   ParamType::Text}};
     motion.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, 0, EditData{},
@@ -488,7 +487,7 @@ void register_loaders_family() {
     camera.params = {OperatorParam{"path", true,
                                    "the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                    " left out, and the answer names how many of each",
-                                   "", ParamType::Text, false}};
+                                   ParamType::Text}};
     camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_loaded_camera_data(data, std::string(), 0, 0, EditData{}, 0, 0);

@@ -609,19 +609,19 @@ std::vector<OperatorParam> a_curve_face(bool on_camera) {
         {"phase", true,
          "hold puts this draft curve into the view, drop takes it out again and leaves every other"
          " candidate where it is",
-         curve_phase_values(","), ParamType::Text},
+         ParamType::Text, param_values(kCurvePhaseNames)},
         {"frame", true,
          "the frame of the key this draft belongs to: a curve is a field of the key that follows it, so this is the"
          " end of the section the draft covers",
-         "", ParamType::Integer},
+         ParamType::Integer},
     };
     if (!on_camera) {
-        face.push_back({"bone", true, "the bone whose key this draft belongs to, matched the way MMD matches it", "",
+        face.push_back({"bone", true, "the bone whose key this draft belongs to, matched the way MMD matches it",
                         ParamType::Text});
         face.push_back({"model", false,
                         "which model this call is about, by the identity the readings report (#3); left out (or None)"
                         " means the model this session is on",
-                        "", ParamType::Text});
+                        ParamType::Text});
     }
     face.push_back({"interpolation", false,
                     TextBuilder()
@@ -629,7 +629,7 @@ std::vector<OperatorParam> a_curve_face(bool on_camera) {
                         .literal(curve_range_text())
                         .literal(", in the VMD order x1,y1,x2,y2")
                         .take(),
-                    on_camera ? camera_curve_channel_names() : bone_curve_channel_names(), ParamType::ChannelCurves});
+                    ParamType::ChannelCurves, on_camera ? camera_curve_channel_names() : bone_curve_channel_names()});
     return face;
 }
 
@@ -663,10 +663,10 @@ void register_gesture_writes() {
         " (keypose) is what lands the keys of every selected row, at exactly the number this candidate shows. A number"
         " the bone's own bits say it cannot take is refused by name, and a rotation is projected onto the bone's fixed"
         " axis, which the answer names";
-    pose.params = {OperatorParam{"component", true, "which pose component of the selected bone to hold",
-                                 values_of(kPoseComponentNames, ","), ParamType::Text, false},
-                   OperatorParam{"value", true, "the number to hold as that component, as a decimal number", "",
-                                 ParamType::Number, false}};
+    pose.params = {
+        OperatorParam{"component", true, "which pose component of the selected bone to hold", ParamType::Text,
+                      param_values(kPoseComponentNames)},
+        OperatorParam{"value", true, "the number to hold as that component, as a decimal number", ParamType::Number}};
     pose.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         FixedAxisProjection projected;
@@ -684,14 +684,14 @@ void register_gesture_writes() {
         " the whole framing as this frame's camera key. The conversion a person reads in the window (degrees, a positive"
         " distance) lives in the window: this entry speaks only the data layer's language";
     camera.params = {
-        OperatorParam{"component", true, "which number of the scene camera's framing to hold",
-                      values_of(kCameraComponentNames, ","), ParamType::Text, false},
+        OperatorParam{"component", true, "which number of the scene camera's framing to hold", ParamType::Text,
+                      param_values(kCameraComponentNames)},
         OperatorParam{"value", true,
                       "the number to hold, in the data layer's own language: radians for an angle"
                       " (not degrees), the MMD camera's own distance (NEGATIVE means the eye stands in front"
                       " of the look-at point), whole degrees for the field of view, 1 / 0 for the"
                       " perspective switch",
-                      "", ParamType::Number, false}};
+                      ParamType::Number}};
     camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_held_camera_data(data, std::string(), 0, 0.0);
@@ -705,13 +705,13 @@ void register_gesture_writes() {
         " (keypose) writes the weight into this frame's morph key. A weight outside [0, 1] is held at the nearer end of"
         " that range, and the answer names the number that was typed beside the one held";
     morph.params = {
-        OperatorParam{"morph", true, "the morph whose weight is held, by the name this model wrote down", "",
-                      ParamType::Text, false},
+        OperatorParam{"morph", true, "the morph whose weight is held, by the name this model wrote down",
+                      ParamType::Text},
         OperatorParam{"weight", true,
                       "the weight to hold; a number outside [0, 1] is held at the nearer end of that range, and the"
                       " answer says which number was typed",
-                      "", ParamType::Number, false},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
+                      ParamType::Number},
+        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     morph.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_held_morph_data(data, std::string(), 0, 0.0, true);
@@ -752,7 +752,7 @@ void register_gesture_writes() {
         OperatorParam{"phase", true,
                       "hold puts this curve into the view, drop takes it out again and leaves every other candidate"
                       " where it is",
-                      curve_phase_values(","), ParamType::Text},
+                      ParamType::Text, param_values(kCurvePhaseNames)},
         OperatorParam{
             "curve", false,
             TextBuilder()
@@ -760,7 +760,7 @@ void register_gesture_writes() {
                 .literal(curve_range_text())
                 .literal("; the numbers the world is seeded with are answered back")
                 .take(),
-            std::string(), ParamType::Numbers, static_cast<std::uint8_t>(kCurveNumbers)},
+            ParamType::Numbers, static_cast<std::uint8_t>(kCurveNumbers)},
     };
     preroll_curve.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

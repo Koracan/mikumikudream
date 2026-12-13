@@ -1,6 +1,7 @@
 #include "eval/motion_edit.h"
 
 #include <cstddef>
+#include <iterator>
 #include <string>
 
 namespace mmdm {
@@ -18,16 +19,6 @@ constexpr InterpolationCurve CameraKeyframe::*kCameraChannelFields[kCameraCurveC
     &CameraKeyframe::ix,        &CameraKeyframe::iy,        &CameraKeyframe::iz,
     &CameraKeyframe::irotation, &CameraKeyframe::idistance, &CameraKeyframe::ifov};
 
-std::string joined_names(const char *const *names, std::size_t count, const char *separator) {
-    std::string out;
-    for (std::size_t channel = 0; channel < count; channel++) {
-        if (channel != 0)
-            out += separator;
-        out += names[channel];
-    }
-    return out;
-}
-
 }
 
 const char *bone_curve_channel_name(BoneCurveChannel channel) {
@@ -38,12 +29,12 @@ const char *camera_curve_channel_name(CameraCurveChannel channel) {
     return kCameraChannelNames[static_cast<std::size_t>(channel)];
 }
 
-std::string bone_curve_channel_names(const char *separator) {
-    return joined_names(kBoneChannelNames, kBoneCurveChannelCount, separator);
+std::vector<std::string> bone_curve_channel_names() {
+    return {std::begin(kBoneChannelNames), std::end(kBoneChannelNames)};
 }
 
-std::string camera_curve_channel_names(const char *separator) {
-    return joined_names(kCameraChannelNames, kCameraCurveChannelCount, separator);
+std::vector<std::string> camera_curve_channel_names() {
+    return {std::begin(kCameraChannelNames), std::end(kCameraChannelNames)};
 }
 
 InterpolationCurve &bone_curve_of(BoneKeyframe &key, BoneCurveChannel channel) {

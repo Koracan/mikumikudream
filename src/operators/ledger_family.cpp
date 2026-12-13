@@ -222,7 +222,7 @@ void register_ledger_family() {
     derived_store_budget.params = {OperatorParam{"bytes", true,
                                                  "the cap in bytes, a positive whole number; 0 and negative are refused"
                                                  " by name",
-                                                 "", ParamType::Integer, false}};
+                                                 ParamType::Integer}};
     derived_store_budget.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_ledger_data(data, derived_store(), true);

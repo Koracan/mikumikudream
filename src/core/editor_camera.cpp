@@ -212,16 +212,11 @@ bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *ou
     return false;
 }
 
-std::string editor_camera_gesture_names_text(const std::string &separator) {
-    TextBuilder text;
-    bool first = true;
-    for (EditorCameraGesture gesture : kTheGestures) {
-        if (!first)
-            text.literal(separator);
-        first = false;
-        text.literal(editor_camera_gesture_name(gesture));
-    }
-    return text.take();
+std::vector<std::string> editor_camera_gesture_names() {
+    std::vector<std::string> names;
+    for (EditorCameraGesture gesture : kTheGestures)
+        names.emplace_back(editor_camera_gesture_name(gesture));
+    return names;
 }
 
 } // namespace mmdm

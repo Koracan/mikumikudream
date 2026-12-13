@@ -204,14 +204,14 @@ void register_ik_writes() {
         OperatorParam{"chain", true,
                       "which chain this call is about: the name ik_chains lists, or that chain's constraint when two"
                       " chains share one name",
-                      "", ParamType::Text},
-        OperatorParam{"frame", true, "the frame whose switch this call writes", "", ParamType::Integer},
+                      ParamType::Text},
+        OperatorParam{"frame", true, "the frame whose switch this call writes", ParamType::Integer},
         OperatorParam{
             "driven", false,
             "true = this frame is driven by that chain's IK, false = it is not; left out means this call takes"
             " this frame's switch record out instead",
-            kSwitchValues, ParamType::Switch},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+            ParamType::Switch},
+        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkKeyReading written;

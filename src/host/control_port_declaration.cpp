@@ -10,11 +10,16 @@ const std::vector<ControlPortRequestDecl> &control_port_requests() {
         {"run_script",
          "run Python code in this host's session; the answer carries what the code left in the global named "
          "result, what it wrote to its two streams, and one line when it raised",
-         "code", "", false, ""},
+         {"code"},
+         {},
+         false,
+         ""},
         {"kill",
          "kill the request that is running now and drop the queue that is waiting for the host's thread; ok "
          "only when it really stopped something",
-         "", "", true,
+         {},
+         {},
+         true,
          "it has to answer while the host's thread is stuck inside the very request it is meant to stop, so"
          " it is answered on the wire thread itself, without taking a place in the queue - and for the same reason"
          " it is the one place outside the operator layer that reaches into the session: asking a cancellable long"

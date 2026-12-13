@@ -3,10 +3,11 @@
 #include "core/text_builder.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
+#include "operators/text_lists.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <Python.h>
 
@@ -73,7 +74,6 @@ std::string expectation_of(const operators::OperatorParam &spec) {
         return "a number";
     case operators::ParamType::Switch:
         return "a bool";
-    case operators::ParamType::Integers:
     case operators::ParamType::Numbers:
         if (spec.count == 0)
             return "a list of numbers";
@@ -273,7 +273,6 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
         }
         operators::put_param(out, op, spec.name, value == Py_True);
         return true;
-    case operators::ParamType::Integers:
     case operators::ParamType::Numbers: {
         if (!a_sequence(value)) {
             refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
@@ -305,15 +304,7 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
             refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
             return false;
         }
-        const std::vector<std::string> channels = operators::split_csv(spec.values);
-        TextBuilder names;
-        bool first_channel = true;
-        for (const std::string &one : channels) {
-            if (!first_channel)
-                names.literal(", ");
-            first_channel = false;
-            names.literal(one);
-        }
+        const auto &channels = spec.values;
         operators::ChannelCurves curves;
         PyObject *channel_key = nullptr;
         PyObject *numbers = nullptr;
@@ -335,16 +326,10 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
             const char *body = PyUnicode_AsUTF8AndSize(channel_key, &name_size);
             if (body == nullptr)
                 return false;
-            const std::string channel(body, static_cast<std::size_t>(name_size));
-            std::size_t slot = operators::kChannelCurvesAtMost;
-            for (std::size_t candidate = 0; candidate < channels.size() && candidate < operators::kChannelCurvesAtMost;
-                 ++candidate) {
-                if (channels[candidate] == channel) {
-                    slot = candidate;
-                    break;
-                }
-            }
-            if (slot >= operators::kChannelCurvesAtMost) {
+            const std::string_view channel(body, static_cast<std::size_t>(name_size));
+            const auto found = std::find(channels.begin(), channels.end(), channel);
+            const auto slot = static_cast<std::size_t>(found - channels.begin());
+            if (found == channels.end() || slot >= operators::kChannelCurvesAtMost) {
                 refuse_as_a_type_error(TextBuilder()
                                            .literal("operator '")
                                            .literal(operator_name)
@@ -353,7 +338,7 @@ bool put_one_parameter(const std::string &operator_name, const operators::Operat
                                            .literal(" has no channel '")
                                            .literal(channel)
                                            .literal("' (its channels are ")
-                                           .literal(names.value())
+                                           .literal(operators::joined(channels, ", "))
                                            .literal("); nothing was done")
                                            .take());
                 return false;

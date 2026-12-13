@@ -214,15 +214,15 @@ void register_bone_world_family() {
         " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
         " are refused by name. It writes nothing; the first call per value walks the preview's world once.";
     worlds.params = {
-        OperatorParam{"frame", true, "the frame to answer: any frame the value's keys cover, else refused by name.", "",
+        OperatorParam{"frame", true, "the frame to answer: any frame the value's keys cover, else refused by name.",
                       ParamType::Integer},
         OperatorParam{
             "bones", true,
             "the bones this call reads, by the names the model carries, in the order the answer keeps: at most"
             " 32. A name the model does not carry is refused and named, not answered as zero; a controller this"
             " model's chains name has a value, not a world matrix",
-            "", ParamType::Texts},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text},
+            ParamType::Texts},
+        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text},
     };
     worlds.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

@@ -197,7 +197,7 @@ void register_json_echo() {
         "the text as its bytes spelled in hex digits, two per byte and no separators (any case); spelling the bytes"
         " is how a case carries a text that is not valid UTF-8, which the reader refuses like any other text it"
         " will not take",
-        "", ParamType::Text});
+        ParamType::Text});
     echo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("document");

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,16 @@ inline void write_joined(TextBuilder &out, const char *const *names, std::size_t
             out.literal(separator);
         out.literal(names[at]);
     }
+}
+
+inline std::string joined(const std::vector<std::string> &names, std::string_view separator) {
+    TextBuilder out;
+    write_joined(out, names, separator);
+    return out.take();
+}
+
+inline std::vector<std::string> param_values(std::span<const char *const> names) {
+    return {names.begin(), names.end()};
 }
 
 //   The two phases a curve gesture has: hold puts a draft curve into the view, drop takes it out again and leaves every

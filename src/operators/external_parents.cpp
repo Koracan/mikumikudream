@@ -491,23 +491,23 @@ void register_external_parents() {
         " away";
     write.params = {
         OperatorParam{"node", true,
-                      "the name of the node that hangs: a bone of that model, or a controller its chain plan names", "",
+                      "the name of the node that hangs: a bone of that model, or a controller its chain plan names",
                       ParamType::Text},
-        OperatorParam{"frame", true, "the frame this record starts at", "", ParamType::Integer},
+        OperatorParam{"frame", true, "the frame this record starts at", ParamType::Integer},
         OperatorParam{
             "target_model", false,
             "the identity of the model the node hangs on (#3, written the way the readings write a model); left"
             " out together with target_bone means this frame's record says the node hangs on nothing",
-            "", ParamType::Text},
+            ParamType::Text},
         OperatorParam{"target_bone", false,
                       "the name of the bone the node hangs on, in the target model's skeleton; left out together with"
                       " target_model means this frame's record says the node hangs on nothing",
-                      "", ParamType::Text},
+                      ParamType::Text},
         OperatorParam{"delete", false,
                       "true = take this frame's record of that node out whole instead of writing one, so the record"
                       " before it holds again; it names no target, and a frame that carries no record is refused",
-                      kSwitchValues, ParamType::Switch},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+                      ParamType::Switch},
+        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     write.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ExternalParentBinding bound;
@@ -533,10 +533,10 @@ void register_external_parents() {
         " one this session stands on unless the call names another): per node where it hangs on at that frame, the"
         " frames its records stand on, and whether that target still stands - a record whose model is gone or whose bone"
         " the skeleton no longer names is dead, and says so rather than reading as never bound. Nothing is written";
-    read.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text},
+    read.params = {OperatorParam{"model", false, kModelNamedHelp, ParamType::Text},
                    OperatorParam{"frame", false,
                                  "the frame the bindings are read at; left out means the frame this session stands on",
-                                 "", ParamType::Integer}};
+                                 ParamType::Integer}};
     read.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ExternalParentsReading reading;
@@ -554,7 +554,7 @@ void register_external_parents() {
         "the bones one model offers a node to hang on: that model's identity, its name and every bone its skeleton"
         " names, in skeleton order; a model whose file this session could not parse is refused by name. The target side"
         " of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton is left out";
-    targets.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+    targets.params = {OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     targets.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ExternalParentTargetsReading reading;

@@ -287,12 +287,12 @@ void register_ik_snapshot() {
         OperatorParam{"chain", true,
                       "which chain this call is about: the name ik_chains lists, or that chain's constraint when two"
                       " chains share one name",
-                      "", ParamType::Text},
+                      ParamType::Text},
         OperatorParam{"frame", false,
                       "the frame whose pose becomes the goal; left out means the frame the session stands on, which is"
                       " the pose the picture shows",
-                      "", ParamType::Integer},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+                      ParamType::Integer},
+        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     snapshot.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkSnapshotReading written;

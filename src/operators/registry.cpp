@@ -111,7 +111,7 @@ void store_list(Params &params, const Operator &op, std::string_view name, const
     const OperatorParam *spec = declared_param(op, name);
     if (spec == nullptr)
         return;
-    if (spec->type != ParamType::Integers && spec->type != ParamType::Numbers)
+    if (spec->type != ParamType::Numbers)
         return;
     if (spec->count != 0 && spec->count != value.count)
         return;
@@ -133,8 +133,7 @@ bool Registry::add(const Operator &op) {
     if (op.params.size() > kParamsAtMost)
         return false;
     for (const OperatorParam &param : op.params) {
-        const std::size_t named = split_csv(param.values).size();
-        if (param.type == ParamType::ChannelCurves && named > kChannelCurvesAtMost)
+        if (param.type == ParamType::ChannelCurves && param.values.size() > kChannelCurvesAtMost)
             return false;
     }
     return ops_.emplace(op.name, op).second;
@@ -170,8 +169,6 @@ const char *param_type_name(ParamType type) {
         return "number";
     case ParamType::Switch:
         return switch_type_name();
-    case ParamType::Integers:
-        return "integers";
     case ParamType::Numbers:
         return "numbers";
     case ParamType::ChannelCurves:
@@ -329,19 +326,6 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value) {
     store_pose_groups(params, op, param_name, value);
-}
-
-std::vector<std::string> split_csv(const std::string &declared) {
-    std::vector<std::string> values;
-    std::string text = declared;
-    while (!text.empty()) {
-        const std::size_t comma = text.find(',');
-        values.push_back(text.substr(0, comma));
-        if (comma == std::string::npos)
-            break;
-        text = text.substr(comma + 1);
-    }
-    return values;
 }
 
 std::string validate_params(const Operator &op, const Params &params) {

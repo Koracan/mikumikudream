@@ -119,10 +119,9 @@ void register_ik_driving() {
         " goal value. It says whether a chain drives that bone (driven), which of the two sources it comes from, the name"
         " a caller passes to ik_set_key, the constraint behind it, the goal it pulls to, and the bone whose IK track"
         " carries its switch; a bone no chain drives answers driven=false and empty names. Nothing is written";
-    driving.params = {
-        OperatorParam{"name", true, "the bone whose local rotation this call is about", "", ParamType::Text},
-        OperatorParam{"frame", true, "the frame this call is about", "", ParamType::Integer},
-        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text}};
+    driving.params = {OperatorParam{"name", true, "the bone whose local rotation this call is about", ParamType::Text},
+                      OperatorParam{"frame", true, "the frame this call is about", ParamType::Integer},
+                      OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
     driving.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkDrivingReading one;

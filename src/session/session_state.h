@@ -84,8 +84,7 @@ const std::vector<SessionCellDecl> &session_state_cells();
 constexpr const char *kPreviewExport = "export";
 constexpr const char *kPreviewRealTime = "real-time";
 
-//   这一台宿主用哪个渲染器那一格的闭集文本；两个名字的拼法住在 cpu_render/renderer.h。
-std::string render_device_names_text(const std::string &separator);
+std::vector<std::string> render_device_names();
 
 //   当前模型这一格：有哪一份（present=false 就是"没有"，这时 index 不被读）。0 不冒充"没有"，
 //   也没有第二个并行的布尔位：整个会话只有这一处说"现在没有当前模型"。
@@ -146,7 +145,7 @@ struct SessionStateCells {
     bool physics = false;
     std::string preview;
     bool dirty = false;
-    std::string render_device; // 这一跑用哪个渲染器（闭集见 render_device_names_text；不进工程文件）
+    std::string render_device; // 这一跑用哪个渲染器（不进工程文件）
     //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态）：拖动与数值输入期间它是会话的
     //   一格活状态，不进撤销栈、不进工程文件，候选的帧不在这里（它恒等于游标那一帧）。
     std::vector<std::string> gesture_bones;

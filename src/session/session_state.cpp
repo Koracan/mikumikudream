@@ -241,9 +241,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
     return table;
 }
 
-std::string render_device_names_text(const std::string &separator) {
-    return std::string(cpu_render::kCpuRendererName) + separator + cpu_render::kGpuRendererName;
-}
+std::vector<std::string> render_device_names() { return {cpu_render::kCpuRendererName, cpu_render::kGpuRendererName}; }
 
 void session_state_cells_into(const SessionState &state, io::DataSink &out) {
     for (const SessionCellDecl &decl : session_state_cells()) {

@@ -15,6 +15,7 @@
 #include "operators/registry.h"
 #include "operators/row_model.h"
 #include "operators/values.h"
+#include "operators/text_lists.h"
 #include "session/gizmo.h"
 #include "session/gizmo_gesture.h"
 #include "session/row_model.h"
@@ -327,7 +328,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
                              .literal("_move_view: refusing: gesture '")
                              .literal(asked)
                              .literal("' is not one of ")
-                             .literal(mmdm::editor_camera_gesture_names_text(" / "))
+                             .literal(joined(mmdm::editor_camera_gesture_names(), " / "))
                              .literal("; nothing was done"));
     const std::string which = mmdm::editor_camera_gesture_name(gesture);
     const EditorCameraGestureNumbers wanted = mmdm::editor_camera_gesture_numbers(gesture);
@@ -595,7 +596,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
         return keep_view(std::move(answer), view,
                          TextBuilder()
                              .literal("_select_key: refusing: mode must be one of ")
-                             .literal(values::select_mode_list())
+                             .literal(joined(values::select_mode_names(), ","))
                              .literal(" (got '")
                              .literal(mode_text)
                              .literal("'); nothing was done"));
@@ -636,7 +637,7 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
         return keep_view(std::move(answer), view,
                          TextBuilder()
                              .literal("_select_keys: refusing: mode must be one of ")
-                             .literal(values::select_mode_list())
+                             .literal(joined(values::select_mode_names(), ","))
                              .literal(" (got '")
                              .literal(mode_text)
                              .literal("'); nothing was done"));
@@ -734,7 +735,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
         return keep_view(std::move(answer), view,
                          TextBuilder()
                              .literal("select_row: refusing: mode must be one of ")
-                             .literal(values::select_mode_list())
+                             .literal(joined(values::select_mode_names(), ","))
                              .literal(" (got '")
                              .literal(mode_text)
                              .literal("'); nothing was done"));
@@ -896,7 +897,7 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
                              .literal("switch_panel: refusing: panel '")
                              .literal(which)
                              .literal("' is not one of ")
-                             .literal(session::app_panel_names_text(" / "))
+                             .literal(joined(session::app_panel_names(), " / "))
                              .literal("; nothing was done"));
     const bool value = param_switch(params, "on");
     AppViewFlags panels = view.panels();
@@ -1008,13 +1009,13 @@ void register_view_writes() {
         " one cell of the view and not an edit: no dirty flag, and the cell does not travel with a"
         " project file; the world's start point is derived from this cell by the layer that walks a world. Its data is"
         " preview and whether this call moved the cell at all (written / no_op)";
-    preview.params = {OperatorParam{
-        "name", true,
-        "which preview this session is in: export (bit-for-bit reproducible, what delivery"
-        " and criteria read) or real-time (the one you look at, it keeps going and is not"
-        " reproducible); a name outside the two is refused by name instead of guessed",
-        TextBuilder().literal(session::kPreviewExport).literal(",").literal(session::kPreviewRealTime).take(),
-        ParamType::Text, false}};
+    preview.params = {OperatorParam{"name",
+                                    true,
+                                    "which preview this session is in: export (bit-for-bit reproducible, what delivery"
+                                    " and criteria read) or real-time (the one you look at, it keeps going and is not"
+                                    " reproducible); a name outside the two is refused by name instead of guessed",
+                                    ParamType::Text,
+                                    {session::kPreviewExport, session::kPreviewRealTime}}};
     preview.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_preview_data(data, std::string(), true);
@@ -1033,11 +1034,11 @@ void register_view_writes() {
         "device", true,
         TextBuilder()
             .literal("the renderer this run draws its frames with, one of ")
-            .literal(session::render_device_names_text(", "))
+            .literal(joined(session::render_device_names(), ", "))
             .literal("; a name this build of the program does not carry, or cannot bring up right now, is refused by"
                      " name")
             .take(),
-        session::render_device_names_text(","), ParamType::Text, false}};
+        ParamType::Text, session::render_device_names()}};
     device.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("device").text(std::string());
@@ -1059,7 +1060,7 @@ void register_view_writes() {
                                    "true = the viewport looks through the scene camera's framing of this frame and the"
                                    " mouse gestures write it, false = it goes back to the editor camera seated on that"
                                    " same framing; it is the state the call asks for, never a turn",
-                                   kSwitchValues, ParamType::Switch}};
+                                   ParamType::Switch}};
     attach.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_attachment_data(data, false, 0, std::string(), true);
@@ -1105,25 +1106,25 @@ void register_view_writes() {
         " bound; a dolly passes through the look-at. Its data is the gesture, whether the view is attached, the dx /"
         " dy / steps it was given and whether the view moved, written when it did";
     move.params = {
-        OperatorParam{"width", false, width_parameter_summary(), "", ParamType::Integer, false},
-        OperatorParam{"height", false, height_parameter_summary(), "", ParamType::Integer, false},
+        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
         OperatorParam{"gesture", true,
                       "which navigation this is (the values cell lists the three); the pixel delta belongs to orbit and"
                       " to pan and the wheel notches belong to zoom",
-                      mmdm::editor_camera_gesture_names_text(","), ParamType::Text, false},
+                      ParamType::Text, mmdm::editor_camera_gesture_names()},
         OperatorParam{"dx", false,
                       "the horizontal pixel delta of an orbit or a pan (those two gestures only: it is refused by name"
                       " for zoom)",
-                      "", ParamType::Number, false},
+                      ParamType::Number},
         OperatorParam{
             "dy", false,
             "the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused by name for"
             " zoom)",
-            "", ParamType::Number, false},
+            ParamType::Number},
         OperatorParam{"steps", false,
                       "the wheel notch count of a zoom (that gesture only, and it may be negative: down scrolled ="
                       " further away; it is refused by name for orbit and pan)",
-                      "", ParamType::Integer, false},
+                      ParamType::Integer},
     };
     move.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -1143,7 +1144,7 @@ void register_view_writes() {
     playback.params = {OperatorParam{"playing", true,
                                      "true = the playback runs, false = it stands still; it is the state the call asks"
                                      " for, never a turn",
-                                     kSwitchValues, ParamType::Switch}};
+                                     ParamType::Switch}};
     playback.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_playback_data(data, false, 0, false);
@@ -1161,12 +1162,12 @@ void register_view_writes() {
         " moved, written when the selection it leaves is not the one it came in with";
     bone.params = {
         OperatorParam{"index", true, "the bone index to select, as a whole number (0 is the first bone in the model)",
-                      "", ParamType::Integer, false},
+                      ParamType::Integer},
         OperatorParam{"model", false,
                       "which model the bone belongs to, by the identity the readings report (#3); left out means the"
                       " model the selection stands on. A position is not an identity, so a number without the #, or one"
                       " no model of this scene carries, is refused by name",
-                      "", ParamType::Text, false}};
+                      ParamType::Text}};
     bone.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
@@ -1195,16 +1196,16 @@ void register_view_writes() {
                      " frame has keys' and is refused here")
             .take();
     key.params = {
-        OperatorParam{"row", true, key_row_help, "", ParamType::Text, false},
+        OperatorParam{"row", true, key_row_help, ParamType::Text},
         OperatorParam{"frame", true,
                       "the frame the key stands on, as a whole number; the row has to have a key on exactly that frame."
                       " The number says which key this is, not where the cursor goes",
-                      "", ParamType::Integer, false},
+                      ParamType::Integer},
         OperatorParam{"mode", false,
                       "how this one key changes the key set: replace clears the set and selects this key, add puts it"
                       " into the set (an existing copy moves to the main place and is not doubled), remove takes it"
                       " out. The default is replace",
-                      values::select_mode_list(), ParamType::Text, false}};
+                      ParamType::Text, values::select_mode_names()}};
     key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_key_selected_data(data, std::string(), 0, SelectMode::Replace, View{}, true);
@@ -1223,22 +1224,22 @@ void register_view_writes() {
         " selection holds afterwards, and whether the view moved, written when the block left a set that is not the one"
         " it came in with";
     block.params = {
-        OperatorParam{"row", true, key_row_help, "", ParamType::Text, false},
+        OperatorParam{"row", true, key_row_help, ParamType::Text},
         OperatorParam{"first_frame", true,
                       "the frame the window begins at, as a whole number: a key of the row on exactly that frame is in"
                       " the block",
-                      "", ParamType::Integer, false},
+                      ParamType::Integer},
         OperatorParam{
             "last_frame", false,
             "the frame the window ends at, inclusive, and never earlier than first_frame; left out means every"
             " frame from first_frame on, so a window that runs to the row's last key names this and nothing"
             " else",
-            "", ParamType::Integer, false},
+            ParamType::Integer},
         OperatorParam{"mode", false,
                       "how this block changes the key set: replace clears the set and selects the block, add puts it"
                       " into the set (keys already held move to the main place and are not doubled), remove takes them"
                       " out. The default is replace",
-                      values::select_mode_list(), ParamType::Text, false}};
+                      ParamType::Text, values::select_mode_names()}};
     block.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_key_block_selected_data(data, std::string(), SelectMode::Replace, 0, 0, true);
@@ -1292,13 +1293,13 @@ void register_view_writes() {
             .literal(". A group row stands for no selection in this session and is refused by name")
             .take();
     row.params = {
-        OperatorParam{"row", true, row_help, "", ParamType::Text, false},
+        OperatorParam{"row", true, row_help, ParamType::Text},
         OperatorParam{
             "mode", false,
             "how this click changes the selection: replace clears the set and selects this one, add puts it"
             " into the set (the last one clicked becomes the main selection), remove takes it out. The default"
             " is replace",
-            values::select_mode_list(), ParamType::Text, false}};
+            ParamType::Text, values::select_mode_names()}};
     row.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
@@ -1318,11 +1319,11 @@ void register_view_writes() {
         " is this call turning it";
     panel.params = {
         OperatorParam{"panel", true, "which panel this is about (the values cell lists the cells a panel can be)",
-                      session::app_panel_names_text(","), ParamType::Text, false},
+                      ParamType::Text, session::app_panel_names()},
         OperatorParam{"on", true,
                       "true = show that panel, false = hide it - the target, not a change: asking for the state it"
                       " already has is not an error",
-                      kSwitchValues, ParamType::Switch}};
+                      ParamType::Switch}};
     panel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
@@ -1342,22 +1343,22 @@ void register_view_writes() {
         OperatorParam{"gizmo", false,
                       "true = draw the handles over the selected bone, false = leave them out, and not naming it leaves"
                       " the switch as it is; name at least one of the four",
-                      kSwitchValues, ParamType::Switch},
+                      ParamType::Switch},
         OperatorParam{"grid", false,
                       "true = draw the world grid, false = leave it out, and not naming it leaves the switch as it is;"
                       " name at least one of the four",
-                      kSwitchValues, ParamType::Switch},
+                      ParamType::Switch},
         OperatorParam{
             "axes", false,
             "true = draw the three world axes (red x, green y, blue z), false = leave them out, and not naming"
             " it leaves the switch as it is; name at least one of the four",
-            kSwitchValues, ParamType::Switch},
+            ParamType::Switch},
         OperatorParam{
             "overlay", false,
             "true = draw the overlay layer: a marker per bone of the selected model and the scene camera's gizmo;"
             " false = leave it out (it is false unless named), and not naming it leaves the switch as it is; the gpu"
             " renderer draws it, the cpu renderer refuses it by name",
-            kSwitchValues, ParamType::Switch}};
+            ParamType::Switch}};
     display.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_display_data(data, false, false, false, false, true);

@@ -92,18 +92,18 @@ std::string vec3_text(const Vec3 &value) {
 
 }
 
+const std::vector<std::string> &select_mode_names() {
+    static const std::vector<std::string> names = {"replace", "add", "remove"};
+    return names;
+}
+
 bool parse_select_mode(const std::string &text, SelectMode *out) {
-    if (text == "replace") {
-        *out = SelectMode::Replace;
-        return true;
-    }
-    if (text == "add") {
-        *out = SelectMode::Add;
-        return true;
-    }
-    if (text == "remove") {
-        *out = SelectMode::Remove;
-        return true;
+    const auto &names = select_mode_names();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (text == names[i]) {
+            *out = static_cast<SelectMode>(i);
+            return true;
+        }
     }
     return false;
 }
@@ -161,21 +161,14 @@ const char *gizmo_constraint_name(GizmoConstraint constraint) {
     return "?";
 }
 const char *select_mode_name(SelectMode mode) {
-    switch (mode) {
-    case SelectMode::Replace:
-        return "replace";
-    case SelectMode::Add:
-        return "add";
-    case SelectMode::Remove:
-        return "remove";
-    }
-    return "?";
+    const auto &names = select_mode_names();
+    const auto index = static_cast<std::size_t>(mode);
+    return index < names.size() ? names[index].c_str() : "?";
 }
 std::string gizmo_handle_list() {
     return "translate_x|translate_y|translate_z|translate_yz|translate_zx|translate_xy|"
            "rotate_x|rotate_y|rotate_z|rotate_view";
 }
-std::string select_mode_list() { return "replace,add,remove"; }
 
 Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
     return normalize(quat_rotate(basis, canonical_direction(handle)));

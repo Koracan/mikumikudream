@@ -310,14 +310,11 @@ bool app_panel_from_name(const std::string &name, AppPanel *out) {
     return false;
 }
 
-std::string app_panel_names_text(const std::string &separator) {
-    TextBuilder text;
-    for (AppPanel panel : app_panels()) {
-        if (!text.value().empty())
-            text.literal(separator);
-        text.literal(app_panel_name(panel));
-    }
-    return text.take();
+std::vector<std::string> app_panel_names() {
+    std::vector<std::string> names;
+    for (AppPanel panel : app_panels())
+        names.emplace_back(app_panel_name(panel));
+    return names;
 }
 
 }
