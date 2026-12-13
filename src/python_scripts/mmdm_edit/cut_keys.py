@@ -9,4 +9,5 @@ def main():
     window.toast(i18n.tr('toast.keys.cut') % (reading['deleted'], reading['rows']))
 
 
-main()
+if __name__ == '__main__':
+    main()

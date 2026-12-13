@@ -12,4 +12,5 @@ def main():
                   % (reading['keys'], first, last, reading['written'], reading['no_op']))
 
 
-main()
+if __name__ == '__main__':
+    main()

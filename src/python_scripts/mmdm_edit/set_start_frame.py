@@ -13,4 +13,5 @@ def main():
     mmdm.ops.set_start_frame(frame=chosen)
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -14,12 +14,13 @@ def main():
     if answer == 'cancel':
         return False
     if answer == 'save':
-        import commands
-        commands.the_commands.save_project()
+        from mmdm_file import save_project
+        save_project.main()
         if mmdm.ops.state()['dirty']:
             print('the window was left open: the project was not saved')
             return False
     return True
 
 
-the_window_closes = main()
+if __name__ == '__main__':
+    main()

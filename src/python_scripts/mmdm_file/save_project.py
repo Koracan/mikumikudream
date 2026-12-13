@@ -14,4 +14,5 @@ def main():
     mmdm.ops.save_project(path=path, encoding=project_files.encoding_of(path))
 
 
-main()
+if __name__ == '__main__':
+    main()

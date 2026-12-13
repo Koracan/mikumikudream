@@ -11,4 +11,5 @@ def main():
     mmdm.ops.open_project(path=path)
 
 
-main()
+if __name__ == '__main__':
+    main()

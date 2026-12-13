@@ -10,4 +10,5 @@ def main():
     window.toast(i18n.tr('toast.keys.copied') % (reading['keys'], reading['rows'], reading['anchor']))
 
 
-main()
+if __name__ == '__main__':
+    main()
