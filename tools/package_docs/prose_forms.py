@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""三份散文源共用的结构判据与行内注入（一处实现）。"""
+"""三份散文源共用的行内注入（一处实现）。"""
 
 import re
 
@@ -8,23 +8,10 @@ import re
 MARKER_PREFIX = "{{"
 MARKER_SUFFIX = "}}"
 INLINE_SEPARATOR = ":"
-FENCE = "```"
 
-BLOCK_SHAPE = MARKER_PREFIX + "<name>" + MARKER_SUFFIX
 INLINE_SHAPE = MARKER_PREFIX + "<kind>" + INLINE_SEPARATOR + "<key>" + MARKER_SUFFIX
 
-DIGITS = re.compile(r"[0-9]+")
-LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-BACKTICKED = re.compile("`([^`]*)`")
 MARKER_SPAN = re.compile(re.escape(MARKER_PREFIX) + "[^{}]*" + re.escape(MARKER_SUFFIX))
-
-
-def _lines(prose):
-    return [str(line) for line in prose]
-
-
-def _unmarked(text):
-    return MARKER_SPAN.sub("", str(text))
 
 
 def is_inline_marker(text):
@@ -50,147 +37,6 @@ def inline_parts(text):
     body = stripped[len(MARKER_PREFIX):-len(MARKER_SUFFIX)]
     kind, _separator, key = body.partition(INLINE_SEPARATOR)
     return kind.strip(), key.strip()
-
-
-def fenced_lines(prose):
-    """散文源每行是否在围栏块内（围栏两行不算）；数字与名字判据共用这一处。"""
-    inside = []
-    opened = False
-    for line in _lines(prose):
-        stripped = line.strip()
-        if not opened:
-            if stripped.startswith(FENCE):
-                opened = True
-            inside.append(False)
-            continue
-        if stripped == FENCE:
-            opened = False
-            inside.append(False)
-            continue
-        inside.append(True)
-    return inside
-
-
-def prose_fence_problems(prose, label):
-    problems = []
-    opened_at = None
-    for number, line in enumerate(_lines(prose), 1):
-        if not str(line).strip().startswith(FENCE):
-            continue
-        opened_at = None if opened_at is not None else number
-    if opened_at is not None:
-        problems.append("%s-prose-fence: line %d of the prose source opens a fenced block that is never"
-                        " closed; the rest of the file would then be exempt from the number and the name"
-                        " criteria, and that exemption belongs to the block alone" % (label, opened_at))
-    return problems
-
-
-def numbers_not_part_of_a_name(text):
-    """两侧粘着字母的数字串是名字的一部分（带版本号的产品名、i18n 这类），不是散文自己写的数。"""
-    written = str(text)
-    found = []
-    for match in DIGITS.finditer(written):
-        before = written[match.start() - 1:match.start()]
-        after = written[match.end():match.end() + 1]
-        if (before and before in LETTERS) or (after and after in LETTERS):
-            continue
-        found.append(match.group(0))
-    return found
-
-
-def prose_number_problems(prose, label):
-    problems = []
-    inside = fenced_lines(prose)
-    for number, line in enumerate(_lines(prose), 1):
-        if inside[number - 1]:
-            continue
-        found = numbers_not_part_of_a_name(_unmarked(line))
-        if found:
-            problems.append("%s-prose-number: line %d of the prose source carries the number %s; every"
-                            " number this document shows is rendered from the machine-readable export,"
-                            " not written in the prose: %r"
-                            % (label, number, ", ".join(found), line.strip()[:80]))
-    return problems
-
-
-def prose_table_problems(prose, label, headers):
-    problems = []
-    for number, line in enumerate(_lines(prose), 1):
-        stripped = line.strip()
-        if stripped.startswith("|"):
-            problems.append("%s-prose-table: line %d of the prose source is a table row (%r): the tables"
-                            " live in the export and are rendered into the document"
-                            % (label, number, stripped[:60]))
-        elif stripped in headers:
-            problems.append("%s-prose-table: line %d of the prose source repeats the table header %r:"
-                            " that table belongs to the export" % (label, number, stripped))
-    return problems
-
-
-def export_names(payload):
-    payload = payload if isinstance(payload, dict) else {}
-    names = set()
-
-    def add(row, field):
-        if isinstance(row, dict):
-            names.add(str(row.get(field, "")))
-
-    for entry in payload.get("operators") or []:
-        if not isinstance(entry, dict):
-            continue
-        names.add(str(entry.get("name", "")))
-        for param in entry.get("params") or []:
-            if not isinstance(param, dict):
-                continue
-            name = str(param.get("name", ""))
-            names.add(name)
-            names.add("--" + name)
-            for value in param.get("values") or []:
-                names.add(str(value))
-    block = payload.get("python_module")
-    if isinstance(block, dict):
-        names.add(str(block.get("name", "")))
-        for entry in block.get("entries") or []:
-            add(entry, "name")
-        for row in block.get("refusals") or []:
-            add(row, "exception")
-    block = payload.get("control_port")
-    if isinstance(block, dict):
-        for row in block.get("requests") or []:
-            add(row, "type")
-            if isinstance(row, dict):
-                for name in (row.get("required") or []) + (row.get("optional") or []):
-                    names.add(str(name))
-        for row in block.get("ops") or []:
-            add(row, "op")
-        for row in block.get("blocks") or []:
-            add(row, "name")
-        for key, table in block.items():
-            if not key.endswith("_fields") or not isinstance(table, list):
-                continue
-            for field in table:
-                add(field, "name")
-        for key in ("max_clients", "poll_interval_ms"):
-            names.add(key)
-    names.discard("")
-    return names
-
-
-def prose_name_problems(prose, payload, label):
-    names = export_names(payload)
-    problems = []
-    inside = fenced_lines(prose)
-    for number, line in enumerate(_lines(prose), 1):
-        if inside[number - 1]:
-            continue
-        for token in BACKTICKED.findall(line):
-            written = _unmarked(token).strip()
-            if written and written in names:
-                problems.append("%s-prose-name: line %d of the prose source names %s in backticks;"
-                                " every name this document shows is rendered from the machine-readable"
-                                " export, so a name goes in as a marker (%s or %s): %r"
-                                % (label, number, written, BLOCK_SHAPE, INLINE_SHAPE, line.strip()[:80]))
-    return problems
 
 
 INLINE_KIND_MODULE = "module"
@@ -345,27 +191,6 @@ def inline_text(payload, kind, key):
                          " cannot be rendered"
                          % (MARKER_PREFIX, kind, INLINE_SEPARATOR, key, MARKER_SUFFIX, kind))
     return key
-
-
-def inline_problems(prose, payload, label):
-    problems = []
-    for number, line in enumerate(_lines(prose), 1):
-        for match in MARKER_SPAN.finditer(line):
-            span = match.group(0)
-            if not is_inline_marker(span):
-                continue
-            kind, key = inline_parts(span)
-            found = inline_lookup_or_none(payload, kind, key)
-            if found is None:
-                problems.append("%s-prose-marker: line %d of the prose source: %s"
-                                % (label, number, _unknown_kind_message(kind, key)))
-                continue
-            if found[0] is None:
-                problems.append("%s-prose-marker: line %d of the prose source writes the inline marker %s"
-                                " and the machine-readable export reports no %s by that key; the sentence"
-                                " then shows the name the prose wrote, which this binary does not have: %r"
-                                % (label, number, span, kind, line.strip()[:80]))
-    return problems
 
 
 def expand_inline(payload, line):

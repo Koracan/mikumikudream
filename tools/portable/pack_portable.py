@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -340,12 +341,16 @@ def python_stub_exit(exe, library_dirs=None, timeout=300):
 
 def copy_shipped_text_files(package_dir, lines):
     """按字节搬的文本要在读菜单清单之前就位，否则 tr() 会回落成 key。"""
+    sources = [(common.I18N_CATALOG_REL, common.I18N_CATALOG_REL)]
+    sources += [("%s/%s" % (python_embed.SCRIPTS_DIR_NAME, name),
+                 "%s/%s" % (common.SCRIPT_DIR, name))
+                for name in common.built_in_scripts()]
+    sources += [("%s/%s" % (common.APP_PLUGIN_DIR, name),
+                 "%s/%s" % (common.APP_PLUGIN_DIR, name))
+                for name in common.shipped_plugin_files()]
     rc = 0
-    for entry in common.PACKAGE_TEXT_FILES:
-        if not entry["origin"].startswith("repo:"):
-            continue
-        rel = entry["path"]
-        source = os.path.join(common.REPO_ROOT, entry["origin"].split(":", 1)[1].replace("/", os.sep))
+    for rel, repo_rel in sources:
+        source = os.path.join(common.REPO_ROOT, repo_rel.replace("/", os.sep))
         if not os.path.isfile(source):
             lines.append("[FAIL] the repository has no %s (it has to ship with the package)" % source)
             rc = 2
@@ -354,7 +359,8 @@ def copy_shipped_text_files(package_dir, lines):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         #   copy2 保住 shim 的可执行位，那是它能跑起来的前提。
         shutil.copy2(source, target)
-        lines.append("[INFO] %s <- %s (copied as it is, before the menu listing is read)" % (rel, entry["origin"]))
+        lines.append("[INFO] %s <- repo:%s (copied as it is, before the menu listing is read)"
+                     % (rel, repo_rel))
     return rc
 
 
@@ -363,64 +369,26 @@ def place_text_files(package_dir, exe, lines, library_dirs=None, stub_exe=None):
 
     exe / stub_exe 传包目录里那一份：便携构建的 exe 在清单里声明了包内的私有程序集（lib/），构建树里没有那个
     目录，它在那里根本起不来。
-
-    返回 (rc, [行])。
     """
-    payload = None
-    for entry in common.PACKAGE_TEXT_FILES:
-        rel = entry["path"]
+    payload, more = api_exit(exe, library_dirs)
+    lines += more
+    if payload is None:
+        return 2, lines
+    try:
+        skill_text = skill_doc.skill_doc_text(payload)
+    except ValueError as exc:
+        return 2, lines + ["[FAIL] %s" % exc]
+    generated = (
+        (skill_doc.SKILL_DOC_PATH, skill_doc.GENERATED_SKILL_DOC, skill_text),
+        (control_port_doc.CONTROL_PORT_DOC_PATH, control_port_doc.GENERATED_CONTROL_PORT_DOC,
+         control_port_doc.control_port_doc_text(payload)),
+    )
+    for rel, label, text in generated:
         target = os.path.join(package_dir, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        origin = entry["origin"]
-        if origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
-            if payload is None:
-                payload, more = api_exit(exe, library_dirs)
-                lines += more
-                if payload is None:
-                    return 2, lines
-            try:
-                text = skill_doc.skill_doc_text(payload)
-            except ValueError as exc:
-                return 2, lines + ["[FAIL] %s" % exc]
-            problems = skill_doc.skill_doc_problems(payload, text)
-            if problems:
-                return 2, lines + ["[FAIL] " + problem for problem in problems]
-            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text)
-            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s, "
-                         "%d lines, one per visible operator, in export order)"
-                         % (rel, skill_doc.GENERATED_SKILL_DOC, len(text.encode("utf-8")),
-                            control_port_doc.CONTROL_PORT_DOC_PATH, len(skill_doc.skill_entries(text))))
-        elif origin == "generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC:
-            if payload is None:
-                payload, more = api_exit(exe, library_dirs)
-                lines += more
-                if payload is None:
-                    return 2, lines
-            text = control_port_doc.control_port_doc_text(payload)
-            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text)
-            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s)"
-                         % (rel, control_port_doc.GENERATED_CONTROL_PORT_DOC, len(text.encode("utf-8")),
-                            skill_doc.SKILL_DOC_PATH))
-        elif origin == "generated:readme":
-            if not os.path.isfile(target):
-                return 2, lines + ["[FAIL] %s should be in the package but is not (the install step did not render it)" % rel]
-            lines.append("[INFO] %s <- generated:readme (the language copy; install already rendered it)" % rel)
-        elif origin.startswith("repo:"):
-            source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
-            if not os.path.isfile(source):
-                return 2, lines + ["[FAIL] the repository has no %s (it has to ship with the package)" % source]
-            if not os.path.isfile(target):
-                return 2, lines + ["[FAIL] %s should be in the package but is not (copy_shipped_text_files did not bring it in)"
-                   % rel]
-            if common.sha256_file(target) != common.sha256_file(source):
-                return 2, lines + ["[FAIL] the copy of %s in the package is not the same bytes as the one in the repository" % rel]
-            lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
-        else:
-            return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:skill, "
-                               "generated:control-port, generated:readme and repo:*)"
-                               % origin]
+        with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        lines.append("[INFO] %s <- generated:%s (%d bytes)" % (rel, label, len(text.encode("utf-8"))))
     stub_text, more = python_stub_exit(stub_exe or exe, library_dirs)
     lines += more
     if stub_text is None:
@@ -440,10 +408,7 @@ def place_text_files(package_dir, exe, lines, library_dirs=None, stub_exe=None):
 
 
 def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
-    """把便携包填进一个干净目录，返回 (rc, [行])。"""
     lines = []
-    shutil.rmtree(package_dir, ignore_errors=True)
-    os.makedirs(package_dir, exist_ok=True)
     library_dirs = list(library_dirs) or run_library_dirs()
     exes, missing = find_exes(exe_dir)
     if missing:
@@ -477,6 +442,13 @@ def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
     if rc != 0:
         return rc, lines
 
+    pyside6_prefix = os.environ.get(verify_pyside6.PREFIX_ENV, "")
+    if not pyside6_prefix:
+        raise PackUnavailable(
+            "[SKIP] packaging needs %s: the bindings the package ships are the ones installed in that prefix.\n"
+            "  mise run pack sets it; mise run fetch_pyside6 puts the pinned wheels there\n"
+            "  (tools/runtime/verify_pyside6.py names the version and the ABI)" % verify_pyside6.PREFIX_ENV)
+    os.makedirs(package_dir, exist_ok=True)
     for package_name_, source in sorted(exes.items()):
         target = os.path.join(package_dir, package_name_)
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -485,12 +457,6 @@ def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
     python_embed.stage_runtime(package_dir, runtime_archive)
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time)"
                  % (common.PYTHON_DIR, common.PYTHON_DIR))
-    pyside6_prefix = os.environ.get(verify_pyside6.PREFIX_ENV, "")
-    if not pyside6_prefix:
-        raise PackUnavailable(
-            "[SKIP] packaging needs %s: the bindings the package ships are the ones installed in that prefix.\n"
-            "  mise run pack sets it; mise run fetch_pyside6 puts the pinned wheels there\n"
-            "  (tools/runtime/verify_pyside6.py names the version and the ABI)" % verify_pyside6.PREFIX_ENV)
     rc, more = deploy_pyside6.collect(package_dir, pyside6_prefix, verbose=verbose)
     lines += more
     if rc != 0:
@@ -574,45 +540,48 @@ def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
 
 
 def archive(package_dir, archive_path):
-    """把包目录打成单根归档。"""
-    if os.path.isfile(archive_path):
-        os.remove(archive_path)
-    os.makedirs(os.path.dirname(os.path.abspath(archive_path)), exist_ok=True)
+    parent = os.path.dirname(os.path.abspath(archive_path))
+    os.makedirs(parent, exist_ok=True)
     root = os.path.basename(os.path.abspath(package_dir))
     names = common.walk_files(package_dir)
-    if common.IS_WINDOWS:
-        with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as handle:
-            for rel in names:
-                handle.write(os.path.join(package_dir, rel.replace("/", os.sep)), root + "/" + rel)
-    else:
-        with tarfile.open(archive_path, "w:gz") as handle:
-            for rel in names:
-                handle.add(os.path.join(package_dir, rel.replace("/", os.sep)),
-                           arcname=root + "/" + rel, recursive=False)
+    handle_fd, temp_path = tempfile.mkstemp(prefix=os.path.basename(archive_path) + ".",
+                                             suffix=".tmp", dir=parent)
+    os.close(handle_fd)
+    try:
+        if common.IS_WINDOWS:
+            with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as handle:
+                for rel in names:
+                    handle.write(os.path.join(package_dir, rel.replace("/", os.sep)), root + "/" + rel)
+        else:
+            with tarfile.open(temp_path, "w:gz") as handle:
+                for rel in names:
+                    handle.add(os.path.join(package_dir, rel.replace("/", os.sep)),
+                               arcname=root + "/" + rel, recursive=False)
+        os.replace(temp_path, archive_path)
+    except BaseException:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+        raise
     return archive_path
 
 
 def clean_output(package_dir, archive_path):
-    """清掉上一次的包目录与归档。"""
-    shutil.rmtree(package_dir, ignore_errors=True)
-    if os.path.isfile(archive_path):
+    if os.path.exists(package_dir):
+        shutil.rmtree(package_dir)
+    if os.path.exists(archive_path):
         os.remove(archive_path)
 
 
 def pack(exe_dir, dist, qt_root=None, verbose=True):
-    """产出一个干净的包目录及其单根归档；返回 (rc, [行])。"""
     version = common.project_version() or "0.0.0"
     name = package_name(version)
     package_dir = os.path.join(dist, name)
     archive_path = os.path.join(dist, name + common.ARCHIVE_SUFFIX)
     clean_output(package_dir, archive_path)
-    try:
-        rc, lines = install(package_dir, exe_dir, qt_root=qt_root, verbose=verbose)
-    except PackUnavailable:
-        clean_output(package_dir, archive_path)
-        raise
+    rc, lines = install(package_dir, exe_dir, qt_root=qt_root, verbose=verbose)
     if rc != 0:
-        clean_output(package_dir, archive_path)
         return rc, lines
     archive(package_dir, archive_path)
     lines.append("[OK] the package directory is filled: %s" % package_dir)

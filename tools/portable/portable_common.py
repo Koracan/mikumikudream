@@ -16,9 +16,7 @@ import zipfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools.package_docs import control_port_doc
 from tools.common import local_root
-from tools.package_docs import skill_doc
 
 from tools.package_docs import package_names
 from tools.runtime import python_embed
@@ -416,30 +414,6 @@ PY_TYPED_PATH = OPS_STUB_DIR + "/py.typed"
 def stub_definitions(text):
     """stub 里 `def` 的行数：一个算子一条，读出来只为了报数。"""
     return len([line for line in str(text).splitlines() if line.startswith("def ")])
-
-
-PACKAGE_TEXT_FILES = (
-    dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC),
-    dict(path=control_port_doc.CONTROL_PORT_DOC_PATH,
-         origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC),
-) + (
-    dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL),
-) + tuple(
-    dict(path=python_embed.SCRIPTS_DIR_NAME + "/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name))
-    for name in built_in_scripts()
-) + tuple(
-    dict(path="%s/%s" % (APP_PLUGIN_DIR, name), origin="repo:%s/%s" % (APP_PLUGIN_DIR, name))
-    for name in shipped_plugin_files()
-) + tuple(
-    dict(path=readme_name(language), origin="generated:readme")
-    for language in package_languages())
-
-def text_file_top(rel):
-    return rel.split("/", 1)[0] if "/" in rel else ""
-
-
-TEXT_FILE_TOPS = tuple(sorted({text_file_top(entry["path"])
-                             for entry in PACKAGE_TEXT_FILES if text_file_top(entry["path"])}))
 
 
 def walk_files(root):
