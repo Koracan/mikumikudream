@@ -113,8 +113,8 @@ action_tip.paste_keys	en	Edit: shift the copied keys by the distance from the co
 action_tip.paste_keys	zh	Edit：将复制的键整体移动，偏移量为当前光标帧减复制时的光标帧
 action_tip.physics_config	en	Edit: this document's pre-roll - its start, its two lengths and its curve, with this run's reading
 action_tip.physics_config	zh	Edit：这份工程的预滚——起点、两段步数与曲线，连同这一次预滚的读数
-action_tip.play_pause	en	View: start or stop playback
-action_tip.play_pause	zh	View：播放或停止
+action_tip.play_pause	en	start or stop playback
+action_tip.play_pause	zh	播放或停止
 action_tip.quit	en	File: quit
 action_tip.quit	zh	File：退出
 action_tip.redo	en	Edit: redo
@@ -123,14 +123,14 @@ action_tip.save_project	en	File: save the project file
 action_tip.save_project	zh	File：保存工程
 action_tip.select_all_keys	en	Edit: select every key on every frame of the rows the time view shows
 action_tip.select_all_keys	zh	Edit：选中时间视图所示行上所有帧的键
-action_tip.step_back_one	en	View: move the cursor back one frame
-action_tip.step_back_one	zh	View：游标后退一帧
-action_tip.step_back_ten	en	View: move the cursor back ten frames
-action_tip.step_back_ten	zh	View：游标后退十帧
-action_tip.step_forward_one	en	View: move the cursor forward one frame
-action_tip.step_forward_one	zh	View：游标前进一帧
-action_tip.step_forward_ten	en	View: move the cursor forward ten frames
-action_tip.step_forward_ten	zh	View：游标前进十帧
+action_tip.step_back_one	en	move the cursor back one frame
+action_tip.step_back_one	zh	游标后退一帧
+action_tip.step_back_ten	en	move the cursor back ten frames
+action_tip.step_back_ten	zh	游标后退十帧
+action_tip.step_forward_one	en	move the cursor forward one frame
+action_tip.step_forward_one	zh	游标前进一帧
+action_tip.step_forward_ten	en	move the cursor forward ten frames
+action_tip.step_forward_ten	zh	游标前进十帧
 action_tip.undo	en	Edit: undo
 action_tip.undo	zh	Edit：撤销
 action_tip.view_attach	en	View: viewport attaches the scene camera
@@ -145,16 +145,16 @@ action_tip.view_gizmo	en	View: turn on / off the three handles over the selected
 action_tip.view_gizmo	zh	View：开关选中骨骼上的三个手柄
 action_tip.view_grid	en	View: turn on / off the world grid on the ground
 action_tip.view_grid	zh	View：开关地面上那张世界网格
-action_tip.view_physics	en	Playback: turn on / off the physics preview
-action_tip.view_physics	zh	Playback：开关物理预览
-action_tip.view_preview_export	en	Playback: turn on / off the export preview
-action_tip.view_preview_export	zh	Playback：开关导出预览
-action_tip.view_preview_real_time	en	Playback: turn on / off the real-time preview
-action_tip.view_preview_real_time	zh	Playback：开关实时预览
+action_tip.view_physics	en	turn on / off the physics preview
+action_tip.view_physics	zh	开关物理预览
+action_tip.view_preview_export	en	turn on / off the export preview
+action_tip.view_preview_export	zh	开关导出预览
+action_tip.view_preview_real_time	en	turn on / off the real-time preview
+action_tip.view_preview_real_time	zh	开关实时预览
 action_tip.view_properties	en	View: show/hide the properties dock
 action_tip.view_properties	zh	View：属性视图的显隐
-action_tip.view_reset_physics	en	Playback: reset physics
-action_tip.view_reset_physics	zh	Playback：重置物理
+action_tip.view_reset_physics	en	reset physics
+action_tip.view_reset_physics	zh	重置物理
 action_tip.view_structure	en	View: show/hide the structure dock
 action_tip.view_structure	zh	View：结构视图的显隐
 action_tip.view_timeline	en	View: show/hide the time view
