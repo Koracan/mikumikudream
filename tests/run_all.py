@@ -23,9 +23,7 @@ from run_all_collect import (
     FULL_TIER_ONLY,
     MODULES,
     NARROW_PATTERN_EXAMPLE,
-    PACKAGE_STAGE_CONSUMERS,
-    PACKAGE_STAGE_ENV,
-    PACKAGE_ARCHIVE_ENV,
+    PACKAGE_CONSUMERS,
     PACK_COMMAND_ENV,
     PATTERN_SEPARATOR,
     PERF_TARGET_ENV,
@@ -220,7 +218,7 @@ TOOLS = os.path.join(ROOT, "tools")
 
 
 def pre_stage(modules):
-    consumers = [name for name in modules if name in PACKAGE_STAGE_CONSUMERS]
+    consumers = [name for name in modules if name in PACKAGE_CONSUMERS]
     if not consumers:
         return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",
                 "why": "this run has no module that needs packaged artifacts", "env": {}}
@@ -239,12 +237,12 @@ def pre_stage(modules):
     except Exception as exc:      # noqa: BLE001
         return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",
                 "why": "cannot reach the packaging implementation (%s)" % exc, "env": {}}
-    return _run_stage(argv, " ".join(argv), support.package_paths)
+    return _run_stage(argv, " ".join(argv), support.prepare_handoff)
 
 
 def packed_artifacts_verdict(plan, args):
     """校验便携构建产物的模块读的是另一套构建目录；这类模块在场时先在这里守住那些产物。"""
-    consumers = [name for name in plan if name in PACKAGE_STAGE_CONSUMERS]
+    consumers = [name for name in plan if name in PACKAGE_CONSUMERS]
     if not consumers:
         return None
     try:
@@ -282,7 +280,7 @@ def packed_artifacts_verdict(plan, args):
     return None
 
 
-def _run_stage(argv, command, paths_call):
+def _run_stage(argv, command, handoff_call):
     started = time.time()
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
@@ -293,10 +291,15 @@ def _run_stage(argv, command, paths_call):
     outcome = {"ran": True, "fatal": proc.returncode != 0, "command": command,
                "rc": proc.returncode, "output": (proc.stdout or "") + (proc.stderr or ""),
                "elapsed": time.time() - started, "env": {}}
-    if proc.returncode == 0 and paths_call is not None:
-        zip_path, stage = paths_call()
-        outcome["env"] = {PACKAGE_ARCHIVE_ENV: zip_path, PACKAGE_STAGE_ENV: stage}
-        outcome["products"] = [zip_path, stage]
+    if proc.returncode == 0 and handoff_call is not None:
+        try:
+            env, products = handoff_call()
+        except Exception as exc:      # noqa: BLE001
+            outcome["fatal"] = True
+            outcome["output"] += "\ncannot unpack the packed archive: %s" % exc
+            return outcome
+        outcome["env"] = dict(env)
+        outcome["products"] = list(products)
     return outcome
 
 
@@ -555,7 +558,7 @@ def whole_run(args):
             if all(group is not seen for seen in seen_tables):
                 seen_tables.append(group)
                 problems.extend(registry_problems(group))
-    problems.extend(registry_problems(PACKAGE_STAGE_CONSUMERS))
+    problems.extend(registry_problems(PACKAGE_CONSUMERS))
     problems.extend(cold_start_budget_problems())
     if problems:
         for problem in problems:

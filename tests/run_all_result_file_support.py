@@ -120,7 +120,7 @@ def records_of(proc):
 def consumer_modules():
     return {name + ".py": 'import unittest\n\n\nclass P(unittest.TestCase):\n'
                            '    def test_p(self):\n        self.assertTrue(True)\n'
-            for name in run_all.PACKAGE_STAGE_CONSUMERS}
+            for name in run_all.PACKAGE_CONSUMERS}
 
 
 CRASHING_CASE = '''import os
@@ -215,4 +215,3 @@ def prepare_a_tree_that_can_be_asked(repo, dirty=False):
 BLOCK_TAIL_FIXED = (
     '                                  log_tail=block["log_tail"] or "-",',
     '                                  log_tail="-",   # 反证臂：这一格不再读现场')
-

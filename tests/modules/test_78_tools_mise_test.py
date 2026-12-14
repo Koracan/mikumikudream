@@ -136,7 +136,7 @@ def _write(path, text):
 
 
 def without_registries(text):
-    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
+    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
                 "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES"):
         if "%s = {}" % name in text:
             continue

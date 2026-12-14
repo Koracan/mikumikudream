@@ -177,12 +177,9 @@ def guarded_suite(suite):
 
 
 FULL_TIER_ONLY = {
-    "test_36_deterministic_relink": "[slow] really link the same target twice: a cold build of the probe + a relink after deleting only the exe (each one"
-        " contains a full link.exe; measured in minutes per module, so it cannot hold the fast tier's 60 s block target and needs no portable"
-        " artifact at all); the cheap half of the shape is in test_35_link_determinism_flag.py",
     "test_08_qt_whitelist": "[portable] reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
     "test_09_crt_app_local": "[portable] the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
-    "test_11_portable_package": "[portable] whole-package acceptance: unpack, manifest, run the exe inside the package -- this one is part of the release action",
+    "test_11_portable_package": "[portable] whole-package acceptance: unpack, run the exe inside the package -- this one is part of the release action",
     "test_48_the_artifact_claims_no_test_injection": "[portable] it judges the bytes of the three delivered artifacts, one of them from the"
         " portable build: without that artifact its six cases would skip, and a silent skip turns the whole class of coverage into"
         " zero, so it goes into the full tier together with the other packaging criteria (and the missing artifact is a"
@@ -198,8 +195,8 @@ FULL_TIER_ONLY = {
         "and the same row on the dev build beside it: the claim is that the packaged row leaves the same session and the same project file behind, so the "
         "evidence is the packaged artifact and the two arms start one window each; it goes into the full tier together with the other packaging criteria",
     "test_130_the_plugins_reach_the_package": "[portable] the plugins inside the package and the window program that reads them there: the package tree, "
-        "the manifest entries and the two starts (a portable copy and a copy whose data root is the user directory) all need the artifact the "
-        "packaging stage produces, so it goes into the full tier together with the other packaging criteria",
+        "the shipped plugin files and the two starts (a portable copy and a copy whose data root is the user directory) all need the artifact the "
+        "packaging produces, so it goes into the full tier together with the other packaging criteria",
 }
 
 SELF_TEST_ONLY = {
@@ -372,10 +369,6 @@ SELF_TEST_ONLY = {
         " unit, that every src/physics source is compiled by exactly one target, and that every reader of that header carries"
         " the link edge. It judges the source tree and the link set, not a product behaviour, so it belongs to the self-test"
         " tier and not to the fast one",
-    "test_35_link_determinism_flag": "the deterministic-link flag on the real build graph (build/build.ninja and"
-        " CMakeFiles/rules.ninja): every link edge, the two exes and the doctored-graph arms are read out of that file. It"
-        " judges the build graph, not a product behaviour, so it belongs to the self-test tier and not to the fast one -- the"
-        " same reason test_29_sha256_single_implementation and test_33_engine_math_single_implementation move, and the spotcheck named it too",
     "test_20_saba_harness_recipe": "the build script's own fetch chain (tools/vendor/saba_harness, tools/vendor/verify_saba_harness.py,"
         " mise-tasks/fetch_saba_harness.py and vendor_refs): which recipe files are tracked, that the verifier is green on this"
         " machine, and that a doctored deployment is refused. It judges the build scripts and this machine's deployment, so it"
@@ -409,20 +402,20 @@ SELF_TEST_ONLY = {
 }
 
 
-PACKAGE_STAGE_CONSUMERS = {
+PACKAGE_CONSUMERS = {
     "test_08_qt_whitelist": "it reconciles the Qt files in the package against the windeployqt candidates",
     "test_37_control_port_notices_in_the_package": "it judges the control-port section of the README inside the package: the evidence is the "
         "**packaged artifact** (that section is rendered by the packaged binary's own --help)",
     "test_09_crt_app_local": "it judges that the package may hold exactly one vcruntime; the evidence is the packaged artifact",
-    "test_11_portable_package": "it accepts the whole package: unpack, manifest, run the exe inside the package",
+    "test_11_portable_package": "it accepts the whole package: unpack the archive and run the exe inside the package",
     "test_48_the_artifact_claims_no_test_injection": "it reads the bytes of the three delivered artifacts, the portable"
-        " one included, so the packaging stage has to put them there first",
+        " one included, so the packaging has to put them there first",
     "test_16_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
         "UI catalog, a control port that really connects in a sanitized environment, and an agent driving that window through the package's own mcp shims -- every one of them has to **start the packaged exe** (the evidence is the packaged artifact)",
     "test_17_packaged_menu_row": "the menu row it triggers is the package's own (the script, the catalog and the dialog helper all come out of the package), "
-        "and the dev build is run beside it, so the packaging stage has to put that artifact there first",
+        "and the dev build is run beside it, so the packaging has to put that artifact there first",
     "test_130_the_plugins_reach_the_package": "the plugin row it reads belongs to the window program inside the package (the host, the plugin and its "
-        "catalog all come out of the package), and the two arms resolve two data roots for that program, so the packaging stage has to put the artifact "
+        "catalog all come out of the package), and the two arms resolve two data roots for that program, so the packaging has to put the artifact "
         "there first",
 }
 
@@ -512,7 +505,7 @@ RUN_EXIT_NO_VERDICT = 3
 FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
 PACK_COMMAND_ENV = "MMDM_TEST_PACK"
 PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
-PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
+PACKAGE_ROOT_ENV = "MMDM_TEST_PACKAGE_ROOT"
 
 RUN_LOCK_PATH = os.path.join(tmp_root.TEST_TMP, "run-all.lock")
 RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"
@@ -728,19 +721,20 @@ def self_test_registry_problems():
 
 
 FULL_TIER_CLASSES = {
-    "portable": "its evidence is a portable-build product (an exe under build/portable-build, or the package staged from it)",
+    "portable": "its evidence is a portable-build product (an exe under build/portable-build, or the package packed from it)",
     "slow": "it needs no portable product: it is simply too slow for the fast tier",
 }
 
 # 只认要盘上真产物的调用：import 与命名常量不算。
-PORTABLE_PRODUCT_MODULES = ("portable_support", "check_portable", "check_portable_host", "pack_portable")
+PORTABLE_PRODUCT_MODULES = ("portable_support", "portable_window_support", "portable_host_support",
+                            "portable_stub_support", "pack_portable")
 PORTABLE_PRODUCT_CALLS = (
     "require_portable_build", "portable_build_available", "portable_build_reason",
     "package", "package_once", "package_handoff", "package_paths", "pack_argv", "run_pack", "unpack_to",
-    "check_tree", "check_forbidden", "check_licenses", "check_text_files", "check_required", "check_readmes",
-    "check_catalog_keys", "check_skill_doc", "check_control_port_doc",
+    "prepare_handoff", "check_forbidden", "check_licenses",
     "check_control_port_in_purified_env", "check_control_port_preference_off",
-    "check_the_windowless_host_in_a_purified_env", "check_window_path", "check_window_path_entry_name",
+    "check_the_windowless_host_in_a_purified_env", "check_window_path",
+    "check_the_bindings", "check_the_stub_interpreter", "check_ops_stub", "check_py_typed",
     "packaged_api_exit", "run_window_script", "run_the_packaged_cli", "collect_the_host", "copy_package_outside",
 )
 PORTABLE_ABSENCE_JUDGES = {

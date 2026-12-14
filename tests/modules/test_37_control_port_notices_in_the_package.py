@@ -21,12 +21,12 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _zip_path, cls.stage, _blob = support.package_once(cls)
+        _zip_path, cls.package, _blob = support.package_once(cls)
 
     def readme_text(self, language):
         languages = common.package_languages()
         name = common.readme_name(language, languages)
-        with open(os.path.join(self.stage, name), encoding="utf-8") as handle:
+        with open(os.path.join(self.package, name), encoding="utf-8") as handle:
             return handle.read()
 
     def test_the_prose_source_of_every_language_declares_the_three_contract_notices(self):

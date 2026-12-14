@@ -20,10 +20,11 @@ for _path in (TESTS, ROOT):
         sys.path.insert(0, _path)
 
 from tools.package_docs import skill_doc                     # noqa: E402
-from tools.portable import check_portable                # noqa: E402
 from tools.runtime import deploy_qt                     # noqa: E402
 from tools.portable import portable_common as common     # noqa: E402
+import portable_host_support as host_support            # noqa: E402
 import portable_support as support   # noqa: E402
+import portable_window_support as window_support       # noqa: E402
 from gui_shell_support import machine_has_a_display  # noqa: E402
 from door_support import door        # noqa: E402
 import operator_call_support  # noqa: E402
@@ -35,50 +36,24 @@ def package_parts(testcase):
     return support.package_once(testcase)
 
 
-def copy_stage(stage):
-    tmp = tempfile.mkdtemp(prefix="t15-copy-")
-    copy = os.path.join(tmp, os.path.basename(os.path.abspath(stage)))
-    shutil.copytree(stage, copy)
-    return tmp, copy
-
-
-class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
-
-    def test_the_tree_the_port_arm_runs_is_a_copy_and_the_package_is_untouched(self):
-        _zip, stage, _blob = package_parts(self)
-        tmp = tempfile.mkdtemp(prefix="t15-copycheck-")
-        try:
-            work = os.path.join(tmp, "work")
-            before = sorted(common.walk_files(stage))
-            copy = check_portable.copy_package_outside(stage, work)
-            with check_portable.PackagedPort(copy, work) as session:
-                self.assertIsInstance(session.port, int)
-            after = sorted(common.walk_files(stage))
-            self.assertEqual(after, before,
-                             "the port family may not leave a single file in the package (%d before, %d after)"
-                             % (len(before), len(after)))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
 class TheWindowPathRunsUnderTheOneSyntaxTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _zip, cls.stage, _blob = package_parts(cls)
+        _zip, cls.package, _blob = package_parts(cls)
 
     def test_an_argument_before_the_dash_dash_is_refused_by_the_packaged_binary(self):
-        root = os.path.abspath(self.stage)
+        root = os.path.abspath(self.package)
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
-            rc, blob = check_portable.run_window_script(
+            rc, blob = window_support.run_window_script(
                 root, operator_call_support.prelude().splitlines() + ["call('state')"], cwd=work,
-                arguments=[check_portable.WINDOW_PATH_STRAY_ARGUMENT])
+                arguments=[window_support.WINDOW_PATH_STRAY_ARGUMENT])
         finally:
             shutil.rmtree(work, ignore_errors=True)
         self.assertEqual(rc, 2, "a word before -- was accepted: \n%s" % blob)
-        self.assertIn(check_portable.WINDOW_PATH_STRAY_ARGUMENT, blob,
+        self.assertIn(window_support.WINDOW_PATH_STRAY_ARGUMENT, blob,
                       "the refusal does not name the word it does not know: \n%s" % blob)
 
 
@@ -86,10 +61,10 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _zip, cls.stage, _blob = package_parts(cls)
+        _zip, cls.package, _blob = package_parts(cls)
 
     def test_the_catalog_is_in_the_package_byte_for_byte(self):
-        staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
+        staged = os.path.join(self.package, common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertTrue(os.path.isfile(staged), "the package has no %s" % common.I18N_CATALOG_REL)
         source = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
@@ -99,15 +74,15 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _zip, cls.stage, _blob = package_parts(cls)
+        _zip, cls.package, _blob = package_parts(cls)
 
     def test_the_reported_port_is_the_one_the_wire_really_answers_on(self):
-        root = os.path.abspath(self.stage)
+        root = os.path.abspath(self.package)
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
-            copy = check_portable.copy_package_outside(root, work)
-            with check_portable.PackagedPort(copy, work) as session:
+            copy = host_support.copy_package_outside(root, work)
+            with host_support.PackagedPort(copy, work) as session:
                 line = session.stdout_line or {}
                 published = session.port_file or {}
                 answer = ask_the_wire(session.port, a_run_request("result['in_the_package'] = True\n"))
@@ -121,33 +96,6 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         self.assertEqual(answer.get("result"), {"in_the_package": True},
                          "the answer came back from a session this criterion did not drive: %r" % (answer,))
 
-
-class TheCounterProofSetTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _zip, cls.stage, _blob = package_parts(cls)
-
-    def assert_red_then_green(self, mutate, needles, check):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            mutate(copy)
-            rc, lines = check(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "the counter-evidence has to be red: %s\n%s" % (needles, blob))
-            for needle in needles:
-                self.assertIn(needle, blob, "the red line has to name %r:\n%s" % (needle, blob))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        rc, lines = check(self.stage)
-        self.assertEqual(rc, 0, "the unmodified package has to turn green:\n%s" % "\n".join(lines))
-
-    def test_proof_2_deleting_the_packaged_catalog_names_it(self):
-        self.assert_red_then_green(
-            lambda tree: os.remove(os.path.join(
-                tree, common.I18N_CATALOG_REL.replace("/", os.sep))),
-            [common.I18N_CATALOG_REL],
-            lambda tree: check_portable.check_catalog_keys(tree, language="en"))
 
 # 截图算子要真窗口（离屏是无头空壳，按缺窗口具名拒绝），所以只注入本平台那个 QPA 插件。
 
@@ -220,37 +168,37 @@ class TheAgentDrivesThatWindowThroughTheMcpClientTest(unittest.TestCase):
                                     " empty): this criterion opens the packaged window and drives it through"
                                     " the mcp client, and the offscreen platform opens no window to drive; start an X"
                                     " or Wayland session and run this again on it")
-        _zip, cls.stage, _blob = package_parts(cls)
+        _zip, cls.package, _blob = package_parts(cls)
         # 缺 mcp 目录 / 包内解释器就红并点名，不是 skip。
-        problems = agent_files_problems(cls.stage)
+        problems = agent_files_problems(cls.package)
         if problems:
             raise AssertionError("\n".join(problems))
-        cls.payload, more = check_portable.packaged_api_exit(cls.stage)
+        cls.payload, more = window_support.packaged_api_exit(cls.package)
         if cls.payload is None:
             raise AssertionError("\n".join(more))
         cls.operators = operators_from_the_exit(cls.payload)
         if not cls.operators:
             raise AssertionError("that export point reports no visible operator at all")
-        cls.work, tried = common.work_dir_outside(common.REPO_ROOT, cls.stage)
+        cls.work, tried = common.work_dir_outside(common.REPO_ROOT, cls.package)
         if cls.work is None:
             raise AssertionError("cannot create a working directory outside the package and outside the repository "
                                  "-- the premise of this criterion (cwd outside, inputs carried in): %s"
                                  % "; ".join(tried))
-        cls.copy = check_portable.copy_package_outside(cls.stage, cls.work)
-        facts, more = check_portable.fixture_facts()
+        cls.copy = host_support.copy_package_outside(cls.package, cls.work)
+        facts, more = window_support.fixture_facts()
         if facts is None:
             raise AssertionError("\n".join(more))
         cls.inbox = os.path.join(cls.work, "in")
         os.makedirs(cls.inbox, exist_ok=True)
         cls.fixtures = {}
-        for name in (check_portable.WINDOW_PATH_MODEL, check_portable.WINDOW_PATH_MOTION):
+        for name in (window_support.WINDOW_PATH_MODEL, window_support.WINDOW_PATH_MOTION):
             target = os.path.join(cls.inbox, name)
             shutil.copyfile(facts[name]["path"], target)
             cls.fixtures[name] = target
-        cls.end_frame = facts[check_portable.WINDOW_PATH_MOTION]["end_frame"]
+        cls.end_frame = facts[window_support.WINDOW_PATH_MOTION]["end_frame"]
         cls.scrub = max(1, cls.end_frame // 2)
-        cls.port = check_portable.PackagedPort(cls.copy, cls.work,
-                                               env=client_env({QT_PLATFORM_ENV: support.QPA_PLATFORM}))
+        cls.port = host_support.PackagedPort(cls.copy, cls.work,
+                                             env=client_env({QT_PLATFORM_ENV: support.QPA_PLATFORM}))
         if cls.port.port is None:
             # setUpClass 抛出后 tearDownClass 不会被调，所以要先把那个进程与工作目录收干净。
             blob = cls.port.blob()[-500:]
@@ -293,8 +241,8 @@ class TheAgentDrivesThatWindowThroughTheMcpClientTest(unittest.TestCase):
 
     def drive(self):
         steps = []
-        calls = door(self.fixtures[check_portable.WINDOW_PATH_MODEL],
-                     self.fixtures[check_portable.WINDOW_PATH_MOTION]) \
+        calls = door(self.fixtures[window_support.WINDOW_PATH_MODEL],
+                     self.fixtures[window_support.WINDOW_PATH_MOTION]) \
             + [("set_preview", {"name": "export"}), ("set_frame", {"frame": self.scrub})]
         for name, params in calls:
             values = tuple(params.values())
@@ -339,7 +287,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _zip, cls.stage, _blob = package_parts(cls)
+        _zip, cls.package, _blob = package_parts(cls)
         cls.tmp = tempfile.mkdtemp(prefix="t15-agent-proof-")
         cls.work = os.path.join(cls.tmp, "work")
         os.makedirs(cls.work, exist_ok=True)
@@ -351,7 +299,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
     def broken_tree(self, name):
         tree = os.path.join(self.tmp, name)
         shutil.rmtree(tree, ignore_errors=True)
-        shutil.copytree(self.stage, tree)
+        shutil.copytree(self.package, tree)
         return tree
 
     def test_a_missing_mcp_folder_is_red_and_names_it(self):
@@ -363,33 +311,28 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         for name in common.MCP_FILES:
             self.assertIn("%s/%s" % (common.MCP_DIR, name), blob,
                           "the red line has to name %s/%s: %s" % (common.MCP_DIR, name, blob))
-        manifest = common.read_json(os.path.join(tree, common.MANIFEST_NAME))
-        rc, lines = check_portable.check_required(tree, manifest)
-        self.assertEqual(rc, 2, "the required-files check did not catch the missing mcp folder: %s"
-                         % "\n".join(lines)[-300:])
-        self.assertIn(common.MCP_PACKAGE_NAME, "\n".join(lines))
         with self.assertRaises(AssertionError) as caught:
             run_mcp_client(tree, ["status"], self.work)
         self.assertIn(common.MCP_PACKAGE_NAME, str(caught.exception),
                       "the failure has to name the client it looked for: %s" % caught.exception)
         data = os.path.join(self.tmp, "host")
         os.makedirs(data, exist_ok=True)
-        cli = os.path.join(self.stage, common.CLI_PACKAGE_NAME)
+        cli = os.path.join(self.package, common.CLI_PACKAGE_NAME)
         env = client_env({"MMDM_DATA_DIR": data})
-        start_rc, start_out, start_err = check_portable.run_the_packaged_cli(cli, ["--session", "start"],
-                                                                           self.work, env=env)
+        start_rc, start_out, start_err = host_support.run_the_packaged_cli(cli, ["--session", "start"],
+                                                                          self.work, env=env)
         try:
             self.assertEqual(start_rc, 0, "the packaged command line program did not hold a session (%s):"
                              " without one there is nothing for the mcp client to drive"
                              % (start_err or start_out)[-300:])
-            proc = run_mcp_client(self.stage, ["run", "-"], self.work, data_dir=data,
+            proc = run_mcp_client(self.package, ["run", "-"], self.work, data_dir=data,
                                   stdin=b"result = {'restored': True}\n")
             self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
                              % proc.stderr.decode("utf-8", "replace")[-300:])
             self.assertEqual(json.loads(proc.stdout.decode("utf-8")), {"restored": True},
                              "the restored mcp client ran but handed no result back: %r" % proc.stdout[-200:])
         finally:
-            check_portable.run_the_packaged_cli(cli, ["--session", "stop"], self.work, env=env)
+            host_support.run_the_packaged_cli(cli, ["--session", "stop"], self.work, env=env)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -41,7 +41,7 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         env = dict(os.environ)
         env["MMDM_PACK_EXE_DIR"] = EMPTY_EXE_DIR
         env.pop(support.PACKAGE_ARCHIVE_ENV, None)
-        env.pop(support.PACKAGE_STAGE_ENV, None)
+        env.pop(support.PACKAGE_ROOT_ENV, None)
         proc = subprocess.run([PYTHON, RUN_ALL, "--pattern", "test_08_qt_whitelist.py", "-j", "1",
                                "--tier", "full"],
                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
