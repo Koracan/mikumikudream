@@ -406,20 +406,16 @@ def generated_files():
 
 
 def collect(package_root, qt_root, verbose=True):
-    """按白名单收 Qt 文件；-> (rc, 行, 记录)。"""
-    lines, records = [], []
+    """按白名单收 Qt 文件；-> (rc, 行)。"""
+    lines = []
     for rel in whitelist_paths(qt_root):
         source = source_path(qt_root, rel)
         if not os.path.isfile(source):
             return 2, lines + ["[FAIL] the Qt whitelist entry %s is not in %s (is the Qt install incomplete?)"
-                               % (rel, source)], records
+                               % (rel, source)]
         target = os.path.join(package_root, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(source, target)
-        records.append({"path": rel,
-                        "source": source_label(rel),
-                        "sha256": common.sha256_file(target),
-                        "size": os.path.getsize(target)})
         if verbose:
             lines.append("[INFO]   %s <- %s" % (rel, source_label(rel)))
     for rel, text, why in generated_files():
@@ -427,11 +423,9 @@ def collect(package_root, qt_root, verbose=True):
         os.makedirs(os.path.dirname(target) or package_root, exist_ok=True)
         with open(target, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        records.append({"path": rel, "source": "generated:<the package layout>",
-                        "sha256": common.sha256_file(target), "size": os.path.getsize(target)})
         if verbose:
             lines.append("[INFO]   %s <- generated (%s)" % (rel, why))
-    return 0, lines, records
+    return 0, lines
 
 
 def _is_elf(path):
@@ -602,10 +596,11 @@ def main(argv=None):
         print("[INFO] %d in total" % len(listed))
         return 0 if listed else 2
     if args.collect_into:
-        rc, lines, records = collect(args.collect_into, qt_root)
+        rc, lines = collect(args.collect_into, qt_root)
         for line in lines:
             print(line)
-        print("[OK] collected %d Qt files" % len(records) if rc == 0 else "[FAIL] the collection failed")
+        count = len(whitelist_paths(qt_root)) + len(generated_files())
+        print("[OK] collected %d Qt files" % count if rc == 0 else "[FAIL] the collection failed")
         return rc
     rc, lines = crosscheck(qt_root, args.exe)
     for line in lines:

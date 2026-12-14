@@ -203,16 +203,11 @@ else:
     PYSIDE6_DROPPED.update(PYSIDE6_DROPPED_POSIX)
 
 #: 解释器自己写出来的，不是 wheel 的内容：装过的那份前缀里有，刚解开的那份里没有。
-PYSIDE6_IGNORED = {
-    "*-*.dist-info/INSTALLER":
-        "pip's bookkeeping: it only exists where pip did the install, and the package is not a pip installation",
-    "*-*.dist-info/REQUESTED":
-        "pip's bookkeeping: it only exists where somebody asked for that wheel by name, and the package is not a "
-        "pip installation",
-    "*/__pycache__/**":
-        "compiled bytecode: it keeps the absolute source path of the machine that compiled it, and the interpreter "
-        "writes its own on the first run anyway",
-}
+PYSIDE6_IGNORED = (
+    "*-*.dist-info/INSTALLER",
+    "*-*.dist-info/REQUESTED",
+    "*/__pycache__/**",
+)
 
 #: 这几份绑定要的 Qt 模块不在这份 Qt 里：钉住的安装只装 qtbase + qtdeclarative（qtsvg 与 qttools 不在其中），
 #: 所以这些扩展模块在包里根本 import 不起来。与其发一份起不来的文件，不如说清为什么没有它。
@@ -246,9 +241,9 @@ def decision(rel):
     for pattern, why in PYSIDE6_DROPPED.items():
         if matches(rel, pattern):
             return "drop", why
-    for pattern, why in PYSIDE6_IGNORED.items():
+    for pattern in PYSIDE6_IGNORED:
         if matches(rel, pattern):
-            return "ignore", why
+            return "ignore", ""
     return "unknown", ""
 
 
@@ -272,18 +267,11 @@ def source_files(site):
     return sorted(found)
 
 
-def dropped_table():
-    """整张剪裁表（含按名字点名的那几份），给清单与两向核用。"""
-    merged = dict(PYSIDE6_DROPPED)
-    merged.update(PYSIDE6_DROPPED_BY_NAME)
-    return merged
-
-
 def table_problems(site):
     """两向核这张剪裁表本身：表里每条都得命中，源里的每个文件都得有决定。"""
     files = source_files(site)
     problems = []
-    for pattern in dropped_table():
+    for pattern in list(PYSIDE6_DROPPED) + list(PYSIDE6_DROPPED_BY_NAME):
         if pattern in PYSIDE6_MAY_BE_ABSENT:
             continue
         if not any(matches(rel, pattern) for rel in files):
@@ -338,18 +326,18 @@ def site_in(source_root):
 
 
 def collect(package_root, prefix, verbose=True):
-    """把前缀里那份钉住的安装收进包；-> (rc, 行, 记录)。"""
+    """把前缀里那份钉住的安装收进包；-> (rc, 行)。"""
     rc, lines = verify_pyside6.check(prefix)
     if rc != 0:
         return 2, lines + ["[FAIL] the installed bindings are not the pinned ones, so nothing is collected: install "
-                           "them with mise run fetch_pyside6"], []
+                           "them with mise run fetch_pyside6"]
     source = site_in(prefix)
     problems = table_problems(source)
     if problems:
-        return 2, lines + problems, []
+        return 2, lines + problems
     target = os.path.join(package_root, SITE_IN_PACKAGE.replace("/", os.sep))
     os.makedirs(target, exist_ok=True)
-    records, kept, dropped, ignored = [], 0, 0, 0
+    kept, dropped, ignored = 0, 0, 0
     for rel in source_files(source):
         got, _why = decision(rel)
         if got == "ignore":
@@ -363,14 +351,12 @@ def collect(package_root, prefix, verbose=True):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copyfile(full, out)
         kept += 1
-        records.append({"path": "%s/%s" % (SITE_IN_PACKAGE, rel), "source": "<site-packages>/%s" % rel,
-                        "sha256": common.sha256_file(out), "size": os.path.getsize(out)})
         if verbose and rel.endswith(".pyd"):
             lines.append("[INFO]   %s <- <site-packages>/%s" % ("%s/%s" % (SITE_IN_PACKAGE, rel), rel))
     lines.append("[OK] the bindings are in the package: %d files under %s (PySide6 %s, the Qt pin) -- %d wheel files "
                  "do not ship (each one has its reason in PYSIDE6_DROPPED), %d interpreter files were skipped"
                  % (kept, SITE_IN_PACKAGE, verify_pyside6.PIN, dropped, ignored))
-    return 0, lines, records
+    return 0, lines
 
 
 def check_package(package_root):
@@ -452,7 +438,7 @@ def main(argv=None):
     if not prefix:
         print("[FAIL] no CPython prefix was given (--root or $%s)" % verify_pyside6.PREFIX_ENV, file=sys.stderr)
         return 3
-    rc, lines, _records = collect(os.path.abspath(args.collect_into or "."), os.path.abspath(prefix))
+    rc, lines = collect(os.path.abspath(args.collect_into or "."), os.path.abspath(prefix))
     for line in lines:
         print(line)
     return rc
