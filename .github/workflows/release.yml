@@ -47,8 +47,6 @@ jobs:
       MISE_WINDOWS_SHIM_MODE: exe
       CCACHE_MAXSIZE: 3G
       CCACHE_COMPRESS: "1"
-      # the cold build + link of test_36 outruns the 360 s stall guard on a 2-core runner
-      MMDM_TEST_STALL_TIMEOUT: "3600"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2

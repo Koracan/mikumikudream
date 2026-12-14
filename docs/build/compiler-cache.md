@@ -30,5 +30,5 @@
 ## 3. 上限、清理、例外
 
 - 缓存目录在树外，`mise run clean` 碰不到它；上限 `CCACHE_MAXSIZE`（默认 10G），满了 ccache 自己按 LRU 清。整份丢掉：`ccache -C`，或删掉那个目录。
-- 便携构建不吃缓存：发布字节不该取决于谁先编过。此时点名 `MMDM_COMPILER_CACHE=ccache` 被拒绝（rc 10）。
+- 便携构建不吃缓存：此时点名 `MMDM_COMPILER_CACHE=ccache` 被拒绝（rc 10）。
 - 缺工具：`mise use -g ccache@4.14.2`，装完 `auto` 自动接上。

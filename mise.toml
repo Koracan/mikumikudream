@@ -63,7 +63,7 @@ env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "O
 run = "mise run build"
 
 [tasks.pack]
-description = "Portable-build + check + pack（.zip or .tar.gz）-> build/dist/"
+description = "Portable-build + install + archive（directory + .zip or .tar.gz）-> build/dist/"
 depends = ["portable-build"]
 run = "python tools/portable/pack_portable.py"
 

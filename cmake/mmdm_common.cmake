@@ -7,27 +7,10 @@ function(mmdm_set_runtime_library target)
   endif()
 endfunction()
 
-# MSVC 链接器把构建时刻写进 PE 头；/Brepro 让同一批目标文件重链仍逐字节相同。
-# 静态库与 UTILITY 没有链接步，不加。
-function(mmdm_apply_deterministic_link target)
-  if(NOT MSVC)
-    return()
-  endif()
-  get_target_property(_mmdm_kind ${target} TYPE)
-  if(NOT _mmdm_kind)
-    message(FATAL_ERROR "mmdm_apply_deterministic_link(${target})：这个 target 不存在")
-  endif()
-  if(_mmdm_kind STREQUAL "STATIC_LIBRARY" OR _mmdm_kind STREQUAL "UTILITY")
-    return()
-  endif()
-  target_link_options(${target} PRIVATE /Brepro)
-endfunction()
-
-# 自己 target 的公共设置：运行时库、可复现链接、UTF-8 源码。
+# 自己 target 的公共设置：运行时库、UTF-8 源码。
 # cl 默认按 GBK 解释源码里的中文常量，所以加 /utf-8。
 function(mmdm_apply_common_settings target)
   mmdm_set_runtime_library(${target})
-  mmdm_apply_deterministic_link(${target})
   if(MSVC)
     target_compile_options(${target} PRIVATE /utf-8)
   endif()

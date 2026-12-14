@@ -17,7 +17,7 @@ mise run bench-analyze show <一份读数>
 ## test 三档和 pattern
 
 - `fast` 是平时迭代使用档位，只需要 `build` 产物。
-- `full` 是 `fast` 的超集，包括 `fast` 的所有模块、需要 `portable-build` 的模块和慢模块。
+- `full` 是 `fast` 的超集，包括 `fast` 的所有模块、便携构建与真实归档验收的模块和慢模块。
 - `self-test` 是对仓库内非产品侧的测试，包括 `tests/`，`tools/` 等。
 - `--pattern` 是文件名 Glob，会无视档位收集匹配的模块。
 - 文件名里的编号只是顺序，无语义。

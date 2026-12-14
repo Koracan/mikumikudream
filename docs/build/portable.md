@@ -5,20 +5,19 @@
     set MMDM_QT_ROOT=<Qt 安装根>      # Linux 上 mise run fetch_qt 之后就找得到，不用设
     mise run pack
 
-`mise run pack` 先跑全部判据再打归档，判据不过就不出包 —— 坏包比没有包更坏。只建不打包用
-`mise run portable-build`。构建目录、产物目录与全部默认值在 `mise.toml` 与 `tools/portable/pack_portable.py`。
+`mise run pack` 依次做便携构建、普通 Python 安装与归档；只构建不打包用 `mise run portable-build`。
+构建目录、产物目录与全部默认值在 `mise.toml` 与 `tools/portable/pack_portable.py`。
 产物（`build/**` 被 `.gitignore` 覆盖）：
 
-    build\dist\MikuMikuDream-<版本>-<平台>-portable.<扩展名>   发布物
-    build\dist\MikuMikuDream-<版本>-*.build-info.json          生成时间等（不进包）
-    build\dist\stage\                                         暂存（解开的包树）
+    build\dist\MikuMikuDream-<版本>-<平台>-portable\              包目录（解压即用）
+    build\dist\MikuMikuDream-<版本>-<平台>-portable.<扩展名>      单根归档，根里只有同名目录
 
 ## 1. 包里该有什么
 
 包本身是产品：包里多一份文件就是改了已有产物的语义。包内布局、Qt 与绑定的白名单、许可清单、随包文本表都只有
-一份 —— `tools/portable/portable_common.py`；判据两向核（表里每条都要命中，包里每份文件都要有决定），加一份
-随包文本就是在那张表里加一行。Qt 的候选由 `tools/runtime/deploy_qt.py` 自己造环境：起 `windeployqt` 的 `PATH`
-只留 pin 的那一份 Qt 的 `bin`，不吃调用者机器上的。
+一份 —— `tools/portable/portable_common.py`；加一份随包文本就是在那张表里加一行。Qt 的候选由
+`tools/runtime/deploy_qt.py` 自己造环境：起 `windeployqt` 的 `PATH` 只留 pin 的那一份 Qt 的 `bin`，不吃调用者
+机器上的。
 
 Windows 的包内布局：三个程序、5 个 VC++ 运行库与 `python3XX.dll` 在包根，Qt 的 30 个 DLL 与它的插件目录
 （`platforms`、`styles` …）都在 `lib/`，`plugins/` 只有应用自己的插件，`qml/` 在包根，CPython 整个在 `python/`
@@ -27,7 +26,7 @@ Windows 的包内布局：三个程序、5 个 VC++ 运行库与 `python3XX.dll`
 `python/python.manifest` 由打包器生成、逐条列出加载器可以从那个目录里解析的名字；依赖两侧都不写
 `processorArchitecture`（写一侧就 14001）。这两个目录名是承重的：改它要同时改 `cmake/mmdm_common.cmake` 里那两次
 `mmdm_attach_package_dependencies` 的参数与打包器写的那两份清单。构建树里那两份便携 exe 因此起不来（那里没有
-`lib/` 与 `python/`），打包器读出口时跑的是暂存树里那一份。
+`lib/` 与 `python/`），打包器读出口时跑的是装好的包目录里那一份。
 
 ## 2. 随包的文档是生成的
 
@@ -47,29 +46,23 @@ stub 形态（同一份签名、函数体为空），包里那份就是这些字
 在 `i18n/readme_prose[.<lang>].txt`，打包时每种渲染一次，散文源不进包。缺一份、多一份、`{{action:…}}` 在目录里
 没有那一列、标题不写 `%version` 或正文写死版本号，都直接打包红。不回落英文：回落就是两份 README 又变成同一份。
 
-## 4. 逐字节可复现
+## 4. 净化环境验收
 
-归档的字节不取决于谁在哪台机器上打的：zip 的文件顺序、mtime、压缩级别与元数据钉在 `portable_common.py` 的
-`write_archive`；exe 的字节在链接期就定下来（`/Brepro`，`cmake/mmdm_common.cmake`），构建时刻只进包外的
-`build-info.json`。判据分两半：快档读构建图（每条 link.exe 的链接行都要带那个开关），全量档在探针目录里真链
-两次比字节。
-
-## 5. 净化环境验收
+`mise run test --tier full` 在包外净化环境验证真实归档；单跑那几条：
 
     <python> tests/run_all.py --tier full --pattern "test_11_portable_package.py|test_16_packaged_acceptance_extended.py" --mmdm build\mmdm.exe
 
 那批用例把归档解到仓库外、剥掉 `PATH` 上的 Qt / Python、清空所有 `MMDM_*`、cwd 定在包外，然后判 CLI、GUI、
-绑定、stub 解释器、窗口路径、控制端口与无窗口宿主。反证走另一条路：改坏包、不改判据，每条都必须红并点名改坏
-的是哪一样（`tools/portable/check_portable.py --root <包树> --self-test` 是同一批反证的入口）。
+绑定、stub 解释器、窗口路径、控制端口与无窗口宿主。
 
-## 6. 便携数据落在哪
+## 5. 便携数据落在哪
 
 - 解到可写的位置，数据就在 exe 旁；解到不可写的位置（Program Files、只读介质）落到
   `%LOCALAPPDATA%\MikuMikuDream`、发一条可见的 `[WARN]`，rc 仍是 0。
 - 打印模式、数据根、四个子目录与为什么是这一处：`mmdm.exe --data-dir`。逃生口是 `$MMDM_DATA_DIR` 与
   `$MMDM_DATA_MODE`。
 
-## 7. 依赖与它们的义务
+## 6. 依赖与它们的义务
 
 - Qt 与绑定：pin、白名单、许可与剪裁各只有一份（`tools/runtime/` 与 `portable_common.py`）。Qt 是 LGPL-3.0-only：
   正文与源码获取途径随包。
@@ -80,7 +73,7 @@ stub 形态（同一份签名、函数体为空），包里那份就是这些字
 - Linux 的底线：glibc、libstdc++、libxcb-*、libxkbcommon-x11、libxcb-cursor0、fontconfig/freetype、libGL，以及
   ICU 74（nanoem 用系统那份；Qt 自带 ICU 73 随包走，两条 ABI 互不相干）。
 
-## 8. 发布
+## 7. 发布
 
 `release` 工作流只有手动触发一条路：输入的 `v<版本>` 必须等于顶层 `CMakeLists.txt` 的 `project(... VERSION ...)`，
 不等就在第一步红；Windows 与 Linux 各自出包、各跑 `full` 与 `self-test` 两档，两边都绿才把两个归档挂到同名

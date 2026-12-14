@@ -46,7 +46,7 @@ USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
                          tree's own orphan windows (see "orphan windows" below)
   --keep GLOB            keep one more path (glob against the repo-relative path, "build/mine";
                          repeatable; a directory that matches is kept whole)
-  --purge GLOB           delete even a whitelisted path ("build/dist/stage"); repeatable
+  --purge GLOB           delete even a whitelisted path ("build/dist"); repeatable
   -h | --help | /?       this text
 
 what is deleted:
@@ -102,7 +102,7 @@ BUILD_KEEP_DIRS = {
         " and every item's reading here, and a report quotes the exact path, so deleting it is a"
         " deliberate act (`--purge build/bench-results`)",
     "dist":
-        "the portable package's product directory (the zip + the staging tree; `mise run pack`)",
+        "the portable package's product directory (the package directory + archive; `mise run pack`)",
     ".cache":
         "clangd LSP cache",
     "generated":
@@ -408,7 +408,7 @@ def parse_arguments(argv):
         if lowered in ("--keep", "--purge"):
             if index + 1 >= len(argv):
                 return "refuse", ["%s takes a value: a path or glob relative to the repo root, e.g."
-                                  " \"%s build/dist/stage\"" % (token, token)]
+                                  " \"%s build/dist\"" % (token, token)]
             (keep if lowered == "--keep" else purge).append(
                 argv[index + 1].replace("\\", "/").strip("/"))
             index += 2

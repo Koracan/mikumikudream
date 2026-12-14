@@ -70,8 +70,8 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
   runner arguments (the whole line goes to tests/run_all.py):
     --tier fast|full|self-test
                           fast (default) = the fast tier; full = the full tier (release /
-                          wrap-up), which also builds the portable variant that the packaging
-                          pre-stage consumes; self-test = the criteria that judge the repository's
+                          wrap-up), which also builds the portable variant the real-archive
+                          acceptance packs; self-test = the criteria that judge the repository's
                           non-product half (the test machine + the readings machine), dev variant only
     --jobs N / -j N       worker processes
     --pattern GLOB        run only the matching cases (a segment without a suffix gets .py filled
@@ -184,8 +184,8 @@ def build_plan(task_flags, runner_args):
                 "  the runner's stale guard still applies (only --allow-stale-binary lets a"
                 " stale one through)"], []
     if tier == FULL_TIER:
-        return ["tier full: the full tier measures build/%s and its packaging pre-stage consumes"
-                " the portable variant, so this run builds both" % EXE_NAME,
+        return ["tier full: the full tier measures build/%s and packs the real archive from the"
+                " portable variant, so this run builds both" % EXE_NAME,
                 "  mise run build           (dev      -> %s)" % os.path.abspath(env_build_dir()),
                 "  mise run portable-build  (portable -> %s)"
                 % os.path.abspath(pack_exe_dir())], ["build", "portable-build"]
