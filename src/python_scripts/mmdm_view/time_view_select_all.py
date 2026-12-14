@@ -37,6 +37,3 @@ def select_every_shown_key():
         if row['kind'] in AGGREGATE:
             continue
         call('_select_keys', row=row['identity'], first_frame=start, mode='add')
-
-
-select_every_shown_key()

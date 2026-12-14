@@ -3,7 +3,7 @@ import shutil
 import tempfile
 
 import mmdm
-from mmdm import i18n
+from mmdm import i18n, window
 from mmd_pmm import pmm
 from mmd_pmm import tracks
 from mmd_pmm import vmd
@@ -36,14 +36,6 @@ def _state():
 
 def _one_line(text):
     return ' '.join(str(text).split())
-
-
-def _say(say, line, told):
-    #   The stdout copy is the log a driver reads and stays English; the row is the sentence this plugin's own
-    #   catalog gives, translated here because this importer is one of the speakers.
-    print(line)
-    if say is not None:
-        say(told)
 
 
 def _told(key, english, *values):
@@ -94,20 +86,19 @@ def _camera_file(project, directory):
     return path, len(rows)
 
 
-def _may_replace(say):
+def _may_replace():
     if not _state()['dirty']:
         return True
-    from mmdm import window
     answer = window.choice('plugin.mmd_pmm.replace.title', 'plugin.mmd_pmm.replace.question',
                                  REPLACE_BUTTONS)
     if answer == 'save':
-        import commands
-        commands.the_commands.save_project()
+        from mmdm_file import save_project
+        save_project.main()
         return not _state()['dirty']
     return answer == 'discard'
 
 
-def _import_model(model, directory, work, index, notes, say):
+def _import_model(model, directory, work, index, notes):
     path = model.path
     if path.lower().endswith(_PMD):
         shown = _resolved_path(path, directory) or path
@@ -132,8 +123,8 @@ def _import_model(model, directory, work, index, notes, say):
     if imported.bone_names_over:
         english = ('%s: %d bone name(s) are over %d CP932 bytes and are cut in the VMD'
                    % (resolved, imported.bone_names_over, vmd.NAME_BYTES))
-        _say(say, english, _told('plugin.mmd_pmm.note.bone_names_over', english, resolved,
-                                 imported.bone_names_over, vmd.NAME_BYTES))
+        window.message('plugin.mmd_pmm.note.bone_names_over', english, resolved,
+                       imported.bone_names_over, vmd.NAME_BYTES)
     motion_path, bone_keys, morph_keys, ik_keys = _motion_file(model, work, index)
     if motion_path is not None:
         landed = _call('open_motion', path=motion_path)
@@ -179,9 +170,9 @@ def _not_imported(project, notes):
     return phrases, told
 
 
-def import_project(path, say=None):
+def import_project(path):
     project = pmm.load(path)
-    if not _may_replace(say):
+    if not _may_replace():
         return False
     aspect = project.camera_aspect
     if aspect is None:
@@ -198,7 +189,7 @@ def import_project(path, say=None):
     work = tempfile.mkdtemp(prefix='mmdm-pmm-')
     try:
         for index, model in enumerate(project.models):
-            landed = _import_model(model, directory, work, index, notes, say)
+            landed = _import_model(model, directory, work, index, notes)
             if landed is None:
                 continue
             imported += 1
@@ -215,7 +206,6 @@ def import_project(path, say=None):
     if left_out:
         english = ('imported %d model(s): %d bone key(s), %d morph key(s), %d ik key(s), %d camera key(s);'
                    ' not imported: %s' % (imported, bone_keys, morph_keys, ik_keys, camera_keys, ', '.join(left_out)))
-        _say(say, english,
-             _told('plugin.mmd_pmm.summary', english, imported, bone_keys, morph_keys, ik_keys, camera_keys,
-                   ', '.join(left_out_told)))
+        window.message('plugin.mmd_pmm.summary', english, imported, bone_keys, morph_keys, ik_keys, camera_keys,
+                       ', '.join(left_out_told))
     return True

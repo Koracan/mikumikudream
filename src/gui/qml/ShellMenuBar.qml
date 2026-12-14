@@ -6,15 +6,10 @@ MenuBar {
     objectName: "mmdm_menubar"
     Component.onCompleted: backend.register_named("mmdm_menubar", bar)
 
-    //   The File menu is this file's own rows: each of them is an Action, so a criterion finds it by its object name and
-    //   triggers it, and the one translation pass fills its words. The six that run a command of the data root are off
-    //   while that module is not there; a disabled Action's trigger is not evaluated at all.
-    Menu {
+    ShellMenu {
         id: fileMenu
         objectName: "mmdm_menu_file"
         Component.onCompleted: backend.register_named("mmdm_menu_file", fileMenu)
-        delegate: ShellMenuRow {
-        }
 
         ShellAction {
             objectName: "mmdm_action_new_project"
@@ -23,32 +18,27 @@ MenuBar {
 
         ShellAction {
             objectName: "mmdm_action_import_pmx"
-            enabled: backend.commandsReady
-            onTriggered: commands.import_model()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_import_vmd"
-            enabled: backend.commandsReady
-            onTriggered: commands.import_motion()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_open_project"
-            enabled: backend.commandsReady
-            onTriggered: commands.open_project()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_save_project"
-            enabled: backend.commandsReady
-            onTriggered: commands.save_project()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_export_baked_vmd"
-            enabled: backend.commandsReady
-            onTriggered: commands.export_baked_vmd()
+            enabled: pythonConnected
         }
 
         MenuSeparator {
@@ -56,19 +46,14 @@ MenuBar {
 
         ShellAction {
             objectName: "mmdm_action_quit"
-            enabled: backend.commandsReady
             onTriggered: backend.quit()
         }
     }
 
-    //   The Edit menu is this file's own rows as well: undo and redo are greyed while the history holds nothing to move,
-    //   and the start-frame row runs the data root's dialog command as the File rows do.
-    Menu {
+    ShellMenu {
         id: editMenu
         objectName: "mmdm_menu_edit"
         Component.onCompleted: backend.register_named("mmdm_menu_edit", editMenu)
-        delegate: ShellMenuRow {
-        }
 
         ShellAction {
             objectName: "mmdm_action_undo"
@@ -92,44 +77,33 @@ MenuBar {
         //   the reading's own sentence about why.
         ShellAction {
             objectName: "mmdm_action_external_parent"
-            enabled: backend.propertiesPanel.externalParentRow
+            enabled: backend.propertiesPanel.externalParentRow && pythonConnected
             reason: backend.propertiesPanel.externalParentRowProblem
-            onTriggered: commands.external_parent()
         }
 
         ShellAction {
             objectName: "mmdm_action_copy_keys"
-            enabled: backend.commandsReady
-            onTriggered: commands.copy_keys()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_cut_keys"
-            enabled: backend.commandsReady
-            onTriggered: commands.cut_keys()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_paste_keys"
-            enabled: backend.commandsReady
-            onTriggered: commands.paste_keys()
-        }
-
-        ShellAction {
-            objectName: "mmdm_action_paste_keys_relatively"
-            enabled: backend.commandsReady
-            onTriggered: commands.paste_keys_relatively()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_select_all_keys"
-            onTriggered: backend.select_all_keys()
+            enabled: pythonConnected
         }
 
         ShellAction {
             objectName: "mmdm_action_edit_start_frame"
-            enabled: backend.commandsReady
-            onTriggered: commands.set_start_frame()
+            enabled: pythonConnected
         }
 
         MenuSeparator {
@@ -138,25 +112,14 @@ MenuBar {
         //   The physics configuration's box: it keeps no value of its own, so this row only opens it.
         ShellAction {
             objectName: "mmdm_action_physics_config"
-            enabled: backend.commandsReady
-            onTriggered: commands.physics_config()
+            enabled: pythonConnected
         }
     }
 
-    //   The View menu is this file's own rows too. A row that holds a cell starts checked from that cell and hands the
-    //   tick it now carries - the state the click asks for - to the window's own method; the two previews are one
-    //   exclusive group, so the row already chosen cannot be clicked off what it chooses.
-    Menu {
+    ShellMenu {
         id: viewMenu
         objectName: "mmdm_menu_view"
         Component.onCompleted: backend.register_named("mmdm_menu_view", viewMenu)
-        delegate: ShellMenuRow {
-        }
-
-        ActionGroup {
-            id: thePreviewGroup
-            exclusive: true
-        }
 
         ShellAction {
             objectName: "mmdm_action_view_viewport"
@@ -193,29 +156,6 @@ MenuBar {
             onTriggered: backend.setAttached(checked)
         }
 
-        ShellAction {
-            objectName: "mmdm_action_view_physics"
-            checkable: true
-            checked: backend.physicsOn
-            onTriggered: backend.setPhysics(checked)
-        }
-
-        ShellAction {
-            objectName: "mmdm_action_view_preview_export"
-            checkable: true
-            checked: backend.previewName === "export"
-            ActionGroup.group: thePreviewGroup
-            onTriggered: backend.setPreview("export")
-        }
-
-        ShellAction {
-            objectName: "mmdm_action_view_preview_real_time"
-            checkable: true
-            checked: backend.previewName === "real-time"
-            ActionGroup.group: thePreviewGroup
-            onTriggered: backend.setPreview("real-time")
-        }
-
         MenuSeparator {
         }
 
@@ -241,11 +181,28 @@ MenuBar {
         }
 
         ShellAction {
-            objectName: "mmdm_action_view_reset_physics"
-            onTriggered: backend.resetPhysics()
+            objectName: "mmdm_action_view_overlay"
+            checkable: true
+            checked: backend.overlayVisible
+            onTriggered: backend.setDisplay("overlay", checked)
         }
 
-        MenuSeparator {
+        ShellAction {
+            objectName: "mmdm_action_view_console"
+            checkable: true
+            checked: backend.consoleVisible
+            onTriggered: backend.setPanel("console", checked)
+        }
+    }
+
+    ShellMenu {
+        id: playbackMenu
+        objectName: "mmdm_menu_playback"
+        Component.onCompleted: backend.register_named("mmdm_menu_playback", playbackMenu)
+
+        ActionGroup {
+            id: thePreviewGroup
+            exclusive: true
         }
 
         ShellAction {
@@ -253,16 +210,6 @@ MenuBar {
             checkable: true
             checked: backend.playing
             onTriggered: backend.setPlaying(checked)
-        }
-
-        ShellAction {
-            objectName: "mmdm_action_view_bones"
-            checkable: true
-            checked: backend.bonesVisible
-            onTriggered: backend.setDisplay("bones", checked)
-        }
-
-        MenuSeparator {
         }
 
         ShellAction {
@@ -285,20 +232,42 @@ MenuBar {
             onTriggered: backend.stepFrame(10)
         }
 
+        MenuSeparator {
+        }
+
         ShellAction {
-            objectName: "mmdm_action_view_console"
+            objectName: "mmdm_action_view_physics"
             checkable: true
-            checked: backend.consoleVisible
-            onTriggered: backend.setPanel("console", checked)
+            checked: backend.physicsOn
+            onTriggered: backend.setPhysics(checked)
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_preview_export"
+            checkable: true
+            checked: backend.previewName === "export"
+            ActionGroup.group: thePreviewGroup
+            onTriggered: backend.setPreview("export")
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_preview_real_time"
+            checkable: true
+            checked: backend.previewName === "real-time"
+            ActionGroup.group: thePreviewGroup
+            onTriggered: backend.setPreview("real-time")
+        }
+
+        ShellAction {
+            objectName: "mmdm_action_view_reset_physics"
+            onTriggered: backend.resetPhysics()
         }
     }
 
-    Menu {
+    ShellMenu {
         id: helpMenu
         objectName: "mmdm_menu_help"
         Component.onCompleted: backend.register_named("mmdm_menu_help", helpMenu)
-        delegate: ShellMenuRow {
-        }
 
         ShellAction {
             objectName: "mmdm_action_help_usage"

@@ -30,7 +30,7 @@ ROWS = ("mmdm_action_view_viewport", "mmdm_action_view_timeline", "mmdm_action_v
         "mmdm_action_view_properties", "mmdm_action_view_attach", "mmdm_action_view_physics",
         "mmdm_action_view_preview_export", "mmdm_action_view_preview_real_time", "mmdm_action_view_gizmo",
         "mmdm_action_view_grid", "mmdm_action_view_axes", "mmdm_action_view_reset_physics",
-        "mmdm_action_play_pause", "mmdm_action_view_bones", "mmdm_action_step_back_one",
+        "mmdm_action_play_pause", "mmdm_action_view_overlay", "mmdm_action_step_back_one",
         "mmdm_action_step_forward_one", "mmdm_action_step_back_ten", "mmdm_action_step_forward_ten",
         "mmdm_action_view_console")
 PANELS = {"mmdm_action_view_viewport": ("viewport", "mmdm_viewport"),
@@ -42,7 +42,7 @@ STEPS = {"mmdm_action_step_back_one": -1, "mmdm_action_step_forward_one": 1,
          "mmdm_action_step_back_ten": -10, "mmdm_action_step_forward_ten": 10}
 TICKS = tuple(PANELS) + ("mmdm_action_view_attach", "mmdm_action_view_physics", "mmdm_action_view_preview_export",
                          "mmdm_action_view_preview_real_time", "mmdm_action_view_gizmo", "mmdm_action_view_grid",
-                         "mmdm_action_view_axes", "mmdm_action_view_bones", "mmdm_action_play_pause")
+                         "mmdm_action_view_axes", "mmdm_action_view_overlay", "mmdm_action_play_pause")
 
 PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import json
@@ -119,7 +119,7 @@ def the_rows():
         out[name] = None if found is None else {
             "text": found.property("text"), "tip": found.property("toolTip"),
             "shortcut": found.property("shortcutText"), "checkable": found.property("checkable"),
-            "checked": found.property("checked")}
+            "checked": found.property("checked"), "menu": found.parent().objectName()}
     return out
 
 
@@ -135,7 +135,7 @@ def words(language):
     face.data("set_language", language=language)
     os.reload_environ()
     say(arm="words", language=language,
-        expect_title=i18n.tr("menu.view"),
+        expect_title=i18n.tr("menu.view"), playback_title=i18n.tr("menu.playback"),
         expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
         expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
         keymap=the_keymap())
@@ -143,7 +143,8 @@ def words(language):
 
 def the_words(language):
     say(arm="words_rows", language=language,
-        title=scene.findChild(QObject, MENU).property("title"), rows=the_rows())
+        title=scene.findChild(QObject, MENU).property("title"), rows=the_rows(),
+        playback=scene.findChild(QObject, "mmdm_menu_playback").property("title"))
 '''
 
 REQUESTS = (
@@ -167,7 +168,7 @@ REQUESTS = (
     ("after the operator", 'say(arm="panels", label="the panels moved", cells=panel_cells(), ticks=ticks())\n'),
     ("display clicks", 'before = ticks()\n'
                        'for name in ("mmdm_action_view_gizmo", "mmdm_action_view_grid", "mmdm_action_view_axes",\n'
-                       '             "mmdm_action_view_bones"):\n'
+                       '             "mmdm_action_view_overlay"):\n'
                        '    row(name).trigger(None)\n'
                        'say(arm="clicks", label="the display rows", before=before, after=ticks())\n'),
     ("after the display clicks", 'say(arm="display", label="the display clicks", cells=display(False), ticks=ticks())\n'),
@@ -247,7 +248,7 @@ REQUESTS = (
              'call("play_pause", playing=False)\n'
              'before = display(False)\n'
              'answer = window.press_key(key="c")\n'
-             'out["mmdm_action_view_bones"] = {"lands_on": answer["lands_on"],\n'
+             'out["mmdm_action_view_overlay"] = {"lands_on": answer["lands_on"],\n'
              '                                 "before": before, "after": display(False)}\n'
              'say(arm="keys", keys=out)\n'),
 )
@@ -303,9 +304,14 @@ class TheViewRowsTest(unittest.TestCase):
             self.assertEqual(arm["title"], arm["expect_title"],
                              "the View title reads %r in %s where the catalog says %r"
                              % (arm["title"], language, arm["expect_title"]))
+            self.assertEqual(arm["playback"], arm["playback_title"])
             for name in ROWS:
                 cells = arm["rows"][name]
                 self.assertIsNotNone(cells, "the window has no row named %r" % (name,))
+                playback = name in STEPS or name in (
+                    "mmdm_action_play_pause", "mmdm_action_view_physics", "mmdm_action_view_reset_physics",
+                    "mmdm_action_view_preview_export", "mmdm_action_view_preview_real_time")
+                self.assertEqual(cells["menu"], "mmdm_menu_playback" if playback else MENU)
                 self.assertEqual(cells["text"], arm["expect_texts"][name],
                                  "%s reads %r in %s where the catalog says %r"
                                  % (name, cells["text"], language, arm["expect_texts"][name]))
@@ -353,16 +359,16 @@ class TheViewRowsTest(unittest.TestCase):
         reading = the_reading()
         clicked = reading["clicks"]["the display rows"]
         for name in ("mmdm_action_view_gizmo", "mmdm_action_view_grid", "mmdm_action_view_axes",
-                     "mmdm_action_view_bones"):
+                     "mmdm_action_view_overlay"):
             self.assertNotEqual(clicked["after"][name], clicked["before"][name],
                                 "clicking %r did not move its tick" % (name,))
         after = reading["the display clicks"]
         self.assertEqual(after["ticks"]["mmdm_action_view_gizmo"], after["cells"]["gizmo"])
         self.assertEqual(after["ticks"]["mmdm_action_view_grid"], after["cells"]["grid"])
         self.assertEqual(after["ticks"]["mmdm_action_view_axes"], after["cells"]["axes"])
-        self.assertEqual(after["ticks"]["mmdm_action_view_bones"], after["cells"]["overlay"],
+        self.assertEqual(after["ticks"]["mmdm_action_view_overlay"], after["cells"]["overlay"],
                          "the overlay row shows %r while the overlay switch is %r"
-                         % (after["ticks"]["mmdm_action_view_bones"], after["cells"]["overlay"]))
+                         % (after["ticks"]["mmdm_action_view_overlay"], after["cells"]["overlay"]))
         later = reading["the display moved"]
         self.assertEqual((later["cells"]["grid"], later["cells"]["axes"]), (True, True),
                          "the operator did not switch the two back on: %r" % (later["cells"],))
@@ -472,8 +478,8 @@ class TheViewRowsTest(unittest.TestCase):
         play = keys["mmdm_action_play_pause"]
         self.assertEqual(play["lands_on"], "mmdm_action_play_pause")
         self.assertTrue(play["playing"], "ctrl+P did not start the playback")
-        bones = keys["mmdm_action_view_bones"]
-        self.assertEqual(bones["lands_on"], "mmdm_action_view_bones")
+        bones = keys["mmdm_action_view_overlay"]
+        self.assertEqual(bones["lands_on"], "mmdm_action_view_overlay")
         self.assertNotEqual(bones["after"]["overlay"], bones["before"]["overlay"],
                             "the c key did not move the overlay switch")
         print("%s keys %r" % (MARK, keys))

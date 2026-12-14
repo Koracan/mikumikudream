@@ -124,14 +124,12 @@ ApplicationWindow {
         }
     }
 
-    //   拖进窗口的文件落在这里：它只把落下的 URL 交给窗口的命令，自己不认识任何扩展名。
     DropArea {
         objectName: "mmdm_drop_area"
         anchors.fill: parent
-        enabled: backend.commandsReady
         onDropped: (drop) => {
             drop.acceptProposedAction()
-            commands.drop_files(drop.urls)
+            backend.files_dropped(drop.urls)
         }
     }
 

@@ -1,10 +1,13 @@
+from functools import cache
 import sys
 
 from PySide6.QtCore import QCoreApplication, QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
+import mmdm
 from mmdm import i18n
+from PySide6.QtQuick import QQuickWindow
 
 #   The key the window hangs itself on when it starts, and the one answer a run without one gives back.
 WINDOW_KEY = 'mmdm_backend'
@@ -44,6 +47,28 @@ def toast(text, kind='info'):
     if window is None:
         return _no_window('toast')
     return int(window.raise_toast(str(text), kind))
+
+
+def message(key, english, *values):
+    print(english)
+    template = i18n.tr(key)
+    if _window() is not None:
+        toast(english if template == key else template % values)
+
+
+@cache
+def _scene():
+    #   Keep the scene wrapper alive so PySide does not invalidate wrappers returned by findChild.
+    scene = next((one for one in QGuiApplication.topLevelWindows()
+                  if isinstance(one, QQuickWindow) and one.objectName() == "mmdm_main_window"), None)
+    if scene is None:
+        raise RuntimeError("the application has no Qt Quick window")
+    return scene
+
+
+def _connect_action(action, function):
+    run = mmdm.callback(function)
+    action.triggered.connect(lambda *_: run())
 
 
 def viewport_canvas():

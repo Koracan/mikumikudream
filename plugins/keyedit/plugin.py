@@ -1,5 +1,3 @@
-import os
-
 from keyedit import key_actions
 from keyedit import key_keys
 from mmdm import window
@@ -7,27 +5,9 @@ from mmdm import i18n
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QMessageBox
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_ANCHOR = 'edit_start_frame'
 _ANY_INTEGER = 2 ** 31 - 1
 _OVERWRITE = 'overwrite'
 _OFFSCREEN = 'offscreen'
-
-_HOST = None
-
-
-def _told(key, english, *values):
-    #   A run that never read this plugin's catalog has no translated line, and then its English one is the sentence.
-    template = i18n.tr(key)
-    return english if template == key else template % values
-
-
-def _say(key, english, *values):
-    #   The stdout copy is the log an unattended run reads and stays English; the sentence a person reads is the toast.
-    print(english)
-    if _HOST is not None:
-        _HOST.say(_told(key, english, *values))
-
 
 def _asked_to_overwrite(count):
     #   A modal box on the offscreen platform is never shown and waits forever, so that run is told nobody answered.
@@ -57,7 +37,7 @@ def move_keys_in_time():
         if _asked_to_overwrite(collision.count) != _OVERWRITE:
             raise
         reading = key_actions.move_keys(delta, overwrite=True)
-    _say('plugin.keyedit.move.done', 'moved %d key(s) by %d frame(s)' % (reading['keys'], reading['delta']),
+    window.message('plugin.keyedit.move.done', 'moved %d key(s) by %d frame(s)' % (reading['keys'], reading['delta']),
          reading['keys'], reading['delta'])
 
 
@@ -68,13 +48,13 @@ def scale_keys_in_time():
         print('the keys were not scaled: nobody answered')
         return
     reading = key_actions.scale_keys(percent)
-    _say('plugin.keyedit.scale.done', 'scaled %d key(s) to %d percent' % (reading['keys'], reading['percent']),
+    window.message('plugin.keyedit.scale.done', 'scaled %d key(s) to %d percent' % (reading['keys'], reading['percent']),
          reading['keys'], reading['percent'])
 
 
 def reverse_keys_in_time():
     reading = key_actions.reverse_keys()
-    _say('plugin.keyedit.reverse.done', 'reversed %d key(s) in time' % reading['keys'], reading['keys'])
+    window.message('plugin.keyedit.reverse.done', 'reversed %d key(s) in time' % reading['keys'], reading['keys'])
 
 
 def sample_keys_in_time():
@@ -85,7 +65,7 @@ def sample_keys_in_time():
         return
     reading = key_actions.sample_keys(step)
     first, last = reading['frames']
-    _say('plugin.keyedit.sample.done',
+    window.message('plugin.keyedit.sample.done',
          'sampled %d key(s) on %d row(s) over frames %d to %d at a step of %d; the row selection stays on the rows that'
          ' were sampled' % (reading['keys'], reading['rows'], first, last, reading['step']),
          reading['keys'], reading['rows'], first, last, reading['step'])
@@ -94,36 +74,29 @@ def sample_keys_in_time():
 def fold_repeated_records():
     reading = key_actions.fold_records()
     if reading.get('no_op'):
-        _say('plugin.keyedit.fold.none', 'no frame held more than one record, so there was nothing to fold')
+        window.message('plugin.keyedit.fold.none', 'no frame held more than one record, so there was nothing to fold')
         return
-    _say('plugin.keyedit.fold.done', 'folded %d record(s) away' % reading['records_removed'],
+    window.message('plugin.keyedit.fold.done', 'folded %d record(s) away' % reading['records_removed'],
          reading['records_removed'])
 
 
 def mirror_keys():
     reading = key_actions.mirror_keys()
-    _say('plugin.keyedit.mirror.done',
+    window.message('plugin.keyedit.mirror.done',
          'mirrored %d key(s) onto their counterpart bones, turned %d in place and left %d morph, camera or'
          ' controller key(s) alone' % (reading['mirrored'], reading['in_place'], reading['untouched']),
          reading['mirrored'], reading['in_place'], reading['untouched'])
 
 
 _ROWS = (
-    ('move', 'plugin.keyedit.move', move_keys_in_time),
-    ('scale', 'plugin.keyedit.scale', scale_keys_in_time),
-    ('reverse', 'plugin.keyedit.reverse', reverse_keys_in_time),
-    ('sample', 'plugin.keyedit.sample', sample_keys_in_time),
-    ('mirror', 'plugin.keyedit.mirror', mirror_keys),
-    ('fold', 'plugin.keyedit.fold', fold_repeated_records),
+    ('plugin.keyedit.move', move_keys_in_time),
+    ('plugin.keyedit.scale', scale_keys_in_time),
+    ('plugin.keyedit.reverse', reverse_keys_in_time),
+    ('plugin.keyedit.sample', sample_keys_in_time),
+    ('plugin.keyedit.mirror', mirror_keys),
+    ('plugin.keyedit.fold', fold_repeated_records),
 )
 
 
-def register(host):
-    global _HOST
-    _HOST = host
-    host.add_catalog(os.path.join(_HERE, 'catalog.tsv'))
-    #   Every row anchors on the one window row this menu keeps, and an insert lands right after its anchor: the group
-    #   therefore reads in the reverse of the order it is added, and the separator rides on the row added last.
-    for index in range(len(_ROWS) - 1, -1, -1):
-        name, label, run = _ROWS[index]
-        host.add_menu_row(menu='edit', after=_ANCHOR, name=name, label=label, run=run, separator=index == 0)
+def register(add_menu_actions):
+    add_menu_actions("edit", _ROWS)

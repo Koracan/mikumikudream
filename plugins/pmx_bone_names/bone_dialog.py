@@ -1,6 +1,6 @@
 import os
 
-from mmdm import i18n
+from mmdm import i18n, window
 from pmx_bone_names import bone_names
 from pmx_bone_names import bone_plan
 from pmx_bone_names import pmx_reader
@@ -67,9 +67,8 @@ def _default_output(path):
 
 
 class NamesDialog(QDialog):
-    def __init__(self, say=None):
+    def __init__(self):
         super().__init__()
-        self._say = say
         self._glossary = bone_names.read_glossary(_GLOSSARY)
         self._document = None
         self._rows = ()
@@ -331,8 +330,7 @@ class NamesDialog(QDialog):
             told = told + '; ' + _told('plugin.pmx_bone_names.written.left',
                                       '%d bone name(s) still cannot pass VMD' % len(left), len(left))
         self._state.setText(told)
-        if self._say is not None:
-            self._say(told)
+        window.toast(told)
 
     def _store(self, path, data):
         if self._in_place.isChecked():
@@ -345,11 +343,11 @@ class NamesDialog(QDialog):
             handle.write(data)
 
 
-def open_dialog(say=None):
+def open_dialog():
     #   A modal window on the offscreen platform is never shown and waits forever, so that run is told nobody answered.
     if QGuiApplication.platformName() == _OFFSCREEN:
         print('no bone name was rewritten: this run draws on the offscreen platform, where a modal window is never'
               ' shown and would wait forever, so nobody could answer it; nothing was done')
         return
-    dialog = NamesDialog(say)
+    dialog = NamesDialog()
     dialog.exec()

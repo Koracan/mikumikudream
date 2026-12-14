@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: it starts the window program on a data root that holds the shipped plugin and judges its row.
-"""The shipped plugin's row: it sits in the File menu right below Import VMD Motion with a separator of its own, its
-text is the plugin's own catalog line in the window's language, and clicking it imports the project the dialog names."""
+"""The File menu appends the shipped PMM plugin, translates it and opens the project chosen through its action."""
 import json
 import os
 import shutil
@@ -26,7 +25,6 @@ from gui_shell_support import gui_environment  # noqa: E402
 TMP = tmp_root.tmp_dir("t124-pmm-row")
 PLUGIN = os.path.join(ROOT, "plugins", "mmd_pmm")
 CATALOG = os.path.join(PLUGIN, "catalog.tsv")
-ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
 LABEL = "plugin.mmd_pmm.import"
 
 DRIVER = face_prelude() + operator_call_support.prelude() + r'''
@@ -34,15 +32,13 @@ import json
 import os
 
 import mmdm
-from mmdm import window
-from mmdm import window
+from mmdm import i18n, window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlContext, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickWindow
 
 PMM = __PMM__
-ROW = __ROW__
 LABEL = __LABEL__
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
@@ -50,12 +46,13 @@ backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
 menu = scene.findChild(QObject, "mmdm_menu_file")
 frame = QQmlContext(QQmlEngine.contextForObject(scene))
 frame.setContextProperty("m", menu)
-row = scene.findChild(QObject, ROW)
+row = next((action for action in menu.findChildren(QObject)
+            if action.inherits("QQuickAction") and action.property("text") == i18n.tr(LABEL)), None)
 
 
 def name_at(index):
     expression = QQmlExpression(
-        frame, menu, "m.itemAt(%d).action ? m.itemAt(%d).action.objectName : m.itemAt(%d).objectName"
+        frame, menu, "m.itemAt(%d).action ? (m.itemAt(%d).action.objectName || m.itemAt(%d).action.text) : ''"
         % (index, index, index))
     value, failed = expression.evaluate()
     return "" if failed or value is None else str(value)
@@ -90,7 +87,7 @@ def answered(caption, filters):
 original = window.open_path
 window.open_path = answered
 status_before = backend.property("statusText")
-row.click()
+row.trigger(None)
 status_after = backend.property("statusText")
 failed_after = [one["text"] for one in window.toasts() if one["kind"] == "failure"]
 window.open_path = original
@@ -148,7 +145,7 @@ def the_window():
     pmm = _the_project()
     port = Port(env={"MMDM_DATA_DIR": data}, label="pmm-row")
     try:
-        source = (DRIVER.replace("__PMM__", repr(pmm)).replace("__ROW__", repr(ROW))
+        source = (DRIVER.replace("__PMM__", repr(pmm))
                   .replace("__LABEL__", repr(LABEL)))
         opening = _ask(port, source + ORDER)
         reading = {"found": opening["found"], "order": opening["order"],
@@ -170,13 +167,11 @@ def row_problems(cache):
     if reading is None:
         return ["the driver printed no reading: %s" % (support.fold("\n".join(cache["lines"])),)]
     if not reading["found"]:
-        return ["the window carries no row named %r (it has %r)" % (ROW, reading["order"])]
+        return ["the File menu carries no PMM action: %r" % (reading["order"],)]
     order = reading["order"]
-    index = order.index(ROW)
-    if index < 2 or order[index - 2] != "mmdm_action_import_vmd":
-        problems.append("the row does not sit two items below mmdm_action_import_vmd: %r" % (order,))
-    if index < 1 or order[index - 1] != "":
-        problems.append("there is no separator of the plugin's own between Import VMD Motion and the row: %r"
+    index = order.index(reading["texts"]["start"])
+    if index <= order.index("mmdm_action_quit") or order[index - 1] != "":
+        problems.append("the PMM action was not appended after the built-in actions with a separator: %r"
                         % (order,))
     catalog = catalog_lines()
     if LABEL not in catalog:
@@ -223,7 +218,7 @@ class TheShippedRowTest(unittest.TestCase):
         if port is not None:
             port.close()
 
-    def test_the_row_is_a_plugin_row_below_import_vmd(self):
+    def test_the_plugin_action_is_appended_to_file(self):
         problems = row_problems(self.cache)
         self.assertEqual(problems, [], "\n".join(problems))
         reading = self.cache["reading"]

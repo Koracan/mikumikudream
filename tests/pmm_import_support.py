@@ -56,17 +56,16 @@ def state():
     return call("state")["data"]
 
 
-def run_import(path, use_say=False):
+def run_import(path):
     from mmd_pmm import importer
-    said = []
     printed = io.StringIO()
     failure = None
     with contextlib.redirect_stdout(printed):
         try:
-            importer.import_project(path, say=said.append if use_say else None)
+            importer.import_project(path)
         except BaseException as exc:
             failure = str(exc)[:400]
-    return {"printed": printed.getvalue(), "said": said, "failure": failure}
+    return {"printed": printed.getvalue(), "failure": failure}
 
 
 RECORDED = ("new_project", "add_model", "set_frame", "_select_model", "open_motion", "open_camera",
@@ -93,9 +92,9 @@ reading = {"arms": []}
 for arm in arms:
     start = len(calls)
     call("new_project")
-    outcome = run_import(arm["pmm"], use_say=bool(arm.get("say")))
+    outcome = run_import(arm["pmm"])
     after = state()
-    entry = {"pmm": arm["pmm"], "printed": outcome["printed"], "said": outcome["said"],
+    entry = {"pmm": arm["pmm"], "printed": outcome["printed"],
              "failure": outcome["failure"], "state": after, "calls": calls[start:]}
     if arm.get("project"):
         entry["saved"] = call("save_project", path=arm["project"], encoding="text")

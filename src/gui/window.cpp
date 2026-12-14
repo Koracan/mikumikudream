@@ -144,7 +144,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
             ToastKind::Failure);
     });
     time_view_->set_play_pause_callback([this] { this->run_menu_row("mmdm_action_play_pause"); });
-    time_view_->set_gesture_callback([this] { this->run_time_gesture(); });
+    time_view_->set_gesture_callback([this] { emit time_gesture(); });
     structure_->set_row_clicked([this](const values::RowIdentity &row, values::SelectMode mode) {
         operators::Params params;
         const std::string row_text = row.text();
@@ -224,6 +224,12 @@ MainWindow::~MainWindow() {
     if (beat_ != nullptr)
         stop_beat();
     operators::OperatorDoor::instance().stop_listening(*this);
+    //   The backend outlives the interpreter; disconnect its Python slots while they can still release their callables.
+    QObject::disconnect(this, &MainWindow::time_gesture, nullptr, nullptr);
+    QObject::disconnect(this, &MainWindow::files_dropped, nullptr, nullptr);
+    QObject::disconnect(this, &MainWindow::ik_switch_requested, nullptr, nullptr);
+    QObject::disconnect(this, &MainWindow::ik_clear_requested, nullptr, nullptr);
+    QObject::disconnect(this, &MainWindow::language_changed, nullptr, nullptr);
     engine_.reset();
     window_ = nullptr;
     forget_window(*this);
@@ -279,9 +285,6 @@ void MainWindow::load_scene() {
     register_qml_types();
     engine_ = std::make_unique<QQmlApplicationEngine>();
     engine_->rootContext()->setContextProperty(QString::fromUtf8("backend"), this);
-    //   The File menu's rows name the commands object before the module that answers for it has been imported: the name
-    //   stands in the context with nothing behind it, and the import below fills it.
-    engine_->rootContext()->setContextProperty(QString::fromUtf8("commands"), QVariant::fromValue<QObject *>(nullptr));
     engine_->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     if (engine_->rootObjects().isEmpty()) {
         std::fprintf(stderr,
@@ -292,7 +295,7 @@ void MainWindow::load_scene() {
     }
     if (window_ == nullptr)
         window_ = qobject_cast<QQuickWindow *>(engine_->rootObjects().front());
-    load_commands();
+    load_actions();
     load_plugins();
     translate_scene();
     check_keymap_targets();

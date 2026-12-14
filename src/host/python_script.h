@@ -125,15 +125,10 @@ class ScriptInterpreter {
     //  One request gets one fresh namespace: none of the names the last one left are here (the console keeps them,
     //  because keeping them is what makes it a console).
     ScriptReport run_fresh(const std::string &code, PortScript *request = nullptr);
-    //  One program module by name: runpy runs it as __main__, so it gets a namespace of its own and calls its own main()
-    //  on its last line the way the same file does when a caller runs it.
-    ScriptReport run_module(const std::string &module);
 
   private:
     template <class Run> ScriptReport execute(Run run);
-    ScriptReport run_source(const std::string &code, const std::string &filename, bool program,
-                            PortScript *request = nullptr);
-    ScriptReport evaluate(const std::string &code, const std::string &filename, bool program, PyObject *globals);
+    ScriptReport evaluate(const std::string &code, PyObject *globals);
     PyObject *interactive_console(std::string *problem);
 
     CommandFront &front_;
