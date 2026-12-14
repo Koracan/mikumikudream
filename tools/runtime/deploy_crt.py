@@ -5,7 +5,7 @@
 可再分发的运行库不得旧于构建用的工具集：版本取自各 DLL 自己的 VERSIONINFO，
 工具集版本取自构建用的工具路径。全包每个 vcruntime*.dll 文件名只留一份，
 优先保留版本更新的那份，因为同名副本不可能都被加载。
-找不到可分发的目录是响亮跳过，不是静默略过；记录里只写相对来源，机器路径不进包。
+找不到可分发的目录是响亮跳过，不是静默略过。
 
 用法：
     <python> tools/runtime/deploy_crt.py --print-info
@@ -200,34 +200,27 @@ def check_version_rule(versions, toolset, source=CACHE):
 
 
 def collect(package_root, root=common.REPO_ROOT, build_dir=None):
-    """把 CRT 收进包根；记录只写相对来源，机器路径不许进包。"""
+    """把 CRT 收进包根；-> (rc, 行)。"""
     if not common.IS_WINDOWS:
         return 0, ["[INFO] there is no app-local C/C++ runtime to collect on this platform: glibc and libstdc++ are the "
                    "distribution's, and a package that carries a second copy of them is a different (worse) promise "
-                   "-- docs/build/portable.md names the floor this package needs instead"], []
+                   "-- docs/build/portable.md names the floor this package needs instead"]
     try:
         crt_dir, label, cands, toolset = require_crt_dir(build_dir, root)
     except CrtUnavailable as exc:
-        return 4, [str(exc)], []
+        return 4, [str(exc)]
     versions = file_versions(crt_dir)
     rc, lines = check_version_rule(versions, toolset, cache_label(build_dir, root))
     lines.append("[INFO] the CRT source: %s (crt_dir=%s)" % (label, crt_dir))
     lines.append("[INFO]   candidates: %s" % render_candidates(cands))
     if rc != 0:
-        return rc, lines, []
-    records = []
+        return rc, lines
     for name in common.CRT_FILES:
         source = os.path.join(crt_dir, name)
         target = os.path.join(package_root, name)
         shutil.copyfile(source, target)
-        records.append({"path": name,
-                        "source": "<Redist>/x64/%s/%s" % (os.path.basename(crt_dir), name),
-                        "source_label": label,
-                        "version": versions.get(name),
-                        "sha256": common.sha256_file(target),
-                        "size": os.path.getsize(target)})
         lines.append("[INFO]   %s <- %s (%s)" % (name, source, versions.get(name)))
-    return 0, lines, records
+    return 0, lines
 
 
 def vcruntime_copies(package_root):
@@ -330,9 +323,9 @@ def self_test(root=common.REPO_ROOT, build_dir=None):
     rc, lines = check_version_rule(versions, None)
     note(rc == 2, "counter-evidence 3: the toolset version is unreadable => red (rc=%d)" % rc)
     with tempfile.TemporaryDirectory(prefix="mmdm-crt-selftest-") as tmp:
-        rc, lines, records = collect(tmp, root, build_dir)
-        note(rc == 0 and len(records) == len(common.CRT_FILES),
-             "positive control: collect wrote %d files" % len(records))
+        rc, lines = collect(tmp, root, build_dir)
+        note(rc == 0 and all(os.path.isfile(os.path.join(tmp, name)) for name in common.CRT_FILES),
+             "positive control: collect wrote %d files" % len(common.CRT_FILES))
         os.makedirs(os.path.join(tmp, "python"), exist_ok=True)
         shutil.copyfile(os.path.join(crt_dir, "vcruntime140.dll"),
                         os.path.join(tmp, "python", "vcruntime140.dll"))
@@ -379,7 +372,7 @@ def main(argv=None):
             print(line)
         return rc
     if args.collect_into:
-        rc, lines, records = collect(args.collect_into, build_dir=args.build_dir)
+        rc, lines = collect(args.collect_into, build_dir=args.build_dir)
         for line in lines:
             print(line)
         return rc

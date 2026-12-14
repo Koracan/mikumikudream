@@ -40,7 +40,7 @@ from tools.common import hashing
 # Windows 上运行时来自官方 embeddable 归档，本平台来自这条构建链用的 CPython 前缀。
 
 IS_WINDOWS = os.name == "nt"
-#: 运行时的来源形态，写进清单供读的人判断。
+#: 运行时的来源形态。
 RUNTIME_SOURCE = "embeddable-archive" if IS_WINDOWS else "pinned-prefix"
 PREFIX_ENV = "MMDM_PYTHON_ROOT"
 
@@ -135,7 +135,7 @@ def zip_name():
 
 
 def runtime_dll_names():
-    """两个别的程序按名字解析的 DLL：打包器把它们写进 python/python.manifest。"""
+    """两个别的程序按名字解析的 DLL：python/python.manifest 要列出它们。"""
     return ("python3.dll", dll_name())
 
 
@@ -228,19 +228,19 @@ CACHE_DIR_NAME = "__pycache__"
 
 #: 标准库里不进包的那些；__pycache__ 含绝对源路径，会污染包。
 STDLIB_DROPPED = (
-    ("__pycache__", "compiled bytecode keeps the absolute source path of the machine that compiled it, and a package may not hold build machine paths (the interpreter writes its own on first run)"),
-    ("site-packages", "nothing is installed into this prefix for the package: the released runtime carries the standard library, not pip or whatever the build machine happened to have"),
-    ("ensurepip", "it exists to bootstrap pip into a prefix, and the package ships no pip"),
-    ("idlelib", "the IDE"),
-    ("tkinter", "the Tk binding: the Tcl/Tk libraries are not shipped either"),
-    ("turtledemo", "the demo, and it imports tkinter"),
-    ("_tkinter*", "the Tk binding: the Tcl/Tk libraries are not shipped either"),
-    ("_curses*", "the curses binding: the ncurses libraries are not shipped either"),
-    ("readline*", "the line-editing binding: the ncurses libraries are not shipped either"),
-    ("venv", "creating a virtual environment needs ensurepip, which is not shipped"),
-    ("test", "the CPython test suite"),
-    ("config-*", "headers and the static library: they are for building extensions, and nothing builds extensions inside the package"),
-    ("_sysconfigdata*", "a generated description of the build machine's install tree: its BINDIR/LIBDIR are that machine's absolute prefix, and sysconfig describes a build tree this package does not ship"),
+    "__pycache__",
+    "site-packages",
+    "ensurepip",
+    "idlelib",
+    "tkinter",
+    "turtledemo",
+    "_tkinter*",
+    "_curses*",
+    "readline*",
+    "venv",
+    "test",
+    "config-*",
+    "_sysconfigdata*",
 )
 
 
@@ -576,11 +576,11 @@ def unpack(archive, dest):
 
 def stdlib_dropped(name):
     """标准库里这个名字（目录/文件）是否不进包；按 STDLIB_DROPPED 通配匹配。"""
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern, _why in STDLIB_DROPPED)
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in STDLIB_DROPPED)
 
 
 def stage_prefix_runtime(package_root, prefix, python_dir_name=PYTHON_DIR_NAME):
-    """把一个 CPython 前缀按包内布局收进 python/；-> (包根相对路径, python/ 相对路径)。"""
+    """把一个 CPython 前缀按包内布局收进 python/。"""
     stdlib_name = stdlib_dir_name(prefix)
     libpython = prefix_libpython(prefix)
     if not stdlib_name or not libpython:
@@ -590,7 +590,6 @@ def stage_prefix_runtime(package_root, prefix, python_dir_name=PYTHON_DIR_NAME):
     lib_dir = os.path.join(python_dir, "lib")
     os.makedirs(lib_dir, exist_ok=True)
     shutil.copyfile(libpython, os.path.join(lib_dir, os.path.basename(libpython)))
-    in_python = [os.path.join(python_dir_name, "lib", os.path.basename(libpython)).replace(os.sep, "/")]
     source_stdlib = os.path.join(prefix, "lib", stdlib_name)
     target_stdlib = os.path.join(lib_dir, stdlib_name)
     for dirpath, dirnames, filenames in os.walk(source_stdlib):
@@ -603,26 +602,23 @@ def stage_prefix_runtime(package_root, prefix, python_dir_name=PYTHON_DIR_NAME):
             if stdlib_dropped(name) or not os.path.isfile(source) or os.path.islink(source):
                 continue
             shutil.copyfile(source, os.path.join(target_dir, name))
-            rel = os.path.join(python_dir_name, "lib", stdlib_name, rel_dir if rel_dir != "." else "", name)
-            in_python.append(rel.replace(os.sep, "/"))
     license_source = os.path.join(source_stdlib, "LICENSE.txt")
     if not os.path.isfile(license_source):
         raise PythonEmbedBroken("%s has no LICENSE.txt -- keeping it is a condition of PSF-2.0" % source_stdlib)
     shutil.copyfile(license_source, os.path.join(python_dir, "LICENSE.txt"))
-    in_python.append(os.path.join(python_dir_name, "LICENSE.txt").replace(os.sep, "/"))
-    return sorted(in_python)
+    return None
 
 
 def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
-    """把运行时整个放进 python/ 里；-> python/ 相对路径。"""
+    """把运行时整个放进 python/ 里；Windows 上同时写私有程序集清单，不返回值。"""
     if not IS_WINDOWS:
-        return stage_prefix_runtime(package_root, archive, python_dir_name)
+        stage_prefix_runtime(package_root, archive, python_dir_name)
+        return None
     tmp = package_root + ".unpack"
     shutil.rmtree(tmp, ignore_errors=True)
     members = unpack(archive, tmp)
     python_dir = os.path.join(package_root, python_dir_name)
     os.makedirs(python_dir, exist_ok=True)
-    in_python = []
     for name in members:
         flat = name.replace("\\", "/")
         if "/" in flat.strip("/"):
@@ -633,11 +629,16 @@ def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
         if not os.path.isfile(source):
             continue
         shutil.copyfile(source, os.path.join(python_dir, flat))
-        in_python.append("%s/%s" % (python_dir_name, flat))
     shutil.rmtree(tmp, ignore_errors=True)
     write_pth_files(package_root)
-    in_python.append(write_sitecustomize(package_root))
-    return sorted(in_python)
+    write_sitecustomize(package_root)
+    from tools.portable import portable_common as common
+    manifest_rel = common.assembly_manifest_rel(python_dir_name)
+    manifest_path = os.path.join(package_root, manifest_rel.replace("/", os.sep))
+    os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
+    with open(manifest_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(common.assembly_manifest_text(python_dir_name, runtime_dll_names()))
+    return None
 
 
 def write_sitecustomize(package_root):
