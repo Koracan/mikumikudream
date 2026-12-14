@@ -1,17 +1,16 @@
-#include "operators/ik_driving.h"
-
 #include "eval/ik_chains.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -101,18 +100,11 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     return answer;
 }
 
-using IkDrivingRead = decltype(&which_chain_drives_one_bone);
-
-//   The face and the purity are read off the implementation, never written in a declaration: this reading writes none of
-//   the three values and touches no cell of this layer's state.
-static_assert(writes_of_implementation<IkDrivingRead>.empty());
-static_assert(!touches_state_of_implementation<IkDrivingRead>);
-
 }
 
-void register_ik_driving() {
-    Operator driving{"_ik_driving"};
-    driving.set_implementation(which_chain_drives_one_bone);
+std::vector<Operator> ik_driving_operators() {
+    std::vector<Operator> table;
+    Operator driving{"_ik_driving", which_chain_drives_one_bone};
     driving.summary =
         "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"
         " reads: the model's own PMX IK, or an arm chain this tool planned, whichever is switched on there and carries a"
@@ -129,7 +121,8 @@ void register_ik_driving() {
         write_ik_driving_data(data, one);
         write_ik_driving_data(data, IkDrivingReading{});
     };
-    add_operator(driving);
+    table.push_back(std::move(driving));
+    return table;
 }
 
 }

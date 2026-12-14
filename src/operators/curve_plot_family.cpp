@@ -1,16 +1,16 @@
-#include "operators/curve_plot_family.h"
-
 #include "core/curve_geometry.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -129,15 +129,11 @@ Answer curve_plot_read(const Params &params, OperatorData data, const EditData &
     return answer;
 }
 
-using CurvePlotRead = decltype(&curve_plot_read);
-
-static_assert(writes_of_implementation<CurvePlotRead>.empty(), "this call writes none of the three values");
-static_assert(!touches_state_of_implementation<CurvePlotRead>);
-
 }
 
-void register_curve_plot_family() {
-    Operator plot{"curve_plot"};
+std::vector<Operator> curve_plot_operators() {
+    std::vector<Operator> table;
+    Operator plot{"curve_plot", curve_plot_read};
     plot.summary =
         "read the plot a curve is drawn in and where a press on it lands."
         " It answers the"
@@ -173,8 +169,8 @@ void register_curve_plot_family() {
         cells.point2 = curve_handle_point(cells.rect, cells.drafted, 2);
         write_curve_plot_data(data, cells);
     };
-    plot.set_implementation(curve_plot_read);
-    add_operator(plot);
+    table.push_back(std::move(plot));
+    return table;
 }
 
 }

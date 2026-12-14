@@ -1,5 +1,3 @@
-#include "operators/edit_writes.h"
-
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
@@ -11,7 +9,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "core/text_builder.h"
 
@@ -862,16 +860,11 @@ std::string motion_set_morph_key_rules(const Params &params) {
     return flag_scope_refusal("motion_set_morph_key", params, "morph");
 }
 
-template <class Implementation> Operator a_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
 }
 
-}
-
-void register_edit_writes_family() {
-    Operator set_key = a_write("motion_set_key", named_key_set);
+std::vector<Operator> edit_writes_operators() {
+    std::vector<Operator> table;
+    Operator set_key{"motion_set_key", named_key_set};
     set_key.summary =
         "insert or replace one key at (name, frame), leaving every other key untouched: a name that is a bone of"
         " the model writes that bone's key, and a name the model's chain plan names writes that controller's own key -"
@@ -914,9 +907,9 @@ void register_edit_writes_family() {
         write_key_set_data(data, std::string(), written);
         write_key_set_data(data, std::string(), BoneKeyOutcome{});
     };
-    add_operator(set_key);
+    table.push_back(std::move(set_key));
 
-    Operator delete_key_row = a_write("motion_delete_key", named_key_deleted);
+    Operator delete_key_row{"motion_delete_key", named_key_deleted};
     delete_key_row.summary = "delete one key at (name, frame), leaving every other key untouched: a name that is a"
                              " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
                              " that controller's own key, and deleting the last key of a track takes the track with it";
@@ -931,9 +924,9 @@ void register_edit_writes_family() {
         OperatorData data(sink);
         write_deleted_key_data(data, std::string(), 0, 0);
     };
-    add_operator(delete_key_row);
+    table.push_back(std::move(delete_key_row));
 
-    Operator pose = a_write("keypose", pose_pinned);
+    Operator pose{"keypose", pose_pinned};
     pose.summary = "write this frame's keys for every row the selection holds. A row the gesture"
                    " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
                    " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
@@ -958,9 +951,9 @@ void register_edit_writes_family() {
                                true);
         write_pinned_rows_data(data, std::vector<RowWritten>{}, false);
     };
-    add_operator(pose);
+    table.push_back(std::move(pose));
 
-    Operator morph_delete = a_write("motion_delete_morph_key", morph_key_deleted);
+    Operator morph_delete{"motion_delete_morph_key", morph_key_deleted};
     morph_delete.summary = "delete one morph key at (morph, frame), leaving every other key untouched: deleting the"
                            " last key of a track takes the track with it";
     morph_delete.params = {
@@ -970,9 +963,9 @@ void register_edit_writes_family() {
         OperatorData data(sink);
         write_deleted_morph_key_data(data, std::string(), 0, 0);
     };
-    add_operator(morph_delete);
+    table.push_back(std::move(morph_delete));
 
-    Operator selected = a_write("_delete_key", selected_key_deleted);
+    Operator selected{"_delete_key", selected_key_deleted};
     selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
                        " writer - a bone key through motion_delete_key, a morph key through"
                        " motion_delete_morph_key and a camera key of the scene's track through"
@@ -983,9 +976,9 @@ void register_edit_writes_family() {
         OperatorData data(sink);
         write_deleted_keys_data(data, 0);
     };
-    add_operator(selected);
+    table.push_back(std::move(selected));
 
-    Operator morph = a_write("motion_set_morph_key", morph_key_set);
+    Operator morph{"motion_set_morph_key", morph_key_set};
     morph.summary = "insert or replace one morph key at (morph, frame), leaving every other key untouched: a name"
                     " this model does not carry is refused by name, because a write never creates a morph. Its data"
                     " says what happened: no_op means the key already carried exactly this weight, so nothing was"
@@ -1006,9 +999,9 @@ void register_edit_writes_family() {
         write_morph_key_data(data, std::string(), 0, 0.0, true, false);
         write_morph_key_data(data, std::string(), 0, 0.0, false, false);
     };
-    add_operator(morph);
+    table.push_back(std::move(morph));
 
-    Operator fold = a_write("fold_records", fold_records);
+    Operator fold{"fold_records", fold_records};
     fold.summary =
         "fold every frame of this session that carries more than one record onto that frame's first record in canonical"
         " order, in one step: the action's four track lists of every model and the scene's own camera track, and not"
@@ -1023,9 +1016,9 @@ void register_edit_writes_family() {
         write_folded_records_data(data, folded);
         write_folded_records_data(data, FoldCounts{});
     };
-    add_operator(fold);
+    table.push_back(std::move(fold));
 
-    Operator camera_delete = a_write("camera_delete_key", camera_key_deleted);
+    Operator camera_delete{"camera_delete_key", camera_key_deleted};
     camera_delete.summary = "delete one camera key of this scene's track at (frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
     camera_delete.params = {OperatorParam("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
@@ -1033,9 +1026,9 @@ void register_edit_writes_family() {
         OperatorData data(sink);
         write_deleted_camera_key_data(data, 0, 0);
     };
-    add_operator(camera_delete);
+    table.push_back(std::move(camera_delete));
 
-    Operator profile = a_write("set_profile", profile_put);
+    Operator profile{"set_profile", profile_put};
     profile.summary = "put this session on the profile this call names: the name lands in the edit data's own cell,"
                       " together with the substep count the profile resolves to and whether the stepper runs; a name"
                       " that cannot be resolved is refused by name; no_op when the edit data already stood on that"
@@ -1050,9 +1043,9 @@ void register_edit_writes_family() {
         write_profile_data(data, std::string(), true, 0, true);
         write_profile_data(data, std::string(), false, 0, false);
     };
-    add_operator(profile);
+    table.push_back(std::move(profile));
 
-    Operator physics = a_write("_switch_physics", physics_switched);
+    Operator physics{"_switch_physics", physics_switched};
     physics.summary =
         "switch the edit data's physics cell in place: on runs the named profile, off runs none. Asking for"
         " the state it already has changes nothing and is not an error, and the profile's name is always"
@@ -1065,11 +1058,11 @@ void register_edit_writes_family() {
         write_physics_data(data, true, std::string(), 0, true);
         write_physics_data(data, false, std::string(), 0, false);
     };
-    add_operator(physics);
+    table.push_back(std::move(physics));
 
     //   The edit data's pre-roll segment, written whole: one call names all four cells, so a call that is refused leaves
     //   the edit data saying exactly what it said before - there is no half value to land.
-    Operator preroll = a_write("set_preroll", preroll_written);
+    Operator preroll{"set_preroll", preroll_written};
     preroll.summary =
         "declare this edit data's own pre-roll. The four cells land"
         " together in the edit data's physics segment and override the profile's segment whole, so they travel with the"
@@ -1106,9 +1099,9 @@ void register_edit_writes_family() {
         write_preroll_data(data, ResolvedPreroll{}, true);
         write_preroll_data(data, ResolvedPreroll{}, false);
     };
-    add_operator(preroll);
+    table.push_back(std::move(preroll));
 
-    Operator prune_preroll = a_write("reset_preroll", preroll_reset);
+    Operator prune_preroll{"reset_preroll", preroll_reset};
     prune_preroll.summary =
         "drop this edit data's own pre-roll: the override leaves the edit data's physics segment in one step of the undo"
         " record, and the four cells in effect are the profile's segment again, which is what the reading's source says."
@@ -1119,7 +1112,8 @@ void register_edit_writes_family() {
         write_preroll_data(data, ResolvedPreroll{}, true);
         write_preroll_data(data, ResolvedPreroll{}, false);
     };
-    add_operator(prune_preroll);
+    table.push_back(std::move(prune_preroll));
+    return table;
 }
 
 }

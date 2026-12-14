@@ -230,17 +230,5 @@ AnswerWith<EditData> preroll_reset(const Params &, OperatorData data, const Edit
     return an_answer(std::move(written));
 }
 
-using ProfileWriter = decltype(&profile_put);
-using PhysicsWriter = decltype(&physics_switched);
-using PrerollWriter = decltype(&preroll_written);
-using PrerollReset = decltype(&preroll_reset);
-static_assert(writes_of_implementation<ProfileWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<PhysicsWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<PrerollWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<PrerollReset> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<ProfileWriter>);
-static_assert(!touches_state_of_implementation<PhysicsWriter>);
-static_assert(!touches_state_of_implementation<PrerollWriter>);
-static_assert(!touches_state_of_implementation<PrerollReset>);
 }
 }

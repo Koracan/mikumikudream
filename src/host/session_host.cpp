@@ -5,6 +5,7 @@
 #include "operators/operator.h"
 #include "operators/scope.h"
 #include "operators/state.h"
+#include "operators/table.h"
 #include "session/view_write.h"
 
 #include <cstdio>

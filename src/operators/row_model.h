@@ -11,8 +11,5 @@ namespace operators {
 //   the value's identity together with the identity of every asset those rows were spelled from.
 const values::RowModel &rows_of(const EditData &edit);
 
-//   The rows family's one registration hook: the reading that answers the panel's rows and writes none of the values.
-void register_rows_family();
-
 }
 }

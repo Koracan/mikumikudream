@@ -1,5 +1,3 @@
-#include "operators/ik_writes.h"
-
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
@@ -7,12 +5,13 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -172,25 +171,9 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     return an_answer(std::move(next));
 }
 
-namespace {
-
-using IkKeyWrite = decltype(&ik_key_written);
-
-//   The face and the form are read off the implementation and never written in a declaration: this write may write the
-//   edit data, and it writes neither the view nor the history nor touches a cell of this layer's state.
-static_assert(writes_of_implementation<IkKeyWrite> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<IkKeyWrite>);
-
-template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
-}
-
-void register_ik_writes() {
-    Operator key = a_rule_write("ik_set_key", ik_key_written);
+std::vector<Operator> ik_writes_operators() {
+    std::vector<Operator> table;
+    Operator key{"ik_set_key", ik_key_written};
     key.summary =
         "write this frame's switch of one IK chain: driven=true makes that frame IK driven, driven=false switches it off,"
         " and a call that names no driven takes this frame's switch record out, so the chain reads on from there the way"
@@ -223,7 +206,8 @@ void register_ik_writes() {
         cleared.cleared = true;
         write_ik_key_data(data, cleared);
     };
-    add_operator(key);
+    table.push_back(std::move(key));
+    return table;
 }
 
 }

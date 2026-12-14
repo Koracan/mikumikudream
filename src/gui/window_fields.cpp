@@ -5,6 +5,7 @@
 #include "gui/reading_text.h"
 
 #include "core/text_builder.h"
+#include "operators/table.h"
 
 #include <algorithm>
 #include <string>

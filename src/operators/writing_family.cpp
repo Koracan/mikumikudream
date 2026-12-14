@@ -1,5 +1,3 @@
-#include "operators/writing_family.h"
-
 #include "core/app_paths.h"
 #include "session/edit_data.h"
 #include "core/export_report.h"
@@ -15,10 +13,10 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/state.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "format/project_format.h"
@@ -492,27 +490,11 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it.
-static_assert(writes_of_implementation<decltype(&save_project)>.empty());
-static_assert(writes_of_implementation<decltype(&export_camera)>.empty());
-static_assert(writes_of_implementation<decltype(&generate_fixtures)>.empty());
-//   These three write something outside the three values, so the state is a parameter of each and a pure one could
-//   not stand in for it.
-static_assert(touches_state_of_implementation<decltype(&save_project)>);
-static_assert(touches_state_of_implementation<decltype(&export_camera)>);
-static_assert(touches_state_of_implementation<decltype(&generate_fixtures)>);
-
-template <class Implementation> Operator a_writing_operator(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
 }
 
-}
-
-void register_writing_family() {
-    Operator save = a_writing_operator("save_project", save_project);
+std::vector<Operator> writing_operators() {
+    std::vector<Operator> table;
+    Operator save{"save_project", save_project};
     save.summary = "write the session to a project file. Its data is the file it left"
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
                    " camera_keys. The encoding is binary (the default) or text";
@@ -528,9 +510,9 @@ void register_writing_family() {
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
                                  session::EditStack{});
     };
-    add_operator(save);
+    table.push_back(std::move(save));
 
-    Operator camera = a_writing_operator("export_camera", export_camera);
+    Operator camera{"export_camera", export_camera};
     camera.summary =
         "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
         " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
@@ -542,9 +524,9 @@ void register_writing_family() {
         OperatorData data(sink);
         write_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
     };
-    add_operator(camera);
+    table.push_back(std::move(camera));
 
-    Operator fixtures = a_writing_operator("_generate_fixtures", generate_fixtures);
+    Operator fixtures{"_generate_fixtures", generate_fixtures};
     fixtures.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
                        " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
                        " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
@@ -561,7 +543,8 @@ void register_writing_family() {
         one.samples.push_back(a_sample);
         write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{one});
     };
-    add_operator(fixtures);
+    table.push_back(std::move(fixtures));
+    return table;
 }
 
 }

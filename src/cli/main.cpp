@@ -9,8 +9,7 @@
 #include "host/python_script.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
-#include "operators/families.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "runtime/data_dirs.h"
 #include "runtime/version_text.h"
 
@@ -198,7 +197,7 @@ int run_command_line(const std::vector<std::string> &args) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
         return mmdm::operators::kRefused;
     }
-    if (mmdm::operators::Registry::instance().find(first) != nullptr)
+    if (mmdm::operators::OperatorTable::instance().find(first) != nullptr)
         return an_operator_is_not_a_command(first);
     return no_such_command(first);
 }
@@ -206,7 +205,7 @@ int run_command_line(const std::vector<std::string> &args) {
 }
 
 int main(int argc, char **argv) {
-    mmdm::operators::register_every_family();
+    (void)mmdm::operators::OperatorTable::instance();
     if (const std::optional<int> served = mmdm::cli::serve_the_port_the_environment_hands_over(); served.has_value())
         return *served;
     const std::vector<std::string> args(argv + 1, argv + argc);

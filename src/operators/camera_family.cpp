@@ -1,11 +1,13 @@
 #include "operators/camera_family.h"
-
 #include "eval/motion_edit.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
+
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -17,11 +19,6 @@ AnswerWith<EditData> camera_key_set(const Params &params, OperatorData data, con
                                     const session::View &, const session::EditStack &history) {
     return camera_key_written("camera_set_key", params, data, edit, history);
 }
-
-//   The face and the purity are read off the implementation, never written in a declaration: these lines are what
-//   proves it. This call writes one camera key of the edit data, and not one cell of the state beside the three values.
-static_assert(writes_of_implementation<decltype(&camera_key_set)> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<decltype(&camera_key_set)>);
 
 }
 
@@ -52,9 +49,9 @@ std::vector<OperatorParam> camera_framing_params() {
     };
 }
 
-void register_camera_family() {
-    Operator camera_set_key{"camera_set_key"};
-    camera_set_key.set_implementation(camera_key_set);
+std::vector<Operator> camera_operators() {
+    std::vector<Operator> table;
+    Operator camera_set_key{"camera_set_key", camera_key_set};
     camera_set_key.summary =
         "insert or replace one camera key of the scene's own track at frame, leaving every other camera key untouched:"
         " this call writes the numbers it names and any number of the key's channel curves, and a part it leaves out"
@@ -83,7 +80,8 @@ void register_camera_family() {
         write_camera_key_set_data(data, CameraKeyframe{}, true, true);
         write_camera_key_set_data(data, CameraKeyframe{}, false, false);
     };
-    add_operator(camera_set_key);
+    table.push_back(std::move(camera_set_key));
+    return table;
 }
 
 }

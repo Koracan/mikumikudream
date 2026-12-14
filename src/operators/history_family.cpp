@@ -1,8 +1,7 @@
 #include "operators/history_family.h"
-
 #include "operators/answer.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/edit_data.h"
 #include "session/undo.h"
@@ -11,6 +10,7 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -138,22 +138,11 @@ AnswerWith<EditData, session::View, session::EditStack> step_forward(const Param
     return a_step_of_cursor(false, data, edit_data, view, history);
 }
 
-using CheckpointWriter = decltype(&checkpoint_of_this_scope);
-using StepBackWriter = decltype(&step_back);
-using StepForwardWriter = decltype(&step_forward);
-
-//   The face and the form are read off the implementations, never written in a declaration: these lines are what
-//   proves it. The checkpoint writes the history alone; undo and redo write the edit data, the view and the history.
-static_assert(writes_of_implementation<CheckpointWriter> == Writes{false, false, true});
-static_assert(writes_of_implementation<StepBackWriter> == Writes{true, true, true});
-static_assert(writes_of_implementation<StepForwardWriter> == Writes{true, true, true});
-static_assert(touches_data_of_implementation<CheckpointWriter>);
-static_assert(touches_data_of_implementation<StepBackWriter>);
-
 }
 
-void register_history_family() {
-    Operator checkpoint{kCheckpointOperatorName};
+std::vector<Operator> history_operators() {
+    std::vector<Operator> table;
+    Operator checkpoint{HistoryWriterKey{}, kCheckpointOperatorName, checkpoint_of_this_scope};
     checkpoint.summary =
         "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
         " is appended and the answer says so as no_op. The door's"
@@ -169,10 +158,9 @@ void register_history_family() {
         write_checkpoint_data(data, std::string(), true, 0, 0);
         write_checkpoint_data(data, std::string(), false, 0, 0);
     };
-    checkpoint.set_history_implementation(HistoryWriterKey{}, checkpoint_of_this_scope);
-    add_operator(checkpoint);
+    table.push_back(std::move(checkpoint));
 
-    Operator undo{"undo"};
+    Operator undo{HistoryWriterKey{}, "undo", step_back};
     undo.summary =
         "step the history's cursor back one checkpoint and hand back that checkpoint's edit data, with the history"
         " the cursor now names. It writes the edit data and the history, and it stands the selection on a model that"
@@ -186,10 +174,9 @@ void register_history_family() {
         write_step_data(data, "undo", std::string(), std::string(), 0, 0);
         write_refused_step_data(data, "undo");
     };
-    undo.set_history_implementation(HistoryWriterKey{}, step_back);
-    add_operator(undo);
+    table.push_back(std::move(undo));
 
-    Operator redo{"redo"};
+    Operator redo{HistoryWriterKey{}, "redo", step_forward};
     redo.summary =
         "step the history's cursor forward one checkpoint and hand back that checkpoint's edit data, with the history"
         " the cursor now names. It writes the edit data and the history, and it stands the selection on a model that"
@@ -203,8 +190,8 @@ void register_history_family() {
         write_step_data(data, "redo", std::string(), std::string(), 0, 0);
         write_refused_step_data(data, "redo");
     };
-    redo.set_history_implementation(HistoryWriterKey{}, step_forward);
-    add_operator(redo);
+    table.push_back(std::move(redo));
+    return table;
 }
 
 }

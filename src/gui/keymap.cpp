@@ -4,6 +4,7 @@
 
 #include "core/text_builder.h"
 #include "operators/operator.h"
+#include "operators/table.h"
 
 #include <QtCore/QKeyCombination>
 #include <QtCore/QObject>

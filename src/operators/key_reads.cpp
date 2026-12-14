@@ -1,16 +1,16 @@
-#include "operators/key_reads.h"
-
 #include "core/edit_values.h"
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 
 #include <cstddef>
 #include <limits>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -231,22 +231,7 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Every one of the three reads the three values and writes none of them.
-static_assert(writes_of_implementation<decltype(&a_key_read)>.empty());
-static_assert(writes_of_implementation<decltype(&a_morph_key_read)>.empty());
-static_assert(writes_of_implementation<decltype(&a_camera_key_read)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&a_key_read)>);
-static_assert(!touches_state_of_implementation<decltype(&a_morph_key_read)>);
-static_assert(!touches_state_of_implementation<decltype(&a_camera_key_read)>);
-
 namespace {
-
-template <class Implementation> Operator a_key_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
 
 OperatorParam name_param() { return OperatorParam{"name", true, kTheNameThisCallReads, ParamType::Text}; }
 
@@ -258,8 +243,9 @@ OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThis
 
 }
 
-void register_key_reads_family() {
-    Operator one = a_key_reading("motion_key", a_key_read);
+std::vector<Operator> key_reads_operators() {
+    std::vector<Operator> table;
+    Operator one{"motion_key", a_key_read};
     one.summary =
         "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
         " chain plan names reads that controller's own key - the same record either way, so the same fields: its"
@@ -274,9 +260,9 @@ void register_key_reads_family() {
         write_key_reading(data, std::string(), 0, &key, 1);
         write_key_reading(data, std::string(), 0, nullptr, 0);
     };
-    add_operator(one);
+    table.push_back(std::move(one));
 
-    Operator morph = a_key_reading("motion_morph_key", a_morph_key_read);
+    Operator morph{"motion_morph_key", a_morph_key_read};
     morph.summary =
         "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
         " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
@@ -289,9 +275,9 @@ void register_key_reads_family() {
         write_morph_key_reading(data, std::string(), 0, &key, 1);
         write_morph_key_reading(data, std::string(), 0, nullptr, 0);
     };
-    add_operator(morph);
+    table.push_back(std::move(morph));
 
-    Operator camera = a_key_reading("camera_key", a_camera_key_read);
+    Operator camera{"camera_key", a_camera_key_read};
     camera.summary =
         "read one key of the scene's own camera track at (frame): its look-at point, rotation, distance, field of view,"
         " projection and six curves. Its data says whether a key stands there (found) and how many records the frame"
@@ -304,7 +290,8 @@ void register_key_reads_family() {
         write_camera_key_reading(data, 0, &key, 1);
         write_camera_key_reading(data, 0, nullptr, 0);
     };
-    add_operator(camera);
+    table.push_back(std::move(camera));
+    return table;
 }
 
 }

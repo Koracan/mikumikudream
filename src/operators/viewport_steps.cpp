@@ -1,5 +1,4 @@
 #include "operators/viewport_steps.h"
-
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/text_builder.h"
@@ -9,9 +8,9 @@
 #include "operators/operator.h"
 #include "operators/picture.h"
 #include "operators/reading_text.h"
-#include "operators/registry.h"
 #include "operators/rig_family.h"
 #include "operators/scene_camera.h"
+#include "operators/table_internal.h"
 #include "operators/text_lists.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
@@ -564,15 +563,6 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
     return answer;
 }
 
-template <class Implementation>
-Operator a_viewport_step(const char *name, std::vector<OperatorParam> params, std::string summary, Implementation run) {
-    Operator op{name};
-    op.set_implementation(std::move(run));
-    op.summary = std::move(summary);
-    op.params = std::move(params);
-    return op;
-}
-
 }
 
 BeatBatchSlot take_beat_batch() {
@@ -582,26 +572,26 @@ BeatBatchSlot take_beat_batch() {
     return batch;
 }
 
-void register_viewport_steps_family() {
-    Operator beat = a_viewport_step(
-        "beat",
-        {
-            OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-            OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-            OperatorParam{"held", false,
-                          "the batch key the caller's own picture holds: the key this call would compute means that"
-                          " picture is already the one this beat stands on, so nothing is assembled and the answer says"
-                          " assembled = false",
-                          ParamType::Text},
-        },
+std::vector<Operator> viewport_steps_operators() {
+    std::vector<Operator> table;
+    Operator beat{"beat", beat_this_call_walks};
+    beat.summary =
         "hand the session one beat of the picture: walk the playback one frame, or carry the real-time world one frame"
         " on when the playback stands still, and assemble the batch of bytes this frame stands on for the canvas the"
         " call names. The assembled batch waits in this layer's store for the front end that draws it; a caller that"
         " already holds the batch this beat composes says so with held and nothing is assembled. Its data is the"
         " session's own facts: which way the beat went, whether the world advanced or was carried, how far it has"
         " moved, the frame this session stands on, the canvas, whether a batch was assembled, and the key that names"
-        " that batch",
-        beat_this_call_walks);
+        " that batch";
+    beat.params = {
+        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
+        OperatorParam{"held", false,
+                      "the batch key the caller's own picture holds: the key this call would compute means that"
+                      " picture is already the one this beat stands on, so nothing is assembled and the answer says"
+                      " assembled = false",
+                      ParamType::Text},
+    };
     beat.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         BeatFacts assembled;
@@ -609,58 +599,56 @@ void register_viewport_steps_family() {
         write_beat_data(data, assembled);
         write_beat_data(data, BeatFacts{});
     };
-    add_operator(beat);
+    table.push_back(std::move(beat));
 
-    Operator pointer = a_viewport_step(
-        "_pointer_step",
-        {
-            OperatorParam{"phase", true, "which phase of the pointer this is", ParamType::Text, phase_values()},
-            OperatorParam{"x", true,
-                          "the pixel the pointer is at, horizontal, in the canvas's own logical pixels (origin at the"
-                          " top left)",
-                          ParamType::Number},
-            OperatorParam{"y", true, "the pixel the pointer is at, vertical, y downwards", ParamType::Number},
-            OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-            OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-            OperatorParam{"button", false, "which button this event is about (a move with no button held carries none)",
-                          ParamType::Text, button_values()},
-            OperatorParam{"held", false, "true = that button stays down during a move", ParamType::Switch},
-            OperatorParam{"ctrl", false, "true = the control key is held with this event", ParamType::Switch},
-            OperatorParam{"shift", false, "true = the shift key is held with this event", ParamType::Switch},
-            OperatorParam{"alt", false, "true = the alt key is held with this event", ParamType::Switch},
-        },
+    Operator pointer{"_pointer_step", pointer_this_call_steps};
+    pointer.summary =
         "one phase of a pointer event at one pixel of the canvas the call names: a middle drag navigates the camera"
         " this view looks through, and the left or the right button takes one step of the gizmo's own state machine."
         " The pixel and the canvas belong to whoever holds the widget, so both arrive as parameters and this call"
         " reads no widget. Its data is the phase it was, whether it was the camera's step instead of the gizmo's,"
-        " and the cells of the step the machine answered",
-        pointer_this_call_steps);
+        " and the cells of the step the machine answered";
+    pointer.params = {
+        OperatorParam{"phase", true, "which phase of the pointer this is", ParamType::Text, phase_values()},
+        OperatorParam{"x", true,
+                      "the pixel the pointer is at, horizontal, in the canvas's own logical pixels (origin at the"
+                      " top left)",
+                      ParamType::Number},
+        OperatorParam{"y", true, "the pixel the pointer is at, vertical, y downwards", ParamType::Number},
+        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
+        OperatorParam{"button", false, "which button this event is about (a move with no button held carries none)",
+                      ParamType::Text, button_values()},
+        OperatorParam{"held", false, "true = that button stays down during a move", ParamType::Switch},
+        OperatorParam{"ctrl", false, "true = the control key is held with this event", ParamType::Switch},
+        OperatorParam{"shift", false, "true = the shift key is held with this event", ParamType::Switch},
+        OperatorParam{"alt", false, "true = the alt key is held with this event", ParamType::Switch},
+    };
     pointer.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_pointer_step_data(data, std::string(), true, GestureStep{});
         write_pointer_step_data(data, std::string(), false, GestureStep{});
     };
-    add_operator(pointer);
+    table.push_back(std::move(pointer));
 
-    Operator drag = a_viewport_step(
-        "_drag_key",
-        {
-            OperatorParam{"key", true, "which key to type (the values cell lists the eight)", ParamType::Text,
-                          viewport_key_values()},
-            OperatorParam{"x", false,
-                          "the pixel the pointer last stood at, horizontal, or left out for a key that stands on none:"
-                          " space, escape and return need no pixel, and g, r, x, y and z are refused by name without"
-                          " one",
-                          ParamType::Number},
-            OperatorParam{"y", false, "the pixel the pointer last stood at, vertical, beside x", ParamType::Number},
-            OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-            OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-        },
+    Operator drag{"_drag_key", drag_key_this_call_types};
+    drag.summary =
         "type one key into the viewport and answer the view it left: g and r open a drag on the pixel the pointer last"
         " stood at, x, y and z lock the axis of the drag that runs, escape lets it go, space plays, and return belongs"
         " to the key pose. The pointer pixel and the canvas arrive as parameters, so this call reads no widget, and the"
-        " keys that stand on no pixel name neither: a call that opens or locks a drag without them is refused by name",
-        drag_key_this_call_types);
+        " keys that stand on no pixel name neither: a call that opens or locks a drag without them is refused by name";
+    drag.params = {
+        OperatorParam{"key", true, "which key to type (the values cell lists the eight)", ParamType::Text,
+                      viewport_key_values()},
+        OperatorParam{"x", false,
+                      "the pixel the pointer last stood at, horizontal, or left out for a key that stands on none:"
+                      " space, escape and return need no pixel, and g, r, x, y and z are refused by name without"
+                      " one",
+                      ParamType::Number},
+        OperatorParam{"y", false, "the pixel the pointer last stood at, vertical, beside x", ParamType::Number},
+        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
+        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
+    };
     drag.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_drag_key_data(data, std::string(), std::string(), false);
@@ -669,7 +657,8 @@ void register_viewport_steps_family() {
         write_axis_key_data(data, std::string(), false, false, false);
         write_axis_key_data(data, std::string(), true, false, false);
     };
-    add_operator(drag);
+    table.push_back(std::move(drag));
+    return table;
 }
 
 }

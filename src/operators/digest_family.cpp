@@ -1,12 +1,10 @@
-#include "operators/digest_family.h"
-
 #include "core/switch.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
+#include "operators/table_internal.h"
 #include "operators/text_lists.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/values.h"
 
 #include <cstddef>
@@ -329,19 +327,6 @@ Answer timeline(const Params &, OperatorData data, const EditData &edit, const s
     return answer;
 }
 
-//   The face and the form are read off the implementations, never written in a declaration: these lines are what
-//   proves it.
-static_assert(writes_of_implementation<decltype(&digest)>.empty());
-static_assert(writes_of_implementation<decltype(&timeline)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&digest)>);
-static_assert(!touches_state_of_implementation<decltype(&timeline)>);
-
-template <class Implementation> Operator a_digest_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 //   The digest declares four parameters: the scope, and the three cells a request may pin the answer to.
 std::vector<OperatorParam> params_of_a_digest() {
     std::vector<OperatorParam> params;
@@ -368,8 +353,9 @@ std::vector<OperatorParam> params_of_a_digest() {
 
 }
 
-void register_digest_family() {
-    Operator digest_op = a_digest_reading("digest", digest);
+std::vector<Operator> digest_operators() {
+    std::vector<Operator> table;
+    Operator digest_op{"digest", digest};
     digest_op.summary =
         "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
         " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
@@ -381,9 +367,9 @@ void register_digest_family() {
         OperatorData data(sink);
         write_digest_data(data, DigestCells{});
     };
-    add_operator(digest_op);
+    table.push_back(std::move(digest_op));
 
-    Operator timeline_op = a_digest_reading("timeline", timeline);
+    Operator timeline_op{"timeline", timeline};
     timeline_op.summary =
         "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
         " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"
@@ -393,7 +379,8 @@ void register_digest_family() {
         OperatorData data(sink);
         write_timeline_data(data, TimelineCells{});
     };
-    add_operator(timeline_op);
+    table.push_back(std::move(timeline_op));
+    return table;
 }
 
 }

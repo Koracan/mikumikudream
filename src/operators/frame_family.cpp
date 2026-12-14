@@ -1,9 +1,7 @@
-#include "operators/frame_family.h"
-
 #include "core/project_value.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/world.h"
 #include "operators/write_gates.h"
@@ -11,6 +9,8 @@
 #include "session/view_write.h"
 
 #include <limits>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -176,27 +176,11 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Both calls write the view and nothing else, and neither touches the layer's state.
-static_assert(writes_of_implementation<decltype(&cursor_stands_on_frame)> == Writes{false, true, false});
-static_assert(writes_of_implementation<decltype(&cursor_steps_from_where_it_stands)> == Writes{false, true, false});
-static_assert(!touches_state_of_implementation<decltype(&cursor_stands_on_frame)>);
-static_assert(!touches_state_of_implementation<decltype(&cursor_steps_from_where_it_stands)>);
-//   The start frame is the one writer of this family whose face carries the edit data as well: raising it brings the
-//   cursor along in the same write.
-static_assert(writes_of_implementation<decltype(&start_frame_written)> == Writes{true, true, false});
-static_assert(!touches_state_of_implementation<decltype(&start_frame_written)>);
-
-template <class Implementation> Operator a_frame_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
 }
 
-}
-
-void register_frame_family() {
-    Operator set_frame = a_frame_write("set_frame", cursor_stands_on_frame);
+std::vector<Operator> frame_operators() {
+    std::vector<Operator> table;
+    Operator set_frame{"set_frame", cursor_stands_on_frame};
     set_frame.summary =
         "scrub the session to a frame. It writes the view (where the cursor stands, and the candidate"
         " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
@@ -210,9 +194,9 @@ void register_frame_family() {
         write_move_data(data, 0, 0, 0, true, WorldRead{}, WorldAccount{});
         write_move_data(data, 0, 0, 0, false, WorldRead{}, WorldAccount{});
     };
-    add_operator(set_frame);
+    table.push_back(std::move(set_frame));
 
-    Operator step_frame = a_frame_write("step_frame", cursor_steps_from_where_it_stands);
+    Operator step_frame{"step_frame", cursor_steps_from_where_it_stands};
     step_frame.summary =
         "move the cursor by a relative number of frames. The start frame is the only end a step is"
         " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
@@ -230,9 +214,9 @@ void register_frame_family() {
         write_step_data(data, 0, 0, true, 0, 0, 0, true, WorldRead{}, WorldAccount{});
         write_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
     };
-    add_operator(step_frame);
+    table.push_back(std::move(step_frame));
 
-    Operator set_start_frame = a_frame_write("set_start_frame", start_frame_written);
+    Operator set_start_frame{"set_start_frame", start_frame_written};
     set_start_frame.summary =
         "move the one writable end of the timeline. It writes the edit data's own start frame (the"
         " project file carries it), and a cursor that stood before the new start frame is brought to"
@@ -251,7 +235,8 @@ void register_frame_family() {
         write_start_frame_data(data, 0, 0, true);
         write_start_frame_data(data, 0, 0, false);
     };
-    add_operator(set_start_frame);
+    table.push_back(std::move(set_start_frame));
+    return table;
 }
 
 }

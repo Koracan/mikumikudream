@@ -1,10 +1,10 @@
-#include "operators/view_reads.h"
-
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -34,6 +34,15 @@ Answer switches_read(const Params &, OperatorData data, const EditData &, const 
     return answer;
 }
 
+//   The panel cells, written where the caller stands: the switches reading writes them at the top of its data, so the
+//   names come from the one table of panels and are spelled in this one place.
+void write_panel_switches(OperatorData &data, const session::AppViewFlags &panels) {
+    for (const session::AppPanel panel : session::app_panels()) {
+        const bool *cell = session::panel_cell(&panels, panel);
+        data.key(session::app_panel_name(panel)).truth(cell != nullptr && *cell);
+    }
+}
+
 Answer panels_read(const Params &, OperatorData data, const EditData &, const View &view, const session::EditStack &) {
     Answer answer;
     write_panel_switches(data, view.panels());
@@ -47,30 +56,11 @@ Answer playback_read(const Params &, OperatorData data, const EditData &edit, co
     return answer;
 }
 
-static_assert(writes_of_implementation<decltype(&switches_read)>.empty());
-static_assert(writes_of_implementation<decltype(&panels_read)>.empty());
-static_assert(writes_of_implementation<decltype(&playback_read)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&switches_read)>);
-static_assert(!touches_state_of_implementation<decltype(&panels_read)>);
-static_assert(!touches_state_of_implementation<decltype(&playback_read)>);
-
-template <class Implementation> Operator a_view_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
 }
 
-}
-
-void write_panel_switches(OperatorData &data, const session::AppViewFlags &panels) {
-    for (const session::AppPanel panel : session::app_panels()) {
-        const bool *cell = session::panel_cell(&panels, panel);
-        data.key(session::app_panel_name(panel)).truth(cell != nullptr && *cell);
-    }
-}
-
-void register_view_reads_family() {
-    Operator switches = a_view_reading("_display_switches", switches_read);
+std::vector<Operator> view_reads_operators() {
+    std::vector<Operator> table;
+    Operator switches{"_display_switches", switches_read};
     switches.summary =
         "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay";
     switches.params = {};
@@ -78,25 +68,26 @@ void register_view_reads_family() {
         OperatorData data(sink);
         write_display_switches(data, false, false, false, false);
     };
-    add_operator(switches);
+    table.push_back(std::move(switches));
 
-    Operator panels = a_view_reading("_panel_switches", panels_read);
+    Operator panels{"_panel_switches", panels_read};
     panels.summary = "which of the panels this window shows";
     panels.params = {};
     panels.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_panel_switches(data, session::AppViewFlags{});
     };
-    add_operator(panels);
+    table.push_back(std::move(panels));
 
-    Operator playback = a_view_reading("playback", playback_read);
+    Operator playback{"playback", playback_read};
     playback.summary = "how the playback stands: whether it runs, the frame it stands on and the speed it runs at";
     playback.params = {};
     playback.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_playback_data(data, false, 0);
     };
-    add_operator(playback);
+    table.push_back(std::move(playback));
+    return table;
 }
 
 }

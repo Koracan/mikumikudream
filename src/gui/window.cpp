@@ -11,6 +11,7 @@
 
 #include "gpu_render/gpu_frame.h"
 #include "operators/values.h"
+#include "operators/table.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>

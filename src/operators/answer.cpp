@@ -51,8 +51,6 @@ std::string call_status_text(CallStatus status, bool ok) {
         return "unknown-operator";
     case CallStatus::InvalidParams:
         return "invalid-params";
-    case CallStatus::FlagScopeRefused:
-        return "flag-scope-refused";
     case CallStatus::ContextRefused:
         return "context-refused";
     }
@@ -67,8 +65,6 @@ const char *call_status_name(CallStatus status) {
         return "UnknownOperator";
     case CallStatus::InvalidParams:
         return "InvalidParams";
-    case CallStatus::FlagScopeRefused:
-        return "FlagScopeRefused";
     case CallStatus::ContextRefused:
         return "ContextRefused";
     }

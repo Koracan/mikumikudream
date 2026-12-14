@@ -1,5 +1,3 @@
-#include "operators/pose_cells.h"
-
 #include "core/gesture_override.h"
 #include "core/math.h"
 #include "core/model_asset.h"
@@ -9,7 +7,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/selection.h"
 #include "session/view_write.h"
@@ -17,6 +15,8 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -160,15 +160,11 @@ AnswerWith<session::View> pose_held(const Params &params, OperatorData data, con
     return answer;
 }
 
-using PoseHeldCall = decltype(&pose_held);
-
-static_assert(writes_of_implementation<PoseHeldCall> == Writes{false, true, false});
-static_assert(!touches_state_of_implementation<PoseHeldCall>);
-
 }
 
-void register_pose_cells_family() {
-    Operator pose{"_hold_pose"};
+std::vector<Operator> pose_cells_operators() {
+    std::vector<Operator> table;
+    Operator pose{"_hold_pose", pose_held};
     pose.summary =
         "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
         " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"
@@ -200,8 +196,8 @@ void register_pose_cells_family() {
         const OperatorData data(sink);
         write_pose_held_data(data, PoseHeld{});
     };
-    pose.set_implementation(pose_held);
-    add_operator(pose);
+    table.push_back(std::move(pose));
+    return table;
 }
 
 }

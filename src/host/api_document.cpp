@@ -8,7 +8,7 @@
 #include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 
 #include <cstddef>
 #include <string>
@@ -95,27 +95,24 @@ void write_declared_cell(TextBuilder &out, const operators::Operator &op) {
 }
 
 void write_operators(TextBuilder &out) {
-    const operators::Registry &registry = operators::Registry::instance();
-    const std::vector<std::string> names = registry.names();
+    const std::vector<operators::Operator> &table = operators::OperatorTable::instance().operators();
     out.literal("[\n");
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        const operators::Operator *op = registry.find(names[i]);
-        if (op == nullptr)
-            continue;
+    for (std::size_t i = 0; i < table.size(); ++i) {
+        const operators::Operator &op = table[i];
         out.literal("    {\n");
-        out.literal("      \"name\": ").text(op->name).literal(",\n");
-        out.literal("      \"summary\": ").text(op->summary).literal(",\n");
-        out.literal("      \"visible\": ").truth(operators::is_a_promised_name(op->name)).literal(",\n");
+        out.literal("      \"name\": ").text(op.name).literal(",\n");
+        out.literal("      \"summary\": ").text(op.summary).literal(",\n");
+        out.literal("      \"visible\": ").truth(operators::is_a_promised_name(op.name)).literal(",\n");
         out.literal("      \"writes\": ");
-        write_writes(out, op->declaration.writes);
+        write_writes(out, op.writes());
         out.literal(",\n");
         out.literal("      \"data\": ");
-        write_declared_cell(out, *op);
+        write_declared_cell(out, op);
         out.literal(",\n");
         out.literal("      \"params\": ");
-        write_params(out, *op);
+        write_params(out, op);
         out.literal("\n    }");
-        out.literal((i + 1 == names.size()) ? "\n" : ",\n");
+        out.literal((i + 1 == table.size()) ? "\n" : ",\n");
     }
     out.literal("  ]");
 }
@@ -134,7 +131,7 @@ const ExitCodeRow kExitCodes[] = {
     {"judged_no", operators::kJudgedNo, "Ran (ok=false)",
      "it ran, and its answer is ok=false: the operator answered no, or the call failed (a script that"
      " crashed on its own is this one too)"},
-    {"never_ran", operators::kRefused, "UnknownOperator | InvalidParams | FlagScopeRefused | ContextRefused",
+    {"never_ran", operators::kRefused, "UnknownOperator | InvalidParams | ContextRefused",
      "the call never ran: this front end refused it before anything was executed, so nothing was done"},
     {"no_entry", operators::kNoSuchName, "the names this front end has", "this front end has no such name"},
 };

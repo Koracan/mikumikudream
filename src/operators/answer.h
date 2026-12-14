@@ -162,7 +162,6 @@ enum class CallStatus {
     Ran,
     UnknownOperator,
     InvalidParams,
-    FlagScopeRefused,
     ContextRefused,
 };
 
